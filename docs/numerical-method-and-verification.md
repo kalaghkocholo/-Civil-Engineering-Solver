@@ -164,3 +164,14 @@ The refined 32×6 circular-hole benchmark uses 448 DOFs and exercises the sparse
 which is 1 for an equilateral triangle and tends toward 0 for a degenerate/sliver triangle. The aspect ratio reported is `longestEdge²/(2A)`; it is 2/sqrt(3) for an equilateral triangle and increases as the element becomes more elongated.
 
 The UI reports the minimum quality, minimum angle and number of elements flagged by the heuristic `minimum angle < 15 degrees OR q < 0.15`. This is a diagnostic warning threshold, not a universal acceptance criterion from a design code. Mesh quality is only one part of discretization quality; convergence, element formulation, geometry approximation, boundary conditions and result recovery must also be assessed. The quality module does not automatically repair or reject poor elements.
+
+
+## Constant edge traction loading for CST elements
+
+The continuum model accepts optional `edgeTractions` records. Each record identifies a CST element, one of its three straight edges in local connectivity order (0 = node 1–2, 1 = node 2–3, 2 = node 3–1), and constant global traction components `t_x,t_y` in Pa (N/m²). The UI displays these components in MPa.
+
+For a constant traction on an edge of length `L` and element thickness `h`, the consistent two-node edge load is:
+`f_(i,x)=f_(j,x)=t_x L h/2`, `f_(i,y)=f_(j,y)=t_y L h/2`.
+The components are global Cartesian directions; the solver does not infer an outward normal or pressure sign from edge orientation. A user representing pressure must supply the intended global vector direction. The load is assembled into the global RHS in both dense and sparse paths and included in global force-balance reporting.
+
+CESPROJ v2 accepts an optional `edgeTractions` array so earlier v2 files without the field remain valid. Import validation checks IDs, element references, edge indices and finite traction components. Tests verify the consistent nodal forces, support reactions, global force balance and dense/sparse agreement for a fully restrained triangular patch. Only constant traction per edge is currently supported; spatially varying traction, pressure-following deformed normals and general line-load interpolation are not implemented.
