@@ -1,12 +1,11 @@
 import type { PlaneStressCSTModel } from "../domain/model";
-import { solveCST2D } from "./plane-stress-cst";
+import { solveCST2D, type CSTFormulation } from "./plane-stress-cst";
 import { solveCST2DSparse } from "./plane-stress-cst-sparse";
 import { runKirschConvergenceStudy, generatePlateWithCircularHole, evaluateKirschBenchmark, type PlateHoleBenchmarkOptions } from "./benchmarks/plate-hole";
 
 type SolverMethod = "dense" | "sparse";
-type Formulation = "plane-stress" | "plane-strain";
 type WorkerTask =
-  | { task: "solve"; model: PlaneStressCSTModel; method: SolverMethod; formulation: Formulation }
+  | { task: "solve"; model: PlaneStressCSTModel; method: SolverMethod; formulation: CSTFormulation }
   | { task: "kirsch-study" }
   | { task: "kirsch-benchmark"; method: SolverMethod; options?: PlateHoleBenchmarkOptions };
 type WorkerRequest = WorkerTask & { id: number };
