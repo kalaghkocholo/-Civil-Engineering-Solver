@@ -4,7 +4,7 @@ import type { Node2D, PlaneStressCSTModel } from "./domain/model";
 import { solvePlaneStressCST, type PlaneStressCSTResult } from "./fem/plane-stress-cst";
 import { createPlaneStressProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
 import { saveProjectLocally } from "./project-storage";
-import { contourColor, contourRange, CST_CONTOUR_FIELDS, getElementContourValue, getNodalContourValues, type CSTContourField } from "./fem/plane-stress-postprocess";
+import { clipScalarPolygon, contourColor, contourRange, CST_CONTOUR_FIELDS, getElementContourValue, getNodalContourValues, type CSTContourField } from "./fem/plane-stress-postprocess";
 
 const initialModel: PlaneStressCSTModel = {
   nodes: [
@@ -298,29 +298,6 @@ function NumberInput({ value, onChange, ariaLabel, min }: { value: number; onCha
 
 function Metric({ label, value, unit }: { label: string; value: string; unit: string }) {
   return <div className="metric"><label>{label}</label><strong>{value}<small> {unit}</small></strong></div>;
-}
-
-type ScalarVertex = { x: number; y: number; value: number };
-
-function clipScalarPolygon(vertices: ScalarVertex[], threshold: number, keepAbove: boolean): ScalarVertex[] {
-  if (vertices.length === 0) return [];
-  const output: ScalarVertex[] = [];
-  for (let index = 0; index < vertices.length; index++) {
-    const current = vertices[index];
-    const next = vertices[(index + 1) % vertices.length];
-    const currentInside = keepAbove ? current.value >= threshold : current.value <= threshold;
-    const nextInside = keepAbove ? next.value >= threshold : next.value <= threshold;
-    if (currentInside) output.push(current);
-    if (currentInside !== nextInside) {
-      const ratio = (threshold - current.value) / (next.value - current.value);
-      output.push({
-        x: current.x + ratio * (next.x - current.x),
-        y: current.y + ratio * (next.y - current.y),
-        value: threshold
-      });
-    }
-  }
-  return output;
 }
 
 function displayContourValue(value: number, field: CSTContourField): number {
