@@ -52,6 +52,12 @@ describe("CESPROJ project document", () => {
     })))).toThrow(/missing node/);
   });
 
+  it("rejects zero-length geometry even when node IDs differ", () => {
+    expect(() => parseProjectJson(documentWith(project => ({
+      ...project, model: { ...project.model, nodes: [project.model.nodes[0], { ...project.model.nodes[1], x: 0, y: 0 }] }
+    })))).toThrow(/zero length/);
+  });
+
   it("rejects non-finite coordinates and non-positive material properties", () => {
     expect(() => parseProjectJson(documentWith(project => ({
       ...project, model: { ...project.model, nodes: [{ ...project.model.nodes[0], x: null }, project.model.nodes[1]] }
