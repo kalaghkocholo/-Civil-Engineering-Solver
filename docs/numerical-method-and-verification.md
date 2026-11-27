@@ -132,6 +132,10 @@ Q4 element stresses and strains are recovered separately at each Gauss point. Pl
 - Q4 project schema v4 round-trip and connectivity/material/load validation.
 - Structured Q4 rectangular mesh topology and area checks.
 
+### Q4 mesh-quality diagnostics
+
+The module `src/fem/q4-mesh-quality.ts` reports element area, minimum scaled Jacobian at the four Gauss points, edge-length aspect ratio and corner-angle range. A Q4 scaled Jacobian is computed as `det(J)/(|J_xi| |J_eta|)`; it is one for orthogonal parent directions and approaches zero as the mapping becomes locally degenerate. The current warning thresholds (scaled Jacobian below 0.2, aspect ratio above 10, or minimum corner angle below 15 degrees) are diagnostic heuristics only. They are not code-based acceptance criteria and do not establish interpolation accuracy or convergence.
+
 ### Q4 limitations
 
 The current global Q4 solver uses dense direct elimination and is limited to 300 global DOFs. The sparse PCG path is CST-only. The Q4 workspace currently creates structured axis-aligned rectangular meshes and applies a uniform right-edge traction with a fixed left boundary; it is not yet a general geometry editor or arbitrary-boundary-condition preprocessor. Mixed CST/Q4 meshes, Q4 mesh-quality metrics, sparse Q4 solving, independent benchmark comparison, bending-dominated convergence studies and adaptive refinement remain future work. Full integration-point output is preserved; the workspace's element colour is only the arithmetic mean of the four Gauss-point von Mises values and is a display summary, not a replacement for the individual integration-point table.
