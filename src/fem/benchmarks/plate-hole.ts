@@ -86,8 +86,8 @@ export function generatePlateWithCircularHole(
     || !Number.isInteger(nRadial) || nRadial < 2) {
     throw new Error("Circumferential divisions must be a multiple of 8 (at least 8); radial divisions must be an integer >= 2.");
   }
-  if (nTheta * (nRadial + 1) > 150) {
-    throw new Error("Generated benchmark exceeds the current dense solver limit of 150 nodes (300 DOFs). Use a coarser mesh or a sparse solver when available.");
+  if (nTheta * (nRadial + 1) > 5_000) {
+    throw new Error("Generated benchmark exceeds the sparse solver safety limit of 5,000 nodes (10,000 DOFs).");
   }
 
   const nodes: PlaneStressCSTModel["nodes"] = [];
@@ -149,7 +149,7 @@ export function evaluateKirschBenchmark(
   targetAngleRadians = Math.PI / 2
 ): PlateHoleBenchmarkEvaluation {
   const nodeById = new Map(model.nodes.map(node => [node.id, node]));
-  let selected: { id: string; x: number; y: number; angle: number; radius: number; sx: number; sy: number; txy: number } | null = null;
+  const candidates: { id: string; x: number; y: number; angle: number; angleDifference: number; radius: number; sx: number; sy: number; txy: number }[] = [];
   for (const element of model.elements) {
     const nodes = element.nodes.map(id => nodeById.get(id));
     if (nodes.some(node => !node)) continue;
@@ -162,12 +162,19 @@ export function evaluateKirschBenchmark(
     while (angle - targetAngleRadians < -Math.PI) angle += 2 * Math.PI;
     const stress = result.elements[element.id]?.stress;
     if (!stress) continue;
-    const candidate = { id: element.id, x, y, angle, radius, sx: stress.sx, sy: stress.sy, txy: stress.txy };
-    if (!selected || Math.abs(angle - targetAngleRadians) < Math.abs(selected.angle - targetAngleRadians)
-      || (Math.abs(angle - targetAngleRadians) === Math.abs(selected.angle - targetAngleRadians) && radius < selected.radius)) {
-      selected = candidate;
-    }
+    candidates.push({
+      id: element.id, x, y, angle, angleDifference: Math.abs(angle - targetAngleRadians),
+      radius, sx: stress.sx, sy: stress.sy, txy: stress.txy
+    });
   }
+  const angularWindow = 2 * Math.PI / definition.circumferentialDivisions * 1.25;
+  const nearAngle = candidates.filter(candidate => candidate.angleDifference <= angularWindow);
+  const pool = nearAngle.length ? nearAngle : candidates;
+  const selected = [...pool].sort((a, b) =>
+    nearAngle.length
+      ? a.radius - b.radius || a.angleDifference - b.angleDifference
+      : a.angleDifference - b.angleDifference || a.radius - b.radius
+  )[0];
   if (!selected) throw new Error("No valid solved element was found for the Kirsch comparison.");
   const { x, y, radius, angle, sx, sy, txy } = selected;
   const sin = Math.sin(angle), cos = Math.cos(angle);
