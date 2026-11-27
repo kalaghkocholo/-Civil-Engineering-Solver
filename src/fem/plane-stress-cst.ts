@@ -180,7 +180,7 @@ export function solveCST2D(model: PlaneStressCSTModel, formulation: CSTFormulati
   for (const material of model.materials) {
     if (!material.id.trim() || materials.has(material.id)) throw new Error("CST material IDs must be non-empty and unique.");
     // Constitutive range and positive finite properties are checked here.
-    constitutiveMatrix(material);
+    constitutiveMatrix(material, formulation);
     if (!finite(material.thickness) || material.thickness <= 0) {
       throw new Error(`Material ${material.id} must have positive finite thickness.`);
     }
