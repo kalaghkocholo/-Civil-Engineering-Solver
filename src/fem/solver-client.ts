@@ -4,6 +4,7 @@ import type { PlaneStressQ4Result } from "./plane-stress-q4";
 import type { SparsePlaneStressQ4Result } from "./plane-stress-q4-sparse";
 import type { SparsePlaneStressCSTResult } from "./plane-stress-cst-sparse";
 import type { KirschConvergenceRow, PlateHoleBenchmarkOptions, PlateHoleBenchmarkDefinition, PlateHoleBenchmarkEvaluation } from "./benchmarks/plate-hole";
+import type { Q4CantileverStudy } from "./benchmarks/q4-cantilever";
 
 export type SolverMethod = "dense" | "sparse";
 export type WorkspaceQ4SolveResult = PlaneStressQ4Result & {
@@ -23,7 +24,8 @@ type WorkerTask =
   | { task: "solve"; model: PlaneStressCSTModel; method: SolverMethod; formulation: CSTFormulation }
   | { task: "solve-q4"; model: PlaneStressQ4Model; method: SolverMethod; formulation: CSTFormulation }
   | { task: "kirsch-study" }
-  | { task: "kirsch-benchmark"; method: SolverMethod; options?: PlateHoleBenchmarkOptions };
+  | { task: "kirsch-benchmark"; method: SolverMethod; options?: PlateHoleBenchmarkOptions }
+  | { task: "q4-cantilever-study" };
 type WorkerRequest = WorkerTask & { id: number };
 type WorkerResponse = { id: number; ok: true; data: unknown } | { id: number; ok: false; error: string };
 
@@ -89,4 +91,8 @@ export function runKirschBenchmarkInWorker(
 
 export function runKirschStudyInWorker(): Promise<KirschConvergenceRow[]> {
   return requestWorker<KirschConvergenceRow[]>({ task: "kirsch-study" });
+}
+
+export function runQ4CantileverStudyInWorker(): Promise<Q4CantileverStudy> {
+  return requestWorker<Q4CantileverStudy>({ task: "q4-cantilever-study" });
 }
