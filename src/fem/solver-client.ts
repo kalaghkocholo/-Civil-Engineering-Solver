@@ -1,5 +1,5 @@
 import type { PlaneStressCSTModel } from "../domain/model";
-import type { PlaneStressCSTResult } from "./plane-stress-cst";
+import type { CSTFormulation, PlaneStressCSTResult } from "./plane-stress-cst";
 import type { SparsePlaneStressCSTResult } from "./plane-stress-cst-sparse";
 import type { KirschConvergenceRow, PlateHoleBenchmarkOptions, PlateHoleBenchmarkDefinition, PlateHoleBenchmarkEvaluation } from "./benchmarks/plate-hole";
 
@@ -15,7 +15,7 @@ export type KirschBenchmarkWorkerResult = {
 };
 
 type WorkerTask =
-  | { task: "solve"; model: PlaneStressCSTModel; method: SolverMethod }
+  | { task: "solve"; model: PlaneStressCSTModel; method: SolverMethod; formulation: CSTFormulation }
   | { task: "kirsch-study" }
   | { task: "kirsch-benchmark"; method: SolverMethod; options?: PlateHoleBenchmarkOptions };
 type WorkerRequest = WorkerTask & { id: number };
@@ -66,9 +66,9 @@ function requestWorker<T>(task: WorkerTask): Promise<T> {
 }
 
 export function solvePlaneStressCSTInWorker(
-  model: PlaneStressCSTModel, method: SolverMethod
+  model: PlaneStressCSTModel, method: SolverMethod, formulation: CSTFormulation = "plane-stress"
 ): Promise<WorkspaceSolveResult> {
-  return requestWorker<WorkspaceSolveResult>({ task: "solve", model, method });
+  return requestWorker<WorkspaceSolveResult>({ task: "solve", model, method, formulation });
 }
 
 export function runKirschBenchmarkInWorker(
