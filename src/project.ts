@@ -1,4 +1,4 @@
-import type { Model } from "./solver";
+import type { AnalysisDefinition, Model, SIUnitSystem } from "./domain/model";
 
 export const PROJECT_FORMAT = "CESPROJ" as const;
 export const PROJECT_SCHEMA_VERSION = 1 as const;
@@ -13,8 +13,8 @@ export type ProjectDocument = {
     createdAt: string;
     updatedAt: string;
   };
-  units: "SI";
-  analysis: { type: "linear-static"; elementFamily: "truss-2d" };
+  units: SIUnitSystem;
+  analysis: AnalysisDefinition;
   model: Model;
 };
 
