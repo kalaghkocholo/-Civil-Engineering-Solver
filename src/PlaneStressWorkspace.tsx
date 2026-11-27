@@ -423,7 +423,7 @@ function ContinuumViewport({
   model, result, field, showDeformed
 }: {
   model: PlaneStressCSTModel;
-  result: PlaneStressCSTResult | null;
+  result: WorkspaceSolveResult | null;
   field: CSTContourField;
   showDeformed: boolean;
 }) {
