@@ -16,7 +16,8 @@ const continuumModel: PlaneStressCSTModel = {
   materials: [{ id: "steel", E: 210e9, nu: 0.3, thickness: 0.01 }],
   elements: [{ id: "T1", nodes: ["A", "B", "C"], material: "steel" }],
   loads: [{ node: "C", fx: 100, fy: 0 }],
-  supports: [{ node: "A", ux: 0, uy: 0 }, { node: "B", ux: 0.00125, uy: -0.0025 }]
+  supports: [{ node: "A", ux: 0, uy: 0 }, { node: "B", ux: 0.00125, uy: -0.0025 }],
+  edgeTractions: [{ id: "edge-load", element: "T1", edge: 0, tx: 2.5e6, ty: -1e6 }]
 };
 
 const documentWith = (change: (project: ReturnType<typeof createProject>) => unknown) =>
@@ -41,6 +42,7 @@ describe("CESPROJ project document", () => {
     expect(parsed.model.elements[0].nodes).toEqual(["A", "B", "C"]);
     expect(parsed.model.supports[1].ux).toBe(0.00125);
     expect(parsed.model.supports[1].uy).toBe(-0.0025);
+    expect(parsed.model.edgeTractions?.[0]).toEqual({ id: "edge-load", element: "T1", edge: 0, tx: 2.5e6, ty: -1e6 });
   });
 
   it("validates continuum material, element references, geometry and prescribed supports", () => {
@@ -56,6 +58,12 @@ describe("CESPROJ project document", () => {
     expect(() => createPlaneStressProject({
       ...continuumModel, supports: [{ node: "A", ux: 0, uy: 0 }, { node: "A", ux: null, uy: 0 }]
     })).toThrow(/Duplicate support/);
+    expect(() => createPlaneStressProject({
+      ...continuumModel, edgeTractions: [{ id: "bad", element: "missing", edge: 0, tx: 1, ty: 0 }]
+    })).toThrow(/missing element/);
+    expect(() => createPlaneStressProject({
+      ...continuumModel, edgeTractions: [{ id: "bad", element: "T1", edge: 3, tx: 1, ty: 0 }]
+    })).toThrow(/invalid data/);
   });
 
   it("rejects malformed JSON", () => {
