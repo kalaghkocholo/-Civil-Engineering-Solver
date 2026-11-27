@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import { solvePlaneStressCST } from "../plane-stress-cst";
+import {
+  evaluateKirschBenchmark, generatePlateWithCircularHole, kirschHoleBoundaryHoopStress, kirschPolarStress
+} from "./plate-hole";
+
+describe("Kirsch circular-hole benchmark", () => {
+  it("recovers the exact infinite-plate hole-boundary hoop stress extrema", () => {
+    const sigma = 2.5e6;
+    const atX = kirschHoleBoundaryHoopStress(0, sigma);
+    const atY = kirschHoleBoundaryHoopStress(Math.PI / 2, sigma);
+    expect(atX).toBeCloseTo(-sigma, 7);
+    expect(atY).toBeCloseTo(3 * sigma, 7);
+    const polar = kirschPolarStress(1, Math.PI / 2, 1, sigma);
+    expect(polar.sigmaRR).toBeCloseTo(0, 7);
+    expect(polar.sigmaThetaTheta).toBeCloseTo(3 * sigma, 7);
+    expect(polar.tauRTheta).toBeCloseTo(0, 7);
+  });
+
+  it("generates a conforming triangular annular mesh and far-field displacement boundary", () => {
+    const { model, definition } = generatePlateWithCircularHole({
+      radius: 1, halfWidth: 4, circumferentialDivisions: 8, radialDivisions: 2,
+      farFieldStress: 1e6, E: 200e9, nu: 0.25, thickness: 0.02
+    });
+    expect(model.nodes).toHaveLength(24);
+    expect(model.elements).toHaveLength(32);
+    expect(model.supports).toHaveLength(8);
+    for (const support of model.supports) {
+      const node = model.nodes.find(item => item.id === support.node)!;
+      expect(support.ux).toBeCloseTo(definition.farFieldStress * node.x / definition.E, 14);
+      expect(support.uy).toBeCloseTo(-definition.nu * definition.farFieldStress * node.y / definition.E, 14);
+    }
+    for (const element of model.elements) {
+      const [a, b, c] = element.nodes.map(id => model.nodes.find(node => node.id === id)!);
+      const signedDoubleArea = a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y);
+      expect(signedDoubleArea).toBeGreaterThan(0);
+    }
+  });
+
+  it("solves a coarse benchmark model and returns a finite Kirsch comparison", () => {
+    const { model, definition } = generatePlateWithCircularHole({
+      halfWidth: 5, circumferentialDivisions: 8, radialDivisions: 3
+    });
+    const result = solvePlaneStressCST(model);
+    expect(result.freeDofResidual).toBeLessThan(1e-4);
+    expect(result.forceBalance.resultant).toBeLessThan(1e-4);
+    const comparison = evaluateKirschBenchmark(model, result, definition);
+    expect(comparison.elementId).toMatch(/^T/);
+    expect(comparison.radiusAtSample).toBeGreaterThan(definition.radius);
+    expect(Number.isFinite(comparison.finiteElementHoopStress)).toBe(true);
+    expect(Number.isFinite(comparison.kirschHoopStress)).toBe(true);
+    expect(comparison.absoluteError).toBeGreaterThanOrEqual(0);
+  });
+
+  it("rejects invalid angular resolution and meshes beyond the dense solver limit", () => {
+    expect(() => generatePlateWithCircularHole({ circumferentialDivisions: 10 }))
+      .toThrow(/multiple of 8/);
+    expect(() => generatePlateWithCircularHole({ circumferentialDivisions: 32, radialDivisions: 5 }))
+      .toThrow(/dense solver limit/);
+  });
+});
