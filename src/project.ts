@@ -3,7 +3,7 @@ import type {
 } from "./domain/model";
 
 export const PROJECT_FORMAT = "CESPROJ" as const;
-export const PROJECT_SCHEMA_VERSION = 2 as const;
+export const PROJECT_SCHEMA_VERSION = 3 as const;
 export const MAX_PROJECT_FILE_BYTES = 20 * 1024 * 1024;
 
 type ProjectMetadata = { id: string; name: string; createdAt: string; updatedAt: string };
@@ -17,7 +17,13 @@ export type PlaneStressProjectDocument = {
   analysis: { type: "linear-static"; elementFamily: "cst-2d"; formulation: "plane-stress" };
   model: PlaneStressCSTModel;
 };
-export type ProjectDocument = TrussProjectDocument | PlaneStressProjectDocument;
+export type PlaneStrainProjectDocument = {
+  format: typeof PROJECT_FORMAT; schemaVersion: 3; metadata: ProjectMetadata;
+  units: SIUnitSystem;
+  analysis: { type: "linear-static"; elementFamily: "cst-2d"; formulation: "plane-strain" };
+  model: PlaneStressCSTModel;
+};
+export type ProjectDocument = TrussProjectDocument | PlaneStressProjectDocument | PlaneStrainProjectDocument;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -198,6 +204,17 @@ export function createPlaneStressProject(
   };
 }
 
+export function createPlaneStrainProject(
+  model: PlaneStressCSTModel, name = "Untitled plane-strain model"
+): PlaneStrainProjectDocument {
+  validatePlaneStressModel(model);
+  return {
+    format: PROJECT_FORMAT, schemaVersion: 3, metadata: metadata(name), units: "SI",
+    analysis: { type: "linear-static", elementFamily: "cst-2d", formulation: "plane-strain" },
+    model: structuredClone(model)
+  };
+}
+
 export function parseProjectJson(source: string): ProjectDocument {
   if (new TextEncoder().encode(source).byteLength > MAX_PROJECT_FILE_BYTES) {
     throw new Error("Project file exceeds the 20 MB import limit.");
@@ -218,6 +235,12 @@ export function parseProjectJson(source: string): ProjectDocument {
     && value.analysis.formulation === "plane-stress") {
     validatePlaneStressModel(value.model);
     return value as unknown as PlaneStressProjectDocument;
+  }
+  if (value.schemaVersion === 3 && isRecord(value.analysis)
+    && value.analysis.type === "linear-static" && value.analysis.elementFamily === "cst-2d"
+    && value.analysis.formulation === "plane-strain") {
+    validatePlaneStressModel(value.model);
+    return value as unknown as PlaneStrainProjectDocument;
   }
   throw new Error(`Unsupported project schema version or analysis definition (version ${String(value.schemaVersion)}).`);
 }
