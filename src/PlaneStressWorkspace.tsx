@@ -4,6 +4,7 @@ import type { Node2D, PlaneStressCSTModel } from "./domain/model";
 import { solvePlaneStressCST, type PlaneStressCSTResult } from "./fem/plane-stress-cst";
 import { createPlaneStressProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
 import { saveProjectLocally } from "./project-storage";
+import { contourColor, contourRange, CST_CONTOUR_FIELDS, getElementContourValue, getNodalContourValues, type CSTContourField } from "./fem/plane-stress-postprocess";
 
 const initialModel: PlaneStressCSTModel = {
   nodes: [
@@ -38,6 +39,8 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const [result, setResult] = useState<PlaneStressCSTResult | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [contourField, setContourField] = useState<CSTContourField>("vonMises");
+  const [showDeformed, setShowDeformed] = useState(true);
   const fileInput = useRef<HTMLInputElement>(null);
 
   function commit(next: PlaneStressCSTModel) {
@@ -169,8 +172,9 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
         {notice && <div className="notice">{notice}</div>}
         <article className="panel model-panel">
           <div className="panel-title"><div><label>01 / CONTINUUM MESH</label><h2>Geometry and element connectivity</h2></div><small>2D TRIANGULAR MESH · SCHEMATIC</small></div>
-          <ContinuumViewport model={model} result={result} />
-          <div className="legend"><span>△ CST element</span><span>● Node</span><span>→ Nodal load</span><span>▧ Prescribed displacement</span></div>
+          <div className="contour-controls"><label>RESULT FIELD<select value={contourField} onChange={event => setContourField(event.target.value as CSTContourField)}>{CST_CONTOUR_FIELDS.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}</select></label><label className="deformed-toggle"><input type="checkbox" checked={showDeformed} disabled={!result} onChange={event => setShowDeformed(event.target.checked)} /> Deformed shape (auto scale)</label></div>
+          <ContinuumViewport model={model} result={result} field={contourField} showDeformed={showDeformed} />
+          <div className="legend"><span>△ CST element</span><span>● Node</span><span>→ Nodal load</span><span>▧ Prescribed displacement</span><span>Contour: nodal-linear or element-constant</span></div>
         </article>
 
         <div className="editor-grid">
@@ -296,38 +300,136 @@ function Metric({ label, value, unit }: { label: string; value: string; unit: st
   return <div className="metric"><label>{label}</label><strong>{value}<small> {unit}</small></strong></div>;
 }
 
-function ContinuumViewport({ model, result }: { model: PlaneStressCSTModel; result: PlaneStressCSTResult | null }) {
+type ScalarVertex = { x: number; y: number; value: number };
+
+function clipScalarPolygon(vertices: ScalarVertex[], threshold: number, keepAbove: boolean): ScalarVertex[] {
+  if (vertices.length === 0) return [];
+  const output: ScalarVertex[] = [];
+  for (let index = 0; index < vertices.length; index++) {
+    const current = vertices[index];
+    const next = vertices[(index + 1) % vertices.length];
+    const currentInside = keepAbove ? current.value >= threshold : current.value <= threshold;
+    const nextInside = keepAbove ? next.value >= threshold : next.value <= threshold;
+    if (currentInside) output.push(current);
+    if (currentInside !== nextInside) {
+      const ratio = (threshold - current.value) / (next.value - current.value);
+      output.push({
+        x: current.x + ratio * (next.x - current.x),
+        y: current.y + ratio * (next.y - current.y),
+        value: threshold
+      });
+    }
+  }
+  return output;
+}
+
+function displayContourValue(value: number, field: CSTContourField): number {
+  if (field === "ux" || field === "uy" || field === "displacement") return value * 1000;
+  if (["sx", "sy", "txy", "principal1", "principal2", "vonMises"].includes(field)) return value / 1e6;
+  if (["ex", "ey", "gammaXY"].includes(field)) return value * 1e6;
+  return value;
+}
+
+function ContinuumViewport({
+  model, result, field, showDeformed
+}: {
+  model: PlaneStressCSTModel;
+  result: PlaneStressCSTResult | null;
+  field: CSTContourField;
+  showDeformed: boolean;
+}) {
+  const fieldDefinition = CST_CONTOUR_FIELDS.find(item => item.value === field)!;
   const xs = model.nodes.map(node => node.x), ys = model.nodes.map(node => node.y);
   const minX = Math.min(0, ...xs), maxX = Math.max(1, ...xs);
   const minY = Math.min(0, ...ys), maxY = Math.max(1, ...ys);
   const span = Math.max(maxX - minX, maxY - minY, 1e-9);
   const scale = 220 / span;
-  const point = (node: Node2D) => ({ x: 320 + (node.x - (minX + maxX) / 2) * scale, y: 145 - (node.y - (minY + maxY) / 2) * scale });
+  const amplification = result && showDeformed && result.maxDisplacement > 0
+    ? 0.15 * span / result.maxDisplacement : 0;
+  const originalPoint = (node: Node2D) => ({
+    x: 320 + (node.x - (minX + maxX) / 2) * scale,
+    y: 145 - (node.y - (minY + maxY) / 2) * scale
+  });
+  const point = (node: Node2D) => {
+    const base = originalPoint(node);
+    const displacement = result?.displacement[node.id];
+    if (!displacement || amplification === 0) return base;
+    return { x: base.x + displacement.ux * amplification * scale, y: base.y - displacement.uy * amplification * scale };
+  };
   const nodeById = new Map(model.nodes.map(node => [node.id, node]));
+  const nodalValues = result && fieldDefinition.location === "nodal"
+    ? getNodalContourValues(model, result, field as "ux" | "uy" | "displacement") : null;
+  const elementValues = result && fieldDefinition.location === "element"
+    ? model.elements.map(element => getElementContourValue(result, element.id, field as Exclude<CSTContourField, "ux" | "uy" | "displacement">)) : [];
+  const allValues = nodalValues ? Object.values(nodalValues) : elementValues;
+  const range = result && allValues.length ? contourRange(allValues) : null;
+  const bandCount = 12;
+
   return <div className="viewport continuum-viewport">
     <div className="gridbg" />
-    <svg viewBox="0 0 640 290" role="img" aria-label="Schematic of the two-dimensional CST triangular finite-element mesh">
-      {model.elements.map(element => {
+    <svg viewBox="0 0 640 290" role="img" aria-label={result ? `Finite element contour plot of ${fieldDefinition.label}` : "Schematic of the two-dimensional CST triangular finite-element mesh"}>
+      <defs>
+        <linearGradient id="cstContourGradient" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="#285cbe" /><stop offset="25%" stopColor="#24aecf" /><stop offset="50%" stopColor="#4ab170" /><stop offset="75%" stopColor="#eec344" /><stop offset="100%" stopColor="#c63d37" />
+        </linearGradient>
+        <marker id="continuumLoadArrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="none" stroke="#f2aa63" strokeWidth="1.2" /></marker>
+      </defs>
+      {result && showDeformed && model.elements.map(element => {
         const nodes = element.nodes.map(id => nodeById.get(id)).filter((node): node is Node2D => Boolean(node));
         if (nodes.length !== 3) return null;
-        const points = nodes.map(point);
-        return <g key={element.id}><polygon points={points.map(p => `${p.x},${p.y}`).join(" ")} fill="#5ac0af" fillOpacity=".10" stroke="#5ac0af" strokeWidth="2.5" /><text x={points.reduce((s,p)=>s+p.x,0)/3} y={points.reduce((s,p)=>s+p.y,0)/3} fill="#8ed9ca" textAnchor="middle" fontSize="12">{element.id}</text></g>;
+        const points = nodes.map(originalPoint);
+        return <polygon key={`undeformed-${element.id}`} points={points.map(p => `${p.x},${p.y}`).join(" ")} fill="none" stroke="#a5b6c0" strokeOpacity=".35" strokeDasharray="4 4" strokeWidth="1.2" />;
+      })}
+      {model.elements.map((element, elementIndex) => {
+        const nodes = element.nodes.map(id => nodeById.get(id));
+        if (nodes.some(node => !node)) return null;
+        const validNodes = nodes as Node2D[];
+        const vertices = validNodes.map(node => {
+          const p = point(node);
+          return { ...p, value: nodalValues?.[node.id] ?? 0 };
+        });
+        const outline = vertices.map(vertex => `${vertex.x},${vertex.y}`).join(" ");
+        const fills = result && range ? (nodalValues
+          ? range.max === range.min
+            ? <polygon points={outline} fill={contourColor(range.min, range)} />
+            : Array.from({ length: bandCount }, (_, band) => {
+              const low = range.min + (range.max - range.min) * band / bandCount;
+              const high = range.min + (range.max - range.min) * (band + 1) / bandCount;
+              const clipped = clipScalarPolygon(
+                clipScalarPolygon(vertices, low, true), high, false
+              );
+              if (clipped.length < 3) return null;
+              return <polygon key={band} points={clipped.map(vertex => `${vertex.x},${vertex.y}`).join(" ")} fill={contourColor((low + high) / 2, range)} />;
+            })
+          : <polygon points={outline} fill={contourColor(elementValues[elementIndex], range)} />) : <polygon points={outline} fill="#5ac0af" fillOpacity=".12" />;
+        const center = vertices.reduce((sum, vertex) => ({ x: sum.x + vertex.x / 3, y: sum.y + vertex.y / 3 }), { x: 0, y: 0 });
+        return <g key={element.id}>
+          {fills}
+          <polygon points={outline} fill="none" stroke="#d4e2e8" strokeOpacity=".75" strokeWidth="1.5" />
+          <text x={center.x} y={center.y} fill="#f1f5f7" textAnchor="middle" fontSize="11" paintOrder="stroke" stroke="#172430" strokeWidth="3">{element.id}</text>
+        </g>;
       })}
       {model.nodes.map(node => {
         const p = point(node);
         const support = model.supports.find(item => item.node === node.id);
-        const load = model.loads.filter(item => item.node === node.id).reduce((sum,item)=>({fx:sum.fx+item.fx,fy:sum.fy+item.fy}),{fx:0,fy:0});
-        const magnitude = Math.hypot(load.fx,load.fy), arrowScale = magnitude ? 36/magnitude : 0;
+        const load = model.loads.filter(item => item.node === node.id).reduce((sum, item) => ({ fx: sum.fx + item.fx, fy: sum.fy + item.fy }), { fx: 0, fy: 0 });
+        const magnitude = Math.hypot(load.fx, load.fy), arrowScale = magnitude ? 36 / magnitude : 0;
         return <g key={node.id}>
           {support && (support.ux !== null || support.uy !== null) && <path d={`M ${p.x-11} ${p.y+16} l 22 0 l -11 12 z`} fill="none" stroke="#91a9b8" strokeWidth="2" />}
-          <circle cx={p.x} cy={p.y} r="5" fill="#e7eff5" /><text x={p.x} y={p.y-12} fill="#e7eff5" textAnchor="middle" fontSize="11">{node.id}</text>
-          {magnitude > 0 && <line x1={p.x} y1={p.y} x2={p.x+load.fx*arrowScale} y2={p.y-load.fy*arrowScale} stroke="#f2aa63" strokeWidth="2.5" markerEnd="url(#continuumLoadArrow)" />}
+          <circle cx={p.x} cy={p.y} r="4" fill="#f2f5f7" stroke="#172430" strokeWidth="1" />
+          <text x={p.x} y={p.y-10} fill="#f1f5f7" textAnchor="middle" fontSize="10" paintOrder="stroke" stroke="#172430" strokeWidth="3">{node.id}</text>
+          {magnitude > 0 && <line x1={p.x} y1={p.y} x2={p.x+load.fx*arrowScale} y2={p.y-load.fy*arrowScale} stroke="#f2aa63" strokeWidth="2.2" markerEnd="url(#continuumLoadArrow)" />}
         </g>;
       })}
-      <defs><marker id="continuumLoadArrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="none" stroke="#f2aa63" strokeWidth="1.2" /></marker></defs>
-      {result && <text x="14" y="22" fill="#f2aa63" fontSize="10">SOLVED · MAX |U| = {(result.maxDisplacement * 1000).toFixed(4)} mm</text>}
+      {result && range && <>
+        <text x="14" y="18" fill="#e7edf2" fontSize="10">{fieldDefinition.label.toUpperCase()} · {fieldDefinition.location === "nodal" ? "NODAL LINEAR INTERPOLATION" : "CONSTANT PER CST ELEMENT"}</text>
+        <rect x="430" y="25" width="180" height="9" rx="2" fill="url(#cstContourGradient)" />
+        <text x="430" y="47" fill="#e7edf2" fontSize="9" textAnchor="start">{displayContourValue(range.min, field).toFixed(3)} {fieldDefinition.unit}</text>
+        <text x="610" y="47" fill="#e7edf2" fontSize="9" textAnchor="end">{displayContourValue(range.max, field).toFixed(3)} {fieldDefinition.unit}</text>
+        {showDeformed && amplification > 0 && <text x="14" y="35" fill="#f2aa63" fontSize="9">DEFORMATION SCALE ×{amplification.toFixed(2)}</text>}
+      </>}
       {!model.elements.length && <text x="320" y="145" fill="#8ca0ae" textAnchor="middle" fontSize="13">Define at least one triangular element</text>}
     </svg>
-    <small>XY PLANE · MESH CONNECTIVITY · NOT TO SCALE</small>
+    <small>{result ? "RESULT CONTOUR · " + fieldDefinition.location.toUpperCase() + " FIELD" : "XY PLANE · MESH CONNECTIVITY · NOT TO SCALE"}</small>
   </div>;
 }
