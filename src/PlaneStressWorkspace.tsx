@@ -250,6 +250,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
       if (revision !== modelRevision.current) return;
       modelRevision.current++;
       setModel(generated.model);
+      setFormulation("plane-stress");
       setResult(generated.result);
       setBenchmarkReport({ definition: generated.definition, evaluation: generated.evaluation });
       setBenchmarkStudy(null);
