@@ -196,7 +196,7 @@ function App() {
   }
 
   if (workspace === "continuum") return <PlaneStressWorkspace onBack={() => setWorkspace("truss")} />;
-  if (workspace === "q4") return <PlaneStressQ4Workspace onBack={() => setWorkspace("truss")} />;
+  if (workspace === "q4") return <PlaneStressQ4Workspace onBack={() => setWorkspace("continuum")} />;
 
   const maxStress = result ? Math.max(0, ...Object.values(result.stress).map(Math.abs)) : 0;
   const reportTables = result ? [
