@@ -285,7 +285,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
           <p className="hint">Finest mesh elapsed: {finest.elapsedMs.toFixed(2)} ms · Free-DOF residual: {finest.freeDofResidual.toExponential(2)} N · Sampling radius: {finest.definition.sampleRadius.toFixed(3)} m · Samples: {finest.samples.length}</p>
           <div className="result-table continuum-result-table">
             <div className="result-head"><span>ELEMENT / GP</span><span>X · m</span><span>Y · m</span><span>RADIUS · m</span><span>FE HOOP · MPa</span><span>KIRSCH · MPa</span><span>REL. ERROR</span></div>
-            {finest.samples.map((sample,index) => <div className="result-row" key={index}><strong>{sample.elementId}</strong><span>{sample.x.toFixed(4)}</span><span>{sample.y.toFixed(4)}</span><span>{sample.radius.toFixed(4)}</span><span>{(sample.finiteElementHoopStress/1e6).toFixed(4)}</span><span>{(sample.kirschHoopStress/1e6).toFixed(4)}</span><span>{(sample.relativeError*100).toFixed(2)}%</span></div>)}
+            {finest.samples.map((sample,index) => <div className="result-row" key={index}><strong>{sample.elementId} / GP{sample.gaussPoint}</strong><span>{sample.x.toFixed(4)}</span><span>{sample.y.toFixed(4)}</span><span>{sample.radius.toFixed(4)}</span><span>{(sample.finiteElementHoopStress/1e6).toFixed(4)}</span><span>{(sample.kirschHoopStress/1e6).toFixed(4)}</span><span>{(sample.relativeError*100).toFixed(2)}%</span></div>)}
           </div>
         </div>; })()}
         <p className="disclaimer">VALIDATION STATUS <span>Independent analytical comparison · multi-resolution meshes · finite square boundary · polygonal hole · nearest Gauss-point sampling · not code certification</span></p>
