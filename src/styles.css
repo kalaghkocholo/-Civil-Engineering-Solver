@@ -66,3 +66,9 @@
 .mesh-quality-line{padding:8px 18px 2px;font-size:8px;letter-spacing:.6px;font-variant-numeric:tabular-nums}
 .mesh-quality-line.quality-ok{color:#83cabb}
 .mesh-quality-line.quality-warning{color:#efb26f}
+
+
+.prescribed-cell{display:flex;align-items:center;gap:5px;min-width:0}
+.prescribed-cell input[type="checkbox"]{flex:0 0 auto;accent-color:#53b6a6;width:13px;height:13px}
+.prescribed-cell .compact-number{min-width:0;flex:1;padding:6px 4px}
+.prescribed-cell .compact-number:disabled{opacity:.35;cursor:not-allowed}
