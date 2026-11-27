@@ -22,6 +22,16 @@ describe("structured rectangular CST mesh generator", () => {
     expect(assessCSTMeshQuality(model).poorElementCount).toBe(0);
   });
 
+  it("keeps generated coordinates finite at extreme scales and rejects collapsed spacing", () => {
+    const large = generateStructuredRectangleCST({
+      width: Number.MAX_VALUE, height: 1, divisionsX: 2, divisionsY: 1, materials
+    });
+    expect(large.nodes.every(node => Number.isFinite(node.x) && Number.isFinite(node.y))).toBe(true);
+    expect(() => generateStructuredRectangleCST({
+      width: 1e-320, height: 1, divisionsX: 1000, divisionsY: 1, materials
+    })).toThrow(/too small or large/);
+  });
+
   it("returns a ready-to-edit model with empty analysis conditions", () => {
     const model = generateStructuredRectangleCST({
       width: 1, height: 1, divisionsX: 1, divisionsY: 1, materials
