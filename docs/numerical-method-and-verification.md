@@ -155,3 +155,12 @@ The backend:
 This is an SPD iterative solver. It is not suitable for indefinite systems, and the Jacobi preconditioner is not expected to be optimal for highly ill-conditioned meshes or large material contrasts. The cap is a software guard, not a performance promise. A failure to converge is reported rather than silently returning an approximate solution.
 
 The refined 32×6 circular-hole benchmark uses 448 DOFs and exercises the sparse path; the small dense solver remains capped at 300 DOFs. Automated tests compare sparse and dense solutions on an affine patch, verify equilibrium on a 338-DOF rectangular model, check rigid-body/isolated-node rejection, and solve the refined hole benchmark. The continuum workspace now offers both dense and sparse solver selection, and all FEM solves plus Kirsch benchmark/convergence tasks are dispatched to a dedicated Web Worker so the main UI thread is not occupied by the numerical loop. The worker request client uses request IDs, rejects failed requests, and ignores stale solve results when the model changes during an analysis. Stronger preconditioning, worker cancellation/progress reporting, performance profiling and broader verification remain required before exposing larger models as general-purpose workflows.
+
+
+## CST mesh quality diagnostics
+
+`src/fem/mesh-quality.ts` computes per-element area, minimum/maximum interior angle, normalized triangle quality and an edge/altitude aspect ratio. The normalized quality is
+`q = 4 sqrt(3) A / (l1² + l2² + l3²)`,
+which is 1 for an equilateral triangle and tends toward 0 for a degenerate/sliver triangle. The aspect ratio reported is `longestEdge²/(2A)`; it is 2/sqrt(3) for an equilateral triangle and increases as the element becomes more elongated.
+
+The UI reports the minimum quality, minimum angle and number of elements flagged by the heuristic `minimum angle < 15 degrees OR q < 0.15`. This is a diagnostic warning threshold, not a universal acceptance criterion from a design code. Mesh quality is only one part of discretization quality; convergence, element formulation, geometry approximation, boundary conditions and result recovery must also be assessed. The quality module does not automatically repair or reject poor elements.
