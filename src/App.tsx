@@ -5,6 +5,7 @@ import type { Model, Node2D, TrussMember2D, NodalLoad2D, NodalSupport2D } from "
 import { createProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
 import { listProjectsLocally, loadProjectLocally, saveProjectLocally } from "./project-storage";
 import PlaneStressWorkspace from "./PlaneStressWorkspace";
+import PlaneStressQ4Workspace from "./PlaneStressQ4Workspace";
 import EngineeringReport from "./EngineeringReport";
 
 const initialModel: Model = {
@@ -35,7 +36,7 @@ function App() {
   const [projectName, setProjectName] = useState("Structural model");
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [activeProjectCreatedAt, setActiveProjectCreatedAt] = useState<string | null>(null);
-  const [workspace, setWorkspace] = useState<"truss" | "continuum">("truss");
+  const [workspace, setWorkspace] = useState<"truss" | "continuum" | "q4">("truss");
   const [savedProjects, setSavedProjects] = useState<Awaited<ReturnType<typeof listProjectsLocally>>>([]);
   const [savedProjectSelection, setSavedProjectSelection] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
@@ -194,7 +195,7 @@ function App() {
     }
   }
 
-  if (workspace === "continuum") return <PlaneStressWorkspace onBack={() => setWorkspace("truss")} />;
+  if (workspace === "continuum") return <PlaneStressWorkspace onBack={() => setWorkspace("truss")} />;\n  if (workspace === "q4") return <PlaneStressQ4Workspace onBack={() => setWorkspace("truss")} />;
 
   const maxStress = result ? Math.max(0, ...Object.values(result.stress).map(Math.abs)) : 0;
   const reportTables = result ? [
@@ -208,7 +209,7 @@ function App() {
       <header>
         <div className="brand"><Activity /><div><b>CIVIL</b><small>ENGINEERING SOLVER</small></div></div>
         <div className="header-actions">
-          <button className="header-button" onClick={() => setWorkspace("continuum")}><Layers size={14} /> 2D Continuum FEM</button>
+          <button className="header-button" onClick={() => setWorkspace("continuum")}><Layers size={14} /> 2D CST FEM</button>\n          <button className="header-button" onClick={() => setWorkspace("q4")}><Grid3X3 size={14} /> 2D Q4 FEM</button>
           <input className="project-name-input" aria-label="Project name" value={projectName} onChange={event => setProjectName(event.target.value)} />
           <button className="header-button" onClick={startNewProject}><Plus size={14} /> New</button>
           <button className="header-button" onClick={saveLocally}><Save size={14} /> Save</button>
