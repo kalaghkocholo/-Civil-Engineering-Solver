@@ -35,6 +35,23 @@ describe("CST mesh quality assessment", () => {
     expect(report.minimumAngleDegrees).toBeLessThan(15);
   });
 
+  it("keeps normalized quality metrics stable for very large finite geometry", () => {
+    const scale = 1e150;
+    const large: PlaneStressCSTModel = {
+      ...model,
+      nodes: [
+        { id: "A", x: 0, y: 0 },
+        { id: "B", x: scale, y: 0 },
+        { id: "C", x: scale / 2, y: Math.sqrt(3) * scale / 2 }
+      ]
+    };
+    const report = assessCSTMeshQuality(large);
+    expect(report.minimumQuality).toBeCloseTo(1, 12);
+    expect(report.minimumAngleDegrees).toBeCloseTo(60, 10);
+    expect(Number.isFinite(report.maximumAspectRatio)).toBe(true);
+    expect(report.elements[0].area).toBeGreaterThan(0);
+  });
+
   it("rejects missing nodes and degenerate triangles", () => {
     expect(() => assessCSTMeshQuality({
       ...model, elements: [{ ...model.elements[0], nodes: ["A", "B", "missing"] }]
