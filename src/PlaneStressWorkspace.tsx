@@ -98,10 +98,26 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   }
   function toggleSupport(node: string, dof: "ux" | "uy", checked: boolean) {
     const existing = model.supports.find(item => item.node === node);
+    if (!existing && !checked) return;
+    const updated = existing
+      ? { ...existing, [dof]: checked ? 0 : null }
+      : { node, ux: dof === "ux" && checked ? 0 : null, uy: dof === "uy" && checked ? 0 : null };
     const next = existing
-      ? model.supports.map(item => item.node === node ? { ...item, [dof]: checked ? 0 : null } : item)
-      : [...model.supports, { node, ux: dof === "ux" && checked ? 0 : null, uy: dof === "uy" && checked ? 0 : null }];
+      ? updated.ux === null && updated.uy === null
+        ? model.supports.filter(item => item.node !== node)
+        : model.supports.map(item => item.node === node ? updated : item)
+      : [...model.supports, updated];
     commit({ ...model, supports: next });
+  }
+  function updatePrescribedDisplacement(node: string, dof: "ux" | "uy", valueMillimetres: number) {
+    const existing = model.supports.find(item => item.node === node);
+    if (!existing || !Number.isFinite(valueMillimetres)) return;
+    commit({
+      ...model,
+      supports: model.supports.map(item => item.node === node
+        ? { ...item, [dof]: valueMillimetres / 1000 }
+        : item)
+    });
   }
   function addLoad() {
     if (!model.nodes.length) return;
@@ -338,18 +354,18 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
           <article className="panel editor-panel">
             <div className="panel-title"><div><label>05 / BOUNDARY CONDITIONS</label><h2>Prescribed nodal displacements</h2></div></div>
             <div className="editor-table">
-              <div className="table-head support-row"><span>NODE</span><span>UX = 0</span><span>UY = 0</span><span /></div>
+              <div className="table-head support-row"><span>NODE</span><span>UX · mm</span><span>UY · mm</span><span /></div>
               {model.nodes.map(node => {
                 const support = model.supports.find(item => item.node === node.id);
                 return <div className="table-row support-row" key={node.id}>
                   <strong>{node.id}</strong>
-                  <label className="check-cell"><input type="checkbox" checked={support?.ux !== null && support?.ux !== undefined} onChange={event => toggleSupport(node.id, "ux", event.target.checked)} /></label>
-                  <label className="check-cell"><input type="checkbox" checked={support?.uy !== null && support?.uy !== undefined} onChange={event => toggleSupport(node.id, "uy", event.target.checked)} /></label>
+                  <label className="prescribed-cell"><input type="checkbox" aria-label={`Prescribe UX at ${node.id}`} checked={support?.ux !== null && support?.ux !== undefined} onChange={event => toggleSupport(node.id, "ux", event.target.checked)} /><NumberInput ariaLabel={`${node.id} prescribed UX in mm`} value={(support?.ux ?? 0) * 1000} disabled={support?.ux === null || support?.ux === undefined} onChange={value => updatePrescribedDisplacement(node.id, "ux", value)} /></label>
+                  <label className="prescribed-cell"><input type="checkbox" aria-label={`Prescribe UY at ${node.id}`} checked={support?.uy !== null && support?.uy !== undefined} onChange={event => toggleSupport(node.id, "uy", event.target.checked)} /><NumberInput ariaLabel={`${node.id} prescribed UY in mm`} value={(support?.uy ?? 0) * 1000} disabled={support?.uy === null || support?.uy === undefined} onChange={value => updatePrescribedDisplacement(node.id, "uy", value)} /></label>
                   <span />
                 </div>;
               })}
             </div>
-            <p className="hint">Checkboxes prescribe zero displacement. Nonzero prescribed values are supported by the numerical kernel and CESPROJ schema but not yet exposed in this editor.</p>
+            <p className="hint">Tick a degree of freedom to prescribe it. Enter displacement in millimetres; positive and negative values are supported and stored internally in metres.</p>
           </article>
 
           <article className="panel editor-panel">
@@ -407,8 +423,8 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   );
 }
 
-function NumberInput({ value, onChange, ariaLabel, min }: { value: number; onChange: (value: number) => void; ariaLabel: string; min?: number }) {
-  return <input className="compact-number" aria-label={ariaLabel} type="number" value={Number.isFinite(value) ? value : 0} min={min} step="any" onChange={event => onChange(event.currentTarget.value === "" ? 0 : event.currentTarget.valueAsNumber)} />;
+function NumberInput({ value, onChange, ariaLabel, min, disabled }: { value: number; onChange: (value: number) => void; ariaLabel: string; min?: number; disabled?: boolean }) {
+  return <input className="compact-number" aria-label={ariaLabel} type="number" value={Number.isFinite(value) ? value : 0} min={min} step="any" disabled={disabled} onChange={event => onChange(event.currentTarget.value === "" ? 0 : event.currentTarget.valueAsNumber)} />;
 }
 
 function Metric({ label, value, unit }: { label: string; value: string; unit: string }) {
