@@ -13,7 +13,7 @@ This implementation is a development and verification kernel. It is not yet a ge
 - `src/project.ts` owns the persisted CESPROJ document contract and validates external data at import/serialization boundaries.
 - UI components consume domain types; they should not become the source of engineering formulas.
 
-This is the first explicit separation of domain data, persistence, numerical analysis and presentation. Future element families should extend the domain through typed entities and analysis definitions rather than adding unrelated fields to the current truss kernel.
+This is the first explicit separation of domain data, persistence, numerical analysis and presentation. Additional element families extend the domain through typed entities and analysis definitions rather than adding unrelated fields to the truss kernel.
 
 ## Governing formulation
 
@@ -69,21 +69,21 @@ Every new element formulation must have its own analytical tests and documented 
 The current implementation explicitly caps the model at 300 total translational DOFs (150 nodes) before allocating the dense global matrix. This is a protective limit, not a statement that all models below that size are numerically well-conditioned. The dense solver scales poorly with model size and uses a pivot-ratio threshold as a practical singularity/conditioning guard. It does not estimate a formal matrix condition number. Larger models require sparse storage and a suitable direct or iterative solver with preconditioning.
 
 
-## Experimental plane-stress CST kernel
+## Experimental CST continuum kernels: plane stress and plane strain
 
-The separate module `src/fem/plane-stress-cst.ts` implements a three-node constant-strain triangle for isotropic linear-elastic plane stress. It is deliberately isolated from the truss kernel.
+The separate module `src/fem/plane-stress-cst.ts` implements a three-node constant-strain triangle for isotropic linear-elastic plane stress and plane strain. The formulation is selected explicitly and is deliberately isolated from the truss kernel.
 
 For a triangle with signed double area `2A_s`, the constant strain-displacement matrix is
 
 `B = 1/(2A_s) [[b1,0,b2,0,b3,0],[0,c1,0,c2,0,c3],[c1,b1,c2,b2,c3,b3]]`
 
-where `b_i = y_j-y_k` and `c_i = x_k-x_j` under cyclic node indexing. The plane-stress constitutive matrix is
+where `b_i = y_j-y_k` and `c_i = x_k-x_j` under cyclic node indexing. For plane stress, the constitutive matrix is
 
 `D = E/(1-nu²) [[1,nu,0],[nu,1,0],[0,0,(1-nu)/2]]`
 
 and the element stiffness is `k_e = t A B^T D B`, with positive physical area `A=|A_s|`. The signed area in B preserves correct derivatives for either clockwise or counter-clockwise node ordering.
 
-The module assembles a dense global stiffness matrix, applies prescribed in-plane displacements by elimination, solves the free-DOF system, recovers constant element strain/stress and plane-stress von Mises stress, and reports support reactions and equilibrium residuals. The dense CST implementation is capped at 300 global DOFs.
+The module assembles a dense global stiffness matrix, applies prescribed in-plane displacements by elimination, solves the free-DOF system, recovers constant element strain/stress and formulation-appropriate stress. Plane strain recovers the out-of-plane normal stress `sigma_z = nu (sigma_x + sigma_y)`; its von Mises stress includes all three normal stresses and the in-plane shear stress. Both formulations report support reactions and equilibrium residuals. The dense CST implementation is capped at 300 global DOFs.
 
 ### Verification currently included
 
@@ -96,16 +96,16 @@ The module assembles a dense global stiffness matrix, applies prescribed in-plan
 
 ### Explicit limitations
 
-This is a first-order CST formulation: strain and stress are constant within each element. It does not yet provide mesh generation, plane strain, axisymmetric or 3D elements, stress averaging/extrapolation, adaptive refinement, sparse storage, nonlinear behavior, or a user-facing continuum workflow. The kernel must pass CI and further independent benchmark comparison before being treated as a verified engineering feature. A patch test verifies consistency for a constant-strain field; it does not by itself establish accuracy for general stress gradients or design use.
+This is a first-order CST formulation: strain and stress are constant within each element. Both plane-stress and plane-strain constitutive matrices have analytical patch tests. The application exposes both formulations in the continuum workspace and stores them as separate CESPROJ schema versions (v2 and v3). Axisymmetric or 3D elements, stress averaging/extrapolation, adaptive refinement, nonlinear behavior and general-purpose automatic meshing are not implemented. A patch test verifies consistency for a constant-strain field; it does not by itself establish accuracy for general stress gradients or design use.
 
 
 ## Continuum post-processing and result interpretation
 
-The plane-stress workspace exposes the following result fields through `src/fem/plane-stress-postprocess.ts`:
+The continuum workspace exposes the following result fields through `src/fem/plane-stress-postprocess.ts`:
 
 - Nodal displacement components (u_x), (u_y), and magnitude (|u|). These are nodal solver unknowns and are interpolated linearly inside each CST triangle to construct iso-bands.
 - Element-constant strains (epsilon_x), (epsilon_y), and engineering shear strain (gamma_{xy}).
-- Element-constant stresses (sigma_x), (sigma_y), (	au_{xy}), in-plane principal stresses (sigma_1,sigma_2), and plane-stress von Mises equivalent stress.
+- Element-constant stresses (sigma_x), (sigma_y), (	au_{xy}), in-plane principal stresses (sigma_1,sigma_2), and von Mises equivalent stress. For plane strain, the recovered out-of-plane normal stress is also available in element results and is included in the three-dimensional von Mises expression; the principal stress contour fields remain explicitly in-plane.
 
 For each CST element, principal stresses are recovered from the in-plane stress tensor:
 `sigma_(1,2) = (sigma_x + sigma_y)/2 +/- sqrt(((sigma_x-sigma_y)/2)^2 + tau_xy^2)`.
@@ -114,7 +114,7 @@ Nodal displacement contour bands are generated by clipping the triangle's piecew
 
 The deformed mesh is a visualization only. Its automatic amplification maps the maximum displacement to 15% of the model's characteristic span; it does not change solver displacements, loads, geometry, or reported results. The legend reports the amplification factor. Do not interpret amplified geometry as physical scale.
 
-These display features do not increase the underlying numerical verification level. The CST kernel remains dense and limited to 300 DOFs. It has not yet been benchmarked on the finite plate-with-hole problem against the Kirsch solution or an independently executed commercial/reference solver. No design certification or safety-critical use is implied.
+These display features do not increase the underlying numerical verification level. The dense CST kernel is limited to 300 DOFs; an experimental sparse Jacobi-PCG path is available with a 10,000-DOF guard. The finite plate-with-hole benchmark and common-ring sampling study are diagnostic; they do not constitute independent commercial/reference solver agreement or design certification. No safety-critical use is implied.
 
 
 ## Plate with a circular hole: Kirsch benchmark harness
@@ -174,7 +174,7 @@ For a constant traction on an edge of length `L` and element thickness `h`, the 
 `f_(i,x)=f_(j,x)=t_x L h/2`, `f_(i,y)=f_(j,y)=t_y L h/2`.
 The components are global Cartesian directions; the solver does not infer an outward normal or pressure sign from edge orientation. A user representing pressure must supply the intended global vector direction. The load is assembled into the global RHS in both dense and sparse paths and included in global force-balance reporting.
 
-CESPROJ v2 accepts an optional `edgeTractions` array so earlier v2 files without the field remain valid. Import validation checks IDs, element references, edge indices and finite traction components. Tests verify the consistent nodal forces, support reactions, global force balance and dense/sparse agreement for a fully restrained triangular patch. Only constant traction per edge is currently supported; spatially varying traction, pressure-following deformed normals and general line-load interpolation are not implemented.
+CESPROJ v2 (plane stress) and v3 (plane strain) accept an optional `edgeTractions` array so earlier project files without the field remain valid. Import validation checks IDs, element references, edge indices and finite traction components. Tests verify the consistent nodal forces, support reactions, global force balance and dense/sparse agreement for a fully restrained triangular patch. Only constant traction per edge is currently supported; spatially varying traction, pressure-following deformed normals and general line-load interpolation are not implemented.
 
 
 ## Consistent edge-traction loading
@@ -201,7 +201,7 @@ The total resultant is `A h b`. Dense and sparse assembly both add this vector t
 
 The continuum model also accepts optional per-element body-force density records `(b_x,b_y)` in N/m³. For a constant body-force density over a CST triangle of area `A` and thickness `h`, the consistent nodal force at each of the three nodes is `f_i = b A h / 3`. The global resultant is `b A h`. Both dense and sparse solvers assemble this contribution into the global RHS and include its resultant in the global force-balance check.
 
-The UI exposes global X/Y body-force density in kN/m³. This supports equivalent gravity loading when the user supplies `b = rho g`; the current material definition does not yet store mass density or automatically generate self-weight. CESPROJ v2 accepts an optional `bodyForces` array for backward compatibility with older v2 files. Tests verify equal nodal integration on a triangle, reaction equilibrium and dense/sparse agreement. Spatially varying body-force fields and inertia/dynamic mass terms are not implemented.
+The UI exposes global X/Y body-force density in kN/m³. This supports equivalent gravity loading when the user supplies `b = rho g`; the current material definition does not yet store mass density or automatically generate self-weight. CESPROJ v2 (plane stress) and v3 (plane strain) accept an optional `bodyForces` array for backward compatibility with earlier continuum files. Tests verify equal nodal integration on a triangle, reaction equilibrium and dense/sparse agreement. Spatially varying body-force fields and inertia/dynamic mass terms are not implemented.
 
 
 ## Printable engineering report output
