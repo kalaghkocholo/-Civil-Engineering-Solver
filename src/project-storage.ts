@@ -23,11 +23,12 @@ function openDatabase(): Promise<IDBDatabase> {
 }
 
 export async function saveProjectLocally(project: ProjectDocument): Promise<void> {
+  const validated = parseProjectJson(JSON.stringify(project));
   const db = await openDatabase();
   try {
     await new Promise<void>((resolve, reject) => {
       const transaction = db.transaction(STORE, "readwrite");
-      transaction.objectStore(STORE).put(project);
+      transaction.objectStore(STORE).put(validated);
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error ?? new Error("Could not save project."));
       transaction.onabort = () => reject(transaction.error ?? new Error("Project save was aborted."));
