@@ -44,4 +44,41 @@ export type Model = Truss2DModel;
 export type SIUnitSystem = "SI";
 
 export type AnalysisDefinition =
-  | { type: "linear-static"; elementFamily: "truss-2d" };
+  | { type: "linear-static"; elementFamily: "truss-2d" }\n  | PlaneStressCSTAnalysis;
+
+
+/** Isotropic, linear-elastic material for 2D plane-stress continuum elements. */
+export type PlaneStressMaterial2D = {
+  id: string;
+  E: number;
+  nu: number;
+  thickness: number;
+};
+
+/** Three-node constant-strain triangle; node order may be clockwise or counter-clockwise. */
+export type CSTElement2D = {
+  id: string;
+  nodes: [string, string, string];
+  material: string;
+};
+
+/** Prescribed in-plane displacements; null means the corresponding DOF is free. */
+export type PlaneStressSupport2D = {
+  node: string;
+  ux: number | null;
+  uy: number | null;
+};
+
+export type PlaneStressCSTModel = {
+  nodes: Node2D[];
+  materials: PlaneStressMaterial2D[];
+  elements: CSTElement2D[];
+  loads: NodalLoad2D[];
+  supports: PlaneStressSupport2D[];
+};
+
+export type PlaneStressCSTAnalysis = {
+  type: "linear-static";
+  elementFamily: "cst-2d";
+  formulation: "plane-stress";
+};
