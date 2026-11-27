@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import { Activity, ArrowLeft, Download, Play, Plus, Save, Trash2, Upload } from "lucide-react";
+import { Activity, ArrowLeft, Download, FileText, Play, Plus, Save, Trash2, Upload } from "lucide-react";
 import type { Node2D, PlaneStressCSTModel } from "./domain/model";
 import { solvePlaneStressCSTInWorker, runKirschBenchmarkInWorker, runKirschStudyInWorker, type SolverMethod, type WorkspaceSolveResult } from "./fem/solver-client";
 import { createPlaneStressProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
@@ -7,6 +7,7 @@ import { listProjectsLocally, loadProjectLocally, saveProjectLocally } from "./p
 import type { KirschConvergenceRow, PlateHoleBenchmarkDefinition, PlateHoleBenchmarkEvaluation } from "./fem/benchmarks/plate-hole";
 import { clipScalarPolygon, contourColor, contourRange, CST_CONTOUR_FIELDS, getElementContourValue, getNodalContourValues, type CSTContourField } from "./fem/plane-stress-postprocess";
 import { assessCSTMeshQuality } from "./fem/mesh-quality";
+import EngineeringReport from "./EngineeringReport";
 
 const initialModel: PlaneStressCSTModel = {
   nodes: [
@@ -351,6 +352,15 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const maxDisplacement = result?.maxDisplacement ?? 0;
   const maxVonMises = result ? Math.max(0, ...Object.values(result.elements).map(element => element.vonMises)) : 0;
   const meshQuality = (() => { try { return assessCSTMeshQuality(model); } catch { return null; } })();
+  const reportTables = result ? [
+    { title: "Nodal displacements and reactions", columns: ["Node", "X (m)", "Y (m)", "UX (mm)", "UY (mm)", "RX (N)", "RY (N)"], rows: model.nodes.map(node => [node.id, node.x.toExponential(4), node.y.toExponential(4), (result.displacement[node.id].ux * 1000).toFixed(6), (result.displacement[node.id].uy * 1000).toFixed(6), (result.reactions[node.id]?.rx ?? 0).toFixed(4), (result.reactions[node.id]?.ry ?? 0).toFixed(4)]) },
+    { title: "CST element results", columns: ["Element", "Area (m²)", "EX", "EY", "GAMMA XY", "SX (MPa)", "SY (MPa)", "TXY (MPa)", "VON MISES (MPa)"], rows: model.elements.map(element => { const value = result.elements[element.id]; return [element.id, value.area.toExponential(4), value.strain.ex.toExponential(4), value.strain.ey.toExponential(4), value.strain.gammaXY.toExponential(4), (value.stress.sx / 1e6).toFixed(4), (value.stress.sy / 1e6).toFixed(4), (value.stress.txy / 1e6).toFixed(4), (value.vonMises / 1e6).toFixed(4)]; }) },
+    { title: "Materials", columns: ["Material", "E (Pa)", "Poisson ratio", "Thickness (m)"], rows: model.materials.map(material => [material.id, material.E.toExponential(4), material.nu.toString(), material.thickness.toExponential(4)]) },
+    { title: "Nodal loads", columns: ["Node", "FX (N)", "FY (N)"], rows: model.loads.map(load => [load.node, load.fx.toFixed(4), load.fy.toFixed(4)]) },
+    { title: "Prescribed displacements", columns: ["Node", "UX (m)", "UY (m)"], rows: model.supports.map(support => [support.node, support.ux === null ? "Free" : support.ux.toExponential(4), support.uy === null ? "Free" : support.uy.toExponential(4)]) },
+    { title: "Constant edge tractions", columns: ["ID", "Element", "Local edge", "TX (Pa)", "TY (Pa)"], rows: (model.edgeTractions ?? []).map(load => [load.id, load.element, String(load.edge), load.tx.toExponential(4), load.ty.toExponential(4)]) },
+    { title: "Element body-force densities", columns: ["ID", "Element", "BX (N/m³)", "BY (N/m³)"], rows: (model.bodyForces ?? []).map(load => [load.id, load.element, load.bx.toExponential(4), load.by.toExponential(4)]) }
+  ] : [];
 
   return (
     <main className="app continuum-app">
@@ -359,6 +369,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
         <div className="header-actions">
           <button className="header-button" onClick={onBack}><ArrowLeft size={14} /> Truss workspace</button>
           <button className="header-button" onClick={saveLocally}><Save size={14} /> Save</button>
+          {result && <button className="header-button" onClick={() => window.print()}><FileText size={14} /> Print / Save PDF</button>}
           <select className="saved-project-select" aria-label="Open saved continuum project" defaultValue="" onChange={event => void openSavedProject(event.target.value)}><option value="">Open local project…</option>{savedProjects.map(project => <option key={project.metadata.id} value={project.metadata.id}>{project.metadata.name}</option>)}</select>
           <button className="header-button" onClick={exportProject}><Download size={14} /> Export</button>
           <button className="header-button" onClick={() => fileInput.current?.click()}><Upload size={14} /> Import</button>
@@ -523,6 +534,22 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
           <div className="disclaimer">EXPERIMENTAL FEM KERNEL <span>Linear isotropic plane stress · 3-node CST · Not yet validated for safety-critical design</span></div>
         </article>
         <footer>CIVIL ENGINEERING SOLVER <span>CONTINUUM FEM · EXPERIMENTAL</span></footer>
+        {result && <EngineeringReport
+          title="2D Plane Stress — Linear Static Analysis"
+          subtitle="Isotropic linear elasticity · Three-node constant-strain triangle (CST)"
+          generatedAt={new Date().toLocaleString()}
+          summary={[
+            model.nodes.length + " nodes · " + model.elements.length + " CST elements · " + model.materials.length + " materials",
+            "Solver: " + (solverMethod === "dense" ? "dense direct" : "Jacobi-preconditioned conjugate gradients"),
+            "Maximum displacement: " + (maxDisplacement * 1000).toFixed(6) + " mm",
+            "Maximum element von Mises stress: " + (maxVonMises / 1e6).toFixed(4) + " MPa",
+            "Free-DOF residual: " + result.freeDofResidual.toExponential(3) + " N",
+            "Global force-balance residual: " + result.forceBalance.resultant.toExponential(3) + " N",
+            meshQuality ? "Minimum mesh quality q: " + meshQuality.minimumQuality.toFixed(4) + " · flagged elements: " + meshQuality.poorElementCount : "Mesh quality: unavailable"
+          ]}
+          tables={reportTables}
+          notes={<ul><li>2D isotropic linear-elastic plane stress; small displacement and small strain.</li><li>Three-node CST triangles have constant strain and stress per element. No nodal stress averaging is used.</li><li>Displacements are in metres, forces in newtons, stress in pascals, thickness in metres and body-force density in N/m³ internally.</li><li>Edge traction components are global Cartesian values. The user must ensure loaded element edges represent the intended boundary.</li><li>Mesh quality thresholds are diagnostic heuristics, not design-code acceptance criteria.</li></ul>}
+        />}
       </div>
     </main>
   );
