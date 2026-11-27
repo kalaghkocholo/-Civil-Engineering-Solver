@@ -201,6 +201,38 @@ export function solvePlaneStressCST(model: PlaneStressCSTModel): PlaneStressCSTR
     elementData.set(element.id, { dofs, matrices });
   }
 
+  const elementById = new Map(model.elements.map(element => [element.id, element]));
+  const tractionIds = new Set<string>();
+  const edgeNodePairs = [[0, 1], [1, 2], [2, 0]] as const;
+  for (const traction of model.edgeTractions ?? []) {
+    if (!traction.id.trim() || tractionIds.has(traction.id)) {
+      throw new Error("CST edge-traction IDs must be non-empty and unique.");
+    }
+    tractionIds.add(traction.id);
+    if (!Number.isInteger(traction.edge) || traction.edge < 0 || traction.edge > 2
+      || !finite(traction.tx) || !finite(traction.ty)) {
+      throw new Error(`Edge traction ${traction.id} has invalid edge index or non-finite traction components.`);
+    }
+    const element = elementById.get(traction.element);
+    if (!element) throw new Error(`Edge traction ${traction.id} references missing element ${traction.element}.`);
+    const [localA, localB] = edgeNodePairs[traction.edge];
+    const nodeA = model.nodes[nodeDof.get(element.nodes[localA])! / 2];
+    const nodeB = model.nodes[nodeDof.get(element.nodes[localB])! / 2];
+    const edgeLength = Math.hypot(nodeB.x - nodeA.x, nodeB.y - nodeA.y);
+    if (!(edgeLength > 0) || !finite(edgeLength)) {
+      throw new Error(`Edge traction ${traction.id} is applied to a zero-length edge.`);
+    }
+    const thickness = materials.get(element.material)!.thickness;
+    // Consistent nodal load for constant traction: f_i = t * L * thickness / 2.
+    const scale = edgeLength * thickness / 2;
+    const dofA = nodeDof.get(nodeA.id)!;
+    const dofB = nodeDof.get(nodeB.id)!;
+    F[dofA] += scale * traction.tx;
+    F[dofA + 1] += scale * traction.ty;
+    F[dofB] += scale * traction.tx;
+    F[dofB + 1] += scale * traction.ty;
+  }
+
   for (const load of model.loads) {
     const start = nodeDof.get(load.node);
     if (start === undefined) throw new Error(`Load references missing node ${load.node}.`);
