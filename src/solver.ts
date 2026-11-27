@@ -1,4 +1,196 @@
-export type Model={nodes:{id:string;x:number;y:number}[];members:{id:string;a:string;b:string;E:number;A:number}[];loads:{node:string;fx:number;fy:number}[];supports:{node:string;ux:boolean;uy:boolean}[]};
-export type Result={u:Record<string,{ux:number;uy:number}>;axialForce:Record<string,number>;stress:Record<string,number>;reactions:Record<string,{rx:number;ry:number}>;maxDisplacement:number;residual:number};
-function linearSolve(A:number[][],b:number[]):number[]{const n=b.length;if(A.length!==n||A.some(r=>r.length!==n))throw Error("Matrix must be square");const m=A.map((r,i)=>[...r,b[i]]);for(let k=0;k<n;k++){let p=k;for(let i=k+1;i<n;i++)if(Math.abs(m[i][k])>Math.abs(m[p][k]))p=i;const scale=Math.max(1,...m[p].slice(0,n).map(Math.abs));if(Math.abs(m[p][k])<1e-12*scale)throw Error("Singular stiffness matrix: check supports and structural stability");[m[k],m[p]]=[m[p],m[k]];const d=m[k][k];for(let j=k;j<=n;j++)m[k][j]/=d;for(let i=0;i<n;i++)if(i!==k){const f=m[i][k];for(let j=k;j<=n;j++)m[i][j]-=f*m[k][j];}}return m.map(r=>r[n]);}
-export function solveTruss2D(model:Model):Result{const ids=new Map(model.nodes.map((n,i)=>[n.id,2*i]));if(ids.size!==model.nodes.length)throw Error("Duplicate node IDs");const nd=2*model.nodes.length,K=Array.from({length:nd},()=>Array(nd).fill(0) as number[]),F=Array(nd).fill(0) as number[],geom=new Map<string,{c:number;s:number;L:number;EA:number;A:number}>();for(const l of model.loads){const i=ids.get(l.node);if(i===undefined)throw Error("Load references missing node");F[i]+=l.fx;F[i+1]+=l.fy;}for(const e of model.members){if(geom.has(e.id))throw Error("Duplicate member IDs");const i=ids.get(e.a),j=ids.get(e.b),a=model.nodes.find(n=>n.id===e.a),b=model.nodes.find(n=>n.id===e.b);if(i===undefined||j===undefined||!a||!b)throw Error("Member references missing node");const dx=b.x-a.x,dy=b.y-a.y,L=Math.hypot(dx,dy);if(!(L>0&&e.E>0&&e.A>0))throw Error("Member length, E and A must be positive");const c=dx/L,s=dy/L,k=e.E*e.A/L,v=[c*c,c*s,-c*c,-c*s,c*s,s*s,-c*s,-s*s,-c*c,-c*s,c*c,c*s,-c*s,-s*s,c*s,s*s],d=[i,i+1,j,j+1];for(let r=0;r<4;r++)for(let q=0;q<4;q++)K[d[r]][d[q]]+=k*v[4*r+q];geom.set(e.id,{c,s,L,EA:e.E*e.A,A:e.A});}const fixed=new Set<number>();for(const s of model.supports){const i=ids.get(s.node);if(i===undefined)throw Error("Support references missing node");if(s.ux)fixed.add(i);if(s.uy)fixed.add(i+1);}const free=Array.from({length:nd},(_,i)=>i).filter(i=>!fixed.has(i));if(!free.length)throw Error("No free degrees of freedom");const uf=linearSolve(free.map(i=>free.map(j=>K[i][j])),free.map(i=>F[i])),U=Array(nd).fill(0) as number[];free.forEach((i,k)=>U[i]=uf[k]);const KU=K.map(r=>r.reduce((sum,v,j)=>sum+v*U[j],0)),res=KU.map((v,i)=>v-F[i]),u:Result["u"]={},reactions:Result["reactions"]={};model.nodes.forEach((n,k)=>{const i=2*k;u[n.id]={ux:U[i],uy:U[i+1]};reactions[n.id]={rx:fixed.has(i)?res[i]:0,ry:fixed.has(i+1)?res[i+1]:0};});const axialForce:Record<string,number>={},stress:Record<string,number>={};for(const e of model.members){const g=geom.get(e.id)!,i=ids.get(e.a)!,j=ids.get(e.b)!,extension=g.c*(U[j]-U[i])+g.s*(U[j+1]-U[i+1]),N=g.EA/g.L*extension;axialForce[e.id]=N;stress[e.id]=N/g.A;}return{u,axialForce,stress,reactions,maxDisplacement:Math.max(0,...Object.values(u).map(v=>Math.hypot(v.ux,v.uy))),residual:Math.hypot(...res.map((v,i)=>fixed.has(i)?0:v))};}
+/**
+ * Small-model 2D pin-jointed truss solver.
+ * SI convention: coordinates [m], E [Pa], area [m²], loads [N].
+ * Dense direct solver is intentionally limited to verification/small models.
+ */
+export type Model = {
+  nodes: { id: string; x: number; y: number }[];
+  members: { id: string; a: string; b: string; E: number; A: number }[];
+  loads: { node: string; fx: number; fy: number }[];
+  supports: { node: string; ux: boolean; uy: boolean }[];
+};
+
+export type Result = {
+  u: Record<string, { ux: number; uy: number }>;
+  axialForce: Record<string, number>;
+  stress: Record<string, number>;
+  reactions: Record<string, { rx: number; ry: number }>;
+  maxDisplacement: number;
+  freeDofResidual: number;
+  forceBalance: { x: number; y: number; resultant: number };
+};
+
+const finite = (value: number) => Number.isFinite(value);
+
+function solveLinearSystem(matrix: number[][], rhs: number[]): number[] {
+  const n = rhs.length;
+  if (matrix.length !== n || matrix.some(row => row.length !== n)) {
+    throw new Error("Reduced stiffness matrix must be square.");
+  }
+  if (n === 0) throw new Error("The model has no free degrees of freedom.");
+
+  const a = matrix.map((row, i) => [...row, rhs[i]]);
+  const rowScales = a.map(row => Math.max(...row.slice(0, n).map(Math.abs)));
+  if (rowScales.some(scale => !finite(scale) || scale === 0)) {
+    throw new Error("Singular stiffness matrix: at least one free DOF has no stiffness.");
+  }
+
+  // Scaled partial pivoting is more reliable than an absolute pivot threshold.
+  for (let col = 0; col < n; col++) {
+    let pivot = col;
+    let bestRatio = Math.abs(a[col][col]) / rowScales[col];
+    for (let row = col + 1; row < n; row++) {
+      const ratio = Math.abs(a[row][col]) / rowScales[row];
+      if (ratio > bestRatio) {
+        bestRatio = ratio;
+        pivot = row;
+      }
+    }
+    if (bestRatio <= 1e-12) {
+      throw new Error("Singular or ill-conditioned stiffness matrix: check supports, connectivity and structural stability.");
+    }
+    [a[col], a[pivot]] = [a[pivot], a[col]];
+    [rowScales[col], rowScales[pivot]] = [rowScales[pivot], rowScales[col]];
+
+    const diagonal = a[col][col];
+    for (let j = col; j <= n; j++) a[col][j] /= diagonal;
+
+    for (let row = 0; row < n; row++) {
+      if (row === col) continue;
+      const factor = a[row][col];
+      if (factor === 0) continue;
+      for (let j = col; j <= n; j++) a[row][j] -= factor * a[col][j];
+    }
+  }
+
+  const solution = a.map(row => row[n]);
+  if (solution.some(value => !finite(value))) {
+    throw new Error("The linear system produced a non-finite solution.");
+  }
+  return solution;
+}
+
+export function solveTruss2D(model: Model): Result {
+  if (!model.nodes.length) throw new Error("The model must contain at least one node.");
+
+  const nodeIndex = new Map<string, number>();
+  model.nodes.forEach((node, index) => {
+    if (!node.id.trim() || nodeIndex.has(node.id)) throw new Error("Node IDs must be non-empty and unique.");
+    if (!finite(node.x) || !finite(node.y)) throw new Error(`Node ${node.id} has non-finite coordinates.`);
+    nodeIndex.set(node.id, 2 * index);
+  });
+
+  const dofCount = 2 * model.nodes.length;
+  const stiffness = Array.from({ length: dofCount }, () => Array(dofCount).fill(0) as number[]);
+  const force = Array(dofCount).fill(0) as number[];
+  const geometry = new Map<string, { c: number; s: number; length: number; EA: number; area: number }>();
+  const memberIds = new Set<string>();
+
+  for (const load of model.loads) {
+    const index = nodeIndex.get(load.node);
+    if (index === undefined) throw new Error(`Load references missing node ${load.node}.`);
+    if (!finite(load.fx) || !finite(load.fy)) throw new Error("Nodal loads must be finite.");
+    force[index] += load.fx;
+    force[index + 1] += load.fy;
+  }
+
+  for (const member of model.members) {
+    if (!member.id.trim() || memberIds.has(member.id)) throw new Error("Member IDs must be non-empty and unique.");
+    memberIds.add(member.id);
+    const ia = nodeIndex.get(member.a);
+    const ib = nodeIndex.get(member.b);
+    if (ia === undefined || ib === undefined) throw new Error(`Member ${member.id} references a missing node.`);
+    if (!finite(member.E) || !finite(member.A) || member.E <= 0 || member.A <= 0) {
+      throw new Error(`Member ${member.id} must have positive finite E and area.`);
+    }
+
+    const nodeA = model.nodes[ia / 2];
+    const nodeB = model.nodes[ib / 2];
+    const dx = nodeB.x - nodeA.x;
+    const dy = nodeB.y - nodeA.y;
+    const length = Math.hypot(dx, dy);
+    if (!(length > 0) || !finite(length)) throw new Error(`Member ${member.id} has zero or invalid length.`);
+
+    const c = dx / length;
+    const s = dy / length;
+    const EA = member.E * member.A;
+    const k = EA / length;
+    const local = [
+      c*c, c*s, -c*c, -c*s,
+      c*s, s*s, -c*s, -s*s,
+      -c*c, -c*s, c*c, c*s,
+      -c*s, -s*s, c*s, s*s
+    ];
+    const dofs = [ia, ia + 1, ib, ib + 1];
+    for (let row = 0; row < 4; row++) {
+      for (let col = 0; col < 4; col++) {
+        stiffness[dofs[row]][dofs[col]] += k * local[4 * row + col];
+      }
+    }
+    geometry.set(member.id, { c, s, length, EA, area: member.A });
+  }
+
+  const constrained = new Set<number>();
+  for (const support of model.supports) {
+    const index = nodeIndex.get(support.node);
+    if (index === undefined) throw new Error(`Support references missing node ${support.node}.`);
+    if (support.ux) constrained.add(index);
+    if (support.uy) constrained.add(index + 1);
+  }
+
+  const freeDofs = Array.from({ length: dofCount }, (_, index) => index)
+    .filter(index => !constrained.has(index));
+  if (!freeDofs.length) throw new Error("The model has no free degrees of freedom.");
+
+  const reducedStiffness = freeDofs.map(row => freeDofs.map(col => stiffness[row][col]));
+  const reducedForce = freeDofs.map(index => force[index]);
+  const freeDisplacements = solveLinearSystem(reducedStiffness, reducedForce);
+  const displacement = Array(dofCount).fill(0) as number[];
+  freeDofs.forEach((index, i) => { displacement[index] = freeDisplacements[i]; });
+
+  const internalForce = stiffness.map(row =>
+    row.reduce((sum, value, col) => sum + value * displacement[col], 0)
+  );
+  const residual = internalForce.map((value, index) => value - force[index]);
+  const u: Result["u"] = {};
+  const reactions: Result["reactions"] = {};
+
+  model.nodes.forEach((node, index) => {
+    const dof = 2 * index;
+    u[node.id] = { ux: displacement[dof], uy: displacement[dof + 1] };
+    reactions[node.id] = {
+      rx: constrained.has(dof) ? residual[dof] : 0,
+      ry: constrained.has(dof + 1) ? residual[dof + 1] : 0
+    };
+  });
+
+  const axialForce: Result["axialForce"] = {};
+  const stress: Result["stress"] = {};
+  for (const member of model.members) {
+    const g = geometry.get(member.id)!;
+    const ia = nodeIndex.get(member.a)!;
+    const ib = nodeIndex.get(member.b)!;
+    const extension = g.c * (displacement[ib] - displacement[ia])
+      + g.s * (displacement[ib + 1] - displacement[ia + 1]);
+    const normalForce = (g.EA / g.length) * extension;
+    axialForce[member.id] = normalForce;
+    stress[member.id] = normalForce / g.area;
+  }
+
+  const reactionX = Object.values(reactions).reduce((sum, value) => sum + value.rx, 0);
+  const reactionY = Object.values(reactions).reduce((sum, value) => sum + value.ry, 0);
+  const appliedX = model.loads.reduce((sum, load) => sum + load.fx, 0);
+  const appliedY = model.loads.reduce((sum, load) => sum + load.fy, 0);
+  const balanceX = reactionX + appliedX;
+  const balanceY = reactionY + appliedY;
+
+  return {
+    u,
+    axialForce,
+    stress,
+    reactions,
+    maxDisplacement: Math.max(0, ...Object.values(u).map(value => Math.hypot(value.ux, value.uy))),
+    freeDofResidual: Math.hypot(...freeDofs.map(index => residual[index])),
+    forceBalance: { x: balanceX, y: balanceY, resultant: Math.hypot(balanceX, balanceY) }
+  };
+}
