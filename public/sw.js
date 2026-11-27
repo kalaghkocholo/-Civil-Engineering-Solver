@@ -8,9 +8,9 @@ async function precacheApplication() {
   const assets = new Set(APP_SHELL);
   for (const entry of Object.values(manifest)) {
     if (!entry || typeof entry !== "object") continue;
-    if (typeof entry.file === "string") assets.add("/" + entry.file.replace(/^\\//, ""));
+    if (typeof entry.file === "string") assets.add("/" + entry.file);
     for (const file of [...(entry.css || []), ...(entry.assets || [])]) {
-      if (typeof file === "string") assets.add("/" + file.replace(/^\\//, ""));
+      if (typeof file === "string") assets.add("/" + file);
     }
   }
   const cache = await caches.open(CACHE_NAME);
