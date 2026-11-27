@@ -28,7 +28,9 @@ workerScope.onmessage = (event: MessageEvent<WorkerRequest>) => {
         ? solveCST2D(request.model, request.formulation)
         : solveCST2DSparse(request.model, request.formulation);
     } else if (request.task === "solve-q4") {
-      data = request.method === "dense"\n        ? solveQ4_2D(request.model, request.formulation)\n        : solveQ4_2DSparse(request.model, request.formulation);
+      data = request.method === "dense"
+        ? solveQ4_2D(request.model, request.formulation)
+        : solveQ4_2DSparse(request.model, request.formulation);
     } else if (request.task === "kirsch-study") {
       data = runKirschConvergenceStudy();
     } else {
