@@ -102,6 +102,12 @@ describe("Bilinear Q4 quadrilateral element", () => {
       { id: "C", x: 2, y: 0 }, { id: "D", x: 3, y: 0 }
     ];
     expect(() => computeQ4ElementMatrices(degenerate, material)).toThrow(/Jacobian/);
+    const foldedBetweenGaussPoints: [Node2D, Node2D, Node2D, Node2D] = [
+      { id: "A", x: 0, y: 0 }, { id: "B", x: -1, y: -1 },
+      { id: "C", x: 0, y: -1 }, { id: "D", x: 2, y: 3 }
+    ];
+    expect(() => computeQ4ElementMatrices(foldedBetweenGaussPoints, material))
+      .toThrow(/Jacobian determinant/);
     expect(() => computeQ4ElementMatrices(nodes, { ...material, nu: 0.5 }, "plane-strain"))
       .toThrow(/material/);
   });
