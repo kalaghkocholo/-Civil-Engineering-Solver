@@ -24,6 +24,7 @@ A standalone, browser-first engineering analysis platform. This repository is in
 - Versioned `.cesproj` project documents (truss v1 and continuum v2)
 - Local project persistence through IndexedDB
 - Project import/export
+- Printable engineering reports for solved truss and plane-stress models; use the browser print dialog to save as PDF
 - Automated analytical and schema validation tests
 - PWA manifest and service-worker foundation
 
