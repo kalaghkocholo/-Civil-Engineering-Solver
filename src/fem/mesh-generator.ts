@@ -1,4 +1,4 @@
-import type { CSTElement2D, Node2D, PlaneStressCSTModel } from "../domain/model";
+import type { CSTElement2D, Node2D, PlaneStressCSTModel, PlaneStressQ4Model, Q4Element2D } from "../domain/model";
 
 export const MAX_STRUCTURED_MESH_NODES = 5_000;
 
@@ -84,6 +84,66 @@ export function createStructuredCSTModel(
     || material.nu <= -1 || material.nu >= 0.5 || !Number.isFinite(material.thickness)
     || material.thickness <= 0) {
     throw new Error("The selected mesh material has invalid elastic properties or thickness.");
+  }
+  return { ...mesh, materials: materials.map(item => ({ ...item })), loads: [], supports: [], edgeTractions: [], bodyForces: [] };
+}
+
+
+export type StructuredQ4Mesh = {
+  nodes: Node2D[];
+  elements: Q4Element2D[];
+  width: number;
+  height: number;
+  divisionsX: number;
+  divisionsY: number;
+};
+
+/** Uniform rectangular mesh of counter-clockwise bilinear Q4 quadrilaterals. */
+export function generateStructuredQ4Rectangle(options: StructuredRectangleOptions): StructuredQ4Mesh {
+  const { width, height, divisionsX, divisionsY, materialId } = options;
+  if (!Number.isFinite(width) || width <= 0 || !Number.isFinite(height) || height <= 0) {
+    throw new Error("Rectangle width and height must be finite positive metre values.");
+  }
+  if (!Number.isSafeInteger(divisionsX) || divisionsX < 1 || !Number.isSafeInteger(divisionsY) || divisionsY < 1) {
+    throw new Error("Structured mesh divisions must be positive integers.");
+  }
+  if (!materialId.trim()) throw new Error("A valid material ID is required for structured Q4 meshing.");
+  const spacingX = width / divisionsX, spacingY = height / divisionsY;
+  if (!Number.isFinite(spacingX) || spacingX <= 0 || !Number.isFinite(spacingY) || spacingY <= 0) {
+    throw new Error("Rectangle dimensions are too small or large for the requested subdivisions.");
+  }
+  const nodeCount = (divisionsX + 1) * (divisionsY + 1);
+  if (!Number.isSafeInteger(nodeCount) || nodeCount > MAX_STRUCTURED_MESH_NODES) {
+    throw new Error(`Structured mesh node limit exceeded: ${nodeCount} requested; maximum is ${MAX_STRUCTURED_MESH_NODES}.`);
+  }
+  const nodes: Node2D[] = [];
+  const nodeId = (i: number, j: number) => `N${j * (divisionsX + 1) + i + 1}`;
+  for (let j = 0; j <= divisionsY; j++) for (let i = 0; i <= divisionsX; i++) {
+    const x = width * (i / divisionsX), y = height * (j / divisionsY);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error("Generated mesh coordinates exceed the finite numeric range.");
+    nodes.push({ id: nodeId(i, j), x, y });
+  }
+  const elements: Q4Element2D[] = [];
+  for (let j = 0; j < divisionsY; j++) for (let i = 0; i < divisionsX; i++) {
+    elements.push({
+      id: `Q${j * divisionsX + i + 1}`,
+      nodes: [nodeId(i, j), nodeId(i + 1, j), nodeId(i + 1, j + 1), nodeId(i, j + 1)],
+      material: materialId
+    });
+  }
+  return { nodes, elements, width, height, divisionsX, divisionsY };
+}
+
+export function createStructuredQ4Model(
+  options: StructuredRectangleOptions,
+  materials: PlaneStressQ4Model["materials"]
+): PlaneStressQ4Model {
+  const mesh = generateStructuredQ4Rectangle(options);
+  const material = materials.find(item => item.id === options.materialId);
+  if (!material) throw new Error("The selected Q4 mesh material does not exist.");
+  if (!Number.isFinite(material.E) || material.E <= 0 || !Number.isFinite(material.nu)
+    || material.nu <= -1 || material.nu >= 0.5 || !Number.isFinite(material.thickness) || material.thickness <= 0) {
+    throw new Error("The selected Q4 mesh material has invalid elastic properties or thickness.");
   }
   return { ...mesh, materials: materials.map(item => ({ ...item })), loads: [], supports: [], edgeTractions: [], bodyForces: [] };
 }
