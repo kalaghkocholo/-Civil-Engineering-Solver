@@ -1,9 +1,9 @@
 import type {
-  Model, PlaneStressCSTModel, SIUnitSystem
+  Model, PlaneStressCSTModel, PlaneStressQ4Model, SIUnitSystem
 } from "./domain/model";
 
 export const PROJECT_FORMAT = "CESPROJ" as const;
-export const PROJECT_SCHEMA_VERSION = 3 as const;
+export const PROJECT_SCHEMA_VERSION = 4 as const;
 export const MAX_PROJECT_FILE_BYTES = 20 * 1024 * 1024;
 
 type ProjectMetadata = { id: string; name: string; createdAt: string; updatedAt: string };
@@ -23,7 +23,13 @@ export type PlaneStrainProjectDocument = {
   analysis: { type: "linear-static"; elementFamily: "cst-2d"; formulation: "plane-strain" };
   model: PlaneStressCSTModel;
 };
-export type ProjectDocument = TrussProjectDocument | PlaneStressProjectDocument | PlaneStrainProjectDocument;
+export type PlaneStressQ4ProjectDocument = {
+  format: typeof PROJECT_FORMAT; schemaVersion: 4; metadata: ProjectMetadata;
+  units: SIUnitSystem;
+  analysis: { type: "linear-static"; elementFamily: "q4-2d"; formulation: "plane-stress" | "plane-strain" };
+  model: PlaneStressQ4Model;
+};
+export type ProjectDocument = TrussProjectDocument | PlaneStressProjectDocument | PlaneStrainProjectDocument | PlaneStressQ4ProjectDocument;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -179,6 +185,84 @@ function validatePlaneStressModel(value: unknown): asserts value is PlaneStressC
   }
 }
 
+
+function validatePlaneStressQ4Model(value: unknown): asserts value is PlaneStressQ4Model {
+  if (!isRecord(value) || !Array.isArray(value.nodes) || !Array.isArray(value.materials)
+    || !Array.isArray(value.elements) || !Array.isArray(value.loads) || !Array.isArray(value.supports)) {
+    throw new Error("Q4 project model data is incomplete.");
+  }
+  if (!value.nodes.length || !value.elements.length) throw new Error("Q4 model requires at least one node and one Q4 element.");
+  const nodes = new Map<string, { x: number; y: number }>();
+  for (const [index, raw] of value.nodes.entries()) {
+    if (!isRecord(raw) || !isNonEmptyString(raw.id) || !isFiniteNumber(raw.x) || !isFiniteNumber(raw.y)) {
+      throw new Error(`Q4 node at index ${index} has invalid data.`);
+    }
+    if (nodes.has(raw.id)) throw new Error(`Duplicate node ID: ${raw.id}.`);
+    nodes.set(raw.id, { x: raw.x, y: raw.y });
+  }
+  const materials = new Set<string>();
+  for (const [index, raw] of value.materials.entries()) {
+    if (!isRecord(raw) || !isNonEmptyString(raw.id) || !isFiniteNumber(raw.E)
+      || !isFiniteNumber(raw.nu) || !isFiniteNumber(raw.thickness)) throw new Error(`Q4 material at index ${index} has invalid data.`);
+    if (materials.has(raw.id)) throw new Error(`Duplicate material ID: ${raw.id}.`);
+    if (raw.E <= 0 || raw.thickness <= 0 || raw.nu <= -1 || raw.nu >= 0.5) throw new Error(`Material ${raw.id} requires E > 0, thickness > 0 and -1 < nu < 0.5.`);
+    materials.add(raw.id);
+  }
+  const elementIds = new Set<string>();
+  for (const [index, raw] of value.elements.entries()) {
+    if (!isRecord(raw) || !isNonEmptyString(raw.id) || !Array.isArray(raw.nodes)
+      || raw.nodes.length !== 4 || !isNonEmptyString(raw.material)) throw new Error(`Q4 element at index ${index} has invalid data.`);
+    if (elementIds.has(raw.id)) throw new Error(`Duplicate Q4 element ID: ${raw.id}.`);
+    elementIds.add(raw.id);
+    if (new Set(raw.nodes).size !== 4) throw new Error(`Q4 element ${raw.id} must use four distinct nodes.`);
+    if (!materials.has(raw.material)) throw new Error(`Q4 element ${raw.id} references a missing material.`);
+    const coords = raw.nodes.map((id: unknown) => {
+      if (typeof id !== "string" || !nodes.has(id)) throw new Error(`Q4 element ${raw.id} references a missing node.`);
+      return nodes.get(id)!;
+    });
+    const [a,b,c,d] = coords;
+    // Positive signed corner turns are a conservative persisted-geometry check;
+    // the solver performs the definitive Jacobian test at all parent corners.
+    const turns = coords.map((p: {x:number;y:number}, i: number) => {
+      const q = coords[(i + 1) % 4], r = coords[(i + 2) % 4];
+      return (q.x-p.x)*(r.y-q.y) - (q.y-p.y)*(r.x-q.x);
+    });
+    if (turns.some((turn: number) => !Number.isFinite(turn) || turn <= 0)) {
+      throw new Error(`Q4 element ${raw.id} must be a non-degenerate counter-clockwise quadrilateral.`);
+    }
+    if (![a,b,c,d].every(Boolean)) throw new Error(`Q4 element ${raw.id} has invalid geometry.`);
+  }
+  const validateElementLoads = (key: "edgeTractions" | "bodyForces") => {
+    const list = value[key];
+    if (list !== undefined && !Array.isArray(list)) throw new Error(`Q4 ${key} must be an array when present.`);
+    const ids = new Set<string>();
+    for (const [index, raw] of (list ?? []).entries()) {
+      if (!isRecord(raw) || !isNonEmptyString(raw.id) || !isNonEmptyString(raw.element)) throw new Error(`Q4 ${key} entry ${index} is invalid.`);
+      if (ids.has(raw.id)) throw new Error(`Duplicate Q4 ${key} ID: ${raw.id}.`);
+      ids.add(raw.id);
+      if (!elementIds.has(raw.element)) throw new Error(`Q4 ${key} entry ${raw.id} references a missing element.`);
+      if (key === "edgeTractions") {
+        if (!Number.isInteger(raw.edge) || (raw.edge as number) < 0 || (raw.edge as number) > 3
+          || !isFiniteNumber(raw.tx) || !isFiniteNumber(raw.ty)) throw new Error(`Q4 edge traction ${raw.id} has invalid data.`);
+      } else if (!isFiniteNumber(raw.bx) || !isFiniteNumber(raw.by)) throw new Error(`Q4 body force ${raw.id} has invalid data.`);
+    }
+  };
+  validateElementLoads("edgeTractions");
+  validateElementLoads("bodyForces");
+  for (const [index, raw] of value.loads.entries()) {
+    if (!isRecord(raw) || !isNonEmptyString(raw.node) || !isFiniteNumber(raw.fx) || !isFiniteNumber(raw.fy)) throw new Error(`Q4 nodal load ${index} has invalid data.`);
+    if (!nodes.has(raw.node)) throw new Error(`Load references missing node ${raw.node}.`);
+  }
+  const supported = new Set<string>();
+  for (const [index, raw] of value.supports.entries()) {
+    if (!isRecord(raw) || !isNonEmptyString(raw.node)
+      || !(raw.ux === null || isFiniteNumber(raw.ux)) || !(raw.uy === null || isFiniteNumber(raw.uy))) throw new Error(`Q4 support ${index} has invalid data.`);
+    if (!nodes.has(raw.node)) throw new Error(`Support references missing node ${raw.node}.`);
+    if (supported.has(raw.node)) throw new Error(`Duplicate support definition for node ${raw.node}.`);
+    supported.add(raw.node);
+  }
+}
+
 function metadata(name: string): ProjectMetadata {
   if (!isNonEmptyString(name) || name.trim().length > 200) throw new Error("Project name must contain 1–200 characters.");
   const now = new Date().toISOString();
@@ -215,6 +299,18 @@ export function createPlaneStrainProject(
   };
 }
 
+
+export function createPlaneStressQ4Project(
+  model: PlaneStressQ4Model, formulation: "plane-stress" | "plane-strain", name = "Untitled Q4 continuum model"
+): PlaneStressQ4ProjectDocument {
+  validatePlaneStressQ4Model(model);
+  return {
+    format: PROJECT_FORMAT, schemaVersion: 4, metadata: metadata(name), units: "SI",
+    analysis: { type: "linear-static", elementFamily: "q4-2d", formulation },
+    model: structuredClone(model)
+  };
+}
+
 export function parseProjectJson(source: string): ProjectDocument {
   if (new TextEncoder().encode(source).byteLength > MAX_PROJECT_FILE_BYTES) {
     throw new Error("Project file exceeds the 20 MB import limit.");
@@ -241,6 +337,12 @@ export function parseProjectJson(source: string): ProjectDocument {
     && value.analysis.formulation === "plane-strain") {
     validatePlaneStressModel(value.model);
     return value as unknown as PlaneStrainProjectDocument;
+  }
+  if (value.schemaVersion === 4 && isRecord(value.analysis)
+    && value.analysis.type === "linear-static" && value.analysis.elementFamily === "q4-2d"
+    && (value.analysis.formulation === "plane-stress" || value.analysis.formulation === "plane-strain")) {
+    validatePlaneStressQ4Model(value.model);
+    return value as unknown as PlaneStressQ4ProjectDocument;
   }
   throw new Error(`Unsupported project schema version or analysis definition (version ${String(value.schemaVersion)}).`);
 }
