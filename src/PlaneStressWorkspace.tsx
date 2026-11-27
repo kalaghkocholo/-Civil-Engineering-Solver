@@ -496,7 +496,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
             <div className="member-list">
               {(model.bodyForces ?? []).map(force => <div className="member-card" key={force.id}>
                 <div className="member-card-head"><strong>{force.id}</strong><select className="compact-number" aria-label={`${force.id} target element`} value={force.element} onChange={event => updateBodyForce(force.id, { element: event.target.value })}>{model.elements.map(element => <option key={element.id} value={element.id}>{element.id}</option>)}</select><button className="icon-action danger" aria-label={`Delete body force ${force.id}`} onClick={() => commit({ ...model, bodyForces: (model.bodyForces ?? []).filter(item => item.id !== force.id) })}><Trash2 size={13} /></button></div>
-                <div className="member-props traction-props">
+                <div className="member-props bodyforce-props">
                   <label>BX · kN/m³<NumberInput ariaLabel={`${force.id} body force X density in kN per cubic metre`} value={force.bx / 1000} onChange={value => updateBodyForce(force.id, { bx: value * 1000 })} /></label>
                   <label>BY · kN/m³<NumberInput ariaLabel={`${force.id} body force Y density in kN per cubic metre`} value={force.by / 1000} onChange={value => updateBodyForce(force.id, { by: value * 1000 })} /></label>
                 </div>
