@@ -26,7 +26,9 @@ workerScope.onmessage = (event: MessageEvent<WorkerRequest>) => {
       data = request.method === "dense"
         ? solveCST2D(request.model, request.formulation)
         : solveCST2DSparse(request.model, request.formulation);
-    } else if (request.task === "solve-q4") {\n      data = solveQ4_2D(request.model, request.formulation);\n    } else if (request.task === "kirsch-study") {
+    } else if (request.task === "solve-q4") {
+      data = solveQ4_2D(request.model, request.formulation);
+    } else if (request.task === "kirsch-study") {
       data = runKirschConvergenceStudy();
     } else {
       const generated = generatePlateWithCircularHole(request.options);
