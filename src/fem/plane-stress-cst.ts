@@ -205,6 +205,8 @@ export function solvePlaneStressCST(model: PlaneStressCSTModel): PlaneStressCSTR
   const tractionIds = new Set<string>();
   let edgeTractionResultantX = 0;
   let edgeTractionResultantY = 0;
+  let bodyForceResultantX = 0;
+  let bodyForceResultantY = 0;
   const edgeNodePairs = [[0, 1], [1, 2], [2, 0]] as const;
   for (const traction of model.edgeTractions ?? []) {
     if (!traction.id.trim() || tractionIds.has(traction.id)) {
@@ -235,6 +237,30 @@ export function solvePlaneStressCST(model: PlaneStressCSTModel): PlaneStressCSTR
     F[dofB + 1] += scale * traction.ty;
     edgeTractionResultantX += edgeLength * thickness * traction.tx;
     edgeTractionResultantY += edgeLength * thickness * traction.ty;
+  }
+
+  const bodyForceIds = new Set<string>();
+  for (const bodyForce of model.bodyForces ?? []) {
+    if (!bodyForce.id.trim() || bodyForceIds.has(bodyForce.id)) {
+      throw new Error("CST body-force IDs must be non-empty and unique.");
+    }
+    bodyForceIds.add(bodyForce.id);
+    if (!finite(bodyForce.bx) || !finite(bodyForce.by)) {
+      throw new Error(`Body force ${bodyForce.id} has non-finite density components.`);
+    }
+    const element = elementById.get(bodyForce.element);
+    if (!element) throw new Error(`Body force ${bodyForce.id} references missing element ${bodyForce.element}.`);
+    const data = elementData.get(element.id)!;
+    const thickness = materials.get(element.material)!.thickness;
+    const totalScale = thickness * data.matrices.area;
+    const nodalScale = totalScale / 3;
+    for (const nodeId of element.nodes) {
+      const start = nodeDof.get(nodeId)!;
+      F[start] += nodalScale * bodyForce.bx;
+      F[start + 1] += nodalScale * bodyForce.by;
+    }
+    bodyForceResultantX += totalScale * bodyForce.bx;
+    bodyForceResultantY += totalScale * bodyForce.by;
   }
 
   for (const load of model.loads) {
@@ -301,8 +327,8 @@ export function solvePlaneStressCST(model: PlaneStressCSTModel): PlaneStressCSTR
     };
   }
 
-  const appliedX = model.loads.reduce((sum, load) => sum + load.fx, 0) + edgeTractionResultantX;
-  const appliedY = model.loads.reduce((sum, load) => sum + load.fy, 0) + edgeTractionResultantY;
+  const appliedX = model.loads.reduce((sum, load) => sum + load.fx, 0) + edgeTractionResultantX + bodyForceResultantX;
+  const appliedY = model.loads.reduce((sum, load) => sum + load.fy, 0) + edgeTractionResultantY + bodyForceResultantY;
   const reactionX = Object.values(reactions).reduce((sum, value) => sum + value.rx, 0);
   const reactionY = Object.values(reactions).reduce((sum, value) => sum + value.ry, 0);
   const balanceX = reactionX + appliedX;
