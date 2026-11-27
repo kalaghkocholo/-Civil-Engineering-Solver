@@ -44,6 +44,16 @@ describe("structured rectangular CST mesh generator", () => {
     }
   });
 
+  it("keeps coordinates finite at extreme scales and rejects collapsed spacing", () => {
+    const large = generateStructuredCSTRectangle({
+      width: Number.MAX_VALUE, height: 1, divisionsX: 2, divisionsY: 1, materialId: "steel"
+    });
+    expect(large.nodes.every(node => Number.isFinite(node.x) && Number.isFinite(node.y))).toBe(true);
+    expect(() => generateStructuredCSTRectangle({
+      width: 1e-320, height: 1, divisionsX: 1000, divisionsY: 1, materialId: "steel"
+    })).toThrow(/too small or large/);
+  });
+
   it("rejects invalid dimensions, divisions, material IDs and oversized meshes", () => {
     expect(() => generateStructuredCSTRectangle({ width: 0, height: 1, divisionsX: 1, divisionsY: 1, materialId: "m" })).toThrow(/positive/);
     expect(() => generateStructuredCSTRectangle({ width: 1, height: 1, divisionsX: 1.5, divisionsY: 1, materialId: "m" })).toThrow(/integers/);
