@@ -337,7 +337,7 @@ function ModelViewport({ model, result }: { model: Model; result: Result | null 
         return <g key={node.id}>
           {support && (support.ux || support.uy) && <path d={`M ${p.x-12} ${p.y+17} l 24 0 l -12 13 z`} fill="none" stroke="#91a9b8" strokeWidth="2" />}
           <circle cx={p.x} cy={p.y} r="6" fill="#e7eff5" />
-          {result && <circle cx={deformedPosition(node).x} cy={deformedPosition(node).y} r="4" fill="#f2aa63" />}
+          {result && <circle cx={deformedPosition(byId.get(node.id)!).x} cy={deformedPosition(byId.get(node.id)!).y} r="4" fill="#f2aa63" />}
           <text x={p.x} y={p.y-13} fill="#e7eff5" textAnchor="middle" fontSize="12">{node.id}</text>
           {magnitude > 0 && <line x1={p.x} y1={p.y} x2={p.x+load.fx*arrowScale} y2={p.y-load.fy*arrowScale} stroke="#f2aa63" strokeWidth="2.5" markerEnd="url(#loadArrow)" />}
         </g>;
