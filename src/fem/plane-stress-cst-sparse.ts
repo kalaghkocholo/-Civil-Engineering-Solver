@@ -250,6 +250,36 @@ export function solvePlaneStressCSTSparse(
     elementMatrices.set(element.id, { dofs, B: matrices.B, D: matrices.D, area: matrices.area });
   }
 
+  const elementById = new Map(model.elements.map(element => [element.id, element]));
+  const tractionIds = new Set<string>();
+  const edgeNodePairs = [[0, 1], [1, 2], [2, 0]] as const;
+  for (const traction of model.edgeTractions ?? []) {
+    if (!traction.id.trim() || tractionIds.has(traction.id)) {
+      throw new Error("Sparse CST edge-traction IDs must be non-empty and unique.");
+    }
+    tractionIds.add(traction.id);
+    if (!Number.isInteger(traction.edge) || traction.edge < 0 || traction.edge > 2
+      || !Number.isFinite(traction.tx) || !Number.isFinite(traction.ty)) {
+      throw new Error(`Edge traction ${traction.id} has invalid edge index or non-finite components.`);
+    }
+    const element = elementById.get(traction.element);
+    if (!element) throw new Error(`Edge traction ${traction.id} references missing element ${traction.element}.`);
+    const [localA, localB] = edgeNodePairs[traction.edge];
+    const indexA = nodeIndex.get(element.nodes[localA])!;
+    const indexB = nodeIndex.get(element.nodes[localB])!;
+    const nodeA = model.nodes[indexA], nodeB = model.nodes[indexB];
+    const edgeLength = Math.hypot(nodeB.x - nodeA.x, nodeB.y - nodeA.y);
+    if (!(edgeLength > 0) || !Number.isFinite(edgeLength)) {
+      throw new Error(`Edge traction ${traction.id} is applied to a zero-length edge.`);
+    }
+    const thickness = materials.get(element.material)!.thickness;
+    const scale = edgeLength * thickness / 2;
+    force[2 * indexA] += scale * traction.tx;
+    force[2 * indexA + 1] += scale * traction.ty;
+    force[2 * indexB] += scale * traction.tx;
+    force[2 * indexB + 1] += scale * traction.ty;
+  }
+
   for (const load of model.loads) {
     const index = nodeIndex.get(load.node);
     if (index === undefined) throw new Error(`Load references missing node ${load.node}.`);
