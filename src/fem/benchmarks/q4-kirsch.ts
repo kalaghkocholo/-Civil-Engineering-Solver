@@ -200,3 +200,38 @@ export function runQ4KirschBenchmark(options: Q4KirschOptions = {}): Q4KirschStu
     ]
   };
 }
+
+
+export type Q4KirschConvergenceResolution = {
+  circumferentialDivisions: number;
+  radialDivisions: number;
+};
+export type Q4KirschConvergenceStudy = {
+  rows: Q4KirschStudy[];
+  note: string;
+};
+
+/**
+ * Runs independent Kirsch comparisons on multiple Q4 mesh resolutions.
+ * The same physical sampling ring and far-field/domain parameters are used
+ * throughout; no monotonic error-reduction assertion is implied.
+ */
+export function runQ4KirschConvergenceStudy(
+  resolutions: Q4KirschConvergenceResolution[] = [
+    { circumferentialDivisions: 16, radialDivisions: 6 },
+    { circumferentialDivisions: 32, radialDivisions: 10 },
+    { circumferentialDivisions: 48, radialDivisions: 14 }
+  ],
+  options: Omit<Q4KirschOptions, "circumferentialDivisions" | "radialDivisions"> = {}
+): Q4KirschConvergenceStudy {
+  if (resolutions.length < 2) throw new Error("Q4 Kirsch convergence study requires at least two mesh resolutions.");
+  const rows = resolutions.map(resolution => runQ4KirschBenchmark({
+    ...options,
+    circumferentialDivisions: resolution.circumferentialDivisions,
+    radialDivisions: resolution.radialDivisions
+  }));
+  return {
+    rows,
+    note: "Each mesh is compared with the same infinite-domain Kirsch field at the same physical sampling ring. Finite outer-boundary effects, polygonal hole approximation and nearest Gauss-point sampling remain. Reported errors are diagnostic and are not required to decrease monotonically."
+  };
+}
