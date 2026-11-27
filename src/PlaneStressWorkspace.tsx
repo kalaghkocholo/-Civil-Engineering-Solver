@@ -28,7 +28,8 @@ const cloneModel = (model: PlaneStressCSTModel): PlaneStressCSTModel => ({
   elements: model.elements.map(element => ({ ...element, nodes: [...element.nodes] as [string, string, string] })),
   loads: model.loads.map(load => ({ ...load })),
   supports: model.supports.map(support => ({ ...support })),
-  edgeTractions: (model.edgeTractions ?? []).map(traction => ({ ...traction }))
+  edgeTractions: (model.edgeTractions ?? []).map(traction => ({ ...traction })),
+  bodyForces: (model.bodyForces ?? []).map(force => ({ ...force }))
 });
 
 function nextId(prefix: string, used: string[]): string {
@@ -101,7 +102,8 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
       elements,
       loads: model.loads.filter(load => load.node !== id),
       supports: model.supports.filter(support => support.node !== id),
-      edgeTractions: (model.edgeTractions ?? []).filter(traction => remainingElementIds.has(traction.element))
+      edgeTractions: (model.edgeTractions ?? []).filter(traction => remainingElementIds.has(traction.element)),
+      bodyForces: (model.bodyForces ?? []).filter(force => remainingElementIds.has(force.element))
     });
   }
   function addElement() {
@@ -137,7 +139,29 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
     commit({
       ...model,
       elements: model.elements.filter(element => element.id !== id),
-      edgeTractions: (model.edgeTractions ?? []).filter(traction => traction.element !== id)
+      edgeTractions: (model.edgeTractions ?? []).filter(traction => traction.element !== id),
+      bodyForces: (model.bodyForces ?? []).filter(force => force.element !== id)
+    });
+  }
+  function addBodyForce() {
+    if (!model.elements.length) return;
+    const bodyForces = model.bodyForces ?? [];
+    commit({
+      ...model,
+      bodyForces: [...bodyForces, {
+        id: nextId("B", bodyForces.map(force => force.id)),
+        element: model.elements[0].id,
+        bx: 0,
+        by: 0
+      }]
+    });
+  }
+  function updateBodyForce(id: string, patch: Partial<NonNullable<PlaneStressCSTModel["bodyForces"]>[number]>) {
+    commit({
+      ...model,
+      bodyForces: (model.bodyForces ?? []).map(force => force.id === id
+        ? { ...force, ...patch }
+        : force)
     });
   }
   function addMaterial() {
@@ -352,7 +376,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
           <div className="contour-controls"><label>RESULT FIELD<select value={contourField} onChange={event => setContourField(event.target.value as CSTContourField)}>{CST_CONTOUR_FIELDS.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}</select></label><label className="deformed-toggle"><input type="checkbox" checked={showDeformed} disabled={!result} onChange={event => setShowDeformed(event.target.checked)} /> Deformed shape (auto scale)</label></div>
           <ContinuumViewport model={model} result={result} field={contourField} showDeformed={showDeformed} />
           <div className={`mesh-quality-line ${meshQuality && meshQuality.poorElementCount > 0 ? "quality-warning" : "quality-ok"}`}>{meshQuality ? `MESH QUALITY · ${meshQuality.elementCount} CST ELEMENTS · MIN q = ${meshQuality.minimumQuality.toFixed(3)} · MIN ANGLE = ${meshQuality.minimumAngleDegrees.toFixed(1)}° · POOR ELEMENTS = ${meshQuality.poorElementCount}` : "MESH QUALITY · UNAVAILABLE — CHECK ELEMENT CONNECTIVITY AND GEOMETRY"}</div>
-          <div className="legend"><span>△ CST element</span><span>● Node</span><span>→ Nodal load</span><span>⇢ Edge traction</span><span>▧ Prescribed displacement</span><span>Contour: nodal-linear or element-constant</span></div>
+          <div className="legend"><span>△ CST element</span><span>● Node</span><span>→ Nodal load</span><span>⇢ Edge traction</span><span>↓ Body force</span><span>▧ Prescribed displacement</span><span>Contour: nodal-linear or element-constant</span></div>
         </article>
 
         <div className="editor-grid">
@@ -446,18 +470,32 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
               {!(model.edgeTractions ?? []).length && <p className="table-empty">No edge tractions defined. Traction components are global X/Y values in MPa.</p>}
             </div>
           </article>
+          <article className="panel editor-panel">
+            <div className="panel-title"><div><label>08 / BODY FORCE</label><h2>Element body-force density · kN/m³</h2></div><button className="small-action" disabled={!model.elements.length} onClick={addBodyForce}><Plus size={13} /> Add body force</button></div>
+            <div className="member-list">
+              {(model.bodyForces ?? []).map(force => <div className="member-card" key={force.id}>
+                <div className="member-card-head"><strong>{force.id}</strong><select className="compact-number" aria-label={`${force.id} target element`} value={force.element} onChange={event => updateBodyForce(force.id, { element: event.target.value })}>{model.elements.map(element => <option key={element.id} value={element.id}>{element.id}</option>)}</select><button className="icon-action danger" aria-label={`Delete body force ${force.id}`} onClick={() => commit({ ...model, bodyForces: (model.bodyForces ?? []).filter(item => item.id !== force.id) })}><Trash2 size={13} /></button></div>
+                <div className="member-props traction-props">
+                  <label>BX · kN/m³<NumberInput ariaLabel={`${force.id} body force X density in kN per cubic metre`} value={force.bx / 1000} onChange={value => updateBodyForce(force.id, { bx: value * 1000 })} /></label>
+                  <label>BY · kN/m³<NumberInput ariaLabel={`${force.id} body force Y density in kN per cubic metre`} value={force.by / 1000} onChange={value => updateBodyForce(force.id, { by: value * 1000 })} /></label>
+                </div>
+                <div className="member-result">Uniform body-force density · integrated over element area × thickness</div>
+              </div>)}
+              {!(model.bodyForces ?? []).length && <p className="table-empty">No element body forces defined. Values are global X/Y force densities.</p>}
+            </div>
+          </article>
         </div>
 
         <article className="panel setup-panel">
           <div className="analysis-controls">
-            <div><label>08 / SOLUTION SETUP</label><h2>Linear static · plane stress</h2><p>CST constant-strain triangle · 2 translational DOFs per node · background Web Worker</p><label className="solver-select">LINEAR SOLVER<select value={solverMethod} disabled={isSolving} onChange={event => setSolverMethod(event.target.value as SolverMethod)}><option value="dense">Dense direct · maximum 300 DOFs</option><option value="sparse">Sparse Jacobi-PCG · maximum 10,000 DOFs</option></select></label></div>
+            <div><label>09 / SOLUTION SETUP</label><h2>Linear static · plane stress</h2><p>CST constant-strain triangle · 2 translational DOFs per node · background Web Worker</p><label className="solver-select">LINEAR SOLVER<select value={solverMethod} disabled={isSolving} onChange={event => setSolverMethod(event.target.value as SolverMethod)}><option value="dense">Dense direct · maximum 300 DOFs</option><option value="sparse">Sparse Jacobi-PCG · maximum 10,000 DOFs</option></select></label></div>
             <button className="solve-button" disabled={isSolving} onClick={solve}><Play size={15} fill="currentColor" /> {isSolving ? "SOLVING..." : result ? "RE-RUN ANALYSIS" : "SOLVE MODEL"}</button>
           </div>
           <p className="hint">SI internal units · Dense direct: 300 DOFs. Sparse Jacobi-PCG: 10,000 DOFs with an explicit convergence check. Heavy calculations run in a Web Worker. Element strains/stresses remain constant within each CST triangle; no nodal stress averaging is applied.</p>
         </article>
 
         <article className="panel results">
-          <div className="panel-title"><div><label>09 / FEM SOLVER OUTPUT</label><h2>Continuum solution summary</h2></div><small className={result ? "success" : "waiting"}>{result ? "SOLVED" : "AWAITING SOLUTION"}</small></div>
+          <div className="panel-title"><div><label>10 / FEM SOLVER OUTPUT</label><h2>Continuum solution summary</h2></div><small className={result ? "success" : "waiting"}>{result ? "SOLVED" : "AWAITING SOLUTION"}</small></div>
           {sparseSolverInfo && <div className="solver-info">SPARSE PCG · {sparseSolverInfo.iterations} ITERATIONS · RELATIVE RESIDUAL {sparseSolverInfo.relativeResidual.toExponential(2)}</div>}
           {benchmarkStudy && <div className="benchmark-study"><div className="study-heading"><label>KIRSCH MESH REFINEMENT STUDY</label><span>Pointwise hoop stress at the first selected near-hole element centroid</span></div><div className="study-table"><div className="study-row study-head"><span>MESH Nθ × Nr</span><span>NODES / DOF</span><span>r SAMPLE · m</span><span>FEM · MPa</span><span>KIRSCH · MPa</span><span>ERROR</span></div>{benchmarkStudy.map(row => <div className="study-row" key={`${row.circumferentialDivisions}-${row.radialDivisions}`}><strong>{row.circumferentialDivisions} × {row.radialDivisions}</strong><span>{row.nodes} / {row.dofs}</span><span>{row.sampleRadius.toFixed(4)}</span><span>{(row.finiteElementHoopStress / 1e6).toFixed(4)}</span><span>{(row.kirschHoopStress / 1e6).toFixed(4)}</span><span>{(row.relativeError * 100).toFixed(2)}%</span></div>)}</div><p>Different meshes sample the analytical field at different centroids. This table is a diagnostic trend, not a formal energy-norm or Richardson-extrapolation convergence proof. The 24 × 5 case approaches the current 300-DOF dense limit.</p></div>}
           {benchmarkReport && <div className="benchmark-report"><div><label>KIRSCH REFERENCE · FIRST ELEMENT CENTROID</label><strong>{(benchmarkReport.evaluation.finiteElementHoopStress / 1e6).toFixed(4)} MPa <small>FEM hoop stress</small></strong></div><div><label>ANALYTICAL REFERENCE</label><strong>{(benchmarkReport.evaluation.kirschHoopStress / 1e6).toFixed(4)} MPa <small>Kirsch hoop stress</small></strong></div><div><label>RELATIVE DIFFERENCE</label><strong>{(benchmarkReport.evaluation.relativeError * 100).toFixed(2)}% <small>at r = {benchmarkReport.evaluation.radiusAtSample.toFixed(3)} m</small></strong></div><p>Sample element {benchmarkReport.evaluation.elementId}; centroid ({benchmarkReport.evaluation.centroid.x.toFixed(3)}, {benchmarkReport.evaluation.centroid.y.toFixed(3)}) m. This is a finite square plate with prescribed far-field displacement, compared with the infinite-plate Kirsch field at the same centroid; it is a benchmark diagnostic, not a certification result.</p></div>}
