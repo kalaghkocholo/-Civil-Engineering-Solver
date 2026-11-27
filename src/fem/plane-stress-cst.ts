@@ -16,6 +16,7 @@ import type {
 
 export const MAX_CST_DENSE_DOF = 300;
 type Matrix = number[][];
+export type CSTFormulation = "plane-stress" | "plane-strain";
 
 export type CSTElementMatrices = {
   area: number;
@@ -30,7 +31,7 @@ export type PlaneStressCSTResult = {
   elements: Record<string, {
     area: number;
     strain: { ex: number; ey: number; gammaXY: number };
-    stress: { sx: number; sy: number; txy: number };
+    stress: { sx: number; sy: number; txy: number; sz?: number };
     vonMises: number;
   }>;
   maxDisplacement: number;
@@ -40,8 +41,16 @@ export type PlaneStressCSTResult = {
 
 const finite = (value: number) => Number.isFinite(value);
 
-function constitutiveMatrix(material: PlaneStressMaterial2D): Matrix {
+function constitutiveMatrix(material: PlaneStressMaterial2D, formulation: CSTFormulation): Matrix {
   const { E, nu } = material;
+  if (formulation === "plane-strain") {
+    const factor = E / ((1 + nu) * (1 - 2 * nu));
+    return [
+      [factor * (1 - nu), factor * nu, 0],
+      [factor * nu, factor * (1 - nu), 0],
+      [0, 0, factor * (1 - 2 * nu) / 2]
+    ];
+  }
   const factor = E / (1 - nu * nu);
   return [
     [factor, factor * nu, 0],
@@ -52,7 +61,8 @@ function constitutiveMatrix(material: PlaneStressMaterial2D): Matrix {
 
 export function computeCSTElementMatrices(
   nodes: [Node2D, Node2D, Node2D],
-  material: PlaneStressMaterial2D
+  material: PlaneStressMaterial2D,
+  formulation: CSTFormulation = "plane-stress"
 ): CSTElementMatrices {
   if (!finite(material.E) || material.E <= 0
     || !finite(material.nu) || material.nu <= -1 || material.nu >= 0.5
@@ -83,7 +93,7 @@ export function computeCSTElementMatrices(
     [0, c[0] / denominator, 0, c[1] / denominator, 0, c[2] / denominator],
     [c[0] / denominator, b[0] / denominator, c[1] / denominator, b[1] / denominator, c[2] / denominator, b[2] / denominator]
   ];
-  const D = constitutiveMatrix(material);
+  const D = constitutiveMatrix(material, formulation);
   const stiffness = Array.from({ length: 6 }, () => Array(6).fill(0) as number[]);
   const scale = material.thickness * area;
 
@@ -150,7 +160,7 @@ function solveDense(matrix: Matrix, rhs: number[]): number[] {
   return solution;
 }
 
-export function solvePlaneStressCST(model: PlaneStressCSTModel): PlaneStressCSTResult {
+export function solveCST2D(model: PlaneStressCSTModel, formulation: CSTFormulation = "plane-stress"): PlaneStressCSTResult {
   if (model.nodes.length === 0) throw new Error("Plane-stress model must contain at least one node.");
   if (model.elements.length === 0) throw new Error("Plane-stress model must contain at least one CST element.");
 
@@ -194,7 +204,7 @@ export function solvePlaneStressCST(model: PlaneStressCSTModel): PlaneStressCSTR
       return [start, start + 1];
     });
     const elementNodes = element.nodes.map(id => model.nodes[nodeDof.get(id)! / 2]) as [Node2D, Node2D, Node2D];
-    const matrices = computeCSTElementMatrices(elementNodes, material);
+    const matrices = computeCSTElementMatrices(elementNodes, material, formulation);
     for (let i = 0; i < 6; i++) {
       for (let j = 0; j < 6; j++) K[dofs[i]][dofs[j]] += matrices.stiffness[i][j];
     }
@@ -318,11 +328,12 @@ export function solvePlaneStressCST(model: PlaneStressCSTModel): PlaneStressCSTR
     }
     const stress = data.matrices.D.map(row => row.reduce((sum, value, index) => sum + value * strain[index], 0));
     const [sx, sy, txy] = stress;
-    const vonMises = Math.sqrt(sx * sx - sx * sy + sy * sy + 3 * txy * txy);
+    const sz = formulation === "plane-strain" ? materials.get(element.material)!.nu * (sx + sy) : 0;
+    const vonMises = Math.sqrt(0.5 * ((sx - sy) ** 2 + (sy - sz) ** 2 + (sz - sx) ** 2) + 3 * txy * txy);
     elements[element.id] = {
       area: data.matrices.area,
       strain: { ex: strain[0], ey: strain[1], gammaXY: strain[2] },
-      stress: { sx, sy, txy },
+      stress: { sx, sy, txy, sz },
       vonMises
     };
   }
@@ -342,4 +353,13 @@ export function solvePlaneStressCST(model: PlaneStressCSTModel): PlaneStressCSTR
     freeDofResidual: Math.hypot(...free.map(dof => residual[dof])),
     forceBalance: { x: balanceX, y: balanceY, resultant: Math.hypot(balanceX, balanceY) }
   };
+}
+
+
+export function solvePlaneStressCST(model: PlaneStressCSTModel): PlaneStressCSTResult {
+  return solveCST2D(model, "plane-stress");
+}
+
+export function solvePlaneStrainCST(model: PlaneStressCSTModel): PlaneStressCSTResult {
+  return solveCST2D(model, "plane-strain");
 }
