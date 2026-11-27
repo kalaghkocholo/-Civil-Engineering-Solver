@@ -1,0 +1,333 @@
+import { useRef, useState, type ChangeEvent } from "react";
+import { Activity, ArrowLeft, Download, Play, Plus, Save, Trash2, Upload } from "lucide-react";
+import type { Node2D, PlaneStressCSTModel } from "./domain/model";
+import { solvePlaneStressCST, type PlaneStressCSTResult } from "./fem/plane-stress-cst";
+import { createPlaneStressProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
+import { saveProjectLocally } from "./project-storage";
+
+const initialModel: PlaneStressCSTModel = {
+  nodes: [
+    { id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 },
+    { id: "C", x: 1, y: 1 }, { id: "D", x: 0, y: 1 }
+  ],
+  materials: [{ id: "Steel", E: 210e9, nu: 0.3, thickness: 0.01 }],
+  elements: [
+    { id: "T1", nodes: ["A", "B", "C"], material: "Steel" },
+    { id: "T2", nodes: ["A", "C", "D"], material: "Steel" }
+  ],
+  loads: [{ node: "C", fx: 500, fy: 0 }, { node: "B", fx: 500, fy: 0 }],
+  supports: [{ node: "A", ux: 0, uy: 0 }, { node: "D", ux: 0, uy: 0 }]
+};
+
+const cloneModel = (model: PlaneStressCSTModel): PlaneStressCSTModel => ({
+  nodes: model.nodes.map(node => ({ ...node })),
+  materials: model.materials.map(material => ({ ...material })),
+  elements: model.elements.map(element => ({ ...element, nodes: [...element.nodes] as [string, string, string] })),
+  loads: model.loads.map(load => ({ ...load })),
+  supports: model.supports.map(support => ({ ...support }))
+});
+
+function nextId(prefix: string, used: string[]): string {
+  let index = 1;
+  while (used.includes(`${prefix}${index}`)) index++;
+  return `${prefix}${index}`;
+}
+
+export default function PlaneStressWorkspace({ onBack }: { onBack: () => void }) {
+  const [model, setModel] = useState<PlaneStressCSTModel>(() => cloneModel(initialModel));
+  const [result, setResult] = useState<PlaneStressCSTResult | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  function commit(next: PlaneStressCSTModel) {
+    setModel(next);
+    setResult(null);
+    setError("");
+    setNotice("");
+  }
+
+  function updateNode(id: string, patch: Partial<Node2D>) {
+    commit({ ...model, nodes: model.nodes.map(node => node.id === id ? { ...node, ...patch } : node) });
+  }
+  function updateMaterial(id: string, patch: Partial<PlaneStressCSTModel["materials"][number]>) {
+    commit({ ...model, materials: model.materials.map(material => material.id === id ? { ...material, ...patch } : material) });
+  }
+  function updateElement(id: string, patch: Partial<PlaneStressCSTModel["elements"][number]>) {
+    commit({ ...model, elements: model.elements.map(element => element.id === id ? { ...element, ...patch } : element) });
+  }
+  function addNode() {
+    const id = nextId("N", model.nodes.map(node => node.id));
+    const maxX = Math.max(0, ...model.nodes.map(node => node.x));
+    commit({ ...model, nodes: [...model.nodes, { id, x: maxX + 1, y: 0 }] });
+  }
+  function removeNode(id: string) {
+    commit({
+      ...model,
+      nodes: model.nodes.filter(node => node.id !== id),
+      elements: model.elements.filter(element => !element.nodes.includes(id)),
+      loads: model.loads.filter(load => load.node !== id),
+      supports: model.supports.filter(support => support.node !== id)
+    });
+  }
+  function addElement() {
+    if (model.nodes.length < 3 || model.materials.length === 0) return;
+    const ids = model.nodes.slice(0, 3).map(node => node.id) as [string, string, string];
+    commit({ ...model, elements: [...model.elements, {
+      id: nextId("T", model.elements.map(element => element.id)), nodes: ids, material: model.materials[0].id
+    }] });
+  }
+  function addMaterial() {
+    const id = nextId("Material", model.materials.map(material => material.id));
+    commit({ ...model, materials: [...model.materials, { id, E: 30e9, nu: 0.2, thickness: 0.1 }] });
+  }
+  function toggleSupport(node: string, dof: "ux" | "uy", checked: boolean) {
+    const existing = model.supports.find(item => item.node === node);
+    const next = existing
+      ? model.supports.map(item => item.node === node ? { ...item, [dof]: checked ? 0 : null } : item)
+      : [...model.supports, { node, ux: dof === "ux" && checked ? 0 : null, uy: dof === "uy" && checked ? 0 : null }];
+    commit({ ...model, supports: next });
+  }
+  function addLoad() {
+    if (!model.nodes.length) return;
+    commit({ ...model, loads: [...model.loads, { node: model.nodes[model.nodes.length - 1].id, fx: 0, fy: -1000 }] });
+  }
+  function updateLoad(index: number, patch: Partial<PlaneStressCSTModel["loads"][number]>) {
+    commit({ ...model, loads: model.loads.map((load, i) => i === index ? { ...load, ...patch } : load) });
+  }
+  function solve() {
+    try {
+      setResult(solvePlaneStressCST(model));
+      setError("");
+      setNotice("CST plane-stress analysis completed. Review the stated element and solver limitations.");
+    } catch (cause) {
+      setResult(null);
+      setError(cause instanceof Error ? cause.message : "Plane-stress solver error.");
+    }
+  }
+  async function saveLocally() {
+    try {
+      await saveProjectLocally(createPlaneStressProject(model, "Plane-stress continuum model"));
+      setNotice("Continuum project saved in this browser's IndexedDB.");
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Local save failed.");
+    }
+  }
+  function exportProject() {
+    try {
+      const blob = new Blob([projectToJson(createPlaneStressProject(model, "Plane-stress continuum model"))], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "civil-plane-stress-model.cesproj";
+      anchor.click();
+      URL.revokeObjectURL(url);
+      setNotice("Continuum project export prepared.");
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Project export failed.");
+    }
+  }
+  async function importProject(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      if (file.size > MAX_PROJECT_FILE_BYTES) throw new Error("Project file exceeds the 20 MB import limit.");
+      const project = parseProjectJson(await file.text());
+      if (project.schemaVersion !== 2) throw new Error("This workspace imports schema v2 plane-stress continuum projects. Open truss projects in the truss workspace.");
+      commit(cloneModel(project.model));
+      setNotice(`Imported continuum project: ${project.metadata.name}`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Project import failed.");
+    } finally {
+      input.value = "";
+    }
+  }
+
+  const maxDisplacement = result?.maxDisplacement ?? 0;
+  const maxVonMises = result ? Math.max(0, ...Object.values(result.elements).map(element => element.vonMises)) : 0;
+
+  return (
+    <main className="app continuum-app">
+      <header>
+        <div className="brand"><Activity /><div><b>CIVIL</b><small>ENGINEERING SOLVER</small></div></div>
+        <div className="header-actions">
+          <button className="header-button" onClick={onBack}><ArrowLeft size={14} /> Truss workspace</button>
+          <button className="header-button" onClick={saveLocally}><Save size={14} /> Save</button>
+          <button className="header-button" onClick={exportProject}><Download size={14} /> Export</button>
+          <button className="header-button" onClick={() => fileInput.current?.click()}><Upload size={14} /> Import</button>
+          <input ref={fileInput} className="hidden-file" type="file" accept=".cesproj,application/json" onChange={importProject} />
+        </div>
+      </header>
+      <div className="main continuum-main">
+        <div className="heading">
+          <div><label>CONTINUUM FEM / WORKSPACE 02</label><h1>2D Plane-Stress Model</h1><p>Three-node constant-strain triangles · Linear isotropic elasticity · SI units</p></div>
+          <span className="tag">PLANE STRESS · CST</span>
+        </div>
+        {notice && <div className="notice">{notice}</div>}
+        <article className="panel model-panel">
+          <div className="panel-title"><div><label>01 / CONTINUUM MESH</label><h2>Geometry and element connectivity</h2></div><small>2D TRIANGULAR MESH · SCHEMATIC</small></div>
+          <ContinuumViewport model={model} result={result} />
+          <div className="legend"><span>△ CST element</span><span>● Node</span><span>→ Nodal load</span><span>▧ Prescribed displacement</span></div>
+        </article>
+
+        <div className="editor-grid">
+          <article className="panel editor-panel">
+            <div className="panel-title"><div><label>02 / GEOMETRY</label><h2>Nodes · coordinates in m</h2></div><button className="small-action" onClick={addNode}><Plus size={13} /> Add node</button></div>
+            <div className="editor-table">
+              <div className="table-head node-row"><span>ID</span><span>X · m</span><span>Y · m</span><span /></div>
+              {model.nodes.map(node => <div className="table-row node-row" key={node.id}>
+                <strong>{node.id}</strong>
+                <NumberInput ariaLabel={`${node.id} x coordinate`} value={node.x} onChange={x => updateNode(node.id, { x })} />
+                <NumberInput ariaLabel={`${node.id} y coordinate`} value={node.y} onChange={y => updateNode(node.id, { y })} />
+                <button className="icon-action danger" aria-label={`Delete node ${node.id}`} onClick={() => removeNode(node.id)}><Trash2 size={13} /></button>
+              </div>)}
+            </div>
+          </article>
+
+          <article className="panel editor-panel">
+            <div className="panel-title"><div><label>03 / ELEMENTS</label><h2>CST triangular elements</h2></div><button className="small-action" disabled={model.nodes.length < 3 || !model.materials.length} onClick={addElement}><Plus size={13} /> Add element</button></div>
+            <div className="member-list">
+              {model.elements.map(element => <div className="member-card" key={element.id}>
+                <div className="member-card-head"><strong>{element.id}</strong><div className="member-connect">
+                  {([0, 1, 2] as const).map(index => <select key={index} aria-label={`${element.id} node ${index + 1}`} value={element.nodes[index]} onChange={event => {
+                    const nodes = [...element.nodes] as [string, string, string]; nodes[index] = event.target.value;
+                    updateElement(element.id, { nodes });
+                  }}>{model.nodes.map(node => <option key={node.id} value={node.id}>{node.id}</option>)}</select>)}
+                </div><button className="icon-action danger" aria-label={`Delete element ${element.id}`} onClick={() => commit({ ...model, elements: model.elements.filter(item => item.id !== element.id) })}><Trash2 size={13} /></button></div>
+                <div className="member-props"><label>Material<select className="compact-number" value={element.material} onChange={event => updateElement(element.id, { material: event.target.value })}>{model.materials.map(material => <option key={material.id} value={material.id}>{material.id}</option>)}</select></label></div>
+                {result && result.elements[element.id] && <div className="member-result">A = {result.elements[element.id].area.toExponential(3)} m² · σᵥₘ = {(result.elements[element.id].vonMises / 1e6).toFixed(3)} MPa</div>}
+              </div>)}
+              {!model.elements.length && <p className="table-empty">Add three nodes and a material to define a CST element.</p>}
+            </div>
+          </article>
+
+          <article className="panel editor-panel">
+            <div className="panel-title"><div><label>04 / MATERIALS</label><h2>Isotropic linear elasticity</h2></div><button className="small-action" onClick={addMaterial}><Plus size={13} /> Add material</button></div>
+            <div className="member-list">
+              {model.materials.map(material => <div className="member-card" key={material.id}>
+                <div className="member-card-head"><strong>{material.id}</strong><button className="icon-action danger" aria-label={`Delete material ${material.id}`} onClick={() => commit({ ...model, materials: model.materials.filter(item => item.id !== material.id) })}><Trash2 size={13} /></button></div>
+                <div className="member-props">
+                  <label>E · GPa<NumberInput ariaLabel={`${material.id} Young modulus in GPa`} value={material.E / 1e9} min={0} onChange={v => updateMaterial(material.id, { E: v * 1e9 })} /></label>
+                  <label>Poisson ν<NumberInput ariaLabel={`${material.id} Poisson ratio`} value={material.nu} onChange={nu => updateMaterial(material.id, { nu })} /></label>
+                  <label>Thickness · mm<NumberInput ariaLabel={`${material.id} thickness in millimetres`} value={material.thickness * 1000} min={0} onChange={v => updateMaterial(material.id, { thickness: v / 1000 })} /></label>
+                </div>
+              </div>)}
+              {!model.materials.length && <p className="table-empty">Add a material before assigning elements.</p>}
+            </div>
+          </article>
+
+          <article className="panel editor-panel">
+            <div className="panel-title"><div><label>05 / BOUNDARY CONDITIONS</label><h2>Prescribed nodal displacements</h2></div></div>
+            <div className="editor-table">
+              <div className="table-head support-row"><span>NODE</span><span>UX = 0</span><span>UY = 0</span><span /></div>
+              {model.nodes.map(node => {
+                const support = model.supports.find(item => item.node === node.id);
+                return <div className="table-row support-row" key={node.id}>
+                  <strong>{node.id}</strong>
+                  <label className="check-cell"><input type="checkbox" checked={support?.ux !== null && support?.ux !== undefined} onChange={event => toggleSupport(node.id, "ux", event.target.checked)} /></label>
+                  <label className="check-cell"><input type="checkbox" checked={support?.uy !== null && support?.uy !== undefined} onChange={event => toggleSupport(node.id, "uy", event.target.checked)} /></label>
+                  <span />
+                </div>;
+              })}
+            </div>
+            <p className="hint">Checkboxes prescribe zero displacement. Nonzero prescribed values are supported by the numerical kernel and CESPROJ schema but not yet exposed in this editor.</p>
+          </article>
+
+          <article className="panel editor-panel">
+            <div className="panel-title"><div><label>06 / LOADING</label><h2>Nodal forces · N</h2></div><button className="small-action" disabled={!model.nodes.length} onClick={addLoad}><Plus size={13} /> Add load</button></div>
+            <div className="editor-table">
+              <div className="table-head load-row"><span>NODE</span><span>FX · N</span><span>FY · N</span><span /></div>
+              {model.loads.map((load, index) => <div className="table-row load-row" key={index}>
+                <select aria-label={`Load ${index + 1} node`} value={load.node} onChange={event => updateLoad(index, { node: event.target.value })}>{model.nodes.map(node => <option key={node.id} value={node.id}>{node.id}</option>)}</select>
+                <NumberInput ariaLabel={`Load ${index + 1} horizontal force`} value={load.fx} onChange={fx => updateLoad(index, { fx })} />
+                <NumberInput ariaLabel={`Load ${index + 1} vertical force`} value={load.fy} onChange={fy => updateLoad(index, { fy })} />
+                <button className="icon-action danger" aria-label={`Delete load ${index + 1}`} onClick={() => commit({ ...model, loads: model.loads.filter((_, i) => i !== index) })}><Trash2 size={13} /></button>
+              </div>)}
+            </div>
+          </article>
+        </div>
+
+        <article className="panel setup-panel">
+          <div className="analysis-controls">
+            <div><label>07 / SOLUTION SETUP</label><h2>Linear static · plane stress</h2><p>CST constant-strain triangle · 2 translational DOFs per node · dense direct solver</p></div>
+            <button className="solve-button" onClick={solve}><Play size={15} fill="currentColor" /> {result ? "RE-RUN ANALYSIS" : "SOLVE MODEL"}</button>
+          </div>
+          <p className="hint">SI internal units · Dense solver capped at 300 DOFs (150 nodes). Element strains/stresses are constant within each CST triangle. No automatic mesh generation or nodal stress averaging.</p>
+        </article>
+
+        <article className="panel results">
+          <div className="panel-title"><div><label>08 / FEM SOLVER OUTPUT</label><h2>Continuum solution summary</h2></div><small className={result ? "success" : "waiting"}>{result ? "SOLVED" : "AWAITING SOLUTION"}</small></div>
+          {result ? <>
+            <div className="metrics">
+              <Metric label="MAX DISPLACEMENT" value={(maxDisplacement * 1000).toFixed(6)} unit="mm" />
+              <Metric label="MAX ELEMENT VON MISES" value={(maxVonMises / 1e6).toFixed(4)} unit="MPa" />
+              <Metric label="FREE-DOF RESIDUAL" value={result.freeDofResidual.toExponential(2)} unit="N" />
+              <Metric label="FORCE BALANCE" value={result.forceBalance.resultant.toExponential(2)} unit="N" />
+            </div>
+            <div className="result-table continuum-result-table">
+              <div className="result-head"><span>NODE</span><span>UX · mm</span><span>UY · mm</span><span>RX · N</span><span>RY · N</span></div>
+              {model.nodes.map(node => <div className="result-row" key={node.id}><strong>{node.id}</strong><span>{(result.displacement[node.id].ux * 1000).toFixed(6)}</span><span>{(result.displacement[node.id].uy * 1000).toFixed(6)}</span><span>{result.reactions[node.id].rx.toFixed(3)}</span><span>{result.reactions[node.id].ry.toFixed(3)}</span></div>)}
+            </div>
+            <div className="result-table continuum-result-table">
+              <div className="result-head"><span>ELEMENT</span><span>σX · MPa</span><span>σY · MPa</span><span>τXY · MPa</span><span>VON MISES · MPa</span></div>
+              {model.elements.map(element => {
+                const stress = result.elements[element.id].stress;
+                return <div className="result-row" key={element.id}><strong>{element.id}</strong><span>{(stress.sx / 1e6).toFixed(4)}</span><span>{(stress.sy / 1e6).toFixed(4)}</span><span>{(stress.txy / 1e6).toFixed(4)}</span><span>{(result.elements[element.id].vonMises / 1e6).toFixed(4)}</span></div>;
+              })}
+            </div>
+          </> : <div className="empty"><Activity /> Solve the continuum model to calculate displacement, element strain/stress and support reactions.</div>}
+          {error && <p className="error">{error}</p>}
+          <div className="disclaimer">EXPERIMENTAL FEM KERNEL <span>Linear isotropic plane stress · 3-node CST · Not yet validated for safety-critical design</span></div>
+        </article>
+        <footer>CIVIL ENGINEERING SOLVER <span>CONTINUUM FEM · EXPERIMENTAL</span></footer>
+      </div>
+    </main>
+  );
+}
+
+function NumberInput({ value, onChange, ariaLabel, min }: { value: number; onChange: (value: number) => void; ariaLabel: string; min?: number }) {
+  return <input className="compact-number" aria-label={ariaLabel} type="number" value={Number.isFinite(value) ? value : 0} min={min} step="any" onChange={event => onChange(event.currentTarget.value === "" ? 0 : event.currentTarget.valueAsNumber)} />;
+}
+
+function Metric({ label, value, unit }: { label: string; value: string; unit: string }) {
+  return <div className="metric"><label>{label}</label><strong>{value}<small> {unit}</small></strong></div>;
+}
+
+function ContinuumViewport({ model, result }: { model: PlaneStressCSTModel; result: PlaneStressCSTResult | null }) {
+  const xs = model.nodes.map(node => node.x), ys = model.nodes.map(node => node.y);
+  const minX = Math.min(0, ...xs), maxX = Math.max(1, ...xs);
+  const minY = Math.min(0, ...ys), maxY = Math.max(1, ...ys);
+  const span = Math.max(maxX - minX, maxY - minY, 1e-9);
+  const scale = 220 / span;
+  const point = (node: Node2D) => ({ x: 320 + (node.x - (minX + maxX) / 2) * scale, y: 145 - (node.y - (minY + maxY) / 2) * scale });
+  const nodeById = new Map(model.nodes.map(node => [node.id, node]));
+  return <div className="viewport continuum-viewport">
+    <div className="gridbg" />
+    <svg viewBox="0 0 640 290" role="img" aria-label="Schematic of the two-dimensional CST triangular finite-element mesh">
+      {model.elements.map(element => {
+        const nodes = element.nodes.map(id => nodeById.get(id)).filter((node): node is Node2D => Boolean(node));
+        if (nodes.length !== 3) return null;
+        const points = nodes.map(point);
+        return <g key={element.id}><polygon points={points.map(p => `${p.x},${p.y}`).join(" ")} fill="#5ac0af" fillOpacity=".10" stroke="#5ac0af" strokeWidth="2.5" /><text x={points.reduce((s,p)=>s+p.x,0)/3} y={points.reduce((s,p)=>s+p.y,0)/3} fill="#8ed9ca" textAnchor="middle" fontSize="12">{element.id}</text></g>;
+      })}
+      {model.nodes.map(node => {
+        const p = point(node);
+        const support = model.supports.find(item => item.node === node.id);
+        const load = model.loads.filter(item => item.node === node.id).reduce((sum,item)=>({fx:sum.fx+item.fx,fy:sum.fy+item.fy}),{fx:0,fy:0});
+        const magnitude = Math.hypot(load.fx,load.fy), arrowScale = magnitude ? 36/magnitude : 0;
+        return <g key={node.id}>
+          {support && (support.ux !== null || support.uy !== null) && <path d={`M ${p.x-11} ${p.y+16} l 22 0 l -11 12 z`} fill="none" stroke="#91a9b8" strokeWidth="2" />}
+          <circle cx={p.x} cy={p.y} r="5" fill="#e7eff5" /><text x={p.x} y={p.y-12} fill="#e7eff5" textAnchor="middle" fontSize="11">{node.id}</text>
+          {magnitude > 0 && <line x1={p.x} y1={p.y} x2={p.x+load.fx*arrowScale} y2={p.y-load.fy*arrowScale} stroke="#f2aa63" strokeWidth="2.5" markerEnd="url(#continuumLoadArrow)" />}
+        </g>;
+      })}
+      <defs><marker id="continuumLoadArrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="none" stroke="#f2aa63" strokeWidth="1.2" /></marker></defs>
+      {result && <text x="14" y="22" fill="#f2aa63" fontSize="10">SOLVED · MAX |U| = {(result.maxDisplacement * 1000).toFixed(4)} mm</text>}
+      {!model.elements.length && <text x="320" y="145" fill="#8ca0ae" textAnchor="middle" fontSize="13">Define at least one triangular element</text>}
+    </svg>
+    <small>XY PLANE · MESH CONNECTIVITY · NOT TO SCALE</small>
+  </div>;
+}
