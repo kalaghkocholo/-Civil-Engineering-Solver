@@ -8,7 +8,7 @@ A standalone, browser-first engineering analysis platform. This repository is in
 - Editable 2D truss workspace with multiple nodes, members, nodal loads and translational supports
 - Canonical engineering-domain types separated from numerical algorithms (`src/domain/model.ts`)
 - Linear-elastic 2D truss stiffness solver with SI internal units
-- Separate 2D plane-stress continuum workspace with editable nodes, CST triangular connectivity, isotropic materials, nodal forces and prescribed-displacement supports
+- Separate 2D plane-stress continuum workspace with editable nodes, CST triangular connectivity, isotropic materials, nodal forces, constant global edge tractions and prescribed-displacement supports
 - Experimental plane-stress CST kernel with three-node triangular elements and element stress/strain recovery
 - Continuum result explorer with displacement/stress/strain contour fields, in-plane principal stresses and automatically scaled deformed mesh
 - Piecewise-linear nodal displacement iso-bands and element-constant CST stress/strain contour rendering
