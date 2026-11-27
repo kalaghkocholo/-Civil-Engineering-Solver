@@ -162,7 +162,6 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
       ...model,
       elements: model.elements.filter(element => element.id !== id),
       edgeTractions: (model.edgeTractions ?? []).filter(traction => traction.element !== id),
-      bodyForces: (model.bodyForces ?? []).filter(force => force.element !== id),
       bodyForces: (model.bodyForces ?? []).filter(force => force.element !== id)
     });
   }
@@ -624,6 +623,7 @@ function ContinuumViewport({
         </linearGradient>
         <marker id="continuumLoadArrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="none" stroke="#f2aa63" strokeWidth="1.2" /></marker>
         <marker id="cstTractionArrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="none" stroke="#c3a5ed" strokeWidth="1.2" /></marker>
+        <marker id="cstBodyForceArrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="none" stroke="#80c6a7" strokeWidth="1.2" /></marker>
         <marker id="cstBodyForceArrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="none" stroke="#82c9e8" strokeWidth="1.2" /></marker>
       </defs>
       {result && showDeformed && model.elements.map(element => {
@@ -682,7 +682,7 @@ function ContinuumViewport({
         const magnitude = Math.hypot(force.bx, force.by);
         const arrowScale = magnitude ? 22 / magnitude : 0;
         return <g key={force.id}>
-          {magnitude > 0 && <line x1={center.x} y1={center.y} x2={center.x + force.bx * arrowScale} y2={center.y - force.by * arrowScale} stroke="#80c6a7" strokeWidth="2" markerEnd="url(#continuumLoadArrow)" />}
+          {magnitude > 0 && <line x1={center.x} y1={center.y} x2={center.x + force.bx * arrowScale} y2={center.y - force.by * arrowScale} stroke="#80c6a7" strokeWidth="2" markerEnd="url(#cstBodyForceArrow)" />}
         </g>;
       })}
       {(model.edgeTractions ?? []).map(traction => {
