@@ -43,21 +43,37 @@ export function assessCSTMeshQuality(model: PlaneStressCSTModel): CSTMeshQuality
     });
     const [a, b, c] = triangle;
     const sideA = distance(b, c), sideB = distance(c, a), sideC = distance(a, b);
-    const signedDoubleArea = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-    const area = Math.abs(signedDoubleArea) / 2;
-    if (!(area > 0) || !Number.isFinite(area) || [sideA, sideB, sideC].some(side => !(side > 0) || !Number.isFinite(side))) {
+    const longestEdge = Math.max(sideA, sideB, sideC);
+    if (!(longestEdge > 0) || !Number.isFinite(longestEdge)
+      || [sideA, sideB, sideC].some(side => !(side > 0) || !Number.isFinite(side))) {
       throw new Error(`Element ${element.id} has zero or invalid area/edge length.`);
     }
+
+    // Normalize edge vectors before cross products and squared lengths. This
+    // avoids overflow in quality/angle metrics for large but finite models.
+    const abx = (b.x - a.x) / longestEdge;
+    const aby = (b.y - a.y) / longestEdge;
+    const acx = (c.x - a.x) / longestEdge;
+    const acy = (c.y - a.y) / longestEdge;
+    const normalizedDoubleArea = abx * acy - aby * acx;
+    const area = Math.abs(normalizedDoubleArea) * longestEdge * longestEdge / 2;
+    if (!(area > 0) || !Number.isFinite(area) || !Number.isFinite(normalizedDoubleArea)) {
+      throw new Error(`Element ${element.id} has zero or invalid area/edge length.`);
+    }
+
+    const normalizedA = sideA / longestEdge;
+    const normalizedB = sideB / longestEdge;
+    const normalizedC = sideC / longestEdge;
     const angles = [
-      angleOpposite(sideA, sideB, sideC),
-      angleOpposite(sideB, sideC, sideA),
-      angleOpposite(sideC, sideA, sideB)
+      angleOpposite(normalizedA, normalizedB, normalizedC),
+      angleOpposite(normalizedB, normalizedC, normalizedA),
+      angleOpposite(normalizedC, normalizedA, normalizedB)
     ];
     const minimumAngleDegrees = Math.min(...angles);
     const maximumAngleDegrees = Math.max(...angles);
-    const longestEdge = Math.max(sideA, sideB, sideC);
-    const quality = 4 * Math.sqrt(3) * area / (sideA * sideA + sideB * sideB + sideC * sideC);
-    const aspectRatio = longestEdge * longestEdge / (2 * area);
+    const normalizedEdgeSquares = normalizedA ** 2 + normalizedB ** 2 + normalizedC ** 2;
+    const quality = 2 * Math.sqrt(3) * Math.abs(normalizedDoubleArea) / normalizedEdgeSquares;
+    const aspectRatio = 1 / Math.abs(normalizedDoubleArea);
     return { elementId: element.id, area, minimumAngleDegrees, maximumAngleDegrees, quality, aspectRatio };
   });
   if (elements.length === 0) {
