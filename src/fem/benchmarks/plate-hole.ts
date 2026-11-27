@@ -1,0 +1,187 @@
+import type { PlaneStressCSTModel } from "../../domain/model";
+import type { PlaneStressCSTResult } from "../plane-stress-cst";
+
+export type PlateHoleBenchmarkOptions = {
+  radius?: number;
+  halfWidth?: number;
+  circumferentialDivisions?: number;
+  radialDivisions?: number;
+  radialBias?: number;
+  farFieldStress?: number;
+  E?: number;
+  nu?: number;
+  thickness?: number;
+};
+
+export type PlateHoleBenchmarkDefinition = {
+  radius: number;
+  halfWidth: number;
+  circumferentialDivisions: number;
+  radialDivisions: number;
+  farFieldStress: number;
+  E: number;
+  nu: number;
+  thickness: number;
+};
+
+export type KirschPolarStress = { sigmaRR: number; sigmaThetaTheta: number; tauRTheta: number };
+
+export type PlateHoleBenchmarkEvaluation = {
+  elementId: string;
+  centroid: { x: number; y: number };
+  radiusAtSample: number;
+  angleRadians: number;
+  finiteElementHoopStress: number;
+  kirschHoopStress: number;
+  absoluteError: number;
+  relativeError: number;
+};
+
+export function kirschPolarStress(
+  radius: number, angleRadians: number, holeRadius: number, farFieldStress: number
+): KirschPolarStress {
+  if (![radius, angleRadians, holeRadius, farFieldStress].every(Number.isFinite)
+    || radius < holeRadius || holeRadius <= 0 || !Number.isFinite(farFieldStress)) {
+    throw new Error("Kirsch evaluation requires finite values and a sample radius at or outside a positive hole radius.");
+  }
+  const q = (holeRadius / radius) ** 2;
+  const cos2 = Math.cos(2 * angleRadians);
+  const sin2 = Math.sin(2 * angleRadians);
+  return {
+    sigmaRR: farFieldStress / 2 * (1 - q) + farFieldStress / 2 * (1 - 4 * q + 3 * q * q) * cos2,
+    sigmaThetaTheta: farFieldStress / 2 * (1 + q) - farFieldStress / 2 * (1 + 3 * q * q) * cos2,
+    tauRTheta: -farFieldStress / 2 * (1 + 2 * q - 3 * q * q) * sin2
+  };
+}
+
+export function kirschHoleBoundaryHoopStress(angleRadians: number, farFieldStress: number): number {
+  if (!Number.isFinite(angleRadians) || !Number.isFinite(farFieldStress)) {
+    throw new Error("Kirsch boundary stress inputs must be finite.");
+  }
+  return farFieldStress * (1 - 2 * Math.cos(2 * angleRadians));
+}
+
+export function generatePlateWithCircularHole(
+  options: PlateHoleBenchmarkOptions = {}
+): { model: PlaneStressCSTModel; definition: PlateHoleBenchmarkDefinition } {
+  const definition: PlateHoleBenchmarkDefinition = {
+    radius: options.radius ?? 1,
+    halfWidth: options.halfWidth ?? 8,
+    circumferentialDivisions: options.circumferentialDivisions ?? 16,
+    radialDivisions: options.radialDivisions ?? 6,
+    farFieldStress: options.farFieldStress ?? 1e6,
+    E: options.E ?? 210e9,
+    nu: options.nu ?? 0.3,
+    thickness: options.thickness ?? 0.01
+  };
+  const { radius, halfWidth, circumferentialDivisions: nTheta, radialDivisions: nRadial,
+    farFieldStress, E, nu, thickness } = definition;
+  const radialBias = options.radialBias ?? 2.5;
+  if (![radius, halfWidth, farFieldStress, E, nu, thickness, radialBias].every(Number.isFinite)
+    || radius <= 0 || halfWidth <= radius || E <= 0 || thickness <= 0
+    || nu <= -1 || nu >= 0.5 || radialBias < 1) {
+    throw new Error("Plate-with-hole benchmark requires positive dimensions/material properties, -1 < nu < 0.5 and radial bias >= 1.");
+  }
+  if (!Number.isInteger(nTheta) || nTheta < 8 || nTheta % 8 !== 0
+    || !Number.isInteger(nRadial) || nRadial < 2) {
+    throw new Error("Circumferential divisions must be a multiple of 8 (at least 8); radial divisions must be an integer >= 2.");
+  }
+  if (nTheta * (nRadial + 1) > 150) {
+    throw new Error("Generated benchmark exceeds the current dense solver limit of 150 nodes (300 DOFs). Use a coarser mesh or a sparse solver when available.");
+  }
+
+  const nodes: PlaneStressCSTModel["nodes"] = [];
+  const nodeId = (radialIndex: number, angularIndex: number) => `N${radialIndex}_${angularIndex}`;
+  for (let radialIndex = 0; radialIndex <= nRadial; radialIndex++) {
+    const fraction = (radialIndex / nRadial) ** radialBias;
+    for (let angularIndex = 0; angularIndex < nTheta; angularIndex++) {
+      const theta = 2 * Math.PI * angularIndex / nTheta;
+      const cosine = Math.cos(theta), sine = Math.sin(theta);
+      const squareRadius = halfWidth / Math.max(Math.abs(cosine), Math.abs(sine));
+      const radialDistance = radius + fraction * (squareRadius - radius);
+      nodes.push({
+        id: nodeId(radialIndex, angularIndex),
+        x: radialDistance * cosine,
+        y: radialDistance * sine
+      });
+    }
+  }
+
+  const elements: PlaneStressCSTModel["elements"] = [];
+  for (let radialIndex = 0; radialIndex < nRadial; radialIndex++) {
+    for (let angularIndex = 0; angularIndex < nTheta; angularIndex++) {
+      const next = (angularIndex + 1) % nTheta;
+      const innerA = nodeId(radialIndex, angularIndex);
+      const innerB = nodeId(radialIndex, next);
+      const outerA = nodeId(radialIndex + 1, angularIndex);
+      const outerB = nodeId(radialIndex + 1, next);
+      elements.push({ id: `T${elements.length + 1}`, nodes: [innerA, outerA, outerB], material: "Benchmark material" });
+      elements.push({ id: `T${elements.length + 1}`, nodes: [innerA, outerB, innerB], material: "Benchmark material" });
+    }
+  }
+
+  const supports: PlaneStressCSTModel["supports"] = [];
+  for (let angularIndex = 0; angularIndex < nTheta; angularIndex++) {
+    const node = nodes.find(item => item.id === nodeId(nRadial, angularIndex))!;
+    supports.push({
+      node: node.id,
+      ux: farFieldStress * node.x / E,
+      uy: -nu * farFieldStress * node.y / E
+    });
+  }
+
+  return {
+    definition,
+    model: {
+      nodes,
+      materials: [{ id: "Benchmark material", E, nu, thickness }],
+      elements,
+      loads: [],
+      supports
+    }
+  };
+}
+
+export function evaluateKirschBenchmark(
+  model: PlaneStressCSTModel,
+  result: PlaneStressCSTResult,
+  definition: PlateHoleBenchmarkDefinition,
+  targetAngleRadians = Math.PI / 2
+): PlateHoleBenchmarkEvaluation {
+  const nodeById = new Map(model.nodes.map(node => [node.id, node]));
+  let selected: { id: string; x: number; y: number; angle: number; radius: number; sx: number; sy: number; txy: number } | null = null;
+  for (const element of model.elements) {
+    const nodes = element.nodes.map(id => nodeById.get(id));
+    if (nodes.some(node => !node)) continue;
+    const [a, b, c] = nodes as NonNullable<typeof nodes[number]>[];
+    const x = (a.x + b.x + c.x) / 3;
+    const y = (a.y + b.y + c.y) / 3;
+    const radius = Math.hypot(x, y);
+    let angle = Math.atan2(y, x);
+    while (angle - targetAngleRadians > Math.PI) angle -= 2 * Math.PI;
+    while (angle - targetAngleRadians < -Math.PI) angle += 2 * Math.PI;
+    const stress = result.elements[element.id]?.stress;
+    if (!stress) continue;
+    const candidate = { id: element.id, x, y, angle, radius, sx: stress.sx, sy: stress.sy, txy: stress.txy };
+    if (!selected || Math.abs(angle - targetAngleRadians) < Math.abs(selected.angle - targetAngleRadians)
+      || (Math.abs(angle - targetAngleRadians) === Math.abs(selected.angle - targetAngleRadians) && radius < selected.radius)) {
+      selected = candidate;
+    }
+  }
+  if (!selected) throw new Error("No valid solved element was found for the Kirsch comparison.");
+  const { x, y, radius, angle, sx, sy, txy } = selected;
+  const sin = Math.sin(angle), cos = Math.cos(angle);
+  const finiteElementHoopStress = sx * sin * sin + sy * cos * cos - 2 * txy * sin * cos;
+  const exact = kirschPolarStress(radius, angle, definition.radius, definition.farFieldStress).sigmaThetaTheta;
+  const absoluteError = Math.abs(finiteElementHoopStress - exact);
+  return {
+    elementId: selected.id,
+    centroid: { x, y },
+    radiusAtSample: radius,
+    angleRadians: angle,
+    finiteElementHoopStress,
+    kirschHoopStress: exact,
+    absoluteError,
+    relativeError: Math.abs(exact) > 1e-12 ? absoluteError / Math.abs(exact) : Number.NaN
+  };
+}
