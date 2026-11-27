@@ -213,3 +213,16 @@ The UI exposes global X/Y body-force density in kN/m³. This supports equivalent
 After a successful solve, each workspace exposes a `Print / Save PDF` action. It opens the browser's native print dialog using an A4 print stylesheet and a report built from the active model/result state. The report includes model inputs, material and boundary-condition data, nodal results, element/member results, reactions and numerical residuals, plus formulation assumptions and explicit experimental-scope warnings. In the browser print dialog, select the system's PDF destination (or the platform's Save as PDF workflow) to create the PDF file.
 
 This is browser print-to-PDF, not a server-side PDF renderer. Pagination and font/layout behavior depend on the browser and operating system; users should inspect the generated pages before sharing or relying on the report. Contour images and full solver logs are not embedded in this first report version.
+
+
+## Plane-strain CST formulation
+
+The same three-node CST kinematics are now available with a plane-strain constitutive matrix. For isotropic linear elasticity:
+`D = E/((1+nu)(1-2nu)) [[1-nu, nu, 0], [nu, 1-nu, 0], [0, 0, (1-2nu)/2]]`.
+The in-plane strain vector remains `[epsilon_x, epsilon_y, gamma_xy]`; out-of-plane strain is constrained to zero. The recovered out-of-plane normal stress is `sigma_z = nu (sigma_x + sigma_y)`.
+
+Von Mises stress is evaluated using the full three-dimensional stress state:
+`sigma_vm = sqrt(0.5[(sigma_x-sigma_y)^2+(sigma_y-sigma_z)^2+(sigma_z-sigma_x)^2] + 3 tau_xy^2)`.
+Plane stress uses `sigma_z=0` and reduces to the familiar plane-stress expression. The UI exposes the formulation selector, reports `sigma_z`, and adds an out-of-plane stress contour field. The in-plane principal stress contours remain explicitly labelled as in-plane values.
+
+CESPROJ v2 remains the plane-stress document format. Plane-strain projects use CESPROJ v3; import, export and IndexedDB project listing recognize both. The dense and sparse CST backends share the formulation-specific constitutive matrix and worker execution path. Tests include constitutive coefficient checks, an affine constant-strain patch test, out-of-plane stress recovery, 3D von Mises verification and dense/sparse solution agreement. Plane strain is still linear, isotropic, small-strain and small-displacement only.
