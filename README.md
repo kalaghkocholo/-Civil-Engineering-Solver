@@ -8,26 +8,26 @@ A standalone, browser-first engineering analysis application. The Civil reposito
 - Editable 2D pin-jointed truss workspace with multiple nodes, members, nodal loads, translational supports and a dense direct solver.
 - Separate 2D continuum workspace with manual CST triangular connectivity and a structured rectangular mesh generator, isotropic material properties, prescribed displacements, nodal loads, constant edge tractions and constant element body-force densities.
 - Linear isotropic CST formulations for plane stress and plane strain, with dense direct and experimental sparse Jacobi-PCG solver paths.
-- Experimental local Q4 bilinear quadrilateral element kernel with 2×2 Gauss integration and integration-point stress recovery; not yet connected to global analysis.
+- Separate Q4 continuum workspace with global bilinear quadrilateral assembly, 2×2 Gauss integration, integration-point stress recovery, structured rectangular meshing and background-worker solution.
 - FEM calculations and the plate-hole benchmark dispatched to a dedicated Web Worker.
 - Continuum result contours for nodal displacement and element-constant strain/stress; in-plane principal stresses and von Mises stress.
 - Plane-strain out-of-plane normal stress recovery and its contribution to 3D von Mises stress.
 - Automatically scaled deformed mesh visualization, mesh-quality diagnostics and equilibrium/residual checks.
 - Reproducible finite plate-with-circular-hole benchmark, Kirsch analytical reference and multi-resolution sampled-ring error study.
-- Versioned CESPROJ project files: truss schema v1, plane-stress schema v2 and plane-strain schema v3.
+- Versioned CESPROJ project files: truss schema v1, CST plane-stress schema v2, CST plane-strain schema v3 and Q4 schema v4 (plane stress or plane strain).
 - Local IndexedDB persistence, saved-project reopening, validated import/export and explicit 20 MB import limit.
 - Printable engineering reports for solved truss and continuum models; browser print dialog can produce a PDF.
-- Analytical/unit tests for truss, CST patch behavior, plane strain, body-force/edge-traction integration, sparse/dense agreement, mesh quality and project validation.
+- Analytical/unit tests for truss, CST patch behavior, plane strain, body-force/edge-traction integration, sparse/dense agreement, mesh quality, global Q4 patch verification, Q4 body/edge load integration and project validation.
 
 ## Current engineering scope and limitations
 
-The continuum editor currently supports first-order three-node constant-strain triangles (CST) in 2D plane stress and plane strain. Each node has two translational degrees of freedom. CST strain and stress are constant within each element; no nodal stress extrapolation or averaging is performed. Displacement contours are linearly interpolated from nodal solver values.
+The CST continuum editor supports first-order three-node constant-strain triangles in 2D plane stress and plane strain. A separate Q4 workspace supports four-node bilinear isoparametric quadrilaterals with full 2×2 Gauss integration. Each node has two translational degrees of freedom. CST strain/stress are constant within each triangle; Q4 strain/stress are retained at four integration points per element. No nodal stress extrapolation or averaging is performed.
 
-The dense continuum solver is capped at 300 global DOFs. The sparse Jacobi-preconditioned conjugate-gradient path has a 10,000-DOF software guard. PCG is an experimental SPD iterative solver, not a general-purpose production sparse solver; its convergence and suitability depend on conditioning and mesh quality. These limits are protective software bounds, not performance guarantees.
+The dense CST and Q4 solvers are each capped at 300 global DOFs. The experimental sparse Jacobi-preconditioned conjugate-gradient path currently supports CST only and has a 10,000-DOF software guard. Q4 does not yet have a sparse solver. PCG is an experimental SPD iterative solver, not a general-purpose production sparse solver; its convergence and suitability depend on conditioning and mesh quality. These limits are protective software bounds, not performance guarantees.
 
 The plate-with-hole benchmark compares sampled finite-element hoop stress against the infinite-plate Kirsch analytical field at common physical sampling locations. The finite square domain, prescribed far-field displacement, polygonal hole boundary and CST discretization introduce differences from the ideal analytical problem. The study is a diagnostic verification aid, not a proof of general convergence or equivalence to ANSYS/Abaqus. No independent commercial-solver comparison is claimed.
 
-The current application provides a structured axis-aligned rectangular CST mesh generator, but not general-purpose automatic meshing for arbitrary geometry or holes. Q4 or higher-order elements, axisymmetric or 3D formulations, modal/dynamic analysis, buckling, nonlinear material/geometric analysis, contact, fracture, adaptive refinement or certified design-code checks. It is not validated for safety-critical design and must not be used as the sole basis for engineering decisions.
+The current application provides structured axis-aligned rectangular CST and Q4 mesh generators, but not general-purpose automatic meshing for arbitrary geometry or holes. Q4 is currently limited to a dedicated rectangular-mesh workflow and dense direct analysis; mixed CST/Q4 meshes, sparse Q4 solving, higher-order elements, axisymmetric or 3D formulations, modal/dynamic analysis, buckling, nonlinear material/geometric analysis, contact, fracture, adaptive refinement and certified design-code checks are not implemented. It is not validated for safety-critical design and must not be used as the sole basis for engineering decisions.
 
 ## PWA, storage and device behavior
 
@@ -52,7 +52,7 @@ Node.js 20 or newer is required.
 
 - Truss workspace: CESPROJ schema v1.
 - Plane-stress continuum: CESPROJ schema v2.
-- Plane-strain continuum: CESPROJ schema v3.
+- Plane-strain CST continuum: CESPROJ schema v3.\n- Q4 continuum (plane stress or plane strain): CESPROJ schema v4.
 - All project documents declare SI units.
 - Earlier truss v1 and plane-stress v2 files remain supported.
 - IndexedDB projects can be listed and reopened in the matching workspace.
