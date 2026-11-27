@@ -6,6 +6,7 @@ import { createPlaneStressProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, pro
 import { saveProjectLocally } from "./project-storage";
 import type { KirschConvergenceRow, PlateHoleBenchmarkDefinition, PlateHoleBenchmarkEvaluation } from "./fem/benchmarks/plate-hole";
 import { clipScalarPolygon, contourColor, contourRange, CST_CONTOUR_FIELDS, getElementContourValue, getNodalContourValues, type CSTContourField } from "./fem/plane-stress-postprocess";
+import { assessCSTMeshQuality } from "./fem/mesh-quality";
 
 const initialModel: PlaneStressCSTModel = {
   nodes: [
@@ -260,6 +261,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
 
   const maxDisplacement = result?.maxDisplacement ?? 0;
   const maxVonMises = result ? Math.max(0, ...Object.values(result.elements).map(element => element.vonMises)) : 0;
+  const meshQuality = (() => { try { return assessCSTMeshQuality(model); } catch { return null; } })();
 
   return (
     <main className="app continuum-app">
@@ -283,6 +285,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
           <div className="panel-title"><div><label>01 / CONTINUUM MESH</label><h2>Geometry and element connectivity</h2></div><small>2D TRIANGULAR MESH · SCHEMATIC</small></div>
           <div className="contour-controls"><label>RESULT FIELD<select value={contourField} onChange={event => setContourField(event.target.value as CSTContourField)}>{CST_CONTOUR_FIELDS.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}</select></label><label className="deformed-toggle"><input type="checkbox" checked={showDeformed} disabled={!result} onChange={event => setShowDeformed(event.target.checked)} /> Deformed shape (auto scale)</label></div>
           <ContinuumViewport model={model} result={result} field={contourField} showDeformed={showDeformed} />
+          <div className={`mesh-quality-line ${meshQuality && meshQuality.poorElementCount > 0 ? "quality-warning" : "quality-ok"}`}>{meshQuality ? `MESH QUALITY · ${meshQuality.elementCount} CST ELEMENTS · MIN q = ${meshQuality.minimumQuality.toFixed(3)} · MIN ANGLE = ${meshQuality.minimumAngleDegrees.toFixed(1)}° · POOR ELEMENTS = ${meshQuality.poorElementCount}` : "MESH QUALITY · UNAVAILABLE — CHECK ELEMENT CONNECTIVITY AND GEOMETRY"}</div>
           <div className="legend"><span>△ CST element</span><span>● Node</span><span>→ Nodal load</span><span>▧ Prescribed displacement</span><span>Contour: nodal-linear or element-constant</span></div>
         </article>
 
