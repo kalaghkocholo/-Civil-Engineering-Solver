@@ -4,6 +4,7 @@ import type { Node2D, PlaneStressCSTModel } from "./domain/model";
 import { solvePlaneStressCST, type PlaneStressCSTResult } from "./fem/plane-stress-cst";
 import { createPlaneStressProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
 import { saveProjectLocally } from "./project-storage";
+import { evaluateKirschBenchmark, generatePlateWithCircularHole, type PlateHoleBenchmarkDefinition, type PlateHoleBenchmarkEvaluation } from "./fem/benchmarks/plate-hole";
 import { clipScalarPolygon, contourColor, contourRange, CST_CONTOUR_FIELDS, getElementContourValue, getNodalContourValues, type CSTContourField } from "./fem/plane-stress-postprocess";
 
 const initialModel: PlaneStressCSTModel = {
@@ -41,6 +42,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const [notice, setNotice] = useState("");
   const [contourField, setContourField] = useState<CSTContourField>("vonMises");
   const [showDeformed, setShowDeformed] = useState(true);
+  const [benchmarkReport, setBenchmarkReport] = useState<{ definition: PlateHoleBenchmarkDefinition; evaluation: PlateHoleBenchmarkEvaluation } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   function commit(next: PlaneStressCSTModel) {
@@ -48,6 +50,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
     setResult(null);
     setError("");
     setNotice("");
+    setBenchmarkReport(null);
   }
 
   function updateNode(id: string, patch: Partial<Node2D>) {
@@ -108,6 +111,25 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
       setError(cause instanceof Error ? cause.message : "Plane-stress solver error.");
     }
   }
+  function runKirschBenchmark() {
+    try {
+      const generated = generatePlateWithCircularHole();
+      const solved = solvePlaneStressCST(generated.model);
+      const evaluation = evaluateKirschBenchmark(generated.model, solved, generated.definition);
+      setModel(generated.model);
+      setResult(solved);
+      setBenchmarkReport({ definition: generated.definition, evaluation });
+      setContourField("sx");
+      setShowDeformed(true);
+      setError("");
+      setNotice("Plate-with-circular-hole benchmark solved. The Kirsch reference is evaluated at the selected CST element centroid; finite-boundary and discretization effects remain.");
+    } catch (cause) {
+      setResult(null);
+      setBenchmarkReport(null);
+      setError(cause instanceof Error ? cause.message : "Kirsch benchmark failed.");
+    }
+  }
+
   async function saveLocally() {
     try {
       await saveProjectLocally(createPlaneStressProject(model, "Plane-stress continuum model"));
@@ -167,7 +189,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
       <div className="main continuum-main">
         <div className="heading">
           <div><label>CONTINUUM FEM / WORKSPACE 02</label><h1>2D Plane-Stress Model</h1><p>Three-node constant-strain triangles · Linear isotropic elasticity · SI units</p></div>
-          <span className="tag">PLANE STRESS · CST</span>
+          <div className="heading-actions"><span className="tag">PLANE STRESS · CST</span><button className="small-action benchmark-button" onClick={runKirschBenchmark}>Run plate-hole / Kirsch benchmark</button></div>
         </div>
         {notice && <div className="notice">{notice}</div>}
         <article className="panel model-panel">
@@ -264,6 +286,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
 
         <article className="panel results">
           <div className="panel-title"><div><label>08 / FEM SOLVER OUTPUT</label><h2>Continuum solution summary</h2></div><small className={result ? "success" : "waiting"}>{result ? "SOLVED" : "AWAITING SOLUTION"}</small></div>
+          {benchmarkReport && <div className="benchmark-report"><div><label>KIRSCH REFERENCE · FIRST ELEMENT CENTROID</label><strong>{(benchmarkReport.evaluation.finiteElementHoopStress / 1e6).toFixed(4)} MPa <small>FEM hoop stress</small></strong></div><div><label>ANALYTICAL REFERENCE</label><strong>{(benchmarkReport.evaluation.kirschHoopStress / 1e6).toFixed(4)} MPa <small>Kirsch hoop stress</small></strong></div><div><label>RELATIVE DIFFERENCE</label><strong>{(benchmarkReport.evaluation.relativeError * 100).toFixed(2)}% <small>at r = {benchmarkReport.evaluation.radiusAtSample.toFixed(3)} m</small></strong></div><p>Sample element {benchmarkReport.evaluation.elementId}; centroid ({benchmarkReport.evaluation.centroid.x.toFixed(3)}, {benchmarkReport.evaluation.centroid.y.toFixed(3)}) m. This is a finite square plate with prescribed far-field displacement, compared with the infinite-plate Kirsch field at the same centroid; it is a benchmark diagnostic, not a certification result.</p></div>}
           {result ? <>
             <div className="metrics">
               <Metric label="MAX DISPLACEMENT" value={(maxDisplacement * 1000).toFixed(6)} unit="mm" />
