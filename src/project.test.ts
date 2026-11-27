@@ -45,7 +45,6 @@ describe("CESPROJ project document", () => {
     expect(parsed.model.supports[1].uy).toBe(-0.0025);
     expect(parsed.model.edgeTractions?.[0]).toEqual({ id: "edge-load", element: "T1", edge: 0, tx: 2.5e6, ty: -1e6 });
     expect(parsed.model.bodyForces?.[0]).toEqual({ id: "gravity", element: "T1", bx: 0, by: -9810 });
-    expect(parsed.model.bodyForces?.[0]).toEqual({ id: "gravity", element: "T1", bx: 0, by: -9810 });
   });
 
   it("round-trips a versioned plane-strain continuum project", () => {
