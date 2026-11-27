@@ -1,6 +1,7 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import { Activity, Box, Download, FileText, Grid3X3, Layers, Play, Save, Settings2, Upload } from "lucide-react";
-import { solveTruss2D, type Model, type Result } from "./solver";
+import { solveTruss2D, type Result } from "./solver";
+import type { Model } from "./domain/model";
 import { createProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
 import { saveProjectLocally } from "./project-storage";
 
