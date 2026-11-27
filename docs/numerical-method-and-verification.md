@@ -1,0 +1,60 @@
+# Numerical method and verification policy
+
+## Current solver scope
+
+The current production code in `src/solver.ts` is a small-model, 2D pin-jointed truss solver for linear, static, small-displacement, isotropic linear elasticity. It uses the direct stiffness method and a dense Gaussian-elimination backend with scaled partial pivoting.
+
+This implementation is a development and verification kernel. It is not yet a general FEM engine and must not be used as the sole basis for safety-critical design decisions.
+
+## Governing formulation
+
+Each node has two global translational degrees of freedom, (u_x) and (u_y). For a straight truss member with length (L), direction cosines (c=\Delta x/L), (s=\Delta y/L), Young's modulus (E), and area (A), the global element stiffness is
+
+`k_e = (EA/L) [[c², cs, -c², -cs], [cs, s², -cs, -s²], [-c², -cs, c², cs], [-cs, -s², cs, s²]]`.
+
+Element matrices are assembled into the global stiffness matrix. Prescribed zero-displacement degrees of freedom are eliminated, and the reduced system is solved:
+
+`K_ff u_f = F_f`.
+
+Member axial extension is recovered by projection onto the member axis. Axial force and normal stress are `N = EA/L · delta` and `sigma = N/A`.
+
+Support reactions are recovered from the unmodified global equilibrium residual `R = K u - F`.
+
+## Units and assumptions
+
+- Coordinates: m
+- Young's modulus: Pa
+- Cross-sectional area: m²
+- Nodal forces: N
+- Displacements: m
+- Member axial force: N
+- Member normal stress: Pa
+- Small displacements and rotations
+- Linear elastic, constant E and A per member
+- Pin joints; members carry axial force only
+- No self-weight unless explicitly represented as nodal loads
+- No thermal strain, prestress, geometric nonlinearity, material nonlinearity, dynamics, buckling or contact
+
+## Numerical checks
+
+The solver validates IDs, finite coordinates and loads, positive finite material/section parameters, member references, nonzero member lengths, and singular/ill-conditioned reduced systems. It reports:
+- free-DOF residual norm
+- global force-balance residual from applied loads plus support reactions
+
+These checks are necessary but not sufficient for engineering validation. A small residual does not prove that the model, boundary conditions, idealization or discretization are physically correct.
+
+## Verification roadmap
+
+1. Axial bar analytical solution — displacement, stress, force and reaction.
+2. Inclined/vertical bar analytical cases and sign conventions.
+3. Truss patch and multi-member equilibrium benchmarks.
+4. Independent comparison against a trusted reference solver.
+5. Plane-stress constant-strain triangle patch test.
+6. Plane-stress plate with a central hole, mesh refinement and comparison with Kirsch's solution away from finite boundaries.
+7. Sparse matrix backend and scale/performance tests.
+
+Every new element formulation must have its own analytical tests and documented integration/interpolation assumptions before being exposed as a general capability.
+
+## Known numerical limitation
+
+The current dense solver scales poorly with model size and uses a pivot-ratio threshold as a practical singularity/conditioning guard. It does not estimate a formal matrix condition number. Larger models require sparse storage and a suitable direct or iterative solver with preconditioning.
