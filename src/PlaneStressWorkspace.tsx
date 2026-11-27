@@ -8,6 +8,7 @@ import { listProjectsLocally, loadProjectLocally, saveProjectLocally } from "./p
 import type { KirschConvergenceRow, PlateHoleBenchmarkDefinition, PlateHoleBenchmarkEvaluation } from "./fem/benchmarks/plate-hole";
 import { clipScalarPolygon, contourColor, contourRange, CST_CONTOUR_FIELDS, getElementContourValue, getNodalContourValues, type CSTContourField } from "./fem/plane-stress-postprocess";
 import { assessCSTMeshQuality } from "./fem/mesh-quality";
+import { generateStructuredRectangleCST } from "./fem/mesh-generation";
 import EngineeringReport from "./EngineeringReport";
 
 const initialModel: PlaneStressCSTModel = {
@@ -44,6 +45,10 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const [model, setModel] = useState<PlaneStressCSTModel>(() => cloneModel(initialModel));
   const [result, setResult] = useState<WorkspaceSolveResult | null>(null);
   const [solverMethod, setSolverMethod] = useState<SolverMethod>("dense");
+  const [meshWidth, setMeshWidth] = useState(1);
+  const [meshHeight, setMeshHeight] = useState(1);
+  const [meshDivisionsX, setMeshDivisionsX] = useState(4);
+  const [meshDivisionsY, setMeshDivisionsY] = useState(4);
   const [formulation, setFormulation] = useState<CSTFormulation>("plane-stress");
   const [isSolving, setIsSolving] = useState(false);
   const modelRevision = useRef(0);
@@ -83,6 +88,23 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
     setBenchmarkReport(null);
     setBenchmarkStudy(null);
     setSparseSolverInfo(null);
+  }
+
+  function generateRectangleMesh() {
+    if (!window.confirm("Replace the current continuum mesh? Existing nodes, elements, loads, supports and element loads will be replaced. Materials are retained.")) return;
+    try {
+      const generated = generateStructuredRectangleCST({
+        width: meshWidth,
+        height: meshHeight,
+        divisionsX: meshDivisionsX,
+        divisionsY: meshDivisionsY,
+        materials: model.materials
+      });
+      commit(generated);
+      setNotice(`Generated a structured ${meshDivisionsX} × ${meshDivisionsY} rectangular CST mesh. Re-apply supports and loads before solving.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not generate the rectangular CST mesh.");
+    }
   }
 
   function updateFormulation(next: CSTFormulation) {
@@ -414,6 +436,18 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
           <ContinuumViewport model={model} result={result} field={contourField} showDeformed={showDeformed} />
           <div className={`mesh-quality-line ${meshQuality && meshQuality.poorElementCount > 0 ? "quality-warning" : "quality-ok"}`}>{meshQuality ? `MESH QUALITY · ${meshQuality.elementCount} CST ELEMENTS · MIN q = ${meshQuality.minimumQuality.toFixed(3)} · MIN ANGLE = ${meshQuality.minimumAngleDegrees.toFixed(1)}° · POOR ELEMENTS = ${meshQuality.poorElementCount}` : "MESH QUALITY · UNAVAILABLE — CHECK ELEMENT CONNECTIVITY AND GEOMETRY"}</div>
           <div className="legend"><span>△ CST element</span><span>● Node</span><span>→ Nodal load</span><span>⇢ Edge traction</span><span>↓ Body force</span><span>▧ Prescribed displacement</span><span>Contour: nodal-linear or element-constant</span></div>
+        </article>
+
+        <article className="panel mesh-generator-panel">
+          <div className="panel-title"><div><label>02 / MESH GENERATION</label><h2>Structured rectangular CST mesh</h2></div><small>2 TRIANGLES / CELL</small></div>
+          <div className="mesh-generator-controls">
+            <label>WIDTH · m<NumberInput ariaLabel="Rectangle mesh width in metres" min={0} value={meshWidth} onChange={setMeshWidth} /></label>
+            <label>HEIGHT · m<NumberInput ariaLabel="Rectangle mesh height in metres" min={0} value={meshHeight} onChange={setMeshHeight} /></label>
+            <label>DIVISIONS X<NumberInput ariaLabel="Rectangle mesh divisions in X" min={1} value={meshDivisionsX} onChange={setMeshDivisionsX} /></label>
+            <label>DIVISIONS Y<NumberInput ariaLabel="Rectangle mesh divisions in Y" min={1} value={meshDivisionsY} onChange={setMeshDivisionsY} /></label>
+            <button className="small-action" onClick={generateRectangleMesh}>Replace with rectangle mesh</button>
+          </div>
+          <p className="hint">Uniform axis-aligned mesh · {(meshDivisionsX + 1) * (meshDivisionsY + 1)} nodes · {2 * meshDivisionsX * meshDivisionsY} CST triangles. This operation replaces the current geometry and clears loads/supports; materials are retained. Re-apply boundary conditions before solving.</p>
         </article>
 
         <div className="editor-grid">
