@@ -257,27 +257,21 @@ The generated geometry is a simple rectangular domain only. It does not create h
 When a continuum solution is available, the workspace exposes a Print / Save PDF action. It renders a dedicated print stylesheet and report containing the active formulation, units, solver backend/iterations/residuals, global force balance, mesh-quality diagnostics, materials, nodes, elements, nodal loads, prescribed displacements, edge tractions, body-force densities, displacement/reaction tables, CST stress/strain results, and any active Kirsch benchmark or mesh-study comparison. The browser's native print dialog is used; the user selects Save as PDF where supported. This is a browser print-to-PDF workflow rather than a server-generated PDF file. Page breaks, fonts and save behavior depend on the browser and operating system.
 
 
-## Experimental Q4 quadrilateral element kernel (not yet globally assembled)
+## Q4 bilinear quadrilateral global solver
 
-`src/fem/q4-element.ts` implements the local isoparametric four-node bilinear quadrilateral (Q4) element. The parent-domain shape functions are
-`N_1=(1-xi)(1-eta)/4`, `N_2=(1+xi)(1-eta)/4`, `N_3=(1+xi)(1+eta)/4`, and `N_4=(1-xi)(1+eta)/4`.
-The implementation uses full 2×2 Gauss integration. At each integration point it maps natural derivatives through the inverse-transpose Jacobian, constructs the 3×8 strain-displacement matrix, and integrates
-`K_e = t sum_g (B_g^T D B_g det(J_g))`.
-The Jacobian determinant is checked at all four parent-domain corners and at the integration points; non-positive mappings are rejected.
+`src/fem/q4-element.ts` implements the four-node bilinear isoparametric element with full 2×2 Gauss integration and inverse-transpose Jacobian mapping. The dense global solver is limited to 300 DOFs. The experimental sparse backend uses PCG with shifted IC(0) preconditioning by default (Jacobi remains an API option), with a 10,000-DOF software guard. It supports plane stress/plane strain, prescribed displacements, nodal loads, constant edge tractions, constant body-force densities, reactions and four-point stress/strain recovery.
 
-The local recovery routine returns strain, stress, out-of-plane normal stress and von Mises stress at the four Gauss points. For plane strain, `sigma_z = nu (sigma_x + sigma_y)` and the von Mises expression uses the full 3D stress state. The tests cover shape-function completeness, a skewed-parallelogram affine patch, stiffness symmetry, rigid translation, plane-strain stress recovery and invalid/inverted mappings.
+The Q4 workspace supports structured rectangular meshes, post-processing, worker execution and CESPROJ schema v4. Tests include an affine constant-strain patch on a distorted multi-element mesh, element-level skewed patch behavior, dense/sparse agreement, edge/body-load resultants, and solver stability checks. These checks establish the tested formulation behavior, not universal mesh convergence or design-code validity.
 
-This is an element-level numerical kernel only. It is not yet connected to the continuum global assembler, project schema, mesh editor, boundary/load integration or result contour pipeline. Q4 must not be selected for user analyses until those integrations and global patch/benchmark tests are completed.
+Q4 meshing in the general workspace remains limited to structured rectangles. The circular-hole Q4 mesh is a dedicated verification benchmark, not a general CAD mesher. Mixed CST/Q4 topology, curved high-order geometry, holes in the interactive geometry editor, adaptive refinement and safety-critical certification are not implemented.
 
+## Q4 circular-hole benchmark against Kirsch analytical solution
 
-## Experimental Q4 bilinear quadrilateral element kernel
+`src/fem/benchmarks/q4-kirsch.ts` generates a radially mapped annular Q4 mesh around a circular hole, with a square far-field boundary. The outer nodes receive the affine displacement field for remote uniaxial plane stress. The sparse Q4 solver is run and the recovered Gauss-point stresses are transformed to hoop stress and compared with the independent infinite-plate Kirsch analytical solution.
 
-`src/fem/q4-element.ts` implements four-node bilinear isoparametric quadrilaterals. It evaluates the standard bilinear shape functions and natural derivatives, forms the Jacobian and its inverse-transpose mapping, constructs the engineering-shear `B` matrix, and integrates `K_e = integral(B^T D B t det(J) dxi deta)` using 2×2 Gauss quadrature. It recovers strain/stress at the four Gauss points and supports both plane-stress and plane-strain constitutive matrices, including `sigma_z` and three-dimensional von Mises stress for plane strain.
+The convergence study uses the same physical sampling radius and sample count across multiple angular/radial mesh resolutions. It reports RMS and maximum relative hoop-stress differences, DOFs, PCG iterations/residual, solve time, free-DOF residual and normalized global force-balance residual. It deliberately does not require monotonic error reduction.
 
-The element requires counter-clockwise node ordering and a positive Jacobian determinant at every Gauss point. Tests cover partition of unity, derivative completeness, stiffness symmetry, rigid translation, rectangular and skewed affine patch behavior, plane-strain out-of-plane stress, and inverted/degenerate element rejection.
-
-This is currently an isolated element kernel only: Q4 elements are not yet part of the project schema, mesh editor, global dense/sparse assembly, edge/body-load assembly or UI result explorer. Do not use this kernel as though Q4 global analysis were available. Integration into the model/solver and additional distorted-element, patch, convergence and benchmark tests are required next.
-
+This benchmark is more independent than a dense-versus-sparse self-comparison, but it is not an exact finite-domain comparison: the outer square boundary is finite and receives remote affine displacement, the circular hole is represented by straight-sided Q4 facets, and the nearest integration-point stress is used rather than extrapolating to the physical sample location. The reported differences therefore include domain truncation, geometric approximation, sampling and discretization effects. It is an analytical verification diagnostic, not proof of general convergence or design-code certification.
 
 ## Q4 cantilever bending diagnostic
 
@@ -288,3 +282,12 @@ This is currently an isolated element kernel only: Q4 elements are not yet part 
 with `A = thickness × height`, `I = thickness × height^3/12`, `G = E/[2(1+nu)]` and default shear correction `kappa = 5/6`. This is a beam approximation, not an exact two-dimensional elasticity solution. Finite end effects, plane-stress continuum behavior, Q4 shear locking and discretization error remain in the comparison; the study does not claim a certified convergence rate.
 
 Each resolution reports mesh size, DOFs, tip deflection, relative difference from the Timoshenko estimate, global force balance, free-DOF residual, solver iterations/residual, elapsed wall time, and a structural stiffness nonzero upper bound. The reported numeric payload lower bound counts 8-byte coefficients plus 4-byte column indices per structural nonzero; it excludes JavaScript Map/object and row-storage overhead and must not be read as measured heap usage. The benchmark uses a relative PCG tolerance of 1e-8 for sparse runs. Tests exercise both the dense and sparse paths but deliberately do not assert monotonic error reduction: bending response must be measured across aspect ratios and mesh refinements rather than presumed to converge monotonically.
+
+
+## Simple polygon CST meshing
+
+`src/fem/polygon-mesh-generator.ts` supports ordered simple polygon boundaries, including concave profiles, using deterministic ear-clipping triangulation. Clockwise input is normalized to counter-clockwise orientation. The generator checks finite coordinates, zero-length consecutive edges, degenerate/collinear profiles and self-intersection/touching boundaries. Optional uniform midpoint refinement subdivides each triangle into four while sharing edge midpoint nodes, preserving conformity. Safety guards currently limit input to 500 boundary vertices, 5 refinement levels, 5,000 nodes and 10,000 triangles.
+
+The CST workspace exposes polygon vertex entry as one `x,y` pair per line, material assignment and refinement-level selection. Mesh generation replaces the active geometry and clears all existing loads and supports; these must be reapplied. The mesher currently supports one simple polygon only: holes, multiple disconnected regions, curved CAD boundaries, local size fields and automatic boundary-condition tagging are not supported. The generated boundary node IDs are retained by the mesh generator, but the current workspace still requires users to assign supports and loads explicitly.
+
+Tests cover a concave L-shaped profile, clockwise normalization, area conservation, shared-node refinement, solver-ready model construction, invalid materials, self-intersections and degenerate profiles.
