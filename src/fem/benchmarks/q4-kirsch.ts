@@ -1,0 +1,200 @@
+import type { Node2D, PlaneStressQ4Model } from "../../domain/model";
+import { q4ShapeFunctions } from "../q4-element";
+import { solveQ4_2DSparse } from "../plane-stress-q4-sparse";
+import { kirschPolarStress } from "./plate-hole";
+
+export type Q4KirschOptions = {
+  radius?: number;
+  halfWidth?: number;
+  circumferentialDivisions?: number;
+  radialDivisions?: number;
+  radialBias?: number;
+  farFieldStress?: number;
+  E?: number;
+  nu?: number;
+  thickness?: number;
+  sampleRadius?: number;
+  sampleCount?: number;
+};
+export type Q4KirschSample = {
+  elementId: string;
+  x: number;
+  y: number;
+  radius: number;
+  angleRadians: number;
+  finiteElementHoopStress: number;
+  kirschHoopStress: number;
+  relativeError: number;
+};
+export type Q4KirschStudy = {
+  definition: Required<Q4KirschOptions>;
+  nodes: number;
+  elements: number;
+  dofs: number;
+  elapsedMs: number;
+  iterations: number;
+  relativeResidual: number;
+  forceBalance: number;
+  freeDofResidual: number;
+  rmsRelativeError: number;
+  maximumRelativeError: number;
+  samples: Q4KirschSample[];
+  limitations: string[];
+};
+
+function validate(options: Required<Q4KirschOptions>): void {
+  if (![options.radius, options.halfWidth, options.radialBias, options.farFieldStress, options.E,
+    options.nu, options.thickness, options.sampleRadius].every(Number.isFinite)
+    || options.radius <= 0 || options.halfWidth <= options.radius || options.radialBias < 1
+    || options.E <= 0 || options.thickness <= 0 || options.nu <= -1 || options.nu >= 0.5
+    || options.sampleRadius <= options.radius || options.sampleRadius >= options.halfWidth
+    || options.farFieldStress <= 0) {
+    throw new Error("Q4 Kirsch benchmark requires valid finite geometry, material, load and sampling parameters.");
+  }
+  if (!Number.isSafeInteger(options.circumferentialDivisions) || options.circumferentialDivisions < 8
+    || options.circumferentialDivisions % 8 !== 0 || !Number.isSafeInteger(options.radialDivisions)
+    || options.radialDivisions < 2 || !Number.isSafeInteger(options.sampleCount) || options.sampleCount < 8) {
+    throw new Error("Q4 Kirsch benchmark requires circumferential divisions multiple of 8, radial divisions >= 2 and sample count >= 8.");
+  }
+  if (options.circumferentialDivisions * (options.radialDivisions + 1) > 5_000) {
+    throw new Error("Q4 Kirsch mesh exceeds the 5,000-node / 10,000-DOF sparse solver guard.");
+  }
+}
+
+export function generateQ4PlateWithCircularHole(options: Q4KirschOptions = {}): {
+  model: PlaneStressQ4Model;
+  definition: Required<Q4KirschOptions>;
+} {
+  const definition: Required<Q4KirschOptions> = {
+    radius: options.radius ?? 1,
+    halfWidth: options.halfWidth ?? 8,
+    circumferentialDivisions: options.circumferentialDivisions ?? 32,
+    radialDivisions: options.radialDivisions ?? 12,
+    radialBias: options.radialBias ?? 2.5,
+    farFieldStress: options.farFieldStress ?? 1e6,
+    E: options.E ?? 210e9,
+    nu: options.nu ?? 0.3,
+    thickness: options.thickness ?? 0.01,
+    sampleRadius: options.sampleRadius ?? 1.25,
+    sampleCount: options.sampleCount ?? 24
+  };
+  validate(definition);
+  const { radius, halfWidth, circumferentialDivisions: nTheta, radialDivisions: nRadial,
+    radialBias, farFieldStress, E, nu, thickness } = definition;
+  const nodes: Node2D[] = [];
+  const nodeId = (radial: number, angular: number) => "R" + radial + "_" + angular;
+  for (let radial = 0; radial <= nRadial; radial++) {
+    const fraction = (radial / nRadial) ** radialBias;
+    for (let angular = 0; angular < nTheta; angular++) {
+      const theta = 2 * Math.PI * angular / nTheta;
+      const cosine = Math.cos(theta), sine = Math.sin(theta);
+      const outerRadius = halfWidth / Math.max(Math.abs(cosine), Math.abs(sine));
+      const r = radius + fraction * (outerRadius - radius);
+      nodes.push({ id: nodeId(radial, angular), x: r * cosine, y: r * sine });
+    }
+  }
+  const elements: PlaneStressQ4Model["elements"] = [];
+  for (let radial = 0; radial < nRadial; radial++) {
+    for (let angular = 0; angular < nTheta; angular++) {
+      const next = (angular + 1) % nTheta;
+      elements.push({
+        id: "Q" + (elements.length + 1),
+        nodes: [nodeId(radial, angular), nodeId(radial + 1, angular),
+          nodeId(radial + 1, next), nodeId(radial, next)],
+        material: "Kirsch benchmark material"
+      });
+    }
+  }
+  const supports = nodes.filter((_, index) => Math.floor(index / nTheta) === nRadial).map(node => ({
+    node: node.id,
+    ux: farFieldStress * node.x / E,
+    uy: -nu * farFieldStress * node.y / E
+  }));
+  return {
+    definition,
+    model: {
+      nodes,
+      elements,
+      materials: [{ id: "Kirsch benchmark material", E, nu, thickness }],
+      loads: [],
+      supports,
+      edgeTractions: [],
+      bodyForces: []
+    }
+  };
+}
+
+/**
+ * Q4 stress-field comparison against the independent infinite-plate Kirsch solution.
+ * The square outer boundary is prescribed with the remote uniaxial affine displacement;
+ * finite-boundary effects and polygonal hole approximation remain in the reported error.
+ */
+export function runQ4KirschBenchmark(options: Q4KirschOptions = {}): Q4KirschStudy {
+  const generated = generateQ4PlateWithCircularHole(options);
+  const { model, definition } = generated;
+  const started = performance.now();
+  const result = solveQ4_2DSparse(model, "plane-stress", { tolerance: 1e-8 });
+  const elapsedMs = performance.now() - started;
+  const nodeById = new Map(model.nodes.map(node => [node.id, node]));
+  const gaussPoints: { elementId: string; x: number; y: number; sx: number; sy: number; txy: number }[] = [];
+  for (const element of model.elements) {
+    const vertices = element.nodes.map(id => nodeById.get(id));
+    if (vertices.some(node => !node)) throw new Error("Q4 Kirsch element contains a missing node.");
+    const points = vertices as [Node2D, Node2D, Node2D, Node2D];
+    const state = result.elements[element.id];
+    for (const point of state.integrationPoints) {
+      const shape = q4ShapeFunctions(point.xi, point.eta);
+      const x = shape.reduce((sum, value, index) => sum + value * points[index].x, 0);
+      const y = shape.reduce((sum, value, index) => sum + value * points[index].y, 0);
+      gaussPoints.push({
+        elementId: element.id, x, y,
+        sx: point.stress.sx, sy: point.stress.sy, txy: point.stress.txy
+      });
+    }
+  }
+  const samples = Array.from({ length: definition.sampleCount }, (_, index): Q4KirschSample => {
+    const angle = 2 * Math.PI * (index + 0.371) / definition.sampleCount;
+    const targetX = definition.sampleRadius * Math.cos(angle);
+    const targetY = definition.sampleRadius * Math.sin(angle);
+    let nearest = gaussPoints[0];
+    let nearestDistance = Number.POSITIVE_INFINITY;
+    for (const point of gaussPoints) {
+      const distance = Math.hypot(point.x - targetX, point.y - targetY);
+      if (distance < nearestDistance) { nearest = point; nearestDistance = distance; }
+    }
+    if (!nearest) throw new Error("Q4 Kirsch benchmark has no Gauss-point stress samples.");
+    const radius = Math.hypot(nearest.x, nearest.y);
+    const sampleAngle = Math.atan2(nearest.y, nearest.x);
+    const sin = Math.sin(sampleAngle), cos = Math.cos(sampleAngle);
+    const finiteElementHoopStress = nearest.sx * sin * sin + nearest.sy * cos * cos
+      - 2 * nearest.txy * sin * cos;
+    const kirschHoopStress = kirschPolarStress(radius, sampleAngle, definition.radius, definition.farFieldStress).sigmaThetaTheta;
+    const relativeError = Math.abs(finiteElementHoopStress - kirschHoopStress)
+      / Math.max(Math.abs(kirschHoopStress), 1e-12 * definition.farFieldStress);
+    return {
+      elementId: nearest.elementId, x: nearest.x, y: nearest.y, radius, angleRadians: sampleAngle,
+      finiteElementHoopStress, kirschHoopStress, relativeError
+    };
+  });
+  const squaredError = samples.reduce((sum, sample) => sum + (sample.finiteElementHoopStress - sample.kirschHoopStress) ** 2, 0);
+  const squaredReference = samples.reduce((sum, sample) => sum + sample.kirschHoopStress ** 2, 0);
+  return {
+    definition,
+    nodes: model.nodes.length,
+    elements: model.elements.length,
+    dofs: model.nodes.length * 2,
+    elapsedMs,
+    iterations: result.solver.iterations,
+    relativeResidual: result.solver.relativeResidual,
+    forceBalance: result.forceBalance.resultant,
+    freeDofResidual: result.freeDofResidual,
+    rmsRelativeError: squaredReference > 0 ? Math.sqrt(squaredError / squaredReference) : Number.NaN,
+    maximumRelativeError: Math.max(...samples.map(sample => sample.relativeError)),
+    samples,
+    limitations: [
+      "Kirsch is the infinite-domain analytical solution; the finite square boundary is prescribed with remote uniform uniaxial displacement.",
+      "The circular hole is represented by straight-sided Q4 facets, and stresses are sampled at the nearest 2×2 Gauss point rather than extrapolated to the physical sample point.",
+      "This is an independent analytical stress-field diagnostic, not a code-compliance check or safety certification."
+    ]
+  };
+}
