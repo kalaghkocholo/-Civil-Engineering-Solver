@@ -75,6 +75,18 @@ export function assessQ4MeshQuality(model: Pick<PlaneStressQ4Model, "nodes" | "e
       area += determinant;
       minimumScaledJacobian = Math.min(minimumScaledJacobian, scaled);
     }
+    for (const xi of [-1, 1]) for (const eta of [-1, 1]) {
+      const d = q4ShapeFunctionDerivatives(xi, eta);
+      let j00 = 0, j01 = 0, j10 = 0, j11 = 0;
+      for (let i = 0; i < 4; i++) {
+        j00 += d.dXi[i] * nodes[i].x; j01 += d.dEta[i] * nodes[i].x;
+        j10 += d.dXi[i] * nodes[i].y; j11 += d.dEta[i] * nodes[i].y;
+      }
+      const determinant = j00 * j11 - j01 * j10;
+      if (!(determinant > 0) || !Number.isFinite(determinant)) {
+        throw new Error(`Q4 element ${element.id} has an invalid Jacobian at a parent-square corner.`);
+      }
+    }
     if (!Number.isFinite(area) || !Number.isFinite(aspectRatio)) throw new Error(`Q4 element ${element.id} has non-finite quality metrics.`);
     const minimumAngleDegrees = Math.min(...angles), maximumAngleDegrees = Math.max(...angles);
     return {
