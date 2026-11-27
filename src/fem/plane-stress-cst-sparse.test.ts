@@ -105,6 +105,29 @@ describe("Sparse plane-stress CST solver", () => {
     expect(result.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
   });
 
+  it("matches the analytical resultant of constant element body-force density", () => {
+    const model: PlaneStressCSTModel = {
+      nodes: [
+        { id: "A", x: 0, y: 0 },
+        { id: "B", x: 1, y: 0 },
+        { id: "C", x: 0, y: 1 }
+      ],
+      materials: [{ id: "body-mat", E: 1000, nu: 0.25, thickness: 0.2 }],
+      elements: [{ id: "T1", nodes: ["A", "B", "C"], material: "body-mat" }],
+      loads: [],
+      supports: [
+        { node: "A", ux: 0, uy: 0 },
+        { node: "B", ux: null, uy: 0 }
+      ],
+      bodyForces: [{ id: "BF1", element: "T1", bx: 10, by: 0 }]
+    };
+    const result = solvePlaneStressCSTSparse(model);
+    const reactionX = Object.values(result.reactions).reduce((sum, value) => sum + value.rx, 0);
+    expect(reactionX).toBeCloseTo(-1, 9);
+    expect(result.forceBalance.resultant).toBeLessThan(1e-8);
+    expect(result.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
+  });
+
   it("rejects unsupported rigid-body modes and isolated nodes", () => {
     const unstable = patchModel();
     unstable.supports = [];
