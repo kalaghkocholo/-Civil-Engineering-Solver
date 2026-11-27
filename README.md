@@ -6,7 +6,7 @@ A standalone, browser-first engineering analysis application. The Civil reposito
 
 - React + TypeScript + Vite application shell, PWA manifest and versioned service-worker cache.
 - Editable 2D pin-jointed truss workspace with multiple nodes, members, nodal loads, translational supports and a dense direct solver.
-- Separate 2D continuum workspace with manual CST triangular connectivity, isotropic material properties, prescribed displacements, nodal loads, constant edge tractions and constant element body-force densities.
+- Separate 2D continuum workspace with manual CST triangular connectivity and a structured rectangular mesh generator, isotropic material properties, prescribed displacements, nodal loads, constant edge tractions and constant element body-force densities.
 - Linear isotropic CST formulations for plane stress and plane strain, with dense direct and experimental sparse Jacobi-PCG solver paths.
 - FEM calculations and the plate-hole benchmark dispatched to a dedicated Web Worker.
 - Continuum result contours for nodal displacement and element-constant strain/stress; in-plane principal stresses and von Mises stress.
@@ -26,7 +26,7 @@ The dense continuum solver is capped at 300 global DOFs. The sparse Jacobi-preco
 
 The plate-with-hole benchmark compares sampled finite-element hoop stress against the infinite-plate Kirsch analytical field at common physical sampling locations. The finite square domain, prescribed far-field displacement, polygonal hole boundary and CST discretization introduce differences from the ideal analytical problem. The study is a diagnostic verification aid, not a proof of general convergence or equivalence to ANSYS/Abaqus. No independent commercial-solver comparison is claimed.
 
-The current application does not yet provide general-purpose automatic meshing, Q4 or higher-order elements, axisymmetric or 3D formulations, modal/dynamic analysis, buckling, nonlinear material/geometric analysis, contact, fracture, adaptive refinement or certified design-code checks. It is not validated for safety-critical design and must not be used as the sole basis for engineering decisions.
+The current application provides a structured axis-aligned rectangular CST mesh generator, but not general-purpose automatic meshing for arbitrary geometry or holes. Q4 or higher-order elements, axisymmetric or 3D formulations, modal/dynamic analysis, buckling, nonlinear material/geometric analysis, contact, fracture, adaptive refinement or certified design-code checks. It is not validated for safety-critical design and must not be used as the sole basis for engineering decisions.
 
 ## PWA, storage and device behavior
 
