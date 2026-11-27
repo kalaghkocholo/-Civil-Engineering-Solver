@@ -231,3 +231,12 @@ The Jacobian determinant is checked at all four parent-domain corners and at the
 The local recovery routine returns strain, stress, out-of-plane normal stress and von Mises stress at the four Gauss points. For plane strain, `sigma_z = nu (sigma_x + sigma_y)` and the von Mises expression uses the full 3D stress state. The tests cover shape-function completeness, a skewed-parallelogram affine patch, stiffness symmetry, rigid translation, plane-strain stress recovery and invalid/inverted mappings.
 
 This is an element-level numerical kernel only. It is not yet connected to the continuum global assembler, project schema, mesh editor, boundary/load integration or result contour pipeline. Q4 must not be selected for user analyses until those integrations and global patch/benchmark tests are completed.
+
+
+## Experimental Q4 bilinear quadrilateral element kernel
+
+`src/fem/q4-element.ts` implements four-node bilinear isoparametric quadrilaterals. It evaluates the standard bilinear shape functions and natural derivatives, forms the Jacobian and its inverse-transpose mapping, constructs the engineering-shear `B` matrix, and integrates `K_e = integral(B^T D B t det(J) dxi deta)` using 2×2 Gauss quadrature. It recovers strain/stress at the four Gauss points and supports both plane-stress and plane-strain constitutive matrices, including `sigma_z` and three-dimensional von Mises stress for plane strain.
+
+The element requires counter-clockwise node ordering and a positive Jacobian determinant at every Gauss point. Tests cover partition of unity, derivative completeness, stiffness symmetry, rigid translation, rectangular and skewed affine patch behavior, plane-strain out-of-plane stress, and inverted/degenerate element rejection.
+
+This is currently an isolated element kernel only: Q4 elements are not yet part of the project schema, mesh editor, global dense/sparse assembly, edge/body-load assembly or UI result explorer. Do not use this kernel as though Q4 global analysis were available. Integration into the model/solver and additional distorted-element, patch, convergence and benchmark tests are required next.
