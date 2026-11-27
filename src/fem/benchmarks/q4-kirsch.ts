@@ -18,6 +18,7 @@ export type Q4KirschOptions = {
 };
 export type Q4KirschSample = {
   elementId: string;
+  gaussPoint: number;
   x: number;
   y: number;
   radius: number;
@@ -143,12 +144,12 @@ export function runQ4KirschBenchmark(options: Q4KirschOptions = {}): Q4KirschStu
     if (vertices.some(node => !node)) throw new Error("Q4 Kirsch element contains a missing node.");
     const points = vertices as [Node2D, Node2D, Node2D, Node2D];
     const state = result.elements[element.id];
-    for (const point of state.integrationPoints) {
+    for (const [pointIndex, point] of state.integrationPoints.entries()) {
       const shape = q4ShapeFunctions(point.xi, point.eta);
       const x = shape.reduce((sum, value, index) => sum + value * points[index].x, 0);
       const y = shape.reduce((sum, value, index) => sum + value * points[index].y, 0);
       gaussPoints.push({
-        elementId: element.id, x, y,
+        elementId: element.id, gaussPoint: pointIndex + 1, x, y,
         sx: point.stress.sx, sy: point.stress.sy, txy: point.stress.txy
       });
     }
@@ -173,7 +174,7 @@ export function runQ4KirschBenchmark(options: Q4KirschOptions = {}): Q4KirschStu
     const relativeError = Math.abs(finiteElementHoopStress - kirschHoopStress)
       / Math.max(Math.abs(kirschHoopStress), 1e-12 * definition.farFieldStress);
     return {
-      elementId: nearest.elementId, x: nearest.x, y: nearest.y, radius, angleRadians: sampleAngle,
+      elementId: nearest.elementId, gaussPoint: nearest.gaussPoint, x: nearest.x, y: nearest.y, radius, angleRadians: sampleAngle,
       finiteElementHoopStress, kirschHoopStress, relativeError
     };
   });
