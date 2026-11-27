@@ -7,7 +7,11 @@ A standalone, browser-first engineering analysis platform. This repository is in
 - React + TypeScript + Vite application shell
 - Editable 2D truss workspace with multiple nodes, members, nodal loads and translational supports
 - Canonical engineering-domain types separated from numerical algorithms (`src/domain/model.ts`)
-- Linear-elastic 2D truss stiffness solver with SI internal units\n- Separate 2D plane-stress continuum workspace with editable nodes, CST triangular connectivity, isotropic materials, nodal forces and prescribed-displacement supports\n- Experimental plane-stress CST kernel with three-node triangular elements and element stress/strain recovery\n- Versioned CESPROJ v2 continuum documents; existing truss schema v1 remains readable and writable\n- CST constant-strain patch test, element stiffness symmetry and rigid-body-mode checks
+- Linear-elastic 2D truss stiffness solver with SI internal units
+- Separate 2D plane-stress continuum workspace with editable nodes, CST triangular connectivity, isotropic materials, nodal forces and prescribed-displacement supports
+- Experimental plane-stress CST kernel with three-node triangular elements and element stress/strain recovery
+- Versioned CESPROJ v2 continuum documents; existing truss schema v1 remains readable and writable
+- CST constant-strain patch test, element stiffness symmetry and rigid-body-mode checks
 - Displacement, axial force, member stress and support reactions for each modeled node/member
 - Free-DOF residual and global force-balance residual checks
 - Model input validation and singular/ill-conditioned system detection
