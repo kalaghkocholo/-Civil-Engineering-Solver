@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Activity, ArrowLeft, Download, FileText, Play, Plus, Save, Trash2, Upload } from "lucide-react";
 import type { Node2D, PlaneStressCSTModel } from "./domain/model";
-import { solvePlaneStressCSTInWorker, runKirschBenchmarkInWorker, runKirschStudyInWorker, type SolverMethod, type WorkspaceSolveResult } from "./fem/solver-client";
+import type { CSTFormulation } from "./fem/plane-stress-cst";
+import { solveCST2DInWorker, runKirschBenchmarkInWorker, runKirschStudyInWorker, type SolverMethod, type WorkspaceSolveResult } from "./fem/solver-client";
 import type { CSTFormulation } from "./fem/plane-stress-cst";
 import { createPlaneStrainProject, createPlaneStressProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
 import { listProjectsLocally, loadProjectLocally, saveProjectLocally } from "./project-storage";
@@ -44,6 +45,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const [model, setModel] = useState<PlaneStressCSTModel>(() => cloneModel(initialModel));
   const [result, setResult] = useState<WorkspaceSolveResult | null>(null);
   const [solverMethod, setSolverMethod] = useState<SolverMethod>("dense");
+  const [formulation, setFormulation] = useState<CSTFormulation>("plane-stress");
   const [formulation, setFormulation] = useState<CSTFormulation>("plane-stress");
   const [isSolving, setIsSolving] = useState(false);
   const modelRevision = useRef(0);
@@ -524,7 +526,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
             <div><label>09 / SOLUTION SETUP</label><h2>Linear static · {formulation}</h2><p>CST constant-strain triangle · 2 translational DOFs per node · background Web Worker</p><label className="solver-select">FORMULATION<select value={formulation} disabled={isSolving} onChange={event => updateFormulation(event.target.value as CSTFormulation)}><option value="plane-stress">Plane stress</option><option value="plane-strain">Plane strain</option></select></label><label className="solver-select">LINEAR SOLVER<select value={solverMethod} disabled={isSolving} onChange={event => setSolverMethod(event.target.value as SolverMethod)}><option value="dense">Dense direct · maximum 300 DOFs</option><option value="sparse">Sparse Jacobi-PCG · maximum 10,000 DOFs</option></select></label></div>
             <button className="solve-button" disabled={isSolving} onClick={solve}><Play size={15} fill="currentColor" /> {isSolving ? "SOLVING..." : result ? "RE-RUN ANALYSIS" : "SOLVE MODEL"}</button>
           </div>
-          <p className="hint">SI internal units · Dense direct: 300 DOFs. Sparse Jacobi-PCG: 10,000 DOFs with an explicit convergence check. Heavy calculations run in a Web Worker. Element strains/stresses remain constant within each CST triangle; no nodal stress averaging is applied.</p>
+          <p className="hint">SI internal units · Dense direct: 300 DOFs. Sparse Jacobi-PCG: 10,000 DOFs with an explicit convergence check. Heavy calculations run in a Web Worker. {formulation === "plane-strain" ? "Out-of-plane strain is zero and σz is recovered for 3D von Mises stress." : "Out-of-plane stress σz is zero."} Element strains/stresses remain constant within each CST triangle; no nodal stress averaging is applied.</p>
         </article>
 
         <article className="panel results">
@@ -557,10 +559,11 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
         <footer>CIVIL ENGINEERING SOLVER <span>CONTINUUM FEM · EXPERIMENTAL</span></footer>
         {result && <EngineeringReport
           title={`2D ${formulation === "plane-stress" ? "Plane Stress" : "Plane Strain"} — Linear Static Analysis`}
-          subtitle="Isotropic linear elasticity · Three-node constant-strain triangle (CST)"
+          subtitle={formulation + " · Isotropic linear elasticity · Three-node constant-strain triangle (CST)"}
           generatedAt={new Date().toLocaleString()}
           summary={[
             model.nodes.length + " nodes · " + model.elements.length + " CST elements · " + model.materials.length + " materials",
+            "Formulation: " + formulation,
             "Solver: " + (solverMethod === "dense" ? "dense direct" : "Jacobi-preconditioned conjugate gradients"),
             "Maximum displacement: " + (maxDisplacement * 1000).toFixed(6) + " mm",
             "Maximum element von Mises stress: " + (maxVonMises / 1e6).toFixed(4) + " MPa",
