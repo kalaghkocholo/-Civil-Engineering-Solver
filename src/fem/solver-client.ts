@@ -73,7 +73,11 @@ export function solveCST2DInWorker(
   return requestWorker<WorkspaceSolveResult>({ task: "solve", model, formulation, method });
 }
 
-export function solveQ4_2DInWorker(model: PlaneStressQ4Model, formulation: CSTFormulation): Promise<PlaneStressQ4Result> {\n  return requestWorker<PlaneStressQ4Result>({ task: "solve-q4", model, formulation });\n}\n\nexport function runKirschBenchmarkInWorker(
+export function solveQ4_2DInWorker(model: PlaneStressQ4Model, formulation: CSTFormulation): Promise<PlaneStressQ4Result> {
+  return requestWorker<PlaneStressQ4Result>({ task: "solve-q4", model, formulation });
+}
+
+export function runKirschBenchmarkInWorker(
   method: SolverMethod, options?: PlateHoleBenchmarkOptions
 ): Promise<KirschBenchmarkWorkerResult> {
   return requestWorker<KirschBenchmarkWorkerResult>({ task: "kirsch-benchmark", method, options });
