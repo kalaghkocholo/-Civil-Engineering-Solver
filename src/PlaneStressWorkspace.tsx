@@ -3,7 +3,6 @@ import { Activity, ArrowLeft, Download, FileText, Play, Plus, Save, Trash2, Uplo
 import type { Node2D, PlaneStressCSTModel } from "./domain/model";
 import type { CSTFormulation } from "./fem/plane-stress-cst";
 import { solveCST2DInWorker, runKirschBenchmarkInWorker, runKirschStudyInWorker, type SolverMethod, type WorkspaceSolveResult } from "./fem/solver-client";
-import type { CSTFormulation } from "./fem/plane-stress-cst";
 import { createPlaneStrainProject, createPlaneStressProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
 import { listProjectsLocally, loadProjectLocally, saveProjectLocally } from "./project-storage";
 import type { KirschConvergenceRow, PlateHoleBenchmarkDefinition, PlateHoleBenchmarkEvaluation } from "./fem/benchmarks/plate-hole";
@@ -221,7 +220,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
     setIsSolving(true);
     setError("");
     try {
-      const solved = await solvePlaneStressCSTInWorker(snapshot, solverMethod, formulation);
+      const solved = await solveCST2DInWorker(snapshot, formulation, solverMethod);
       if (revision !== modelRevision.current) return;
       setResult(solved);
       setSparseSolverInfo(solved.solver
@@ -234,7 +233,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
       if (revision === modelRevision.current) {
         setResult(null);
         setSparseSolverInfo(null);
-        setError(cause instanceof Error ? cause.message : "Plane-stress solver error.");
+        setError(cause instanceof Error ? cause.message : "CST solver error.");
       }
     } finally {
       setIsSolving(false);
