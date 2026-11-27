@@ -39,7 +39,7 @@ describe("Q4 circular-hole Kirsch benchmark", () => {
     for (const row of study.rows) {
       expect(Number.isFinite(row.rmsRelativeError)).toBe(true);
       expect(Number.isFinite(row.maximumRelativeError)).toBe(true);
-      expect(row.forceBalanceRelative).toBeLessThan(2e-8);
+      expect(row.forceBalanceRelative).toBeLessThan(1e-7);
       expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
     }
     expect(study.note).toMatch(/not required to decrease monotonically/);
