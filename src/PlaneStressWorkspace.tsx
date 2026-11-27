@@ -27,7 +27,8 @@ const cloneModel = (model: PlaneStressCSTModel): PlaneStressCSTModel => ({
   materials: model.materials.map(material => ({ ...material })),
   elements: model.elements.map(element => ({ ...element, nodes: [...element.nodes] as [string, string, string] })),
   loads: model.loads.map(load => ({ ...load })),
-  supports: model.supports.map(support => ({ ...support }))
+  supports: model.supports.map(support => ({ ...support })),
+  edgeTractions: (model.edgeTractions ?? []).map(traction => ({ ...traction }))
 });
 
 function nextId(prefix: string, used: string[]): string {
@@ -92,12 +93,15 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
     commit({ ...model, nodes: [...model.nodes, { id, x: maxX + 1, y: 0 }] });
   }
   function removeNode(id: string) {
+    const elements = model.elements.filter(element => !element.nodes.includes(id));
+    const remainingElementIds = new Set(elements.map(element => element.id));
     commit({
       ...model,
       nodes: model.nodes.filter(node => node.id !== id),
-      elements: model.elements.filter(element => !element.nodes.includes(id)),
+      elements,
       loads: model.loads.filter(load => load.node !== id),
-      supports: model.supports.filter(support => support.node !== id)
+      supports: model.supports.filter(support => support.node !== id),
+      edgeTractions: (model.edgeTractions ?? []).filter(traction => remainingElementIds.has(traction.element))
     });
   }
   function addElement() {
@@ -106,6 +110,35 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
     commit({ ...model, elements: [...model.elements, {
       id: nextId("T", model.elements.map(element => element.id)), nodes: ids, material: model.materials[0].id
     }] });
+  }
+  function addEdgeTraction() {
+    if (!model.elements.length) return;
+    const edgeTractions = model.edgeTractions ?? [];
+    commit({
+      ...model,
+      edgeTractions: [...edgeTractions, {
+        id: nextId("Q", edgeTractions.map(traction => traction.id)),
+        element: model.elements[0].id,
+        edge: 0,
+        tx: 0,
+        ty: 0
+      }]
+    });
+  }
+  function updateEdgeTraction(id: string, patch: Partial<NonNullable<PlaneStressCSTModel["edgeTractions"]>[number]>) {
+    commit({
+      ...model,
+      edgeTractions: (model.edgeTractions ?? []).map(traction => traction.id === id
+        ? { ...traction, ...patch }
+        : traction)
+    });
+  }
+  function removeElement(id: string) {
+    commit({
+      ...model,
+      elements: model.elements.filter(element => element.id !== id),
+      edgeTractions: (model.edgeTractions ?? []).filter(traction => traction.element !== id)
+    });
   }
   function addMaterial() {
     const id = nextId("Material", model.materials.map(material => material.id));
@@ -319,7 +352,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
           <div className="contour-controls"><label>RESULT FIELD<select value={contourField} onChange={event => setContourField(event.target.value as CSTContourField)}>{CST_CONTOUR_FIELDS.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}</select></label><label className="deformed-toggle"><input type="checkbox" checked={showDeformed} disabled={!result} onChange={event => setShowDeformed(event.target.checked)} /> Deformed shape (auto scale)</label></div>
           <ContinuumViewport model={model} result={result} field={contourField} showDeformed={showDeformed} />
           <div className={`mesh-quality-line ${meshQuality && meshQuality.poorElementCount > 0 ? "quality-warning" : "quality-ok"}`}>{meshQuality ? `MESH QUALITY · ${meshQuality.elementCount} CST ELEMENTS · MIN q = ${meshQuality.minimumQuality.toFixed(3)} · MIN ANGLE = ${meshQuality.minimumAngleDegrees.toFixed(1)}° · POOR ELEMENTS = ${meshQuality.poorElementCount}` : "MESH QUALITY · UNAVAILABLE — CHECK ELEMENT CONNECTIVITY AND GEOMETRY"}</div>
-          <div className="legend"><span>△ CST element</span><span>● Node</span><span>→ Nodal load</span><span>▧ Prescribed displacement</span><span>Contour: nodal-linear or element-constant</span></div>
+          <div className="legend"><span>△ CST element</span><span>● Node</span><span>→ Nodal load</span><span>⇢ Edge traction</span><span>▧ Prescribed displacement</span><span>Contour: nodal-linear or element-constant</span></div>
         </article>
 
         <div className="editor-grid">
@@ -345,7 +378,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
                     const nodes = [...element.nodes] as [string, string, string]; nodes[index] = event.target.value;
                     updateElement(element.id, { nodes });
                   }}>{model.nodes.map(node => <option key={node.id} value={node.id}>{node.id}</option>)}</select>)}
-                </div><button className="icon-action danger" aria-label={`Delete element ${element.id}`} onClick={() => commit({ ...model, elements: model.elements.filter(item => item.id !== element.id) })}><Trash2 size={13} /></button></div>
+                </div><button className="icon-action danger" aria-label={`Delete element ${element.id}`} onClick={() => removeElement(element.id)}><Trash2 size={13} /></button></div>
                 <div className="member-props"><label>Material<select className="compact-number" value={element.material} onChange={event => updateElement(element.id, { material: event.target.value })}>{model.materials.map(material => <option key={material.id} value={material.id}>{material.id}</option>)}</select></label></div>
                 {result && result.elements[element.id] && <div className="member-result">A = {result.elements[element.id].area.toExponential(3)} m² · σᵥₘ = {(result.elements[element.id].vonMises / 1e6).toFixed(3)} MPa</div>}
               </div>)}
@@ -395,6 +428,22 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
                 <NumberInput ariaLabel={`Load ${index + 1} vertical force`} value={load.fy} onChange={fy => updateLoad(index, { fy })} />
                 <button className="icon-action danger" aria-label={`Delete load ${index + 1}`} onClick={() => commit({ ...model, loads: model.loads.filter((_, i) => i !== index) })}><Trash2 size={13} /></button>
               </div>)}
+            </div>
+          </article>
+
+          <article className="panel editor-panel">
+            <div className="panel-title"><div><label>07 / EDGE LOADING</label><h2>Constant edge traction · MPa</h2></div><button className="small-action" disabled={!model.elements.length} onClick={addEdgeTraction}><Plus size={13} /> Add traction</button></div>
+            <div className="member-list">
+              {(model.edgeTractions ?? []).map(traction => <div className="member-card" key={traction.id}>
+                <div className="member-card-head"><strong>{traction.id}</strong><select className="compact-number" aria-label={`${traction.id} target element`} value={traction.element} onChange={event => updateEdgeTraction(traction.id, { element: event.target.value })}>{model.elements.map(element => <option key={element.id} value={element.id}>{element.id}</option>)}</select><button className="icon-action danger" aria-label={`Delete edge traction ${traction.id}`} onClick={() => commit({ ...model, edgeTractions: (model.edgeTractions ?? []).filter(item => item.id !== traction.id) })}><Trash2 size={13} /></button></div>
+                <div className="member-props traction-props">
+                  <label>EDGE<select className="compact-number" value={traction.edge} onChange={event => updateEdgeTraction(traction.id, { edge: Number(event.target.value) as 0 | 1 | 2 })}>{([0,1,2] as const).map(edge => <option key={edge} value={edge}>{edge}: {model.elements.find(element => element.id === traction.element)?.nodes[edge]}–{model.elements.find(element => element.id === traction.element)?.nodes[(edge+1)%3]}</option>)}</select></label>
+                  <label>TX · MPa<NumberInput ariaLabel={`${traction.id} global X traction in MPa`} value={traction.tx / 1e6} onChange={value => updateEdgeTraction(traction.id, { tx: value * 1e6 })} /></label>
+                  <label>TY · MPa<NumberInput ariaLabel={`${traction.id} global Y traction in MPa`} value={traction.ty / 1e6} onChange={value => updateEdgeTraction(traction.id, { ty: value * 1e6 })} /></label>
+                </div>
+                <div className="member-result">Uniform global traction · consistent nodal integration · thickness-weighted</div>
+              </div>)}
+              {!(model.edgeTractions ?? []).length && <p className="table-empty">No edge tractions defined. Traction components are global X/Y values in MPa.</p>}
             </div>
           </article>
         </div>
