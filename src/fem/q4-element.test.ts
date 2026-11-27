@@ -94,6 +94,17 @@ describe("Bilinear Q4 quadrilateral element", () => {
     }
   });
 
+  it("rejects non-finite stiffness and recovered stress caused by extreme magnitudes", () => {
+    expect(() => computeQ4ElementMatrices(nodes, { ...material, thickness: Number.MAX_VALUE }))
+      .toThrow(/non-finite/);
+    const matrices = computeQ4ElementMatrices(nodes, material);
+    expect(() => recoverQ4ElementState(
+      matrices,
+      [Number.MAX_VALUE, 0, Number.MAX_VALUE, 0, Number.MAX_VALUE, 0, Number.MAX_VALUE, 0],
+      material
+    )).toThrow(/non-finite/);
+  });
+
   it("rejects inverted, degenerate and invalid Q4 elements", () => {
     expect(() => computeQ4ElementMatrices([nodes[0], nodes[3], nodes[2], nodes[1]], material))
       .toThrow(/non-positive or invalid Jacobian/);
