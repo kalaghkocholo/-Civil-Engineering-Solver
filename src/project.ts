@@ -192,7 +192,7 @@ export function parseProjectJson(source: string): ProjectDocument {
     validatePlaneStressModel(value.model);
     return value as unknown as PlaneStressProjectDocument;
   }
-  throw new Error(`Unsupported project schema or analysis definition (version ${String(value.schemaVersion)}).`);
+  throw new Error(`Unsupported project schema version or analysis definition (version ${String(value.schemaVersion)}).`);
 }
 
 export function projectToJson(project: ProjectDocument): string {
