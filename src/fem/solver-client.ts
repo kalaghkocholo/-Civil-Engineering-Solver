@@ -1,11 +1,12 @@
 import type { PlaneStressCSTModel, PlaneStressQ4Model } from "../domain/model";
 import type { PlaneStressCSTResult, CSTFormulation } from "./plane-stress-cst";
 import type { PlaneStressQ4Result } from "./plane-stress-q4";
+import type { SparsePlaneStressQ4Result } from "./plane-stress-q4-sparse";
 import type { SparsePlaneStressCSTResult } from "./plane-stress-cst-sparse";
 import type { KirschConvergenceRow, PlateHoleBenchmarkOptions, PlateHoleBenchmarkDefinition, PlateHoleBenchmarkEvaluation } from "./benchmarks/plate-hole";
 
 export type SolverMethod = "dense" | "sparse";
-export type WorkspaceSolveResult = PlaneStressCSTResult & {
+export type WorkspaceQ4SolveResult = PlaneStressQ4Result & {\n  solver?: SparsePlaneStressQ4Result["solver"];\n};\nexport type WorkspaceSolveResult = PlaneStressCSTResult & {
   solver?: SparsePlaneStressCSTResult["solver"];
 };
 export type KirschBenchmarkWorkerResult = {
