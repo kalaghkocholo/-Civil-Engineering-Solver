@@ -388,6 +388,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
       if (project.schemaVersion !== 2 && project.schemaVersion !== 3) throw new Error("This workspace imports schema v2 plane-stress or schema v3 plane-strain projects. Open truss projects in the truss workspace.");
       commit(cloneModel(project.model));
       setFormulation(project.schemaVersion === 3 ? "plane-strain" : "plane-stress");
+      setProjectName(project.metadata.name);
       setNotice(`Imported continuum project: ${project.metadata.name}`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Project import failed.");
