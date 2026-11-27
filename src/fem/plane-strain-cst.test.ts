@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PlaneStressCSTModel } from "../domain/model";
 import { computeCSTElementMatrices, solveCST2D } from "./plane-stress-cst";
 import { solveCST2DSparse } from "./plane-stress-cst-sparse";
+import { getElementContourValue } from "./plane-stress-postprocess";
 
 const material = { id: "mat", E: 200e9, nu: 0.3, thickness: 0.2 };
 const ex = 1e-4, ey = -2e-4, gamma = 3e-4;
@@ -62,6 +63,7 @@ describe("Plane-strain CST formulation", () => {
     const vmExpected = Math.sqrt(0.5 * ((expectedSx - expectedSy) ** 2
       + (expectedSy - expectedSz) ** 2 + (expectedSz - expectedSx) ** 2) + 3 * expectedTxy ** 2);
     expect(dense.vonMises).toBeCloseTo(vmExpected, 3);
+    expect(getElementContourValue(result, "T1", "sz")).toBeCloseTo(expectedSz, 3);
   });
 
   it("matches sparse and dense plane-strain solutions", () => {
