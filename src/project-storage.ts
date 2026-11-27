@@ -49,3 +49,21 @@ export async function loadProjectLocally(id: string): Promise<ProjectDocument | 
     db.close();
   }
 }
+
+
+/** Return saved project documents newest-first. Stored values are revalidated at the storage boundary. */
+export async function listProjectsLocally(): Promise<ProjectDocument[]> {
+  const db = await openDatabase();
+  try {
+    const stored = await new Promise<unknown[]>((resolve, reject) => {
+      const request = db.transaction(STORE, "readonly").objectStore(STORE).getAll();
+      request.onsuccess = () => resolve(request.result as unknown[]);
+      request.onerror = () => reject(request.error ?? new Error("Could not list local projects."));
+    });
+    const { parseProjectJson } = await import("./project");
+    return stored.map(value => parseProjectJson(JSON.stringify(value)))
+      .sort((a, b) => Date.parse(b.metadata.updatedAt) - Date.parse(a.metadata.updatedAt));
+  } finally {
+    db.close();
+  }
+}
