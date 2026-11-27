@@ -36,6 +36,11 @@ export function generateStructuredCSTRectangle(options: StructuredRectangleOptio
   if (typeof materialId !== "string" || materialId.trim().length === 0) {
     throw new Error("A valid material ID is required for structured CST meshing.");
   }
+  const spacingX = width / divisionsX;
+  const spacingY = height / divisionsY;
+  if (!Number.isFinite(spacingX) || spacingX <= 0 || !Number.isFinite(spacingY) || spacingY <= 0) {
+    throw new Error("Rectangle dimensions are too small or large for the requested subdivisions.");
+  }
   const nodeCount = (divisionsX + 1) * (divisionsY + 1);
   if (!Number.isSafeInteger(nodeCount) || nodeCount > MAX_STRUCTURED_MESH_NODES) {
     throw new Error(`Structured mesh node limit exceeded: ${nodeCount} requested; maximum is ${MAX_STRUCTURED_MESH_NODES}.`);
@@ -44,7 +49,7 @@ export function generateStructuredCSTRectangle(options: StructuredRectangleOptio
   const nodeId = (i: number, j: number) => `N${j * (divisionsX + 1) + i + 1}`;
   for (let j = 0; j <= divisionsY; j++) {
     for (let i = 0; i <= divisionsX; i++) {
-      nodes.push({ id: nodeId(i, j), x: width * i / divisionsX, y: height * j / divisionsY });
+      nodes.push({ id: nodeId(i, j), x: width * (i / divisionsX), y: height * (j / divisionsY) });
     }
   }
   const elements: CSTElement2D[] = [];
