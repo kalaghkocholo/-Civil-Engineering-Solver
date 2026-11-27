@@ -34,7 +34,7 @@ export function clipScalarPolygon(
 export type CSTContourField =
   | "ux" | "uy" | "displacement"
   | "ex" | "ey" | "gammaXY"
-  | "sx" | "sy" | "txy" | "principal1" | "principal2" | "vonMises";
+  | "sx" | "sy" | "sz" | "txy" | "principal1" | "principal2" | "vonMises";
 
 export const CST_CONTOUR_FIELDS: { value: CSTContourField; label: string; unit: string; location: "nodal" | "element" }[] = [
   { value: "displacement", label: "Displacement magnitude", unit: "mm", location: "nodal" },
@@ -43,8 +43,9 @@ export const CST_CONTOUR_FIELDS: { value: CSTContourField; label: string; unit: 
   { value: "sx", label: "Normal stress SX", unit: "MPa", location: "element" },
   { value: "sy", label: "Normal stress SY", unit: "MPa", location: "element" },
   { value: "txy", label: "Shear stress TXY", unit: "MPa", location: "element" },
-  { value: "principal1", label: "Maximum principal stress", unit: "MPa", location: "element" },
-  { value: "principal2", label: "Minimum principal stress", unit: "MPa", location: "element" },
+  { value: "sz", label: "Out-of-plane normal stress SZ", unit: "MPa", location: "element" },
+  { value: "principal1", label: "In-plane maximum principal stress", unit: "MPa", location: "element" },
+  { value: "principal2", label: "In-plane minimum principal stress", unit: "MPa", location: "element" },
   { value: "vonMises", label: "Von Mises stress", unit: "MPa", location: "element" },
   { value: "ex", label: "Normal strain EX", unit: "με", location: "element" },
   { value: "ey", label: "Normal strain EY", unit: "με", location: "element" },
@@ -77,6 +78,7 @@ export function getElementContourValue(
   switch (field) {
     case "sx": return sx;
     case "sy": return sy;
+    case "sz": return element.stress.sz ?? 0;
     case "txy": return txy;
     case "vonMises": return element.vonMises;
     case "principal1": return (sx + sy) / 2 + Math.hypot((sx - sy) / 2, txy);
