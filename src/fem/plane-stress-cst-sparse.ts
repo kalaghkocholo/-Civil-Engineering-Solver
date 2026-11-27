@@ -102,7 +102,7 @@ function validateRigidBodyRestraints(
   const spanY = Math.max(...model.nodes.map(node => node.y)) - Math.min(...model.nodes.map(node => node.y));
   const characteristicLength = Math.max(Math.hypot(spanX, spanY), Number.MIN_VALUE);
   const components = new Map<number, number[]>();
-  model.nodes.forEach((node, index) => {
+  model.nodes.forEach((_, index) => {
     const root = find(index);
     components.set(root, [...(components.get(root) ?? []), index]);
   });
