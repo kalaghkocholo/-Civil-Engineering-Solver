@@ -48,7 +48,7 @@ describe("simple polygon CST mesher", () => {
     expect(refined.area).toBeCloseTo(coarse.area, 12);
     expect(meshArea(refined)).toBeCloseTo(refined.area, 12);
     expect(new Set(refined.nodes.map(node => node.id)).size).toBe(refined.nodes.length);
-    expect(refined.boundaryNodeIds).toHaveLength(6);
+    expect(refined.boundaryNodeIds).toHaveLength(24);
   });
 
   it("creates a solver-ready CST model while retaining material properties", () => {
