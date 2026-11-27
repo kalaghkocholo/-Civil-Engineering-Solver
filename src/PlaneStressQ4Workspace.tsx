@@ -2,9 +2,9 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Activity, ArrowLeft, Download, FileText, Play, Plus, Save, Upload } from "lucide-react";
 import type { PlaneStressQ4Model } from "./domain/model";
 import type { CSTFormulation } from "./fem/plane-stress-cst";
-import { solveQ4_2DInWorker, runQ4CantileverStudyInWorker, runQ4KirschBenchmarkInWorker, type WorkspaceQ4SolveResult } from "./fem/solver-client";
+import { solveQ4_2DInWorker, runQ4CantileverStudyInWorker, runQ4KirschConvergenceStudyInWorker, type WorkspaceQ4SolveResult } from "./fem/solver-client";
 import type { Q4CantileverStudy } from "./fem/benchmarks/q4-cantilever";
-import type { Q4KirschStudy } from "./fem/benchmarks/q4-kirsch";
+import type { Q4KirschConvergenceStudy } from "./fem/benchmarks/q4-kirsch";
 import { MAX_Q4_DENSE_DOF } from "./fem/plane-stress-q4";
 import { createStructuredQ4Model } from "./fem/mesh-generator";
 import { createPlaneStressQ4Project, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
@@ -29,7 +29,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   const [result, setResult] = useState<WorkspaceQ4SolveResult | null>(null);
   const [solverMode, setSolverMode] = useState<"auto" | "dense" | "sparse">("auto");
   const [bendingStudy, setBendingStudy] = useState<Q4CantileverStudy | null>(null);
-  const [kirschStudy, setKirschStudy] = useState<Q4KirschStudy | null>(null);
+  const [kirschStudy, setKirschStudy] = useState<Q4KirschConvergenceStudy | null>(null);
   const [benchmarkBusy, setBenchmarkBusy] = useState(false);
   const [formulation, setFormulation] = useState<CSTFormulation>("plane-stress");
   const [width, setWidth] = useState(4);
@@ -117,7 +117,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
     setError("");
     setNotice("Running independent Q4 circular-hole comparison against the Kirsch analytical solution in the background worker…");
     try {
-      const study = await runQ4KirschBenchmarkInWorker();
+      const study = await runQ4KirschConvergenceStudyInWorker();
       setKirschStudy(study);
       setNotice("Q4 Kirsch analytical benchmark completed. Review RMS stress error and the finite-domain / Gauss-point sampling limitations.");
     } catch (cause) {
@@ -270,19 +270,25 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
       {kirschStudy && <article className="panel results">
         <div className="panel-title"><div><label>04 / INDEPENDENT ANALYTICAL VALIDATION</label><h2>Q4 circular-hole · Kirsch solution</h2></div><small className="success">COMPLETED</small></div>
         <p className="hint">A radially mapped Q4 mesh of a square plate with a circular polygonal hole is solved in plane stress. The Gauss-point hoop stresses are compared with the independent infinite-plate Kirsch analytical field at the nearest integration points on a fixed sampling ring.</p>
-        <div className="metrics">
-          <div className="metric"><label>RMS RELATIVE STRESS ERROR</label><strong>{(kirschStudy.rmsRelativeError * 100).toFixed(3)}<small> %</small></strong></div>
-          <div className="metric"><label>MAX RELATIVE ERROR</label><strong>{(kirschStudy.maximumRelativeError * 100).toFixed(3)}<small> %</small></strong></div>
-          <div className="metric"><label>DOFs / ELEMENTS</label><strong>{kirschStudy.dofs.toLocaleString()}<small> / {kirschStudy.elements.toLocaleString()}</small></strong></div>
-          <div className="metric"><label>PCG ITERATIONS</label><strong>{kirschStudy.iterations.toLocaleString()}<small> · {kirschStudy.relativeResidual.toExponential(2)}</small></strong></div>
-        </div>
-        <p className="hint">Elapsed solve: {kirschStudy.elapsedMs.toFixed(2)} ms · Force balance: {kirschStudy.forceBalance.toExponential(2)} N · Free-DOF residual: {kirschStudy.freeDofResidual.toExponential(2)} N · Sampling radius: {kirschStudy.definition.sampleRadius.toFixed(3)} m · Samples: {kirschStudy.samples.length}</p>
+        <p className="hint">{kirschStudy.note}</p>
         <div className="result-table continuum-result-table">
-          <div className="result-head"><span>ELEMENT / GP</span><span>X · m</span><span>Y · m</span><span>RADIUS · m</span><span>FE HOOP · MPa</span><span>KIRSCH · MPa</span><span>REL. ERROR</span></div>
-          {kirschStudy.samples.map((sample,index) => <div className="result-row" key={index}><strong>{sample.elementId}</strong><span>{sample.x.toFixed(4)}</span><span>{sample.y.toFixed(4)}</span><span>{sample.radius.toFixed(4)}</span><span>{(sample.finiteElementHoopStress/1e6).toFixed(4)}</span><span>{(sample.kirschHoopStress/1e6).toFixed(4)}</span><span>{(sample.relativeError*100).toFixed(2)}%</span></div>)}
+          <div className="result-head"><span>MESH θ × r</span><span>NODES</span><span>ELEMENTS</span><span>DOFs</span><span>RMS ERROR</span><span>MAX ERROR</span><span>PCG / ms</span></div>
+          {kirschStudy.rows.map((row,index) => <div className="result-row" key={index}><strong>{row.definition.circumferentialDivisions} × {row.definition.radialDivisions}</strong><span>{row.nodes}</span><span>{row.elements}</span><span>{row.dofs}</span><span>{(row.rmsRelativeError*100).toFixed(3)}%</span><span>{(row.maximumRelativeError*100).toFixed(2)}%</span><span>{row.iterations} / {row.elapsedMs.toFixed(1)}</span></div>)}
         </div>
-        <ul className="hint">{kirschStudy.limitations.map((item,index) => <li key={index}>{item}</li>)}</ul>
-        <p className="disclaimer">VALIDATION STATUS <span>Independent analytical comparison · finite square boundary · polygonal hole · nearest Gauss-point sampling · not code certification</span></p>
+        {(() => { const finest = kirschStudy.rows[kirschStudy.rows.length - 1]; return <div>
+          <div className="metrics">
+            <div className="metric"><label>FINEST-MESH RMS ERROR</label><strong>{(finest.rmsRelativeError * 100).toFixed(3)}<small> %</small></strong></div>
+            <div className="metric"><label>FINEST-MESH MAX ERROR</label><strong>{(finest.maximumRelativeError * 100).toFixed(3)}<small> %</small></strong></div>
+            <div className="metric"><label>PCG TRUE RESIDUAL</label><strong>{finest.relativeResidual.toExponential(2)}</strong></div>
+            <div className="metric"><label>RELATIVE FORCE BALANCE</label><strong>{finest.forceBalanceRelative.toExponential(2)}</strong></div>
+          </div>
+          <p className="hint">Finest mesh elapsed: {finest.elapsedMs.toFixed(2)} ms · Free-DOF residual: {finest.freeDofResidual.toExponential(2)} N · Sampling radius: {finest.definition.sampleRadius.toFixed(3)} m · Samples: {finest.samples.length}</p>
+          <div className="result-table continuum-result-table">
+            <div className="result-head"><span>ELEMENT / GP</span><span>X · m</span><span>Y · m</span><span>RADIUS · m</span><span>FE HOOP · MPa</span><span>KIRSCH · MPa</span><span>REL. ERROR</span></div>
+            {finest.samples.map((sample,index) => <div className="result-row" key={index}><strong>{sample.elementId}</strong><span>{sample.x.toFixed(4)}</span><span>{sample.y.toFixed(4)}</span><span>{sample.radius.toFixed(4)}</span><span>{(sample.finiteElementHoopStress/1e6).toFixed(4)}</span><span>{(sample.kirschHoopStress/1e6).toFixed(4)}</span><span>{(sample.relativeError*100).toFixed(2)}%</span></div>)}
+          </div>
+        </div>; })()}
+        <p className="disclaimer">VALIDATION STATUS <span>Independent analytical comparison · multi-resolution meshes · finite square boundary · polygonal hole · nearest Gauss-point sampling · not code certification</span></p>
       </article>}
       <article className="panel results">
         <div className="panel-title"><div><label>05 / SOLVER OUTPUT</label><h2>Gauss-point stress and strain</h2></div><small className={result ? "success" : "waiting"}>{result ? "SOLVED" : "AWAITING SOLUTION"}</small></div>
