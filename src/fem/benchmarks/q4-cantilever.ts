@@ -110,9 +110,8 @@ function createCantileverModel(
  */
 export function runQ4CantileverStudy(
   resolutions: Q4CantileverResolution[] = [
-    { divisionsX: 20, divisionsY: 4 },
-    { divisionsX: 40, divisionsY: 8 },
-    { divisionsX: 80, divisionsY: 16 }
+    { divisionsX: 12, divisionsY: 4 },
+    { divisionsX: 24, divisionsY: 8 }
   ],
   suppliedOptions: Q4CantileverOptions = {}
 ): Q4CantileverStudy {
