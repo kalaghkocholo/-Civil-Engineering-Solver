@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { solveTruss2D } from "./solver";
+import { MAX_DENSE_DOF, solveTruss2D } from "./solver";
 import type { Model } from "./domain/model";
 
 const axialBar: Model = {
@@ -68,6 +68,14 @@ describe("2D truss model validation", () => {
       ...axialBar,
       members: [{ ...axialBar.members[0], b: "A" }]
     })).toThrow(/zero or invalid length/);
+  });
+
+  it("rejects models above the dense solver DOF limit before matrix allocation", () => {
+    const nodes = Array.from({ length: MAX_DENSE_DOF / 2 + 1 }, (_, index) => ({
+      id: `N${index}`, x: index, y: 0
+    }));
+    expect(() => solveTruss2D({ nodes, members: [], loads: [], supports: [] }))
+      .toThrow(/Dense truss solver limit exceeded/);
   });
 
   it("rejects non-finite loads", () => {
