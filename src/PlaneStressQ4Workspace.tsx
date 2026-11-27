@@ -24,7 +24,8 @@ const initialModel: PlaneStressQ4Model = {
 
 export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void }) {
   const [model, setModel] = useState<PlaneStressQ4Model>(() => structuredClone(initialModel));
-  const [result, setResult] = useState<WorkspaceQ4SolveResult | null>(null);\n  const [solverMode, setSolverMode] = useState<"auto" | "dense" | "sparse">("auto");
+  const [result, setResult] = useState<WorkspaceQ4SolveResult | null>(null);
+  const [solverMode, setSolverMode] = useState<"auto" | "dense" | "sparse">("auto");
   const [formulation, setFormulation] = useState<CSTFormulation>("plane-stress");
   const [width, setWidth] = useState(4);
   const [height, setHeight] = useState(2);
@@ -77,7 +78,9 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
     const current = revision.current;
     setBusy(true); setError(""); setNotice("");
     try {
-      const dofCount = model.nodes.length * 2;\n      const method = solverMode === "auto" ? (dofCount > MAX_Q4_DENSE_DOF ? "sparse" : "dense") : solverMode;\n      const solved = await solveQ4_2DInWorker(model, formulation, method);
+      const dofCount = model.nodes.length * 2;
+      const method = solverMode === "auto" ? (dofCount > MAX_Q4_DENSE_DOF ? "sparse" : "dense") : solverMode;
+      const solved = await solveQ4_2DInWorker(model, formulation, method);
       if (current !== revision.current) return;
       setResult(solved);
       setNotice((solved.solver ? "Q4 sparse PCG solution completed in the background worker (" + solved.solver.iterations + " iterations; relative residual " + solved.solver.relativeResidual.toExponential(2) + ")." : "Q4 dense direct solution completed in the background worker.") + " Stress and strain are reported at 2×2 Gauss points.");
