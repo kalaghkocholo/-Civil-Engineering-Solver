@@ -62,7 +62,7 @@ describe("CESPROJ project document", () => {
       ...continuumModel, edgeTractions: [{ id: "bad", element: "missing", edge: 0, tx: 1, ty: 0 }]
     })).toThrow(/missing element/);
     expect(() => createPlaneStressProject({
-      ...continuumModel, edgeTractions: [{ id: "bad", element: "T1", edge: 3, tx: 1, ty: 0 }]
+      ...continuumModel, edgeTractions: [{ id: "bad", element: "T1", edge: 3 as 0 | 1 | 2, tx: 1, ty: 0 }]
     })).toThrow(/invalid data/);
   });
 
