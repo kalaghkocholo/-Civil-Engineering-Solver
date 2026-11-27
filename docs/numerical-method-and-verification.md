@@ -66,4 +66,4 @@ Every new element formulation must have its own analytical tests and documented 
 
 ## Known numerical limitation
 
-The current dense solver scales poorly with model size and uses a pivot-ratio threshold as a practical singularity/conditioning guard. It does not estimate a formal matrix condition number. Larger models require sparse storage and a suitable direct or iterative solver with preconditioning.
+The current implementation explicitly caps the model at 300 total translational DOFs (150 nodes) before allocating the dense global matrix. This is a protective limit, not a statement that all models below that size are numerically well-conditioned. The dense solver scales poorly with model size and uses a pivot-ratio threshold as a practical singularity/conditioning guard. It does not estimate a formal matrix condition number. Larger models require sparse storage and a suitable direct or iterative solver with preconditioning.
