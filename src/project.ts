@@ -1,22 +1,23 @@
-import type { AnalysisDefinition, Model, SIUnitSystem } from "./domain/model";
+import type {
+  AnalysisDefinition, Model, PlaneStressCSTModel, SIUnitSystem
+} from "./domain/model";
 
 export const PROJECT_FORMAT = "CESPROJ" as const;
-export const PROJECT_SCHEMA_VERSION = 1 as const;
+export const PROJECT_SCHEMA_VERSION = 2 as const;
 export const MAX_PROJECT_FILE_BYTES = 20 * 1024 * 1024;
 
-export type ProjectDocument = {
-  format: typeof PROJECT_FORMAT;
-  schemaVersion: typeof PROJECT_SCHEMA_VERSION;
-  metadata: {
-    id: string;
-    name: string;
-    createdAt: string;
-    updatedAt: string;
-  };
-  units: SIUnitSystem;
-  analysis: AnalysisDefinition;
-  model: Model;
+type ProjectMetadata = { id: string; name: string; createdAt: string; updatedAt: string };
+export type TrussProjectDocument = {
+  format: typeof PROJECT_FORMAT; schemaVersion: 1; metadata: ProjectMetadata;
+  units: SIUnitSystem; analysis: { type: "linear-static"; elementFamily: "truss-2d" }; model: Model;
 };
+export type PlaneStressProjectDocument = {
+  format: typeof PROJECT_FORMAT; schemaVersion: 2; metadata: ProjectMetadata;
+  units: SIUnitSystem;
+  analysis: { type: "linear-static"; elementFamily: "cst-2d"; formulation: "plane-stress" };
+  model: PlaneStressCSTModel;
+};
+export type ProjectDocument = TrussProjectDocument | PlaneStressProjectDocument;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -27,83 +28,145 @@ const isNonEmptyString = (value: unknown): value is string =>
 const isValidTimestamp = (value: unknown): value is string =>
   typeof value === "string" && value.trim().length > 0 && Number.isFinite(Date.parse(value));
 
-function validateModel(value: unknown): asserts value is Model {
+function validateMetadata(value: unknown): asserts value is ProjectMetadata {
+  if (!isRecord(value) || !isNonEmptyString(value.id) || !isNonEmptyString(value.name)
+    || value.name.trim().length > 200 || !isValidTimestamp(value.createdAt)
+    || !isValidTimestamp(value.updatedAt)) {
+    throw new Error("Project metadata is missing or invalid.");
+  }
+}
+
+function validateTrussModel(value: unknown): asserts value is Model {
   if (!isRecord(value) || !Array.isArray(value.nodes) || !Array.isArray(value.members)
     || !Array.isArray(value.loads) || !Array.isArray(value.supports)) {
     throw new Error("Project model data is incomplete.");
   }
   if (value.nodes.length === 0) throw new Error("Project model must contain at least one node.");
-
   const nodeIds = new Set<string>();
   for (const [index, raw] of value.nodes.entries()) {
-    if (!isRecord(raw) || !isNonEmptyString(raw.id)
-      || !isFiniteNumber(raw.x) || !isFiniteNumber(raw.y)) {
+    if (!isRecord(raw) || !isNonEmptyString(raw.id) || !isFiniteNumber(raw.x) || !isFiniteNumber(raw.y)) {
       throw new Error(`Node at index ${index} has invalid ID or coordinates.`);
     }
     if (nodeIds.has(raw.id)) throw new Error(`Duplicate node ID: ${raw.id}.`);
     nodeIds.add(raw.id);
   }
-
   const nodeById = new Map(value.nodes.map(node => [node.id as string, node]));
   const memberIds = new Set<string>();
   for (const [index, raw] of value.members.entries()) {
-    if (!isRecord(raw) || !isNonEmptyString(raw.id) || !isNonEmptyString(raw.a)
-      || !isNonEmptyString(raw.b) || !isFiniteNumber(raw.E) || !isFiniteNumber(raw.A)) {
-      throw new Error(`Member at index ${index} has invalid data.`);
-    }
+    if (!isRecord(raw) || !isNonEmptyString(raw.id) || !isNonEmptyString(raw.a) || !isNonEmptyString(raw.b)
+      || !isFiniteNumber(raw.E) || !isFiniteNumber(raw.A)) throw new Error(`Member at index ${index} has invalid data.`);
     if (memberIds.has(raw.id)) throw new Error(`Duplicate member ID: ${raw.id}.`);
     memberIds.add(raw.id);
-    if (!nodeIds.has(raw.a) || !nodeIds.has(raw.b)) {
-      throw new Error(`Member ${raw.id} references a missing node.`);
-    }
+    if (!nodeIds.has(raw.a) || !nodeIds.has(raw.b)) throw new Error(`Member ${raw.id} references a missing node.`);
     if (raw.a === raw.b) throw new Error(`Member ${raw.id} cannot connect a node to itself.`);
-    const nodeA = nodeById.get(raw.a)!;
-    const nodeB = nodeById.get(raw.b)!;
-    if (Math.hypot(nodeB.x - nodeA.x, nodeB.y - nodeA.y) === 0) {
-      throw new Error(`Member ${raw.id} has zero length.`);
-    }
-    if (raw.E <= 0 || raw.A <= 0) {
-      throw new Error(`Member ${raw.id} must have positive Young's modulus and area.`);
-    }
+    const a = nodeById.get(raw.a)!; const b = nodeById.get(raw.b)!;
+    if (Math.hypot(b.x - a.x, b.y - a.y) === 0) throw new Error(`Member ${raw.id} has zero length.`);
+    if (raw.E <= 0 || raw.A <= 0) throw new Error(`Member ${raw.id} must have positive Young's modulus and area.`);
   }
-
   for (const [index, raw] of value.loads.entries()) {
-    if (!isRecord(raw) || !isNonEmptyString(raw.node)
-      || !isFiniteNumber(raw.fx) || !isFiniteNumber(raw.fy)) {
+    if (!isRecord(raw) || !isNonEmptyString(raw.node) || !isFiniteNumber(raw.fx) || !isFiniteNumber(raw.fy)) {
       throw new Error(`Load at index ${index} has invalid data.`);
     }
     if (!nodeIds.has(raw.node)) throw new Error(`Load references missing node ${raw.node}.`);
   }
-
-  const supportedNodes = new Set<string>();
+  const supported = new Set<string>();
   for (const [index, raw] of value.supports.entries()) {
-    if (!isRecord(raw) || !isNonEmptyString(raw.node)
-      || typeof raw.ux !== "boolean" || typeof raw.uy !== "boolean") {
+    if (!isRecord(raw) || !isNonEmptyString(raw.node) || typeof raw.ux !== "boolean" || typeof raw.uy !== "boolean") {
       throw new Error(`Support at index ${index} has invalid data.`);
     }
     if (!nodeIds.has(raw.node)) throw new Error(`Support references missing node ${raw.node}.`);
-    if (supportedNodes.has(raw.node)) throw new Error(`Duplicate support definition for node ${raw.node}.`);
-    supportedNodes.add(raw.node);
+    if (supported.has(raw.node)) throw new Error(`Duplicate support definition for node ${raw.node}.`);
+    supported.add(raw.node);
   }
 }
 
-export function createProject(model: Model, name = "Untitled structural model"): ProjectDocument {
-  if (!isNonEmptyString(name) || name.trim().length > 200) {
-    throw new Error("Project name must contain 1–200 characters.");
+function validatePlaneStressModel(value: unknown): asserts value is PlaneStressCSTModel {
+  if (!isRecord(value) || !Array.isArray(value.nodes) || !Array.isArray(value.materials)
+    || !Array.isArray(value.elements) || !Array.isArray(value.loads) || !Array.isArray(value.supports)) {
+    throw new Error("Plane-stress project model data is incomplete.");
   }
-  validateModel(model);
+  if (value.nodes.length === 0 || value.elements.length === 0) {
+    throw new Error("Plane-stress model requires at least one node and one CST element.");
+  }
+  const nodes = new Map<string, { x: number; y: number }>();
+  for (const [index, raw] of value.nodes.entries()) {
+    if (!isRecord(raw) || !isNonEmptyString(raw.id) || !isFiniteNumber(raw.x) || !isFiniteNumber(raw.y)) {
+      throw new Error(`Continuum node at index ${index} has invalid data.`);
+    }
+    if (nodes.has(raw.id)) throw new Error(`Duplicate node ID: ${raw.id}.`);
+    nodes.set(raw.id, { x: raw.x, y: raw.y });
+  }
+  const materials = new Map<string, { E: number; nu: number; thickness: number }>();
+  for (const [index, raw] of value.materials.entries()) {
+    if (!isRecord(raw) || !isNonEmptyString(raw.id) || !isFiniteNumber(raw.E)
+      || !isFiniteNumber(raw.nu) || !isFiniteNumber(raw.thickness)) {
+      throw new Error(`Material at index ${index} has invalid data.`);
+    }
+    if (materials.has(raw.id)) throw new Error(`Duplicate material ID: ${raw.id}.`);
+    if (raw.E <= 0 || raw.thickness <= 0 || raw.nu <= -1 || raw.nu >= 0.5) {
+      throw new Error(`Material ${raw.id} requires E > 0, thickness > 0 and -1 < nu < 0.5.`);
+    }
+    materials.set(raw.id, { E: raw.E, nu: raw.nu, thickness: raw.thickness });
+  }
+  const elementIds = new Set<string>();
+  for (const [index, raw] of value.elements.entries()) {
+    if (!isRecord(raw) || !isNonEmptyString(raw.id) || !Array.isArray(raw.nodes)
+      || raw.nodes.length !== 3 || !isNonEmptyString(raw.material)) {
+      throw new Error(`CST element at index ${index} has invalid data.`);
+    }
+    if (elementIds.has(raw.id)) throw new Error(`Duplicate element ID: ${raw.id}.`);
+    elementIds.add(raw.id);
+    if (new Set(raw.nodes).size !== 3) throw new Error(`CST element ${raw.id} must use three distinct nodes.`);
+    const coords = raw.nodes.map((id: unknown) => {
+      if (typeof id !== "string" || !nodes.has(id)) throw new Error(`CST element ${raw.id} references a missing node.`);
+      return nodes.get(id)!;
+    });
+    if (!materials.has(raw.material)) throw new Error(`CST element ${raw.id} references a missing material.`);
+    const [a, b, c] = coords;
+    const twiceArea = a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y);
+    if (!Number.isFinite(twiceArea) || Math.abs(twiceArea) <= Number.EPSILON) {
+      throw new Error(`CST element ${raw.id} has zero or invalid area.`);
+    }
+  }
+  for (const [index, raw] of value.loads.entries()) {
+    if (!isRecord(raw) || !isNonEmptyString(raw.node) || !isFiniteNumber(raw.fx) || !isFiniteNumber(raw.fy)) {
+      throw new Error(`Nodal load at index ${index} has invalid data.`);
+    }
+    if (!nodes.has(raw.node)) throw new Error(`Load references missing node ${raw.node}.`);
+  }
+  const supported = new Set<string>();
+  for (const [index, raw] of value.supports.entries()) {
+    if (!isRecord(raw) || !isNonEmptyString(raw.node)
+      || !(raw.ux === null || isFiniteNumber(raw.ux)) || !(raw.uy === null || isFiniteNumber(raw.uy))) {
+      throw new Error(`Prescribed-displacement support at index ${index} has invalid data.`);
+    }
+    if (!nodes.has(raw.node)) throw new Error(`Support references missing node ${raw.node}.`);
+    if (supported.has(raw.node)) throw new Error(`Duplicate support definition for node ${raw.node}.`);
+    supported.add(raw.node);
+  }
+}
+
+function metadata(name: string): ProjectMetadata {
+  if (!isNonEmptyString(name) || name.trim().length > 200) throw new Error("Project name must contain 1–200 characters.");
   const now = new Date().toISOString();
+  return { id: globalThis.crypto.randomUUID(), name: name.trim(), createdAt: now, updatedAt: now };
+}
+
+export function createProject(model: Model, name = "Untitled structural model"): TrussProjectDocument {
+  validateTrussModel(model);
   return {
-    format: PROJECT_FORMAT,
-    schemaVersion: PROJECT_SCHEMA_VERSION,
-    metadata: {
-      id: globalThis.crypto.randomUUID(),
-      name: name.trim(),
-      createdAt: now,
-      updatedAt: now
-    },
-    units: "SI",
-    analysis: { type: "linear-static", elementFamily: "truss-2d" },
+    format: PROJECT_FORMAT, schemaVersion: 1, metadata: metadata(name), units: "SI",
+    analysis: { type: "linear-static", elementFamily: "truss-2d" }, model: structuredClone(model)
+  };
+}
+
+export function createPlaneStressProject(
+  model: PlaneStressCSTModel, name = "Untitled plane-stress model"
+): PlaneStressProjectDocument {
+  validatePlaneStressModel(model);
+  return {
+    format: PROJECT_FORMAT, schemaVersion: 2, metadata: metadata(name), units: "SI",
+    analysis: { type: "linear-static", elementFamily: "cst-2d", formulation: "plane-stress" },
     model: structuredClone(model)
   };
 }
@@ -113,35 +176,26 @@ export function parseProjectJson(source: string): ProjectDocument {
     throw new Error("Project file exceeds the 20 MB import limit.");
   }
   let value: unknown;
-  try {
-    value = JSON.parse(source);
-  } catch {
-    throw new Error("Project file is not valid JSON.");
-  }
+  try { value = JSON.parse(source); } catch { throw new Error("Project file is not valid JSON."); }
   if (!isRecord(value)) throw new Error("Project document must be an object.");
   if (value.format !== PROJECT_FORMAT) throw new Error("This file is not a Civil Engineering Solver project.");
-  if (value.schemaVersion !== PROJECT_SCHEMA_VERSION) {
-    throw new Error(`Unsupported project schema version: ${String(value.schemaVersion)}.`);
-  }
   if (value.units !== "SI") throw new Error("Only SI-unit projects are supported by this version.");
-  if (!isRecord(value.metadata)
-    || !isNonEmptyString(value.metadata.id)
-    || !isNonEmptyString(value.metadata.name)
-    || value.metadata.name.trim().length > 200
-    || !isValidTimestamp(value.metadata.createdAt)
-    || !isValidTimestamp(value.metadata.updatedAt)) {
-    throw new Error("Project metadata is missing or invalid.");
+  validateMetadata(value.metadata);
+  if (value.schemaVersion === 1 && isRecord(value.analysis)
+    && value.analysis.type === "linear-static" && value.analysis.elementFamily === "truss-2d") {
+    validateTrussModel(value.model);
+    return value as unknown as TrussProjectDocument;
   }
-  if (!isRecord(value.analysis) || value.analysis.type !== "linear-static"
-    || value.analysis.elementFamily !== "truss-2d") {
-    throw new Error("Unsupported analysis definition in project file.");
+  if (value.schemaVersion === 2 && isRecord(value.analysis)
+    && value.analysis.type === "linear-static" && value.analysis.elementFamily === "cst-2d"
+    && value.analysis.formulation === "plane-stress") {
+    validatePlaneStressModel(value.model);
+    return value as unknown as PlaneStressProjectDocument;
   }
-  validateModel(value.model);
-  return value as unknown as ProjectDocument;
+  throw new Error(`Unsupported project schema or analysis definition (version ${String(value.schemaVersion)}).`);
 }
 
 export function projectToJson(project: ProjectDocument): string {
-  // Re-validate at the serialization boundary as documents may come from external callers.
   parseProjectJson(JSON.stringify(project));
   return JSON.stringify(project, null, 2);
 }
