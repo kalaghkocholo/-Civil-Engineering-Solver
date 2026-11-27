@@ -1,9 +1,9 @@
-import { useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Activity, Box, Download, FileText, Grid3X3, Layers, Play, Plus, Save, Settings2, Trash2, Upload } from "lucide-react";
 import { solveTruss2D, type Result } from "./solver";
 import type { Model, Node2D, TrussMember2D, NodalLoad2D, NodalSupport2D } from "./domain/model";
 import { createProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
-import { saveProjectLocally } from "./project-storage";
+import { listProjectsLocally, loadProjectLocally, saveProjectLocally } from "./project-storage";
 import PlaneStressWorkspace from "./PlaneStressWorkspace";
 
 const initialModel: Model = {
@@ -32,7 +32,23 @@ function App() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [workspace, setWorkspace] = useState<"truss" | "continuum">("truss");
+  const [savedProjects, setSavedProjects] = useState<Awaited<ReturnType<typeof listProjectsLocally>>>([]);
   const fileInput = useRef<HTMLInputElement>(null);
+
+  async function refreshSavedProjects() {
+    try { setSavedProjects((await listProjectsLocally()).filter(project => project.schemaVersion === 1)); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Could not list saved projects."); }
+  }
+  useEffect(() => { void refreshSavedProjects(); }, []);
+  async function openSavedProject(id: string) {
+    if (!id) return;
+    try {
+      const project = await loadProjectLocally(id);
+      if (!project || project.schemaVersion !== 1) throw new Error("Saved truss project is unavailable or has an unsupported schema.");
+      commit(cloneModel(project.model));
+      setNotice("Opened local project: " + project.metadata.name);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not open saved project."); }
+  }
 
   function commit(next: Model) {
     setModel(next);
@@ -104,7 +120,8 @@ function App() {
   async function saveLocally() {
     try {
       await saveProjectLocally(createProject(model, "Structural model"));
-      setNotice("Project saved in this browser's local storage.");
+      await refreshSavedProjects();
+      setNotice("Project saved in this browser's IndexedDB.");
       setError("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Local save failed.");
@@ -152,6 +169,7 @@ function App() {
         <div className="header-actions">
           <button className="header-button" onClick={() => setWorkspace("continuum")}><Layers size={14} /> 2D Continuum FEM</button>
           <button className="header-button" onClick={saveLocally}><Save size={14} /> Save</button>
+          <select className="saved-project-select" aria-label="Open saved truss project" defaultValue="" onChange={event => void openSavedProject(event.target.value)}><option value="">Open local project…</option>{savedProjects.map(project => <option key={project.metadata.id} value={project.metadata.id}>{project.metadata.name}</option>)}</select>
           <button className="header-button" onClick={exportProject}><Download size={14} /> Export</button>
           <button className="header-button" onClick={() => fileInput.current?.click()}><Upload size={14} /> Import</button>
           <input ref={fileInput} className="hidden-file" type="file" accept=".cesproj,application/json" onChange={importProject} />
