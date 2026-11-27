@@ -65,10 +65,17 @@ export function generateStructuredRectangleCST(
       const topRight = nodeId(column + 1, row + 1);
       const topLeft = nodeId(column, row + 1);
       const firstId = elements.length + 1;
-      elements.push(
-        { id: `T${firstId}`, nodes: [bottomLeft, bottomRight, topRight], material: material.id },
-        { id: `T${firstId + 1}`, nodes: [bottomLeft, topRight, topLeft], material: material.id }
-      );
+      if ((column + row) % 2 === 0) {
+        elements.push(
+          { id: `T${firstId}`, nodes: [bottomLeft, bottomRight, topRight], material: material.id },
+          { id: `T${firstId + 1}`, nodes: [bottomLeft, topRight, topLeft], material: material.id }
+        );
+      } else {
+        elements.push(
+          { id: `T${firstId}`, nodes: [bottomLeft, bottomRight, topLeft], material: material.id },
+          { id: `T${firstId + 1}`, nodes: [bottomRight, topRight, topLeft], material: material.id }
+        );
+      }
     }
   }
 
