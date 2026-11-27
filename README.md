@@ -7,7 +7,7 @@ A standalone, browser-first engineering analysis platform. This repository is in
 - React + TypeScript + Vite application shell
 - Editable 2D truss workspace with multiple nodes, members, nodal loads and translational supports
 - Canonical engineering-domain types separated from numerical algorithms (`src/domain/model.ts`)
-- Linear-elastic 2D truss stiffness solver with SI internal units\n- Experimental 2D plane-stress CST continuum kernel with three-node triangular elements, prescribed displacement boundary conditions and element stress/strain recovery\n- CST constant-strain patch test, element stiffness symmetry and rigid-body-mode checks
+- Linear-elastic 2D truss stiffness solver with SI internal units\n- Separate 2D plane-stress continuum workspace with editable nodes, CST triangular connectivity, isotropic materials, nodal forces and prescribed-displacement supports\n- Experimental plane-stress CST kernel with three-node triangular elements and element stress/strain recovery\n- Versioned CESPROJ v2 continuum documents; existing truss schema v1 remains readable and writable\n- CST constant-strain patch test, element stiffness symmetry and rigid-body-mode checks
 - Displacement, axial force, member stress and support reactions for each modeled node/member
 - Free-DOF residual and global force-balance residual checks
 - Model input validation and singular/ill-conditioned system detection
@@ -21,7 +21,7 @@ A standalone, browser-first engineering analysis platform. This repository is in
 
 The current numerical kernel and editor support small 2D pin-jointed truss models. The UI can define multiple nodes, members, nodal loads and translational supports; the dense direct solver is capped at 300 DOFs. This is not yet a general-purpose continuum FEM package and is not validated for safety-critical design.
 
-The CST plane-stress kernel is currently an experimental numerical module, not yet connected to the model editor or CESPROJ persistence workflow. Plane strain, higher-order elements, automatic meshing, sparse solvers, modal/dynamic analysis, nonlinear materials, contact and 3D solid mechanics remain future capabilities. They will be enabled only after formulation-specific verification and benchmark testing.
+The CST plane-stress kernel is now connected to a separate continuum editor and CESPROJ v2 import/export/local persistence. The editor supports manual triangular connectivity; automatic mesh generation, contour post-processing, nonzero prescribed-displacement controls, nodal stress recovery and sparse solving are not implemented. The current continuum workspace remains experimental and is not validated for safety-critical design. Plane strain, higher-order elements, automatic meshing, sparse solvers, modal/dynamic analysis, nonlinear materials, contact and 3D solid mechanics remain future capabilities, gated by formulation-specific verification and benchmark testing.
 
 ## Development
 
@@ -39,7 +39,7 @@ Node.js 20 or newer is required.
 - Export a `.cesproj` file to keep an independent backup.
 - The file format carries a schema version and SI unit declaration.
 - Import rejects unsupported schema versions and analysis definitions.
-- The current UI imports the supported 2D truss model schema; imported models remain subject to solver validation and the dense-DOF limit.
+- The truss workspace reads and writes schema v1. The continuum workspace reads and writes schema v2. Both formats declare SI units and are validated on import/export; use the matching workspace for each analysis family. Imported models remain subject to solver validation and the dense-DOF limit.
 
 ## Engineering principles
 
