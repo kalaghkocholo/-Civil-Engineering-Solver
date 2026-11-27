@@ -1,38 +1,41 @@
 # Civil Engineering Solver
 
-A standalone, browser-first engineering analysis platform. This repository is independent of HAN; integration is deferred until the Civil core has a stable architecture and interface.
+A standalone, browser-first engineering analysis application. The Civil repository is independent of HAN; integration is deferred until the Civil core has a stable architecture and interface. Development is maintained on the single `main` branch.
 
-## Current foundation
+## Implemented foundation
 
-- React + TypeScript + Vite application shell
-- Editable 2D truss workspace with multiple nodes, members, nodal loads and translational supports
-- Canonical engineering-domain types separated from numerical algorithms (`src/domain/model.ts`)
-- Linear-elastic 2D truss stiffness solver with SI internal units
-- Separate 2D plane-stress continuum workspace with editable nodes, CST triangular connectivity, isotropic materials, nodal forces, constant global edge tractions, element body-force densities and prescribed-displacement supports
-- Experimental plane-stress CST kernel with three-node triangular elements and element stress/strain recovery
-- Continuum result explorer with displacement/stress/strain contour fields, in-plane principal stresses and automatically scaled deformed mesh
-- Piecewise-linear nodal displacement iso-bands and element-constant CST stress/strain contour rendering
-- Reproducible finite plate-with-circular-hole mesh generator, Kirsch analytical reference/evaluation, three-resolution comparison, and sparse-PCG benchmark path
-- Dense direct and sparse Jacobi-PCG solver selection in the continuum workspace\n- Consistent constant-traction loading on selected CST element edges\n- Constant element body-force density with thickness/area integration
-- FEM analyses and Kirsch studies dispatched to a dedicated Web Worker
-- CST mesh quality diagnostics: normalized quality, minimum angle, aspect ratio and poor-element count
-- Versioned CESPROJ v2 continuum documents; existing truss schema v1 remains readable and writable
-- CST constant-strain patch test, element stiffness symmetry and rigid-body-mode checks
-- Displacement, axial force, member stress and support reactions for each modeled node/member
-- Free-DOF residual and global force-balance residual checks
-- Model input validation and singular/ill-conditioned system detection
-- Versioned `.cesproj` project documents (truss v1 and continuum v2)
-- Local project persistence through IndexedDB
-- Project import/export
-- Printable engineering reports for solved truss and plane-stress models; use the browser print dialog to save as PDF
-- Automated analytical and schema validation tests
-- PWA manifest and service-worker foundation
+- React + TypeScript + Vite application shell, PWA manifest and versioned service-worker cache.
+- Editable 2D pin-jointed truss workspace with multiple nodes, members, nodal loads, translational supports and a dense direct solver.
+- Separate 2D continuum workspace with manual CST triangular connectivity, isotropic material properties, prescribed displacements, nodal loads, constant edge tractions and constant element body-force densities.
+- Linear isotropic CST formulations for plane stress and plane strain, with dense direct and experimental sparse Jacobi-PCG solver paths.
+- FEM calculations and the plate-hole benchmark dispatched to a dedicated Web Worker.
+- Continuum result contours for nodal displacement and element-constant strain/stress; in-plane principal stresses and von Mises stress.
+- Plane-strain out-of-plane normal stress recovery and its contribution to 3D von Mises stress.
+- Automatically scaled deformed mesh visualization, mesh-quality diagnostics and equilibrium/residual checks.
+- Reproducible finite plate-with-circular-hole benchmark, Kirsch analytical reference and multi-resolution sampled-ring error study.
+- Versioned CESPROJ project files: truss schema v1, plane-stress schema v2 and plane-strain schema v3.
+- Local IndexedDB persistence, saved-project reopening, validated import/export and explicit 20 MB import limit.
+- Printable engineering reports for solved truss and continuum models; browser print dialog can produce a PDF.
+- Analytical/unit tests for truss, CST patch behavior, plane strain, body-force/edge-traction integration, sparse/dense agreement, mesh quality and project validation.
 
-## Important scope limitation
+## Current engineering scope and limitations
 
-The current numerical kernel and editor support small 2D pin-jointed truss models. The UI can define multiple nodes, members, nodal loads and translational supports; the dense direct solver is capped at 300 DOFs. This is not yet a general-purpose continuum FEM package and is not validated for safety-critical design.
+The continuum editor currently supports first-order three-node constant-strain triangles (CST) in 2D plane stress and plane strain. Each node has two translational degrees of freedom. CST strain and stress are constant within each element; no nodal stress extrapolation or averaging is performed. Displacement contours are linearly interpolated from nodal solver values.
 
-The CST plane-stress kernel is now connected to a separate continuum editor and CESPROJ v2 import/export/local persistence. The editor supports manual triangular connectivity and nonzero prescribed UX/UY boundary values and constant global edge tractions; automatic general-purpose mesh generation and nodal stress recovery for discontinuous CST stress fields are not implemented. A sparse Jacobi-PCG backend can be selected in the continuum solver controls and is also used by the refined plate-hole benchmark. Dense and sparse FEM work runs in a dedicated Web Worker. The sparse backend is experimental and is not yet a general-purpose production solver. Displacement contours are interpolated from nodal displacement values; CST stress and strain remain element-constant and are not averaged across nodes. A finite square plate with a circular hole can now be generated and solved from the continuum workspace; the first-ring element hoop stress is compared with the Kirsch infinite-plate solution at the same element centroid. This benchmark harness is diagnostic only; it does not yet establish mesh convergence or independent commercial-solver agreement. The current continuum workspace remains experimental and is not validated for safety-critical design. Plane strain, higher-order elements, general-purpose automatic meshing, advanced sparse preconditioners/direct solvers, modal/dynamic analysis, nonlinear materials, contact and 3D solid mechanics remain future capabilities, gated by formulation-specific verification and benchmark testing.
+The dense continuum solver is capped at 300 global DOFs. The sparse Jacobi-preconditioned conjugate-gradient path has a 10,000-DOF software guard. PCG is an experimental SPD iterative solver, not a general-purpose production sparse solver; its convergence and suitability depend on conditioning and mesh quality. These limits are protective software bounds, not performance guarantees.
+
+The plate-with-hole benchmark compares sampled finite-element hoop stress against the infinite-plate Kirsch analytical field at common physical sampling locations. The finite square domain, prescribed far-field displacement, polygonal hole boundary and CST discretization introduce differences from the ideal analytical problem. The study is a diagnostic verification aid, not a proof of general convergence or equivalence to ANSYS/Abaqus. No independent commercial-solver comparison is claimed.
+
+The current application does not yet provide general-purpose automatic meshing, Q4 or higher-order elements, axisymmetric or 3D formulations, modal/dynamic analysis, buckling, nonlinear material/geometric analysis, contact, fracture, adaptive refinement or certified design-code checks. It is not validated for safety-critical design and must not be used as the sole basis for engineering decisions.
+
+## PWA, storage and device behavior
+
+- The service worker precaches the production application shell and hashed build assets, then uses network-first navigation with cached offline fallback.
+- IndexedDB stores structured project documents locally in the browser. It is not a cloud backup and browser storage can be evicted.
+- Export each important project as a `.cesproj` backup. Import validates schema, units, references and file size.
+- The service worker is registered only in production builds. Local development does not exercise the production offline cache.
+- iOS may suspend background work and may reclaim browser-origin storage. The PWA does not promise unrestricted background computation or permanent storage.
+- Print-to-PDF uses the browser/operating-system print workflow. Pagination and PDF availability vary by platform; inspect reports before distribution.
 
 ## Development
 
@@ -46,18 +49,20 @@ Node.js 20 or newer is required.
 
 ## Project data
 
-- Browser-local persistence uses IndexedDB; it is not a cloud backup.
-- Export a `.cesproj` file to keep an independent backup.
-- The file format carries a schema version and SI unit declaration.
-- Import rejects unsupported schema versions and analysis definitions.
-- The truss workspace reads and writes schema v1. The continuum workspace reads and writes schema v2. Both formats declare SI units and are validated on import/export; use the matching workspace for each analysis family. Saved projects can be listed and reopened from IndexedDB in their matching workspace. Dense continuum solving is capped at 300 DOFs; the experimental sparse PCG path has a 10,000-DOF software guard.
+- Truss workspace: CESPROJ schema v1.
+- Plane-stress continuum: CESPROJ schema v2.
+- Plane-strain continuum: CESPROJ schema v3.
+- All project documents declare SI units.
+- Earlier truss v1 and plane-stress v2 files remain supported.
+- IndexedDB projects can be listed and reopened in the matching workspace.
+- Export is recommended as an independent backup.
 
 ## Engineering principles
 
-1. Separate model, analysis definition, solver and post-processing.
-2. Keep units explicit; solver quantities use SI.
-3. Document assumptions and limitations next to numerical capabilities.
-4. Add element formulations only with analytical benchmarks, regression tests and documented theory.
+1. Separate model, analysis definition, numerical formulation, solver and post-processing.
+2. Keep units explicit; solver quantities use SI internally.
+3. Document assumptions and limitations next to each capability.
+4. Add element formulations only with analytical tests, verification cases and documented theory.
 5. A small residual is a numerical check, not proof of physical model validity.
 6. Keep one primary development branch: `main`.
 
