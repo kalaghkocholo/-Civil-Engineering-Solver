@@ -136,3 +136,22 @@ The benchmark UI compares the FEM hoop stress in a selected near-hole CST elemen
 ### Current verification status
 
 The benchmark tests verify the Kirsch boundary extrema, polar stress formula at the hole boundary, generated mesh connectivity/orientation, exact prescribed far-field boundary displacement, a coarse-model solve, residual equilibrium and finite centroid comparison values. These tests verify implementation consistency; they do not yet prove convergence to the Kirsch solution. A three-resolution comparison runner is now included (8×3, 16×4 and 24×5 circumferential/radial divisions by default). It reports node/DOF/element counts, sample radius, FEM and analytical hoop stresses, and pointwise relative error. Since each mesh samples at a different centroid, this is a diagnostic trend rather than a formal norm-based convergence proof. Remaining follow-up: evaluate stress errors over common physical sampling locations or a weighted norm, study the finite-boundary effect, and independently compare against a trusted reference solution.
+
+
+## Sparse CST backend: Jacobi-preconditioned conjugate gradients
+
+`src/fem/plane-stress-cst-sparse.ts` adds a second assembly/solution path. The global stiffness matrix is stored as sparse row maps; the reduced free-DOF system is solved with preconditioned conjugate gradients (PCG) using the diagonal (Jacobi) preconditioner. For each iteration:
+`alpha_k = (r_k^T M^-1 r_k)/(p_k^T K p_k)`,
+`u_(k+1)=u_k+alpha_k p_k`,
+with the standard preconditioned residual and direction updates. The solver stops on the relative residual tolerance or returns an explicit non-convergence/breakdown error.
+
+The backend:
+- applies prescribed displacements by free-DOF elimination, including nonzero values;
+- computes reactions from the assembled sparse residual;
+- checks element/material/node/load/support data, isolated nodes and rigid-body restraint rank per connected component;
+- reports iteration count and relative residual;
+- has a protective cap of 10,000 DOFs (5,000 nodes).
+
+This is an SPD iterative solver. It is not suitable for indefinite systems, and the Jacobi preconditioner is not expected to be optimal for highly ill-conditioned meshes or large material contrasts. The cap is a software guard, not a performance promise. A failure to converge is reported rather than silently returning an approximate solution.
+
+The refined 32×6 circular-hole benchmark uses 448 DOFs and exercises the sparse path; the small dense solver remains capped at 300 DOFs. Automated tests compare sparse and dense solutions on an affine patch, verify equilibrium on a 338-DOF rectangular model, check rigid-body/isolated-node rejection, and solve the refined hole benchmark. The ordinary continuum Solve button still uses the dense backend; sparse solving is currently exposed through the dedicated Kirsch benchmark action. Both solver paths execute synchronously on the main browser thread today. Moving heavy analyses to a Web Worker, adding stronger preconditioning, performance profiling and broader verification remain required before exposing larger models as general-purpose workflows.
