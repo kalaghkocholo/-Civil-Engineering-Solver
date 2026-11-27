@@ -12,7 +12,7 @@ A standalone, browser-first engineering analysis application. The Civil reposito
 - FEM calculations and the plate-hole benchmark dispatched to a dedicated Web Worker.
 - Continuum result contours for nodal displacement and element-constant strain/stress; in-plane principal stresses and von Mises stress.
 - Plane-strain out-of-plane normal stress recovery and its contribution to 3D von Mises stress.
-- Automatically scaled deformed mesh visualization, mesh-quality diagnostics and equilibrium/residual checks.
+- Automatically scaled deformed mesh visualization, CST triangle and Q4 Jacobian/geometry quality diagnostics, and equilibrium/residual checks.
 - Reproducible finite plate-with-circular-hole benchmark, Kirsch analytical reference and multi-resolution sampled-ring error study.
 - Versioned CESPROJ project files: truss schema v1, CST plane-stress schema v2, CST plane-strain schema v3 and Q4 schema v4 (plane stress or plane strain).
 - Local IndexedDB persistence, saved-project reopening, validated import/export and explicit 20 MB import limit.
