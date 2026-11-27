@@ -30,11 +30,12 @@ describe("structured rectangular CST mesh generator", () => {
     const mesh = generateStructuredCSTRectangle({
       width: 2, height: 1, divisionsX: 2, divisionsY: 1, materialId: "m"
     });
-    const diagonals = mesh.elements.map(element => {
-      const [a, b, c] = element.nodes;
-      return [a, b, c].sort().join("|");
+    const diagonals = [0, 1].map(cellIndex => {
+      const first = mesh.elements[cellIndex * 2];
+      const second = mesh.elements[cellIndex * 2 + 1];
+      return first.nodes.filter(id => second.nodes.includes(id)).sort().join("|");
     });
-    expect(new Set(diagonals).size).toBe(4);
+    expect(diagonals).toEqual(["N1|N5", "N3|N5"]);
     for (const element of mesh.elements) {
       const points = element.nodes.map(id => mesh.nodes.find(node => node.id === id)!);
       const twiceArea = (points[1].x - points[0].x) * (points[2].y - points[0].y)
