@@ -143,7 +143,7 @@ export function runQ4CantileverStudy(
     const dofs = model.nodes.length * 2;
     const start = performance.now();
     const dense = dofs <= MAX_Q4_DENSE_DOF ? solveQ4_2D(model, "plane-stress") : null;
-    const sparse = dense ? null : solveQ4_2DSparse(model, "plane-stress");
+    const sparse = dense ? null : solveQ4_2DSparse(model, "plane-stress", { tolerance: 1e-8 });
     const elapsedMs = performance.now() - start;
     const solved = dense ?? sparse!;
     const centerRow = resolution.divisionsY / 2;
