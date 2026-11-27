@@ -46,7 +46,8 @@ export type SIUnitSystem = "SI";
 export type AnalysisDefinition =
   | { type: "linear-static"; elementFamily: "truss-2d" }
   | PlaneStressCSTAnalysis
-  | PlaneStrainCSTAnalysis;
+  | PlaneStrainCSTAnalysis
+  | PlaneStressQ4Analysis;
 
 
 /** Isotropic, linear-elastic material for 2D plane-stress continuum elements. */
@@ -111,4 +112,44 @@ export type PlaneStrainCSTAnalysis = {
   type: "linear-static";
   elementFamily: "cst-2d";
   formulation: "plane-strain";
+};
+
+
+/** Four-node bilinear isoparametric quadrilateral for 2D continuum analysis. */
+export type Q4Element2D = {
+  id: string;
+  nodes: [string, string, string, string];
+  material: string;
+};
+
+export type PlaneStressQ4EdgeTraction2D = {
+  id: string;
+  element: string;
+  /** 0: nodes 1-2, 1: nodes 2-3, 2: nodes 3-4, 3: nodes 4-1. */
+  edge: 0 | 1 | 2 | 3;
+  tx: number;
+  ty: number;
+};
+
+export type PlaneStressQ4BodyForce2D = {
+  id: string;
+  element: string;
+  bx: number;
+  by: number;
+};
+
+export type PlaneStressQ4Model = {
+  nodes: Node2D[];
+  materials: PlaneStressMaterial2D[];
+  elements: Q4Element2D[];
+  loads: NodalLoad2D[];
+  supports: PlaneStressSupport2D[];
+  edgeTractions?: PlaneStressQ4EdgeTraction2D[];
+  bodyForces?: PlaneStressQ4BodyForce2D[];
+};
+
+export type PlaneStressQ4Analysis = {
+  type: "linear-static";
+  elementFamily: "q4-2d";
+  formulation: "plane-stress" | "plane-strain";
 };
