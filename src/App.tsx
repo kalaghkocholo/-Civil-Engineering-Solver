@@ -37,6 +37,7 @@ function App() {
   const [activeProjectCreatedAt, setActiveProjectCreatedAt] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState<"truss" | "continuum">("truss");
   const [savedProjects, setSavedProjects] = useState<Awaited<ReturnType<typeof listProjectsLocally>>>([]);
+  const [savedProjectSelection, setSavedProjectSelection] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
 
   async function refreshSavedProjects() {
@@ -212,7 +213,7 @@ function App() {
           <button className="header-button" onClick={startNewProject}><Plus size={14} /> New</button>
           <button className="header-button" onClick={saveLocally}><Save size={14} /> Save</button>
           {result && <button className="header-button" onClick={() => window.print()}><FileText size={14} /> Print / Save PDF</button>}
-          <select className="saved-project-select" aria-label="Open saved truss project" defaultValue="" onChange={event => void openSavedProject(event.target.value)}><option value="">Open local project…</option>{savedProjects.map(project => <option key={project.metadata.id} value={project.metadata.id}>{project.metadata.name}</option>)}</select>
+          <select className="saved-project-select" aria-label="Open saved truss project" value={savedProjectSelection} onChange={event => { const id = event.target.value; setSavedProjectSelection(""); void openSavedProject(id); }}><option value="">Open local project…</option>{savedProjects.map(project => <option key={project.metadata.id} value={project.metadata.id}>{project.metadata.name}</option>)}</select>
           <button className="header-button" onClick={exportProject}><Download size={14} /> Export</button>
           <button className="header-button" onClick={() => fileInput.current?.click()}><Upload size={14} /> Import</button>
           <input ref={fileInput} className="hidden-file" type="file" accept=".cesproj,application/json" onChange={importProject} />
