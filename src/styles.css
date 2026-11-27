@@ -30,3 +30,15 @@
 .continuum-viewport svg text{user-select:none}
 .continuum-app .legend{flex-wrap:wrap;row-gap:8px}
 @media(max-width:620px){.contour-controls{align-items:stretch;flex-direction:column;padding:0 12px 10px}.contour-controls>label:first-child{min-width:0}.deformed-toggle{white-space:normal}}
+
+
+/* Plate-with-hole benchmark comparison */
+.heading-actions{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.benchmark-button{min-height:30px}
+.benchmark-report{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:15px 18px;border-bottom:1px solid #2b3b47}
+.benchmark-report>div{min-width:0;padding:8px 10px;background:#13212b;border:1px solid #30434f;border-radius:4px}
+.benchmark-report label{display:block;margin-bottom:9px}
+.benchmark-report strong{display:block;font-size:17px;font-weight:550;font-variant-numeric:tabular-nums}
+.benchmark-report strong small{display:block;margin-top:5px;color:#8da2af;font-size:9px;font-weight:400}
+.benchmark-report p{grid-column:1/-1;margin:0;color:#8499a8;font-size:9px;line-height:1.7}
+@media(max-width:720px){.heading-actions{justify-content:flex-start}.benchmark-report{grid-template-columns:1fr}.benchmark-report p{grid-column:auto}}
