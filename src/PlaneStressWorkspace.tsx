@@ -384,7 +384,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
       anchor.href = url;
       anchor.download = formulation === "plane-strain" ? "civil-plane-strain-model.cesproj" : "civil-plane-stress-model.cesproj";
       anchor.click();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setNotice("Continuum project export prepared.");
       setError("");
     } catch (cause) {
