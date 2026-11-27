@@ -9,7 +9,7 @@ import type { KirschConvergenceRow, PlateHoleBenchmarkDefinition, PlateHoleBench
 import { clipScalarPolygon, contourColor, contourRange, CST_CONTOUR_FIELDS, getElementContourValue, getNodalContourValues, type CSTContourField } from "./fem/plane-stress-postprocess";
 import { assessCSTMeshQuality } from "./fem/mesh-quality";
 import { generateStructuredCSTRectangle } from "./fem/mesh-generator";
-import { generateStructuredRectangleCST } from "./fem/mesh-generation";
+
 import EngineeringReport from "./EngineeringReport";
 
 const initialModel: PlaneStressCSTModel = {
@@ -95,18 +95,25 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   function generateRectangleMesh() {
     if (!window.confirm("Replace the current continuum mesh? Existing nodes, elements, loads, supports and element loads will be replaced. Materials are retained.")) return;
     try {
-      const generated = generateStructuredRectangleCST({
+      const mesh = generateStructuredCSTRectangle({
         width: meshWidth,
         height: meshHeight,
         divisionsX: meshDivisionsX,
         divisionsY: meshDivisionsY,
-        materials: model.materials,
         materialId: model.materials.some(material => material.id === meshMaterialId)
           ? meshMaterialId
-          : model.materials[0]?.id
+          : model.materials[0]?.id ?? ""
       });
-      commit(generated);
-      setNotice(`Generated a structured ${meshDivisionsX} × ${meshDivisionsY} rectangular CST mesh. Re-apply supports and loads before solving.`);
+      commit({
+        ...model,
+        nodes: mesh.nodes,
+        elements: mesh.elements,
+        loads: [],
+        supports: [],
+        edgeTractions: [],
+        bodyForces: []
+      });
+      setNotice(`Generated a structured ${meshDivisionsX} × ${meshDivisionsY} rectangular CST mesh with ${mesh.nodes.length} nodes and ${mesh.elements.length} elements. Re-apply supports and loads before solving.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not generate the rectangular CST mesh.");
     }
