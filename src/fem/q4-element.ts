@@ -62,8 +62,8 @@ function strainDisplacementMatrix(nodes: [Node2D, Node2D, Node2D, Node2D], xi: n
   if (!Number.isFinite(determinantJ) || determinantJ <= 0) {
     throw new Error("Q4 element has a non-positive or invalid Jacobian determinant; use counter-clockwise, non-degenerate node ordering.");
   }
-  const inv00 = j11 / determinantJ, inv01 = -j01 / determinantJ;
-  const inv10 = -j10 / determinantJ, inv11 = j00 / determinantJ;
+  const inv00 = j11 / determinantJ, inv01 = -j10 / determinantJ;
+  const inv10 = -j01 / determinantJ, inv11 = j00 / determinantJ;
   const dX = derivatives.dXi.map((value, i) => inv00 * value + inv10 * derivatives.dEta[i]);
   const dY = derivatives.dXi.map((value, i) => inv01 * value + inv11 * derivatives.dEta[i]);
   const B = Array.from({ length: 3 }, () => Array(8).fill(0) as number[]);
@@ -91,6 +91,11 @@ export function computeQ4ElementMatrices(
   }
   if (formulation !== "plane-stress" && formulation !== "plane-strain") throw new Error("Unsupported Q4 formulation.");
   const D = getCSTConstitutiveMatrix(material, formulation);
+  // For a bilinear Q4 map, det(J) is affine over the parent square; checking
+  // all four corners prevents a folded/inverted mapping between Gauss points.
+  for (const xi of [-1, 1]) for (const eta of [-1, 1]) {
+    strainDisplacementMatrix(nodes, xi, eta);
+  }
   const stiffness = Array.from({ length: 8 }, () => Array(8).fill(0) as number[]);
   const integrationPoints: Q4IntegrationPoint[] = [];
   let area = 0;
@@ -120,6 +125,7 @@ export function recoverQ4ElementState(
   formulation: CSTFormulation = "plane-stress"
 ): Q4ElementState {
   if (displacement.some(value => !Number.isFinite(value))) throw new Error("Q4 element displacement vector must be finite.");
+  if (formulation !== "plane-stress" && formulation !== "plane-strain") throw new Error("Unsupported Q4 formulation.");
   const integrationPoints = matrices.integrationPoints.map(point => {
     const strain = [0, 0, 0];
     for (let i = 0; i < 3; i++) {
