@@ -307,6 +307,10 @@ function ModelViewport({ model, result }: { model: Model; result: Result | null 
     x: 320 + (x - (minX + maxX) / 2) * scale,
     y: 145 - (y - (minY + maxY) / 2) * scale
   });
+  const deformationScale = result && result.maxDisplacement > 0
+    ? 0.25 * span / result.maxDisplacement : 0;
+  const deformedPosition = (point: typeof points[number]) =>
+    position(point.x + point.ux * deformationScale, point.y + point.uy * deformationScale);
   const byId = new Map(points.map(point => [point.id, point]));
   const supportByNode = new Map(model.supports.map(support => [support.node, support]));
   return <div className="viewport">
@@ -316,8 +320,13 @@ function ModelViewport({ model, result }: { model: Model; result: Result | null 
         const a = byId.get(member.a), b = byId.get(member.b);
         if (!a || !b) return null;
         const p1 = position(a.x, a.y), p2 = position(b.x, b.y);
+        const d1 = deformedPosition(a), d2 = deformedPosition(b);
         const color = result ? (result.axialForce[member.id] >= 0 ? "#5ac0af" : "#e4a568") : "#5ac0af";
-        return <g key={member.id}><line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke={color} strokeWidth="6" strokeLinecap="round" /><text x={(p1.x+p2.x)/2} y={(p1.y+p2.y)/2-12} fill={color} textAnchor="middle" fontSize="11">{member.id}</text></g>;
+        return <g key={member.id}>
+          <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke={color} strokeWidth="6" strokeLinecap="round" />
+          {result && <line x1={d1.x} y1={d1.y} x2={d2.x} y2={d2.y} stroke="#f2aa63" strokeWidth="2.5" strokeDasharray="5 4" />}
+          <text x={(p1.x+p2.x)/2} y={(p1.y+p2.y)/2-12} fill={color} textAnchor="middle" fontSize="11">{member.id}</text>
+        </g>;
       })}
       {model.nodes.map(node => {
         const p = position(node.x, node.y);
@@ -328,11 +337,13 @@ function ModelViewport({ model, result }: { model: Model; result: Result | null 
         return <g key={node.id}>
           {support && (support.ux || support.uy) && <path d={`M ${p.x-12} ${p.y+17} l 24 0 l -12 13 z`} fill="none" stroke="#91a9b8" strokeWidth="2" />}
           <circle cx={p.x} cy={p.y} r="6" fill="#e7eff5" />
+          {result && <circle cx={deformedPosition(node).x} cy={deformedPosition(node).y} r="4" fill="#f2aa63" />}
           <text x={p.x} y={p.y-13} fill="#e7eff5" textAnchor="middle" fontSize="12">{node.id}</text>
           {magnitude > 0 && <line x1={p.x} y1={p.y} x2={p.x+load.fx*arrowScale} y2={p.y-load.fy*arrowScale} stroke="#f2aa63" strokeWidth="2.5" markerEnd="url(#loadArrow)" />}
         </g>;
       })}
       <defs><marker id="loadArrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="none" stroke="#f2aa63" strokeWidth="1.2" /></marker></defs>
+      {result && <text x="14" y="22" fill="#f2aa63" fontSize="10">DEFORMED SHAPE · AMPLIFIED ×{deformationScale.toFixed(1)}</text>}
       {model.nodes.length === 0 && <text x="320" y="145" fill="#8ca0ae" textAnchor="middle" fontSize="13">Add nodes to start building the model</text>}
     </svg>
     <small>XY PLANE · SCHEMATIC · NOT TO SCALE</small>
