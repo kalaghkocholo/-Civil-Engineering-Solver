@@ -1,0 +1,57 @@
+import { describe, expect, it } from "vitest";
+import type { PlaneStressCSTModel } from "../domain/model";
+import type { PlaneStressCSTResult } from "./plane-stress-cst";
+import {
+  contourColor, contourRange, getElementContourValue, getNodalContourValues
+} from "./plane-stress-postprocess";
+
+const model: PlaneStressCSTModel = {
+  nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 }, { id: "C", x: 0, y: 1 }],
+  materials: [{ id: "steel", E: 200e9, nu: 0.3, thickness: 0.01 }],
+  elements: [{ id: "T1", nodes: ["A", "B", "C"], material: "steel" }],
+  loads: [], supports: []
+};
+const result: PlaneStressCSTResult = {
+  displacement: {
+    A: { ux: 0, uy: 0 }, B: { ux: 0.002, uy: 0 }, C: { ux: 0, uy: -0.003 }
+  },
+  reactions: { A: { rx: 0, ry: 0 }, B: { rx: 0, ry: 0 }, C: { rx: 0, ry: 0 } },
+  elements: {
+    T1: {
+      area: 0.5,
+      strain: { ex: 1e-4, ey: -2e-4, gammaXY: 3e-4 },
+      stress: { sx: 3e6, sy: -1e6, txy: 2e6 },
+      vonMises: Math.sqrt(3e6 ** 2 - 3e6 * -1e6 + (-1e6) ** 2 + 3 * (2e6) ** 2)
+    }
+  },
+  maxDisplacement: 0.003, freeDofResidual: 0,
+  forceBalance: { x: 0, y: 0, resultant: 0 }
+};
+
+describe("CST post-processing fields", () => {
+  it("recovers nodal displacement components and magnitude without averaging element stress", () => {
+    expect(getNodalContourValues(model, result, "ux")).toEqual({ A: 0, B: 0.002, C: 0 });
+    expect(getNodalContourValues(model, result, "uy")).toEqual({ A: 0, B: 0, C: -0.003 });
+    expect(getNodalContourValues(model, result, "displacement").B).toBeCloseTo(0.002, 14);
+    expect(getNodalContourValues(model, result, "displacement").C).toBeCloseTo(0.003, 14);
+  });
+
+  it("calculates ordered in-plane principal stresses from the element stress tensor", () => {
+    const major = getElementContourValue(result, "T1", "principal1");
+    const minor = getElementContourValue(result, "T1", "principal2");
+    expect(major).toBeGreaterThan(minor);
+    expect(major).toBeCloseTo(1e6 + Math.sqrt(8) * 1e6, 6);
+    expect(minor).toBeCloseTo(1e6 - Math.sqrt(8) * 1e6, 6);
+    expect(getElementContourValue(result, "T1", "ex")).toBe(1e-4);
+  });
+
+  it("creates finite contour ranges and deterministic clamped color values", () => {
+    expect(contourRange([-2, 4, 1])).toEqual({ min: -2, max: 4 });
+    expect(contourColor(0, { min: 0, max: 1 })).toBe("#285cbe");
+    expect(contourColor(1, { min: 0, max: 1 })).toBe("#c63d37");
+    expect(contourColor(5, { min: 0, max: 1 })).toBe("#c63d37");
+    expect(contourColor(5, { min: 5, max: 5 })).toBe("#4ab170");
+    expect(() => contourRange([])).toThrow(/non-empty/);
+    expect(() => contourRange([0, Number.NaN])).toThrow(/finite/);
+  });
+});
