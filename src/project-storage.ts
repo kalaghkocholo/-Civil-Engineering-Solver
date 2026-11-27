@@ -42,7 +42,11 @@ export async function loadProjectLocally(id: string): Promise<ProjectDocument | 
   try {
     return await new Promise((resolve, reject) => {
       const request = db.transaction(STORE, "readonly").objectStore(STORE).get(id);
-      request.onsuccess = () => resolve((request.result as ProjectDocument | undefined) ?? null);
+      request.onsuccess = () => {
+        if (request.result === undefined) { resolve(null); return; }
+        try { resolve(parseProjectJson(JSON.stringify(request.result))); }
+        catch (cause) { reject(cause instanceof Error ? cause : new Error("Saved project data is invalid.")); }
+      };
       request.onerror = () => reject(request.error ?? new Error("Could not load project."));
     });
   } finally {
