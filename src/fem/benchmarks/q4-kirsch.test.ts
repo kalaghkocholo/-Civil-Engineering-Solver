@@ -29,18 +29,18 @@ describe("Q4 circular-hole Kirsch benchmark", () => {
     expect(study.limitations.length).toBeGreaterThanOrEqual(3);
   });
 
-  it("compares multiple mesh resolutions at the same physical sampling ring", () => {
-    const study = runQ4KirschConvergenceStudy([
-      { circumferentialDivisions: 16, radialDivisions: 4 },
-      { circumferentialDivisions: 24, radialDivisions: 6 }
-    ], { halfWidth: 6, sampleRadius: 1.5, sampleCount: 12 });
-    expect(study.rows).toHaveLength(2);
+  it("runs the documented multi-resolution Q4 Kirsch convergence sequence", () => {
+    const study = runQ4KirschConvergenceStudy();
+    expect(study.rows).toHaveLength(3);
     expect(study.rows[0].definition.sampleRadius).toBe(study.rows[1].definition.sampleRadius);
-    expect(study.rows[0].definition.halfWidth).toBe(study.rows[1].definition.halfWidth);
+    expect(study.rows[1].definition.sampleRadius).toBe(study.rows[2].definition.sampleRadius);
+    expect(study.rows[0].dofs).toBeLessThan(study.rows[1].dofs);
+    expect(study.rows[1].dofs).toBeLessThan(study.rows[2].dofs);
     for (const row of study.rows) {
       expect(Number.isFinite(row.rmsRelativeError)).toBe(true);
       expect(Number.isFinite(row.maximumRelativeError)).toBe(true);
       expect(row.forceBalanceRelative).toBeLessThan(2e-8);
+      expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
     }
     expect(study.note).toMatch(/not required to decrease monotonically/);
   });
