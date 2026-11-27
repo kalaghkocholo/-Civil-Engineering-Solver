@@ -78,6 +78,20 @@ describe("Kirsch circular-hole benchmark", () => {
     expect(rows.every(row => row.dofs <= 300)).toBe(true);
   });
 
+  it("executes the full default three-resolution Kirsch study in the dense verification range", () => {
+    const rows = runKirschConvergenceStudy();
+    expect(rows).toHaveLength(3);
+    expect(rows.map(row => [row.circumferentialDivisions, row.radialDivisions])).toEqual([
+      [8, 3], [16, 4], [24, 5]
+    ]);
+    expect(rows.map(row => row.dofs)).toEqual([64, 160, 288]);
+    expect(rows.every(row => row.sampleRadius === 1.25 && row.sampleCount === 16)).toBe(true);
+    expect(rows.every(row => Number.isFinite(row.rmsRelativeError)
+      && Number.isFinite(row.maximumRelativeError))).toBe(true);
+    expect(rows.every(row => row.rmsRelativeError >= 0
+      && row.maximumRelativeError >= row.rmsRelativeError)).toBe(true);
+  });
+
   it("rejects invalid angular resolution and meshes beyond the sparse safety limit", () => {
     expect(() => generatePlateWithCircularHole({ circumferentialDivisions: 10 }))
       .toThrow(/multiple of 8/);
