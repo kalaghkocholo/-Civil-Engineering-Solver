@@ -1,4 +1,4 @@
-import type { ProjectDocument } from "./project";
+import { parseProjectJson, type ProjectDocument } from "./project";
 
 const DATABASE = "civil-engineering-solver";
 const VERSION = 1;
@@ -60,7 +60,6 @@ export async function listProjectsLocally(): Promise<ProjectDocument[]> {
       request.onsuccess = () => resolve(request.result as unknown[]);
       request.onerror = () => reject(request.error ?? new Error("Could not list local projects."));
     });
-    const { parseProjectJson } = await import("./project");
     return stored.map(value => parseProjectJson(JSON.stringify(value)))
       .sort((a, b) => Date.parse(b.metadata.updatedAt) - Date.parse(a.metadata.updatedAt));
   } finally {
