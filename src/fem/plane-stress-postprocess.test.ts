@@ -54,7 +54,7 @@ describe("CST post-processing fields", () => {
     const band = clipScalarPolygon(clipScalarPolygon(triangle, 0.5, true), 1.5, false);
     expect(band).toHaveLength(4);
     expect(band.every(vertex => vertex.value >= 0.5 && vertex.value <= 1.5)).toBe(true);
-    expect(band.some(vertex => vertex.x).toBeTruthy();
+    expect(band.some(vertex => vertex.x > 0)).toBe(true);
     expect(() => clipScalarPolygon(triangle, Number.NaN, true)).toThrow(/finite/);
   });
 
