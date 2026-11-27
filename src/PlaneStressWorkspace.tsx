@@ -57,6 +57,8 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [projectName, setProjectName] = useState("Continuum model");
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  const [activeProjectCreatedAt, setActiveProjectCreatedAt] = useState<string | null>(null);
   const [contourField, setContourField] = useState<CSTContourField>("vonMises");
   const [showDeformed, setShowDeformed] = useState(true);
   const [benchmarkReport, setBenchmarkReport] = useState<{ definition: PlateHoleBenchmarkDefinition; evaluation: PlateHoleBenchmarkEvaluation } | null>(null);
@@ -77,6 +79,8 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
       commit(cloneModel(project.model));
       setFormulation(project.schemaVersion === 3 ? "plane-strain" : "plane-stress");
       setProjectName(project.metadata.name);
+      setActiveProjectId(project.metadata.id);
+      setActiveProjectCreatedAt(project.metadata.createdAt);
       setNotice("Opened local project: " + project.metadata.name);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not open saved project."); }
   }
@@ -360,12 +364,24 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
     }
   }
 
+  function buildCurrentProject() {
+    const project = formulation === "plane-strain"
+      ? createPlaneStrainProject(model, projectName)
+      : createPlaneStressProject(model, projectName);
+    if (activeProjectId) {
+      project.metadata.id = activeProjectId;
+      if (activeProjectCreatedAt) project.metadata.createdAt = activeProjectCreatedAt;
+    }
+    project.metadata.updatedAt = new Date().toISOString();
+    return project;
+  }
+
   async function saveLocally() {
     try {
-      const project = formulation === "plane-strain"
-        ? createPlaneStrainProject(model, projectName)
-        : createPlaneStressProject(model, projectName);
+      const project = buildCurrentProject();
       await saveProjectLocally(project);
+      setActiveProjectId(project.metadata.id);
+      setActiveProjectCreatedAt(project.metadata.createdAt);
       await refreshSavedProjects();
       setNotice("Continuum project saved in this browser's IndexedDB.");
       setError("");
@@ -375,10 +391,10 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   }
   function exportProject() {
     try {
-      const project = formulation === "plane-strain"
-        ? createPlaneStrainProject(model, "Plane-strain continuum model")
-        : createPlaneStressProject(model, "Plane-stress continuum model");
+      const project = buildCurrentProject();
       const blob = new Blob([projectToJson(project)], { type: "application/json" });
+      setActiveProjectId(project.metadata.id);
+      setActiveProjectCreatedAt(project.metadata.createdAt);
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
@@ -402,6 +418,8 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
       commit(cloneModel(project.model));
       setFormulation(project.schemaVersion === 3 ? "plane-strain" : "plane-stress");
       setProjectName(project.metadata.name);
+      setActiveProjectId(project.metadata.id);
+      setActiveProjectCreatedAt(project.metadata.createdAt);
       setNotice(`Imported continuum project: ${project.metadata.name}`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Project import failed.");
