@@ -547,6 +547,7 @@ function ContinuumViewport({
           <stop offset="0%" stopColor="#285cbe" /><stop offset="25%" stopColor="#24aecf" /><stop offset="50%" stopColor="#4ab170" /><stop offset="75%" stopColor="#eec344" /><stop offset="100%" stopColor="#c63d37" />
         </linearGradient>
         <marker id="continuumLoadArrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="none" stroke="#f2aa63" strokeWidth="1.2" /></marker>
+        <marker id="cstTractionArrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="none" stroke="#c3a5ed" strokeWidth="1.2" /></marker>
       </defs>
       {result && showDeformed && model.elements.map(element => {
         const nodes = element.nodes.map(id => nodeById.get(id)).filter((node): node is Node2D => Boolean(node));
@@ -593,6 +594,22 @@ function ContinuumViewport({
           <circle cx={p.x} cy={p.y} r="4" fill="#f2f5f7" stroke="#172430" strokeWidth="1" />
           <text x={p.x} y={p.y-10} fill="#f1f5f7" textAnchor="middle" fontSize="10" paintOrder="stroke" stroke="#172430" strokeWidth="3">{node.id}</text>
           {magnitude > 0 && <line x1={p.x} y1={p.y} x2={p.x+load.fx*arrowScale} y2={p.y-load.fy*arrowScale} stroke="#f2aa63" strokeWidth="2.2" markerEnd="url(#continuumLoadArrow)" />}
+        </g>;
+      })}
+      {(model.edgeTractions ?? []).map(traction => {
+        const element = model.elements.find(item => item.id === traction.element);
+        if (!element) return null;
+        const edgePairs = [[0, 1], [1, 2], [2, 0]] as const;
+        const [localA, localB] = edgePairs[traction.edge];
+        const nodeA = nodeById.get(element.nodes[localA]), nodeB = nodeById.get(element.nodes[localB]);
+        if (!nodeA || !nodeB) return null;
+        const a = point(nodeA), b = point(nodeB);
+        const center = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        const magnitude = Math.hypot(traction.tx, traction.ty);
+        const arrowScale = magnitude ? 28 / magnitude : 0;
+        return <g key={traction.id}>
+          <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#c3a5ed" strokeWidth="3" strokeOpacity=".85" />
+          {magnitude > 0 && <line x1={center.x} y1={center.y} x2={center.x + traction.tx * arrowScale} y2={center.y - traction.ty * arrowScale} stroke="#c3a5ed" strokeWidth="2.2" markerEnd="url(#cstTractionArrow)" />}
         </g>;
       })}
       {result && range && <>
