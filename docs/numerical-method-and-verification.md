@@ -2,7 +2,7 @@
 
 ## Current solver scope
 
-The current production code in `src/solver.ts` is a small-model, 2D pin-jointed truss solver for linear, static, small-displacement, isotropic linear elasticity. It uses the direct stiffness method and a dense Gaussian-elimination backend with scaled partial pivoting.
+The truss kernel in `src/solver.ts` is a small-model, 2D pin-jointed solver for linear, static, small-displacement, isotropic linear elasticity. A separate experimental CST continuum kernel supports 2D plane stress and plane strain. It uses the direct stiffness method and a dense Gaussian-elimination backend with scaled partial pivoting.
 
 This implementation is a development and verification kernel. It is not yet a general FEM engine and must not be used as the sole basis for safety-critical design decisions.
 
@@ -58,15 +58,15 @@ These checks are necessary but not sufficient for engineering validation. A smal
 2. Inclined/vertical bar analytical cases and sign conventions.
 3. Truss patch and multi-member equilibrium benchmarks.
 4. Independent comparison against a trusted reference solver.
-5. Plane-stress constant-strain triangle patch test.
-6. Plane-stress plate with a central hole, mesh refinement and comparison with Kirsch's solution away from finite boundaries.
+5. Plane-stress and plane-strain CST constant-strain patch tests.
+6. Plane-stress plate with a central hole, common-point mesh refinement and comparison with Kirsch's solution away from finite boundaries.
 7. Sparse matrix backend and scale/performance tests.
 
 Every new element formulation must have its own analytical tests and documented integration/interpolation assumptions before being exposed as a general capability.
 
 ## Known numerical limitation
 
-The current implementation explicitly caps the model at 300 total translational DOFs (150 nodes) before allocating the dense global matrix. This is a protective limit, not a statement that all models below that size are numerically well-conditioned. The dense solver scales poorly with model size and uses a pivot-ratio threshold as a practical singularity/conditioning guard. It does not estimate a formal matrix condition number. Larger models require sparse storage and a suitable direct or iterative solver with preconditioning.
+The truss and dense continuum implementations impose protective limits before allocating dense global matrices (300 translational DOFs). The continuum also has an experimental sparse Jacobi-PCG path with a 10,000-DOF guard; this is not a performance guarantee. This is a protective limit, not a statement that all models below that size are numerically well-conditioned. The dense solver scales poorly with model size and uses a pivot-ratio threshold as a practical singularity/conditioning guard. It does not estimate a formal matrix condition number. Larger models require sparse storage and a suitable direct or iterative solver with preconditioning.
 
 
 ## Experimental CST continuum kernels: plane stress and plane strain
@@ -170,17 +170,6 @@ which is 1 for an equilateral triangle and tends toward 0 for a degenerate/slive
 The UI reports the minimum quality, minimum angle and number of elements flagged by the heuristic `minimum angle < 15 degrees OR q < 0.15`. This is a diagnostic warning threshold, not a universal acceptance criterion from a design code. Mesh quality is only one part of discretization quality; convergence, element formulation, geometry approximation, boundary conditions and result recovery must also be assessed. The quality module does not automatically repair or reject poor elements.
 
 
-## Constant edge traction loading for CST elements
-
-The continuum model accepts optional `edgeTractions` records. Each record identifies a CST element, one of its three straight edges in local connectivity order (0 = node 1–2, 1 = node 2–3, 2 = node 3–1), and constant global traction components `t_x,t_y` in Pa (N/m²). The UI displays these components in MPa.
-
-For a constant traction on an edge of length `L` and element thickness `h`, the consistent two-node edge load is:
-`f_(i,x)=f_(j,x)=t_x L h/2`, `f_(i,y)=f_(j,y)=t_y L h/2`.
-The components are global Cartesian directions; the solver does not infer an outward normal or pressure sign from edge orientation. A user representing pressure must supply the intended global vector direction. The load is assembled into the global RHS in both dense and sparse paths and included in global force-balance reporting.
-
-CESPROJ v2 (plane stress) and v3 (plane strain) accept an optional `edgeTractions` array so earlier project files without the field remain valid. Import validation checks IDs, element references, edge indices and finite traction components. Tests verify the consistent nodal forces, support reactions, global force balance and dense/sparse agreement for a fully restrained triangular patch. Only constant traction per edge is currently supported; spatially varying traction, pressure-following deformed normals and general line-load interpolation are not implemented.
-
-
 ## Consistent edge-traction loading
 
 The continuum model optionally accepts constant global traction components `(t_x,t_y)` on a selected straight edge of a CST element. Traction is force per area (Pa = N/m²); the equivalent consistent nodal load for a straight edge of length `L` and element thickness `h` is
@@ -190,15 +179,6 @@ The continuum model optionally accepts constant global traction components `(t_x
 The total applied resultant is `L h [t_x,t_y]`. Both dense and sparse assembly paths include this load vector in equilibrium accounting. Edge numbering follows the element connectivity: 0 = local nodes 1–2, 1 = 2–3, and 2 = 3–1. Components are global Cartesian directions, not local normal/tangential values. The current editor allows selecting any element edge; it does not yet automatically distinguish exterior boundary edges from interior shared edges. Users must therefore ensure the selected edge represents the intended loaded boundary and avoid unintended duplicate loads on shared edges.
 
 The analytical one-edge test checks the total support reaction against the exact integrated resultant in both solver paths. This verifies load integration and global equilibrium for that case; broader traction orientation, curved-boundary approximation and mixed boundary-condition verification are still required.
-
-
-## Consistent element body-force loading
-
-A CST element may carry a constant global body-force density `b=(b_x,b_y)` in N/m³. For constant thickness `h`, area `A` and linear triangular shape functions, the consistent nodal force at each of its three nodes is
-
-`f_i = (A h / 3) b`.
-
-The total resultant is `A h b`. Dense and sparse assembly both add this vector to the global force right-hand side and include its resultant in the global force-balance check. The current UI assigns a constant density per element; it does not yet provide a spatially varying field, material mass density/gravity coupling, or automatic self-weight generation. The user must supply the intended force density in global X/Y coordinates. Analytical tests verify the integrated resultant for a single CST element in both solver paths.
 
 
 ## Constant element body-force density
