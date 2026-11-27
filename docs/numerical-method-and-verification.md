@@ -277,3 +277,14 @@ This is an element-level numerical kernel only. It is not yet connected to the c
 The element requires counter-clockwise node ordering and a positive Jacobian determinant at every Gauss point. Tests cover partition of unity, derivative completeness, stiffness symmetry, rigid translation, rectangular and skewed affine patch behavior, plane-strain out-of-plane stress, and inverted/degenerate element rejection.
 
 This is currently an isolated element kernel only: Q4 elements are not yet part of the project schema, mesh editor, global dense/sparse assembly, edge/body-load assembly or UI result explorer. Do not use this kernel as though Q4 global analysis were available. Integration into the model/solver and additional distorted-element, patch, convergence and benchmark tests are required next.
+
+
+## Q4 cantilever bending diagnostic
+
+`src/fem/benchmarks/q4-cantilever.ts` generates a rectangular plane-stress cantilever, fixes the complete left edge and applies a uniform consistent vertical traction over the right edge. The reported response is the absolute vertical displacement at the free-end centreline node. The reference is the one-dimensional Timoshenko beam estimate
+
+`delta = P L^3/(3 E I) + P L/(kappa G A)`,
+
+with `A = thickness × height`, `I = thickness × height^3/12`, `G = E/[2(1+nu)]` and default shear correction `kappa = 5/6`. This is a beam approximation, not an exact two-dimensional elasticity solution. Finite end effects, plane-stress continuum behavior, Q4 shear locking and discretization error remain in the comparison; the study does not claim a certified convergence rate.
+
+Each resolution reports mesh size, DOFs, tip deflection, relative difference from the Timoshenko estimate, global force balance, free-DOF residual, solver iterations/residual, elapsed wall time, and a structural stiffness nonzero upper bound. The reported numeric payload lower bound counts 8-byte coefficients plus 4-byte column indices per structural nonzero; it excludes JavaScript Map/object and row-storage overhead and must not be read as measured heap usage. The benchmark uses a relative PCG tolerance of 1e-8 for sparse runs. Tests exercise both the dense and sparse paths but deliberately do not assert monotonic error reduction: bending response must be measured across aspect ratios and mesh refinements rather than presumed to converge monotonically.
