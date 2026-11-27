@@ -40,6 +40,33 @@ describe("2D truss solver — analytical verification", () => {
     expect(result.reactions.A.ry).toBeCloseTo(6000, 6);
   });
 
+
+  it("solves a stable multi-member triangular truss and satisfies global equilibrium", () => {
+    const model: Model = {
+      nodes: [
+        { id: "A", x: 0, y: 0 },
+        { id: "B", x: 2, y: 0 },
+        { id: "C", x: 1, y: 1 }
+      ],
+      members: [
+        { id: "AB", a: "A", b: "B", E: 200e9, A: 0.01 },
+        { id: "AC", a: "A", b: "C", E: 200e9, A: 0.01 },
+        { id: "BC", a: "B", b: "C", E: 200e9, A: 0.01 }
+      ],
+      loads: [{ node: "C", fx: 1000, fy: -500 }],
+      supports: [
+        { node: "A", ux: true, uy: true },
+        { node: "B", ux: false, uy: true }
+      ]
+    };
+    const result = solveTruss2D(model);
+    expect(Object.keys(result.axialForce)).toHaveLength(3);
+    expect(result.freeDofResidual).toBeLessThan(1e-7);
+    expect(result.forceBalance.resultant).toBeLessThan(1e-7);
+    expect(result.reactions.A.rx + result.reactions.B.rx + 1000).toBeCloseTo(0, 7);
+    expect(result.reactions.A.ry + result.reactions.B.ry - 500).toBeCloseTo(0, 7);
+  });
+
   it("detects an unstable mechanism", () => {
     expect(() => solveTruss2D({
       ...axialBar,
