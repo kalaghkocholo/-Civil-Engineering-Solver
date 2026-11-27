@@ -9,6 +9,7 @@ import type { KirschConvergenceRow, PlateHoleBenchmarkDefinition, PlateHoleBench
 import { clipScalarPolygon, contourColor, contourRange, CST_CONTOUR_FIELDS, getElementContourValue, getNodalContourValues, type CSTContourField } from "./fem/plane-stress-postprocess";
 import { assessCSTMeshQuality } from "./fem/mesh-quality";
 import { createStructuredCSTModel } from "./fem/mesh-generator";
+import { createPolygonCSTModel } from "./fem/polygon-mesh-generator";
 
 import EngineeringReport from "./EngineeringReport";
 
@@ -50,6 +51,8 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const [meshHeight, setMeshHeight] = useState(2);
   const [meshDivisionsX, setMeshDivisionsX] = useState(8);
   const [meshDivisionsY, setMeshDivisionsY] = useState(4);
+  const [polygonCoordinates, setPolygonCoordinates] = useState("0,0\\n4,0\\n3,2\\n1,3");
+  const [polygonRefinement, setPolygonRefinement] = useState(1);
   const [meshMaterialId, setMeshMaterialId] = useState("");
   const [formulation, setFormulation] = useState<CSTFormulation>("plane-stress");
   const [isSolving, setIsSolving] = useState(false);
@@ -122,6 +125,31 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
       setNotice(`Generated a structured ${meshDivisionsX} × ${meshDivisionsY} rectangular CST mesh with ${mesh.nodes.length} nodes and ${mesh.elements.length} elements. Re-apply supports and loads before solving.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not generate the rectangular CST mesh.");
+    }
+  }
+
+  function generatePolygonMesh() {
+    if (!window.confirm("Replace the current continuum mesh with a triangulated polygon? Existing nodes, elements, loads and supports will be replaced. Materials are retained.")) return;
+    try {
+      const vertices = polygonCoordinates.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map((line, index) => {
+        const parts = line.split(/[;,\s]+/).filter(Boolean);
+        if (parts.length !== 2) throw new Error("Polygon line " + (index + 1) + " must contain exactly two coordinates: x,y.");
+        const x = Number(parts[0]), y = Number(parts[1]);
+        if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error("Polygon line " + (index + 1) + " contains an invalid coordinate.");
+        return { x, y };
+      });
+      if (vertices.length > 500) throw new Error("Polygon input is limited to 500 boundary vertices.");
+      const materialId = model.materials.some(material => material.id === meshMaterialId)
+        ? meshMaterialId : model.materials[0]?.id ?? "";
+      const mesh = createPolygonCSTModel({ vertices, materialId, refinementLevels: polygonRefinement }, model.materials);
+      commit({
+        ...model, nodes: mesh.nodes, elements: mesh.elements, materials: mesh.materials,
+        loads: [], supports: [], edgeTractions: [], bodyForces: []
+      });
+      setNotice("Generated a simple polygon CST mesh with " + mesh.nodes.length + " nodes and "
+        + mesh.elements.length + " triangles. Re-apply loads and supports before solving.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not generate the polygon CST mesh.");
     }
   }
 
@@ -499,6 +527,18 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
             <button className="small-action" onClick={generateRectangleMesh}>Replace with rectangle mesh</button>
           </div>
           <p className="hint">Uniform axis-aligned mesh · {(meshDivisionsX + 1) * (meshDivisionsY + 1)} nodes · {2 * meshDivisionsX * meshDivisionsY} CST triangles. This operation replaces the current geometry and clears loads/supports; materials are retained. Re-apply boundary conditions before solving.</p>
+        </article>
+
+        <article className="panel mesh-generator-panel">
+          <div className="panel-title"><div><label>03 / NON-RECTANGULAR GEOMETRY</label><h2>Simple polygon → CST mesh</h2></div><small>CONCAVE POLYGONS</small></div>
+          <label style={{ display: "block", fontSize: "11px", color: "var(--muted)", marginBottom: "8px" }}>ORDERED BOUNDARY VERTICES · x,y IN METRES · ONE VERTEX PER LINE</label>
+          <textarea aria-label="Polygon boundary vertices" value={polygonCoordinates} onChange={event => setPolygonCoordinates(event.target.value)} rows={6} spellCheck={false} style={{ width: "100%", resize: "vertical", padding: "12px", borderRadius: "8px", border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)", fontFamily: "monospace", fontSize: "13px", lineHeight: 1.6 }} />
+          <div className="mesh-generator-controls" style={{ marginTop: "12px" }}>
+            <label>UNIFORM REFINEMENT<select className="compact-number" aria-label="Polygon uniform refinement levels" value={polygonRefinement} onChange={event => setPolygonRefinement(Number(event.target.value))}>{[0,1,2,3,4,5].map(level => <option key={level} value={level}>{level} {level === 1 ? "level" : "levels"}</option>)}</select></label>
+            <label>MATERIAL<select className="compact-number" aria-label="Material assigned to polygon mesh" value={model.materials.some(material => material.id === meshMaterialId) ? meshMaterialId : (model.materials[0]?.id ?? "")} onChange={event => setMeshMaterialId(event.target.value)}>{model.materials.map(material => <option key={material.id} value={material.id}>{material.id}</option>)}</select></label>
+            <button className="small-action" onClick={generatePolygonMesh}>Generate polygon CST mesh</button>
+          </div>
+          <p className="hint">Ear-clipping triangulation supports simple convex and concave polygons. Uniform midpoint refinement is conforming and shares edge nodes. Self-intersections and degenerate profiles are rejected. Holes, curved CAD boundaries and automatic local sizing are not supported yet. This operation replaces the current geometry and clears loads/supports; materials are retained.</p>
         </article>
 
         <div className="editor-grid">
