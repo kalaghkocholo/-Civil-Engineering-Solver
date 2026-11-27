@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ChangeEvent } from "react";
 import { Activity, Box, Download, FileText, Grid3X3, Layers, Play, Save, Settings2, Upload } from "lucide-react";
 import { solveTruss2D, type Model, type Result } from "./solver";
 import { createProject, parseProjectJson, projectToJson } from "./project";
@@ -108,7 +108,7 @@ export default function App() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Project import failed.");
     } finally {
-      event.currentTarget.value = "";
+      input.value = "";
     }
   }
 
