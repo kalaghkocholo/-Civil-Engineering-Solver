@@ -25,6 +25,8 @@ describe("Q4 circular-hole Kirsch benchmark", () => {
       expect(Number.isFinite(sample.finiteElementHoopStress)).toBe(true);
       expect(Number.isFinite(sample.kirschHoopStress)).toBe(true);
       expect(Number.isFinite(sample.relativeError)).toBe(true);
+      expect(sample.gaussPoint).toBeGreaterThanOrEqual(1);
+      expect(sample.gaussPoint).toBeLessThanOrEqual(4);
     }
     expect(study.limitations.length).toBeGreaterThanOrEqual(3);
   });
