@@ -124,6 +124,14 @@ function App() {
       setError(cause instanceof Error ? cause.message : "Solver error");
     }
   }
+  function startNewProject() {
+    if (!window.confirm("Start a new truss project? Unsaved changes in the current model will be lost.")) return;
+    commit(cloneModel(initialModel));
+    setProjectName("Structural model");
+    setActiveProjectId(null);
+    setActiveProjectCreatedAt(null);
+  }
+
   function buildCurrentProject() {
     const project = createProject(model, projectName);
     if (activeProjectId) {
@@ -201,6 +209,7 @@ function App() {
         <div className="header-actions">
           <button className="header-button" onClick={() => setWorkspace("continuum")}><Layers size={14} /> 2D Continuum FEM</button>
           <input className="project-name-input" aria-label="Project name" value={projectName} onChange={event => setProjectName(event.target.value)} />
+          <button className="header-button" onClick={startNewProject}><Plus size={14} /> New</button>
           <button className="header-button" onClick={saveLocally}><Save size={14} /> Save</button>
           {result && <button className="header-button" onClick={() => window.print()}><FileText size={14} /> Print / Save PDF</button>}
           <select className="saved-project-select" aria-label="Open saved truss project" defaultValue="" onChange={event => void openSavedProject(event.target.value)}><option value="">Open local project…</option>{savedProjects.map(project => <option key={project.metadata.id} value={project.metadata.id}>{project.metadata.name}</option>)}</select>
