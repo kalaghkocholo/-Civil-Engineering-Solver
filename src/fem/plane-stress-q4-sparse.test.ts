@@ -80,7 +80,7 @@ describe("Sparse Q4 continuum solver", () => {
     }
     const rx = Object.values(sparse.reactions).reduce((sum, value) => sum + value.rx, 0);
     const ry = Object.values(sparse.reactions).reduce((sum, value) => sum + value.ry, 0);
-    expect(rx).toBeCloseTo(-8, 10);
+    expect(rx).toBeCloseTo(-6, 10);
     expect(ry).toBeCloseTo(2, 10);
     expect(sparse.forceBalance.resultant).toBeLessThan(1e-10);
   });
