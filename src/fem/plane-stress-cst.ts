@@ -41,7 +41,7 @@ export type PlaneStressCSTResult = {
 
 const finite = (value: number) => Number.isFinite(value);
 
-function constitutiveMatrix(material: PlaneStressMaterial2D, formulation: CSTFormulation): Matrix {
+export function getCSTConstitutiveMatrix(material: PlaneStressMaterial2D, formulation: CSTFormulation = "plane-stress"): Matrix {
   const { E, nu } = material;
   if (formulation === "plane-strain") {
     const factor = E / ((1 + nu) * (1 - 2 * nu));
@@ -96,7 +96,7 @@ export function computeCSTElementMatrices(
     [0, c[0] / denominator, 0, c[1] / denominator, 0, c[2] / denominator],
     [c[0] / denominator, b[0] / denominator, c[1] / denominator, b[1] / denominator, c[2] / denominator, b[2] / denominator]
   ];
-  const D = constitutiveMatrix(material, formulation);
+  const D = getCSTConstitutiveMatrix(material, formulation);
   const stiffness = Array.from({ length: 6 }, () => Array(6).fill(0) as number[]);
   const scale = material.thickness * area;
 
