@@ -195,3 +195,10 @@ A CST element may carry a constant global body-force density `b=(b_x,b_y)` in N/
 `f_i = (A h / 3) b`.
 
 The total resultant is `A h b`. Dense and sparse assembly both add this vector to the global force right-hand side and include its resultant in the global force-balance check. The current UI assigns a constant density per element; it does not yet provide a spatially varying field, material mass density/gravity coupling, or automatic self-weight generation. The user must supply the intended force density in global X/Y coordinates. Analytical tests verify the integrated resultant for a single CST element in both solver paths.
+
+
+## Constant element body-force density
+
+The continuum model also accepts optional per-element body-force density records `(b_x,b_y)` in N/m³. For a constant body-force density over a CST triangle of area `A` and thickness `h`, the consistent nodal force at each of the three nodes is `f_i = b A h / 3`. The global resultant is `b A h`. Both dense and sparse solvers assemble this contribution into the global RHS and include its resultant in the global force-balance check.
+
+The UI exposes global X/Y body-force density in kN/m³. This supports equivalent gravity loading when the user supplies `b = rho g`; the current material definition does not yet store mass density or automatically generate self-weight. CESPROJ v2 accepts an optional `bodyForces` array for backward compatibility with older v2 files. Tests verify equal nodal integration on a triangle, reaction equilibrium and dense/sparse agreement. Spatially varying body-force fields and inertia/dynamic mass terms are not implemented.
