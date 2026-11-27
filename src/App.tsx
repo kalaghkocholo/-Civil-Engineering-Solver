@@ -175,6 +175,8 @@ function App() {
       if (project.schemaVersion !== 1) throw new Error("This is a plane-stress continuum project. Open it from the 2D Continuum FEM workspace.");
       commit(cloneModel(project.model));
       setProjectName(project.metadata.name);
+      setActiveProjectId(project.metadata.id);
+      setActiveProjectCreatedAt(project.metadata.createdAt);
       setNotice(`Imported project: ${project.metadata.name}`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Project import failed.");
