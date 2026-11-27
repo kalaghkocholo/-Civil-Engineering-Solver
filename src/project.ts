@@ -44,6 +44,7 @@ function validateModel(value: unknown): asserts value is Model {
     nodeIds.add(raw.id);
   }
 
+  const nodeById = new Map(value.nodes.map(node => [node.id as string, node]));
   const memberIds = new Set<string>();
   for (const [index, raw] of value.members.entries()) {
     if (!isRecord(raw) || !isNonEmptyString(raw.id) || !isNonEmptyString(raw.a)
@@ -56,6 +57,11 @@ function validateModel(value: unknown): asserts value is Model {
       throw new Error(`Member ${raw.id} references a missing node.`);
     }
     if (raw.a === raw.b) throw new Error(`Member ${raw.id} cannot connect a node to itself.`);
+    const nodeA = nodeById.get(raw.a)!;
+    const nodeB = nodeById.get(raw.b)!;
+    if (Math.hypot(nodeB.x - nodeA.x, nodeB.y - nodeA.y) === 0) {
+      throw new Error(`Member ${raw.id} has zero length.`);
+    }
     if (raw.E <= 0 || raw.A <= 0) {
       throw new Error(`Member ${raw.id} must have positive Young's modulus and area.`);
     }
