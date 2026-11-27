@@ -13,7 +13,7 @@ A standalone, browser-first engineering analysis platform. This repository is in
 - Continuum result explorer with displacement/stress/strain contour fields, in-plane principal stresses and automatically scaled deformed mesh
 - Piecewise-linear nodal displacement iso-bands and element-constant CST stress/strain contour rendering
 - Reproducible finite plate-with-circular-hole mesh generator, Kirsch analytical reference/evaluation, three-resolution comparison, and sparse-PCG benchmark path
-- Dense direct and sparse Jacobi-PCG solver selection in the continuum workspace\n- Consistent constant-traction loading on selected CST element edges
+- Dense direct and sparse Jacobi-PCG solver selection in the continuum workspace\n- Consistent constant-traction loading on selected CST element edges\n- Constant element body-force density with thickness/area integration
 - FEM analyses and Kirsch studies dispatched to a dedicated Web Worker
 - CST mesh quality diagnostics: normalized quality, minimum angle, aspect ratio and poor-element count
 - Versioned CESPROJ v2 continuum documents; existing truss schema v1 remains readable and writable
