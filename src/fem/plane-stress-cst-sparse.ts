@@ -158,7 +158,24 @@ function pcg(
     }
     const relativeResidual = vectorNorm(residual) / rhsNorm;
     if (!Number.isFinite(relativeResidual)) throw new Error("Sparse PCG residual became non-finite.");
-    if (relativeResidual <= tolerance) return { solution, iterations: iteration, relativeResidual };
+    if (relativeResidual <= tolerance) {
+      const productAtSolution = multiply(solution);
+      const trueResidual = rhs.map((value, index) => value - productAtSolution[index]);
+      const trueRelativeResidual = vectorNorm(trueResidual) / rhsNorm;
+      if (trueRelativeResidual <= tolerance) {
+        return { solution, iterations: iteration, relativeResidual: trueRelativeResidual };
+      }
+      // Residual replacement prevents recursive-residual drift from being
+      // mistaken for convergence on ill-conditioned finite-element systems.
+      residual = trueResidual;
+      z = residual.map((value, index) => value / diagonal[index]);
+      direction = [...z];
+      rho = dot(residual, z);
+      if (!(rho > 0) || !Number.isFinite(rho)) {
+        throw new Error("Sparse PCG residual-replacement breakdown.");
+      }
+      continue;
+    }
 
     z = residual.map((value, index) => value / diagonal[index]);
     const nextRho = dot(residual, z);
@@ -169,7 +186,9 @@ function pcg(
     direction = z.map((value, index) => value + beta * direction[index]);
     rho = nextRho;
   }
-  const finalRelative = vectorNorm(residual) / rhsNorm;
+  const finalProduct = multiply(solution);
+  const finalTrueResidual = rhs.map((value, index) => value - finalProduct[index]);
+  const finalRelative = vectorNorm(finalTrueResidual) / rhsNorm;
   throw new Error(`Sparse PCG did not converge in ${maxIterations} iterations (relative residual ${finalRelative.toExponential(3)}; tolerance ${tolerance}).`);
 }
 
