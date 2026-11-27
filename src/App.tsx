@@ -95,8 +95,9 @@ export default function App() {
     }
   }
 
-  async function importProject(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.currentTarget.files?.[0];
+  async function importProject(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
     try {
       const project = parseProjectJson(await file.text());
