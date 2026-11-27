@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createProject, parseProjectJson, projectToJson } from "./project";
+import { createProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
 import type { Model } from "./solver";
 
 const model: Model = {
@@ -8,6 +8,9 @@ const model: Model = {
   loads: [{ node: "B", fx: 10000, fy: 0 }],
   supports: [{ node: "A", ux: true, uy: true }, { node: "B", ux: false, uy: true }]
 };
+
+const documentWith = (change: (project: ReturnType<typeof createProject>) => unknown) =>
+  JSON.stringify(change(createProject(model)));
 
 describe("CESPROJ project document", () => {
   it("round-trips a supported project document", () => {
@@ -23,12 +26,58 @@ describe("CESPROJ project document", () => {
   });
 
   it("rejects unsupported schema versions", () => {
-    const project = createProject(model);
-    expect(() => parseProjectJson(JSON.stringify({ ...project, schemaVersion: 99 }))).toThrow(/schema version/);
+    expect(() => parseProjectJson(documentWith(project => ({ ...project, schemaVersion: 99 }))))
+      .toThrow(/schema version/);
   });
 
   it("rejects incomplete model structures", () => {
-    const project = createProject(model);
-    expect(() => parseProjectJson(JSON.stringify({ ...project, model: { nodes: [] } }))).toThrow(/incomplete/);
+    expect(() => parseProjectJson(documentWith(project => ({ ...project, model: { nodes: [] } }))))
+      .toThrow(/incomplete/);
+  });
+
+  it("validates metadata timestamps and project names", () => {
+    expect(() => parseProjectJson(documentWith(project => ({
+      ...project, metadata: { ...project.metadata, createdAt: "not-a-date" }
+    })))).toThrow(/metadata/);
+    expect(() => createProject(model, "   ")).toThrow(/Project name/);
+    expect(() => createProject(model, "x".repeat(201))).toThrow(/Project name/);
+  });
+
+  it("rejects duplicate nodes and invalid member references", () => {
+    expect(() => parseProjectJson(documentWith(project => ({
+      ...project, model: { ...project.model, nodes: [...project.model.nodes, project.model.nodes[0]] }
+    })))).toThrow(/Duplicate node/);
+    expect(() => parseProjectJson(documentWith(project => ({
+      ...project, model: { ...project.model, members: [{ ...project.model.members[0], b: "missing" }] }
+    })))).toThrow(/missing node/);
+  });
+
+  it("rejects non-finite coordinates and non-positive material properties", () => {
+    expect(() => parseProjectJson(documentWith(project => ({
+      ...project, model: { ...project.model, nodes: [{ ...project.model.nodes[0], x: null }, project.model.nodes[1]] }
+    })))).toThrow(/coordinates/);
+    expect(() => parseProjectJson(documentWith(project => ({
+      ...project, model: { ...project.model, members: [{ ...project.model.members[0], E: 0 }] }
+    })))).toThrow(/positive/);
+  });
+
+  it("rejects loads and supports that reference missing nodes", () => {
+    expect(() => parseProjectJson(documentWith(project => ({
+      ...project, model: { ...project.model, loads: [{ node: "missing", fx: 0, fy: 0 }] }
+    })))).toThrow(/Load references/);
+    expect(() => parseProjectJson(documentWith(project => ({
+      ...project, model: { ...project.model, supports: [{ node: "missing", ux: true, uy: true }] }
+    })))).toThrow(/Support references/);
+  });
+
+  it("rejects duplicate support definitions", () => {
+    expect(() => parseProjectJson(documentWith(project => ({
+      ...project, model: { ...project.model, supports: [...project.model.supports, project.model.supports[0]] }
+    })))).toThrow(/Duplicate support/);
+  });
+
+  it("enforces the project JSON size limit", () => {
+    expect(MAX_PROJECT_FILE_BYTES).toBe(20 * 1024 * 1024);
+    expect(() => parseProjectJson(" ".repeat(MAX_PROJECT_FILE_BYTES + 1))).toThrow(/20 MB/);
   });
 });
