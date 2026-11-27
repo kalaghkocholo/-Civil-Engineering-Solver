@@ -1,0 +1,86 @@
+import type { PlaneStressCSTModel } from "../domain/model";
+import type { PlaneStressCSTResult } from "./plane-stress-cst";
+
+export type CSTContourField =
+  | "ux" | "uy" | "displacement"
+  | "ex" | "ey" | "gammaXY"
+  | "sx" | "sy" | "txy" | "principal1" | "principal2" | "vonMises";
+
+export const CST_CONTOUR_FIELDS: { value: CSTContourField; label: string; unit: string; location: "nodal" | "element" }[] = [
+  { value: "displacement", label: "Displacement magnitude", unit: "mm", location: "nodal" },
+  { value: "ux", label: "Displacement UX", unit: "mm", location: "nodal" },
+  { value: "uy", label: "Displacement UY", unit: "mm", location: "nodal" },
+  { value: "sx", label: "Normal stress SX", unit: "MPa", location: "element" },
+  { value: "sy", label: "Normal stress SY", unit: "MPa", location: "element" },
+  { value: "txy", label: "Shear stress TXY", unit: "MPa", location: "element" },
+  { value: "principal1", label: "Maximum principal stress", unit: "MPa", location: "element" },
+  { value: "principal2", label: "Minimum principal stress", unit: "MPa", location: "element" },
+  { value: "vonMises", label: "Von Mises stress", unit: "MPa", location: "element" },
+  { value: "ex", label: "Normal strain EX", unit: "με", location: "element" },
+  { value: "ey", label: "Normal strain EY", unit: "με", location: "element" },
+  { value: "gammaXY", label: "Engineering shear strain", unit: "με", location: "element" }
+];
+
+export function getNodalContourValues(
+  model: PlaneStressCSTModel,
+  result: PlaneStressCSTResult,
+  field: Extract<CSTContourField, "ux" | "uy" | "displacement">
+): Record<string, number> {
+  return Object.fromEntries(model.nodes.map(node => {
+    const displacement = result.displacement[node.id];
+    if (!displacement) throw new Error(`Missing displacement result for node ${node.id}.`);
+    const value = field === "ux" ? displacement.ux
+      : field === "uy" ? displacement.uy
+      : Math.hypot(displacement.ux, displacement.uy);
+    return [node.id, value];
+  }));
+}
+
+export function getElementContourValue(
+  result: PlaneStressCSTResult,
+  elementId: string,
+  field: Exclude<CSTContourField, "ux" | "uy" | "displacement">
+): number {
+  const element = result.elements[elementId];
+  if (!element) throw new Error(`Missing element result for ${elementId}.`);
+  const { sx, sy, txy } = element.stress;
+  switch (field) {
+    case "sx": return sx;
+    case "sy": return sy;
+    case "txy": return txy;
+    case "vonMises": return element.vonMises;
+    case "principal1": return (sx + sy) / 2 + Math.hypot((sx - sy) / 2, txy);
+    case "principal2": return (sx + sy) / 2 - Math.hypot((sx - sy) / 2, txy);
+    case "ex": return element.strain.ex;
+    case "ey": return element.strain.ey;
+    case "gammaXY": return element.strain.gammaXY;
+  }
+}
+
+export function contourRange(values: number[]): { min: number; max: number } {
+  if (values.length === 0 || values.some(value => !Number.isFinite(value))) {
+    throw new Error("Contour values must be a non-empty collection of finite numbers.");
+  }
+  return { min: Math.min(...values), max: Math.max(...values) };
+}
+
+const STOPS = [
+  { at: 0, rgb: [40, 92, 190] },
+  { at: 0.25, rgb: [36, 174, 207] },
+  { at: 0.5, rgb: [74, 177, 112] },
+  { at: 0.75, rgb: [238, 195, 68] },
+  { at: 1, rgb: [198, 61, 55] }
+];
+
+export function contourColor(value: number, range: { min: number; max: number }): string {
+  if (!Number.isFinite(value) || !Number.isFinite(range.min) || !Number.isFinite(range.max) || range.max < range.min) {
+    throw new Error("Contour color requires finite values and an ordered range.");
+  }
+  const ratio = range.max === range.min ? 0.5 : Math.max(0, Math.min(1, (value - range.min) / (range.max - range.min)));
+  const upperIndex = STOPS.findIndex(stop => stop.at >= ratio);
+  const upper = STOPS[Math.max(1, upperIndex)];
+  const lower = STOPS[Math.max(0, upperIndex - 1)];
+  const local = (ratio - lower.at) / (upper.at - lower.at);
+  const rgb = lower.rgb.map((channel, index) => Math.round(channel + (upper.rgb[index] - channel) * local));
+  return `#${rgb.map(channel => channel.toString(16).padStart(2, "0")).join("")}`;
+}
