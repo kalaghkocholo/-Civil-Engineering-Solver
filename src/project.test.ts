@@ -52,8 +52,8 @@ describe("CESPROJ project document", () => {
     const project = createPlaneStrainProject(continuumModel, "Plane-strain model");
     const parsed = parseProjectJson(projectToJson(project));
     expect(parsed.schemaVersion).toBe(3);
-    expect(parsed.analysis.formulation).toBe("plane-strain");
     if (parsed.schemaVersion !== 3) throw new Error("Expected a plane-strain project.");
+    expect(parsed.analysis.formulation).toBe("plane-strain");
     expect(parsed.model.bodyForces?.[0].by).toBe(-9810);
   });
 
