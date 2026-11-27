@@ -72,3 +72,7 @@
 .prescribed-cell input[type="checkbox"]{flex:0 0 auto;accent-color:#53b6a6;width:13px;height:13px}
 .prescribed-cell .compact-number{min-width:0;flex:1;padding:6px 4px}
 .prescribed-cell .compact-number:disabled{opacity:.35;cursor:not-allowed}
+
+
+.saved-project-select{max-width:190px;min-width:130px;background:#101c26;border:1px solid #344955;border-radius:4px;padding:8px 9px;color:#dce8ed;font:inherit;font-size:10px}
+.saved-project-select:focus-visible{outline:2px solid #62b9aa;outline-offset:2px}
