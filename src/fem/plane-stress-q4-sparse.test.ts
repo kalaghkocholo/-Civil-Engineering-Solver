@@ -75,8 +75,8 @@ describe("Sparse Q4 continuum solver", () => {
     };
     const dense = solveQ4_2D(model), sparse = solveQ4_2DSparse(model);
     for (const node of model.nodes) {
-      expect(sparse.reactions[node].rx).toBeCloseTo(dense.reactions[node].rx, 10);
-      expect(sparse.reactions[node].ry).toBeCloseTo(dense.reactions[node].ry, 10);
+      expect(sparse.reactions[node.id].rx).toBeCloseTo(dense.reactions[node.id].rx, 10);
+      expect(sparse.reactions[node.id].ry).toBeCloseTo(dense.reactions[node.id].ry, 10);
     }
     const rx = Object.values(sparse.reactions).reduce((sum, value) => sum + value.rx, 0);
     const ry = Object.values(sparse.reactions).reduce((sum, value) => sum + value.ry, 0);
