@@ -2,12 +2,13 @@ import type { PlaneStressCSTModel, PlaneStressQ4Model } from "../domain/model";
 import { solveCST2D, type CSTFormulation } from "./plane-stress-cst";
 import { solveCST2DSparse } from "./plane-stress-cst-sparse";
 import { solveQ4_2D } from "./plane-stress-q4";
+import { solveQ4_2DSparse } from "./plane-stress-q4-sparse";
 import { runKirschConvergenceStudy, generatePlateWithCircularHole, evaluateKirschBenchmark, type PlateHoleBenchmarkOptions } from "./benchmarks/plate-hole";
 
 type SolverMethod = "dense" | "sparse";
 type WorkerTask =
   | { task: "solve"; model: PlaneStressCSTModel; method: SolverMethod; formulation: CSTFormulation }
-  | { task: "solve-q4"; model: PlaneStressQ4Model; formulation: CSTFormulation }
+  | { task: "solve-q4"; model: PlaneStressQ4Model; method: SolverMethod; formulation: CSTFormulation }
   | { task: "kirsch-study" }
   | { task: "kirsch-benchmark"; method: SolverMethod; options?: PlateHoleBenchmarkOptions };
 type WorkerRequest = WorkerTask & { id: number };
@@ -27,7 +28,7 @@ workerScope.onmessage = (event: MessageEvent<WorkerRequest>) => {
         ? solveCST2D(request.model, request.formulation)
         : solveCST2DSparse(request.model, request.formulation);
     } else if (request.task === "solve-q4") {
-      data = solveQ4_2D(request.model, request.formulation);
+      data = request.method === "dense"\n        ? solveQ4_2D(request.model, request.formulation)\n        : solveQ4_2DSparse(request.model, request.formulation);
     } else if (request.task === "kirsch-study") {
       data = runKirschConvergenceStudy();
     } else {
