@@ -1,0 +1,216 @@
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { Activity, ArrowLeft, Download, FileText, Play, Plus, Save, Upload } from "lucide-react";
+import type { PlaneStressQ4Model } from "./domain/model";
+import type { CSTFormulation } from "./fem/plane-stress-cst";
+import { solveQ4_2DInWorker } from "./fem/solver-client";
+import type { PlaneStressQ4Result } from "./fem/plane-stress-q4";
+import { createStructuredQ4Model } from "./fem/mesh-generator";
+import { createPlaneStressQ4Project, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
+import { listProjectsLocally, loadProjectLocally, saveProjectLocally } from "./project-storage";
+import EngineeringReport from "./EngineeringReport";
+import { contourColor, contourRange } from "./fem/plane-stress-postprocess";
+
+const initialModel: PlaneStressQ4Model = {
+  nodes: [
+    { id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 },
+    { id: "C", x: 1, y: 1 }, { id: "D", x: 0, y: 1 }
+  ],
+  materials: [{ id: "Steel", E: 210e9, nu: 0.3, thickness: 0.01 }],
+  elements: [{ id: "Q1", nodes: ["A", "B", "C", "D"], material: "Steel" }],
+  loads: [{ node: "B", fx: 500, fy: 0 }, { node: "C", fx: 500, fy: 0 }],
+  supports: [{ node: "A", ux: 0, uy: 0 }, { node: "D", ux: 0, uy: 0 }]
+};
+
+export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void }) {
+  const [model, setModel] = useState<PlaneStressQ4Model>(() => structuredClone(initialModel));
+  const [result, setResult] = useState<PlaneStressQ4Result | null>(null);
+  const [formulation, setFormulation] = useState<CSTFormulation>("plane-stress");
+  const [width, setWidth] = useState(4);
+  const [height, setHeight] = useState(2);
+  const [divisionsX, setDivisionsX] = useState(8);
+  const [divisionsY, setDivisionsY] = useState(4);
+  const [youngsModulus, setYoungsModulus] = useState(210e9);
+  const [poisson, setPoisson] = useState(0.3);
+  const [thickness, setThickness] = useState(0.01);
+  const [totalForce, setTotalForce] = useState(10000);
+  const [projectName, setProjectName] = useState("Q4 continuum model");
+  const [savedProjects, setSavedProjects] = useState<Awaited<ReturnType<typeof listProjectsLocally>>>([]);
+  const [selectedProject, setSelectedProject] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
+  const revision = useRef(0);
+
+  async function refreshProjects() {
+    try { setSavedProjects((await listProjectsLocally()).filter(project => project.schemaVersion === 4)); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Could not list local Q4 projects."); }
+  }
+  useEffect(() => { void refreshProjects(); }, []);
+
+  function commit(next: PlaneStressQ4Model) {
+    revision.current++;
+    setModel(next);
+    setResult(null);
+    setError("");
+    setNotice("");
+  }
+
+  function generateMesh() {
+    try {
+      const material = { id: model.materials[0]?.id ?? "Steel", E: youngsModulus, nu: poisson, thickness };
+      const base = createStructuredQ4Model({ width, height, divisionsX, divisionsY, materialId: material.id }, [material]);
+      const rightEdges = Array.from({ length: divisionsY }, (_, j) => ({
+        id: `TX${j + 1}`, element: `Q${j * divisionsX + divisionsX}`, edge: 1 as const,
+        tx: totalForce / (height * thickness), ty: 0
+      }));
+      const leftSupports = base.nodes.filter(node => Math.abs(node.x) <= Number.EPSILON * Math.max(1, width))
+        .map(node => ({ node: node.id, ux: 0, uy: 0 }));
+      commit({ ...base, supports: leftSupports, edgeTractions: rightEdges });
+      setNotice(`Generated ${base.elements.length} Q4 elements and ${base.nodes.length} nodes. A uniform right-edge traction represents ${totalForce} N total horizontal load; the left edge is fixed.`);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Q4 mesh generation failed."); }
+  }
+
+  async function solve() {
+    if (busy) return;
+    const current = revision.current;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const solved = await solveQ4_2DInWorker(model, formulation);
+      if (current !== revision.current) return;
+      setResult(solved);
+      setNotice("Q4 linear-static solution completed in the background worker. Stress and strain are reported at 2×2 Gauss points.");
+    } catch (cause) { if (current === revision.current) setError(cause instanceof Error ? cause.message : "Q4 analysis failed."); }
+    finally { setBusy(false); }
+  }
+
+  async function saveLocal() {
+    try {
+      const project = createPlaneStressQ4Project(model, formulation, projectName);
+      await saveProjectLocally(project);
+      setNotice("Q4 project saved locally.");
+      await refreshProjects();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not save Q4 project."); }
+  }
+
+  async function openLocal(id: string) {
+    if (!id) return;
+    try {
+      const project = await loadProjectLocally(id);
+      if (!project || project.schemaVersion !== 4) throw new Error("Saved Q4 project is unavailable.");
+      commit(project.model);
+      setFormulation(project.analysis.formulation);
+      setProjectName(project.metadata.name);
+      setNotice("Opened saved Q4 project.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not open Q4 project."); }
+  }
+
+  function exportProject() {
+    try {
+      const json = projectToJson(createPlaneStressQ4Project(model, formulation, projectName));
+      const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+      const anchor = document.createElement("a");
+      anchor.href = url; anchor.download = `${projectName.replace(/[^a-z0-9-_]+/gi, "-") || "q4-model"}.cesproj`;
+      anchor.click(); URL.revokeObjectURL(url);
+      setNotice("Q4 project exported.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Q4 export failed."); }
+  }
+
+  async function importProject(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget, file = input.files?.[0];
+    if (!file) return;
+    try {
+      if (file.size > MAX_PROJECT_FILE_BYTES) throw new Error("Project file exceeds the 20 MB import limit.");
+      const project = parseProjectJson(await file.text());
+      if (project.schemaVersion !== 4) throw new Error("This workspace imports Q4 schema v4 projects only.");
+      commit(project.model);
+      setFormulation(project.analysis.formulation);
+      setProjectName(project.metadata.name);
+      setNotice("Q4 project imported and validated.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Q4 import failed."); }
+    finally { input.value = ""; }
+  }
+
+  const maxStress = result ? Math.max(0, ...Object.values(result.elements).flatMap(element => element.integrationPoints.map(point => point.vonMises))) : 0;
+  const stressRange = result ? contourRange(Object.values(result.elements).flatMap(element => element.integrationPoints.map(point => point.vonMises))) : null;
+  const xs = model.nodes.map(node => node.x), ys = model.nodes.map(node => node.y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const span = Math.max(maxX - minX, maxY - minY, 1e-9), scale = 220 / span;
+  const screenPoint = (id: string, deformed: boolean) => {
+    const node = model.nodes.find(item => item.id === id)!;
+    const u = deformed ? result?.displacement[id] : undefined;
+    const x = node.x + (u?.ux ?? 0), y = node.y + (u?.uy ?? 0);
+    return { x: 320 + (x - (minX + maxX) / 2) * scale, y: 145 - (y - (minY + maxY) / 2) * scale };
+  };
+  const reportTables = result ? [
+    { title: "Nodal displacements and reactions", columns: ["Node", "X (m)", "Y (m)", "UX (mm)", "UY (mm)", "RX (N)", "RY (N)"], rows: model.nodes.map(node => [node.id, node.x.toExponential(4), node.y.toExponential(4), (result.displacement[node.id].ux * 1000).toFixed(6), (result.displacement[node.id].uy * 1000).toFixed(6), result.reactions[node.id].rx.toFixed(4), result.reactions[node.id].ry.toFixed(4)]) },
+    { title: "Q4 Gauss-point results", columns: ["Element", "Gauss point", "ξ", "η", "EX", "EY", "γXY", "SX (MPa)", "SY (MPa)", "TXY (MPa)", "SZ (MPa)", "VON MISES (MPa)"], rows: model.elements.flatMap(element => result.elements[element.id].integrationPoints.map((point, index) => [element.id, String(index + 1), point.xi.toFixed(5), point.eta.toFixed(5), point.strain.ex.toExponential(4), point.strain.ey.toExponential(4), point.strain.gammaXY.toExponential(4), (point.stress.sx / 1e6).toFixed(4), (point.stress.sy / 1e6).toFixed(4), (point.stress.txy / 1e6).toFixed(4), (point.stress.sz / 1e6).toFixed(4), (point.vonMises / 1e6).toFixed(4)])) }
+  ] : [];
+
+  return <main className="app continuum-app">
+    <header>
+      <div className="brand"><Activity /><div><b>CIVIL</b><small>ENGINEERING SOLVER</small></div></div>
+      <div className="header-actions">
+        <button className="header-button" onClick={onBack}><ArrowLeft size={14} /> 2D Continuum</button>
+        <input className="project-name-input" aria-label="Project name" value={projectName} onChange={event => setProjectName(event.target.value)} />
+        <button className="header-button" onClick={saveLocal}><Save size={14} /> Save</button>
+        {result && <button className="header-button" onClick={() => window.print()}><FileText size={14} /> Print / Save PDF</button>}
+        <select className="saved-project-select" aria-label="Open saved Q4 project" value={selectedProject} onChange={event => { const id = event.target.value; setSelectedProject(""); void openLocal(id); }}><option value="">Open Q4 project…</option>{savedProjects.map(project => <option key={project.metadata.id} value={project.metadata.id}>{project.metadata.name}</option>)}</select>
+        <button className="header-button" onClick={exportProject}><Download size={14} /> Export</button>
+        <button className="header-button" onClick={() => fileInput.current?.click()}><Upload size={14} /> Import</button>
+        <input ref={fileInput} className="hidden-file" type="file" accept=".cesproj,application/json" onChange={importProject} />
+      </div>
+    </header>
+    <div className="main continuum-main">
+      <div className="heading">
+        <div><label>CONTINUUM FEM / Q4 WORKSPACE</label><h1>2D {formulation === "plane-stress" ? "Plane-Stress" : "Plane-Strain"} · Q4</h1><p>Four-node bilinear isoparametric quadrilaterals · 2×2 Gauss integration · SI units</p></div>
+        <div className="heading-actions"><span className="tag">{formulation.toUpperCase()} · Q4</span></div>
+      </div>
+      {notice && <div className="notice">{notice}</div>}
+      {error && <div className="error">{error}</div>}
+      <article className="panel mesh-generator-panel">
+        <div className="panel-title"><div><label>01 / MODEL AND MESH</label><h2>Structured Q4 rectangle</h2></div><small>1 QUADRILATERAL / CELL</small></div>
+        <div className="mesh-generator-controls">
+          <label>WIDTH · m<input type="number" min="0" step="any" value={width} onChange={e => setWidth(e.currentTarget.valueAsNumber)} /></label>
+          <label>HEIGHT · m<input type="number" min="0" step="any" value={height} onChange={e => setHeight(e.currentTarget.valueAsNumber)} /></label>
+          <label>DIVISIONS X<input type="number" min="1" step="1" value={divisionsX} onChange={e => setDivisionsX(e.currentTarget.valueAsNumber)} /></label>
+          <label>DIVISIONS Y<input type="number" min="1" step="1" value={divisionsY} onChange={e => setDivisionsY(e.currentTarget.valueAsNumber)} /></label>
+          <label>YOUNG'S MODULUS · Pa<input type="number" min="0" step="any" value={youngsModulus} onChange={e => setYoungsModulus(e.currentTarget.valueAsNumber)} /></label>
+          <label>POISSON RATIO<input type="number" min="-1" max="0.499999" step="any" value={poisson} onChange={e => setPoisson(e.currentTarget.valueAsNumber)} /></label>
+          <label>THICKNESS · m<input type="number" min="0" step="any" value={thickness} onChange={e => setThickness(e.currentTarget.valueAsNumber)} /></label>
+          <label>TOTAL X LOAD · N<input type="number" step="any" value={totalForce} onChange={e => setTotalForce(e.currentTarget.valueAsNumber)} /></label>
+        </div>
+        <div className="panel-actions"><button className="small-action" onClick={generateMesh}><Plus size={14} /> Generate Q4 mesh</button><label>FORMULATION<select value={formulation} disabled={busy} onChange={e => { setFormulation(e.target.value as CSTFormulation); setResult(null); }}><option value="plane-stress">Plane stress</option><option value="plane-strain">Plane strain</option></select></label><button className="solve-button" disabled={busy} onClick={solve}><Play size={15} fill="currentColor" /> {busy ? "SOLVING..." : result ? "RE-RUN ANALYSIS" : "SOLVE Q4 MODEL"}</button></div>
+        <p className="hint">The mesh generator applies a uniform horizontal traction to the right boundary and fixes the left boundary. Edit the geometry, material and load values above, then regenerate to apply them. Dense direct solver limit: 300 DOFs. Q4 results are retained at four Gauss points per element.</p>
+      </article>
+      <article className="panel model-panel">
+        <div className="panel-title"><div><label>02 / PREPROCESSOR AND POSTPROCESSOR</label><h2>Q4 mesh and deformed configuration</h2></div><small>{model.nodes.length} NODES · {model.elements.length} Q4 ELEMENTS</small></div>
+        <div className="viewport continuum-viewport">
+          <div className="gridbg" />
+          <svg viewBox="0 0 640 290" role="img" aria-label="Q4 finite element mesh">
+            {model.elements.map(element => {
+              const deformed = result !== null;
+              const points = element.nodes.map(id => screenPoint(id, deformed));
+              const stress = result ? result.elements[element.id].integrationPoints.reduce((sum, p) => sum + p.vonMises / 4, 0) : 0;
+              const fill = stressRange ? contourColor(stress, stressRange) : "#5ac0af";
+              return <g key={element.id}><polygon points={points.map(p => `${p.x},${p.y}`).join(" ")} fill={result ? fill : "#5ac0af"} fillOpacity={result ? 0.45 : 0.12} stroke="#d4e2e8" strokeWidth="1.5" /><text x={points.reduce((s,p)=>s+p.x/4,0)} y={points.reduce((s,p)=>s+p.y/4,0)} fill="#f1f5f7" fontSize="9" textAnchor="middle" paintOrder="stroke" stroke="#172430" strokeWidth="3">{element.id}</text></g>;
+            })}
+            {model.nodes.map(node => { const p = screenPoint(node.id, result !== null); return <g key={node.id}><circle cx={p.x} cy={p.y} r="3.5" fill="#f4f6f7" /><text x={p.x} y={p.y-8} fontSize="9" fill="#f1f5f7" textAnchor="middle" paintOrder="stroke" stroke="#172430" strokeWidth="3">{node.id}</text></g>; })}
+          </svg>
+          <small>{result ? "DEFORMED Q4 MESH · COLOUR = ELEMENT GAUSS-POINT MEAN VON MISES" : "Q4 MESH CONNECTIVITY · NOT TO SCALE"}</small>
+        </div>
+        {result && <div className="metrics"><div className="metric"><label>MAX DISPLACEMENT</label><strong>{(result.maxDisplacement * 1000).toFixed(6)}<small> mm</small></strong></div><div className="metric"><label>MAX GAUSS-POINT VON MISES</label><strong>{(maxStress / 1e6).toFixed(4)}<small> MPa</small></strong></div><div className="metric"><label>FREE-DOF RESIDUAL</label><strong>{result.freeDofResidual.toExponential(2)}<small> N</small></strong></div><div className="metric"><label>FORCE BALANCE</label><strong>{result.forceBalance.resultant.toExponential(2)}<small> N</small></strong></div></div>}
+      </article>
+      <article className="panel results">
+        <div className="panel-title"><div><label>03 / SOLVER OUTPUT</label><h2>Gauss-point stress and strain</h2></div><small className={result ? "success" : "waiting"}>{result ? "SOLVED" : "AWAITING SOLUTION"}</small></div>
+        {result ? <div className="result-table continuum-result-table">
+          <div className="result-head"><span>ELEMENT / GP</span><span>ξ</span><span>η</span><span>σX · MPa</span><span>σY · MPa</span><span>τXY · MPa</span><span>σZ · MPa</span><span>VON MISES · MPa</span></div>
+          {model.elements.flatMap(element => result.elements[element.id].integrationPoints.map((point,index) => <div className="result-row" key={element.id + index}><strong>{element.id} / {index+1}</strong><span>{point.xi.toFixed(3)}</span><span>{point.eta.toFixed(3)}</span><span>{(point.stress.sx/1e6).toFixed(4)}</span><span>{(point.stress.sy/1e6).toFixed(4)}</span><span>{(point.stress.txy/1e6).toFixed(4)}</span><span>{(point.stress.sz/1e6).toFixed(4)}</span><span>{(point.vonMises/1e6).toFixed(4)}</span></div>))}
+        </div> : <div className="empty">Generate a mesh and solve the model to inspect nodal displacements, reactions and Gauss-point stresses.</div>}
+        <div className="disclaimer">Q4 LINEAR-STATIC KERNEL <span>2×2 Gauss integration · small strain · isotropic linear elasticity · experimental and not validated for safety-critical design</span></div>
+      </article>
+      {result && <EngineeringReport title={`2D ${formulation} — Q4 Linear Static Analysis`} subtitle="Four-node bilinear isoparametric quadrilateral · 2×2 Gauss integration · SI units" generatedAt={new Date().toLocaleString()} summary={[`${model.nodes.length} nodes · ${model.elements.length} Q4 elements · ${model.materials.length} materials`,`Formulation: ${formulation}`,`Maximum displacement: ${(result.maxDisplacement*1000).toFixed(6)} mm`,`Maximum Gauss-point von Mises: ${(maxStress/1e6).toFixed(4)} MPa`,`Free-DOF residual: ${result.freeDofResidual.toExponential(3)} N`,`Global force-balance residual: ${result.forceBalance.resultant.toExponential(3)} N`]} tables={reportTables} notes={<ul><li>Four-node bilinear isoparametric Q4 elements with full 2×2 Gauss integration.</li><li>Stress and strain are reported at integration points; no nodal extrapolation or averaging is performed.</li><li>Linear isotropic elasticity, small displacement and small strain assumptions.</li><li>Dense direct solver is limited to 300 global DOFs; larger models require a validated sparse Q4 solver.</li><li>Numerical residuals do not establish mesh convergence or independent physical validation.</li></ul>} />}
+      <footer>CIVIL ENGINEERING SOLVER <span>Q4 CONTINUUM FEM · EXPERIMENTAL</span></footer>
+    </div>
+  </main>;
+}
