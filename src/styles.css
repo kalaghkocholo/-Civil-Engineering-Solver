@@ -110,3 +110,5 @@
 .project-name-input{width:150px;min-width:90px;background:#101c26;border:1px solid #344955;border-radius:4px;padding:8px 9px;color:#dce8ed;font:inherit;font-size:10px}
 .project-name-input:focus-visible{outline:2px solid #62b9aa;outline-offset:2px}
 @media(max-width:620px){.project-name-input{width:105px}}
+
+.continuum-stress-table .result-head,.continuum-stress-table .result-row{grid-template-columns:.8fr repeat(5,1fr);min-width:660px}
