@@ -52,13 +52,28 @@ describe("Sparse Q4 continuum solver", () => {
     expect(model.nodes.length * 2).toBe(338);
     expect(() => solveQ4_2D(model)).toThrow(/maximum is 300/);
     const result = solveQ4_2DSparse(model, "plane-stress", { tolerance: 1e-10 });
-    expect(result.solver.method).toBe("jacobi-preconditioned-conjugate-gradient");
+    expect(result.solver.method).toBe("incomplete-cholesky-zero-fill-pcg");
     expect(result.solver.iterations).toBeGreaterThan(0);
     expect(result.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
     expect(result.freeDofResidual).toBeLessThan(3e-4);
     expect(result.forceBalance.resultant).toBeLessThan(1e-3);
     expect(result.displacement.N6_6.ux).toBeCloseTo(affine(1, 0.5).ux, 8);
     expect(result.displacement.N6_6.uy).toBeCloseTo(affine(1, 0.5).uy, 8);
+  });
+
+
+  it("retains Jacobi as an explicit comparison and fallback option", () => {
+    const model = rectangularPatch(12);
+    const ichol = solveQ4_2DSparse(model);
+    const jacobi = solveQ4_2DSparse(model, "plane-stress", { preconditioner: "jacobi" });
+    expect(jacobi.solver.method).toBe("jacobi-preconditioned-conjugate-gradient");
+    expect(ichol.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
+    expect(jacobi.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
+    for (const node of model.nodes) {
+      expect(ichol.displacement[node.id].ux).toBeCloseTo(jacobi.displacement[node.id].ux, 8);
+      expect(ichol.displacement[node.id].uy).toBeCloseTo(jacobi.displacement[node.id].uy, 8);
+    }
+    expect(ichol.solver.iterations).toBeLessThanOrEqual(jacobi.solver.iterations);
   });
 
   it("integrates Q4 edge traction and body force consistently", () => {
