@@ -56,7 +56,7 @@ describe("Plane-strain CST formulation", () => {
       expect(result.elements[element.id].stress.sx).toBeCloseTo(expectedSx, 3);
       expect(result.elements[element.id].stress.sy).toBeCloseTo(expectedSy, 3);
       expect(result.elements[element.id].stress.txy).toBeCloseTo(expectedTxy, 3);
-      expect(result.elements[element.id].stress.sz).toBeCloseTo(expectedSz, 3);
+      expect(result.elements[element.id].stress.sz!).toBeCloseTo(expectedSz, 3);
     }
     const dense = result.elements.T1;
     const vmExpected = Math.sqrt(0.5 * ((expectedSx - expectedSy) ** 2
@@ -71,7 +71,7 @@ describe("Plane-strain CST formulation", () => {
       expect(sparse.displacement[node.id].ux).toBeCloseTo(dense.displacement[node.id].ux, 11);
       expect(sparse.displacement[node.id].uy).toBeCloseTo(dense.displacement[node.id].uy, 11);
     }
-    expect(sparse.elements.T1.stress.sz).toBeCloseTo(dense.elements.T1.stress.sz!, 3);
+    expect(sparse.elements.T1.stress.sz!).toBeCloseTo(dense.elements.T1.stress.sz!, 3);
     expect(sparse.forceBalance.resultant).toBeLessThan(1e-5);
   });
 });
