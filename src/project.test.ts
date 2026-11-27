@@ -16,7 +16,7 @@ const continuumModel: PlaneStressCSTModel = {
   materials: [{ id: "steel", E: 210e9, nu: 0.3, thickness: 0.01 }],
   elements: [{ id: "T1", nodes: ["A", "B", "C"], material: "steel" }],
   loads: [{ node: "C", fx: 100, fy: 0 }],
-  supports: [{ node: "A", ux: 0, uy: 0 }, { node: "B", ux: null, uy: 0 }]
+  supports: [{ node: "A", ux: 0, uy: 0 }, { node: "B", ux: 0.00125, uy: -0.0025 }]
 };
 
 const documentWith = (change: (project: ReturnType<typeof createProject>) => unknown) =>
@@ -39,6 +39,8 @@ describe("CESPROJ project document", () => {
     expect(parsed.analysis.elementFamily).toBe("cst-2d");
     if (parsed.schemaVersion !== 2) throw new Error("Expected a continuum project.");
     expect(parsed.model.elements[0].nodes).toEqual(["A", "B", "C"]);
+    expect(parsed.model.supports[1].ux).toBe(0.00125);
+    expect(parsed.model.supports[1].uy).toBe(-0.0025);
   });
 
   it("validates continuum material, element references, geometry and prescribed supports", () => {
