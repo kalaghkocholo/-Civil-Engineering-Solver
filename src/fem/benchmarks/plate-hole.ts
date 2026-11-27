@@ -194,6 +194,63 @@ export function evaluateKirschBenchmark(
 }
 
 
+export type KirschPointComparison = {
+  elementId: string;
+  point: { x: number; y: number };
+  radius: number;
+  angleRadians: number;
+  finiteElementHoopStress: number;
+  kirschHoopStress: number;
+  absoluteError: number;
+  relativeError: number;
+};
+
+export function evaluateKirschAtPoint(
+  model: PlaneStressCSTModel,
+  result: PlaneStressCSTResult,
+  definition: PlateHoleBenchmarkDefinition,
+  point: { x: number; y: number }
+): KirschPointComparison {
+  if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+    throw new Error("Kirsch sample point coordinates must be finite.");
+  }
+  const radius = Math.hypot(point.x, point.y);
+  const angle = Math.atan2(point.y, point.x);
+  if (radius <= definition.radius) throw new Error("Kirsch sample point must lie outside the circular hole.");
+  const nodeById = new Map(model.nodes.map(node => [node.id, node]));
+  const tolerance = 1e-10;
+  let selected: { id: string; sx: number; sy: number; txy: number; margin: number } | null = null;
+  for (const element of model.elements) {
+    const vertices = element.nodes.map(id => nodeById.get(id));
+    if (vertices.some(node => !node)) continue;
+    const [a, b, c] = vertices as NonNullable<typeof vertices[number]>[];
+    const denominator = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
+    if (denominator === 0) continue;
+    const wa = ((b.y - c.y) * (point.x - c.x) + (c.x - b.x) * (point.y - c.y)) / denominator;
+    const wb = ((c.y - a.y) * (point.x - c.x) + (a.x - c.x) * (point.y - c.y)) / denominator;
+    const wc = 1 - wa - wb;
+    if (wa < -tolerance || wb < -tolerance || wc < -tolerance
+      || wa > 1 + tolerance || wb > 1 + tolerance || wc > 1 + tolerance) continue;
+    const stress = result.elements[element.id]?.stress;
+    if (!stress) continue;
+    const margin = Math.min(wa, wb, wc);
+    if (!selected || margin > selected.margin) {
+      selected = { id: element.id, ...stress, margin };
+    }
+  }
+  if (!selected) throw new Error(`No solved CST element contains the Kirsch sample point (${point.x}, ${point.y}).`);
+  const sin = Math.sin(angle), cos = Math.cos(angle);
+  const finiteElementHoopStress = selected.sx * sin * sin + selected.sy * cos * cos - 2 * selected.txy * sin * cos;
+  const kirschHoopStress = kirschPolarStress(radius, angle, definition.radius, definition.farFieldStress).sigmaThetaTheta;
+  const absoluteError = Math.abs(finiteElementHoopStress - kirschHoopStress);
+  return {
+    elementId: selected.id, point: { ...point }, radius, angleRadians: angle,
+    finiteElementHoopStress, kirschHoopStress, absoluteError,
+    relativeError: Math.abs(kirschHoopStress) > 1e-12
+      ? absoluteError / Math.abs(kirschHoopStress) : Number.NaN
+  };
+}
+
 export type KirschConvergenceRow = {
   circumferentialDivisions: number;
   radialDivisions: number;
@@ -201,34 +258,51 @@ export type KirschConvergenceRow = {
   elements: number;
   dofs: number;
   sampleRadius: number;
-  finiteElementHoopStress: number;
-  kirschHoopStress: number;
-  relativeError: number;
+  sampleCount: number;
+  rmsRelativeError: number;
+  maximumRelativeError: number;
 };
 
-/** Runs a reproducible sequence of meshes; reported errors are pointwise diagnostics, not a norm proof. */
+/**
+ * Compares all meshes at the same physical points on a sampling ring.
+ * This is a pointwise stress-field convergence diagnostic, not an energy-norm proof.
+ */
 export function runKirschConvergenceStudy(
   resolutions: { circumferentialDivisions: number; radialDivisions: number }[] = [
     { circumferentialDivisions: 8, radialDivisions: 3 },
     { circumferentialDivisions: 16, radialDivisions: 4 },
     { circumferentialDivisions: 24, radialDivisions: 5 }
-  ]
+  ],
+  sampleRadius = 1.25,
+  sampleCount = 16
 ): KirschConvergenceRow[] {
   if (resolutions.length < 2) throw new Error("A convergence study requires at least two mesh resolutions.");
+  if (!Number.isFinite(sampleRadius) || sampleRadius <= 1 || !Number.isInteger(sampleCount) || sampleCount < 4) {
+    throw new Error("Kirsch sampling radius must exceed the default unit hole radius and sample count must be an integer >= 4.");
+  }
   return resolutions.map(resolution => {
     const { model, definition } = generatePlateWithCircularHole(resolution);
     const result = solvePlaneStressCST(model);
-    const comparison = evaluateKirschBenchmark(model, result, definition);
+    const comparisons = Array.from({ length: sampleCount }, (_, index) => {
+      const angle = 2 * Math.PI * (index + 0.371) / sampleCount;
+      return evaluateKirschAtPoint(model, result, definition, {
+        x: sampleRadius * Math.cos(angle),
+        y: sampleRadius * Math.sin(angle)
+      });
+    });
+    const errorSquared = comparisons.reduce((sum, item) => sum + item.absoluteError ** 2, 0);
+    const exactSquared = comparisons.reduce((sum, item) => sum + item.kirschHoopStress ** 2, 0);
+    const relativeErrors = comparisons.map(item => item.relativeError);
     return {
       circumferentialDivisions: resolution.circumferentialDivisions,
       radialDivisions: resolution.radialDivisions,
       nodes: model.nodes.length,
       elements: model.elements.length,
       dofs: model.nodes.length * 2,
-      sampleRadius: comparison.radiusAtSample,
-      finiteElementHoopStress: comparison.finiteElementHoopStress,
-      kirschHoopStress: comparison.kirschHoopStress,
-      relativeError: comparison.relativeError
+      sampleRadius,
+      sampleCount,
+      rmsRelativeError: exactSquared > 0 ? Math.sqrt(errorSquared / exactSquared) : Number.NaN,
+      maximumRelativeError: Math.max(...relativeErrors)
     };
   });
 }
