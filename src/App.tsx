@@ -1,4 +1,172 @@
-import{useState}from"react";import{Activity,Box,FileText,Grid3X3,Layers,Play,Settings2}from"lucide-react";import{solveTruss2D,type Model}from"./solver";
-const model:Model={nodes:[{id:"A",x:0,y:0},{id:"B",x:2,y:0}],members:[{id:"AB",a:"A",b:"B",E:200e9,A:.01}],loads:[{node:"B",fx:10000,fy:0}],supports:[{node:"A",ux:true,uy:true},{node:"B",ux:false,uy:true}]};
-export default function App(){const[run,setRun]=useState(false);const[result,setResult]=useState<ReturnType<typeof solveTruss2D>|null>(null);const[error,setError]=useState("");function solve(){try{setResult(solveTruss2D(model));setError("");setRun(true)}catch(e){setError(e instanceof Error?e.message:"Solver error");setRun(false)}}return <main className="app"><header><div className="brand"><Activity/><div><b>CIVIL</b><small>ENGINEERING SOLVER</small></div></div><span className="online">● LOCAL WORKSPACE　 /　 0.1.0 FOUNDATION</span></header><div className="layout"><aside><label>WORKSPACE</label><div className="nav active"><Grid3X3/> Model & Analysis</div><div className="nav muted"><Layers/> Results Explorer</div><div className="nav muted"><FileText/> Engineering Report</div><hr/><label>MODEL TREE</label><div className="tree"><Box/> Geometry <b>02 nodes</b></div><div className="sub">1 truss member</div><div className="tree"><Settings2/> Loads & Supports</div><p className="aside-note">2D linear-elastic truss kernel<br/>SI units · N · m · Pa</p></aside><section className="main"><div className="heading"><div><label>STRUCTURAL ANALYSIS / WORKSPACE 01</label><h1>Model & Analysis</h1><p>Structural model verification workspace</p></div><span className="tag">STATIC · LINEAR</span></div><div className="columns"><article className="panel"><div className="panel-title"><div><label>01 / MODEL VIEW</label><h2>Geometry & boundary conditions</h2></div><small>DEMO MODEL</small></div><div className="viewport"><div className="gridbg"/><svg viewBox="0 0 640 280" role="img" aria-label="Axial bar with fixed support and 10 kilonewton tensile load"><line x1="110" y1="130" x2="515" y2="130" stroke="#5ac0af" strokeWidth="7" strokeLinecap="round"/><circle cx="110" cy="130" r="7" fill="#e7eff5"/><circle cx="515" cy="130" r="7" fill="#e7eff5"/><path d="M88 145h44l-22 19zM88 165h44m-40 5-5 7m16-7-5 7m16-7-5 7m16-7-5 7" fill="none" stroke="#91a9b8" strokeWidth="2"/><path d="M515 130h75m-10-7 10 7-10 7" fill="none" stroke="#f2aa63" strokeWidth="2.5"/><text x="110" y="105" fill="#e7eff5" textAnchor="middle" fontSize="13">A · FIXED</text><text x="515" y="105" fill="#e7eff5" textAnchor="middle" fontSize="13">B · LOAD</text><text x="310" y="112" fill="#5ac0af" textAnchor="middle" fontSize="12">TRUSS MEMBER AB</text><text x="555" y="110" fill="#f2aa63" fontSize="11">10 kN</text><text x="310" y="205" fill="#8ca0ae" textAnchor="middle" fontSize="12">L = 2.000 m · A = 0.010 m²</text></svg><small>XY PLANE · SCHEMATIC</small></div><div className="legend"><span>━ Member</span><span>● Node</span><span>→ Applied load</span></div></article><article className="panel setup"><div className="panel-title"><div><label>02 / SOLUTION SETUP</label><h2>Analysis parameters</h2></div></div>{[["Analysis type","Linear static"],["Element formulation","2D truss · 2 DOF / node"],["Constitutive model","Isotropic linear elasticity"],["Young's modulus","200.00 GPa"],["Cross-sectional area","0.0100 m²"]].map(([a,b])=><div className="field" key={a}><label>{a}</label><span>{b}</span></div>)}<button onClick={solve}><Play size={15} fill="currentColor"/> {run?"RE-RUN ANALYSIS":"SOLVE MODEL"}</button><p className="hint">Direct stiffness method · Gaussian elimination with partial pivoting</p></article></div><article className="panel results"><div className="panel-title"><div><label>03 / SOLVER OUTPUT</label><h2>Solution summary</h2></div><small className={run?"success":"waiting"}>{run?"CONVERGED":"AWAITING SOLUTION"}</small></div>{result?<div className="metrics"><Metric label="MAX DISPLACEMENT" value={(result.maxDisplacement*1000).toFixed(4)} unit="mm"/><Metric label="AXIAL STRESS" value={(result.stress.AB/1e6).toFixed(3)} unit="MPa"/><Metric label="AXIAL FORCE" value={(result.axialForce.AB/1000).toFixed(3)} unit="kN"/><Metric label="FREE-DOF RESIDUAL" value={result.freeDofResidual.toExponential(2)} unit="N"/></div>:<div className="empty"><Activity/> Run the analysis to calculate displacement, axial force, stress and equilibrium residual.</div>}{error&&<p className="error">{error}</p>}<div className="disclaimer">VERIFICATION CASE ONLY <span>Single axial member benchmark · Not a general-purpose FEM solver</span></div></article><footer>CIVIL ENGINEERING SOLVER <span>NUMERICAL FOUNDATION · 2026</span></footer></section></div></main>}
-function Metric({label,value,unit}:{label:string;value:string;unit:string}){return <div className="metric"><label>{label}</label><strong>{value}<small> {unit}</small></strong></div>}
+import { useState } from "react";
+import { Activity, Box, FileText, Grid3X3, Layers, Play, Settings2 } from "lucide-react";
+import { solveTruss2D, type Model, type Result } from "./solver";
+
+type Inputs = { lengthM: number; areaMm2: number; youngsGPa: number; loadKN: number };
+
+const initialInputs: Inputs = {
+  lengthM: 2,
+  areaMm2: 10000,
+  youngsGPa: 200,
+  loadKN: 10
+};
+
+function buildModel(input: Inputs): Model {
+  return {
+    nodes: [
+      { id: "A", x: 0, y: 0 },
+      { id: "B", x: input.lengthM, y: 0 }
+    ],
+    members: [{
+      id: "AB",
+      a: "A",
+      b: "B",
+      E: input.youngsGPa * 1e9,
+      A: input.areaMm2 * 1e-6
+    }],
+    loads: [{ node: "B", fx: input.loadKN * 1000, fy: 0 }],
+    supports: [
+      { node: "A", ux: true, uy: true },
+      { node: "B", ux: false, uy: true }
+    ]
+  };
+}
+
+export default function App() {
+  const [inputs, setInputs] = useState<Inputs>(initialInputs);
+  const [result, setResult] = useState<Result | null>(null);
+  const [error, setError] = useState("");
+
+  function update<K extends keyof Inputs>(key: K, value: number) {
+    setInputs(current => ({ ...current, [key]: value }));
+    setResult(null);
+    setError("");
+  }
+
+  function solve() {
+    try {
+      setResult(solveTruss2D(buildModel(inputs)));
+      setError("");
+    } catch (cause) {
+      setResult(null);
+      setError(cause instanceof Error ? cause.message : "Solver error");
+    }
+  }
+
+  const solved = result !== null;
+  return (
+    <main className="app">
+      <header>
+        <div className="brand">
+          <Activity />
+          <div><b>CIVIL</b><small>ENGINEERING SOLVER</small></div>
+        </div>
+        <span className="online">● LOCAL WORKSPACE　 /　 0.1.0 FOUNDATION</span>
+      </header>
+
+      <div className="layout">
+        <aside>
+          <label>WORKSPACE</label>
+          <div className="nav active"><Grid3X3 /> Model & Analysis</div>
+          <div className="nav muted"><Layers /> Results Explorer</div>
+          <div className="nav muted"><FileText /> Engineering Report</div>
+          <hr />
+          <label>MODEL TREE</label>
+          <div className="tree"><Box /> Geometry <b>02 nodes</b></div>
+          <div className="sub">1 truss member</div>
+          <div className="tree"><Settings2 /> Loads & Supports</div>
+          <p className="aside-note">2D linear-elastic truss kernel<br />SI units · N · m · Pa</p>
+        </aside>
+
+        <section className="main">
+          <div className="heading">
+            <div>
+              <label>STRUCTURAL ANALYSIS / WORKSPACE 01</label>
+              <h1>Model & Analysis</h1>
+              <p>Adjust the benchmark model and inspect its numerical response.</p>
+            </div>
+            <span className="tag">STATIC · LINEAR</span>
+          </div>
+
+          <div className="columns">
+            <article className="panel">
+              <div className="panel-title">
+                <div><label>01 / MODEL VIEW</label><h2>Geometry & boundary conditions</h2></div>
+                <small>EDITABLE BENCHMARK</small>
+              </div>
+              <div className="viewport">
+                <div className="gridbg" />
+                <svg viewBox="0 0 640 280" role="img" aria-label="Editable two-node axial bar benchmark with fixed support and tensile load">
+                  <line x1="110" y1="130" x2="515" y2="130" stroke="#5ac0af" strokeWidth="7" strokeLinecap="round" />
+                  <circle cx="110" cy="130" r="7" fill="#e7eff5" />
+                  <circle cx="515" cy="130" r="7" fill="#e7eff5" />
+                  <path d="M88 145h44l-22 19zM88 165h44m-40 5-5 7m16-7-5 7m16-7-5 7m16-7-5 7" fill="none" stroke="#91a9b8" strokeWidth="2" />
+                  <path d="M515 130h75m-10-7 10 7-10 7" fill="none" stroke="#f2aa63" strokeWidth="2.5" />
+                  <text x="110" y="105" fill="#e7eff5" textAnchor="middle" fontSize="13">A · FIXED</text>
+                  <text x="515" y="105" fill="#e7eff5" textAnchor="middle" fontSize="13">B · LOAD</text>
+                  <text x="310" y="112" fill="#5ac0af" textAnchor="middle" fontSize="12">TRUSS MEMBER AB</text>
+                  <text x="555" y="110" fill="#f2aa63" fontSize="11">{inputs.loadKN} kN</text>
+                  <text x="310" y="205" fill="#8ca0ae" textAnchor="middle" fontSize="12">L = {inputs.lengthM.toFixed(3)} m · A = {(inputs.areaMm2 / 1e6).toFixed(5)} m²</text>
+                </svg>
+                <small>XY PLANE · SCHEMATIC</small>
+              </div>
+              <div className="legend"><span>━ Member</span><span>● Node</span><span>→ Applied load</span></div>
+            </article>
+
+            <article className="panel setup">
+              <div className="panel-title"><div><label>02 / SOLUTION SETUP</label><h2>Model parameters</h2></div></div>
+              <NumberField label="Member length" value={inputs.lengthM} unit="m" min={0.000001} step={0.1} onChange={v => update("lengthM", v)} />
+              <NumberField label="Cross-sectional area" value={inputs.areaMm2} unit="mm²" min={0.000001} step={100} onChange={v => update("areaMm2", v)} />
+              <NumberField label="Young's modulus" value={inputs.youngsGPa} unit="GPa" min={0.000001} step={1} onChange={v => update("youngsGPa", v)} />
+              <NumberField label="Axial load" value={inputs.loadKN} unit="kN" step={1} onChange={v => update("loadKN", v)} />
+              <div className="field"><label>Element formulation</label><span>2D truss · 2 DOF / node</span></div>
+              <button onClick={solve}><Play size={15} fill="currentColor" /> {solved ? "RE-RUN ANALYSIS" : "SOLVE MODEL"}</button>
+              <p className="hint">Direct stiffness method · Dense solver · SI internal units</p>
+            </article>
+          </div>
+
+          <article className="panel results">
+            <div className="panel-title">
+              <div><label>03 / SOLVER OUTPUT</label><h2>Solution summary</h2></div>
+              <small className={solved ? "success" : "waiting"}>{solved ? "SOLVED" : "AWAITING SOLUTION"}</small>
+            </div>
+            {result ? (
+              <>
+                <div className="metrics">
+                  <Metric label="MAX DISPLACEMENT" value={(result.maxDisplacement * 1000).toFixed(6)} unit="mm" />
+                  <Metric label="AXIAL STRESS" value={(result.stress.AB / 1e6).toFixed(4)} unit="MPa" />
+                  <Metric label="AXIAL FORCE" value={(result.axialForce.AB / 1000).toFixed(4)} unit="kN" />
+                  <Metric label="FREE-DOF RESIDUAL" value={result.freeDofResidual.toExponential(2)} unit="N" />
+                </div>
+                <div className="balance">GLOBAL FORCE-BALANCE RESIDUAL <strong>{result.forceBalance.resultant.toExponential(3)} N</strong></div>
+              </>
+            ) : (
+              <div className="empty"><Activity /> Run the analysis to calculate displacement, axial force, stress and support reactions.</div>
+            )}
+            {error && <p className="error">{error}</p>}
+            <div className="disclaimer">VERIFICATION CASE ONLY <span>Single axial member benchmark · Not a general-purpose FEM solver</span></div>
+          </article>
+          <footer>CIVIL ENGINEERING SOLVER <span>NUMERICAL FOUNDATION · 2026</span></footer>
+        </section>
+      </div>
+    </main>
+  );
+}
+
+function NumberField({ label, value, unit, min, step, onChange }: {
+  label: string; value: number; unit: string; min?: number; step: number; onChange: (value: number) => void;
+}) {
+  return (
+    <div className="field">
+      <label>{label}</label>
+      <div className="number-control">
+        <input type="number" value={value} min={min} step={step} onChange={event => onChange(event.currentTarget.valueAsNumber)} />
+        <span>{unit}</span>
+      </div>
+    </div>
+  );
+}
+
+function Metric({ label, value, unit }: { label: string; value: string; unit: string }) {
+  return <div className="metric"><label>{label}</label><strong>{value}<small> {unit}</small></strong></div>;
+}
