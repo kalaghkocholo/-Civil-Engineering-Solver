@@ -73,6 +73,14 @@ export type PlaneStressEdgeTraction2D = {
   ty: number;
 };
 
+/** Constant body-force density over one CST element; components are N/m³. */
+export type PlaneStressBodyForce2D = {
+  id: string;
+  element: string;
+  bx: number;
+  by: number;
+};
+
 /** Prescribed in-plane displacements; null means the corresponding DOF is free. */
 export type PlaneStressSupport2D = {
   node: string;
@@ -88,6 +96,8 @@ export type PlaneStressCSTModel = {
   supports: PlaneStressSupport2D[];
   /** Optional for backward compatibility with earlier CESPROJ v2 files. */
   edgeTractions?: PlaneStressEdgeTraction2D[];
+  /** Optional constant element body-force densities in N/m³. */
+  bodyForces?: PlaneStressBodyForce2D[];
 };
 
 export type PlaneStressCSTAnalysis = {
