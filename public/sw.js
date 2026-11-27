@@ -1,8 +1,8 @@
-const CACHE_NAME = "civil-shell-v3";
-const APP_SHELL = ["/", "/manifest.webmanifest", "/icon.svg", "/.vite/manifest.json"];
+const CACHE_NAME = "civil-shell-v4";
+const APP_SHELL = ["/", "/manifest.webmanifest", "/icon.svg", "/manifest.json"];
 
 async function precacheApplication() {
-  const response = await fetch("/.vite/manifest.json", { cache: "no-cache" });
+  const response = await fetch("/manifest.json", { cache: "no-cache" });
   if (!response.ok) throw new Error("The Vite asset manifest could not be fetched.");
   const manifest = await response.json();
   const assets = new Set(APP_SHELL);
