@@ -63,10 +63,10 @@ describe("Kirsch circular-hole benchmark", () => {
     expect(rows.every(row => row.dofs <= 300)).toBe(true);
   });
 
-  it("rejects invalid angular resolution and meshes beyond the dense solver limit", () => {
+  it("rejects invalid angular resolution and meshes beyond the sparse safety limit", () => {
     expect(() => generatePlateWithCircularHole({ circumferentialDivisions: 10 }))
       .toThrow(/multiple of 8/);
-    expect(() => generatePlateWithCircularHole({ circumferentialDivisions: 32, radialDivisions: 5 }))
-      .toThrow(/dense solver limit/);
+    expect(() => generatePlateWithCircularHole({ circumferentialDivisions: 32, radialDivisions: 156 }))
+      .toThrow(/5,000 nodes/);
   });
 });
