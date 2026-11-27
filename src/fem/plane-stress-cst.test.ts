@@ -100,6 +100,31 @@ describe("Plane-stress CST solver — constant-strain patch verification", () =>
     expect(result.forceBalance.resultant).toBeLessThan(1e-5);
   });
 
+  it("integrates constant global traction consistently along a CST edge", () => {
+    const model: PlaneStressCSTModel = {
+      nodes: [
+        { id: "A", x: 0, y: 0 },
+        { id: "B", x: 1, y: 0 },
+        { id: "C", x: 0, y: 1 }
+      ],
+      materials: [{ id: "traction-mat", E: 1000, nu: 0.25, thickness: 0.2 }],
+      elements: [{ id: "T1", nodes: ["A", "B", "C"], material: "traction-mat" }],
+      loads: [],
+      supports: [
+        { node: "A", ux: 0, uy: 0 },
+        { node: "B", ux: null, uy: 0 }
+      ],
+      edgeTractions: [{ id: "Q1", element: "T1", edge: 0, tx: 10, ty: 0 }]
+    };
+    const result = solvePlaneStressCST(model);
+    const reactionX = Object.values(result.reactions).reduce((sum, value) => sum + value.rx, 0);
+    const reactionY = Object.values(result.reactions).reduce((sum, value) => sum + value.ry, 0);
+    // Resultant = traction * edge length * thickness = 10 * 1 * 0.2 = 2 N.
+    expect(reactionX).toBeCloseTo(-2, 10);
+    expect(reactionY).toBeCloseTo(0, 10);
+    expect(result.forceBalance.resultant).toBeLessThan(1e-10);
+  });
+
   it("detects an unconstrained rigid-body mode", () => {
     const model: PlaneStressCSTModel = {
       nodes: [
