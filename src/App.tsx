@@ -1,65 +1,97 @@
-import { useRef, useState, type ChangeEvent } from "react";
-import { Activity, Box, Download, FileText, Grid3X3, Layers, Play, Save, Settings2, Upload } from "lucide-react";
+import { useMemo, useRef, useState, type ChangeEvent } from "react";
+import { Activity, Box, Download, FileText, Grid3X3, Layers, Play, Plus, Save, Settings2, Trash2, Upload } from "lucide-react";
 import { solveTruss2D, type Result } from "./solver";
-import type { Model } from "./domain/model";
+import type { Model, Node2D, TrussMember2D, NodalLoad2D, NodalSupport2D } from "./domain/model";
 import { createProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
 import { saveProjectLocally } from "./project-storage";
 
-type Inputs = { lengthM: number; areaMm2: number; youngsGPa: number; loadKN: number };
-const initialInputs: Inputs = { lengthM: 2, areaMm2: 10000, youngsGPa: 200, loadKN: 10 };
+const initialModel: Model = {
+  nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 2, y: 0 }],
+  members: [{ id: "AB", a: "A", b: "B", E: 200e9, A: 0.01 }],
+  loads: [{ node: "B", fx: 10000, fy: 0 }],
+  supports: [{ node: "A", ux: true, uy: true }, { node: "B", ux: false, uy: true }]
+};
 
-function buildModel(input: Inputs): Model {
-  return {
-    nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: input.lengthM, y: 0 }],
-    members: [{ id: "AB", a: "A", b: "B", E: input.youngsGPa * 1e9, A: input.areaMm2 * 1e-6 }],
-    loads: [{ node: "B", fx: input.loadKN * 1000, fy: 0 }],
-    supports: [
-      { node: "A", ux: true, uy: true },
-      { node: "B", ux: false, uy: true }
-    ]
-  };
+const cloneModel = (model: Model): Model => ({
+  nodes: model.nodes.map(node => ({ ...node })),
+  members: model.members.map(member => ({ ...member })),
+  loads: model.loads.map(load => ({ ...load })),
+  supports: model.supports.map(support => ({ ...support }))
+});
+
+function nextId(prefix: string, used: string[]): string {
+  let index = 1;
+  while (used.includes(`${prefix}${index}`)) index++;
+  return `${prefix}${index}`;
 }
 
-function inputsFromProject(model: Model): Inputs {
-  if (model.nodes.length !== 2 || model.members.length !== 1 || model.loads.length !== 1 || model.supports.length !== 2) {
-    throw new Error("This initial workspace can import only a two-node, one-member axial-bar benchmark.");
-  }
-  const member = model.members[0];
-  const a = model.nodes.find(node => node.id === member.a);
-  const b = model.nodes.find(node => node.id === member.b);
-  const load = model.loads[0];
-  if (!a || !b || Math.abs(a.y - b.y) > 1e-10 || Math.abs(load.fy) > 1e-10) {
-    throw new Error("The current benchmark workspace supports horizontal axial-bar projects only.");
-  }
-  const lengthM = Math.abs(b.x - a.x);
-  if (!(lengthM > 0) || !(member.E > 0) || !(member.A > 0)) {
-    throw new Error("Imported model has invalid geometry or material properties.");
-  }
-  return {
-    lengthM,
-    areaMm2: member.A * 1e6,
-    youngsGPa: member.E / 1e9,
-    loadKN: load.fx / 1000
-  };
-}
-
-export default function App() {
-  const [inputs, setInputs] = useState<Inputs>(initialInputs);
+function App() {
+  const [model, setModel] = useState<Model>(() => cloneModel(initialModel));
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
 
-  function update<K extends keyof Inputs>(key: K, value: number) {
-    setInputs(current => ({ ...current, [key]: value }));
+  function commit(next: Model) {
+    setModel(next);
     setResult(null);
     setError("");
     setNotice("");
   }
 
+  function updateNode(id: string, patch: Partial<Node2D>) {
+    commit({ ...model, nodes: model.nodes.map(node => node.id === id ? { ...node, ...patch } : node) });
+  }
+  function updateMember(id: string, patch: Partial<TrussMember2D>) {
+    commit({ ...model, members: model.members.map(member => member.id === id ? { ...member, ...patch } : member) });
+  }
+  function updateLoad(index: number, patch: Partial<NodalLoad2D>) {
+    commit({ ...model, loads: model.loads.map((load, i) => i === index ? { ...load, ...patch } : load) });
+  }
+  function updateSupport(node: string, patch: Partial<NodalSupport2D>) {
+    const exists = model.supports.some(support => support.node === node);
+    const supports = exists
+      ? model.supports.map(support => support.node === node ? { ...support, ...patch } : support)
+      : [...model.supports, { node, ux: false, uy: false, ...patch }];
+    commit({ ...model, supports });
+  }
+  function addNode() {
+    const id = nextId("N", model.nodes.map(node => node.id));
+    const maxX = Math.max(0, ...model.nodes.map(node => node.x));
+    commit({ ...model, nodes: [...model.nodes, { id, x: maxX + 1, y: 0 }] });
+  }
+  function removeNode(id: string) {
+    commit({
+      nodes: model.nodes.filter(node => node.id !== id),
+      members: model.members.filter(member => member.a !== id && member.b !== id),
+      loads: model.loads.filter(load => load.node !== id),
+      supports: model.supports.filter(support => support.node !== id)
+    });
+  }
+  function addMember() {
+    if (model.nodes.length < 2) return;
+    const used = model.members.map(member => member.id);
+    const a = model.nodes[0].id;
+    const b = model.nodes.find(node => node.id !== a && !model.members.some(member =>
+      (member.a === a && member.b === node.id) || (member.b === a && member.a === node.id)
+    ))?.id ?? model.nodes[1].id;
+    const member: TrussMember2D = { id: nextId("M", used), a, b, E: 200e9, A: 0.01 };
+    commit({ ...model, members: [...model.members, member] });
+  }
+  function addLoad() {
+    if (!model.nodes.length) return;
+    commit({ ...model, loads: [...model.loads, { node: model.nodes[model.nodes.length - 1].id, fx: 0, fy: -1000 }] });
+  }
+  function addSupport() {
+    const supported = new Set(model.supports.map(support => support.node));
+    const node = model.nodes.find(item => !supported.has(item.id));
+    if (!node) return;
+    updateSupport(node.id, { ux: true, uy: true });
+  }
+
   function solve() {
     try {
-      setResult(solveTruss2D(buildModel(inputs)));
+      setResult(solveTruss2D(model));
       setError("");
       setNotice("");
     } catch (cause) {
@@ -67,26 +99,22 @@ export default function App() {
       setError(cause instanceof Error ? cause.message : "Solver error");
     }
   }
-
   async function saveLocally() {
     try {
-      const project = createProject(buildModel(inputs), "Axial bar benchmark");
-      await saveProjectLocally(project);
+      await saveProjectLocally(createProject(model, "Structural model"));
       setNotice("Project saved in this browser's local storage.");
       setError("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Local save failed.");
     }
   }
-
   function exportProject() {
     try {
-      const project = createProject(buildModel(inputs), "Axial bar benchmark");
-      const blob = new Blob([projectToJson(project)], { type: "application/json" });
+      const blob = new Blob([projectToJson(createProject(model, "Structural model"))], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = "axial-bar-benchmark.cesproj";
+      anchor.download = "civil-structural-model.cesproj";
       anchor.click();
       URL.revokeObjectURL(url);
       setNotice("Project export prepared.");
@@ -95,20 +123,14 @@ export default function App() {
       setError(cause instanceof Error ? cause.message : "Project export failed.");
     }
   }
-
   async function importProject(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
     const file = input.files?.[0];
     if (!file) return;
     try {
-      if (file.size > MAX_PROJECT_FILE_BYTES) {
-        throw new Error("Project file exceeds the 20 MB import limit.");
-      }
+      if (file.size > MAX_PROJECT_FILE_BYTES) throw new Error("Project file exceeds the 20 MB import limit.");
       const project = parseProjectJson(await file.text());
-      const imported = inputsFromProject(project.model);
-      setInputs(imported);
-      setResult(null);
-      setError("");
+      commit(cloneModel(project.model));
       setNotice(`Imported project: ${project.metadata.name}`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Project import failed.");
@@ -117,23 +139,20 @@ export default function App() {
     }
   }
 
-  const solved = result !== null;
+  const supportByNode = useMemo(() => new Map(model.supports.map(support => [support.node, support])), [model.supports]);
+  const maxStress = result ? Math.max(0, ...Object.values(result.stress).map(Math.abs)) : 0;
   return (
     <main className="app">
       <header>
-        <div className="brand">
-          <Activity />
-          <div><b>CIVIL</b><small>ENGINEERING SOLVER</small></div>
-        </div>
+        <div className="brand"><Activity /><div><b>CIVIL</b><small>ENGINEERING SOLVER</small></div></div>
         <div className="header-actions">
           <button className="header-button" onClick={saveLocally}><Save size={14} /> Save</button>
           <button className="header-button" onClick={exportProject}><Download size={14} /> Export</button>
           <button className="header-button" onClick={() => fileInput.current?.click()}><Upload size={14} /> Import</button>
           <input ref={fileInput} className="hidden-file" type="file" accept=".cesproj,application/json" onChange={importProject} />
-          <span className="online">● LOCAL WORKSPACE　 /　 0.1.0 FOUNDATION</span>
+          <span className="online">● LOCAL WORKSPACE　 /　 0.2.0 MODEL EDITOR</span>
         </div>
       </header>
-
       <div className="layout">
         <aside>
           <label>WORKSPACE</label>
@@ -142,80 +161,125 @@ export default function App() {
           <div className="nav muted"><FileText /> Engineering Report</div>
           <hr />
           <label>MODEL TREE</label>
-          <div className="tree"><Box /> Geometry <b>02 nodes</b></div>
-          <div className="sub">1 truss member</div>
+          <div className="tree"><Box /> Geometry <b>{model.nodes.length} nodes</b></div>
+          <div className="sub">{model.members.length} truss members</div>
           <div className="tree"><Settings2 /> Loads & Supports</div>
-          <p className="aside-note">2D linear-elastic truss kernel<br />SI units · N · m · Pa</p>
+          <p className="aside-note">2D linear-elastic truss kernel<br />SI units · N · m · Pa<br />Dense solver · max 300 DOF</p>
         </aside>
-
         <section className="main">
           <div className="heading">
-            <div>
-              <label>STRUCTURAL ANALYSIS / WORKSPACE 01</label>
-              <h1>Model & Analysis</h1>
-              <p>Adjust the benchmark model and inspect its numerical response.</p>
-            </div>
+            <div><label>STRUCTURAL ANALYSIS / WORKSPACE 01</label><h1>Model & Analysis</h1><p>Build a 2D truss model, assign properties and inspect the numerical response.</p></div>
             <span className="tag">STATIC · LINEAR</span>
           </div>
-
           {notice && <div className="notice">{notice}</div>}
-          <div className="columns">
-            <article className="panel">
+          <article className="panel model-panel">
+            <div className="panel-title">
+              <div><label>01 / MODEL VIEW</label><h2>Geometry & boundary conditions</h2></div>
+              <small>2D TRUSS · SCHEMATIC</small>
+            </div>
+            <ModelViewport model={model} result={result} />
+            <div className="legend"><span>━ Member</span><span>● Node</span><span>→ Applied load</span><span>▧ Support</span></div>
+          </article>
+
+          <div className="editor-grid">
+            <article className="panel editor-panel">
               <div className="panel-title">
-                <div><label>01 / MODEL VIEW</label><h2>Geometry & boundary conditions</h2></div>
-                <small>EDITABLE BENCHMARK</small>
+                <div><label>02 / GEOMETRY</label><h2>Nodes</h2></div>
+                <button className="small-action" onClick={addNode}><Plus size={13} /> Add node</button>
               </div>
-              <div className="viewport">
-                <div className="gridbg" />
-                <svg viewBox="0 0 640 280" role="img" aria-label="Editable two-node axial bar benchmark with fixed support and tensile load">
-                  <line x1="110" y1="130" x2="515" y2="130" stroke="#5ac0af" strokeWidth="7" strokeLinecap="round" />
-                  <circle cx="110" cy="130" r="7" fill="#e7eff5" />
-                  <circle cx="515" cy="130" r="7" fill="#e7eff5" />
-                  <path d="M88 145h44l-22 19zM88 165h44m-40 5-5 7m16-7-5 7m16-7-5 7m16-7-5 7" fill="none" stroke="#91a9b8" strokeWidth="2" />
-                  <path d="M515 130h75m-10-7 10 7-10 7" fill="none" stroke="#f2aa63" strokeWidth="2.5" />
-                  <text x="110" y="105" fill="#e7eff5" textAnchor="middle" fontSize="13">A · FIXED</text>
-                  <text x="515" y="105" fill="#e7eff5" textAnchor="middle" fontSize="13">B · LOAD</text>
-                  <text x="310" y="112" fill="#5ac0af" textAnchor="middle" fontSize="12">TRUSS MEMBER AB</text>
-                  <text x="555" y="110" fill="#f2aa63" fontSize="11">{inputs.loadKN} kN</text>
-                  <text x="310" y="205" fill="#8ca0ae" textAnchor="middle" fontSize="12">L = {inputs.lengthM.toFixed(3)} m · A = {(inputs.areaMm2 / 1e6).toFixed(5)} m²</text>
-                </svg>
-                <small>XY PLANE · SCHEMATIC</small>
+              <div className="editor-table node-table">
+                <div className="table-head node-row"><span>ID</span><span>X · m</span><span>Y · m</span><span /></div>
+                {model.nodes.map(node => <div className="table-row node-row" key={node.id}>
+                  <strong>{node.id}</strong>
+                  <NumberInput ariaLabel={`${node.id} x coordinate`} value={node.x} onChange={x => updateNode(node.id, { x })} />
+                  <NumberInput ariaLabel={`${node.id} y coordinate`} value={node.y} onChange={y => updateNode(node.id, { y })} />
+                  <button className="icon-action danger" aria-label={`Delete node ${node.id}`} onClick={() => removeNode(node.id)}><Trash2 size={13} /></button>
+                </div>)}
+                {!model.nodes.length && <p className="table-empty">Add a node to begin defining geometry.</p>}
               </div>
-              <div className="legend"><span>━ Member</span><span>● Node</span><span>→ Applied load</span></div>
             </article>
 
-            <article className="panel setup">
-              <div className="panel-title"><div><label>02 / SOLUTION SETUP</label><h2>Model parameters</h2></div></div>
-              <NumberField label="Member length" value={inputs.lengthM} unit="m" min={0.000001} step={0.1} onChange={v => update("lengthM", v)} />
-              <NumberField label="Cross-sectional area" value={inputs.areaMm2} unit="mm²" min={0.000001} step={100} onChange={v => update("areaMm2", v)} />
-              <NumberField label="Young's modulus" value={inputs.youngsGPa} unit="GPa" min={0.000001} step={1} onChange={v => update("youngsGPa", v)} />
-              <NumberField label="Axial load" value={inputs.loadKN} unit="kN" step={1} onChange={v => update("loadKN", v)} />
-              <div className="field"><label>Element formulation</label><span>2D truss · 2 DOF / node</span></div>
-              <button onClick={solve}><Play size={15} fill="currentColor" /> {solved ? "RE-RUN ANALYSIS" : "SOLVE MODEL"}</button>
-              <p className="hint">Direct stiffness method · Dense solver · SI internal units</p>
+            <article className="panel editor-panel">
+              <div className="panel-title">
+                <div><label>03 / ELEMENTS</label><h2>Truss members</h2></div>
+                <button className="small-action" onClick={addMember} disabled={model.nodes.length < 2}><Plus size={13} /> Add member</button>
+              </div>
+              <div className="member-list">
+                {model.members.map(member => <div className="member-card" key={member.id}>
+                  <div className="member-card-head"><strong>{member.id}</strong><div className="member-connect">
+                    <select aria-label={`${member.id} start node`} value={member.a} onChange={event => updateMember(member.id, { a: event.target.value })}>{model.nodes.map(node => <option key={node.id} value={node.id}>{node.id}</option>)}</select>
+                    <span>→</span>
+                    <select aria-label={`${member.id} end node`} value={member.b} onChange={event => updateMember(member.id, { b: event.target.value })}>{model.nodes.map(node => <option key={node.id} value={node.id}>{node.id}</option>)}</select>
+                  </div><button className="icon-action danger" aria-label={`Delete member ${member.id}`} onClick={() => commit({ ...model, members: model.members.filter(item => item.id !== member.id) })}><Trash2 size={13} /></button></div>
+                  <div className="member-props">
+                    <label>E · GPa<NumberInput ariaLabel={`${member.id} Young modulus in GPa`} value={member.E / 1e9} min={0} onChange={v => updateMember(member.id, { E: v * 1e9 })} /></label>
+                    <label>Area · mm²<NumberInput ariaLabel={`${member.id} cross-sectional area in square millimetres`} value={member.A * 1e6} min={0} onChange={v => updateMember(member.id, { A: v * 1e-6 })} /></label>
+                  </div>
+                  {result && <div className="member-result">N = {(result.axialForce[member.id] / 1000).toFixed(4)} kN · σ = {(result.stress[member.id] / 1e6).toFixed(4)} MPa</div>}
+                </div>)}
+                {!model.members.length && <p className="table-empty">Add members to connect the model nodes.</p>}
+              </div>
+            </article>
+
+            <article className="panel editor-panel">
+              <div className="panel-title">
+                <div><label>04 / BOUNDARY CONDITIONS</label><h2>Supports</h2></div>
+                <button className="small-action" onClick={addSupport} disabled={model.supports.length >= model.nodes.length}><Plus size={13} /> Add support</button>
+              </div>
+              <div className="editor-table">
+                <div className="table-head support-row"><span>NODE</span><span>UX FIXED</span><span>UY FIXED</span><span /></div>
+                {model.supports.map(support => <div className="table-row support-row" key={support.node}>
+                  <strong>{support.node}</strong>
+                  <label className="check-cell"><input type="checkbox" checked={support.ux} onChange={event => updateSupport(support.node, { ux: event.target.checked })} /></label>
+                  <label className="check-cell"><input type="checkbox" checked={support.uy} onChange={event => updateSupport(support.node, { uy: event.target.checked })} /></label>
+                  <button className="icon-action danger" aria-label={`Remove support at ${support.node}`} onClick={() => commit({ ...model, supports: model.supports.filter(item => item.node !== support.node) })}><Trash2 size={13} /></button>
+                </div>)}
+                {!model.supports.length && <p className="table-empty">No supports defined. The model may be unstable.</p>}
+              </div>
+            </article>
+
+            <article className="panel editor-panel">
+              <div className="panel-title">
+                <div><label>05 / LOADING</label><h2>Nodal loads</h2></div>
+                <button className="small-action" onClick={addLoad} disabled={!model.nodes.length}><Plus size={13} /> Add load</button>
+              </div>
+              <div className="editor-table">
+                <div className="table-head load-row"><span>NODE</span><span>FX · N</span><span>FY · N</span><span /></div>
+                {model.loads.map((load, index) => <div className="table-row load-row" key={index}>
+                  <select aria-label={`Load ${index + 1} node`} value={load.node} onChange={event => updateLoad(index, { node: event.target.value })}>{model.nodes.map(node => <option key={node.id} value={node.id}>{node.id}</option>)}</select>
+                  <NumberInput ariaLabel={`Load ${index + 1} horizontal force`} value={load.fx} onChange={fx => updateLoad(index, { fx })} />
+                  <NumberInput ariaLabel={`Load ${index + 1} vertical force`} value={load.fy} onChange={fy => updateLoad(index, { fy })} />
+                  <button className="icon-action danger" aria-label={`Delete load ${index + 1}`} onClick={() => commit({ ...model, loads: model.loads.filter((_, i) => i !== index) })}><Trash2 size={13} /></button>
+                </div>)}
+                {!model.loads.length && <p className="table-empty">No external nodal loads defined.</p>}
+              </div>
             </article>
           </div>
 
-          <article className="panel results">
-            <div className="panel-title">
-              <div><label>03 / SOLVER OUTPUT</label><h2>Solution summary</h2></div>
-              <small className={solved ? "success" : "waiting"}>{solved ? "SOLVED" : "AWAITING SOLUTION"}</small>
+          <article className="panel setup-panel">
+            <div className="analysis-controls">
+              <div><label>06 / SOLUTION SETUP</label><h2>Linear static analysis</h2><p>2D truss · 2 translational DOF per node · Direct stiffness method</p></div>
+              <button className="solve-button" onClick={solve}><Play size={15} fill="currentColor" /> {result ? "RE-RUN ANALYSIS" : "SOLVE MODEL"}</button>
             </div>
-            {result ? (
-              <>
-                <div className="metrics">
-                  <Metric label="MAX DISPLACEMENT" value={(result.maxDisplacement * 1000).toFixed(6)} unit="mm" />
-                  <Metric label="AXIAL STRESS" value={(result.stress.AB / 1e6).toFixed(4)} unit="MPa" />
-                  <Metric label="AXIAL FORCE" value={(result.axialForce.AB / 1000).toFixed(4)} unit="kN" />
-                  <Metric label="FREE-DOF RESIDUAL" value={result.freeDofResidual.toExponential(2)} unit="N" />
-                </div>
-                <div className="balance">GLOBAL FORCE-BALANCE RESIDUAL <strong>{result.forceBalance.resultant.toExponential(3)} N</strong></div>
-              </>
-            ) : (
-              <div className="empty"><Activity /> Run the analysis to calculate displacement, axial force, stress and support reactions.</div>
-            )}
+            <p className="hint">SI internal units · Dense direct solver · Maximum 300 DOFs (150 nodes). Larger systems require a sparse solver.</p>
+          </article>
+
+          <article className="panel results">
+            <div className="panel-title"><div><label>07 / SOLVER OUTPUT</label><h2>Solution summary</h2></div><small className={result ? "success" : "waiting"}>{result ? "SOLVED" : "AWAITING SOLUTION"}</small></div>
+            {result ? <>
+              <div className="metrics">
+                <Metric label="MAX DISPLACEMENT" value={(result.maxDisplacement * 1000).toFixed(6)} unit="mm" />
+                <Metric label="MAX AXIAL STRESS" value={(maxStress / 1e6).toFixed(4)} unit="MPa" />
+                <Metric label="FREE-DOF RESIDUAL" value={result.freeDofResidual.toExponential(2)} unit="N" />
+                <Metric label="FORCE BALANCE" value={result.forceBalance.resultant.toExponential(2)} unit="N" />
+              </div>
+              <div className="result-table">
+                <div className="result-head"><span>NODE</span><span>UX · mm</span><span>UY · mm</span><span>RX · N</span><span>RY · N</span></div>
+                {model.nodes.map(node => <div className="result-row" key={node.id}><strong>{node.id}</strong><span>{(result.u[node.id].ux * 1000).toFixed(6)}</span><span>{(result.u[node.id].uy * 1000).toFixed(6)}</span><span>{result.reactions[node.id].rx.toFixed(3)}</span><span>{result.reactions[node.id].ry.toFixed(3)}</span></div>)}
+              </div>
+            </> : <div className="empty"><Activity /> Run the analysis to calculate displacements, member forces, stresses and support reactions.</div>}
             {error && <p className="error">{error}</p>}
-            <div className="disclaimer">VERIFICATION CASE ONLY <span>Single axial member benchmark · Not a general-purpose FEM solver</span></div>
+            <div className="disclaimer">VERIFICATION KERNEL <span>2D linear-elastic truss only · Not a general-purpose FEM solver</span></div>
           </article>
           <footer>CIVIL ENGINEERING SOLVER <span>NUMERICAL FOUNDATION · 2026</span></footer>
         </section>
@@ -224,20 +288,54 @@ export default function App() {
   );
 }
 
-function NumberField({ label, value, unit, min, step, onChange }: {
-  label: string; value: number; unit: string; min?: number; step: number; onChange: (value: number) => void;
-}) {
-  return (
-    <div className="field">
-      <label>{label}</label>
-      <div className="number-control">
-        <input type="number" value={value} min={min} step={step} onChange={event => onChange(event.currentTarget.valueAsNumber)} />
-        <span>{unit}</span>
-      </div>
-    </div>
-  );
+function NumberInput({ value, onChange, ariaLabel, min }: { value: number; onChange: (value: number) => void; ariaLabel: string; min?: number }) {
+  return <input className="compact-number" aria-label={ariaLabel} type="number" value={Number.isFinite(value) ? value : 0} min={min} step="any" onChange={event => onChange(event.currentTarget.value === "" ? 0 : event.currentTarget.valueAsNumber)} />;
 }
 
 function Metric({ label, value, unit }: { label: string; value: string; unit: string }) {
   return <div className="metric"><label>{label}</label><strong>{value}<small> {unit}</small></strong></div>;
+}
+
+function ModelViewport({ model, result }: { model: Model; result: Result | null }) {
+  const points = model.nodes.map(node => ({ ...node, ux: result?.u[node.id]?.ux ?? 0, uy: result?.u[node.id]?.uy ?? 0 }));
+  const xs = points.map(point => point.x);
+  const ys = points.map(point => point.y);
+  const minX = Math.min(0, ...xs), maxX = Math.max(1, ...xs);
+  const minY = Math.min(0, ...ys), maxY = Math.max(1, ...ys);
+  const span = Math.max(maxX - minX, maxY - minY, 1);
+  const scale = 220 / span;
+  const position = (x: number, y: number) => ({
+    x: 320 + (x - (minX + maxX) / 2) * scale,
+    y: 145 - (y - (minY + maxY) / 2) * scale
+  });
+  const byId = new Map(points.map(point => [point.id, point]));
+  const supportByNode = new Map(model.supports.map(support => [support.node, support]));
+  return <div className="viewport">
+    <div className="gridbg" />
+    <svg viewBox="0 0 640 290" role="img" aria-label="Schematic view of the current two-dimensional truss model">
+      {model.members.map(member => {
+        const a = byId.get(member.a), b = byId.get(member.b);
+        if (!a || !b) return null;
+        const p1 = position(a.x, a.y), p2 = position(b.x, b.y);
+        const color = result ? (result.axialForce[member.id] >= 0 ? "#5ac0af" : "#e4a568") : "#5ac0af";
+        return <g key={member.id}><line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke={color} strokeWidth="6" strokeLinecap="round" /><text x={(p1.x+p2.x)/2} y={(p1.y+p2.y)/2-12} fill={color} textAnchor="middle" fontSize="11">{member.id}</text></g>;
+      })}
+      {model.nodes.map(node => {
+        const p = position(node.x, node.y);
+        const support = supportByNode.get(node.id);
+        const load = model.loads.filter(item => item.node === node.id).reduce((sum, item) => ({ fx: sum.fx + item.fx, fy: sum.fy + item.fy }), { fx: 0, fy: 0 });
+        const magnitude = Math.hypot(load.fx, load.fy);
+        const arrowScale = magnitude ? 38 / magnitude : 0;
+        return <g key={node.id}>
+          {support && (support.ux || support.uy) && <path d={`M ${p.x-12} ${p.y+17} l 24 0 l -12 13 z`} fill="none" stroke="#91a9b8" strokeWidth="2" />}
+          <circle cx={p.x} cy={p.y} r="6" fill="#e7eff5" />
+          <text x={p.x} y={p.y-13} fill="#e7eff5" textAnchor="middle" fontSize="12">{node.id}</text>
+          {magnitude > 0 && <line x1={p.x} y1={p.y} x2={p.x+load.fx*arrowScale} y2={p.y-load.fy*arrowScale} stroke="#f2aa63" strokeWidth="2.5" markerEnd="url(#loadArrow)" />}
+        </g>;
+      })}
+      <defs><marker id="loadArrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="none" stroke="#f2aa63" strokeWidth="1.2" /></marker></defs>
+      {model.nodes.length === 0 && <text x="320" y="145" fill="#8ca0ae" textAnchor="middle" fontSize="13">Add nodes to start building the model</text>}
+    </svg>
+    <small>XY PLANE · SCHEMATIC · NOT TO SCALE</small>
+  </div>;
 }
