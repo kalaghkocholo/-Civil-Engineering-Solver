@@ -5,7 +5,7 @@ import type { SparsePlaneStressQ4Result } from "./plane-stress-q4-sparse";
 import type { SparsePlaneStressCSTResult } from "./plane-stress-cst-sparse";
 import type { KirschConvergenceRow, PlateHoleBenchmarkOptions, PlateHoleBenchmarkDefinition, PlateHoleBenchmarkEvaluation } from "./benchmarks/plate-hole";
 import type { Q4CantileverStudy } from "./benchmarks/q4-cantilever";
-import type { Q4KirschOptions, Q4KirschStudy } from "./benchmarks/q4-kirsch";
+import type { Q4KirschOptions, Q4KirschConvergenceStudy } from "./benchmarks/q4-kirsch";
 
 export type SolverMethod = "dense" | "sparse";
 export type WorkspaceQ4SolveResult = PlaneStressQ4Result & {
@@ -27,7 +27,7 @@ type WorkerTask =
   | { task: "kirsch-study" }
   | { task: "kirsch-benchmark"; method: SolverMethod; options?: PlateHoleBenchmarkOptions }
   | { task: "q4-cantilever-study" }
-  | { task: "q4-kirsch-benchmark"; options?: Q4KirschOptions };
+  | { task: "q4-kirsch-study"; options?: Omit<Q4KirschOptions, "circumferentialDivisions" | "radialDivisions"> };
 type WorkerRequest = WorkerTask & { id: number };
 type WorkerResponse = { id: number; ok: true; data: unknown } | { id: number; ok: false; error: string };
 
