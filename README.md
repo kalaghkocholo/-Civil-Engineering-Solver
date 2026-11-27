@@ -6,6 +6,7 @@ A standalone, browser-first engineering analysis platform. This repository is in
 
 - React + TypeScript + Vite application shell
 - Editable two-node axial-bar benchmark workspace
+- Canonical engineering-domain types separated from numerical algorithms (`src/domain/model.ts`)
 - Linear-elastic 2D truss stiffness solver with SI internal units
 - Displacement, axial force, member stress and support reactions
 - Free-DOF residual and global force-balance residual checks
