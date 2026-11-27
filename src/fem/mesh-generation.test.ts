@@ -12,6 +12,12 @@ describe("structured rectangular CST mesh generator", () => {
     expect(model.nodes).toHaveLength(6);
     expect(model.elements).toHaveLength(4);
     expect(model.elements.every(element => element.material === "steel")).toBe(true);
+    const cellDiagonals = [0, 1].map(cellIndex => {
+      const first = model.elements[cellIndex * 2];
+      const second = model.elements[cellIndex * 2 + 1];
+      return first.nodes.filter(id => second.nodes.includes(id)).sort().join("|");
+    });
+    expect(cellDiagonals).toEqual(["N1|N5", "N3|N5"]);
     const nodes = new Map(model.nodes.map(node => [node.id, node]));
     const signedAreas = model.elements.map(element => {
       const [a, b, c] = element.nodes.map(id => nodes.get(id)!);
