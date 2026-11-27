@@ -1,0 +1,194 @@
+/**
+ * Dense linear-static solver for four-node bilinear quadrilateral continuum meshes.
+ * SI units: m, Pa, m thickness, N nodal loads, N/m² edge traction, N/m³ body force.
+ * Element stresses and strains are retained at the four 2x2 Gauss integration points.
+ */
+import type { Node2D, PlaneStressQ4Model, PlaneStressMaterial2D } from "../domain/model";
+import { computeQ4ElementMatrices, q4ShapeFunctions, recoverQ4ElementState, type Q4ElementMatrices, type Q4ElementState } from "./q4-element";
+import type { CSTFormulation } from "./plane-stress-cst";
+
+export const MAX_Q4_DENSE_DOF = 300;
+type Matrix = number[][];
+
+export type PlaneStressQ4Result = {
+  displacement: Record<string, { ux: number; uy: number }>;
+  reactions: Record<string, { rx: number; ry: number }>;
+  elements: Record<string, Q4ElementState>;
+  maxDisplacement: number;
+  freeDofResidual: number;
+  forceBalance: { x: number; y: number; resultant: number };
+};
+
+function solveDense(matrix: Matrix, rhs: number[]): number[] {
+  const n = rhs.length;
+  if (n === 0) return [];
+  if (matrix.length !== n || matrix.some(row => row.length !== n)) throw new Error("Reduced Q4 stiffness matrix must be square.");
+  const a = matrix.map((row, i) => [...row, rhs[i]]);
+  const scales = a.map(row => Math.max(...row.slice(0, n).map(Math.abs)));
+  if (scales.some(value => !Number.isFinite(value) || value === 0)) throw new Error("Singular Q4 stiffness matrix: a free DOF has no stiffness.");
+  for (let col = 0; col < n; col++) {
+    let pivot = col, best = Math.abs(a[col][col]) / scales[col];
+    for (let row = col + 1; row < n; row++) {
+      const ratio = Math.abs(a[row][col]) / scales[row];
+      if (ratio > best) { best = ratio; pivot = row; }
+    }
+    if (best <= 1e-12) throw new Error("Singular or ill-conditioned Q4 stiffness matrix; check supports, connectivity and mesh stability.");
+    [a[col], a[pivot]] = [a[pivot], a[col]];
+    [scales[col], scales[pivot]] = [scales[pivot], scales[col]];
+    const diagonal = a[col][col];
+    for (let j = col; j <= n; j++) a[col][j] /= diagonal;
+    for (let row = 0; row < n; row++) {
+      if (row === col) continue;
+      const factor = a[row][col];
+      if (factor === 0) continue;
+      for (let j = col; j <= n; j++) a[row][j] -= factor * a[col][j];
+    }
+  }
+  const solution = a.map(row => row[n]);
+  if (solution.some(value => !Number.isFinite(value))) throw new Error("Q4 linear system produced a non-finite solution.");
+  return solution;
+}
+
+export function solveQ4_2D(model: PlaneStressQ4Model, formulation: CSTFormulation = "plane-stress"): PlaneStressQ4Result {
+  if (formulation !== "plane-stress" && formulation !== "plane-strain") throw new Error("Unsupported Q4 formulation.");
+  if (!model.nodes.length || !model.elements.length) throw new Error("Q4 model requires at least one node and one element.");
+  const dofCount = 2 * model.nodes.length;
+  if (dofCount > MAX_Q4_DENSE_DOF) throw new Error(`Dense Q4 solver limit exceeded: ${dofCount} DOFs supplied; maximum is ${MAX_Q4_DENSE_DOF}. A sparse solver is required for larger models.`);
+
+  const nodeDof = new Map<string, number>();
+  model.nodes.forEach((node, index) => {
+    if (!node.id.trim() || nodeDof.has(node.id)) throw new Error("Q4 node IDs must be non-empty and unique.");
+    if (!Number.isFinite(node.x) || !Number.isFinite(node.y)) throw new Error(`Node ${node.id} has non-finite coordinates.`);
+    nodeDof.set(node.id, 2 * index);
+  });
+  const materials = new Map<string, PlaneStressMaterial2D>();
+  for (const material of model.materials) {
+    if (!material.id.trim() || materials.has(material.id)) throw new Error("Q4 material IDs must be non-empty and unique.");
+    if (!Number.isFinite(material.E) || material.E <= 0 || !Number.isFinite(material.nu)
+      || material.nu <= -1 || material.nu >= 0.5 || !Number.isFinite(material.thickness) || material.thickness <= 0) {
+      throw new Error(`Material ${material.id} requires E > 0, thickness > 0 and -1 < nu < 0.5.`);
+    }
+    materials.set(material.id, material);
+  }
+
+  const K = Array.from({ length: dofCount }, () => Array(dofCount).fill(0) as number[]);
+  const F = Array(dofCount).fill(0) as number[];
+  const elementData = new Map<string, { dofs: number[]; matrices: Q4ElementMatrices; nodes: [Node2D, Node2D, Node2D, Node2D]; material: PlaneStressMaterial2D }>();
+  const elementById = new Map<string, PlaneStressQ4Model["elements"][number]>();
+  for (const element of model.elements) {
+    if (!element.id.trim() || elementById.has(element.id)) throw new Error("Q4 element IDs must be non-empty and unique.");
+    if (new Set(element.nodes).size !== 4) throw new Error(`Q4 element ${element.id} must reference four distinct nodes.`);
+    const material = materials.get(element.material);
+    if (!material) throw new Error(`Q4 element ${element.id} references missing material ${element.material}.`);
+    const dofs = element.nodes.flatMap(id => {
+      const start = nodeDof.get(id);
+      if (start === undefined) throw new Error(`Q4 element ${element.id} references missing node ${id}.`);
+      return [start, start + 1];
+    });
+    const nodes = element.nodes.map(id => model.nodes[nodeDof.get(id)! / 2]) as [Node2D, Node2D, Node2D, Node2D];
+    const matrices = computeQ4ElementMatrices(nodes, material, formulation);
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) K[dofs[i]][dofs[j]] += matrices.stiffness[i][j];
+    elementData.set(element.id, { dofs, matrices, nodes, material });
+    elementById.set(element.id, element);
+  }
+
+  let tractionX = 0, tractionY = 0, bodyX = 0, bodyY = 0;
+  const tractionIds = new Set<string>();
+  const edgePairs = [[0, 1], [1, 2], [2, 3], [3, 0]] as const;
+  for (const traction of model.edgeTractions ?? []) {
+    if (!traction.id.trim() || tractionIds.has(traction.id)) throw new Error("Q4 edge-traction IDs must be non-empty and unique.");
+    tractionIds.add(traction.id);
+    if (!Number.isInteger(traction.edge) || traction.edge < 0 || traction.edge > 3
+      || !Number.isFinite(traction.tx) || !Number.isFinite(traction.ty)) throw new Error(`Edge traction ${traction.id} has invalid data.`);
+    const element = elementById.get(traction.element);
+    if (!element) throw new Error(`Edge traction ${traction.id} references missing element ${traction.element}.`);
+    const [ia, ib] = edgePairs[traction.edge];
+    const a = model.nodes[nodeDof.get(element.nodes[ia])! / 2], b = model.nodes[nodeDof.get(element.nodes[ib])! / 2];
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    if (!(length > 0) || !Number.isFinite(length)) throw new Error(`Edge traction ${traction.id} is applied to a zero-length edge.`);
+    const scale = length * materials.get(element.material)!.thickness / 2;
+    const da = nodeDof.get(a.id)!, db = nodeDof.get(b.id)!;
+    F[da] += scale * traction.tx; F[da + 1] += scale * traction.ty;
+    F[db] += scale * traction.tx; F[db + 1] += scale * traction.ty;
+    tractionX += length * materials.get(element.material)!.thickness * traction.tx;
+    tractionY += length * materials.get(element.material)!.thickness * traction.ty;
+  }
+
+  const bodyIds = new Set<string>();
+  for (const force of model.bodyForces ?? []) {
+    if (!force.id.trim() || bodyIds.has(force.id)) throw new Error("Q4 body-force IDs must be non-empty and unique.");
+    bodyIds.add(force.id);
+    if (!Number.isFinite(force.bx) || !Number.isFinite(force.by)) throw new Error(`Body force ${force.id} has non-finite density components.`);
+    const element = elementById.get(force.element);
+    if (!element) throw new Error(`Body force ${force.id} references missing element ${force.element}.`);
+    const data = elementData.get(element.id)!;
+    for (const point of data.matrices.integrationPoints) {
+      const shape = q4ShapeFunctions(point.xi, point.eta);
+      const scale = point.determinantJ * data.material.thickness;
+      for (let i = 0; i < 4; i++) {
+        const dof = nodeDof.get(element.nodes[i])!;
+        F[dof] += shape[i] * force.bx * scale;
+        F[dof + 1] += shape[i] * force.by * scale;
+      }
+    }
+    bodyX += data.matrices.area * data.material.thickness * force.bx;
+    bodyY += data.matrices.area * data.material.thickness * force.by;
+  }
+
+  for (const load of model.loads) {
+    const dof = nodeDof.get(load.node);
+    if (dof === undefined) throw new Error(`Load references missing node ${load.node}.`);
+    if (!Number.isFinite(load.fx) || !Number.isFinite(load.fy)) throw new Error("Nodal loads must be finite.");
+    F[dof] += load.fx; F[dof + 1] += load.fy;
+  }
+  const prescribed = new Map<number, number>(), supportNodes = new Set<string>();
+  for (const support of model.supports) {
+    const dof = nodeDof.get(support.node);
+    if (dof === undefined) throw new Error(`Support references missing node ${support.node}.`);
+    if (supportNodes.has(support.node)) throw new Error(`Duplicate support definition for node ${support.node}.`);
+    supportNodes.add(support.node);
+    for (const [offset, value] of [[0, support.ux], [1, support.uy]] as const) {
+      if (value !== null) {
+        if (!Number.isFinite(value)) throw new Error("Prescribed support displacements must be finite or null.");
+        prescribed.set(dof + offset, value);
+      }
+    }
+  }
+  const free = Array.from({ length: dofCount }, (_, i) => i).filter(i => !prescribed.has(i));
+  const constrained = [...prescribed.keys()];
+  const rhs = free.map(row => F[row] - constrained.reduce((sum, col) => sum + K[row][col] * prescribed.get(col)!, 0));
+  const reduced = free.map(row => free.map(col => K[row][col]));
+  const freeU = solveDense(reduced, rhs);
+  const displacement = Array(dofCount).fill(0) as number[];
+  prescribed.forEach((value, dof) => { displacement[dof] = value; });
+  free.forEach((dof, index) => { displacement[dof] = freeU[index]; });
+  const internal = K.map(row => row.reduce((sum, value, col) => sum + value * displacement[col], 0));
+  const residual = internal.map((value, index) => value - F[index]);
+  const displacementByNode: PlaneStressQ4Result["displacement"] = {};
+  const reactions: PlaneStressQ4Result["reactions"] = {};
+  model.nodes.forEach((node, index) => {
+    const dof = 2 * index;
+    displacementByNode[node.id] = { ux: displacement[dof], uy: displacement[dof + 1] };
+    reactions[node.id] = { rx: prescribed.has(dof) ? residual[dof] : 0, ry: prescribed.has(dof + 1) ? residual[dof + 1] : 0 };
+  });
+  const elements: PlaneStressQ4Result["elements"] = {};
+  for (const element of model.elements) {
+    const data = elementData.get(element.id)!;
+    const ue = data.dofs.map(dof => displacement[dof]) as [number, number, number, number, number, number, number, number];
+    elements[element.id] = recoverQ4ElementState(data.matrices, ue, data.material, formulation);
+  }
+  const appliedX = model.loads.reduce((sum, load) => sum + load.fx, 0) + tractionX + bodyX;
+  const appliedY = model.loads.reduce((sum, load) => sum + load.fy, 0) + tractionY + bodyY;
+  const reactionX = Object.values(reactions).reduce((sum, value) => sum + value.rx, 0);
+  const reactionY = Object.values(reactions).reduce((sum, value) => sum + value.ry, 0);
+  const balanceX = reactionX + appliedX, balanceY = reactionY + appliedY;
+  return {
+    displacement: displacementByNode, reactions, elements,
+    maxDisplacement: Math.max(0, ...Object.values(displacementByNode).map(value => Math.hypot(value.ux, value.uy))),
+    freeDofResidual: Math.hypot(...free.map(dof => residual[dof])),
+    forceBalance: { x: balanceX, y: balanceY, resultant: Math.hypot(balanceX, balanceY) }
+  };
+}
+
+export const solvePlaneStressQ4 = (model: PlaneStressQ4Model) => solveQ4_2D(model, "plane-stress");
+export const solvePlaneStrainQ4 = (model: PlaneStressQ4Model) => solveQ4_2D(model, "plane-strain");
