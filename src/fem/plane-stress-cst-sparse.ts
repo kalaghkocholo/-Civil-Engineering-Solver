@@ -98,6 +98,9 @@ function validateRigidBodyRestraints(
     throw new Error("Sparse CST model contains isolated nodes that are not connected to an element.");
   }
 
+  const spanX = Math.max(...model.nodes.map(node => node.x)) - Math.min(...model.nodes.map(node => node.x));
+  const spanY = Math.max(...model.nodes.map(node => node.y)) - Math.min(...model.nodes.map(node => node.y));
+  const characteristicLength = Math.max(Math.hypot(spanX, spanY), Number.MIN_VALUE);
   const components = new Map<number, number[]>();
   model.nodes.forEach((node, index) => {
     const root = find(index);
@@ -111,8 +114,8 @@ function validateRigidBodyRestraints(
       if (!indexSet.has(index)) continue;
       const node = model.nodes[index];
       const ux = 2 * index, uy = ux + 1;
-      if (prescribed.has(ux)) rigidRows.push([1, 0, -node.y]);
-      if (prescribed.has(uy)) rigidRows.push([0, 1, node.x]);
+      if (prescribed.has(ux)) rigidRows.push([1, 0, -node.y / characteristicLength]);
+      if (prescribed.has(uy)) rigidRows.push([0, 1, node.x / characteristicLength]);
     }
     if (rank3(rigidRows) < 3) {
       throw new Error("Insufficient prescribed displacements to suppress all rigid-body modes in a connected component.");
