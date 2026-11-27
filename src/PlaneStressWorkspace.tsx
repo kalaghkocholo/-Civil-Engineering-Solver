@@ -49,6 +49,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const modelRevision = useRef(0);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [projectName, setProjectName] = useState("Continuum model");
   const [contourField, setContourField] = useState<CSTContourField>("vonMises");
   const [showDeformed, setShowDeformed] = useState(true);
   const [benchmarkReport, setBenchmarkReport] = useState<{ definition: PlateHoleBenchmarkDefinition; evaluation: PlateHoleBenchmarkEvaluation } | null>(null);
@@ -68,6 +69,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
       if (!project || (project.schemaVersion !== 2 && project.schemaVersion !== 3)) throw new Error("Saved continuum project is unavailable or has an unsupported schema.");
       commit(cloneModel(project.model));
       setFormulation(project.schemaVersion === 3 ? "plane-strain" : "plane-stress");
+      setProjectName(project.metadata.name);
       setNotice("Opened local project: " + project.metadata.name);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not open saved project."); }
   }
@@ -326,8 +328,8 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   async function saveLocally() {
     try {
       const project = formulation === "plane-strain"
-        ? createPlaneStrainProject(model, "Plane-strain continuum model")
-        : createPlaneStressProject(model, "Plane-stress continuum model");
+        ? createPlaneStrainProject(model, projectName)
+        : createPlaneStressProject(model, projectName);
       await saveProjectLocally(project);
       await refreshSavedProjects();
       setNotice("Continuum project saved in this browser's IndexedDB.");
@@ -391,6 +393,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
         <div className="brand"><Activity /><div><b>CIVIL</b><small>ENGINEERING SOLVER</small></div></div>
         <div className="header-actions">
           <button className="header-button" onClick={onBack}><ArrowLeft size={14} /> Truss workspace</button>
+          <input className="project-name-input" aria-label="Project name" value={projectName} onChange={event => setProjectName(event.target.value)} />
           <button className="header-button" onClick={saveLocally}><Save size={14} /> Save</button>
           {result && <button className="header-button" onClick={() => window.print()}><FileText size={14} /> Print / Save PDF</button>}
           <select className="saved-project-select" aria-label="Open saved continuum project" defaultValue="" onChange={event => void openSavedProject(event.target.value)}><option value="">Open local project…</option>{savedProjects.map(project => <option key={project.metadata.id} value={project.metadata.id}>{project.metadata.name}</option>)}</select>
