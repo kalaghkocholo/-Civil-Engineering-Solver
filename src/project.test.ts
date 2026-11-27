@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
-import type { Model } from "./solver";
+import type { Model } from "./domain/model";
 
 const model: Model = {
   nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 2, y: 0 }],
