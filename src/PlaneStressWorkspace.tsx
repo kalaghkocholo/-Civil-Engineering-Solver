@@ -1,9 +1,9 @@
-import { useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Activity, ArrowLeft, Download, Play, Plus, Save, Trash2, Upload } from "lucide-react";
 import type { Node2D, PlaneStressCSTModel } from "./domain/model";
 import { solvePlaneStressCSTInWorker, runKirschBenchmarkInWorker, runKirschStudyInWorker, type SolverMethod, type WorkspaceSolveResult } from "./fem/solver-client";
 import { createPlaneStressProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
-import { saveProjectLocally } from "./project-storage";
+import { listProjectsLocally, loadProjectLocally, saveProjectLocally } from "./project-storage";
 import type { KirschConvergenceRow, PlateHoleBenchmarkDefinition, PlateHoleBenchmarkEvaluation } from "./fem/benchmarks/plate-hole";
 import { clipScalarPolygon, contourColor, contourRange, CST_CONTOUR_FIELDS, getElementContourValue, getNodalContourValues, type CSTContourField } from "./fem/plane-stress-postprocess";
 import { assessCSTMeshQuality } from "./fem/mesh-quality";
@@ -50,6 +50,21 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const [benchmarkStudy, setBenchmarkStudy] = useState<KirschConvergenceRow[] | null>(null);
   const [sparseSolverInfo, setSparseSolverInfo] = useState<{ iterations: number; relativeResidual: number } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const [savedProjects, setSavedProjects] = useState<Awaited<ReturnType<typeof listProjectsLocally>>>([]);
+  async function refreshSavedProjects() {
+    try { setSavedProjects((await listProjectsLocally()).filter(project => project.schemaVersion === 2)); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Could not list saved projects."); }
+  }
+  useEffect(() => { void refreshSavedProjects(); }, []);
+  async function openSavedProject(id: string) {
+    if (!id) return;
+    try {
+      const project = await loadProjectLocally(id);
+      if (!project || project.schemaVersion !== 2) throw new Error("Saved continuum project is unavailable or has an unsupported schema.");
+      commit(cloneModel(project.model));
+      setNotice("Opened local project: " + project.metadata.name);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not open saved project."); }
+  }
 
   function commit(next: PlaneStressCSTModel) {
     modelRevision.current++;
@@ -237,6 +252,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   async function saveLocally() {
     try {
       await saveProjectLocally(createPlaneStressProject(model, "Plane-stress continuum model"));
+      await refreshSavedProjects();
       setNotice("Continuum project saved in this browser's IndexedDB.");
       setError("");
     } catch (cause) {
@@ -286,6 +302,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
         <div className="header-actions">
           <button className="header-button" onClick={onBack}><ArrowLeft size={14} /> Truss workspace</button>
           <button className="header-button" onClick={saveLocally}><Save size={14} /> Save</button>
+          <select className="saved-project-select" aria-label="Open saved continuum project" defaultValue="" onChange={event => void openSavedProject(event.target.value)}><option value="">Open local project…</option>{savedProjects.map(project => <option key={project.metadata.id} value={project.metadata.id}>{project.metadata.name}</option>)}</select>
           <button className="header-button" onClick={exportProject}><Download size={14} /> Export</button>
           <button className="header-button" onClick={() => fileInput.current?.click()}><Upload size={14} /> Import</button>
           <input ref={fileInput} className="hidden-file" type="file" accept=".cesproj,application/json" onChange={importProject} />
