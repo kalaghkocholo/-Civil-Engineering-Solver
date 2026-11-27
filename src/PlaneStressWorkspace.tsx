@@ -1,11 +1,10 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import { Activity, ArrowLeft, Download, Play, Plus, Save, Trash2, Upload } from "lucide-react";
 import type { Node2D, PlaneStressCSTModel } from "./domain/model";
-import { solvePlaneStressCST, type PlaneStressCSTResult } from "./fem/plane-stress-cst";
-import { solvePlaneStressCSTSparse } from "./fem/plane-stress-cst-sparse";
+import { solvePlaneStressCSTInWorker, runKirschBenchmarkInWorker, runKirschStudyInWorker, type SolverMethod, type WorkspaceSolveResult } from "./fem/solver-client";
 import { createPlaneStressProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
 import { saveProjectLocally } from "./project-storage";
-import { evaluateKirschBenchmark, generatePlateWithCircularHole, runKirschConvergenceStudy, type KirschConvergenceRow, type PlateHoleBenchmarkDefinition, type PlateHoleBenchmarkEvaluation } from "./fem/benchmarks/plate-hole";
+import type { KirschConvergenceRow, PlateHoleBenchmarkDefinition, PlateHoleBenchmarkEvaluation } from "./fem/benchmarks/plate-hole";
 import { clipScalarPolygon, contourColor, contourRange, CST_CONTOUR_FIELDS, getElementContourValue, getNodalContourValues, type CSTContourField } from "./fem/plane-stress-postprocess";
 
 const initialModel: PlaneStressCSTModel = {
@@ -38,7 +37,10 @@ function nextId(prefix: string, used: string[]): string {
 
 export default function PlaneStressWorkspace({ onBack }: { onBack: () => void }) {
   const [model, setModel] = useState<PlaneStressCSTModel>(() => cloneModel(initialModel));
-  const [result, setResult] = useState<PlaneStressCSTResult | null>(null);
+  const [result, setResult] = useState<WorkspaceSolveResult | null>(null);
+  const [solverMethod, setSolverMethod] = useState<SolverMethod>("dense");
+  const [isSolving, setIsSolving] = useState(false);
+  const modelRevision = useRef(0);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [contourField, setContourField] = useState<CSTContourField>("vonMises");
@@ -49,6 +51,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const fileInput = useRef<HTMLInputElement>(null);
 
   function commit(next: PlaneStressCSTModel) {
+    modelRevision.current++;
     setModel(next);
     setResult(null);
     setError("");
@@ -106,68 +109,111 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   function updateLoad(index: number, patch: Partial<PlaneStressCSTModel["loads"][number]>) {
     commit({ ...model, loads: model.loads.map((load, i) => i === index ? { ...load, ...patch } : load) });
   }
-  function solve() {
+  async function solve() {
+    if (isSolving) return;
+    const revision = modelRevision.current;
+    const snapshot = cloneModel(model);
+    setIsSolving(true);
+    setError("");
     try {
-      setResult(solvePlaneStressCST(model));
-      setError("");
-      setNotice("CST plane-stress analysis completed. Review the stated element and solver limitations.");
+      const solved = await solvePlaneStressCSTInWorker(snapshot, solverMethod);
+      if (revision !== modelRevision.current) return;
+      setResult(solved);
+      setSparseSolverInfo(solved.solver
+        ? { iterations: solved.solver.iterations, relativeResidual: solved.solver.relativeResidual }
+        : null);
+      setBenchmarkReport(null);
+      setBenchmarkStudy(null);
+      setNotice(`CST plane-stress analysis completed using ${solverMethod === "dense" ? "dense direct" : "sparse Jacobi-PCG"} solver.`);
     } catch (cause) {
-      setResult(null);
-      setError(cause instanceof Error ? cause.message : "Plane-stress solver error.");
+      if (revision === modelRevision.current) {
+        setResult(null);
+        setSparseSolverInfo(null);
+        setError(cause instanceof Error ? cause.message : "Plane-stress solver error.");
+      }
+    } finally {
+      setIsSolving(false);
     }
   }
-  function runKirschBenchmark() {
+
+  async function runKirschBenchmark() {
+    if (isSolving) return;
+    const revision = modelRevision.current;
+    setIsSolving(true);
+    setError("");
     try {
-      const generated = generatePlateWithCircularHole();
-      const solved = solvePlaneStressCST(generated.model);
-      const evaluation = evaluateKirschBenchmark(generated.model, solved, generated.definition);
+      const generated = await runKirschBenchmarkInWorker("dense");
+      if (revision !== modelRevision.current) return;
+      modelRevision.current++;
       setModel(generated.model);
-      setResult(solved);
-      setBenchmarkReport({ definition: generated.definition, evaluation });
+      setResult(generated.result);
+      setBenchmarkReport({ definition: generated.definition, evaluation: generated.evaluation });
       setBenchmarkStudy(null);
       setSparseSolverInfo(null);
       setContourField("sx");
       setShowDeformed(true);
-      setError("");
-      setNotice("Plate-with-circular-hole benchmark solved. The Kirsch reference is evaluated at the selected CST element centroid; finite-boundary and discretization effects remain.");
+      setNotice("Plate-with-circular-hole benchmark solved in a Web Worker. Kirsch reference is evaluated at the selected CST element centroid.");
     } catch (cause) {
-      setResult(null);
-      setBenchmarkReport(null);
-      setError(cause instanceof Error ? cause.message : "Kirsch benchmark failed.");
+      if (revision === modelRevision.current) {
+        setResult(null);
+        setBenchmarkReport(null);
+        setError(cause instanceof Error ? cause.message : "Kirsch benchmark failed.");
+      }
+    } finally {
+      setIsSolving(false);
     }
   }
 
-  function runSparseKirschBenchmark() {
+  async function runSparseKirschBenchmark() {
+    if (isSolving) return;
+    const revision = modelRevision.current;
+    setIsSolving(true);
+    setError("");
     try {
-      const generated = generatePlateWithCircularHole({ circumferentialDivisions: 32, radialDivisions: 6 });
-      const solved = solvePlaneStressCSTSparse(generated.model, { tolerance: 1e-9 });
-      const evaluation = evaluateKirschBenchmark(generated.model, solved, generated.definition);
+      const generated = await runKirschBenchmarkInWorker("sparse", {
+        circumferentialDivisions: 32, radialDivisions: 6
+      });
+      if (revision !== modelRevision.current) return;
+      modelRevision.current++;
       setModel(generated.model);
-      setResult(solved);
-      setBenchmarkReport({ definition: generated.definition, evaluation });
+      setResult(generated.result);
+      setBenchmarkReport({ definition: generated.definition, evaluation: generated.evaluation });
       setBenchmarkStudy(null);
-      setSparseSolverInfo({ iterations: solved.solver.iterations, relativeResidual: solved.solver.relativeResidual });
+      setSparseSolverInfo(generated.result.solver
+        ? { iterations: generated.result.solver.iterations, relativeResidual: generated.result.solver.relativeResidual }
+        : null);
       setContourField("sx");
       setShowDeformed(true);
-      setError("");
-      setNotice("Sparse PCG Kirsch benchmark solved on a 448-DOF mesh. Review iteration residual and the centroid-based analytical comparison.");
+      setNotice("Sparse PCG Kirsch benchmark solved on a 448-DOF mesh in a Web Worker. Review the solver residual and centroid-based analytical comparison.");
     } catch (cause) {
-      setResult(null);
-      setBenchmarkReport(null);
-      setSparseSolverInfo(null);
-      setError(cause instanceof Error ? cause.message : "Sparse Kirsch benchmark failed.");
+      if (revision === modelRevision.current) {
+        setResult(null);
+        setBenchmarkReport(null);
+        setSparseSolverInfo(null);
+        setError(cause instanceof Error ? cause.message : "Sparse Kirsch benchmark failed.");
+      }
+    } finally {
+      setIsSolving(false);
     }
   }
 
-  function runKirschStudy() {
+  async function runKirschStudy() {
+    if (isSolving) return;
+    const revision = modelRevision.current;
+    setIsSolving(true);
+    setError("");
     try {
-      const rows = runKirschConvergenceStudy();
+      const rows = await runKirschStudyInWorker();
+      if (revision !== modelRevision.current) return;
       setBenchmarkStudy(rows);
-      setError("");
-      setNotice("Three mesh resolutions solved. Compare pointwise centroid errors; monotonic convergence is not assumed.");
+      setNotice("Three mesh resolutions solved in a Web Worker. Compare pointwise centroid errors; monotonic convergence is not assumed.");
     } catch (cause) {
-      setBenchmarkStudy(null);
-      setError(cause instanceof Error ? cause.message : "Kirsch convergence study failed.");
+      if (revision === modelRevision.current) {
+        setBenchmarkStudy(null);
+        setError(cause instanceof Error ? cause.message : "Kirsch convergence study failed.");
+      }
+    } finally {
+      setIsSolving(false);
     }
   }
 
@@ -230,7 +276,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
       <div className="main continuum-main">
         <div className="heading">
           <div><label>CONTINUUM FEM / WORKSPACE 02</label><h1>2D Plane-Stress Model</h1><p>Three-node constant-strain triangles · Linear isotropic elasticity · SI units</p></div>
-          <div className="heading-actions"><span className="tag">PLANE STRESS · CST</span><button className="small-action benchmark-button" onClick={runKirschBenchmark}>Run dense Kirsch benchmark</button><button className="small-action benchmark-button" onClick={runSparseKirschBenchmark}>Run sparse Kirsch benchmark</button><button className="small-action benchmark-button" onClick={runKirschStudy}>Run 3-mesh comparison</button></div>
+          <div className="heading-actions"><span className="tag">PLANE STRESS · CST</span><button className="small-action benchmark-button" disabled={isSolving} onClick={runKirschBenchmark}>Run dense Kirsch benchmark</button><button className="small-action benchmark-button" disabled={isSolving} onClick={runSparseKirschBenchmark}>Run sparse Kirsch benchmark</button><button className="small-action benchmark-button" disabled={isSolving} onClick={runKirschStudy}>Run 3-mesh comparison</button></div>
         </div>
         {notice && <div className="notice">{notice}</div>}
         <article className="panel model-panel">
@@ -319,10 +365,10 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
 
         <article className="panel setup-panel">
           <div className="analysis-controls">
-            <div><label>07 / SOLUTION SETUP</label><h2>Linear static · plane stress</h2><p>CST constant-strain triangle · 2 translational DOFs per node · dense direct solver</p></div>
-            <button className="solve-button" onClick={solve}><Play size={15} fill="currentColor" /> {result ? "RE-RUN ANALYSIS" : "SOLVE MODEL"}</button>
+            <div><label>07 / SOLUTION SETUP</label><h2>Linear static · plane stress</h2><p>CST constant-strain triangle · 2 translational DOFs per node · background Web Worker</p><label className="solver-select">LINEAR SOLVER<select value={solverMethod} disabled={isSolving} onChange={event => setSolverMethod(event.target.value as SolverMethod)}><option value="dense">Dense direct · maximum 300 DOFs</option><option value="sparse">Sparse Jacobi-PCG · maximum 10,000 DOFs</option></select></label></div>
+            <button className="solve-button" disabled={isSolving} onClick={solve}><Play size={15} fill="currentColor" /> {isSolving ? "SOLVING..." : result ? "RE-RUN ANALYSIS" : "SOLVE MODEL"}</button>
           </div>
-          <p className="hint">SI internal units · Dense solver capped at 300 DOFs (150 nodes). Element strains/stresses are constant within each CST triangle. No automatic mesh generation or nodal stress averaging.</p>
+          <p className="hint">SI internal units · Dense direct: 300 DOFs. Sparse Jacobi-PCG: 10,000 DOFs with an explicit convergence check. Heavy calculations run in a Web Worker. Element strains/stresses remain constant within each CST triangle; no nodal stress averaging is applied.</p>
         </article>
 
         <article className="panel results">
