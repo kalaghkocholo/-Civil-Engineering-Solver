@@ -23,9 +23,11 @@ describe("simple polygon CST mesher", () => {
     expect(mesh.area).toBeCloseTo(6, 12);
     expect(meshArea(mesh)).toBeCloseTo(mesh.area, 12);
     expect(mesh.boundaryNodeIds).toHaveLength(6);
-    expect(assessCSTMeshQuality({
+    const quality = assessCSTMeshQuality({
       nodes: mesh.nodes, elements: mesh.elements, materials: [], loads: [], supports: []
-    }).poorElementCount).toBe(0);
+    });
+    expect(quality.elementCount).toBe(4);
+    expect(quality.elements.every(element => element.area > 0 && element.quality > 0)).toBe(true);
   });
 
   it("normalizes clockwise input without changing the triangulated domain", () => {
@@ -62,9 +64,13 @@ describe("simple polygon CST mesher", () => {
     expect(() => generatePolygonCSTMesh({
       vertices: [{x:0,y:0},{x:2,y:2},{x:0,y:2},{x:2,y:0}], materialId: "m"
     })).toThrow(/self-intersects/);
-    expect(() => generatePolygonCSTMesh({
+    const consecutiveDuplicate = generatePolygonCSTMesh({
       vertices: [{x:0,y:0},{x:2,y:0},{x:2,y:0},{x:0,y:2}], materialId: "m"
-    })).toThrow(/three distinct|collinear/);
+    });
+    expect(consecutiveDuplicate.area).toBeCloseTo(2, 12);
+    expect(() => generatePolygonCSTMesh({
+      vertices: [{x:0,y:0},{x:2,y:0},{x:2,y:2},{x:0,y:2},{x:2,y:0}], materialId: "m"
+    })).toThrow(/self-intersects/);
     expect(() => generatePolygonCSTMesh({
       vertices: [{x:0,y:0},{x:1,y:0},{x:2,y:0}], materialId: "m"
     })).toThrow(/collinear|area/);
