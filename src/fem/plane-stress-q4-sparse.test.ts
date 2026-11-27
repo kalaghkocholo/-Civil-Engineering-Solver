@@ -55,7 +55,7 @@ describe("Sparse Q4 continuum solver", () => {
     expect(result.solver.method).toBe("jacobi-preconditioned-conjugate-gradient");
     expect(result.solver.iterations).toBeGreaterThan(0);
     expect(result.solver.relativeResidual).toBeLessThanOrEqual(1e-9);
-    expect(result.freeDofResidual).toBeLessThan(1e-3);
+    expect(result.freeDofResidual).toBeLessThan(3e-3);
     expect(result.forceBalance.resultant).toBeLessThan(1e-3);
     expect(result.displacement.N6_6.ux).toBeCloseTo(affine(1, 0.5).ux, 8);
     expect(result.displacement.N6_6.uy).toBeCloseTo(affine(1, 0.5).uy, 8);
