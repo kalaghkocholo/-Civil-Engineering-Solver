@@ -6,19 +6,19 @@ A standalone, browser-first engineering analysis application. The Civil reposito
 
 - React + TypeScript + Vite application shell, PWA manifest and versioned service-worker cache.
 - Editable 2D pin-jointed truss workspace with multiple nodes, members, nodal loads, translational supports and a dense direct solver.
-- Separate 2D continuum workspace with manual CST triangular connectivity and a structured rectangular mesh generator, isotropic material properties, prescribed displacements, nodal loads, constant edge tractions and constant element body-force densities.
+- Separate 2D continuum workspace with manual CST triangular connectivity and structured rectangular and simple concave-polygon mesh generators, isotropic material properties, prescribed displacements, nodal loads, constant edge tractions and constant element body-force densities.
 - Linear isotropic CST formulations for plane stress and plane strain, with dense direct and experimental sparse Jacobi-PCG solver paths.
 - Separate Q4 continuum workspace with global bilinear quadrilateral assembly, 2×2 Gauss integration, integration-point stress recovery, structured rectangular meshing and background-worker solution using dense direct or sparse PCG with shifted IC(0) preconditioning by default and optional Jacobi comparison.
 - FEM calculations and the plate-hole benchmark dispatched to a dedicated Web Worker.
 - Continuum result contours for nodal displacement and element-constant strain/stress; in-plane principal stresses and von Mises stress.
 - Plane-strain out-of-plane normal stress recovery and its contribution to 3D von Mises stress.
 - Automatically scaled deformed mesh visualization, CST triangle and Q4 Jacobian/geometry quality diagnostics, and equilibrium/residual checks.
-- Reproducible finite plate-with-circular-hole benchmark, Kirsch analytical reference and multi-resolution sampled-ring error study.
-- Q4 cantilever bending diagnostic with a Timoshenko beam approximation, dense/sparse mesh cases, equilibrium checks, solve timing and explicitly bounded sparse-storage estimates.
+- Reproducible CST plate-with-circular-hole benchmark and a dedicated Q4 annular mesh benchmark against the independent Kirsch analytical stress field, including multi-resolution sampling diagnostics.
+- Q4 cantilever bending diagnostic with a Timoshenko beam approximation, plus a separate Q4 circular-hole/Kirsch analytical comparison over multiple mesh resolutions.
 - Versioned CESPROJ project files: truss schema v1, CST plane-stress schema v2, CST plane-strain schema v3 and Q4 schema v4 (plane stress or plane strain).
 - Local IndexedDB persistence, saved-project reopening, validated import/export and explicit 20 MB import limit.
 - Printable engineering reports for solved truss and continuum models; browser print dialog can produce a PDF.
-- Analytical/unit tests for truss, CST patch behavior, plane strain, body-force/edge-traction integration, sparse/dense agreement, mesh quality, global Q4 patch verification, Q4 body/edge load integration, Q4 cantilever bending diagnostics and project validation.
+- Analytical/unit tests for truss, CST patch behavior, plane strain, body-force/edge-traction integration, sparse/dense agreement, mesh quality, distorted multi-element Q4 analytical patch verification, Q4 body/edge load integration, Q4 cantilever and Kirsch benchmarks, concave polygon triangulation/refinement and project validation.
 
 ## Current engineering scope and limitations
 
@@ -28,7 +28,7 @@ The dense CST and Q4 solvers are each capped at 300 global DOFs. Experimental sp
 
 The plate-with-hole benchmark compares sampled finite-element hoop stress against the infinite-plate Kirsch analytical field at common physical sampling locations. The finite square domain, prescribed far-field displacement, polygonal hole boundary and CST discretization introduce differences from the ideal analytical problem. The study is a diagnostic verification aid, not a proof of general convergence or equivalence to ANSYS/Abaqus. No independent commercial-solver comparison is claimed.
 
-The current application provides structured axis-aligned rectangular CST and Q4 mesh generators, but not general-purpose automatic meshing for arbitrary geometry or holes. Q4 is currently limited to a dedicated rectangular-mesh workflow and linear-elastic small-strain analysis; mixed CST/Q4 meshes, arbitrary geometry meshing, higher-order elements, axisymmetric or 3D formulations, modal/dynamic analysis, buckling, nonlinear material/geometric analysis, contact, fracture, adaptive refinement and certified design-code checks are not implemented. It is not validated for safety-critical design and must not be used as the sole basis for engineering decisions.
+The CST workspace now supports simple convex/concave polygon boundaries with ear-clipping triangulation and conforming uniform midpoint refinement; it does not support holes, multiple regions, curved CAD boundaries or local mesh-size fields. Q4 general-purpose workspace meshing remains limited to structured axis-aligned rectangles; its annular circular-hole mesh is currently a dedicated verification benchmark, not an interactive arbitrary-geometry mesher. Q4 is limited to linear-elastic small-strain analysis; mixed CST/Q4 meshes, arbitrary geometry meshing, higher-order elements, axisymmetric or 3D formulations, modal/dynamic analysis, buckling, nonlinear material/geometric analysis, contact, fracture, adaptive refinement and certified design-code checks are not implemented. It is not validated for safety-critical design and must not be used as the sole basis for engineering decisions.
 
 ## PWA, storage and device behavior
 
