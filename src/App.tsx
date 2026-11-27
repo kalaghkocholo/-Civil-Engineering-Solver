@@ -4,6 +4,7 @@ import { solveTruss2D, type Result } from "./solver";
 import type { Model, Node2D, TrussMember2D, NodalLoad2D, NodalSupport2D } from "./domain/model";
 import { createProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
 import { saveProjectLocally } from "./project-storage";
+import PlaneStressWorkspace from "./PlaneStressWorkspace";
 
 const initialModel: Model = {
   nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 2, y: 0 }],
@@ -30,6 +31,7 @@ function App() {
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [workspace, setWorkspace] = useState<"truss" | "continuum">("truss");
   const fileInput = useRef<HTMLInputElement>(null);
 
   function commit(next: Model) {
@@ -130,6 +132,7 @@ function App() {
     try {
       if (file.size > MAX_PROJECT_FILE_BYTES) throw new Error("Project file exceeds the 20 MB import limit.");
       const project = parseProjectJson(await file.text());
+      if (project.schemaVersion !== 1) throw new Error("This is a plane-stress continuum project. Open it from the 2D Continuum FEM workspace.");
       commit(cloneModel(project.model));
       setNotice(`Imported project: ${project.metadata.name}`);
     } catch (cause) {
@@ -139,12 +142,15 @@ function App() {
     }
   }
 
+  if (workspace === "continuum") return <PlaneStressWorkspace onBack={() => setWorkspace("truss")} />;
+
   const maxStress = result ? Math.max(0, ...Object.values(result.stress).map(Math.abs)) : 0;
   return (
     <main className="app">
       <header>
         <div className="brand"><Activity /><div><b>CIVIL</b><small>ENGINEERING SOLVER</small></div></div>
         <div className="header-actions">
+          <button className="header-button" onClick={() => setWorkspace("continuum")}><Layers size={14} /> 2D Continuum FEM</button>
           <button className="header-button" onClick={saveLocally}><Save size={14} /> Save</button>
           <button className="header-button" onClick={exportProject}><Download size={14} /> Export</button>
           <button className="header-button" onClick={() => fileInput.current?.click()}><Upload size={14} /> Import</button>
