@@ -100,7 +100,7 @@ describe("Bilinear Q4 quadrilateral element", () => {
     const matrices = computeQ4ElementMatrices(nodes, material);
     expect(() => recoverQ4ElementState(
       matrices,
-      [Number.MAX_VALUE, 0, Number.MAX_VALUE, 0, Number.MAX_VALUE, 0, Number.MAX_VALUE, 0],
+      [Number.MAX_VALUE, 0, -Number.MAX_VALUE, 0, Number.MAX_VALUE, 0, -Number.MAX_VALUE, 0],
       material
     )).toThrow(/non-finite/);
   });
