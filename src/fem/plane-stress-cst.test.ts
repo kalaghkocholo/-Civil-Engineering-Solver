@@ -125,6 +125,29 @@ describe("Plane-stress CST solver — constant-strain patch verification", () =>
     expect(result.forceBalance.resultant).toBeLessThan(1e-10);
   });
 
+  it("integrates constant body-force density over CST area and thickness", () => {
+    const model: PlaneStressCSTModel = {
+      nodes: [
+        { id: "A", x: 0, y: 0 },
+        { id: "B", x: 1, y: 0 },
+        { id: "C", x: 0, y: 1 }
+      ],
+      materials: [{ id: "body-mat", E: 1000, nu: 0.25, thickness: 0.2 }],
+      elements: [{ id: "T1", nodes: ["A", "B", "C"], material: "body-mat" }],
+      loads: [],
+      supports: [
+        { node: "A", ux: 0, uy: 0 },
+        { node: "B", ux: null, uy: 0 }
+      ],
+      bodyForces: [{ id: "BF1", element: "T1", bx: 10, by: 0 }]
+    };
+    const result = solvePlaneStressCST(model);
+    const reactionX = Object.values(result.reactions).reduce((sum, value) => sum + value.rx, 0);
+    // Resultant = density * area * thickness = 10 * 0.5 * 0.2 = 1 N.
+    expect(reactionX).toBeCloseTo(-1, 10);
+    expect(result.forceBalance.resultant).toBeLessThan(1e-10);
+  });
+
   it("detects an unconstrained rigid-body mode", () => {
     const model: PlaneStressCSTModel = {
       nodes: [
