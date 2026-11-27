@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { solvePlaneStressCST } from "../plane-stress-cst";
+import { solvePlaneStressCSTSparse } from "../plane-stress-cst-sparse";
 import {
   evaluateKirschBenchmark, generatePlateWithCircularHole, kirschHoleBoundaryHoopStress, kirschPolarStress, runKirschConvergenceStudy
 } from "./plate-hole";
@@ -50,6 +51,19 @@ describe("Kirsch circular-hole benchmark", () => {
     expect(Number.isFinite(comparison.finiteElementHoopStress)).toBe(true);
     expect(Number.isFinite(comparison.kirschHoopStress)).toBe(true);
     expect(comparison.absoluteError).toBeGreaterThanOrEqual(0);
+  });
+
+  it("solves a refined plate-hole model with sparse PCG above the dense DOF limit", () => {
+    const { model, definition } = generatePlateWithCircularHole({
+      circumferentialDivisions: 32, radialDivisions: 6
+    });
+    expect(model.nodes.length * 2).toBe(448);
+    const result = solvePlaneStressCSTSparse(model, { tolerance: 1e-8, maxIterations: 5000 });
+    expect(result.solver.relativeResidual).toBeLessThanOrEqual(1e-8);
+    expect(result.freeDofResidual).toBeLessThan(1e-3);
+    expect(result.forceBalance.resultant).toBeLessThan(1e-3);
+    const comparison = evaluateKirschBenchmark(model, result, definition);
+    expect(Number.isFinite(comparison.relativeError)).toBe(true);
   });
 
   it("runs a reproducible multi-resolution comparison without claiming monotonic convergence", () => {
