@@ -18,6 +18,7 @@ const continuumModel: PlaneStressCSTModel = {
   loads: [{ node: "C", fx: 100, fy: 0 }],
   supports: [{ node: "A", ux: 0, uy: 0 }, { node: "B", ux: 0.00125, uy: -0.0025 }],
   edgeTractions: [{ id: "edge-load", element: "T1", edge: 0, tx: 2.5e6, ty: -1e6 }],
+  bodyForces: [{ id: "gravity", element: "T1", bx: 0, by: -9810 }],
   bodyForces: [{ id: "gravity", element: "T1", bx: 0, by: -9810 }]
 };
 
@@ -45,6 +46,7 @@ describe("CESPROJ project document", () => {
     expect(parsed.model.supports[1].uy).toBe(-0.0025);
     expect(parsed.model.edgeTractions?.[0]).toEqual({ id: "edge-load", element: "T1", edge: 0, tx: 2.5e6, ty: -1e6 });
     expect(parsed.model.bodyForces?.[0]).toEqual({ id: "gravity", element: "T1", bx: 0, by: -9810 });
+    expect(parsed.model.bodyForces?.[0]).toEqual({ id: "gravity", element: "T1", bx: 0, by: -9810 });
   });
 
   it("validates continuum material, element references, geometry and prescribed supports", () => {
@@ -66,6 +68,9 @@ describe("CESPROJ project document", () => {
     expect(() => createPlaneStressProject({
       ...continuumModel, edgeTractions: [{ id: "bad", element: "T1", edge: 3 as 0 | 1 | 2, tx: 1, ty: 0 }]
     })).toThrow(/invalid data/);
+    expect(() => createPlaneStressProject({
+      ...continuumModel, bodyForces: [{ id: "bad", element: "missing", bx: 1, by: 0 }]
+    })).toThrow(/missing element/);
     expect(() => createPlaneStressProject({
       ...continuumModel, bodyForces: [{ id: "bad", element: "missing", bx: 0, by: -1 }]
     })).toThrow(/missing element/);
