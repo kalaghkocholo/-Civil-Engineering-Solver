@@ -1,29 +1,16 @@
-import { useState } from "react";
-import { Activity, Box, FileText, Grid3X3, Layers, Play, Settings2 } from "lucide-react";
+import { useRef, useState } from "react";
+import { Activity, Box, Download, FileText, Grid3X3, Layers, Play, Save, Settings2, Upload } from "lucide-react";
 import { solveTruss2D, type Model, type Result } from "./solver";
+import { createProject, parseProjectJson, projectToJson } from "./project";
+import { saveProjectLocally } from "./project-storage";
 
 type Inputs = { lengthM: number; areaMm2: number; youngsGPa: number; loadKN: number };
-
-const initialInputs: Inputs = {
-  lengthM: 2,
-  areaMm2: 10000,
-  youngsGPa: 200,
-  loadKN: 10
-};
+const initialInputs: Inputs = { lengthM: 2, areaMm2: 10000, youngsGPa: 200, loadKN: 10 };
 
 function buildModel(input: Inputs): Model {
   return {
-    nodes: [
-      { id: "A", x: 0, y: 0 },
-      { id: "B", x: input.lengthM, y: 0 }
-    ],
-    members: [{
-      id: "AB",
-      a: "A",
-      b: "B",
-      E: input.youngsGPa * 1e9,
-      A: input.areaMm2 * 1e-6
-    }],
+    nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: input.lengthM, y: 0 }],
+    members: [{ id: "AB", a: "A", b: "B", E: input.youngsGPa * 1e9, A: input.areaMm2 * 1e-6 }],
     loads: [{ node: "B", fx: input.loadKN * 1000, fy: 0 }],
     supports: [
       { node: "A", ux: true, uy: true },
@@ -32,24 +19,96 @@ function buildModel(input: Inputs): Model {
   };
 }
 
+function inputsFromProject(model: Model): Inputs {
+  if (model.nodes.length !== 2 || model.members.length !== 1 || model.loads.length !== 1 || model.supports.length !== 2) {
+    throw new Error("This initial workspace can import only a two-node, one-member axial-bar benchmark.");
+  }
+  const member = model.members[0];
+  const a = model.nodes.find(node => node.id === member.a);
+  const b = model.nodes.find(node => node.id === member.b);
+  const load = model.loads[0];
+  if (!a || !b || Math.abs(a.y - b.y) > 1e-10 || Math.abs(load.fy) > 1e-10) {
+    throw new Error("The current benchmark workspace supports horizontal axial-bar projects only.");
+  }
+  const lengthM = Math.abs(b.x - a.x);
+  if (!(lengthM > 0) || !(member.E > 0) || !(member.A > 0)) {
+    throw new Error("Imported model has invalid geometry or material properties.");
+  }
+  return {
+    lengthM,
+    areaMm2: member.A * 1e6,
+    youngsGPa: member.E / 1e9,
+    loadKN: load.fx / 1000
+  };
+}
+
 export default function App() {
   const [inputs, setInputs] = useState<Inputs>(initialInputs);
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
 
   function update<K extends keyof Inputs>(key: K, value: number) {
     setInputs(current => ({ ...current, [key]: value }));
     setResult(null);
     setError("");
+    setNotice("");
   }
 
   function solve() {
     try {
       setResult(solveTruss2D(buildModel(inputs)));
       setError("");
+      setNotice("");
     } catch (cause) {
       setResult(null);
       setError(cause instanceof Error ? cause.message : "Solver error");
+    }
+  }
+
+  async function saveLocally() {
+    try {
+      const project = createProject(buildModel(inputs), "Axial bar benchmark");
+      await saveProjectLocally(project);
+      setNotice("Project saved in this browser's local storage.");
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Local save failed.");
+    }
+  }
+
+  function exportProject() {
+    try {
+      const project = createProject(buildModel(inputs), "Axial bar benchmark");
+      const blob = new Blob([projectToJson(project)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "axial-bar-benchmark.cesproj";
+      anchor.click();
+      URL.revokeObjectURL(url);
+      setNotice("Project export prepared.");
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Project export failed.");
+    }
+  }
+
+  async function importProject(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    if (!file) return;
+    try {
+      const project = parseProjectJson(await file.text());
+      const imported = inputsFromProject(project.model);
+      setInputs(imported);
+      setResult(null);
+      setError("");
+      setNotice(`Imported project: ${project.metadata.name}`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Project import failed.");
+    } finally {
+      event.currentTarget.value = "";
     }
   }
 
@@ -61,7 +120,13 @@ export default function App() {
           <Activity />
           <div><b>CIVIL</b><small>ENGINEERING SOLVER</small></div>
         </div>
-        <span className="online">● LOCAL WORKSPACE　 /　 0.1.0 FOUNDATION</span>
+        <div className="header-actions">
+          <button className="header-button" onClick={saveLocally}><Save size={14} /> Save</button>
+          <button className="header-button" onClick={exportProject}><Download size={14} /> Export</button>
+          <button className="header-button" onClick={() => fileInput.current?.click()}><Upload size={14} /> Import</button>
+          <input ref={fileInput} className="hidden-file" type="file" accept=".cesproj,application/json" onChange={importProject} />
+          <span className="online">● LOCAL WORKSPACE　 /　 0.1.0 FOUNDATION</span>
+        </div>
       </header>
 
       <div className="layout">
@@ -88,6 +153,7 @@ export default function App() {
             <span className="tag">STATIC · LINEAR</span>
           </div>
 
+          {notice && <div className="notice">{notice}</div>}
           <div className="columns">
             <article className="panel">
               <div className="panel-title">
