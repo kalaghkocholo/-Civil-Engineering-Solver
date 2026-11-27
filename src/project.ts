@@ -1,5 +1,5 @@
 import type {
-  AnalysisDefinition, Model, PlaneStressCSTModel, SIUnitSystem
+  Model, PlaneStressCSTModel, SIUnitSystem
 } from "./domain/model";
 
 export const PROJECT_FORMAT = "CESPROJ" as const;
@@ -124,7 +124,7 @@ function validatePlaneStressModel(value: unknown): asserts value is PlaneStressC
     if (!materials.has(raw.material)) throw new Error(`CST element ${raw.id} references a missing material.`);
     const [a, b, c] = coords;
     const twiceArea = a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y);
-    if (!Number.isFinite(twiceArea) || Math.abs(twiceArea) <= Number.EPSILON) {
+    if (!Number.isFinite(twiceArea) || twiceArea === 0) {
       throw new Error(`CST element ${raw.id} has zero or invalid area.`);
     }
   }
