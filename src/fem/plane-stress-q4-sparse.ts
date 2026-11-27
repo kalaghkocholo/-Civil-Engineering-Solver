@@ -163,7 +163,7 @@ function buildPreconditioner(rows: SparseRows, diagonal: number[], requested: "j
     throw new Error("Sparse Q4 reduced stiffness has a non-positive or non-finite diagonal; the model may contain a mechanism.");
   }
   if (requested === "jacobi") return {
-    apply: residual => applyPreconditioner(residual),
+    apply: residual => residual.map((value, i) => value / diagonal[i]),
     method: "jacobi-preconditioned-conjugate-gradient",
     diagonalShift: 0
   };
