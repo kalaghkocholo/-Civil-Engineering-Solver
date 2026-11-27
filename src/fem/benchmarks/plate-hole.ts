@@ -1,5 +1,5 @@
 import type { PlaneStressCSTModel } from "../../domain/model";
-import type { PlaneStressCSTResult } from "../plane-stress-cst";
+import { solvePlaneStressCST, type PlaneStressCSTResult } from "../plane-stress-cst";
 
 export type PlateHoleBenchmarkOptions = {
   radius?: number;
@@ -184,4 +184,44 @@ export function evaluateKirschBenchmark(
     absoluteError,
     relativeError: Math.abs(exact) > 1e-12 ? absoluteError / Math.abs(exact) : Number.NaN
   };
+}
+
+
+export type KirschConvergenceRow = {
+  circumferentialDivisions: number;
+  radialDivisions: number;
+  nodes: number;
+  elements: number;
+  dofs: number;
+  sampleRadius: number;
+  finiteElementHoopStress: number;
+  kirschHoopStress: number;
+  relativeError: number;
+};
+
+/** Runs a reproducible sequence of meshes; reported errors are pointwise diagnostics, not a norm proof. */
+export function runKirschConvergenceStudy(
+  resolutions: { circumferentialDivisions: number; radialDivisions: number }[] = [
+    { circumferentialDivisions: 8, radialDivisions: 3 },
+    { circumferentialDivisions: 16, radialDivisions: 4 },
+    { circumferentialDivisions: 24, radialDivisions: 5 }
+  ]
+): KirschConvergenceRow[] {
+  if (resolutions.length < 2) throw new Error("A convergence study requires at least two mesh resolutions.");
+  return resolutions.map(resolution => {
+    const { model, definition } = generatePlateWithCircularHole(resolution);
+    const result = solvePlaneStressCST(model);
+    const comparison = evaluateKirschBenchmark(model, result, definition);
+    return {
+      circumferentialDivisions: resolution.circumferentialDivisions,
+      radialDivisions: resolution.radialDivisions,
+      nodes: model.nodes.length,
+      elements: model.elements.length,
+      dofs: model.nodes.length * 2,
+      sampleRadius: comparison.radiusAtSample,
+      finiteElementHoopStress: comparison.finiteElementHoopStress,
+      kirschHoopStress: comparison.kirschHoopStress,
+      relativeError: comparison.relativeError
+    };
+  });
 }
