@@ -17,7 +17,7 @@ describe("Q4 circular-hole Kirsch benchmark", () => {
     expect(study.dofs).toBe(study.nodes * 2);
     expect(study.iterations).toBeGreaterThan(0);
     expect(study.relativeResidual).toBeLessThanOrEqual(1e-8);
-    expect(study.forceBalance).toBeLessThan(1e-5);
+    expect(study.forceBalanceRelative).toBeLessThan(1e-8);
     expect(Number.isFinite(study.rmsRelativeError)).toBe(true);
     expect(Number.isFinite(study.maximumRelativeError)).toBe(true);
     for (const sample of study.samples) {
