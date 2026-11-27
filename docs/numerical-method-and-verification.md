@@ -206,3 +206,10 @@ Von Mises stress is evaluated using the full three-dimensional stress state:
 Plane stress uses `sigma_z=0` and reduces to the familiar plane-stress expression. The UI exposes the formulation selector, reports `sigma_z`, and adds an out-of-plane stress contour field. The in-plane principal stress contours remain explicitly labelled as in-plane values.
 
 CESPROJ v2 remains the plane-stress document format. Plane-strain projects use CESPROJ v3; import, export and IndexedDB project listing recognize both. The dense and sparse CST backends share the formulation-specific constitutive matrix and worker execution path. Tests include constitutive coefficient checks, an affine constant-strain patch test, out-of-plane stress recovery, 3D von Mises verification and dense/sparse solution agreement. Plane strain is still linear, isotropic, small-strain and small-displacement only.
+
+
+## Structured rectangular CST mesh generation
+
+The continuum editor includes a deterministic structured mesh generator for an axis-aligned rectangle of width (W) and height (H), divided into (n_x 	imes n_y) rectangular cells. Each cell is split along the bottom-left to top-right diagonal into two counter-clockwise three-node CST triangles. The generator creates ((n_x+1)(n_y+1)) nodes and (2n_xn_y) elements, assigns the selected existing material, and checks positive dimensions, integer subdivisions and a 5,000-node generator guard.
+
+The generated geometry is a simple rectangular domain only. It does not create holes, curved boundaries, arbitrary CAD geometry, boundary-layer grading or adaptive refinement. Replacing the current mesh clears the previous nodal loads, supports, edge tractions and body-force assignments; the material library is retained. Users must reapply and verify all boundary conditions after mesh generation. The generator's triangle orientation, area conservation and mesh-quality output are covered by automated tests.
