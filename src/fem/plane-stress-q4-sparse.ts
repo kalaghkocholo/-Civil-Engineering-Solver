@@ -128,7 +128,7 @@ function pcg(
     const relative = norm(residual) / rhsNorm;
     if (!Number.isFinite(relative)) throw new Error("Sparse Q4 PCG residual became non-finite.");
     if (relative <= tolerance) {
-      const trueResidual = rhs.map((value, i) => value - multiply(solution)[i]);
+      const productAtSolution = multiply(solution);\n      const trueResidual = rhs.map((value, i) => value - productAtSolution[i]);
       const trueRelative = norm(trueResidual) / rhsNorm;
       if (trueRelative <= tolerance) return { solution, iterations: iteration, relativeResidual: trueRelative };
       residual = trueResidual;
