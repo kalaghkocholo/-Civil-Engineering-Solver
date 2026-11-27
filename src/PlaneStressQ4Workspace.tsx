@@ -27,7 +27,7 @@ const Q4_CONTOUR_FIELDS: { value: Q4ContourField; label: string; unit: string }[
 function q4ElementContourValue(result: WorkspaceQ4SolveResult, elementId: string, field: Q4ContourField): number {
   const points = result.elements[elementId]?.integrationPoints;
   if (!points || points.length !== 4) throw new Error(`Q4 element ${elementId} does not contain four Gauss-point results.`);
-  const scale = field === "vonMises" || field === "sx" || field === "sy" || field === "txy" ? 4e6 : 4;
+  const scale = field === "vonMises" || field === "sx" || field === "sy" || field === "txy" ? 4e6 : 4e-6;
   return points.reduce((sum, point) => sum + (field === "vonMises" ? point.vonMises
     : field === "sx" ? point.stress.sx
     : field === "sy" ? point.stress.sy
