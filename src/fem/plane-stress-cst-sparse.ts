@@ -197,6 +197,7 @@ export function solveCST2DSparse(
   formulation: CSTFormulation = "plane-stress",
   options: SparseCSTOptions = {}
 ): SparsePlaneStressCSTResult {
+  if (formulation !== "plane-stress" && formulation !== "plane-strain") throw new Error("Unsupported CST formulation.");
   if (model.nodes.length === 0 || model.elements.length === 0) {
     throw new Error("Sparse plane-stress model requires nodes and CST elements.");
   }
