@@ -51,11 +51,11 @@ describe("Sparse Q4 continuum solver", () => {
     const model = rectangularPatch(12);
     expect(model.nodes.length * 2).toBe(338);
     expect(() => solveQ4_2D(model)).toThrow(/maximum is 300/);
-    const result = solveQ4_2DSparse(model, "plane-stress", { tolerance: 1e-9 });
+    const result = solveQ4_2DSparse(model, "plane-stress", { tolerance: 1e-10 });
     expect(result.solver.method).toBe("jacobi-preconditioned-conjugate-gradient");
     expect(result.solver.iterations).toBeGreaterThan(0);
-    expect(result.solver.relativeResidual).toBeLessThanOrEqual(1e-9);
-    expect(result.freeDofResidual).toBeLessThan(3e-3);
+    expect(result.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
+    expect(result.freeDofResidual).toBeLessThan(3e-4);
     expect(result.forceBalance.resultant).toBeLessThan(1e-3);
     expect(result.displacement.N6_6.ux).toBeCloseTo(affine(1, 0.5).ux, 8);
     expect(result.displacement.N6_6.uy).toBeCloseTo(affine(1, 0.5).uy, 8);
