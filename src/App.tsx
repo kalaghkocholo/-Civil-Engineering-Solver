@@ -33,6 +33,8 @@ function App() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [projectName, setProjectName] = useState("Structural model");
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  const [activeProjectCreatedAt, setActiveProjectCreatedAt] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState<"truss" | "continuum">("truss");
   const [savedProjects, setSavedProjects] = useState<Awaited<ReturnType<typeof listProjectsLocally>>>([]);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -49,6 +51,8 @@ function App() {
       if (!project || project.schemaVersion !== 1) throw new Error("Saved truss project is unavailable or has an unsupported schema.");
       commit(cloneModel(project.model));
       setProjectName(project.metadata.name);
+      setActiveProjectId(project.metadata.id);
+      setActiveProjectCreatedAt(project.metadata.createdAt);
       setNotice("Opened local project: " + project.metadata.name);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not open saved project."); }
   }
@@ -120,9 +124,22 @@ function App() {
       setError(cause instanceof Error ? cause.message : "Solver error");
     }
   }
+  function buildCurrentProject() {
+    const project = createProject(model, projectName);
+    if (activeProjectId) {
+      project.metadata.id = activeProjectId;
+      if (activeProjectCreatedAt) project.metadata.createdAt = activeProjectCreatedAt;
+    }
+    project.metadata.updatedAt = new Date().toISOString();
+    return project;
+  }
+
   async function saveLocally() {
     try {
-      await saveProjectLocally(createProject(model, projectName));
+      const project = buildCurrentProject();
+      await saveProjectLocally(project);
+      setActiveProjectId(project.metadata.id);
+      setActiveProjectCreatedAt(project.metadata.createdAt);
       await refreshSavedProjects();
       setNotice("Project saved in this browser's IndexedDB.");
       setError("");
@@ -132,7 +149,10 @@ function App() {
   }
   function exportProject() {
     try {
-      const blob = new Blob([projectToJson(createProject(model, projectName))], { type: "application/json" });
+      const project = buildCurrentProject();
+      const blob = new Blob([projectToJson(project)], { type: "application/json" });
+      setActiveProjectId(project.metadata.id);
+      setActiveProjectCreatedAt(project.metadata.createdAt);
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
