@@ -8,6 +8,7 @@ A standalone, browser-first engineering analysis application. The Civil reposito
 - Editable 2D pin-jointed truss workspace with multiple nodes, members, nodal loads, translational supports and a dense direct solver.
 - Separate 2D continuum workspace with manual CST triangular connectivity and a structured rectangular mesh generator, isotropic material properties, prescribed displacements, nodal loads, constant edge tractions and constant element body-force densities.
 - Linear isotropic CST formulations for plane stress and plane strain, with dense direct and experimental sparse Jacobi-PCG solver paths.
+- Experimental local Q4 bilinear quadrilateral element kernel with 2×2 Gauss integration and integration-point stress recovery; not yet connected to global analysis.
 - FEM calculations and the plate-hole benchmark dispatched to a dedicated Web Worker.
 - Continuum result contours for nodal displacement and element-constant strain/stress; in-plane principal stresses and von Mises stress.
 - Plane-strain out-of-plane normal stress recovery and its contribution to 3D von Mises stress.
