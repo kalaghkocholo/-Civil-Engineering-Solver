@@ -263,6 +263,8 @@ When a continuum solution is available, the workspace exposes a Print / Save PDF
 
 The Q4 workspace supports structured rectangular meshes, post-processing, worker execution and CESPROJ schema v4. Tests include an affine constant-strain patch on a distorted multi-element mesh, element-level skewed patch behavior, dense/sparse agreement, edge/body-load resultants, and solver stability checks. These checks establish the tested formulation behavior, not universal mesh convergence or design-code validity.
 
+Q4 post-processing now allows the displayed element contour quantity to be selected from von Mises stress, Cartesian normal/shear stress, and normal/engineering-shear strain. Each displayed Q4 element value is the arithmetic mean of its four 2×2 Gauss-point values; the underlying per-Gauss-point values remain available in the results table and report. This element-mean contour is a visualization summary, not a nodal extrapolation, stress recovery procedure, or replacement for the integration-point results. Stress values are displayed in MPa and strain values in microstrain (με). Changing the contour field does not alter the solved state.
+
 Q4 meshing in the general workspace remains limited to structured rectangles. The circular-hole Q4 mesh is a dedicated verification benchmark, not a general CAD mesher. Mixed CST/Q4 topology, curved high-order geometry, holes in the interactive geometry editor, adaptive refinement and safety-critical certification are not implemented.
 
 ## Q4 circular-hole benchmark against Kirsch analytical solution
