@@ -18,7 +18,6 @@ const continuumModel: PlaneStressCSTModel = {
   loads: [{ node: "C", fx: 100, fy: 0 }],
   supports: [{ node: "A", ux: 0, uy: 0 }, { node: "B", ux: 0.00125, uy: -0.0025 }],
   edgeTractions: [{ id: "edge-load", element: "T1", edge: 0, tx: 2.5e6, ty: -1e6 }],
-  bodyForces: [{ id: "gravity", element: "T1", bx: 0, by: -9810 }],
   bodyForces: [{ id: "gravity", element: "T1", bx: 0, by: -9810 }]
 };
 
