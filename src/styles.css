@@ -42,3 +42,14 @@
 .benchmark-report strong small{display:block;margin-top:5px;color:#8da2af;font-size:9px;font-weight:400}
 .benchmark-report p{grid-column:1/-1;margin:0;color:#8499a8;font-size:9px;line-height:1.7}
 @media(max-width:720px){.heading-actions{justify-content:flex-start}.benchmark-report{grid-template-columns:1fr}.benchmark-report p{grid-column:auto}}
+
+
+/* Mesh-refinement diagnostic table */
+.study-heading{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:14px 18px 8px}
+.study-heading span{font-size:9px;color:#8499a8}
+.study-table{overflow-x:auto;padding:0 16px 8px}
+.study-row{display:grid;grid-template-columns:1.05fr 1fr .9fr 1fr 1fr .8fr;gap:8px;align-items:center;min-width:620px;padding:9px 4px;border-bottom:1px solid #2b3b47;color:#c5d1d8;font-size:10px;font-variant-numeric:tabular-nums}
+.study-head{color:#8297a5;font-size:8px;letter-spacing:.7px}
+.study-row strong{color:#e3edf2}
+.benchmark-study>p{margin:4px 18px 14px;color:#8499a8;font-size:9px;line-height:1.7}
+@media(max-width:620px){.study-heading{align-items:flex-start;flex-direction:column}}
