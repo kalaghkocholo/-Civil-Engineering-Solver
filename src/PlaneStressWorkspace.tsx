@@ -548,7 +548,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
               <div className="result-head"><span>NODE</span><span>UX · mm</span><span>UY · mm</span><span>RX · N</span><span>RY · N</span></div>
               {model.nodes.map(node => <div className="result-row" key={node.id}><strong>{node.id}</strong><span>{(result.displacement[node.id].ux * 1000).toFixed(6)}</span><span>{(result.displacement[node.id].uy * 1000).toFixed(6)}</span><span>{result.reactions[node.id].rx.toFixed(3)}</span><span>{result.reactions[node.id].ry.toFixed(3)}</span></div>)}
             </div>
-            <div className="result-table continuum-result-table">
+            <div className="result-table continuum-result-table continuum-stress-table">
               <div className="result-head"><span>ELEMENT</span><span>σX · MPa</span><span>σY · MPa</span><span>τXY · MPa</span><span>σZ · MPa</span><span>VON MISES · MPa</span></div>
               {model.elements.map(element => {
                 const stress = result.elements[element.id].stress;
