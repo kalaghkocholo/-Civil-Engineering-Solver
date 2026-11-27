@@ -587,7 +587,7 @@ function Metric({ label, value, unit }: { label: string; value: string; unit: st
 
 function displayContourValue(value: number, field: CSTContourField): number {
   if (field === "ux" || field === "uy" || field === "displacement") return value * 1000;
-  if (["sx", "sy", "txy", "principal1", "principal2", "vonMises"].includes(field)) return value / 1e6;
+  if (["sx", "sy", "sz", "txy", "principal1", "principal2", "vonMises"].includes(field)) return value / 1e6;
   if (["ex", "ey", "gammaXY"].includes(field)) return value * 1e6;
   return value;
 }
