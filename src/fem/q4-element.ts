@@ -64,8 +64,8 @@ function strainDisplacementMatrix(nodes: [Node2D, Node2D, Node2D, Node2D], xi: n
   }
   const inv00 = j11 / determinantJ, inv01 = -j01 / determinantJ;
   const inv10 = -j10 / determinantJ, inv11 = j00 / determinantJ;
-  const dX = derivatives.dXi.map((value, i) => inv00 * value + inv01 * derivatives.dEta[i]);
-  const dY = derivatives.dXi.map((value, i) => inv10 * value + inv11 * derivatives.dEta[i]);
+  const dX = derivatives.dXi.map((value, i) => inv00 * value + inv10 * derivatives.dEta[i]);
+  const dY = derivatives.dXi.map((value, i) => inv01 * value + inv11 * derivatives.dEta[i]);
   const B = Array.from({ length: 3 }, () => Array(8).fill(0) as number[]);
   for (let i = 0; i < 4; i++) {
     B[0][2 * i] = dX[i];
