@@ -90,7 +90,8 @@ export function computeQ4ElementMatrices(
     throw new Error("Q4 material requires E > 0, thickness > 0 and -1 < nu < 0.5.");
   }
   if (formulation !== "plane-stress" && formulation !== "plane-strain") throw new Error("Unsupported Q4 formulation.");
-  const D = getCSTConstitutiveMatrix(material, formulation);\n  if (D.some(row => row.some(value => !Number.isFinite(value)))) throw new Error("Q4 constitutive matrix contains non-finite values.");
+  const D = getCSTConstitutiveMatrix(material, formulation);
+  if (D.some(row => row.some(value => !Number.isFinite(value)))) throw new Error("Q4 constitutive matrix contains non-finite values.");
   // For a bilinear Q4 map, det(J) is affine over the parent square; checking
   // all four corners prevents a folded/inverted mapping between Gauss points.
   for (const xi of [-1, 1]) for (const eta of [-1, 1]) {
@@ -102,6 +103,7 @@ export function computeQ4ElementMatrices(
   for (const xi of GAUSS) {
     for (const eta of GAUSS) {
       const { determinantJ, B } = strainDisplacementMatrix(nodes, xi, eta);
+      if (B.some(row => row.some(value => !Number.isFinite(value)))) throw new Error("Q4 strain-displacement matrix contains non-finite values.");
       area += determinantJ;
       integrationPoints.push({ xi, eta, determinantJ, B });
       for (let i = 0; i < 8; i++) {
@@ -110,12 +112,14 @@ export function computeQ4ElementMatrices(
           for (let a = 0; a < 3; a++) {
             for (let b = 0; b < 3; b++) value += B[a][i] * D[a][b] * B[b][j];
           }
-          stiffness[i][j] += value * determinantJ * material.thickness;\n          if (!Number.isFinite(stiffness[i][j])) throw new Error("Q4 element stiffness contains non-finite values; check units and material magnitudes.");
+          stiffness[i][j] += value * determinantJ * material.thickness;
+          if (!Number.isFinite(stiffness[i][j])) throw new Error("Q4 element stiffness contains non-finite values; check units and material magnitudes.");
         }
       }
     }
   }
-  if (!(area > 0) || !Number.isFinite(area)) throw new Error("Q4 element area is zero or non-finite.");\n  return { area, D, stiffness, integrationPoints };
+  if (!(area > 0) || !Number.isFinite(area)) throw new Error("Q4 element area is zero or non-finite.");
+  return { area, D, stiffness, integrationPoints };
 }
 
 export function recoverQ4ElementState(
@@ -132,9 +136,11 @@ export function recoverQ4ElementState(
       for (let j = 0; j < 8; j++) strain[i] += point.B[i][j] * displacement[j];
     }
     const stress = matrices.D.map(row => row.reduce((sum, value, index) => sum + value * strain[index], 0));
-    const [sx, sy, txy] = stress;\n    if (strain.some(value => !Number.isFinite(value)) || stress.some(value => !Number.isFinite(value))) throw new Error("Q4 recovered strain or stress contains non-finite values.");
+    const [sx, sy, txy] = stress;
+    if (strain.some(value => !Number.isFinite(value)) || stress.some(value => !Number.isFinite(value))) throw new Error("Q4 recovered strain or stress contains non-finite values.");
     const sz = formulation === "plane-strain" ? material.nu * (sx + sy) : 0;
-    const vonMises = Math.sqrt(0.5 * ((sx - sy) ** 2 + (sy - sz) ** 2 + (sz - sx) ** 2) + 3 * txy * txy);\n    if (!Number.isFinite(sz) || !Number.isFinite(vonMises)) throw new Error("Q4 recovered equivalent stress is non-finite.");
+    const vonMises = Math.sqrt(0.5 * ((sx - sy) ** 2 + (sy - sz) ** 2 + (sz - sx) ** 2) + 3 * txy * txy);
+    if (!Number.isFinite(sz) || !Number.isFinite(vonMises)) throw new Error("Q4 recovered equivalent stress is non-finite.");
     return {
       xi: point.xi, eta: point.eta, determinantJ: point.determinantJ,
       strain: { ex: strain[0], ey: strain[1], gammaXY: strain[2] },
