@@ -8,7 +8,7 @@ import { listProjectsLocally, loadProjectLocally, saveProjectLocally } from "./p
 import type { KirschConvergenceRow, PlateHoleBenchmarkDefinition, PlateHoleBenchmarkEvaluation } from "./fem/benchmarks/plate-hole";
 import { clipScalarPolygon, contourColor, contourRange, CST_CONTOUR_FIELDS, getElementContourValue, getNodalContourValues, type CSTContourField } from "./fem/plane-stress-postprocess";
 import { assessCSTMeshQuality } from "./fem/mesh-quality";
-import { generateStructuredRectangleCST } from "./fem/mesh-generation";
+import { createStructuredCSTModel } from "./fem/mesh-generator";
 
 import EngineeringReport from "./EngineeringReport";
 
@@ -95,7 +95,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   function generateRectangleMesh() {
     if (!window.confirm("Replace the current continuum mesh? Existing nodes, elements, loads, supports and element loads will be replaced. Materials are retained.")) return;
     try {
-      const mesh = generateStructuredRectangleCST({
+      const mesh = createStructuredCSTModel({
         width: meshWidth,
         height: meshHeight,
         divisionsX: meshDivisionsX,
@@ -103,8 +103,8 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
         materials: model.materials,
         materialId: model.materials.some(material => material.id === meshMaterialId)
           ? meshMaterialId
-          : model.materials[0]?.id
-      });
+          : model.materials[0]?.id ?? ""
+      }, model.materials);
       commit({
         ...model,
         nodes: mesh.nodes,
