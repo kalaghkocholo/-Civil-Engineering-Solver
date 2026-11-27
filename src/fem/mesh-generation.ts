@@ -27,6 +27,11 @@ export function generateStructuredRectangleCST(
     || !Number.isSafeInteger(divisionsY) || divisionsY < 1) {
     throw new Error("Rectangle mesh divisions must be positive integers.");
   }
+  const spacingX = width / divisionsX;
+  const spacingY = height / divisionsY;
+  if (!Number.isFinite(spacingX) || spacingX <= 0 || !Number.isFinite(spacingY) || spacingY <= 0) {
+    throw new Error("Rectangle dimensions are too small or large for the requested mesh subdivisions.");
+  }
   const nodeCount = (divisionsX + 1) * (divisionsY + 1);
   if (!Number.isSafeInteger(nodeCount) || nodeCount > MAX_STRUCTURED_CST_NODES) {
     throw new Error(`Structured CST mesh would contain ${nodeCount} nodes; the current generator limit is ${MAX_STRUCTURED_CST_NODES}.`);
@@ -47,8 +52,8 @@ export function generateStructuredRectangleCST(
     const row = Math.floor(index / (divisionsX + 1));
     return {
       id: `N${index + 1}`,
-      x: width * column / divisionsX,
-      y: height * row / divisionsY
+      x: width * (column / divisionsX),
+      y: height * (row / divisionsY)
     };
   });
   const nodeId = (column: number, row: number) => `N${row * (divisionsX + 1) + column + 1}`;
