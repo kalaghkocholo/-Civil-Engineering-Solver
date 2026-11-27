@@ -146,7 +146,7 @@ The benchmark tests verify the Kirsch boundary extrema, polar stress formula at 
 with the standard preconditioned residual and direction updates. The solver stops on the relative residual tolerance or returns an explicit non-convergence/breakdown error.
 
 The backend:
-- applies prescribed displacements by free-DOF elimination, including nonzero values;
+- applies prescribed displacements by free-DOF elimination, including nonzero values; the continuum editor now exposes both UX and UY prescribed values in millimetres, converted to SI metres before storage/solution;
 - computes reactions from the assembled sparse residual;
 - checks element/material/node/load/support data, isolated nodes and rigid-body restraint rank per connected component;
 - reports iteration count and relative residual;
