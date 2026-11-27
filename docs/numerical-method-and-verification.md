@@ -103,6 +103,39 @@ Plane strain recovers the out-of-plane normal stress `sigma_z = nu (sigma_x + si
 This is a first-order CST formulation: strain and stress are constant within each element. Both plane-stress and plane-strain constitutive matrices have analytical patch tests. The application exposes both formulations in the continuum workspace and stores them as separate CESPROJ schema versions (v2 and v3). Axisymmetric or 3D elements, stress averaging/extrapolation, adaptive refinement, nonlinear behavior and general-purpose automatic meshing are not implemented. A patch test verifies consistency for a constant-strain field; it does not by itself establish accuracy for general stress gradients or design use.
 
 
+## Experimental Q4 continuum kernel: plane stress and plane strain
+
+The separate module `src/fem/q4-element.ts` defines a four-node bilinear isoparametric quadrilateral. The global analysis path is implemented in `src/fem/plane-stress-q4.ts` and is exposed through a dedicated Q4 workspace and a Web Worker task. The element uses the parent square `(xi, eta) in [-1,1]²`, bilinear shape functions, and full 2×2 Gauss integration.
+
+For node order (1,2,3,4) counter-clockwise, the shape functions are
+
+`N1=(1-xi)(1-eta)/4`, `N2=(1+xi)(1-eta)/4`,
+`N3=(1+xi)(1+eta)/4`, `N4=(1-xi)(1+eta)/4`.
+
+The isoparametric mapping gives the Jacobian `J = d(x,y)/d(xi,eta)`. Natural derivatives are transformed to physical derivatives using `grad_xy(N) = J^{-T} grad_parent(N)`. The 3×8 strain-displacement matrix contains the normal strains and engineering shear strain. The element stiffness is
+
+`K_e = t ∫[-1,1]² Bᵀ D B det(J) dxi deta`,
+
+evaluated at the four Gauss points with weights equal to one. The same plane-stress and plane-strain constitutive matrices as the CST kernel are used. The implementation checks positive Jacobian determinant at all four parent-square corners and at integration points; inverted, degenerate and folded mappings are rejected.
+
+Q4 element stresses and strains are recovered separately at each Gauss point. Plane strain recovers `sigma_z = nu (sigma_x + sigma_y)` and includes it in the three-dimensional von Mises equivalent stress. The global Q4 solver assembles element matrices, applies prescribed displacements by elimination, recovers reactions from `K u - F`, and reports free-DOF residual and global force balance. Constant edge tractions are integrated consistently along straight Q4 edges; constant body-force density is integrated using the same 2×2 quadrature and Q4 shape functions.
+
+### Q4 verification currently included
+
+- Shape-function partition of unity and derivative completeness.
+- Element stiffness symmetry and rigid-translation null response.
+- Affine constant-strain recovery at all four Gauss points on rectangular and skewed affine elements.
+- Global four-element Q4 patch test with an interior free node and prescribed affine boundary displacement.
+- Plane-strain out-of-plane stress recovery.
+- Consistent body-force resultant and fourth-edge traction equilibrium checks.
+- Rejection of inverted, degenerate and folded element mappings.
+- Q4 project schema v4 round-trip and connectivity/material/load validation.
+- Structured Q4 rectangular mesh topology and area checks.
+
+### Q4 limitations
+
+The current global Q4 solver uses dense direct elimination and is limited to 300 global DOFs. The sparse PCG path is CST-only. The Q4 workspace currently creates structured axis-aligned rectangular meshes and applies a uniform right-edge traction with a fixed left boundary; it is not yet a general geometry editor or arbitrary-boundary-condition preprocessor. Mixed CST/Q4 meshes, Q4 mesh-quality metrics, sparse Q4 solving, independent benchmark comparison, bending-dominated convergence studies and adaptive refinement remain future work. Full integration-point output is preserved; the workspace's element colour is only the arithmetic mean of the four Gauss-point von Mises values and is a display summary, not a replacement for the individual integration-point table.
+
 ## Continuum post-processing and result interpretation
 
 The continuum workspace exposes the following result fields through `src/fem/plane-stress-postprocess.ts`:
