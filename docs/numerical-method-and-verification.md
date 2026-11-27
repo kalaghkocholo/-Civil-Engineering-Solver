@@ -6,6 +6,15 @@ The current production code in `src/solver.ts` is a small-model, 2D pin-jointed 
 
 This implementation is a development and verification kernel. It is not yet a general FEM engine and must not be used as the sole basis for safety-critical design decisions.
 
+## Code architecture
+
+- `src/domain/model.ts` defines canonical model entities and SI/domain-level types. It contains no numerical algorithms.
+- `src/solver.ts` consumes the domain model and owns the current truss assembly, linear-system solution and response recovery.
+- `src/project.ts` owns the persisted CESPROJ document contract and validates external data at import/serialization boundaries.
+- UI components consume domain types; they should not become the source of engineering formulas.
+
+This is the first explicit separation of domain data, persistence, numerical analysis and presentation. Future element families should extend the domain through typed entities and analysis definitions rather than adding unrelated fields to the current truss kernel.
+
 ## Governing formulation
 
 Each node has two global translational degrees of freedom, (u_x) and (u_y). For a straight truss member with length (L), direction cosines (c=\Delta x/L), (s=\Delta y/L), Young's modulus (E), and area (A), the global element stiffness is
