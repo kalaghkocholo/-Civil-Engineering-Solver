@@ -99,6 +99,8 @@ export function runQ4CantileverStudyInWorker(): Promise<Q4CantileverStudy> {
   return requestWorker<Q4CantileverStudy>({ task: "q4-cantilever-study" });
 }
 
-export function runQ4KirschBenchmarkInWorker(options?: Q4KirschOptions): Promise<Q4KirschStudy> {
-  return requestWorker<Q4KirschStudy>({ task: "q4-kirsch-benchmark", options });
+export function runQ4KirschConvergenceStudyInWorker(
+  options?: Omit<Q4KirschOptions, "circumferentialDivisions" | "radialDivisions">
+): Promise<Q4KirschConvergenceStudy> {
+  return requestWorker<Q4KirschConvergenceStudy>({ task: "q4-kirsch-study", options });
 }
