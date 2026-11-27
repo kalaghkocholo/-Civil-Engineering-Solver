@@ -27,6 +27,7 @@ describe("CESPROJ project document", () => {
     const parsed = parseProjectJson(projectToJson(project));
     expect(parsed.metadata.name).toBe("Axial bar benchmark");
     expect(parsed.schemaVersion).toBe(1);
+    if (parsed.schemaVersion !== 1) throw new Error("Expected a truss project.");
     expect(parsed.model.members[0].id).toBe("AB");
   });
 
