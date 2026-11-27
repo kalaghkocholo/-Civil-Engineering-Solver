@@ -5,6 +5,7 @@ import type { Model, Node2D, TrussMember2D, NodalLoad2D, NodalSupport2D } from "
 import { createProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
 import { listProjectsLocally, loadProjectLocally, saveProjectLocally } from "./project-storage";
 import PlaneStressWorkspace from "./PlaneStressWorkspace";
+import EngineeringReport from "./EngineeringReport";
 
 const initialModel: Model = {
   nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 2, y: 0 }],
@@ -162,6 +163,12 @@ function App() {
   if (workspace === "continuum") return <PlaneStressWorkspace onBack={() => setWorkspace("truss")} />;
 
   const maxStress = result ? Math.max(0, ...Object.values(result.stress).map(Math.abs)) : 0;
+  const reportTables = result ? [
+    { title: "Nodal results and reactions", columns: ["Node", "X (m)", "Y (m)", "UX (mm)", "UY (mm)", "RX (N)", "RY (N)"], rows: model.nodes.map(node => [node.id, node.x.toExponential(4), node.y.toExponential(4), (result.u[node.id].ux * 1000).toFixed(6), (result.u[node.id].uy * 1000).toFixed(6), result.reactions[node.id].rx.toFixed(4), result.reactions[node.id].ry.toFixed(4)]) },
+    { title: "Truss member results", columns: ["Member", "Start", "End", "E (Pa)", "Area (m²)", "Axial force (N)", "Stress (Pa)"], rows: model.members.map(member => [member.id, member.a, member.b, member.E.toExponential(4), member.A.toExponential(4), result.axialForce[member.id].toExponential(4), result.stress[member.id].toExponential(4)]) },
+    { title: "Applied nodal loads", columns: ["Node", "FX (N)", "FY (N)"], rows: model.loads.map(load => [load.node, load.fx.toFixed(4), load.fy.toFixed(4)]) },
+    { title: "Supports", columns: ["Node", "UX fixed", "UY fixed"], rows: model.supports.map(support => [support.node, String(support.ux), String(support.uy)]) }
+  ] : [];
   return (
     <main className="app">
       <header>
@@ -169,6 +176,7 @@ function App() {
         <div className="header-actions">
           <button className="header-button" onClick={() => setWorkspace("continuum")}><Layers size={14} /> 2D Continuum FEM</button>
           <button className="header-button" onClick={saveLocally}><Save size={14} /> Save</button>
+          {result && <button className="header-button" onClick={() => window.print()}><FileText size={14} /> Print / Save PDF</button>}
           <select className="saved-project-select" aria-label="Open saved truss project" defaultValue="" onChange={event => void openSavedProject(event.target.value)}><option value="">Open local project…</option>{savedProjects.map(project => <option key={project.metadata.id} value={project.metadata.id}>{project.metadata.name}</option>)}</select>
           <button className="header-button" onClick={exportProject}><Download size={14} /> Export</button>
           <button className="header-button" onClick={() => fileInput.current?.click()}><Upload size={14} /> Import</button>
@@ -305,6 +313,20 @@ function App() {
             <div className="disclaimer">VERIFICATION KERNEL <span>2D linear-elastic truss only · Not a general-purpose FEM solver</span></div>
           </article>
           <footer>CIVIL ENGINEERING SOLVER <span>NUMERICAL FOUNDATION · 2026</span></footer>
+          {result && <EngineeringReport
+            title="2D Truss — Linear Static Analysis"
+            subtitle="Small-displacement, pin-jointed, linear-elastic truss model"
+            generatedAt={new Date().toLocaleString()}
+            summary={[
+              model.nodes.length + " nodes · " + model.members.length + " truss members",
+              "Maximum displacement: " + (result.maxDisplacement * 1000).toFixed(6) + " mm",
+              "Maximum absolute axial stress: " + (maxStress / 1e6).toFixed(4) + " MPa",
+              "Free-DOF residual: " + result.freeDofResidual.toExponential(3) + " N",
+              "Global force-balance residual: " + result.forceBalance.resultant.toExponential(3) + " N"
+            ]}
+            tables={reportTables}
+            notes={<ul><li>2D pin-jointed truss; each node has UX and UY degrees of freedom.</li><li>Linear isotropic elasticity, small displacement and axial-only member response.</li><li>SI units internally: m, N, Pa. No self-weight unless explicitly applied as nodal loads.</li></ul>}
+          />}
         </section>
       </div>
     </main>
