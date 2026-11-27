@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PlaneStressCSTModel } from "../domain/model";
 import type { PlaneStressCSTResult } from "./plane-stress-cst";
 import {
-  contourColor, contourRange, getElementContourValue, getNodalContourValues
+  clipScalarPolygon, contourColor, contourRange, getElementContourValue, getNodalContourValues
 } from "./plane-stress-postprocess";
 
 const model: PlaneStressCSTModel = {
@@ -43,6 +43,19 @@ describe("CST post-processing fields", () => {
     expect(major).toBeCloseTo(1e6 + Math.sqrt(8) * 1e6, 6);
     expect(minor).toBeCloseTo(1e6 - Math.sqrt(8) * 1e6, 6);
     expect(getElementContourValue(result, "T1", "ex")).toBe(1e-4);
+  });
+
+  it("clips a linear triangle field to an iso-band with interpolated edge intersections", () => {
+    const triangle = [
+      { x: 0, y: 0, value: 0 },
+      { x: 2, y: 0, value: 2 },
+      { x: 0, y: 2, value: 2 }
+    ];
+    const band = clipScalarPolygon(clipScalarPolygon(triangle, 0.5, true), 1.5, false);
+    expect(band).toHaveLength(4);
+    expect(band.every(vertex => vertex.value >= 0.5 && vertex.value <= 1.5)).toBe(true);
+    expect(band.some(vertex => vertex.x).toBeTruthy();
+    expect(() => clipScalarPolygon(triangle, Number.NaN, true)).toThrow(/finite/);
   });
 
   it("creates finite contour ranges and deterministic clamped color values", () => {
