@@ -6,6 +6,8 @@
 import type { Model } from "./domain/model";
 export type { Model } from "./domain/model";
 
+export const MAX_DENSE_DOF = 300;
+
 export type Result = {
   u: Record<string, { ux: number; uy: number }>;
   axialForce: Record<string, number>;
@@ -77,6 +79,9 @@ export function solveTruss2D(model: Model): Result {
   });
 
   const dofCount = 2 * model.nodes.length;
+  if (dofCount > MAX_DENSE_DOF) {
+    throw new Error(`Dense truss solver limit exceeded: ${dofCount} DOFs supplied; maximum is ${MAX_DENSE_DOF}. Use a sparse solver for larger models.`);
+  }
   const stiffness = Array.from({ length: dofCount }, () => Array(dofCount).fill(0) as number[]);
   const force = Array(dofCount).fill(0) as number[];
   const geometry = new Map<string, { c: number; s: number; length: number; EA: number; area: number }>();
@@ -111,6 +116,7 @@ export function solveTruss2D(model: Model): Result {
     const s = dy / length;
     const EA = member.E * member.A;
     const k = EA / length;
+    if (!finite(EA) || !finite(k)) throw new Error(`Member ${member.id} produces non-finite stiffness; check units and material/section magnitudes.`);
     const local = [
       c*c, c*s, -c*c, -c*s,
       c*s, s*s, -c*s, -s*s,
