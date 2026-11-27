@@ -7,7 +7,7 @@
  * per connected component before iteration.
  */
 import type { Node2D, PlaneStressCSTModel, PlaneStressMaterial2D } from "../domain/model";
-import { computeCSTElementMatrices, type PlaneStressCSTResult } from "./plane-stress-cst";
+import { computeCSTElementMatrices, type CSTFormulation, type PlaneStressCSTResult } from "./plane-stress-cst";
 
 export const MAX_SPARSE_CST_DOF = 10_000;
 
@@ -192,8 +192,9 @@ function pcg(
   throw new Error(`Sparse PCG did not converge in ${maxIterations} iterations (relative residual ${finalRelative.toExponential(3)}; tolerance ${tolerance}).`);
 }
 
-export function solvePlaneStressCSTSparse(
+export function solveCST2DSparse(
   model: PlaneStressCSTModel,
+  formulation: CSTFormulation = "plane-stress",
   options: SparseCSTOptions = {}
 ): SparsePlaneStressCSTResult {
   if (model.nodes.length === 0 || model.elements.length === 0) {
@@ -242,7 +243,7 @@ export function solvePlaneStressCSTSparse(
       return index;
     });
     const elementNodes = indices.map(index => model.nodes[index]) as [Node2D, Node2D, Node2D];
-    const matrices = computeCSTElementMatrices(elementNodes, material);
+    const matrices = computeCSTElementMatrices(elementNodes, material, formulation);
     const dofs = indices.flatMap(index => [2 * index, 2 * index + 1]);
     for (let i = 0; i < 6; i++) {
       for (let j = 0; j < 6; j++) addEntry(stiffness, dofs[i], dofs[j], matrices.stiffness[i][j]);
@@ -382,11 +383,12 @@ export function solvePlaneStressCSTSparse(
     }
     const stress = data.D.map(row => row.reduce((sum, value, index) => sum + value * strain[index], 0));
     const [sx, sy, txy] = stress;
-    const vonMises = Math.sqrt(sx * sx - sx * sy + sy * sy + 3 * txy * txy);
+    const sz = formulation === "plane-strain" ? materials.get(element.material)!.nu * (sx + sy) : 0;
+    const vonMises = Math.sqrt(0.5 * ((sx - sy) ** 2 + (sy - sz) ** 2 + (sz - sx) ** 2) + 3 * txy * txy);
     elements[element.id] = {
       area: data.area,
       strain: { ex: strain[0], ey: strain[1], gammaXY: strain[2] },
-      stress: { sx, sy, txy },
+      stress: { sx, sy, txy, sz },
       vonMises
     };
   }
@@ -406,4 +408,17 @@ export function solvePlaneStressCSTSparse(
     forceBalance: { x: balanceX, y: balanceY, resultant: Math.hypot(balanceX, balanceY) },
     solver: { method: "jacobi-preconditioned-conjugate-gradient", iterations: solved.iterations, relativeResidual: solved.relativeResidual }
   };
+}
+
+
+export function solvePlaneStressCSTSparse(
+  model: PlaneStressCSTModel, options: SparseCSTOptions = {}
+): SparsePlaneStressCSTResult {
+  return solveCST2DSparse(model, "plane-stress", options);
+}
+
+export function solvePlaneStrainCSTSparse(
+  model: PlaneStressCSTModel, options: SparseCSTOptions = {}
+): SparsePlaneStressCSTResult {
+  return solveCST2DSparse(model, "plane-strain", options);
 }
