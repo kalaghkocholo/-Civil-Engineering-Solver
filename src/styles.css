@@ -120,3 +120,11 @@
 .mesh-generator-panel .hint{padding:10px 16px 0;margin:0}
 @media(max-width:900px){.mesh-generator-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.mesh-generator-controls .small-action{grid-column:span 2}}
 @media(max-width:520px){.mesh-generator-controls{grid-template-columns:repeat(2,minmax(0,1fr));padding:0 12px}.mesh-generator-controls .small-action{grid-column:span 2}}
+
+
+.mesh-generator-panel{margin-bottom:15px;padding-bottom:8px}
+.mesh-generator-controls{display:grid;grid-template-columns:repeat(4,minmax(85px,1fr)) auto;gap:10px;align-items:end;padding:0 18px 10px}
+.mesh-generator-controls label{display:flex;flex-direction:column;gap:5px;font-size:8px;letter-spacing:1px;color:#8499a8}
+.mesh-generator-controls input{width:100%;min-width:0;background:#101c26;border:1px solid #344955;border-radius:4px;padding:8px;color:#e3edf2;font:inherit;font-size:10px}
+.mesh-generator-controls input:focus{outline:2px solid #62b9aa;outline-offset:1px}
+@media(max-width:760px){.mesh-generator-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.mesh-generator-controls .small-action{grid-column:1/-1;justify-content:center}}
