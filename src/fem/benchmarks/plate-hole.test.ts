@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { solvePlaneStressCST } from "../plane-stress-cst";
 import {
-  evaluateKirschBenchmark, generatePlateWithCircularHole, kirschHoleBoundaryHoopStress, kirschPolarStress
+  evaluateKirschBenchmark, generatePlateWithCircularHole, kirschHoleBoundaryHoopStress, kirschPolarStress, runKirschConvergenceStudy
 } from "./plate-hole";
 
 describe("Kirsch circular-hole benchmark", () => {
@@ -50,6 +50,17 @@ describe("Kirsch circular-hole benchmark", () => {
     expect(Number.isFinite(comparison.finiteElementHoopStress)).toBe(true);
     expect(Number.isFinite(comparison.kirschHoopStress)).toBe(true);
     expect(comparison.absoluteError).toBeGreaterThanOrEqual(0);
+  });
+
+  it("runs a reproducible multi-resolution comparison without claiming monotonic convergence", () => {
+    const rows = runKirschConvergenceStudy([
+      { circumferentialDivisions: 8, radialDivisions: 2 },
+      { circumferentialDivisions: 8, radialDivisions: 3 }
+    ]);
+    expect(rows).toHaveLength(2);
+    expect(rows[1].nodes).toBeGreaterThan(rows[0].nodes);
+    expect(rows.every(row => Number.isFinite(row.relativeError))).toBe(true);
+    expect(rows.every(row => row.dofs <= 300)).toBe(true);
   });
 
   it("rejects invalid angular resolution and meshes beyond the dense solver limit", () => {
