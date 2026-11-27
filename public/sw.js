@@ -1,9 +1,25 @@
-const CACHE_NAME = "civil-shell-v2";
-const APP_SHELL = ["/", "/manifest.webmanifest", "/icon.svg"];
+const CACHE_NAME = "civil-shell-v3";
+const APP_SHELL = ["/", "/manifest.webmanifest", "/icon.svg", "/.vite/manifest.json"];
+
+async function precacheApplication() {
+  const response = await fetch("/.vite/manifest.json", { cache: "no-cache" });
+  if (!response.ok) throw new Error("The Vite asset manifest could not be fetched.");
+  const manifest = await response.json();
+  const assets = new Set(APP_SHELL);
+  for (const entry of Object.values(manifest)) {
+    if (!entry || typeof entry !== "object") continue;
+    if (typeof entry.file === "string") assets.add("/" + entry.file.replace(/^\\//, ""));
+    for (const file of [...(entry.css || []), ...(entry.assets || [])]) {
+      if (typeof file === "string") assets.add("/" + file.replace(/^\\//, ""));
+    }
+  }
+  const cache = await caches.open(CACHE_NAME);
+  await cache.addAll([...assets]);
+}
 
 self.addEventListener("install", event => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL))
+    precacheApplication()
   );
   self.skipWaiting();
 });
