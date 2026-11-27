@@ -14,10 +14,11 @@ A standalone, browser-first engineering analysis application. The Civil reposito
 - Plane-strain out-of-plane normal stress recovery and its contribution to 3D von Mises stress.
 - Automatically scaled deformed mesh visualization, CST triangle and Q4 Jacobian/geometry quality diagnostics, and equilibrium/residual checks.
 - Reproducible finite plate-with-circular-hole benchmark, Kirsch analytical reference and multi-resolution sampled-ring error study.
+- Q4 cantilever bending diagnostic with a Timoshenko beam approximation, dense/sparse mesh cases, equilibrium checks, solve timing and explicitly bounded sparse-storage estimates.
 - Versioned CESPROJ project files: truss schema v1, CST plane-stress schema v2, CST plane-strain schema v3 and Q4 schema v4 (plane stress or plane strain).
 - Local IndexedDB persistence, saved-project reopening, validated import/export and explicit 20 MB import limit.
 - Printable engineering reports for solved truss and continuum models; browser print dialog can produce a PDF.
-- Analytical/unit tests for truss, CST patch behavior, plane strain, body-force/edge-traction integration, sparse/dense agreement, mesh quality, global Q4 patch verification, Q4 body/edge load integration and project validation.
+- Analytical/unit tests for truss, CST patch behavior, plane strain, body-force/edge-traction integration, sparse/dense agreement, mesh quality, global Q4 patch verification, Q4 body/edge load integration, Q4 cantilever bending diagnostics and project validation.
 
 ## Current engineering scope and limitations
 
