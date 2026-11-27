@@ -338,3 +338,5 @@ function ModelViewport({ model, result }: { model: Model; result: Result | null 
     <small>XY PLANE · SCHEMATIC · NOT TO SCALE</small>
   </div>;
 }
+
+export default App;
