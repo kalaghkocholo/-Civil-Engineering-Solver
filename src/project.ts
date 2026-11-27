@@ -155,19 +155,6 @@ function validatePlaneStressModel(value: unknown): asserts value is PlaneStressC
     bodyForceIds.add(raw.id);
     if (!elementIds.has(raw.element)) throw new Error(`Body force ${raw.id} references missing element ${raw.element}.`);
   }
-  if (value.bodyForces !== undefined && !Array.isArray(value.bodyForces)) {
-    throw new Error("CST bodyForces must be an array when present.");
-  }
-  const bodyForceIds = new Set<string>();
-  for (const [index, raw] of (value.bodyForces ?? []).entries()) {
-    if (!isRecord(raw) || !isNonEmptyString(raw.id) || !isNonEmptyString(raw.element)
-      || !isFiniteNumber(raw.bx) || !isFiniteNumber(raw.by)) {
-      throw new Error(`Body force at index ${index} has invalid data.`);
-    }
-    if (bodyForceIds.has(raw.id)) throw new Error(`Duplicate body-force ID: ${raw.id}.`);
-    bodyForceIds.add(raw.id);
-    if (!elementIds.has(raw.element)) throw new Error(`Body force ${raw.id} references missing element ${raw.element}.`);
-  }
   for (const [index, raw] of value.loads.entries()) {
     if (!isRecord(raw) || !isNonEmptyString(raw.node) || !isFiniteNumber(raw.fx) || !isFiniteNumber(raw.fy)) {
       throw new Error(`Nodal load at index ${index} has invalid data.`);
