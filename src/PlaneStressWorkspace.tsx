@@ -364,6 +364,18 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
     }
   }
 
+  function startNewProject() {
+    if (!window.confirm("Start a new continuum project? Unsaved changes in the current model will be lost.")) return;
+    commit(cloneModel(initialModel));
+    setProjectName("Continuum model");
+    setActiveProjectId(null);
+    setActiveProjectCreatedAt(null);
+    setFormulation("plane-stress");
+    setSolverMethod("dense");
+    setContourField("vonMises");
+    setShowDeformed(true);
+  }
+
   function buildCurrentProject() {
     const project = formulation === "plane-strain"
       ? createPlaneStrainProject(model, projectName)
@@ -452,6 +464,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
         <div className="header-actions">
           <button className="header-button" onClick={onBack}><ArrowLeft size={14} /> Truss workspace</button>
           <input className="project-name-input" aria-label="Project name" value={projectName} onChange={event => setProjectName(event.target.value)} />
+          <button className="header-button" onClick={startNewProject}><Plus size={14} /> New</button>
           <button className="header-button" onClick={saveLocally}><Save size={14} /> Save</button>
           {result && <button className="header-button" onClick={() => window.print()}><FileText size={14} /> Print / Save PDF</button>}
           <select className="saved-project-select" aria-label="Open saved continuum project" defaultValue="" onChange={event => void openSavedProject(event.target.value)}><option value="">Open local project…</option>{savedProjects.map(project => <option key={project.metadata.id} value={project.metadata.id}>{project.metadata.name}</option>)}</select>
