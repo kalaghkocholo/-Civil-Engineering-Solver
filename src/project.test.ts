@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createPlaneStrainProject, createPlaneStressProject, createProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
-import type { PlaneStressCSTModel } from "./domain/model";
+import { createPlaneStrainProject, createPlaneStressProject, createPlaneStressQ4Project, createProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
+import type { PlaneStressCSTModel, PlaneStressQ4Model } from "./domain/model";
 import type { Model } from "./domain/model";
 
 const model: Model = {
@@ -19,6 +19,20 @@ const continuumModel: PlaneStressCSTModel = {
   supports: [{ node: "A", ux: 0, uy: 0 }, { node: "B", ux: 0.00125, uy: -0.0025 }],
   edgeTractions: [{ id: "edge-load", element: "T1", edge: 0, tx: 2.5e6, ty: -1e6 }],
   bodyForces: [{ id: "gravity", element: "T1", bx: 0, by: -9810 }]
+};
+
+
+const q4Model: PlaneStressQ4Model = {
+  nodes: [
+    { id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 },
+    { id: "C", x: 1, y: 1 }, { id: "D", x: 0, y: 1 }
+  ],
+  materials: [{ id: "steel", E: 210e9, nu: 0.3, thickness: 0.01 }],
+  elements: [{ id: "Q1", nodes: ["A", "B", "C", "D"], material: "steel" }],
+  loads: [{ node: "C", fx: 100, fy: 0 }],
+  supports: [{ node: "A", ux: 0, uy: 0 }, { node: "B", ux: 0.001, uy: 0 }],
+  edgeTractions: [{ id: "right-edge", element: "Q1", edge: 1, tx: 1000, ty: 0 }],
+  bodyForces: [{ id: "gravity", element: "Q1", bx: 0, by: -9810 }]
 };
 
 const documentWith = (change: (project: ReturnType<typeof createProject>) => unknown) =>
@@ -54,6 +68,35 @@ describe("CESPROJ project document", () => {
     if (parsed.schemaVersion !== 3) throw new Error("Expected a plane-strain project.");
     expect(parsed.analysis.formulation).toBe("plane-strain");
     expect(parsed.model.bodyForces?.[0].by).toBe(-9810);
+  });
+
+
+  it("round-trips a versioned Q4 plane-stress project", () => {
+    const project = createPlaneStressQ4Project(q4Model, "plane-stress", "Q4 model");
+    const parsed = parseProjectJson(projectToJson(project));
+    expect(parsed.schemaVersion).toBe(4);
+    if (parsed.schemaVersion !== 4) throw new Error("Expected a Q4 project.");
+    expect(parsed.analysis.elementFamily).toBe("q4-2d");
+    expect(parsed.model.elements[0].nodes).toEqual(["A", "B", "C", "D"]);
+    expect(parsed.model.edgeTractions?.[0].edge).toBe(1);
+    expect(parsed.model.bodyForces?.[0].by).toBe(-9810);
+  });
+
+  it("round-trips Q4 plane-strain formulation and validates topology", () => {
+    const project = createPlaneStressQ4Project(q4Model, "plane-strain");
+    expect(project.analysis.formulation).toBe("plane-strain");
+    expect(() => createPlaneStressQ4Project({
+      ...q4Model, elements: [{ ...q4Model.elements[0], nodes: ["A", "B", "A", "D"] }]
+    }, "plane-stress")).toThrow(/four distinct nodes/);
+    expect(() => createPlaneStressQ4Project({
+      ...q4Model, elements: [{ ...q4Model.elements[0], nodes: ["A", "B", "C", "missing"] }]
+    }, "plane-stress")).toThrow(/missing node/);
+    expect(() => createPlaneStressQ4Project({
+      ...q4Model, edgeTractions: [{ id: "bad", element: "Q1", edge: 4 as 0 | 1 | 2 | 3, tx: 1, ty: 0 }]
+    }, "plane-stress")).toThrow(/invalid data/);
+    expect(() => createPlaneStressQ4Project({
+      ...q4Model, elements: [{ ...q4Model.elements[0], nodes: ["A", "D", "C", "B"] }]
+    }, "plane-stress")).toThrow(/counter-clockwise/);
   });
 
   it("validates continuum material, element references, geometry and prescribed supports", () => {
