@@ -63,6 +63,16 @@ export type CSTElement2D = {
   material: string;
 };
 
+/** Constant global traction on a straight CST edge; traction components are N/m². */
+export type PlaneStressEdgeTraction2D = {
+  id: string;
+  element: string;
+  /** 0: nodes 1-2, 1: nodes 2-3, 2: nodes 3-1 in the element connectivity order. */
+  edge: 0 | 1 | 2;
+  tx: number;
+  ty: number;
+};
+
 /** Prescribed in-plane displacements; null means the corresponding DOF is free. */
 export type PlaneStressSupport2D = {
   node: string;
@@ -76,6 +86,8 @@ export type PlaneStressCSTModel = {
   elements: CSTElement2D[];
   loads: NodalLoad2D[];
   supports: PlaneStressSupport2D[];
+  /** Optional for backward compatibility with earlier CESPROJ v2 files. */
+  edgeTractions?: PlaneStressEdgeTraction2D[];
 };
 
 export type PlaneStressCSTAnalysis = {
