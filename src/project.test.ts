@@ -18,7 +18,8 @@ const continuumModel: PlaneStressCSTModel = {
   loads: [{ node: "C", fx: 100, fy: 0 }],
   supports: [{ node: "A", ux: 0, uy: 0 }, { node: "B", ux: null, uy: 0 }]
 };
-\nconst documentWith = (change: (project: ReturnType<typeof createProject>) => unknown) =>
+
+const documentWith = (change: (project: ReturnType<typeof createProject>) => unknown) =>
   JSON.stringify(change(createProject(model)));
 
 describe("CESPROJ project document", () => {
