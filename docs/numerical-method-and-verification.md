@@ -175,3 +175,14 @@ For a constant traction on an edge of length `L` and element thickness `h`, the 
 The components are global Cartesian directions; the solver does not infer an outward normal or pressure sign from edge orientation. A user representing pressure must supply the intended global vector direction. The load is assembled into the global RHS in both dense and sparse paths and included in global force-balance reporting.
 
 CESPROJ v2 accepts an optional `edgeTractions` array so earlier v2 files without the field remain valid. Import validation checks IDs, element references, edge indices and finite traction components. Tests verify the consistent nodal forces, support reactions, global force balance and dense/sparse agreement for a fully restrained triangular patch. Only constant traction per edge is currently supported; spatially varying traction, pressure-following deformed normals and general line-load interpolation are not implemented.
+
+
+## Consistent edge-traction loading
+
+The continuum model optionally accepts constant global traction components `(t_x,t_y)` on a selected straight edge of a CST element. Traction is force per area (Pa = N/m²); the equivalent consistent nodal load for a straight edge of length `L` and element thickness `h` is
+
+`f_A = f_B = (L h / 2) [t_x, t_y]^T`.
+
+The total applied resultant is `L h [t_x,t_y]`. Both dense and sparse assembly paths include this load vector in equilibrium accounting. Edge numbering follows the element connectivity: 0 = local nodes 1–2, 1 = 2–3, and 2 = 3–1. Components are global Cartesian directions, not local normal/tangential values. The current editor allows selecting any element edge; it does not yet automatically distinguish exterior boundary edges from interior shared edges. Users must therefore ensure the selected edge represents the intended loaded boundary and avoid unintended duplicate loads on shared edges.
+
+The analytical one-edge test checks the total support reaction against the exact integrated resultant in both solver paths. This verifies load integration and global equilibrium for that case; broader traction orientation, curved-boundary approximation and mixed boundary-condition verification are still required.
