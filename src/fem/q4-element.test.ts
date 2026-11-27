@@ -62,6 +62,25 @@ describe("Bilinear Q4 quadrilateral element", () => {
     }
   });
 
+  it("passes an affine patch on a skewed parallelogram Jacobian", () => {
+    const skewed: [Node2D, Node2D, Node2D, Node2D] = [
+      { id: "A", x: 0, y: 0 }, { id: "B", x: 2, y: 0.2 },
+      { id: "C", x: 2.5, y: 1.2 }, { id: "D", x: 0.5, y: 1 }
+    ];
+    const ex = 2e-4, ey = -1e-4, gamma = 4e-4;
+    const displacement = skewed.flatMap(node => [
+      ex * node.x + gamma * node.y / 2,
+      ey * node.y + gamma * node.x / 2
+    ]) as [number, number, number, number, number, number, number, number];
+    const matrices = computeQ4ElementMatrices(skewed, material);
+    const state = recoverQ4ElementState(matrices, displacement, material);
+    for (const point of state.integrationPoints) {
+      expect(point.strain.ex).toBeCloseTo(ex, 11);
+      expect(point.strain.ey).toBeCloseTo(ey, 11);
+      expect(point.strain.gammaXY).toBeCloseTo(gamma, 11);
+    }
+  });
+
   it("recovers out-of-plane stress and three-dimensional von Mises for plane strain", () => {
     const displacement = nodes.flatMap(node => [
       1e-4 * node.x + 1.5e-4 * node.y,
