@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
+import { createPlaneStressProject, createProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
+import type { PlaneStressCSTModel } from "./domain/model";
 import type { Model } from "./domain/model";
 
 const model: Model = {
@@ -9,7 +10,15 @@ const model: Model = {
   supports: [{ node: "A", ux: true, uy: true }, { node: "B", ux: false, uy: true }]
 };
 
-const documentWith = (change: (project: ReturnType<typeof createProject>) => unknown) =>
+
+const continuumModel: PlaneStressCSTModel = {
+  nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 }, { id: "C", x: 1, y: 1 }],
+  materials: [{ id: "steel", E: 210e9, nu: 0.3, thickness: 0.01 }],
+  elements: [{ id: "T1", nodes: ["A", "B", "C"], material: "steel" }],
+  loads: [{ node: "C", fx: 100, fy: 0 }],
+  supports: [{ node: "A", ux: 0, uy: 0 }, { node: "B", ux: null, uy: 0 }]
+};
+\nconst documentWith = (change: (project: ReturnType<typeof createProject>) => unknown) =>
   JSON.stringify(change(createProject(model)));
 
 describe("CESPROJ project document", () => {
@@ -19,6 +28,30 @@ describe("CESPROJ project document", () => {
     expect(parsed.metadata.name).toBe("Axial bar benchmark");
     expect(parsed.schemaVersion).toBe(1);
     expect(parsed.model.members[0].id).toBe("AB");
+  });
+
+  it("round-trips a versioned plane-stress continuum project", () => {
+    const project = createPlaneStressProject(continuumModel, "CST patch");
+    const parsed = parseProjectJson(projectToJson(project));
+    expect(parsed.schemaVersion).toBe(2);
+    expect(parsed.analysis.elementFamily).toBe("cst-2d");
+    if (parsed.schemaVersion !== 2) throw new Error("Expected a continuum project.");
+    expect(parsed.model.elements[0].nodes).toEqual(["A", "B", "C"]);
+  });
+
+  it("validates continuum material, element references, geometry and prescribed supports", () => {
+    expect(() => createPlaneStressProject({
+      ...continuumModel, materials: [{ ...continuumModel.materials[0], nu: 0.5 }]
+    })).toThrow(/-1 < nu < 0.5/);
+    expect(() => createPlaneStressProject({
+      ...continuumModel, elements: [{ ...continuumModel.elements[0], nodes: ["A", "B", "missing"] }]
+    })).toThrow(/missing node/);
+    expect(() => createPlaneStressProject({
+      ...continuumModel, elements: [{ ...continuumModel.elements[0], nodes: ["A", "B", "A"] }]
+    })).toThrow(/three distinct nodes/);
+    expect(() => createPlaneStressProject({
+      ...continuumModel, supports: [{ node: "A", ux: 0, uy: 0 }, { node: "A", ux: null, uy: 0 }]
+    })).toThrow(/Duplicate support/);
   });
 
   it("rejects malformed JSON", () => {
