@@ -53,3 +53,6 @@
 .study-row strong{color:#e3edf2}
 .benchmark-study>p{margin:4px 18px 14px;color:#8499a8;font-size:9px;line-height:1.7}
 @media(max-width:620px){.study-heading{align-items:flex-start;flex-direction:column}}
+
+
+.solver-info{padding:10px 18px;border-bottom:1px solid #2b3b47;color:#8fd3c2;font-size:9px;letter-spacing:.7px;font-variant-numeric:tabular-nums}
