@@ -67,3 +67,33 @@ Every new element formulation must have its own analytical tests and documented 
 ## Known numerical limitation
 
 The current implementation explicitly caps the model at 300 total translational DOFs (150 nodes) before allocating the dense global matrix. This is a protective limit, not a statement that all models below that size are numerically well-conditioned. The dense solver scales poorly with model size and uses a pivot-ratio threshold as a practical singularity/conditioning guard. It does not estimate a formal matrix condition number. Larger models require sparse storage and a suitable direct or iterative solver with preconditioning.
+
+
+## Experimental plane-stress CST kernel
+
+The separate module `src/fem/plane-stress-cst.ts` implements a three-node constant-strain triangle for isotropic linear-elastic plane stress. It is deliberately isolated from the truss kernel.
+
+For a triangle with signed double area `2A_s`, the constant strain-displacement matrix is
+
+`B = 1/(2A_s) [[b1,0,b2,0,b3,0],[0,c1,0,c2,0,c3],[c1,b1,c2,b2,c3,b3]]`
+
+where `b_i = y_j-y_k` and `c_i = x_k-x_j` under cyclic node indexing. The plane-stress constitutive matrix is
+
+`D = E/(1-nu²) [[1,nu,0],[nu,1,0],[0,0,(1-nu)/2]]`
+
+and the element stiffness is `k_e = t A B^T D B`, with positive physical area `A=|A_s|`. The signed area in B preserves correct derivatives for either clockwise or counter-clockwise node ordering.
+
+The module assembles a dense global stiffness matrix, applies prescribed in-plane displacements by elimination, solves the free-DOF system, recovers constant element strain/stress and plane-stress von Mises stress, and reports support reactions and equilibrium residuals. The dense CST implementation is capped at 300 global DOFs.
+
+### Verification currently included
+
+- Unit right-triangle B-matrix coefficient check.
+- Element stiffness symmetry and zero response to rigid translations.
+- Degenerate triangle and invalid material rejection.
+- Four-triangle constant-strain patch test with an affine displacement field and an interior free node.
+- Analytical stress recovery from the plane-stress constitutive matrix.
+- Rigid-body mode/singular-system detection.
+
+### Explicit limitations
+
+This is a first-order CST formulation: strain and stress are constant within each element. It does not yet provide mesh generation, plane strain, axisymmetric or 3D elements, stress averaging/extrapolation, adaptive refinement, sparse storage, nonlinear behavior, or a user-facing continuum workflow. The kernel must pass CI and further independent benchmark comparison before being treated as a verified engineering feature. A patch test verifies consistency for a constant-strain field; it does not by itself establish accuracy for general stress gradients or design use.
