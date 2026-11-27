@@ -112,3 +112,11 @@
 @media(max-width:620px){.project-name-input{width:105px}}
 
 .continuum-stress-table .result-head,.continuum-stress-table .result-row{grid-template-columns:.8fr repeat(5,1fr);min-width:660px}
+
+.mesh-generator-panel{margin-bottom:15px;padding-bottom:12px}
+.mesh-generator-controls{display:grid;grid-template-columns:repeat(4,minmax(90px,1fr)) auto;gap:10px;align-items:end;padding:0 16px}
+.mesh-generator-controls label{display:flex;flex-direction:column;gap:6px;font-size:8px}
+.mesh-generator-controls .small-action{min-height:34px;justify-content:center;white-space:nowrap}
+.mesh-generator-panel .hint{padding:10px 16px 0;margin:0}
+@media(max-width:900px){.mesh-generator-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.mesh-generator-controls .small-action{grid-column:span 2}}
+@media(max-width:520px){.mesh-generator-controls{grid-template-columns:repeat(2,minmax(0,1fr));padding:0 12px}.mesh-generator-controls .small-action{grid-column:span 2}}
