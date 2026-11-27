@@ -9,6 +9,7 @@ import { createPlaneStressQ4Project, MAX_PROJECT_FILE_BYTES, parseProjectJson, p
 import { listProjectsLocally, loadProjectLocally, saveProjectLocally } from "./project-storage";
 import EngineeringReport from "./EngineeringReport";
 import { contourColor, contourRange } from "./fem/plane-stress-postprocess";
+import { assessQ4MeshQuality } from "./fem/q4-mesh-quality";
 
 const initialModel: PlaneStressQ4Model = {
   nodes: [
@@ -133,6 +134,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
 
   const maxStress = result ? Math.max(0, ...Object.values(result.elements).flatMap(element => element.integrationPoints.map(point => point.vonMises))) : 0;
   const stressRange = result ? contourRange(Object.values(result.elements).flatMap(element => element.integrationPoints.map(point => point.vonMises))) : null;
+  const meshQuality = (() => { try { return assessQ4MeshQuality(model); } catch { return null; } })();
   const xs = model.nodes.map(node => node.x), ys = model.nodes.map(node => node.y);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
   const span = Math.max(maxX - minX, maxY - minY, 1e-9), scale = 220 / span;
@@ -146,7 +148,8 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   };
   const reportTables = result ? [
     { title: "Nodal displacements and reactions", columns: ["Node", "X (m)", "Y (m)", "UX (mm)", "UY (mm)", "RX (N)", "RY (N)"], rows: model.nodes.map(node => [node.id, node.x.toExponential(4), node.y.toExponential(4), (result.displacement[node.id].ux * 1000).toFixed(6), (result.displacement[node.id].uy * 1000).toFixed(6), result.reactions[node.id].rx.toFixed(4), result.reactions[node.id].ry.toFixed(4)]) },
-    { title: "Q4 Gauss-point results", columns: ["Element", "Gauss point", "ξ", "η", "EX", "EY", "γXY", "SX (MPa)", "SY (MPa)", "TXY (MPa)", "SZ (MPa)", "VON MISES (MPa)"], rows: model.elements.flatMap(element => result.elements[element.id].integrationPoints.map((point, index) => [element.id, String(index + 1), point.xi.toFixed(5), point.eta.toFixed(5), point.strain.ex.toExponential(4), point.strain.ey.toExponential(4), point.strain.gammaXY.toExponential(4), (point.stress.sx / 1e6).toFixed(4), (point.stress.sy / 1e6).toFixed(4), (point.stress.txy / 1e6).toFixed(4), (point.stress.sz / 1e6).toFixed(4), (point.vonMises / 1e6).toFixed(4)])) }
+    { title: "Q4 Gauss-point results", columns: ["Element", "Gauss point", "ξ", "η", "EX", "EY", "γXY", "SX (MPa)", "SY (MPa)", "TXY (MPa)", "SZ (MPa)", "VON MISES (MPa)"], rows: model.elements.flatMap(element => result.elements[element.id].integrationPoints.map((point, index) => [element.id, String(index + 1), point.xi.toFixed(5), point.eta.toFixed(5), point.strain.ex.toExponential(4), point.strain.ey.toExponential(4), point.strain.gammaXY.toExponential(4), (point.stress.sx / 1e6).toFixed(4), (point.stress.sy / 1e6).toFixed(4), (point.stress.txy / 1e6).toFixed(4), (point.stress.sz / 1e6).toFixed(4), (point.vonMises / 1e6).toFixed(4)])) },
+    ...(meshQuality ? [{ title: "Q4 mesh quality", columns: ["Element", "Area (m²)", "Minimum scaled Jacobian", "Aspect ratio", "Minimum angle (deg)", "Flagged"], rows: meshQuality.elements.map(item => [item.elementId, item.area.toExponential(4), item.minimumScaledJacobian.toFixed(5), item.aspectRatio.toFixed(4), item.minimumAngleDegrees.toFixed(3), String(item.flagged)]) }] : [])
   ] : [];
 
   return <main className="app continuum-app">
@@ -187,6 +190,9 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
       </article>
       <article className="panel model-panel">
         <div className="panel-title"><div><label>02 / PREPROCESSOR AND POSTPROCESSOR</label><h2>Q4 mesh and deformed configuration</h2></div><small>{model.nodes.length} NODES · {model.elements.length} Q4 ELEMENTS</small></div>
+        <div className="mesh-quality-line">
+          {meshQuality ? "Q4 MESH QUALITY · " + meshQuality.elementCount + " ELEMENTS · MIN SCALED J = " + meshQuality.minimumScaledJacobian.toFixed(3) + " · MIN ANGLE = " + meshQuality.minimumAngleDegrees.toFixed(1) + "° · MAX AR = " + meshQuality.maximumAspectRatio.toFixed(2) + " · FLAGGED = " + meshQuality.poorElementCount : "Q4 MESH QUALITY · UNAVAILABLE — CHECK ELEMENT CONNECTIVITY AND GEOMETRY"}
+        </div>
         <div className="viewport continuum-viewport">
           <div className="gridbg" />
           <svg viewBox="0 0 640 290" role="img" aria-label="Q4 finite element mesh">
