@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Activity, ArrowLeft, Download, FileText, Play, Plus, Save, Trash2, Upload } from "lucide-react";
 import type { Node2D, PlaneStressCSTModel } from "./domain/model";
 import { solvePlaneStressCSTInWorker, runKirschBenchmarkInWorker, runKirschStudyInWorker, type SolverMethod, type WorkspaceSolveResult } from "./fem/solver-client";
-import { createPlaneStressProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
+import type { CSTFormulation } from "./fem/plane-stress-cst";
+import { createPlaneStrainProject, createPlaneStressProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
 import { listProjectsLocally, loadProjectLocally, saveProjectLocally } from "./project-storage";
 import type { KirschConvergenceRow, PlateHoleBenchmarkDefinition, PlateHoleBenchmarkEvaluation } from "./fem/benchmarks/plate-hole";
 import { clipScalarPolygon, contourColor, contourRange, CST_CONTOUR_FIELDS, getElementContourValue, getNodalContourValues, type CSTContourField } from "./fem/plane-stress-postprocess";
@@ -43,6 +44,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const [model, setModel] = useState<PlaneStressCSTModel>(() => cloneModel(initialModel));
   const [result, setResult] = useState<WorkspaceSolveResult | null>(null);
   const [solverMethod, setSolverMethod] = useState<SolverMethod>("dense");
+  const [formulation, setFormulation] = useState<CSTFormulation>("plane-stress");
   const [isSolving, setIsSolving] = useState(false);
   const modelRevision = useRef(0);
   const [error, setError] = useState("");
@@ -55,7 +57,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const fileInput = useRef<HTMLInputElement>(null);
   const [savedProjects, setSavedProjects] = useState<Awaited<ReturnType<typeof listProjectsLocally>>>([]);
   async function refreshSavedProjects() {
-    try { setSavedProjects((await listProjectsLocally()).filter(project => project.schemaVersion === 2)); }
+    try { setSavedProjects((await listProjectsLocally()).filter(project => project.schemaVersion === 2 || project.schemaVersion === 3)); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Could not list saved projects."); }
   }
   useEffect(() => { void refreshSavedProjects(); }, []);
@@ -63,8 +65,9 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
     if (!id) return;
     try {
       const project = await loadProjectLocally(id);
-      if (!project || project.schemaVersion !== 2) throw new Error("Saved continuum project is unavailable or has an unsupported schema.");
+      if (!project || (project.schemaVersion !== 2 && project.schemaVersion !== 3)) throw new Error("Saved continuum project is unavailable or has an unsupported schema.");
       commit(cloneModel(project.model));
+      setFormulation(project.schemaVersion === 3 ? "plane-strain" : "plane-stress");
       setNotice("Opened local project: " + project.metadata.name);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not open saved project."); }
   }
@@ -78,6 +81,17 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
     setBenchmarkReport(null);
     setBenchmarkStudy(null);
     setSparseSolverInfo(null);
+  }
+
+  function updateFormulation(next: CSTFormulation) {
+    if (next === formulation) return;
+    modelRevision.current++;
+    setFormulation(next);
+    setResult(null);
+    setBenchmarkReport(null);
+    setBenchmarkStudy(null);
+    setError("");
+    setNotice("");
   }
 
   function updateNode(id: string, patch: Partial<Node2D>) {
@@ -206,7 +220,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
     setIsSolving(true);
     setError("");
     try {
-      const solved = await solvePlaneStressCSTInWorker(snapshot, solverMethod);
+      const solved = await solvePlaneStressCSTInWorker(snapshot, solverMethod, formulation);
       if (revision !== modelRevision.current) return;
       setResult(solved);
       setSparseSolverInfo(solved.solver
@@ -214,7 +228,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
         : null);
       setBenchmarkReport(null);
       setBenchmarkStudy(null);
-      setNotice(`CST plane-stress analysis completed using ${solverMethod === "dense" ? "dense direct" : "sparse Jacobi-PCG"} solver.`);
+      setNotice(`CST ${formulation} analysis completed using ${solverMethod === "dense" ? "dense direct" : "sparse Jacobi-PCG"} solver.`);
     } catch (cause) {
       if (revision === modelRevision.current) {
         setResult(null);
@@ -309,7 +323,10 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
 
   async function saveLocally() {
     try {
-      await saveProjectLocally(createPlaneStressProject(model, "Plane-stress continuum model"));
+      const project = formulation === "plane-strain"
+        ? createPlaneStrainProject(model, "Plane-strain continuum model")
+        : createPlaneStressProject(model, "Plane-stress continuum model");
+      await saveProjectLocally(project);
       await refreshSavedProjects();
       setNotice("Continuum project saved in this browser's IndexedDB.");
       setError("");
@@ -319,11 +336,14 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   }
   function exportProject() {
     try {
-      const blob = new Blob([projectToJson(createPlaneStressProject(model, "Plane-stress continuum model"))], { type: "application/json" });
+      const project = formulation === "plane-strain"
+        ? createPlaneStrainProject(model, "Plane-strain continuum model")
+        : createPlaneStressProject(model, "Plane-stress continuum model");
+      const blob = new Blob([projectToJson(project)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = "civil-plane-stress-model.cesproj";
+      anchor.download = formulation === "plane-strain" ? "civil-plane-strain-model.cesproj" : "civil-plane-stress-model.cesproj";
       anchor.click();
       URL.revokeObjectURL(url);
       setNotice("Continuum project export prepared.");
@@ -339,8 +359,9 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
     try {
       if (file.size > MAX_PROJECT_FILE_BYTES) throw new Error("Project file exceeds the 20 MB import limit.");
       const project = parseProjectJson(await file.text());
-      if (project.schemaVersion !== 2) throw new Error("This workspace imports schema v2 plane-stress continuum projects. Open truss projects in the truss workspace.");
+      if (project.schemaVersion !== 2 && project.schemaVersion !== 3) throw new Error("This workspace imports schema v2 plane-stress or schema v3 plane-strain projects. Open truss projects in the truss workspace.");
       commit(cloneModel(project.model));
+      setFormulation(project.schemaVersion === 3 ? "plane-strain" : "plane-stress");
       setNotice(`Imported continuum project: ${project.metadata.name}`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Project import failed.");
@@ -378,8 +399,8 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
       </header>
       <div className="main continuum-main">
         <div className="heading">
-          <div><label>CONTINUUM FEM / WORKSPACE 02</label><h1>2D Plane-Stress Model</h1><p>Three-node constant-strain triangles · Linear isotropic elasticity · SI units</p></div>
-          <div className="heading-actions"><span className="tag">PLANE STRESS · CST</span><button className="small-action benchmark-button" disabled={isSolving} onClick={runKirschBenchmark}>Run dense Kirsch benchmark</button><button className="small-action benchmark-button" disabled={isSolving} onClick={runSparseKirschBenchmark}>Run sparse Kirsch benchmark</button><button className="small-action benchmark-button" disabled={isSolving} onClick={runKirschStudy}>Run 3-mesh comparison</button></div>
+          <div><label>CONTINUUM FEM / WORKSPACE 02</label><h1>2D {formulation === "plane-stress" ? "Plane-Stress" : "Plane-Strain"} Model</h1><p>Three-node constant-strain triangles · Linear isotropic elasticity · SI units</p></div>
+          <div className="heading-actions"><span className="tag">{formulation.toUpperCase()} · CST</span><button className="small-action benchmark-button" disabled={isSolving || formulation !== "plane-stress"} onClick={runKirschBenchmark}>Run dense Kirsch benchmark</button><button className="small-action benchmark-button" disabled={isSolving || formulation !== "plane-stress"} onClick={runSparseKirschBenchmark}>Run sparse Kirsch benchmark</button><button className="small-action benchmark-button" disabled={isSolving || formulation !== "plane-stress"} onClick={runKirschStudy}>Run 3-mesh comparison</button></div>
         </div>
         {notice && <div className="notice">{notice}</div>}
         <article className="panel model-panel">
@@ -500,7 +521,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
 
         <article className="panel setup-panel">
           <div className="analysis-controls">
-            <div><label>09 / SOLUTION SETUP</label><h2>Linear static · plane stress</h2><p>CST constant-strain triangle · 2 translational DOFs per node · background Web Worker</p><label className="solver-select">LINEAR SOLVER<select value={solverMethod} disabled={isSolving} onChange={event => setSolverMethod(event.target.value as SolverMethod)}><option value="dense">Dense direct · maximum 300 DOFs</option><option value="sparse">Sparse Jacobi-PCG · maximum 10,000 DOFs</option></select></label></div>
+            <div><label>09 / SOLUTION SETUP</label><h2>Linear static · {formulation}</h2><p>CST constant-strain triangle · 2 translational DOFs per node · background Web Worker</p><label className="solver-select">FORMULATION<select value={formulation} disabled={isSolving} onChange={event => updateFormulation(event.target.value as CSTFormulation)}><option value="plane-stress">Plane stress</option><option value="plane-strain">Plane strain</option></select></label><label className="solver-select">LINEAR SOLVER<select value={solverMethod} disabled={isSolving} onChange={event => setSolverMethod(event.target.value as SolverMethod)}><option value="dense">Dense direct · maximum 300 DOFs</option><option value="sparse">Sparse Jacobi-PCG · maximum 10,000 DOFs</option></select></label></div>
             <button className="solve-button" disabled={isSolving} onClick={solve}><Play size={15} fill="currentColor" /> {isSolving ? "SOLVING..." : result ? "RE-RUN ANALYSIS" : "SOLVE MODEL"}</button>
           </div>
           <p className="hint">SI internal units · Dense direct: 300 DOFs. Sparse Jacobi-PCG: 10,000 DOFs with an explicit convergence check. Heavy calculations run in a Web Worker. Element strains/stresses remain constant within each CST triangle; no nodal stress averaging is applied.</p>
@@ -531,11 +552,11 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
             </div>
           </> : <div className="empty"><Activity /> Solve the continuum model to calculate displacement, element strain/stress and support reactions.</div>}
           {error && <p className="error">{error}</p>}
-          <div className="disclaimer">EXPERIMENTAL FEM KERNEL <span>Linear isotropic plane stress · 3-node CST · Not yet validated for safety-critical design</span></div>
+          <div className="disclaimer">EXPERIMENTAL FEM KERNEL <span>Linear isotropic {formulation} · 3-node CST · Not yet validated for safety-critical design</span></div>
         </article>
         <footer>CIVIL ENGINEERING SOLVER <span>CONTINUUM FEM · EXPERIMENTAL</span></footer>
         {result && <EngineeringReport
-          title="2D Plane Stress — Linear Static Analysis"
+          title={`2D ${formulation === "plane-stress" ? "Plane Stress" : "Plane Strain"} — Linear Static Analysis`}
           subtitle="Isotropic linear elasticity · Three-node constant-strain triangle (CST)"
           generatedAt={new Date().toLocaleString()}
           summary={[
@@ -548,7 +569,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
             meshQuality ? "Minimum mesh quality q: " + meshQuality.minimumQuality.toFixed(4) + " · flagged elements: " + meshQuality.poorElementCount : "Mesh quality: unavailable"
           ]}
           tables={reportTables}
-          notes={<ul><li>2D isotropic linear-elastic plane stress; small displacement and small strain.</li><li>Three-node CST triangles have constant strain and stress per element. No nodal stress averaging is used.</li><li>Displacements are in metres, forces in newtons, stress in pascals, thickness in metres and body-force density in N/m³ internally.</li><li>Edge traction components are global Cartesian values. The user must ensure loaded element edges represent the intended boundary.</li><li>Mesh quality thresholds are diagnostic heuristics, not design-code acceptance criteria.</li></ul>}
+          notes={<ul><li>2D isotropic linear-elastic {formulation}; small displacement and small strain.</li><li>{formulation === "plane-strain" ? "Out-of-plane strain is constrained to zero; the recovered out-of-plane normal stress is included in the 3D von Mises stress." : "Out-of-plane stress is zero under the plane-stress assumption."}</li><li>Three-node CST triangles have constant strain and stress per element. No nodal stress averaging is used.</li><li>Displacements are in metres, forces in newtons, stress in pascals, thickness in metres and body-force density in N/m³ internally.</li><li>Edge traction components are global Cartesian values. The user must ensure loaded element edges represent the intended boundary.</li><li>Mesh quality thresholds are diagnostic heuristics, not design-code acceptance criteria.</li></ul>}
         />}
       </div>
     </main>
@@ -690,20 +711,6 @@ function ContinuumViewport({
         return <g key={traction.id}>
           <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#c3a5ed" strokeWidth="3" strokeOpacity=".85" />
           {magnitude > 0 && <line x1={center.x} y1={center.y} x2={center.x + traction.tx * arrowScale} y2={center.y - traction.ty * arrowScale} stroke="#c3a5ed" strokeWidth="2.2" markerEnd="url(#cstTractionArrow)" />}
-        </g>;
-      })}
-      {(model.bodyForces ?? []).map(force => {
-        const element = model.elements.find(item => item.id === force.element);
-        if (!element) return null;
-        const nodes = element.nodes.map(id => nodeById.get(id));
-        if (nodes.some(node => !node)) return null;
-        const center = (nodes as Node2D[]).map(point).reduce((sum, p) => ({
-          x: sum.x + p.x / 3, y: sum.y + p.y / 3
-        }), { x: 0, y: 0 });
-        const magnitude = Math.hypot(force.bx, force.by);
-        const arrowScale = magnitude ? 25 / magnitude : 0;
-        return <g key={force.id}>
-          {magnitude > 0 && <line x1={center.x} y1={center.y} x2={center.x + force.bx * arrowScale} y2={center.y - force.by * arrowScale} stroke="#82c9e8" strokeWidth="2.2" markerEnd="url(#cstBodyForceArrow)" />}
         </g>;
       })}
       {result && range && <>
