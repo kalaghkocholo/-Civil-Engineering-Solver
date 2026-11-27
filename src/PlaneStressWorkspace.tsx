@@ -46,7 +46,6 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const [result, setResult] = useState<WorkspaceSolveResult | null>(null);
   const [solverMethod, setSolverMethod] = useState<SolverMethod>("dense");
   const [formulation, setFormulation] = useState<CSTFormulation>("plane-stress");
-  const [formulation, setFormulation] = useState<CSTFormulation>("plane-stress");
   const [isSolving, setIsSolving] = useState(false);
   const modelRevision = useRef(0);
   const [error, setError] = useState("");
