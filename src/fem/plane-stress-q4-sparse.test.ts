@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+import type { PlaneStressQ4Model } from "../domain/model";
+import { solveQ4_2D } from "./plane-stress-q4";
+import { solveQ4_2DSparse } from "./plane-stress-q4-sparse";
+
+const E = 200e9, nu = 0.3, thickness = 0.01;
+const affine = (x: number, y: number) => ({ ux: 1e-4 * x + 1.5e-4 * y, uy: -2e-4 * y + 1.5e-4 * x });
+
+function rectangularPatch(divisions: number): PlaneStressQ4Model {
+  const nodes = [];
+  for (let j = 0; j <= divisions; j++) {
+    for (let i = 0; i <= divisions; i++) nodes.push({ id: `N${i}_${j}`, x: i / divisions * 2, y: j / divisions });
+  }
+  const id = (i: number, j: number) => `N${i}_${j}`;
+  const elements: PlaneStressQ4Model["elements"] = [];
+  for (let j = 0; j < divisions; j++) for (let i = 0; i < divisions; i++) {
+    elements.push({ id: `Q${elements.length + 1}`, nodes: [id(i,j), id(i+1,j), id(i+1,j+1), id(i,j+1)], material: "mat" });
+  }
+  const boundary = nodes.filter(node => node.x === 0 || node.x === 2 || node.y === 0 || node.y === 1);
+  return {
+    nodes, elements, materials: [{ id: "mat", E, nu, thickness }], loads: [],
+    supports: boundary.map(node => ({ node: node.id, ...affine(node.x, node.y) }))
+  };
+}
+
+describe("Sparse Q4 continuum solver", () => {
+  it("matches dense Q4 displacement, reactions and Gauss-point stress", () => {
+    const model = rectangularPatch(2);
+    const dense = solveQ4_2D(model);
+    const sparse = solveQ4_2DSparse(model);
+    for (const node of model.nodes) {
+      expect(sparse.displacement[node.id].ux).toBeCloseTo(dense.displacement[node.id].ux, 10);
+      expect(sparse.displacement[node.id].uy).toBeCloseTo(dense.displacement[node.id].uy, 10);
+      expect(sparse.reactions[node.id].rx).toBeCloseTo(dense.reactions[node.id].rx, 3);
+      expect(sparse.reactions[node.id].ry).toBeCloseTo(dense.reactions[node.id].ry, 3);
+    }
+    for (const element of model.elements) {
+      for (let i = 0; i < 4; i++) {
+        expect(sparse.elements[element.id].integrationPoints[i].stress.sx)
+          .toBeCloseTo(dense.elements[element.id].integrationPoints[i].stress.sx, 3);
+        expect(sparse.elements[element.id].integrationPoints[i].vonMises)
+          .toBeCloseTo(dense.elements[element.id].integrationPoints[i].vonMises, 3);
+      }
+    }
+    expect(sparse.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
+    expect(sparse.freeDofResidual).toBeLessThan(1e-4);
+    expect(sparse.forceBalance.resultant).toBeLessThan(1e-4);
+  });
+
+  it("solves a Q4 model above the dense 300-DOF cap using sparse storage", () => {
+    const model = rectangularPatch(12);
+    expect(model.nodes.length * 2).toBe(338);
+    expect(() => solveQ4_2D(model)).toThrow(/maximum is 300/);
+    const result = solveQ4_2DSparse(model, "plane-stress", { tolerance: 1e-9 });
+    expect(result.solver.method).toBe("jacobi-preconditioned-conjugate-gradient");
+    expect(result.solver.iterations).toBeGreaterThan(0);
+    expect(result.solver.relativeResidual).toBeLessThanOrEqual(1e-9);
+    expect(result.freeDofResidual).toBeLessThan(1e-3);
+    expect(result.forceBalance.resultant).toBeLessThan(1e-3);
+    expect(result.displacement.N6_6.ux).toBeCloseTo(affine(1, 0.5).ux, 8);
+    expect(result.displacement.N6_6.uy).toBeCloseTo(affine(1, 0.5).uy, 8);
+  });
+
+  it("integrates Q4 edge traction and body force consistently", () => {
+    const model: PlaneStressQ4Model = {
+      nodes: [
+        { id: "A", x: 0, y: 0 }, { id: "B", x: 2, y: 0 },
+        { id: "C", x: 2, y: 1 }, { id: "D", x: 0, y: 1 }
+      ],
+      materials: [{ id: "mat", E: 1000, nu: 0.25, thickness: 0.2 }],
+      elements: [{ id: "Q1", nodes: ["A", "B", "C", "D"], material: "mat" }],
+      loads: [], supports: ["A", "B", "C", "D"].map(node => ({ node, ux: 0, uy: 0 })),
+      edgeTractions: [{ id: "right", element: "Q1", edge: 1, tx: 10, ty: 0 }],
+      bodyForces: [{ id: "gravity", element: "Q1", bx: 10, by: -5 }]
+    };
+    const dense = solveQ4_2D(model), sparse = solveQ4_2DSparse(model);
+    for (const node of model.nodes) {
+      expect(sparse.reactions[node].rx).toBeCloseTo(dense.reactions[node].rx, 10);
+      expect(sparse.reactions[node].ry).toBeCloseTo(dense.reactions[node].ry, 10);
+    }
+    const rx = Object.values(sparse.reactions).reduce((sum, value) => sum + value.rx, 0);
+    const ry = Object.values(sparse.reactions).reduce((sum, value) => sum + value.ry, 0);
+    expect(rx).toBeCloseTo(-8, 10);
+    expect(ry).toBeCloseTo(2, 10);
+    expect(sparse.forceBalance.resultant).toBeLessThan(1e-10);
+  });
+
+  it("rejects mechanisms, isolated nodes and invalid iteration controls", () => {
+    const model = rectangularPatch(1);
+    expect(() => solveQ4_2DSparse({ ...model, supports: [] })).toThrow(/rigid-body modes/);
+    expect(() => solveQ4_2DSparse({ ...model, nodes: [...model.nodes, { id: "isolated", x: 4, y: 4 }] }))
+      .toThrow(/isolated nodes/);
+    expect(() => solveQ4_2DSparse(model, "plane-stress", { tolerance: 0 })).toThrow(/tolerance/);
+    expect(() => solveQ4_2DSparse(model, "plane-stress", { maxIterations: 0 })).toThrow(/maxIterations/);
+  });
+});
