@@ -1,0 +1,82 @@
+import type { PlaneStressCSTModel } from "../domain/model";
+import type { PlaneStressCSTResult } from "./plane-stress-cst";
+import type { SparsePlaneStressCSTResult } from "./plane-stress-cst-sparse";
+import type { KirschConvergenceRow, PlateHoleBenchmarkOptions, PlateHoleBenchmarkDefinition, PlateHoleBenchmarkEvaluation } from "./benchmarks/plate-hole";
+
+export type SolverMethod = "dense" | "sparse";
+export type WorkspaceSolveResult = PlaneStressCSTResult & {
+  solver?: SparsePlaneStressCSTResult["solver"];
+};
+export type KirschBenchmarkWorkerResult = {
+  model: PlaneStressCSTModel;
+  definition: PlateHoleBenchmarkDefinition;
+  result: WorkspaceSolveResult;
+  evaluation: PlateHoleBenchmarkEvaluation;
+};
+
+type WorkerTask =
+  | { task: "solve"; model: PlaneStressCSTModel; method: SolverMethod }
+  | { task: "kirsch-study" }
+  | { task: "kirsch-benchmark"; method: SolverMethod; options?: PlateHoleBenchmarkOptions };
+type WorkerRequest = WorkerTask & { id: number };
+type WorkerResponse = { id: number; ok: true; data: unknown } | { id: number; ok: false; error: string };
+
+let worker: Worker | null = null;
+let nextRequestId = 1;
+const pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
+
+function rejectPending(error: Error): void {
+  for (const request of pending.values()) request.reject(error);
+  pending.clear();
+}
+
+function getWorker(): Worker {
+  if (worker) return worker;
+  const instance = new Worker(new URL("./solver.worker.ts", import.meta.url), { type: "module" });
+  instance.onmessage = (event: MessageEvent<WorkerResponse>) => {
+    const response = event.data;
+    const request = pending.get(response.id);
+    if (!request) return;
+    pending.delete(response.id);
+    if (response.ok) request.resolve(response.data);
+    else request.reject(new Error(response.error));
+  };
+  instance.onerror = () => {
+    rejectPending(new Error("FEM Web Worker stopped unexpectedly. Retry the analysis."));
+    instance.terminate();
+    if (worker === instance) worker = null;
+  };
+  worker = instance;
+  return instance;
+}
+
+function requestWorker<T>(task: WorkerTask): Promise<T> {
+  const instance = getWorker();
+  const id = nextRequestId++;
+  return new Promise<T>((resolve, reject) => {
+    pending.set(id, { resolve: value => resolve(value as T), reject });
+    const request = { ...task, id } as WorkerRequest;
+    try {
+      instance.postMessage(request);
+    } catch (cause) {
+      pending.delete(id);
+      reject(cause instanceof Error ? cause : new Error("Unable to send the FEM model to the worker."));
+    }
+  });
+}
+
+export function solvePlaneStressCSTInWorker(
+  model: PlaneStressCSTModel, method: SolverMethod
+): Promise<WorkspaceSolveResult> {
+  return requestWorker<WorkspaceSolveResult>({ task: "solve", model, method });
+}
+
+export function runKirschBenchmarkInWorker(
+  method: SolverMethod, options?: PlateHoleBenchmarkOptions
+): Promise<KirschBenchmarkWorkerResult> {
+  return requestWorker<KirschBenchmarkWorkerResult>({ task: "kirsch-benchmark", method, options });
+}
+
+export function runKirschStudyInWorker(): Promise<KirschConvergenceRow[]> {
+  return requestWorker<KirschConvergenceRow[]>({ task: "kirsch-study" });
+}
