@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createPolygonCSTModel, generatePolygonCSTMesh } from "./polygon-mesh-generator";
 import { assessCSTMeshQuality } from "./mesh-quality";
+import { solvePlaneStressCST } from "./plane-stress-cst";
 
 const lShape = [
   { x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 1 },
@@ -58,6 +59,40 @@ describe("simple polygon CST mesher", () => {
     expect(model.elements).toHaveLength(16);
     expect(model.loads).toEqual([]);
     expect(model.supports).toEqual([]);
+  });
+
+  it("passes an affine elasticity patch on a refined concave polygon mesh", () => {
+    const mesh = generatePolygonCSTMesh({ vertices: lShape, materialId: "steel", refinementLevels: 1 });
+    const material = { id: "steel", E: 200e9, nu: 0.3, thickness: 0.02 };
+    const ex = 1e-4, ey = -2e-4, gamma = 3e-4;
+    const affine = (x: number, y: number) => ({
+      ux: ex * x + gamma * y / 2,
+      uy: ey * y + gamma * x / 2
+    });
+    const model = {
+      nodes: mesh.nodes,
+      elements: mesh.elements,
+      materials: [material],
+      loads: [],
+      supports: mesh.boundaryNodeIds.map(id => {
+        const node = mesh.nodes.find(item => item.id === id)!;
+        return { node: id, ...affine(node.x, node.y) };
+      })
+    };
+    const result = solvePlaneStressCST(model);
+    for (const node of mesh.nodes) {
+      expect(result.displacement[node.id].ux).toBeCloseTo(affine(node.x, node.y).ux, 9);
+      expect(result.displacement[node.id].uy).toBeCloseTo(affine(node.x, node.y).uy, 9);
+    }
+    const expectedSx = material.E / (1 - material.nu ** 2) * (ex + material.nu * ey);
+    const expectedSy = material.E / (1 - material.nu ** 2) * (ey + material.nu * ex);
+    const expectedTxy = material.E / (2 * (1 + material.nu)) * gamma;
+    for (const element of Object.values(result.elements)) {
+      expect(element.stress.sx).toBeCloseTo(expectedSx, 2);
+      expect(element.stress.sy).toBeCloseTo(expectedSy, 2);
+      expect(element.stress.txy).toBeCloseTo(expectedTxy, 2);
+    }
+    expect(result.forceBalance.resultant).toBeLessThan(1e-3);
   });
 
   it("rejects self-intersections, repeated vertices, degenerate profiles and invalid refinements", () => {
