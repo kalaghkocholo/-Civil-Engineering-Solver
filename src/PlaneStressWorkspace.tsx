@@ -136,7 +136,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
         id: nextId("B", bodyForces.map(force => force.id)),
         element: model.elements[0].id,
         bx: 0,
-        by: -9810
+        by: 0
       }]
     });
   }
@@ -162,27 +162,6 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
       elements: model.elements.filter(element => element.id !== id),
       edgeTractions: (model.edgeTractions ?? []).filter(traction => traction.element !== id),
       bodyForces: (model.bodyForces ?? []).filter(force => force.element !== id)
-    });
-  }
-  function addBodyForce() {
-    if (!model.elements.length) return;
-    const bodyForces = model.bodyForces ?? [];
-    commit({
-      ...model,
-      bodyForces: [...bodyForces, {
-        id: nextId("B", bodyForces.map(force => force.id)),
-        element: model.elements[0].id,
-        bx: 0,
-        by: 0
-      }]
-    });
-  }
-  function updateBodyForce(id: string, patch: Partial<NonNullable<PlaneStressCSTModel["bodyForces"]>[number]>) {
-    commit({
-      ...model,
-      bodyForces: (model.bodyForces ?? []).map(force => force.id === id
-        ? { ...force, ...patch }
-        : force)
     });
   }
   function addMaterial() {
