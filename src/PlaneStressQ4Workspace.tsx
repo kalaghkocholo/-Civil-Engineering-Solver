@@ -249,7 +249,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
         <p className="disclaimer">BENCHMARK STATUS <span>Diagnostic comparison only · Timoshenko approximation · not a certified convergence proof or design validation</span></p>
       </article>}
       <article className="panel results">
-        <div className="panel-title"><div><label>03 / SOLVER OUTPUT</label><h2>Gauss-point stress and strain</h2></div><small className={result ? "success" : "waiting"}>{result ? "SOLVED" : "AWAITING SOLUTION"}</small></div>
+        <div className="panel-title"><div><label>04 / SOLVER OUTPUT</label><h2>Gauss-point stress and strain</h2></div><small className={result ? "success" : "waiting"}>{result ? "SOLVED" : "AWAITING SOLUTION"}</small></div>
         {result ? <div className="result-table continuum-result-table">
           <div className="result-head"><span>ELEMENT / GP</span><span>ξ</span><span>η</span><span>σX · MPa</span><span>σY · MPa</span><span>τXY · MPa</span><span>σZ · MPa</span><span>VON MISES · MPa</span></div>
           {model.elements.flatMap(element => result.elements[element.id].integrationPoints.map((point,index) => <div className="result-row" key={element.id + index}><strong>{element.id} / {index+1}</strong><span>{point.xi.toFixed(3)}</span><span>{point.eta.toFixed(3)}</span><span>{(point.stress.sx/1e6).toFixed(4)}</span><span>{(point.stress.sy/1e6).toFixed(4)}</span><span>{(point.stress.txy/1e6).toFixed(4)}</span><span>{(point.stress.sz/1e6).toFixed(4)}</span><span>{(point.vonMises/1e6).toFixed(4)}</span></div>))}
