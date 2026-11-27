@@ -543,7 +543,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
 
         <div className="editor-grid">
           <article className="panel editor-panel">
-            <div className="panel-title"><div><label>02 / GEOMETRY</label><h2>Nodes · coordinates in m</h2></div><button className="small-action" onClick={addNode}><Plus size={13} /> Add node</button></div>
+            <div className="panel-title"><div><label>04 / GEOMETRY</label><h2>Nodes · coordinates in m</h2></div><button className="small-action" onClick={addNode}><Plus size={13} /> Add node</button></div>
             <div className="editor-table">
               <div className="table-head node-row"><span>ID</span><span>X · m</span><span>Y · m</span><span /></div>
               {model.nodes.map(node => <div className="table-row node-row" key={node.id}>
@@ -556,7 +556,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
           </article>
 
           <article className="panel editor-panel">
-            <div className="panel-title"><div><label>03 / ELEMENTS</label><h2>CST triangular elements</h2></div><button className="small-action" disabled={model.nodes.length < 3 || !model.materials.length} onClick={addElement}><Plus size={13} /> Add element</button></div>
+            <div className="panel-title"><div><label>05 / ELEMENTS</label><h2>CST triangular elements</h2></div><button className="small-action" disabled={model.nodes.length < 3 || !model.materials.length} onClick={addElement}><Plus size={13} /> Add element</button></div>
             <div className="member-list">
               {model.elements.map(element => <div className="member-card" key={element.id}>
                 <div className="member-card-head"><strong>{element.id}</strong><div className="member-connect">
@@ -573,7 +573,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
           </article>
 
           <article className="panel editor-panel">
-            <div className="panel-title"><div><label>04 / MATERIALS</label><h2>Isotropic linear elasticity</h2></div><button className="small-action" onClick={addMaterial}><Plus size={13} /> Add material</button></div>
+            <div className="panel-title"><div><label>06 / MATERIALS</label><h2>Isotropic linear elasticity</h2></div><button className="small-action" onClick={addMaterial}><Plus size={13} /> Add material</button></div>
             <div className="member-list">
               {model.materials.map(material => <div className="member-card" key={material.id}>
                 <div className="member-card-head"><strong>{material.id}</strong><button className="icon-action danger" aria-label={`Delete material ${material.id}`} onClick={() => commit({ ...model, materials: model.materials.filter(item => item.id !== material.id) })}><Trash2 size={13} /></button></div>
@@ -588,7 +588,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
           </article>
 
           <article className="panel editor-panel">
-            <div className="panel-title"><div><label>05 / BOUNDARY CONDITIONS</label><h2>Prescribed nodal displacements</h2></div></div>
+            <div className="panel-title"><div><label>07 / BOUNDARY CONDITIONS</label><h2>Prescribed nodal displacements</h2></div></div>
             <div className="editor-table">
               <div className="table-head support-row"><span>NODE</span><span>UX · mm</span><span>UY · mm</span><span /></div>
               {model.nodes.map(node => {
@@ -605,7 +605,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
           </article>
 
           <article className="panel editor-panel">
-            <div className="panel-title"><div><label>06 / LOADING</label><h2>Nodal forces · N</h2></div><button className="small-action" disabled={!model.nodes.length} onClick={addLoad}><Plus size={13} /> Add load</button></div>
+            <div className="panel-title"><div><label>08 / LOADING</label><h2>Nodal forces · N</h2></div><button className="small-action" disabled={!model.nodes.length} onClick={addLoad}><Plus size={13} /> Add load</button></div>
             <div className="editor-table">
               <div className="table-head load-row"><span>NODE</span><span>FX · N</span><span>FY · N</span><span /></div>
               {model.loads.map((load, index) => <div className="table-row load-row" key={index}>
@@ -618,7 +618,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
           </article>
 
           <article className="panel editor-panel">
-            <div className="panel-title"><div><label>07 / EDGE LOADING</label><h2>Constant edge traction · MPa</h2></div><button className="small-action" disabled={!model.elements.length} onClick={addEdgeTraction}><Plus size={13} /> Add traction</button></div>
+            <div className="panel-title"><div><label>09 / EDGE LOADING</label><h2>Constant edge traction · MPa</h2></div><button className="small-action" disabled={!model.elements.length} onClick={addEdgeTraction}><Plus size={13} /> Add traction</button></div>
             <div className="member-list">
               {(model.edgeTractions ?? []).map(traction => <div className="member-card" key={traction.id}>
                 <div className="member-card-head"><strong>{traction.id}</strong><select className="compact-number" aria-label={`${traction.id} target element`} value={traction.element} onChange={event => updateEdgeTraction(traction.id, { element: event.target.value })}>{model.elements.map(element => <option key={element.id} value={element.id}>{element.id}</option>)}</select><button className="icon-action danger" aria-label={`Delete edge traction ${traction.id}`} onClick={() => commit({ ...model, edgeTractions: (model.edgeTractions ?? []).filter(item => item.id !== traction.id) })}><Trash2 size={13} /></button></div>
@@ -633,7 +633,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
             </div>
           </article>
           <article className="panel editor-panel">
-            <div className="panel-title"><div><label>08 / BODY FORCE</label><h2>Element body-force density · kN/m³</h2></div><button className="small-action" disabled={!model.elements.length} onClick={addBodyForce}><Plus size={13} /> Add body force</button></div>
+            <div className="panel-title"><div><label>10 / BODY FORCE</label><h2>Element body-force density · kN/m³</h2></div><button className="small-action" disabled={!model.elements.length} onClick={addBodyForce}><Plus size={13} /> Add body force</button></div>
             <div className="member-list">
               {(model.bodyForces ?? []).map(force => <div className="member-card" key={force.id}>
                 <div className="member-card-head"><strong>{force.id}</strong><select className="compact-number" aria-label={`${force.id} target element`} value={force.element} onChange={event => updateBodyForce(force.id, { element: event.target.value })}>{model.elements.map(element => <option key={element.id} value={element.id}>{element.id}</option>)}</select><button className="icon-action danger" aria-label={`Delete body force ${force.id}`} onClick={() => commit({ ...model, bodyForces: (model.bodyForces ?? []).filter(item => item.id !== force.id) })}><Trash2 size={13} /></button></div>
@@ -651,14 +651,14 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
 
         <article className="panel setup-panel">
           <div className="analysis-controls">
-            <div><label>09 / SOLUTION SETUP</label><h2>Linear static · {formulation}</h2><p>CST constant-strain triangle · 2 translational DOFs per node · background Web Worker</p><label className="solver-select">FORMULATION<select value={formulation} disabled={isSolving} onChange={event => updateFormulation(event.target.value as CSTFormulation)}><option value="plane-stress">Plane stress</option><option value="plane-strain">Plane strain</option></select></label><label className="solver-select">LINEAR SOLVER<select value={solverMethod} disabled={isSolving} onChange={event => setSolverMethod(event.target.value as SolverMethod)}><option value="dense">Dense direct · maximum 300 DOFs</option><option value="sparse">Sparse Jacobi-PCG · maximum 10,000 DOFs</option></select></label></div>
+            <div><label>11 / SOLUTION SETUP</label><h2>Linear static · {formulation}</h2><p>CST constant-strain triangle · 2 translational DOFs per node · background Web Worker</p><label className="solver-select">FORMULATION<select value={formulation} disabled={isSolving} onChange={event => updateFormulation(event.target.value as CSTFormulation)}><option value="plane-stress">Plane stress</option><option value="plane-strain">Plane strain</option></select></label><label className="solver-select">LINEAR SOLVER<select value={solverMethod} disabled={isSolving} onChange={event => setSolverMethod(event.target.value as SolverMethod)}><option value="dense">Dense direct · maximum 300 DOFs</option><option value="sparse">Sparse Jacobi-PCG · maximum 10,000 DOFs</option></select></label></div>
             <button className="solve-button" disabled={isSolving} onClick={solve}><Play size={15} fill="currentColor" /> {isSolving ? "SOLVING..." : result ? "RE-RUN ANALYSIS" : "SOLVE MODEL"}</button>
           </div>
           <p className="hint">SI internal units · Dense direct: 300 DOFs. Sparse Jacobi-PCG: 10,000 DOFs with an explicit convergence check. Heavy calculations run in a Web Worker. {formulation === "plane-strain" ? "Out-of-plane strain is zero and σz is recovered for 3D von Mises stress." : "Out-of-plane stress σz is zero."} Element strains/stresses remain constant within each CST triangle; no nodal stress averaging is applied.</p>
         </article>
 
         <article className="panel results">
-          <div className="panel-title"><div><label>10 / FEM SOLVER OUTPUT</label><h2>Continuum solution summary</h2></div><small className={result ? "success" : "waiting"}>{result ? "SOLVED" : "AWAITING SOLUTION"}</small></div>
+          <div className="panel-title"><div><label>12 / FEM SOLVER OUTPUT</label><h2>Continuum solution summary</h2></div><small className={result ? "success" : "waiting"}>{result ? "SOLVED" : "AWAITING SOLUTION"}</small></div>
           {sparseSolverInfo && <div className="solver-info">SPARSE PCG · {sparseSolverInfo.iterations} ITERATIONS · RELATIVE RESIDUAL {sparseSolverInfo.relativeResidual.toExponential(2)}</div>}
           {benchmarkStudy && <div className="benchmark-study"><div className="study-heading"><label>KIRSCH MESH REFINEMENT STUDY</label><span>Hoop stress sampled at 16 common physical points on r = 1.25 m</span></div><div className="study-table"><div className="study-row study-head"><span>MESH Nθ × Nr</span><span>NODES / DOF</span><span>r · m</span><span>POINTS</span><span>RMS ERROR</span><span>MAX ERROR</span></div>{benchmarkStudy.map(row => <div className="study-row" key={`${row.circumferentialDivisions}-${row.radialDivisions}`}><strong>{row.circumferentialDivisions} × {row.radialDivisions}</strong><span>{row.nodes} / {row.dofs}</span><span>{row.sampleRadius.toFixed(4)}</span><span>{row.sampleCount}</span><span>{(row.rmsRelativeError * 100).toFixed(2)}%</span><span>{(row.maximumRelativeError * 100).toFixed(2)}%</span></div>)}</div><p>Different meshes sample the analytical field at different centroids. This table is a diagnostic trend, not a formal energy-norm or Richardson-extrapolation convergence proof. The reported metrics are sampled ring RMS and maximum relative errors, not an energy-norm convergence proof.</p></div>}
           {benchmarkReport && <div className="benchmark-report"><div><label>KIRSCH REFERENCE · FIRST ELEMENT CENTROID</label><strong>{(benchmarkReport.evaluation.finiteElementHoopStress / 1e6).toFixed(4)} MPa <small>FEM hoop stress</small></strong></div><div><label>ANALYTICAL REFERENCE</label><strong>{(benchmarkReport.evaluation.kirschHoopStress / 1e6).toFixed(4)} MPa <small>Kirsch hoop stress</small></strong></div><div><label>RELATIVE DIFFERENCE</label><strong>{(benchmarkReport.evaluation.relativeError * 100).toFixed(2)}% <small>at r = {benchmarkReport.evaluation.radiusAtSample.toFixed(3)} m</small></strong></div><p>Sample element {benchmarkReport.evaluation.elementId}; centroid ({benchmarkReport.evaluation.centroid.x.toFixed(3)}, {benchmarkReport.evaluation.centroid.y.toFixed(3)}) m. This is a finite square plate with prescribed far-field displacement, compared with the infinite-plate Kirsch field at the same centroid; it is a benchmark diagnostic, not a certification result.</p></div>}
