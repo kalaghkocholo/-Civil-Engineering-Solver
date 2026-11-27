@@ -32,6 +32,7 @@ function App() {
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [projectName, setProjectName] = useState("Structural model");
   const [workspace, setWorkspace] = useState<"truss" | "continuum">("truss");
   const [savedProjects, setSavedProjects] = useState<Awaited<ReturnType<typeof listProjectsLocally>>>([]);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -47,6 +48,7 @@ function App() {
       const project = await loadProjectLocally(id);
       if (!project || project.schemaVersion !== 1) throw new Error("Saved truss project is unavailable or has an unsupported schema.");
       commit(cloneModel(project.model));
+      setProjectName(project.metadata.name);
       setNotice("Opened local project: " + project.metadata.name);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not open saved project."); }
   }
@@ -120,7 +122,7 @@ function App() {
   }
   async function saveLocally() {
     try {
-      await saveProjectLocally(createProject(model, "Structural model"));
+      await saveProjectLocally(createProject(model, projectName));
       await refreshSavedProjects();
       setNotice("Project saved in this browser's IndexedDB.");
       setError("");
@@ -130,7 +132,7 @@ function App() {
   }
   function exportProject() {
     try {
-      const blob = new Blob([projectToJson(createProject(model, "Structural model"))], { type: "application/json" });
+      const blob = new Blob([projectToJson(createProject(model, projectName))], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
@@ -152,6 +154,7 @@ function App() {
       const project = parseProjectJson(await file.text());
       if (project.schemaVersion !== 1) throw new Error("This is a plane-stress continuum project. Open it from the 2D Continuum FEM workspace.");
       commit(cloneModel(project.model));
+      setProjectName(project.metadata.name);
       setNotice(`Imported project: ${project.metadata.name}`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Project import failed.");
@@ -175,6 +178,7 @@ function App() {
         <div className="brand"><Activity /><div><b>CIVIL</b><small>ENGINEERING SOLVER</small></div></div>
         <div className="header-actions">
           <button className="header-button" onClick={() => setWorkspace("continuum")}><Layers size={14} /> 2D Continuum FEM</button>
+          <input className="project-name-input" aria-label="Project name" value={projectName} onChange={event => setProjectName(event.target.value)} />
           <button className="header-button" onClick={saveLocally}><Save size={14} /> Save</button>
           {result && <button className="header-button" onClick={() => window.print()}><FileText size={14} /> Print / Save PDF</button>}
           <select className="saved-project-select" aria-label="Open saved truss project" defaultValue="" onChange={event => void openSavedProject(event.target.value)}><option value="">Open local project…</option>{savedProjects.map(project => <option key={project.metadata.id} value={project.metadata.id}>{project.metadata.name}</option>)}</select>
