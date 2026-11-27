@@ -252,6 +252,8 @@ export function solvePlaneStressCSTSparse(
 
   const elementById = new Map(model.elements.map(element => [element.id, element]));
   const tractionIds = new Set<string>();
+  let edgeTractionResultantX = 0;
+  let edgeTractionResultantY = 0;
   const edgeNodePairs = [[0, 1], [1, 2], [2, 0]] as const;
   for (const traction of model.edgeTractions ?? []) {
     if (!traction.id.trim() || tractionIds.has(traction.id)) {
@@ -278,6 +280,8 @@ export function solvePlaneStressCSTSparse(
     force[2 * indexA + 1] += scale * traction.ty;
     force[2 * indexB] += scale * traction.tx;
     force[2 * indexB + 1] += scale * traction.ty;
+    edgeTractionResultantX += edgeLength * thickness * traction.tx;
+    edgeTractionResultantY += edgeLength * thickness * traction.ty;
   }
 
   for (const load of model.loads) {
@@ -361,8 +365,8 @@ export function solvePlaneStressCSTSparse(
     };
   }
 
-  const appliedX = model.loads.reduce((sum, load) => sum + load.fx, 0);
-  const appliedY = model.loads.reduce((sum, load) => sum + load.fy, 0);
+  const appliedX = model.loads.reduce((sum, load) => sum + load.fx, 0) + edgeTractionResultantX;
+  const appliedY = model.loads.reduce((sum, load) => sum + load.fy, 0) + edgeTractionResultantY;
   const reactionX = Object.values(reactions).reduce((sum, value) => sum + value.rx, 0);
   const reactionY = Object.values(reactions).reduce((sum, value) => sum + value.ry, 0);
   const balanceX = reactionX + appliedX;
