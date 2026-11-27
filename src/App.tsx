@@ -138,7 +138,7 @@ function App() {
       anchor.href = url;
       anchor.download = "civil-structural-model.cesproj";
       anchor.click();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setNotice("Project export prepared.");
       setError("");
     } catch (cause) {
