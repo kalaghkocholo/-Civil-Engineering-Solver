@@ -83,7 +83,11 @@ where `b_i = y_j-y_k` and `c_i = x_k-x_j` under cyclic node indexing. For plane 
 
 and the element stiffness is `k_e = t A B^T D B`, with positive physical area `A=|A_s|`. The signed area in B preserves correct derivatives for either clockwise or counter-clockwise node ordering.
 
-The module assembles a dense global stiffness matrix, applies prescribed in-plane displacements by elimination, solves the free-DOF system, recovers constant element strain/stress and formulation-appropriate stress. Plane strain recovers the out-of-plane normal stress `sigma_z = nu (sigma_x + sigma_y)`; its von Mises stress includes all three normal stresses and the in-plane shear stress. Both formulations report support reactions and equilibrium residuals. The dense CST implementation is capped at 300 global DOFs.
+The module assembles a dense global stiffness matrix, applies prescribed in-plane displacements by elimination, solves the free-DOF system, recovers constant element strain/stress and formulation-appropriate stress. For plane strain, the constitutive matrix is
+
+`D = E/((1+nu)(1-2nu)) [[1-nu,nu,0],[nu,1-nu,0],[0,0,(1-2nu)/2]]`.
+
+Plane strain recovers the out-of-plane normal stress `sigma_z = nu (sigma_x + sigma_y)`; its von Mises stress includes all three normal stresses and the in-plane shear stress. Both formulations report support reactions and equilibrium residuals. The dense CST implementation is capped at 300 global DOFs.
 
 ### Verification currently included
 
@@ -135,7 +139,7 @@ The benchmark UI compares the FEM hoop stress in a selected near-hole CST elemen
 
 ### Current verification status
 
-The benchmark tests verify the Kirsch boundary extrema, polar stress formula at the hole boundary, generated mesh connectivity/orientation, exact prescribed far-field boundary displacement, a coarse-model solve, residual equilibrium and finite centroid comparison values. These tests verify implementation consistency; they do not yet prove convergence to the Kirsch solution. A three-resolution comparison runner is now included (8×3, 16×4 and 24×5 circumferential/radial divisions by default). It reports node/DOF/element counts and compares the FEM hoop stress with the Kirsch solution at the same 16 physical points on a fixed sampling ring (r = 1.25 m), using RMS and maximum relative error. The common sampling locations make the pointwise field comparison more consistent across meshes, but it is not an energy-norm, goal-oriented or Richardson-extrapolation convergence proof. Remaining follow-up: evaluate stress errors over common physical sampling locations or a weighted norm, study the finite-boundary effect, and independently compare against a trusted reference solution.
+The benchmark tests verify the Kirsch boundary extrema, polar stress formula at the hole boundary, generated mesh connectivity/orientation, exact prescribed far-field boundary displacement, a coarse-model solve, residual equilibrium and finite centroid comparison values. The default three-resolution study (8×3, 16×4 and 24×5 circumferential/radial divisions) is also executed by an automated test. It solves all three meshes in the dense verification range (64, 160 and 288 DOFs respectively) and compares hoop stress with the Kirsch analytical field at the same 16 physical points on a fixed sampling ring (r = 1.25 m), reporting RMS and maximum relative error. The common sampling locations provide a consistent pointwise diagnostic across meshes. The test checks finite, non-negative error metrics and mesh-size progression; it deliberately does not assume monotonic error reduction. This remains a sampled stress-field study, not an energy-norm, goal-oriented or Richardson-extrapolation convergence proof. The finite-boundary effect and independent comparison against a trusted reference solution remain open verification tasks.
 
 
 ## Sparse CST backend: Jacobi-preconditioned conjugate gradients
