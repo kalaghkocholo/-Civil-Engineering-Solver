@@ -1,0 +1,100 @@
+import { describe, expect, it } from "vitest";
+import type { PlaneStressCSTModel } from "../domain/model";
+import { solvePlaneStressCST } from "./plane-stress-cst";
+import { solvePlaneStressCSTSparse } from "./plane-stress-cst-sparse";
+
+const patchModel = (): PlaneStressCSTModel => {
+  const ex = 1e-4, ey = -2e-4, gamma = 3e-4;
+  const nodes = [
+    { id: "A", x: 0, y: 0 }, { id: "B", x: 2, y: 0 },
+    { id: "C", x: 2, y: 1 }, { id: "D", x: 0, y: 1 },
+    { id: "E", x: 1, y: 0.5 }
+  ];
+  const prescribed = (x: number, y: number) => ({
+    ux: ex * x + gamma * y / 2, uy: ey * y + gamma * x / 2
+  });
+  return {
+    nodes,
+    materials: [{ id: "mat", E: 30e9, nu: 0.25, thickness: 0.2 }],
+    elements: [
+      { id: "T1", nodes: ["A", "B", "E"], material: "mat" },
+      { id: "T2", nodes: ["B", "C", "E"], material: "mat" },
+      { id: "T3", nodes: ["C", "D", "E"], material: "mat" },
+      { id: "T4", nodes: ["D", "A", "E"], material: "mat" }
+    ],
+    loads: [],
+    supports: nodes.slice(0, 4).map(node => ({ node: node.id, ...prescribed(node.x, node.y) }))
+  };
+};
+
+function largeRectangularPatch(divisions: number): PlaneStressCSTModel {
+  const nodes = [];
+  for (let j = 0; j <= divisions; j++) {
+    for (let i = 0; i <= divisions; i++) nodes.push({ id: `N${i}_${j}`, x: i, y: j });
+  }
+  const elements: PlaneStressCSTModel["elements"] = [];
+  const id = (i: number, j: number) => `N${i}_${j}`;
+  for (let j = 0; j < divisions; j++) {
+    for (let i = 0; i < divisions; i++) {
+      elements.push({ id: `T${elements.length + 1}`, nodes: [id(i,j), id(i+1,j), id(i+1,j+1)], material: "mat" });
+      elements.push({ id: `T${elements.length + 1}`, nodes: [id(i,j), id(i+1,j+1), id(i,j+1)], material: "mat" });
+    }
+  }
+  const supports: PlaneStressCSTModel["supports"] = [];
+  for (let j = 0; j <= divisions; j++) supports.push({ node: id(0,j), ux: 0, uy: j === 0 ? 0 : null });
+  const loads = Array.from({ length: divisions + 1 }, (_, j) => ({
+    node: id(divisions,j), fx: 1000 / (divisions + 1), fy: 0
+  }));
+  return {
+    nodes, elements, supports, loads,
+    materials: [{ id: "mat", E: 200e9, nu: 0.3, thickness: 0.01 }]
+  };
+}
+
+describe("Sparse plane-stress CST solver", () => {
+  it("matches the dense solver for an affine constant-strain patch", () => {
+    const model = patchModel();
+    const dense = solvePlaneStressCST(model);
+    const sparse = solvePlaneStressCSTSparse(model);
+    for (const node of model.nodes) {
+      expect(sparse.displacement[node.id].ux).toBeCloseTo(dense.displacement[node.id].ux, 11);
+      expect(sparse.displacement[node.id].uy).toBeCloseTo(dense.displacement[node.id].uy, 11);
+    }
+    for (const element of model.elements) {
+      expect(sparse.elements[element.id].stress.sx).toBeCloseTo(dense.elements[element.id].stress.sx, 3);
+      expect(sparse.elements[element.id].stress.sy).toBeCloseTo(dense.elements[element.id].stress.sy, 3);
+      expect(sparse.elements[element.id].stress.txy).toBeCloseTo(dense.elements[element.id].stress.txy, 3);
+    }
+    expect(sparse.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
+    expect(sparse.freeDofResidual).toBeLessThan(1e-5);
+  });
+
+  it("solves a model above the dense 300-DOF cap without allocating a dense global matrix", () => {
+    const model = largeRectangularPatch(12);
+    expect(model.nodes.length * 2).toBe(338);
+    expect(() => solvePlaneStressCST(model)).toThrow(/maximum is 300/);
+    const result = solvePlaneStressCSTSparse(model, { tolerance: 1e-9 });
+    expect(result.solver.method).toBe("jacobi-preconditioned-conjugate-gradient");
+    expect(result.solver.iterations).toBeGreaterThan(0);
+    expect(result.solver.relativeResidual).toBeLessThanOrEqual(1e-9);
+    expect(result.freeDofResidual).toBeLessThan(1e-4);
+    expect(result.forceBalance.resultant).toBeLessThan(1e-4);
+    expect(result.displacement.N12_6.ux).toBeGreaterThan(0);
+  });
+
+  it("rejects unsupported rigid-body modes and isolated nodes", () => {
+    const unstable = patchModel();
+    unstable.supports = [];
+    expect(() => solvePlaneStressCSTSparse(unstable)).toThrow(/rigid-body modes/);
+    const isolated = patchModel();
+    isolated.nodes.push({ id: "ISO", x: 5, y: 5 });
+    expect(() => solvePlaneStressCSTSparse(isolated)).toThrow(/isolated nodes/);
+  });
+
+  it("rejects invalid iterative solver controls", () => {
+    expect(() => solvePlaneStressCSTSparse(patchModel(), { tolerance: 0 }))
+      .toThrow(/tolerance/);
+    expect(() => solvePlaneStressCSTSparse(patchModel(), { maxIterations: 0 }))
+      .toThrow(/maxIterations/);
+  });
+});
