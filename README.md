@@ -52,7 +52,8 @@ Node.js 20 or newer is required.
 
 - Truss workspace: CESPROJ schema v1.
 - Plane-stress continuum: CESPROJ schema v2.
-- Plane-strain CST continuum: CESPROJ schema v3.\n- Q4 continuum (plane stress or plane strain): CESPROJ schema v4.
+- Plane-strain CST continuum: CESPROJ schema v3.
+- Q4 continuum (plane stress or plane strain): CESPROJ schema v4.
 - All project documents declare SI units.
 - Earlier truss v1 and plane-stress v2 files remain supported.
 - IndexedDB projects can be listed and reopened in the matching workspace.
