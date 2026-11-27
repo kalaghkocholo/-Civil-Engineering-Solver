@@ -29,7 +29,6 @@ const cloneModel = (model: PlaneStressCSTModel): PlaneStressCSTModel => ({
   loads: model.loads.map(load => ({ ...load })),
   supports: model.supports.map(support => ({ ...support })),
   edgeTractions: (model.edgeTractions ?? []).map(traction => ({ ...traction })),
-  bodyForces: (model.bodyForces ?? []).map(force => ({ ...force })),
   bodyForces: (model.bodyForces ?? []).map(force => ({ ...force }))
 });
 
@@ -507,20 +506,6 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
             </div>
           </article>
 
-          <article className="panel editor-panel">
-            <div className="panel-title"><div><label>08 / BODY LOADING</label><h2>Constant body-force density · kN/m³</h2></div><button className="small-action" disabled={!model.elements.length} onClick={addBodyForce}><Plus size={13} /> Add body force</button></div>
-            <div className="member-list">
-              {(model.bodyForces ?? []).map(force => <div className="member-card" key={force.id}>
-                <div className="member-card-head"><strong>{force.id}</strong><select className="compact-number" aria-label={force.id + " target element"} value={force.element} onChange={event => updateBodyForce(force.id, { element: event.target.value })}>{model.elements.map(element => <option key={element.id} value={element.id}>{element.id}</option>)}</select><button className="icon-action danger" aria-label={"Delete body force " + force.id} onClick={() => commit({ ...model, bodyForces: (model.bodyForces ?? []).filter(item => item.id !== force.id) })}><Trash2 size={13} /></button></div>
-                <div className="member-props traction-props">
-                  <label>BX · kN/m³<NumberInput ariaLabel={force.id + " global X body force density"} value={force.bx / 1000} onChange={value => updateBodyForce(force.id, { bx: value * 1000 })} /></label>
-                  <label>BY · kN/m³<NumberInput ariaLabel={force.id + " global Y body force density"} value={force.by / 1000} onChange={value => updateBodyForce(force.id, { by: value * 1000 })} /></label>
-                </div>
-                <div className="member-result">Uniform global density · consistent area integration · thickness-weighted</div>
-              </div>)}
-              {!(model.bodyForces ?? []).length && <p className="table-empty">No body forces defined. Components are global X/Y densities in kN/m³.</p>}
-            </div>
-          </article>
         </div>
 
         <article className="panel setup-panel">
