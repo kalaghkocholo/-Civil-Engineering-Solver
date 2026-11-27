@@ -73,7 +73,8 @@ describe("Kirsch circular-hole benchmark", () => {
     ]);
     expect(rows).toHaveLength(2);
     expect(rows[1].nodes).toBeGreaterThan(rows[0].nodes);
-    expect(rows.every(row => Number.isFinite(row.relativeError))).toBe(true);
+    expect(rows.every(row => Number.isFinite(row.rmsRelativeError) && Number.isFinite(row.maximumRelativeError))).toBe(true);
+    expect(rows.every(row => row.sampleCount === 16 && row.sampleRadius === 1.25)).toBe(true);
     expect(rows.every(row => row.dofs <= 300)).toBe(true);
   });
 
