@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { solveTruss2D, type Model } from "./solver";
+import { solveTruss2D } from "./solver";
+import type { Model } from "./domain/model";
 
 const axialBar: Model = {
   nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 2, y: 0 }],
