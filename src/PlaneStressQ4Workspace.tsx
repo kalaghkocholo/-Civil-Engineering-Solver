@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Activity, ArrowLeft, Download, FileText, Play, Plus, Save, Upload } from "lucide-react";
 import type { PlaneStressQ4Model } from "./domain/model";
 import type { CSTFormulation } from "./fem/plane-stress-cst";
-import { solveQ4_2DInWorker } from "./fem/solver-client";
-import type { PlaneStressQ4Result } from "./fem/plane-stress-q4";
+import { solveQ4_2DInWorker, type WorkspaceQ4SolveResult } from "./fem/solver-client";
+import { MAX_Q4_DENSE_DOF } from "./fem/plane-stress-q4";
 import { createStructuredQ4Model } from "./fem/mesh-generator";
 import { createPlaneStressQ4Project, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
 import { listProjectsLocally, loadProjectLocally, saveProjectLocally } from "./project-storage";
@@ -24,7 +24,7 @@ const initialModel: PlaneStressQ4Model = {
 
 export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void }) {
   const [model, setModel] = useState<PlaneStressQ4Model>(() => structuredClone(initialModel));
-  const [result, setResult] = useState<PlaneStressQ4Result | null>(null);
+  const [result, setResult] = useState<WorkspaceQ4SolveResult | null>(null);\n  const [solverMode, setSolverMode] = useState<"auto" | "dense" | "sparse">("auto");
   const [formulation, setFormulation] = useState<CSTFormulation>("plane-stress");
   const [width, setWidth] = useState(4);
   const [height, setHeight] = useState(2);
@@ -77,10 +77,10 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
     const current = revision.current;
     setBusy(true); setError(""); setNotice("");
     try {
-      const solved = await solveQ4_2DInWorker(model, formulation);
+      const dofCount = model.nodes.length * 2;\n      const method = solverMode === "auto" ? (dofCount > MAX_Q4_DENSE_DOF ? "sparse" : "dense") : solverMode;\n      const solved = await solveQ4_2DInWorker(model, formulation, method);
       if (current !== revision.current) return;
       setResult(solved);
-      setNotice("Q4 linear-static solution completed in the background worker. Stress and strain are reported at 2×2 Gauss points.");
+      setNotice((solved.solver ? "Q4 sparse PCG solution completed in the background worker (" + solved.solver.iterations + " iterations; relative residual " + solved.solver.relativeResidual.toExponential(2) + ")." : "Q4 dense direct solution completed in the background worker.") + " Stress and strain are reported at 2×2 Gauss points.");
     } catch (cause) { if (current === revision.current) setError(cause instanceof Error ? cause.message : "Q4 analysis failed."); }
     finally { setBusy(false); }
   }
@@ -185,8 +185,8 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
           <label>THICKNESS · m<input type="number" min="0" step="any" value={thickness} onChange={e => setThickness(e.currentTarget.valueAsNumber)} /></label>
           <label>TOTAL X LOAD · N<input type="number" step="any" value={totalForce} onChange={e => setTotalForce(e.currentTarget.valueAsNumber)} /></label>
         </div>
-        <div className="panel-actions"><button className="small-action" onClick={generateMesh}><Plus size={14} /> Generate Q4 mesh</button><label>FORMULATION<select value={formulation} disabled={busy} onChange={e => { setFormulation(e.target.value as CSTFormulation); setResult(null); }}><option value="plane-stress">Plane stress</option><option value="plane-strain">Plane strain</option></select></label><button className="solve-button" disabled={busy} onClick={solve}><Play size={15} fill="currentColor" /> {busy ? "SOLVING..." : result ? "RE-RUN ANALYSIS" : "SOLVE Q4 MODEL"}</button></div>
-        <p className="hint">The mesh generator applies a uniform horizontal traction to the right boundary and fixes the left boundary. Edit the geometry, material and load values above, then regenerate to apply them. Dense direct solver limit: 300 DOFs. Q4 results are retained at four Gauss points per element.</p>
+        <div className="panel-actions"><button className="small-action" onClick={generateMesh}><Plus size={14} /> Generate Q4 mesh</button><label>FORMULATION<select value={formulation} disabled={busy} onChange={e => { setFormulation(e.target.value as CSTFormulation); setResult(null); }}><option value="plane-stress">Plane stress</option><option value="plane-strain">Plane strain</option></select></label><label>SOLVER<select value={solverMode} disabled={busy} onChange={e => setSolverMode(e.target.value as "auto" | "dense" | "sparse")}><option value="auto">Automatic</option><option value="dense">Dense direct</option><option value="sparse">Sparse PCG</option></select></label><button className="solve-button" disabled={busy} onClick={solve}><Play size={15} fill="currentColor" /> {busy ? "SOLVING..." : result ? "RE-RUN ANALYSIS" : "SOLVE Q4 MODEL"}</button></div>
+        <p className="hint">The mesh generator applies a uniform horizontal traction to the right boundary and fixes the left boundary. Edit the geometry, material and load values above, then regenerate to apply them. Automatic mode selects dense direct solving up to 300 DOFs and sparse Jacobi-PCG above that limit. Sparse Q4 is currently guarded at 10,000 DOFs and requires an SPD, stable, adequately restrained model. Q4 results are retained at four Gauss points per element.</p>
       </article>
       <article className="panel model-panel">
         <div className="panel-title"><div><label>02 / PREPROCESSOR AND POSTPROCESSOR</label><h2>Q4 mesh and deformed configuration</h2></div><small>{model.nodes.length} NODES · {model.elements.length} Q4 ELEMENTS</small></div>
@@ -217,7 +217,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
         </div> : <div className="empty">Generate a mesh and solve the model to inspect nodal displacements, reactions and Gauss-point stresses.</div>}
         <div className="disclaimer">Q4 LINEAR-STATIC KERNEL <span>2×2 Gauss integration · small strain · isotropic linear elasticity · experimental and not validated for safety-critical design</span></div>
       </article>
-      {result && <EngineeringReport title={`2D ${formulation} — Q4 Linear Static Analysis`} subtitle="Four-node bilinear isoparametric quadrilateral · 2×2 Gauss integration · SI units" generatedAt={new Date().toLocaleString()} summary={[`${model.nodes.length} nodes · ${model.elements.length} Q4 elements · ${model.materials.length} materials`,`Formulation: ${formulation}`,`Maximum displacement: ${(result.maxDisplacement*1000).toFixed(6)} mm`,`Maximum Gauss-point von Mises: ${(maxStress/1e6).toFixed(4)} MPa`,`Free-DOF residual: ${result.freeDofResidual.toExponential(3)} N`,`Global force-balance residual: ${result.forceBalance.resultant.toExponential(3)} N`]} tables={reportTables} notes={<ul><li>Four-node bilinear isoparametric Q4 elements with full 2×2 Gauss integration.</li><li>Stress and strain are reported at integration points; no nodal extrapolation or averaging is performed.</li><li>Linear isotropic elasticity, small displacement and small strain assumptions.</li><li>Dense direct solver is limited to 300 global DOFs; larger models require a validated sparse Q4 solver.</li><li>Numerical residuals do not establish mesh convergence or independent physical validation.</li></ul>} />}
+      {result && <EngineeringReport title={`2D ${formulation} — Q4 Linear Static Analysis`} subtitle="Four-node bilinear isoparametric quadrilateral · 2×2 Gauss integration · SI units" generatedAt={new Date().toLocaleString()} summary={[`${model.nodes.length} nodes · ${model.elements.length} Q4 elements · ${model.materials.length} materials`,`Formulation: ${formulation}`,`Maximum displacement: ${(result.maxDisplacement*1000).toFixed(6)} mm`,`Maximum Gauss-point von Mises: ${(maxStress/1e6).toFixed(4)} MPa`,`Free-DOF residual: ${result.freeDofResidual.toExponential(3)} N`,`Global force-balance residual: ${result.forceBalance.resultant.toExponential(3)} N`,result.solver ? `Solver: Jacobi-PCG · ${result.solver.iterations} iterations · relative residual ${result.solver.relativeResidual.toExponential(3)}` : "Solver: dense direct elimination"]} tables={reportTables} notes={<ul><li>Four-node bilinear isoparametric Q4 elements with full 2×2 Gauss integration.</li><li>Stress and strain are reported at integration points; no nodal extrapolation or averaging is performed.</li><li>Linear isotropic elasticity, small displacement and small strain assumptions.</li><li>Dense direct solver is limited to 300 global DOFs. Sparse Jacobi-preconditioned conjugate gradients are experimental, require an SPD restrained system and are limited to 10,000 DOFs.</li><li>PCG convergence and equilibrium residuals do not establish mesh convergence or independent physical validation.</li></ul>} />}
       <footer>CIVIL ENGINEERING SOLVER <span>Q4 CONTINUUM FEM · EXPERIMENTAL</span></footer>
     </div>
   </main>;
