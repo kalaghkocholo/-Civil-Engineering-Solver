@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createPlaneStressProject, createProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
+import { createPlaneStrainProject, createPlaneStressProject, createProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
 import type { PlaneStressCSTModel } from "./domain/model";
 import type { Model } from "./domain/model";
 
@@ -46,6 +46,15 @@ describe("CESPROJ project document", () => {
     expect(parsed.model.edgeTractions?.[0]).toEqual({ id: "edge-load", element: "T1", edge: 0, tx: 2.5e6, ty: -1e6 });
     expect(parsed.model.bodyForces?.[0]).toEqual({ id: "gravity", element: "T1", bx: 0, by: -9810 });
     expect(parsed.model.bodyForces?.[0]).toEqual({ id: "gravity", element: "T1", bx: 0, by: -9810 });
+  });
+
+  it("round-trips a versioned plane-strain continuum project", () => {
+    const project = createPlaneStrainProject(continuumModel, "Plane-strain model");
+    const parsed = parseProjectJson(projectToJson(project));
+    expect(parsed.schemaVersion).toBe(3);
+    expect(parsed.analysis.formulation).toBe("plane-strain");
+    if (parsed.schemaVersion !== 3) throw new Error("Expected a plane-strain project.");
+    expect(parsed.model.bodyForces?.[0].by).toBe(-9810);
   });
 
   it("validates continuum material, element references, geometry and prescribed supports", () => {
