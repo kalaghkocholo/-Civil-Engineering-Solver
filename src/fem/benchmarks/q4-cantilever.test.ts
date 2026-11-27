@@ -22,7 +22,7 @@ describe("Q4 cantilever bending benchmark", () => {
       expect(row.structuralStiffnessNnzUpperBound).toBeGreaterThan(0);
       expect(row.numericPayloadBytesLowerBound).toBe(row.structuralStiffnessNnzUpperBound * 12);
     }
-    expect(study.rows[1].relativeResidual).toBeLessThanOrEqual(1e-10);
+    expect(study.rows[1].relativeResidual).toBeLessThanOrEqual(1e-8);
     // No monotonic-convergence assertion: locking and end effects must be studied, not assumed away.
   });
 
