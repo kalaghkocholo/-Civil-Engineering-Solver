@@ -58,8 +58,8 @@ describe("Kirsch circular-hole benchmark", () => {
       circumferentialDivisions: 32, radialDivisions: 6
     });
     expect(model.nodes.length * 2).toBe(448);
-    const result = solvePlaneStressCSTSparse(model, { tolerance: 1e-8, maxIterations: 5000 });
-    expect(result.solver.relativeResidual).toBeLessThanOrEqual(1e-8);
+    const result = solvePlaneStressCSTSparse(model, { tolerance: 1e-10, maxIterations: 5000 });
+    expect(result.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
     expect(result.freeDofResidual).toBeLessThan(1e-3);
     expect(result.forceBalance.resultant).toBeLessThan(1e-3);
     const comparison = evaluateKirschBenchmark(model, result, definition);
