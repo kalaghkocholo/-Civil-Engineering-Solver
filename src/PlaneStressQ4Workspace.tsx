@@ -136,10 +136,12 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   const xs = model.nodes.map(node => node.x), ys = model.nodes.map(node => node.y);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
   const span = Math.max(maxX - minX, maxY - minY, 1e-9), scale = 220 / span;
+  const deformationAmplification = result && result.maxDisplacement > 0 ? 0.15 * span / result.maxDisplacement : 0;
   const screenPoint = (id: string, deformed: boolean) => {
     const node = model.nodes.find(item => item.id === id)!;
     const u = deformed ? result?.displacement[id] : undefined;
-    const x = node.x + (u?.ux ?? 0), y = node.y + (u?.uy ?? 0);
+    const factor = deformed ? deformationAmplification : 0;
+    const x = node.x + (u?.ux ?? 0) * factor, y = node.y + (u?.uy ?? 0) * factor;
     return { x: 320 + (x - (minX + maxX) / 2) * scale, y: 145 - (y - (minY + maxY) / 2) * scale };
   };
   const reportTables = result ? [
