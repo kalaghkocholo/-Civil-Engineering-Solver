@@ -186,3 +186,12 @@ The continuum model optionally accepts constant global traction components `(t_x
 The total applied resultant is `L h [t_x,t_y]`. Both dense and sparse assembly paths include this load vector in equilibrium accounting. Edge numbering follows the element connectivity: 0 = local nodes 1–2, 1 = 2–3, and 2 = 3–1. Components are global Cartesian directions, not local normal/tangential values. The current editor allows selecting any element edge; it does not yet automatically distinguish exterior boundary edges from interior shared edges. Users must therefore ensure the selected edge represents the intended loaded boundary and avoid unintended duplicate loads on shared edges.
 
 The analytical one-edge test checks the total support reaction against the exact integrated resultant in both solver paths. This verifies load integration and global equilibrium for that case; broader traction orientation, curved-boundary approximation and mixed boundary-condition verification are still required.
+
+
+## Consistent element body-force loading
+
+A CST element may carry a constant global body-force density `b=(b_x,b_y)` in N/m³. For constant thickness `h`, area `A` and linear triangular shape functions, the consistent nodal force at each of its three nodes is
+
+`f_i = (A h / 3) b`.
+
+The total resultant is `A h b`. Dense and sparse assembly both add this vector to the global force right-hand side and include its resultant in the global force-balance check. The current UI assigns a constant density per element; it does not yet provide a spatially varying field, material mass density/gravity coupling, or automatic self-weight generation. The user must supply the intended force density in global X/Y coordinates. Analytical tests verify the integrated resultant for a single CST element in both solver paths.
