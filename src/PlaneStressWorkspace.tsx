@@ -676,7 +676,6 @@ function ContinuumViewport({
         <marker id="continuumLoadArrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="none" stroke="#f2aa63" strokeWidth="1.2" /></marker>
         <marker id="cstTractionArrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="none" stroke="#c3a5ed" strokeWidth="1.2" /></marker>
         <marker id="cstBodyForceArrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="none" stroke="#80c6a7" strokeWidth="1.2" /></marker>
-        <marker id="cstBodyForceArrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="none" stroke="#82c9e8" strokeWidth="1.2" /></marker>
       </defs>
       {result && showDeformed && model.elements.map(element => {
         const nodes = element.nodes.map(id => nodeById.get(id)).filter((node): node is Node2D => Boolean(node));
