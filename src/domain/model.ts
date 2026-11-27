@@ -44,7 +44,8 @@ export type Model = Truss2DModel;
 export type SIUnitSystem = "SI";
 
 export type AnalysisDefinition =
-  | { type: "linear-static"; elementFamily: "truss-2d" }\n  | PlaneStressCSTAnalysis;
+  | { type: "linear-static"; elementFamily: "truss-2d" }
+  | PlaneStressCSTAnalysis;
 
 
 /** Isotropic, linear-elastic material for 2D plane-stress continuum elements. */
