@@ -8,7 +8,6 @@ import { listProjectsLocally, loadProjectLocally, saveProjectLocally } from "./p
 import type { KirschConvergenceRow, PlateHoleBenchmarkDefinition, PlateHoleBenchmarkEvaluation } from "./fem/benchmarks/plate-hole";
 import { clipScalarPolygon, contourColor, contourRange, CST_CONTOUR_FIELDS, getElementContourValue, getNodalContourValues, type CSTContourField } from "./fem/plane-stress-postprocess";
 import { assessCSTMeshQuality } from "./fem/mesh-quality";
-import { generateStructuredCSTRectangle } from "./fem/mesh-generator";
 
 import EngineeringReport from "./EngineeringReport";
 
