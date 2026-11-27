@@ -49,7 +49,7 @@ Node.js 20 or newer is required.
 - Export a `.cesproj` file to keep an independent backup.
 - The file format carries a schema version and SI unit declaration.
 - Import rejects unsupported schema versions and analysis definitions.
-- The truss workspace reads and writes schema v1. The continuum workspace reads and writes schema v2. Both formats declare SI units and are validated on import/export; use the matching workspace for each analysis family. Imported models remain subject to solver validation and the dense-DOF limit.
+- The truss workspace reads and writes schema v1. The continuum workspace reads and writes schema v2. Both formats declare SI units and are validated on import/export; use the matching workspace for each analysis family. Saved projects can be listed and reopened from IndexedDB in their matching workspace. Dense continuum solving is capped at 300 DOFs; the experimental sparse PCG path has a 10,000-DOF software guard.
 
 ## Engineering principles
 
