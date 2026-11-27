@@ -100,7 +100,6 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
         height: meshHeight,
         divisionsX: meshDivisionsX,
         divisionsY: meshDivisionsY,
-        materials: model.materials,
         materialId: model.materials.some(material => material.id === meshMaterialId)
           ? meshMaterialId
           : model.materials[0]?.id ?? ""
