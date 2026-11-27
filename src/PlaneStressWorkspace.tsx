@@ -29,6 +29,7 @@ const cloneModel = (model: PlaneStressCSTModel): PlaneStressCSTModel => ({
   loads: model.loads.map(load => ({ ...load })),
   supports: model.supports.map(support => ({ ...support })),
   edgeTractions: (model.edgeTractions ?? []).map(traction => ({ ...traction })),
+  bodyForces: (model.bodyForces ?? []).map(force => ({ ...force })),
   bodyForces: (model.bodyForces ?? []).map(force => ({ ...force }))
 });
 
@@ -127,6 +128,27 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
       }]
     });
   }
+  function addBodyForce() {
+    if (!model.elements.length) return;
+    const bodyForces = model.bodyForces ?? [];
+    commit({
+      ...model,
+      bodyForces: [...bodyForces, {
+        id: nextId("B", bodyForces.map(force => force.id)),
+        element: model.elements[0].id,
+        bx: 0,
+        by: -9810
+      }]
+    });
+  }
+  function updateBodyForce(id: string, patch: Partial<NonNullable<PlaneStressCSTModel["bodyForces"]>[number]>) {
+    commit({
+      ...model,
+      bodyForces: (model.bodyForces ?? []).map(force => force.id === id
+        ? { ...force, ...patch }
+        : force)
+    });
+  }
   function updateEdgeTraction(id: string, patch: Partial<NonNullable<PlaneStressCSTModel["edgeTractions"]>[number]>) {
     commit({
       ...model,
@@ -140,6 +162,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
       ...model,
       elements: model.elements.filter(element => element.id !== id),
       edgeTractions: (model.edgeTractions ?? []).filter(traction => traction.element !== id),
+      bodyForces: (model.bodyForces ?? []).filter(force => force.element !== id),
       bodyForces: (model.bodyForces ?? []).filter(force => force.element !== id)
     });
   }
@@ -484,6 +507,21 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
               {!(model.bodyForces ?? []).length && <p className="table-empty">No element body forces defined. Values are global X/Y force densities.</p>}
             </div>
           </article>
+
+          <article className="panel editor-panel">
+            <div className="panel-title"><div><label>08 / BODY LOADING</label><h2>Constant body-force density · kN/m³</h2></div><button className="small-action" disabled={!model.elements.length} onClick={addBodyForce}><Plus size={13} /> Add body force</button></div>
+            <div className="member-list">
+              {(model.bodyForces ?? []).map(force => <div className="member-card" key={force.id}>
+                <div className="member-card-head"><strong>{force.id}</strong><select className="compact-number" aria-label={force.id + " target element"} value={force.element} onChange={event => updateBodyForce(force.id, { element: event.target.value })}>{model.elements.map(element => <option key={element.id} value={element.id}>{element.id}</option>)}</select><button className="icon-action danger" aria-label={"Delete body force " + force.id} onClick={() => commit({ ...model, bodyForces: (model.bodyForces ?? []).filter(item => item.id !== force.id) })}><Trash2 size={13} /></button></div>
+                <div className="member-props traction-props">
+                  <label>BX · kN/m³<NumberInput ariaLabel={force.id + " global X body force density"} value={force.bx / 1000} onChange={value => updateBodyForce(force.id, { bx: value * 1000 })} /></label>
+                  <label>BY · kN/m³<NumberInput ariaLabel={force.id + " global Y body force density"} value={force.by / 1000} onChange={value => updateBodyForce(force.id, { by: value * 1000 })} /></label>
+                </div>
+                <div className="member-result">Uniform global density · consistent area integration · thickness-weighted</div>
+              </div>)}
+              {!(model.bodyForces ?? []).length && <p className="table-empty">No body forces defined. Components are global X/Y densities in kN/m³.</p>}
+            </div>
+          </article>
         </div>
 
         <article className="panel setup-panel">
@@ -632,6 +670,18 @@ function ContinuumViewport({
           <circle cx={p.x} cy={p.y} r="4" fill="#f2f5f7" stroke="#172430" strokeWidth="1" />
           <text x={p.x} y={p.y-10} fill="#f1f5f7" textAnchor="middle" fontSize="10" paintOrder="stroke" stroke="#172430" strokeWidth="3">{node.id}</text>
           {magnitude > 0 && <line x1={p.x} y1={p.y} x2={p.x+load.fx*arrowScale} y2={p.y-load.fy*arrowScale} stroke="#f2aa63" strokeWidth="2.2" markerEnd="url(#continuumLoadArrow)" />}
+        </g>;
+      })}
+      {(model.bodyForces ?? []).map(force => {
+        const element = model.elements.find(item => item.id === force.element);
+        if (!element) return null;
+        const vertices = element.nodes.map(id => nodeById.get(id)).filter((node): node is Node2D => Boolean(node));
+        if (vertices.length !== 3) return null;
+        const center = vertices.map(point).reduce((sum, p) => ({ x: sum.x + p.x / 3, y: sum.y + p.y / 3 }), { x: 0, y: 0 });
+        const magnitude = Math.hypot(force.bx, force.by);
+        const arrowScale = magnitude ? 22 / magnitude : 0;
+        return <g key={force.id}>
+          {magnitude > 0 && <line x1={center.x} y1={center.y} x2={center.x + force.bx * arrowScale} y2={center.y - force.by * arrowScale} stroke="#80c6a7" strokeWidth="2" markerEnd="url(#continuumLoadArrow)" />}
         </g>;
       })}
       {(model.edgeTractions ?? []).map(traction => {
