@@ -49,6 +49,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const [meshHeight, setMeshHeight] = useState(1);
   const [meshDivisionsX, setMeshDivisionsX] = useState(4);
   const [meshDivisionsY, setMeshDivisionsY] = useState(4);
+  const [meshMaterialId, setMeshMaterialId] = useState("");
   const [formulation, setFormulation] = useState<CSTFormulation>("plane-stress");
   const [isSolving, setIsSolving] = useState(false);
   const modelRevision = useRef(0);
@@ -98,7 +99,10 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
         height: meshHeight,
         divisionsX: meshDivisionsX,
         divisionsY: meshDivisionsY,
-        materials: model.materials
+        materials: model.materials,
+        materialId: model.materials.some(material => material.id === meshMaterialId)
+          ? meshMaterialId
+          : model.materials[0]?.id
       });
       commit(generated);
       setNotice(`Generated a structured ${meshDivisionsX} × ${meshDivisionsY} rectangular CST mesh. Re-apply supports and loads before solving.`);
@@ -449,6 +453,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
             <label>HEIGHT · m<NumberInput ariaLabel="Rectangle mesh height in metres" min={0} value={meshHeight} onChange={setMeshHeight} /></label>
             <label>DIVISIONS X<NumberInput ariaLabel="Rectangle mesh divisions in X" min={1} value={meshDivisionsX} onChange={setMeshDivisionsX} /></label>
             <label>DIVISIONS Y<NumberInput ariaLabel="Rectangle mesh divisions in Y" min={1} value={meshDivisionsY} onChange={setMeshDivisionsY} /></label>
+            <label>MATERIAL<select className="compact-number" aria-label="Material assigned to generated mesh" value={model.materials.some(material => material.id === meshMaterialId) ? meshMaterialId : (model.materials[0]?.id ?? "")} onChange={event => setMeshMaterialId(event.target.value)}>{model.materials.map(material => <option key={material.id} value={material.id}>{material.id}</option>)}</select></label>
             <button className="small-action" onClick={generateRectangleMesh}>Replace with rectangle mesh</button>
           </div>
           <p className="hint">Uniform axis-aligned mesh · {(meshDivisionsX + 1) * (meshDivisionsY + 1)} nodes · {2 * meshDivisionsX * meshDivisionsY} CST triangles. This operation replaces the current geometry and clears loads/supports; materials are retained. Re-apply boundary conditions before solving.</p>
