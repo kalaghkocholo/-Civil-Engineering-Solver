@@ -210,7 +210,7 @@ CESPROJ v2 remains the plane-stress document format. Plane-strain projects use C
 
 ## Structured rectangular CST mesh generation
 
-The continuum editor includes a deterministic structured mesh generator for an axis-aligned rectangle of width (W) and height (H), divided into (n_x 	imes n_y) rectangular cells. Each cell is split along the bottom-left to top-right diagonal into two counter-clockwise three-node CST triangles. The generator creates ((n_x+1)(n_y+1)) nodes and (2n_xn_y) elements, assigns the selected existing material, and checks positive dimensions, integer subdivisions and a 5,000-node generator guard.
+The continuum editor includes a deterministic structured mesh generator for an axis-aligned rectangle of width (W) and height (H), divided into (n_x 	imes n_y) rectangular cells. Each cell is split into two counter-clockwise three-node CST triangles, with cell diagonals alternating to reduce a globally aligned diagonal bias. The generator creates ((n_x+1)(n_y+1)) nodes and (2n_xn_y) elements, assigns the selected existing material, and checks positive dimensions, integer subdivisions and a 5,000-node generator guard.
 
 The generated geometry is a simple rectangular domain only. It does not create holes, curved boundaries, arbitrary CAD geometry, boundary-layer grading or adaptive refinement. Replacing the current mesh clears the previous nodal loads, supports, edge tractions and body-force assignments; the material library is retained. Users must reapply and verify all boundary conditions after mesh generation. The generator's triangle orientation, area conservation and mesh-quality output are covered by automated tests.
 
@@ -218,3 +218,16 @@ The generated geometry is a simple rectangular domain only. It does not create h
 ## Printable engineering analysis report
 
 When a continuum solution is available, the workspace exposes a Print / Save PDF action. It renders a dedicated print stylesheet and report containing the active formulation, units, solver backend/iterations/residuals, global force balance, mesh-quality diagnostics, materials, nodes, elements, nodal loads, prescribed displacements, edge tractions, body-force densities, displacement/reaction tables, CST stress/strain results, and any active Kirsch benchmark or mesh-study comparison. The browser's native print dialog is used; the user selects Save as PDF where supported. This is a browser print-to-PDF workflow rather than a server-generated PDF file. Page breaks, fonts and save behavior depend on the browser and operating system.
+
+
+## Experimental Q4 quadrilateral element kernel (not yet globally assembled)
+
+`src/fem/q4-element.ts` implements the local isoparametric four-node bilinear quadrilateral (Q4) element. The parent-domain shape functions are
+`N_1=(1-xi)(1-eta)/4`, `N_2=(1+xi)(1-eta)/4`, `N_3=(1+xi)(1+eta)/4`, and `N_4=(1-xi)(1+eta)/4`.
+The implementation uses full 2×2 Gauss integration. At each integration point it maps natural derivatives through the inverse-transpose Jacobian, constructs the 3×8 strain-displacement matrix, and integrates
+`K_e = t sum_g (B_g^T D B_g det(J_g))`.
+The Jacobian determinant is checked at all four parent-domain corners and at the integration points; non-positive mappings are rejected.
+
+The local recovery routine returns strain, stress, out-of-plane normal stress and von Mises stress at the four Gauss points. For plane strain, `sigma_z = nu (sigma_x + sigma_y)` and the von Mises expression uses the full 3D stress state. The tests cover shape-function completeness, a skewed-parallelogram affine patch, stiffness symmetry, rigid translation, plane-strain stress recovery and invalid/inverted mappings.
+
+This is an element-level numerical kernel only. It is not yet connected to the continuum global assembler, project schema, mesh editor, boundary/load integration or result contour pipeline. Q4 must not be selected for user analyses until those integrations and global patch/benchmark tests are completed.
