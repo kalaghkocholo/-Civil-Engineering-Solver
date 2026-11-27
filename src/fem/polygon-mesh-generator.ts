@@ -51,6 +51,7 @@ function pointInTriangle(p: Point, a: Point, b: Point, c: Point, tolerance: numb
 
 function normalizePolygon(input: PolygonVertex2D[]): { points: Point[]; area: number } {
   if (!Array.isArray(input) || input.length < 3) throw new Error("A polygon requires at least three ordered vertices.");
+  if (input.length > 500) throw new Error("Polygon input is limited to 500 boundary vertices.");
   if (input.some(point => !point || !Number.isFinite(point.x) || !Number.isFinite(point.y))) {
     throw new Error("Polygon coordinates must be finite numbers in metres.");
   }
@@ -89,9 +90,11 @@ function normalizePolygon(input: PolygonVertex2D[]): { points: Point[]; area: nu
   let area = signedArea(points);
   if (Math.abs(area) <= GEOMETRY_TOLERANCE) throw new Error("Polygon area is zero or numerically degenerate.");
   if (area < 0) { points.reverse(); area = -area; }
+  const physicalArea = area * scale * scale;
+  if (!Number.isFinite(physicalArea) || physicalArea <= 0) throw new Error("Polygon physical area is outside the finite numeric range.");
   return {
     points: points.map(point => ({ x: origin.x + point.x * scale, y: origin.y + point.y * scale })),
-    area: area * scale * scale
+    area: physicalArea
   };
 }
 
@@ -172,7 +175,19 @@ export function generatePolygonCSTMesh(options: PolygonCSTMeshOptions): PolygonC
     nodes: triangle.map(nodeIndex => nodes[nodeIndex].id) as [string, string, string],
     material: options.materialId
   }));
-  const boundaryNodeIds = normalized.points.map((_, index) => "P" + (index + 1));
+  const edgeUse = new Map<string, { count: number; a: string; b: string }>();
+  for (const element of elements) {
+    for (let edge = 0; edge < 3; edge++) {
+      const a = element.nodes[edge], b = element.nodes[(edge + 1) % 3];
+      const key = a < b ? a + ":" + b : b + ":" + a;
+      const entry = edgeUse.get(key);
+      if (entry) entry.count++;
+      else edgeUse.set(key, { count: 1, a, b });
+    }
+  }
+  const boundary = new Set<string>();
+  for (const edge of edgeUse.values()) if (edge.count === 1) { boundary.add(edge.a); boundary.add(edge.b); }
+  const boundaryNodeIds = [...boundary].sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
   return { nodes, elements, boundaryNodeIds, area: normalized.area, refinementLevels };
 }
 
