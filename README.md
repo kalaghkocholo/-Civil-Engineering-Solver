@@ -9,7 +9,7 @@ A standalone, browser-first engineering analysis platform. This repository is in
 - Canonical engineering-domain types separated from numerical algorithms (`src/domain/model.ts`)
 - Linear-elastic 2D truss stiffness solver with SI internal units
 - Separate 2D plane-stress continuum workspace with editable nodes, CST triangular connectivity, isotropic materials, nodal forces and prescribed-displacement supports
-- Experimental plane-stress CST kernel with three-node triangular elements and element stress/strain recovery\n- Continuum result explorer with displacement/stress/strain contour fields, in-plane principal stresses and automatically scaled deformed mesh\n- Piecewise-linear nodal displacement iso-bands and element-constant CST stress/strain contour rendering\n- Reproducible finite plate-with-circular-hole mesh generator and Kirsch analytical reference/evaluation workflow
+- Experimental plane-stress CST kernel with three-node triangular elements and element stress/strain recovery\n- Continuum result explorer with displacement/stress/strain contour fields, in-plane principal stresses and automatically scaled deformed mesh\n- Piecewise-linear nodal displacement iso-bands and element-constant CST stress/strain contour rendering\n- Reproducible finite plate-with-circular-hole mesh generator, Kirsch analytical reference/evaluation, and three-resolution mesh comparison
 - Versioned CESPROJ v2 continuum documents; existing truss schema v1 remains readable and writable
 - CST constant-strain patch test, element stiffness symmetry and rigid-body-mode checks
 - Displacement, axial force, member stress and support reactions for each modeled node/member
