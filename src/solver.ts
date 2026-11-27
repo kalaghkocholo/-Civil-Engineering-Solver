@@ -3,12 +3,8 @@
  * SI convention: coordinates [m], E [Pa], area [m²], loads [N].
  * Dense direct solver is intentionally limited to verification/small models.
  */
-export type Model = {
-  nodes: { id: string; x: number; y: number }[];
-  members: { id: string; a: string; b: string; E: number; A: number }[];
-  loads: { node: string; fx: number; fy: number }[];
-  supports: { node: string; ux: boolean; uy: boolean }[];
-};
+import type { Model } from "./domain/model";
+export type { Model } from "./domain/model";
 
 export type Result = {
   u: Record<string, { ux: number; uy: number }>;
