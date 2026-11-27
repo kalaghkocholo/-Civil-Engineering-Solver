@@ -2,8 +2,9 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Activity, ArrowLeft, Download, FileText, Play, Plus, Save, Upload } from "lucide-react";
 import type { PlaneStressQ4Model } from "./domain/model";
 import type { CSTFormulation } from "./fem/plane-stress-cst";
-import { solveQ4_2DInWorker, runQ4CantileverStudyInWorker, type WorkspaceQ4SolveResult } from "./fem/solver-client";
+import { solveQ4_2DInWorker, runQ4CantileverStudyInWorker, runQ4KirschBenchmarkInWorker, type WorkspaceQ4SolveResult } from "./fem/solver-client";
 import type { Q4CantileverStudy } from "./fem/benchmarks/q4-cantilever";
+import type { Q4KirschStudy } from "./fem/benchmarks/q4-kirsch";
 import { MAX_Q4_DENSE_DOF } from "./fem/plane-stress-q4";
 import { createStructuredQ4Model } from "./fem/mesh-generator";
 import { createPlaneStressQ4Project, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
@@ -28,6 +29,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   const [result, setResult] = useState<WorkspaceQ4SolveResult | null>(null);
   const [solverMode, setSolverMode] = useState<"auto" | "dense" | "sparse">("auto");
   const [bendingStudy, setBendingStudy] = useState<Q4CantileverStudy | null>(null);
+  const [kirschStudy, setKirschStudy] = useState<Q4KirschStudy | null>(null);
   const [benchmarkBusy, setBenchmarkBusy] = useState(false);
   const [formulation, setFormulation] = useState<CSTFormulation>("plane-stress");
   const [width, setWidth] = useState(4);
@@ -103,6 +105,23 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
       setNotice("Q4 cantilever bending study completed. Compare the mesh sequence and inspect the stated Timoshenko reference limitations.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Q4 cantilever benchmark failed.");
+      setNotice("");
+    } finally {
+      setBenchmarkBusy(false);
+    }
+  }
+
+  async function runKirschBenchmark() {
+    if (busy || benchmarkBusy) return;
+    setBenchmarkBusy(true);
+    setError("");
+    setNotice("Running independent Q4 circular-hole comparison against the Kirsch analytical solution in the background worker…");
+    try {
+      const study = await runQ4KirschBenchmarkInWorker();
+      setKirschStudy(study);
+      setNotice("Q4 Kirsch analytical benchmark completed. Review RMS stress error and the finite-domain / Gauss-point sampling limitations.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Q4 Kirsch benchmark failed.");
       setNotice("");
     } finally {
       setBenchmarkBusy(false);
@@ -209,7 +228,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
           <label>THICKNESS · m<input type="number" min="0" step="any" value={thickness} onChange={e => setThickness(e.currentTarget.valueAsNumber)} /></label>
           <label>TOTAL X LOAD · N<input type="number" step="any" value={totalForce} onChange={e => setTotalForce(e.currentTarget.valueAsNumber)} /></label>
         </div>
-        <div className="panel-actions"><button className="small-action" onClick={generateMesh}><Plus size={14} /> Generate Q4 mesh</button><label>FORMULATION<select value={formulation} disabled={busy || benchmarkBusy} onChange={e => { setFormulation(e.target.value as CSTFormulation); setResult(null); }}><option value="plane-stress">Plane stress</option><option value="plane-strain">Plane strain</option></select></label><label>SOLVER<select value={solverMode} disabled={busy || benchmarkBusy} onChange={e => setSolverMode(e.target.value as "auto" | "dense" | "sparse")}><option value="auto">Automatic</option><option value="dense">Dense direct</option><option value="sparse">Sparse PCG</option></select></label><button className="small-action" disabled={busy || benchmarkBusy} onClick={runBendingBenchmark}><Activity size={14} /> {benchmarkBusy ? "RUNNING BENDING STUDY…" : "RUN BENDING BENCHMARK"}</button><button className="solve-button" disabled={busy || benchmarkBusy} onClick={solve}><Play size={15} fill="currentColor" /> {busy ? "SOLVING..." : result ? "RE-RUN ANALYSIS" : "SOLVE Q4 MODEL"}</button></div>
+        <div className="panel-actions"><button className="small-action" onClick={generateMesh}><Plus size={14} /> Generate Q4 mesh</button><label>FORMULATION<select value={formulation} disabled={busy || benchmarkBusy} onChange={e => { setFormulation(e.target.value as CSTFormulation); setResult(null); }}><option value="plane-stress">Plane stress</option><option value="plane-strain">Plane strain</option></select></label><label>SOLVER<select value={solverMode} disabled={busy || benchmarkBusy} onChange={e => setSolverMode(e.target.value as "auto" | "dense" | "sparse")}><option value="auto">Automatic</option><option value="dense">Dense direct</option><option value="sparse">Sparse PCG</option></select></label><button className="small-action" disabled={busy || benchmarkBusy} onClick={runBendingBenchmark}><Activity size={14} /> {benchmarkBusy ? "RUNNING BENDING STUDY…" : "RUN BENDING BENCHMARK"}</button><button className="small-action" disabled={busy || benchmarkBusy} onClick={runKirschBenchmark}><Activity size={14} /> {benchmarkBusy ? "RUNNING BENCHMARK…" : "RUN KIRSCH VALIDATION"}</button><button className="solve-button" disabled={busy || benchmarkBusy} onClick={solve}><Play size={15} fill="currentColor" /> {busy ? "SOLVING..." : result ? "RE-RUN ANALYSIS" : "SOLVE Q4 MODEL"}</button></div>
         <p className="hint">The mesh generator applies a uniform horizontal traction to the right boundary and fixes the left boundary. Edit the geometry, material and load values above, then regenerate to apply them. Automatic mode selects dense direct solving up to 300 DOFs and sparse PCG above that limit. Sparse Q4 uses shifted incomplete-Cholesky IC(0) preconditioning by default; Jacobi remains available as an explicit fallback in the solver API. The sparse path is guarded at 10,000 DOFs and requires an SPD, stable, adequately restrained model. Q4 results are retained at four Gauss points per element.</p>
       </article>
       <article className="panel model-panel">
@@ -248,8 +267,25 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
         </div>)}
         <p className="disclaimer">BENCHMARK STATUS <span>Diagnostic comparison only · Timoshenko approximation · not a certified convergence proof or design validation</span></p>
       </article>}
+      {kirschStudy && <article className="panel results">
+        <div className="panel-title"><div><label>04 / INDEPENDENT ANALYTICAL VALIDATION</label><h2>Q4 circular-hole · Kirsch solution</h2></div><small className="success">COMPLETED</small></div>
+        <p className="hint">A radially mapped Q4 mesh of a square plate with a circular polygonal hole is solved in plane stress. The Gauss-point hoop stresses are compared with the independent infinite-plate Kirsch analytical field at the nearest integration points on a fixed sampling ring.</p>
+        <div className="metrics">
+          <div className="metric"><label>RMS RELATIVE STRESS ERROR</label><strong>{(kirschStudy.rmsRelativeError * 100).toFixed(3)}<small> %</small></strong></div>
+          <div className="metric"><label>MAX RELATIVE ERROR</label><strong>{(kirschStudy.maximumRelativeError * 100).toFixed(3)}<small> %</small></strong></div>
+          <div className="metric"><label>DOFs / ELEMENTS</label><strong>{kirschStudy.dofs.toLocaleString()}<small> / {kirschStudy.elements.toLocaleString()}</small></strong></div>
+          <div className="metric"><label>PCG ITERATIONS</label><strong>{kirschStudy.iterations.toLocaleString()}<small> · {kirschStudy.relativeResidual.toExponential(2)}</small></strong></div>
+        </div>
+        <p className="hint">Elapsed solve: {kirschStudy.elapsedMs.toFixed(2)} ms · Force balance: {kirschStudy.forceBalance.toExponential(2)} N · Free-DOF residual: {kirschStudy.freeDofResidual.toExponential(2)} N · Sampling radius: {kirschStudy.definition.sampleRadius.toFixed(3)} m · Samples: {kirschStudy.samples.length}</p>
+        <div className="result-table continuum-result-table">
+          <div className="result-head"><span>ELEMENT / GP</span><span>X · m</span><span>Y · m</span><span>RADIUS · m</span><span>FE HOOP · MPa</span><span>KIRSCH · MPa</span><span>REL. ERROR</span></div>
+          {kirschStudy.samples.map((sample,index) => <div className="result-row" key={index}><strong>{sample.elementId}</strong><span>{sample.x.toFixed(4)}</span><span>{sample.y.toFixed(4)}</span><span>{sample.radius.toFixed(4)}</span><span>{(sample.finiteElementHoopStress/1e6).toFixed(4)}</span><span>{(sample.kirschHoopStress/1e6).toFixed(4)}</span><span>{(sample.relativeError*100).toFixed(2)}%</span></div>)}
+        </div>
+        <ul className="hint">{kirschStudy.limitations.map((item,index) => <li key={index}>{item}</li>)}</ul>
+        <p className="disclaimer">VALIDATION STATUS <span>Independent analytical comparison · finite square boundary · polygonal hole · nearest Gauss-point sampling · not code certification</span></p>
+      </article>}
       <article className="panel results">
-        <div className="panel-title"><div><label>04 / SOLVER OUTPUT</label><h2>Gauss-point stress and strain</h2></div><small className={result ? "success" : "waiting"}>{result ? "SOLVED" : "AWAITING SOLUTION"}</small></div>
+        <div className="panel-title"><div><label>05 / SOLVER OUTPUT</label><h2>Gauss-point stress and strain</h2></div><small className={result ? "success" : "waiting"}>{result ? "SOLVED" : "AWAITING SOLUTION"}</small></div>
         {result ? <div className="result-table continuum-result-table">
           <div className="result-head"><span>ELEMENT / GP</span><span>ξ</span><span>η</span><span>σX · MPa</span><span>σY · MPa</span><span>τXY · MPa</span><span>σZ · MPa</span><span>VON MISES · MPa</span></div>
           {model.elements.flatMap(element => result.elements[element.id].integrationPoints.map((point,index) => <div className="result-row" key={element.id + index}><strong>{element.id} / {index+1}</strong><span>{point.xi.toFixed(3)}</span><span>{point.eta.toFixed(3)}</span><span>{(point.stress.sx/1e6).toFixed(4)}</span><span>{(point.stress.sy/1e6).toFixed(4)}</span><span>{(point.stress.txy/1e6).toFixed(4)}</span><span>{(point.stress.sz/1e6).toFixed(4)}</span><span>{(point.vonMises/1e6).toFixed(4)}</span></div>))}
