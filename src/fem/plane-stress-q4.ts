@@ -87,7 +87,7 @@ export function solveQ4_2D(model: PlaneStressQ4Model, formulation: CSTFormulatio
     });
     const nodes = element.nodes.map(id => model.nodes[nodeDof.get(id)! / 2]) as [Node2D, Node2D, Node2D, Node2D];
     const matrices = computeQ4ElementMatrices(nodes, material, formulation);
-    for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) K[dofs[i]][dofs[j]] += matrices.stiffness[i][j];
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {\n      K[dofs[i]][dofs[j]] += matrices.stiffness[i][j];\n      if (!Number.isFinite(K[dofs[i]][dofs[j]])) throw new Error("Assembled Q4 stiffness matrix contains non-finite values.");\n    }
     elementData.set(element.id, { dofs, matrices, nodes, material });
     elementById.set(element.id, element);
   }
@@ -141,7 +141,7 @@ export function solveQ4_2D(model: PlaneStressQ4Model, formulation: CSTFormulatio
     if (!Number.isFinite(load.fx) || !Number.isFinite(load.fy)) throw new Error("Nodal loads must be finite.");
     F[dof] += load.fx; F[dof + 1] += load.fy;
   }
-  const prescribed = new Map<number, number>(), supportNodes = new Set<string>();
+  if (F.some(value => !Number.isFinite(value))) throw new Error("Assembled Q4 load vector contains non-finite values.");\n  const prescribed = new Map<number, number>(), supportNodes = new Set<string>();
   for (const support of model.supports) {
     const dof = nodeDof.get(support.node);
     if (dof === undefined) throw new Error(`Support references missing node ${support.node}.`);
@@ -163,7 +163,7 @@ export function solveQ4_2D(model: PlaneStressQ4Model, formulation: CSTFormulatio
   prescribed.forEach((value, dof) => { displacement[dof] = value; });
   free.forEach((dof, index) => { displacement[dof] = freeU[index]; });
   const internal = K.map(row => row.reduce((sum, value, col) => sum + value * displacement[col], 0));
-  const residual = internal.map((value, index) => value - F[index]);
+  const residual = internal.map((value, index) => value - F[index]);\n  if (residual.some(value => !Number.isFinite(value))) throw new Error("Q4 equilibrium residual contains non-finite values.");
   const displacementByNode: PlaneStressQ4Result["displacement"] = {};
   const reactions: PlaneStressQ4Result["reactions"] = {};
   model.nodes.forEach((node, index) => {
