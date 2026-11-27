@@ -13,6 +13,30 @@ import EngineeringReport from "./EngineeringReport";
 import { contourColor, contourRange } from "./fem/plane-stress-postprocess";
 import { assessQ4MeshQuality } from "./fem/q4-mesh-quality";
 
+type Q4ContourField = "vonMises" | "sx" | "sy" | "txy" | "ex" | "ey" | "gammaXY";
+const Q4_CONTOUR_FIELDS: { value: Q4ContourField; label: string; unit: string }[] = [
+  { value: "vonMises", label: "Von Mises stress", unit: "MPa" },
+  { value: "sx", label: "Normal stress σx", unit: "MPa" },
+  { value: "sy", label: "Normal stress σy", unit: "MPa" },
+  { value: "txy", label: "Shear stress τxy", unit: "MPa" },
+  { value: "ex", label: "Normal strain εx", unit: "με" },
+  { value: "ey", label: "Normal strain εy", unit: "με" },
+  { value: "gammaXY", label: "Engineering shear strain γxy", unit: "με" }
+];
+
+function q4ElementContourValue(result: WorkspaceQ4SolveResult, elementId: string, field: Q4ContourField): number {
+  const points = result.elements[elementId]?.integrationPoints;
+  if (!points || points.length !== 4) throw new Error(`Q4 element ${elementId} does not contain four Gauss-point results.`);
+  const scale = field === "vonMises" || field === "sx" || field === "sy" || field === "txy" ? 4e6 : 4;
+  return points.reduce((sum, point) => sum + (field === "vonMises" ? point.vonMises
+    : field === "sx" ? point.stress.sx
+    : field === "sy" ? point.stress.sy
+    : field === "txy" ? point.stress.txy
+    : field === "ex" ? point.strain.ex
+    : field === "ey" ? point.strain.ey
+    : point.strain.gammaXY), 0) / scale;
+}
+
 const initialModel: PlaneStressQ4Model = {
   nodes: [
     { id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 },
@@ -27,6 +51,7 @@ const initialModel: PlaneStressQ4Model = {
 export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void }) {
   const [model, setModel] = useState<PlaneStressQ4Model>(() => structuredClone(initialModel));
   const [result, setResult] = useState<WorkspaceQ4SolveResult | null>(null);
+  const [contourField, setContourField] = useState<Q4ContourField>("vonMises");
   const [solverMode, setSolverMode] = useState<"auto" | "dense" | "sparse">("auto");
   const [bendingStudy, setBendingStudy] = useState<Q4CantileverStudy | null>(null);
   const [kirschStudy, setKirschStudy] = useState<Q4KirschConvergenceStudy | null>(null);
@@ -176,7 +201,9 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   }
 
   const maxStress = result ? Math.max(0, ...Object.values(result.elements).flatMap(element => element.integrationPoints.map(point => point.vonMises))) : 0;
-  const stressRange = result ? contourRange(Object.values(result.elements).flatMap(element => element.integrationPoints.map(point => point.vonMises))) : null;
+  const contourValues = result ? model.elements.map(element => q4ElementContourValue(result, element.id, contourField)) : [];
+  const contourLimits = result ? contourRange(contourValues) : null;
+  const contourDefinition = Q4_CONTOUR_FIELDS.find(field => field.value === contourField)!;
   const meshQuality = (() => { try { return assessQ4MeshQuality(model); } catch { return null; } })();
   const xs = model.nodes.map(node => node.x), ys = model.nodes.map(node => node.y);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
@@ -242,14 +269,15 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
             {model.elements.map(element => {
               const deformed = result !== null;
               const points = element.nodes.map(id => screenPoint(id, deformed));
-              const stress = result ? result.elements[element.id].integrationPoints.reduce((sum, p) => sum + p.vonMises / 4, 0) : 0;
-              const fill = stressRange ? contourColor(stress, stressRange) : "#5ac0af";
+              const value = result ? q4ElementContourValue(result, element.id, contourField) : 0;
+              const fill = contourLimits ? contourColor(value, contourLimits) : "#5ac0af";
               return <g key={element.id}><polygon points={points.map(p => `${p.x},${p.y}`).join(" ")} fill={result ? fill : "#5ac0af"} fillOpacity={result ? 0.45 : 0.12} stroke="#d4e2e8" strokeWidth="1.5" /><text x={points.reduce((s,p)=>s+p.x/4,0)} y={points.reduce((s,p)=>s+p.y/4,0)} fill="#f1f5f7" fontSize="9" textAnchor="middle" paintOrder="stroke" stroke="#172430" strokeWidth="3">{element.id}</text></g>;
             })}
             {model.nodes.map(node => { const p = screenPoint(node.id, result !== null); return <g key={node.id}><circle cx={p.x} cy={p.y} r="3.5" fill="#f4f6f7" /><text x={p.x} y={p.y-8} fontSize="9" fill="#f1f5f7" textAnchor="middle" paintOrder="stroke" stroke="#172430" strokeWidth="3">{node.id}</text></g>; })}
           </svg>
-          <small>{result ? "DEFORMED Q4 MESH · COLOUR = ELEMENT GAUSS-POINT MEAN VON MISES" : "Q4 MESH CONNECTIVITY · NOT TO SCALE"}</small>
+          <small>{result ? "DEFORMED Q4 MESH · COLOUR = ELEMENT-AVERAGED FOUR GAUSS-POINT " + contourDefinition.label.toUpperCase() : "Q4 MESH CONNECTIVITY · NOT TO SCALE"}</small>
         </div>
+        {result && <div className="contour-controls"><label>RESULT FIELD<select value={contourField} onChange={event => setContourField(event.target.value as Q4ContourField)}>{Q4_CONTOUR_FIELDS.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}</select></label><div className="legend"><span>{contourDefinition.label} · element mean</span><strong>{contourLimits ? contourLimits.min.toExponential(3) : "—"} {contourDefinition.unit}</strong><strong>{contourLimits ? contourLimits.max.toExponential(3) : "—"} {contourDefinition.unit}</strong></div></div>}
         {result && <div className="metrics"><div className="metric"><label>MAX DISPLACEMENT</label><strong>{(result.maxDisplacement * 1000).toFixed(6)}<small> mm</small></strong></div><div className="metric"><label>MAX GAUSS-POINT VON MISES</label><strong>{(maxStress / 1e6).toFixed(4)}<small> MPa</small></strong></div><div className="metric"><label>FREE-DOF RESIDUAL</label><strong>{result.freeDofResidual.toExponential(2)}<small> N</small></strong></div><div className="metric"><label>FORCE BALANCE</label><strong>{result.forceBalance.resultant.toExponential(2)}<small> N</small></strong></div></div>}
       </article>
       {bendingStudy && <article className="panel results">
