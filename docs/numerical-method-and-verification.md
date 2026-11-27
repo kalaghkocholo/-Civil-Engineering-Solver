@@ -202,3 +202,10 @@ The total resultant is `A h b`. Dense and sparse assembly both add this vector t
 The continuum model also accepts optional per-element body-force density records `(b_x,b_y)` in N/m³. For a constant body-force density over a CST triangle of area `A` and thickness `h`, the consistent nodal force at each of the three nodes is `f_i = b A h / 3`. The global resultant is `b A h`. Both dense and sparse solvers assemble this contribution into the global RHS and include its resultant in the global force-balance check.
 
 The UI exposes global X/Y body-force density in kN/m³. This supports equivalent gravity loading when the user supplies `b = rho g`; the current material definition does not yet store mass density or automatically generate self-weight. CESPROJ v2 accepts an optional `bodyForces` array for backward compatibility with older v2 files. Tests verify equal nodal integration on a triangle, reaction equilibrium and dense/sparse agreement. Spatially varying body-force fields and inertia/dynamic mass terms are not implemented.
+
+
+## Printable engineering report output
+
+After a successful solve, each workspace exposes a `Print / Save PDF` action. It opens the browser's native print dialog using an A4 print stylesheet and a report built from the active model/result state. The report includes model inputs, material and boundary-condition data, nodal results, element/member results, reactions and numerical residuals, plus formulation assumptions and explicit experimental-scope warnings. In the browser print dialog, select the system's PDF destination (or the platform's Save as PDF workflow) to create the PDF file.
+
+This is browser print-to-PDF, not a server-side PDF renderer. Pagination and font/layout behavior depend on the browser and operating system; users should inspect the generated pages before sharing or relying on the report. Contour images and full solver logs are not embedded in this first report version.
