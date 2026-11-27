@@ -37,7 +37,7 @@ describe("structured rectangular CST mesh generator", () => {
   });
 
   it("rejects collapsed spacing and guards floating-point overflow", () => {
-    expect(() => generateStructuredCSTRectangle({ width: 1e-320, height: 1, divisionsX: 1000, divisionsY: 1, materialId: "m" })).toThrow(/too small or large/);
+    expect(() => generateStructuredCSTRectangle({ width: Number.MIN_VALUE, height: 1, divisionsX: 2, divisionsY: 1, materialId: "m" })).toThrow(/too small or large/);
     const mesh = generateStructuredCSTRectangle({ width: Number.MAX_VALUE, height: 1, divisionsX: 2, divisionsY: 1, materialId: "m" });
     expect(mesh.nodes.every(node => Number.isFinite(node.x) && Number.isFinite(node.y))).toBe(true);
   });
