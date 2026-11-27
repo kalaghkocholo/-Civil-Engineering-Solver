@@ -64,6 +64,9 @@ export function computeCSTElementMatrices(
   material: PlaneStressMaterial2D,
   formulation: CSTFormulation = "plane-stress"
 ): CSTElementMatrices {
+  if (formulation !== "plane-stress" && formulation !== "plane-strain") {
+    throw new Error("Unsupported CST formulation.");
+  }
   if (!finite(material.E) || material.E <= 0
     || !finite(material.nu) || material.nu <= -1 || material.nu >= 0.5
     || !finite(material.thickness) || material.thickness <= 0) {
@@ -161,6 +164,7 @@ function solveDense(matrix: Matrix, rhs: number[]): number[] {
 }
 
 export function solveCST2D(model: PlaneStressCSTModel, formulation: CSTFormulation = "plane-stress"): PlaneStressCSTResult {
+  if (formulation !== "plane-stress" && formulation !== "plane-strain") throw new Error("Unsupported CST formulation.");
   if (model.nodes.length === 0) throw new Error("Plane-stress model must contain at least one node.");
   if (model.elements.length === 0) throw new Error("Plane-stress model must contain at least one CST element.");
 
