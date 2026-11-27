@@ -63,20 +63,6 @@ function validateTrussModel(value: unknown): asserts value is Model {
     if (Math.hypot(b.x - a.x, b.y - a.y) === 0) throw new Error(`Member ${raw.id} has zero length.`);
     if (raw.E <= 0 || raw.A <= 0) throw new Error(`Member ${raw.id} must have positive Young's modulus and area.`);
   }
-  if (value.edgeTractions !== undefined && !Array.isArray(value.edgeTractions)) {
-    throw new Error("CST edgeTractions must be an array when present.");
-  }
-  const tractionIds = new Set<string>();
-  for (const [index, raw] of (value.edgeTractions ?? []).entries()) {
-    if (!isRecord(raw) || !isNonEmptyString(raw.id) || !isNonEmptyString(raw.element)
-      || !Number.isInteger(raw.edge) || (raw.edge as number) < 0 || (raw.edge as number) > 2
-      || !isFiniteNumber(raw.tx) || !isFiniteNumber(raw.ty)) {
-      throw new Error(`Edge traction at index ${index} has invalid data.`);
-    }
-    if (tractionIds.has(raw.id)) throw new Error(`Duplicate edge-traction ID: ${raw.id}.`);
-    tractionIds.add(raw.id);
-    if (!elementIds.has(raw.element)) throw new Error(`Edge traction ${raw.id} references missing element ${raw.element}.`);
-  }
   for (const [index, raw] of value.loads.entries()) {
     if (!isRecord(raw) || !isNonEmptyString(raw.node) || !isFiniteNumber(raw.fx) || !isFiniteNumber(raw.fy)) {
       throw new Error(`Load at index ${index} has invalid data.`);
@@ -141,6 +127,20 @@ function validatePlaneStressModel(value: unknown): asserts value is PlaneStressC
     if (!Number.isFinite(twiceArea) || twiceArea === 0) {
       throw new Error(`CST element ${raw.id} has zero or invalid area.`);
     }
+  }
+  if (value.edgeTractions !== undefined && !Array.isArray(value.edgeTractions)) {
+    throw new Error("CST edgeTractions must be an array when present.");
+  }
+  const tractionIds = new Set<string>();
+  for (const [index, raw] of (value.edgeTractions ?? []).entries()) {
+    if (!isRecord(raw) || !isNonEmptyString(raw.id) || !isNonEmptyString(raw.element)
+      || !Number.isInteger(raw.edge) || (raw.edge as number) < 0 || (raw.edge as number) > 2
+      || !isFiniteNumber(raw.tx) || !isFiniteNumber(raw.ty)) {
+      throw new Error(`Edge traction at index ${index} has invalid data.`);
+    }
+    if (tractionIds.has(raw.id)) throw new Error(`Duplicate edge-traction ID: ${raw.id}.`);
+    tractionIds.add(raw.id);
+    if (!elementIds.has(raw.element)) throw new Error(`Edge traction ${raw.id} references missing element ${raw.element}.`);
   }
   for (const [index, raw] of value.loads.entries()) {
     if (!isRecord(raw) || !isNonEmptyString(raw.node) || !isFiniteNumber(raw.fx) || !isFiniteNumber(raw.fy)) {
