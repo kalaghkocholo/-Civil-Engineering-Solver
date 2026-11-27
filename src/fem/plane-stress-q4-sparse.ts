@@ -9,9 +9,12 @@ import type { CSTFormulation } from "./plane-stress-cst";
 import type { PlaneStressQ4Result } from "./plane-stress-q4";
 
 export const MAX_SPARSE_Q4_DOF = 10_000;
-export type SparseQ4Options = { tolerance?: number; maxIterations?: number };
+export type SparseQ4Options = { tolerance?: number; maxIterations?: number; preconditioner?: "jacobi" | "ichol0" };
 export type SparsePlaneStressQ4Result = PlaneStressQ4Result & {
-  solver: { method: "jacobi-preconditioned-conjugate-gradient"; iterations: number; relativeResidual: number };
+  solver: {
+    method: "jacobi-preconditioned-conjugate-gradient" | "incomplete-cholesky-zero-fill-pcg";
+    iterations: number; relativeResidual: number; preconditionerShift: number;
+  };
 };
 type SparseRows = Map<number, number>[];
 
@@ -97,20 +100,94 @@ function validateRigidModes(
     }
   }
 }
+type Preconditioner = {
+  apply: (residual: number[]) => number[];
+  method: "jacobi-preconditioned-conjugate-gradient" | "incomplete-cholesky-zero-fill-pcg";
+  diagonalShift: number;
+};
+
+function incompleteCholesky0(rows: SparseRows, relativeShift: number): Preconditioner {
+  const n = rows.length;
+  const lower: Map<number, number>[] = Array.from({ length: n }, () => new Map<number, number>());
+  const diagonalScale = rows.map((row, i) => row.get(i) ?? 0);
+  for (let i = 0; i < n; i++) {
+    const entries = [...rows[i].entries()].filter(([j]) => j < i).sort((a, b) => a[0] - b[0]);
+    for (const [j, coefficient] of entries) {
+      let value = coefficient;
+      for (const [k, lik] of lower[i]) {
+        if (k >= j) break;
+        value -= lik * (lower[j].get(k) ?? 0);
+      }
+      const pivot = lower[j].get(j);
+      if (!(pivot && pivot > 0) || !Number.isFinite(pivot)) throw new Error("IC(0) encountered an invalid factor pivot.");
+      const factor = value / pivot;
+      if (!Number.isFinite(factor)) throw new Error("IC(0) produced a non-finite factor coefficient.");
+      lower[i].set(j, factor);
+    }
+    const originalDiagonal = diagonalScale[i];
+    if (!(originalDiagonal > 0) || !Number.isFinite(originalDiagonal)) throw new Error("IC(0) requires a positive finite stiffness diagonal.");
+    let pivot = originalDiagonal * (1 + relativeShift);
+    for (const value of lower[i].values()) pivot -= value * value;
+    if (!(pivot > 1e-14 * originalDiagonal) || !Number.isFinite(pivot)) {
+      throw new Error("IC(0) factorization is not sufficiently positive definite.");
+    }
+    lower[i].set(i, Math.sqrt(pivot));
+  }
+  const columns: { row: number; value: number }[][] = Array.from({ length: n }, () => []);
+  for (let row = 0; row < n; row++) for (const [column, value] of lower[row]) {
+    if (column < row) columns[column].push({ row, value });
+  }
+  const apply = (residual: number[]): number[] => {
+    const forward = Array(n).fill(0) as number[];
+    for (let i = 0; i < n; i++) {
+      let value = residual[i];
+      for (const [column, coefficient] of lower[i]) {
+        if (column >= i) break;
+        value -= coefficient * forward[column];
+      }
+      forward[i] = value / lower[i].get(i)!;
+    }
+    const result = Array(n).fill(0) as number[];
+    for (let i = n - 1; i >= 0; i--) {
+      let value = forward[i];
+      for (const entry of columns[i]) value -= entry.value * result[entry.row];
+      result[i] = value / lower[i].get(i)!;
+    }
+    return result;
+  };
+  return { apply, method: "incomplete-cholesky-zero-fill-pcg", diagonalShift: relativeShift };
+}
+
+function buildPreconditioner(rows: SparseRows, diagonal: number[], requested: "jacobi" | "ichol0"): Preconditioner {
+  if (diagonal.some(value => !Number.isFinite(value) || value <= 0)) {
+    throw new Error("Sparse Q4 reduced stiffness has a non-positive or non-finite diagonal; the model may contain a mechanism.");
+  }
+  if (requested === "jacobi") return {
+    apply: residual => applyPreconditioner(residual),
+    method: "jacobi-preconditioned-conjugate-gradient",
+    diagonalShift: 0
+  };
+  const shifts = [0, 1e-10, 1e-8, 1e-6, 1e-4, 1e-2];
+  let lastError: unknown;
+  for (const shift of shifts) {
+    try { return incompleteCholesky0(rows, shift); } catch (error) { lastError = error; }
+  }
+  const detail = lastError instanceof Error ? lastError.message : "unknown factorization error";
+  throw new Error("Sparse Q4 IC(0) preconditioner failed after diagonal-shift retries: " + detail
+    + ". Select Jacobi preconditioning or review mesh quality and restraints.");
+}
+
 function pcg(
-  multiply: (vector: number[]) => number[], rhs: number[], diagonal: number[],
+  multiply: (vector: number[]) => number[], rhs: number[], applyPreconditioner: (residual: number[]) => number[],
   tolerance: number, maxIterations: number
 ): { solution: number[]; iterations: number; relativeResidual: number } {
   const n = rhs.length;
   if (!n) return { solution: [], iterations: 0, relativeResidual: 0 };
-  if (diagonal.length !== n || diagonal.some(value => !Number.isFinite(value) || value <= 0)) {
-    throw new Error("Sparse Q4 reduced stiffness has a non-positive or non-finite diagonal; the model may contain a mechanism.");
-  }
   const rhsNorm = norm(rhs);
   if (rhsNorm === 0) return { solution: Array(n).fill(0), iterations: 0, relativeResidual: 0 };
   const solution = Array(n).fill(0) as number[];
   let residual = [...rhs];
-  let z = residual.map((value, i) => value / diagonal[i]);
+  let z = applyPreconditioner(residual);
   let direction = [...z];
   let rho = dot(residual, z);
   if (!(rho > 0) || !Number.isFinite(rho)) throw new Error("Sparse Q4 PCG preconditioner breakdown.");
@@ -133,13 +210,13 @@ function pcg(
       const trueRelative = norm(trueResidual) / rhsNorm;
       if (trueRelative <= tolerance) return { solution, iterations: iteration, relativeResidual: trueRelative };
       residual = trueResidual;
-      z = residual.map((value, i) => value / diagonal[i]);
+      z = applyPreconditioner(residual);
       direction = [...z];
       rho = dot(residual, z);
       if (!(rho > 0) || !Number.isFinite(rho)) throw new Error("Sparse Q4 PCG residual-replacement breakdown.");
       continue;
     }
-    z = residual.map((value, i) => value / diagonal[i]);
+    z = applyPreconditioner(residual);
     const nextRho = dot(residual, z);
     if (!(nextRho > 0) || !Number.isFinite(nextRho)) throw new Error("Sparse Q4 PCG lost positive definiteness.");
     const beta = nextRho / rho;
@@ -277,15 +354,25 @@ export function solveQ4_2DSparse(
     return value;
   });
   const diagonal = free.map(dof => stiffness[dof].get(dof) ?? 0);
-  const multiply = (vector: number[]) => free.map(dof => {
-    let value = 0;
+  const reducedRows: SparseRows = free.map(dof => {
+    const row = new Map<number, number>();
     for (const [column, coefficient] of stiffness[dof]) {
       const index = freeIndex.get(column);
-      if (index !== undefined) value += coefficient * vector[index];
+      if (index !== undefined && coefficient !== 0) row.set(index, coefficient);
     }
+    return row;
+  });
+  const multiply = (vector: number[]) => reducedRows.map(row => {
+    let value = 0;
+    for (const [column, coefficient] of row) value += coefficient * vector[column];
     return value;
   });
-  const solved = pcg(multiply, rhs, diagonal, tolerance, maxIterations);
+  const requestedPreconditioner = options.preconditioner ?? "ichol0";
+  if (requestedPreconditioner !== "jacobi" && requestedPreconditioner !== "ichol0") {
+    throw new Error("Sparse Q4 preconditioner must be jacobi or ichol0.");
+  }
+  const preconditioner = buildPreconditioner(reducedRows, diagonal, requestedPreconditioner);
+  const solved = pcg(multiply, rhs, preconditioner.apply, tolerance, maxIterations);
   const displacement = Array(dofCount).fill(0) as number[];
   prescribed.forEach((value, dof) => { displacement[dof] = value; });
   free.forEach((dof, index) => { displacement[dof] = solved.solution[index]; });
@@ -319,6 +406,9 @@ export function solveQ4_2DSparse(
     maxDisplacement: Math.max(0, ...Object.values(displacementByNode).map(value => Math.hypot(value.ux, value.uy))),
     freeDofResidual: norm(free.map(dof => residual[dof])),
     forceBalance: { x: balanceX, y: balanceY, resultant: Math.hypot(balanceX, balanceY) },
-    solver: { method: "jacobi-preconditioned-conjugate-gradient", iterations: solved.iterations, relativeResidual: solved.relativeResidual }
+    solver: {
+      method: preconditioner.method, iterations: solved.iterations,
+      relativeResidual: solved.relativeResidual, preconditionerShift: preconditioner.diagonalShift
+    }
   };
 }
