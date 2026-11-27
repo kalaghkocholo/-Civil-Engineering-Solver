@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useRef, useState, type ChangeEvent } from "react";
 import { Activity, Box, Download, FileText, Grid3X3, Layers, Play, Plus, Save, Settings2, Trash2, Upload } from "lucide-react";
 import { solveTruss2D, type Result } from "./solver";
 import type { Model, Node2D, TrussMember2D, NodalLoad2D, NodalSupport2D } from "./domain/model";
@@ -139,7 +139,6 @@ function App() {
     }
   }
 
-  const supportByNode = useMemo(() => new Map(model.supports.map(support => [support.node, support])), [model.supports]);
   const maxStress = result ? Math.max(0, ...Object.values(result.stress).map(Math.abs)) : 0;
   return (
     <main className="app">
