@@ -134,7 +134,7 @@ export function runQ4KirschBenchmark(options: Q4KirschOptions = {}): Q4KirschStu
   const generated = generateQ4PlateWithCircularHole(options);
   const { model, definition } = generated;
   const started = performance.now();
-  const result = solveQ4_2DSparse(model, "plane-stress", { tolerance: 1e-8 });
+  const result = solveQ4_2DSparse(model, "plane-stress", { tolerance: 1e-9 });
   const elapsedMs = performance.now() - started;
   const nodeById = new Map(model.nodes.map(node => [node.id, node]));
   const gaussPoints: { elementId: string; x: number; y: number; sx: number; sy: number; txy: number }[] = [];
