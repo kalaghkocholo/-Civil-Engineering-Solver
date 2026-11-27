@@ -1,7 +1,7 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import { Activity, Box, Download, FileText, Grid3X3, Layers, Play, Save, Settings2, Upload } from "lucide-react";
 import { solveTruss2D, type Model, type Result } from "./solver";
-import { createProject, parseProjectJson, projectToJson } from "./project";
+import { createProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
 import { saveProjectLocally } from "./project-storage";
 
 type Inputs = { lengthM: number; areaMm2: number; youngsGPa: number; loadKN: number };
@@ -100,6 +100,9 @@ export default function App() {
     const file = input.files?.[0];
     if (!file) return;
     try {
+      if (file.size > MAX_PROJECT_FILE_BYTES) {
+        throw new Error("Project file exceeds the 20 MB import limit.");
+      }
       const project = parseProjectJson(await file.text());
       const imported = inputsFromProject(project.model);
       setInputs(imported);
