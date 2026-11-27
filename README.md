@@ -11,7 +11,7 @@ A standalone, browser-first engineering analysis platform. This repository is in
 - Displacement, axial force, member stress and support reactions for each modeled node/member
 - Free-DOF residual and global force-balance residual checks
 - Model input validation and singular/ill-conditioned system detection
-- Versioned `.cesproj` project document (schema v1)
+- Versioned `.cesproj` project documents (truss v1 and continuum v2)
 - Local project persistence through IndexedDB
 - Project import/export
 - Automated analytical and schema validation tests
