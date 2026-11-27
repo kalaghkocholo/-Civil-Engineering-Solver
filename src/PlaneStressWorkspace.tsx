@@ -50,10 +50,6 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const [meshHeight, setMeshHeight] = useState(2);
   const [meshDivisionsX, setMeshDivisionsX] = useState(8);
   const [meshDivisionsY, setMeshDivisionsY] = useState(4);
-  const [meshWidth, setMeshWidth] = useState(1);
-  const [meshHeight, setMeshHeight] = useState(1);
-  const [meshDivisionsX, setMeshDivisionsX] = useState(4);
-  const [meshDivisionsY, setMeshDivisionsY] = useState(4);
   const [meshMaterialId, setMeshMaterialId] = useState("");
   const [formulation, setFormulation] = useState<CSTFormulation>("plane-stress");
   const [isSolving, setIsSolving] = useState(false);
@@ -136,36 +132,6 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   function updateElement(id: string, patch: Partial<PlaneStressCSTModel["elements"][number]>) {
     commit({ ...model, elements: model.elements.map(element => element.id === id ? { ...element, ...patch } : element) });
   }
-  function generateRectangleMesh() {
-    if (!model.materials.length) {
-      setError("Add at least one material before generating a CST mesh.");
-      return;
-    }
-    if ((model.nodes.length || model.elements.length)
-      && !window.confirm("Replace the current geometry and mesh? Existing nodal loads, supports, edge tractions and body forces will be cleared. Export a backup first if needed.")) return;
-    try {
-      const mesh = generateStructuredCSTRectangle({
-        width: meshWidth,
-        height: meshHeight,
-        divisionsX: meshDivisionsX,
-        divisionsY: meshDivisionsY,
-        materialId: model.materials[0].id
-      });
-      commit({
-        ...model,
-        nodes: mesh.nodes,
-        elements: mesh.elements,
-        loads: [],
-        supports: [],
-        edgeTractions: [],
-        bodyForces: []
-      });
-      setNotice("Generated structured rectangular CST mesh: " + mesh.nodes.length + " nodes and " + mesh.elements.length + " elements. Reapply boundary conditions and loads before solving.");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Structured mesh generation failed.");
-    }
-  }
-
   function addNode() {
     const id = nextId("N", model.nodes.map(node => node.id));
     const maxX = Math.max(0, ...model.nodes.map(node => node.x));
@@ -493,18 +459,6 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
             <button className="small-action" onClick={generateRectangleMesh}>Replace with rectangle mesh</button>
           </div>
           <p className="hint">Uniform axis-aligned mesh · {(meshDivisionsX + 1) * (meshDivisionsY + 1)} nodes · {2 * meshDivisionsX * meshDivisionsY} CST triangles. This operation replaces the current geometry and clears loads/supports; materials are retained. Re-apply boundary conditions before solving.</p>
-        </article>
-
-        <article className="panel mesh-generator-panel">
-          <div className="panel-title"><div><label>02 / MESH GENERATION</label><h2>Structured rectangular CST mesh</h2></div><small>FIRST-ORDER TRIANGLES</small></div>
-          <div className="mesh-generator-controls">
-            <label>WIDTH · m<input type="number" min="0.000001" step="any" value={meshWidth} onChange={event => setMeshWidth(event.currentTarget.valueAsNumber)} /></label>
-            <label>HEIGHT · m<input type="number" min="0.000001" step="any" value={meshHeight} onChange={event => setMeshHeight(event.currentTarget.valueAsNumber)} /></label>
-            <label>DIVISIONS X<input type="number" min="1" step="1" value={meshDivisionsX} onChange={event => setMeshDivisionsX(event.currentTarget.valueAsNumber)} /></label>
-            <label>DIVISIONS Y<input type="number" min="1" step="1" value={meshDivisionsY} onChange={event => setMeshDivisionsY(event.currentTarget.valueAsNumber)} /></label>
-            <button className="small-action" onClick={generateRectangleMesh}>Generate mesh</button>
-          </div>
-          <p className="hint">Alternating cell diagonals · SI dimensions in metres · maximum 5,000 generated nodes. Generation replaces current geometry and clears loads/supports; boundary conditions must be reapplied. This tool creates rectangles only, not arbitrary CAD geometry or holes.</p>
         </article>
 
         <div className="editor-grid">
