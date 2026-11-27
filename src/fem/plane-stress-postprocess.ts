@@ -1,6 +1,36 @@
 import type { PlaneStressCSTModel } from "../domain/model";
 import type { PlaneStressCSTResult } from "./plane-stress-cst";
 
+
+export type ScalarContourVertex = { x: number; y: number; value: number };
+
+/** Clip a linearly interpolated scalar polygon to one side of an iso-value. */
+export function clipScalarPolygon(
+  vertices: ScalarContourVertex[], threshold: number, keepAbove: boolean
+): ScalarContourVertex[] {
+  if (vertices.length === 0) return [];
+  if (!Number.isFinite(threshold) || vertices.some(vertex =>
+    !Number.isFinite(vertex.x) || !Number.isFinite(vertex.y) || !Number.isFinite(vertex.value)
+  )) throw new Error("Scalar contour polygon requires finite coordinates and values.");
+  const output: ScalarContourVertex[] = [];
+  for (let index = 0; index < vertices.length; index++) {
+    const current = vertices[index];
+    const next = vertices[(index + 1) % vertices.length];
+    const currentInside = keepAbove ? current.value >= threshold : current.value <= threshold;
+    const nextInside = keepAbove ? next.value >= threshold : next.value <= threshold;
+    if (currentInside) output.push(current);
+    if (currentInside !== nextInside) {
+      const ratio = (threshold - current.value) / (next.value - current.value);
+      output.push({
+        x: current.x + ratio * (next.x - current.x),
+        y: current.y + ratio * (next.y - current.y),
+        value: threshold
+      });
+    }
+  }
+  return output;
+}
+
 export type CSTContourField =
   | "ux" | "uy" | "displacement"
   | "ex" | "ey" | "gammaXY"
