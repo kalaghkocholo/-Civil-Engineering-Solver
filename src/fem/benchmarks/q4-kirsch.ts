@@ -35,6 +35,7 @@ export type Q4KirschStudy = {
   iterations: number;
   relativeResidual: number;
   forceBalance: number;
+  forceBalanceRelative: number;
   freeDofResidual: number;
   rmsRelativeError: number;
   maximumRelativeError: number;
@@ -187,6 +188,7 @@ export function runQ4KirschBenchmark(options: Q4KirschOptions = {}): Q4KirschStu
     iterations: result.solver.iterations,
     relativeResidual: result.solver.relativeResidual,
     forceBalance: result.forceBalance.resultant,
+    forceBalanceRelative: result.forceBalance.resultant / (2 * definition.halfWidth * definition.thickness * definition.farFieldStress),
     freeDofResidual: result.freeDofResidual,
     rmsRelativeError: squaredReference > 0 ? Math.sqrt(squaredError / squaredReference) : Number.NaN,
     maximumRelativeError: Math.max(...samples.map(sample => sample.relativeError)),
