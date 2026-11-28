@@ -115,4 +115,45 @@ describe("Q4 straight path extraction", () => {
     expect(probes[2].samples.every(sample => Number.isFinite(sample.value))).toBe(true);
   });
 
+  it("inverts a strongly skewed convex Q4 mapping before interpolating nodal fields", () => {
+    const skewNodes = [
+      { id: "A", x: 0, y: 0 },
+      { id: "B", x: 3, y: 0.2 },
+      { id: "C", x: 2.6, y: 2 },
+      { id: "D", x: -0.5, y: 1.2 }
+    ];
+    const xi = 0.73, eta = -0.61;
+    const shape = [
+      (1 - xi) * (1 - eta) / 4,
+      (1 + xi) * (1 - eta) / 4,
+      (1 + xi) * (1 + eta) / 4,
+      (1 - xi) * (1 + eta) / 4
+    ];
+    const physical = {
+      x: shape.reduce((sum, weight, index) => sum + weight * skewNodes[index].x, 0),
+      y: shape.reduce((sum, weight, index) => sum + weight * skewNodes[index].y, 0)
+    };
+    const skewModel: PlaneStressQ4Model = {
+      ...model,
+      nodes: skewNodes
+    };
+    const skewResult = {
+      ...result,
+      displacement: Object.fromEntries(skewNodes.map((node, index) => {
+        const natural = [{ xi: -1, eta: -1 }, { xi: 1, eta: -1 }, { xi: 1, eta: 1 }, { xi: -1, eta: 1 }][index];
+        return [node.id, { ux: natural.xi + 2 * natural.eta, uy: 0.5 * natural.xi - natural.eta }];
+      }))
+    } as WorkspaceQ4SolveResult;
+    const ux = extractQ4Path(skewModel, skewResult, {
+      start: physical, end: physical, samples: 2
+    }, "ux");
+    const uy = extractQ4Path(skewModel, skewResult, {
+      start: physical, end: physical, samples: 2
+    }, "uy");
+    expect(ux.insideCount).toBe(2);
+    expect(uy.insideCount).toBe(2);
+    expect(ux.samples[0].value).toBeCloseTo(xi + 2 * eta, 9);
+    expect(uy.samples[0].value).toBeCloseTo(0.5 * xi - eta, 9);
+  });
+
 });
