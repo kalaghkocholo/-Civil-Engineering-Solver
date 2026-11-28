@@ -41,4 +41,5 @@ describe("automatic structured Q4 refinement",()=>{
   const expected=resultant(model),levels=createStructuredQ4ConvergenceLevels(model);
   for(const level of levels){const actual=resultant(level.model);expect(actual.fx).toBeCloseTo(expected.fx,8);expect(actual.fy).toBeCloseTo(expected.fy,8);expect(actual.mz).toBeCloseTo(expected.mz,8);}
  });
-\n});\n
+
+});
