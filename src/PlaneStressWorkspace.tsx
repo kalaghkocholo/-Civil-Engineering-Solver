@@ -636,7 +636,10 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
             <label>PATH GEOMETRY<select value={pathType} onChange={event => setPathType(event.target.value as "polyline" | "arc" | "bezier")}><option value="polyline">Polyline</option><option value="arc">Circular arc</option><option value="bezier">Cubic Bézier</option></select></label>
             {pathType !== "arc" && <>
               <label>START X · m<NumberInput ariaLabel="CST path start X in metres" value={pathStartX} onChange={setPathStartX} /></label>
-                  </>}
+              <label>START Y · m<NumberInput ariaLabel="CST path start Y in metres" value={pathStartY} onChange={setPathStartY} /></label>
+              <label>END X · m<NumberInput ariaLabel="CST path end X in metres" value={pathEndX} onChange={setPathEndX} /></label>
+              <label>END Y · m<NumberInput ariaLabel="CST path end Y in metres" value={pathEndY} onChange={setPathEndY} /></label>
+            </>}
             {pathType === "arc" && <>
               <label>ARC CENTER X · m<NumberInput ariaLabel="CST arc center X" value={arcCenterX} onChange={setArcCenterX} /></label>
               <label>ARC CENTER Y · m<NumberInput ariaLabel="CST arc center Y" value={arcCenterY} onChange={setArcCenterY} /></label>
@@ -651,10 +654,6 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
               <label>CONTROL 2 X · m<NumberInput ariaLabel="CST Bezier control 2 X" value={bezierControl2X} onChange={setBezierControl2X} /></label>
               <label>CONTROL 2 Y · m<NumberInput ariaLabel="CST Bezier control 2 Y" value={bezierControl2Y} onChange={setBezierControl2Y} /></label>
             </>}
-
-            <label>START Y · m<NumberInput ariaLabel="CST path start Y in metres" value={pathStartY} onChange={setPathStartY} /></label>
-            <label>END X · m<NumberInput ariaLabel="CST path end X in metres" value={pathEndX} onChange={setPathEndX} /></label>
-            <label>END Y · m<NumberInput ariaLabel="CST path end Y in metres" value={pathEndY} onChange={setPathEndY} /></label>
             <label>NUMBER OF SAMPLES<input aria-label="CST path sample count" type="number" min={2} max={1001} step={1} value={pathSampleCount} onChange={event => { const value = event.currentTarget.valueAsNumber; if (Number.isFinite(value)) setPathSampleCount(Math.max(2, Math.min(1001, Math.round(value)))); }} /></label>
             <label className="path-comparison-toggle"><input type="checkbox" checked={pathComparisonEnabled} onChange={event => setPathComparisonEnabled(event.currentTarget.checked)} /> COMPARE WITH PATH B</label>
             {pathComparisonEnabled && <>
