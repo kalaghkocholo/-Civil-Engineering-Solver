@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { PlaneStressQ4Model } from "../domain/model";
 import { createStructuredQ4Model } from "./mesh-generator";
 import { createStructuredQ4ConvergenceLevels } from "./q4-mesh-refinement";
 describe("automatic structured Q4 refinement",()=>{
@@ -30,7 +31,7 @@ describe("automatic structured Q4 refinement",()=>{
    ],
    bodyForces:[{id:"gravity-steel",element:"Q1",bx:2,by:-9.81},{id:"gravity-al",element:"Q2",bx:-1,by:-9.81}]
   };
-  const resultant=(m:typeof model)=>{
+  const resultant=(m:PlaneStressQ4Model)=>{
    const byId=new Map(m.nodes.map(n=>[n.id,n])),elById=new Map(m.elements.map(e=>[e.id,e])),matById=new Map(m.materials.map(v=>[v.id,v]));
    let fx=0,fy=0,mz=0;
    for(const load of m.loads){const n=byId.get(load.node)!;fx+=load.fx;fy+=load.fy;mz+=n.x*load.fy-n.y*load.fx;}
