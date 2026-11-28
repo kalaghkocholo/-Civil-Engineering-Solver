@@ -102,4 +102,17 @@ describe("Q4 straight path extraction", () => {
       start: { x: Number.NaN, y: 0 }, end: { x: 1, y: 1 }
     }, "sx")).toThrow(/finite/);
   });
+  it("keeps displacement and Gauss-reconstructed stress fields aligned on identical path samples", () => {
+    const fields = ["ux", "uy", "vonMises"] as const;
+    const probes = fields.map(field => extractQ4Path(model, result, {
+      start: { x: 0, y: 0.5 }, end: { x: 2, y: 0.5 }, samples: 3
+    }, field));
+    expect(probes.map(probe => probe.samples.map(sample => sample.distance))).toEqual([
+      [0, 1, 2], [0, 1, 2], [0, 1, 2]
+    ]);
+    expect(probes[0].samples.map(sample => sample.value)).toEqual([0, 1, 2]);
+    expect(probes[1].samples.map(sample => sample.value)).toEqual([0.5, 0.5, 0.5]);
+    expect(probes[2].samples.every(sample => Number.isFinite(sample.value))).toBe(true);
+  });
+
 });
