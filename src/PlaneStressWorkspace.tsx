@@ -69,6 +69,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const [pathStartY, setPathStartY] = useState(0.5);
   const [pathEndX, setPathEndX] = useState(1);
   const [pathEndY, setPathEndY] = useState(0.5);
+  const [pathSampleCount, setPathSampleCount] = useState(61);
   const [showDeformed, setShowDeformed] = useState(true);
   const [benchmarkReport, setBenchmarkReport] = useState<{ definition: PlateHoleBenchmarkDefinition; evaluation: PlateHoleBenchmarkEvaluation } | null>(null);
   const [benchmarkStudy, setBenchmarkStudy] = useState<KirschConvergenceRow[] | null>(null);
@@ -479,7 +480,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const maxVonMises = result ? Math.max(0, ...Object.values(result.elements).map(element => element.vonMises)) : 0;
   const pathDefinition = CST_CONTOUR_FIELDS.find(field => field.value === pathField)!;
   const pathProbe = result ? extractCSTPath(model, result, {
-    start: { x: pathStartX, y: pathStartY }, end: { x: pathEndX, y: pathEndY }, samples: 61
+    start: { x: pathStartX, y: pathStartY }, end: { x: pathEndX, y: pathEndY }, samples: pathSampleCount
   }, pathField) : null;
   const pathValues = pathProbe?.samples.filter(sample => sample.value !== null).map(sample => sample.value as number) ?? [];
   const pathLimits = pathValues.length ? contourRange(pathValues) : null;
@@ -551,7 +552,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
         </article>
 
         {result && <article className="panel results cst-path-probe">
-          <div className="panel-title"><div><label>RESULTS EXPLORER</label><h2>CST path probe · {pathDefinition.label}</h2></div><small className="success">61 SAMPLES</small></div>
+          <div className="panel-title"><div><label>RESULTS EXPLORER</label><h2>CST path probe · {pathDefinition.label}</h2></div><small className="success">{pathSampleCount} SAMPLES</small></div>
           <p className="hint">Straight path in model coordinates (m). Displacements are interpolated with linear triangle shape functions; CST stress/strain remain constant within each element. Samples outside the mesh are shown as gaps.</p>
           <div className="mesh-generator-controls">
             <label>PATH RESULT FIELD<select value={pathField} onChange={event => setPathField(event.target.value as CSTContourField)}>{CST_CONTOUR_FIELDS.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}</select></label>
@@ -559,7 +560,9 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
             <label>START Y · m<NumberInput ariaLabel="CST path start Y in metres" value={pathStartY} onChange={setPathStartY} /></label>
             <label>END X · m<NumberInput ariaLabel="CST path end X in metres" value={pathEndX} onChange={setPathEndX} /></label>
             <label>END Y · m<NumberInput ariaLabel="CST path end Y in metres" value={pathEndY} onChange={setPathEndY} /></label>
+            <label>NUMBER OF SAMPLES<input aria-label="CST path sample count" type="number" min={2} max={1001} step={1} value={pathSampleCount} onChange={event => { const value = event.currentTarget.valueAsNumber; if (Number.isFinite(value)) setPathSampleCount(Math.max(2, Math.min(1001, Math.round(value)))); }} /></label>
           </div>
+          <p className="hint">Sample count: 2–1001, including both path endpoints. Current spacing is uniform in path distance.</p>
           <button className="small-action" onClick={exportPathProbeCsv} disabled={!pathProbe || pathProbe.insideCount === 0}><Download size={14} /> Export path data CSV</button>
           {pathProbe && pathLimits && <div className="path-probe-chart">
             <div className="legend"><span>{pathDefinition.label} · {pathUnit}</span><strong>{pathDisplay(pathLimits.min).toExponential(3)} {pathUnit}</strong><strong>{pathDisplay(pathLimits.max).toExponential(3)} {pathUnit}</strong></div>
