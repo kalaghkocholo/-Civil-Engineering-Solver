@@ -54,6 +54,12 @@ describe("Q4 adaptive versus uniform refinement study", () => {
       expect(Number.isFinite(row.meanGaussSamplingOffset)).toBe(true);
       expect(Number.isFinite(row.maximumGaussSamplingOffset)).toBe(true);
       expect(Number.isFinite(row.globalRecoveryErrorIndicator)).toBe(true);
+    expect(study.rows.every(row => Number.isFinite(row.kirschReferenceEnergyError)
+      && row.kirschReferenceEnergyError > 0)).toBe(true);
+    expect(study.rows.every(row => Number.isFinite(row.energyEffectivityIndex)
+      && row.energyEffectivityIndex > 0)).toBe(true);
+    expect(study.rows.every(row => row.integratedGaussPointCount === row.elements * 4)).toBe(true);
+
       expect(Number.isFinite(row.freeDofResidual)).toBe(true);
       expect(row.meanGaussSamplingOffset).toBe(0);
       expect(row.maximumGaussSamplingOffset).toBe(0);
@@ -107,6 +113,9 @@ describe("multi-cycle adaptive Q4 Kirsch study", () => {
       expect(Number.isFinite(row.globalRecoveryErrorIndicator)).toBe(true);
       expect(Number.isFinite(row.rmsKirschHoopRelativeError)).toBe(true);
       expect(Number.isFinite(row.maximumKirschHoopRelativeError)).toBe(true);
+      expect(Number.isFinite(row.kirschReferenceEnergyError)).toBe(true);
+      expect(Number.isFinite(row.energyEffectivityIndex)).toBe(true);
+      expect(row.integratedGaussPointCount).toBe(row.elements * 4);
       expect(row.forceBalanceRelative).toBeLessThan(1e-7);
       expect(Number.isFinite(row.freeDofResidual)).toBe(true);
       expect(row.dofs).toBeLessThanOrEqual(300);
@@ -127,6 +136,11 @@ describe("multi-cycle adaptive Q4 Kirsch study", () => {
     expect(study.rows.map(row => row.cycle)).toEqual([0, 1, 2]);
     expect(study.rows.every(row => row.dofs <= 10_000)).toBe(true);
     expect(study.rows.every(row => row.forceBalanceRelative < 1e-7)).toBe(true);
+    expect(study.rows.every(row => Number.isFinite(row.kirschReferenceEnergyError)
+      && row.kirschReferenceEnergyError > 0)).toBe(true);
+    expect(study.rows.every(row => Number.isFinite(row.energyEffectivityIndex)
+      && row.energyEffectivityIndex > 0)).toBe(true);
+    expect(study.rows.every(row => row.integratedGaussPointCount === row.elements * 4)).toBe(true);
     expect(study.rows.every(row => row.solverMethod === "incomplete-cholesky-zero-fill-pcg")).toBe(true);
     expect(study.rows.every(row => (row.solverIterations ?? 0) > 0)).toBe(true);
     expect(study.rows.every(row => (row.solverRelativeResidual ?? 1) <= 1e-9)).toBe(true);

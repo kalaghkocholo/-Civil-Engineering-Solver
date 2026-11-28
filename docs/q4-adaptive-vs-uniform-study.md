@@ -34,9 +34,21 @@ On this coarse mesh, target 0.5 improves the sampled Kirsch error over the base 
 
 This second case remains an explicit counterexample to the current adaptive estimator/marking combination: the hybrid indicator decreases, but the independent Kirsch stress error increases materially. Uniform refinement is more accurate here, although it uses more DOFs. The added edge-jump term changes the marked set and reduces the discrepancy in this fixture compared with the prior SPR-only run, but does not eliminate the estimator blind spot. The current one-cycle adaptive strategy must therefore not be described as generally more accurate or more efficient in error per DOF.
 
+## Energy-effectivity extension
+
+The benchmark now reports an independent Kirsch-reference stress-error norm integrated at every Q4 2×2 Gauss point. The analytical polar stresses (radial, hoop and shear) are transformed to Cartesian components, and the difference from the finite-element stress is integrated with the isotropic plane-stress compliance energy density:
+
+\[
+e_\mathrm{ref}=\left[\int_\Omega (\sigma_h-\sigma_K)^T D^{-1}(\sigma_h-\sigma_K)\,t\,d\Omega\right]^{1/2}.
+\]
+
+The effectivity diagnostic is the hybrid estimator energy norm divided by this independently integrated reference-error norm. Both norms therefore have matching dimensions and energy weighting; this avoids comparing the previous dimensionless pointwise hoop-stress RMS directly with an energy indicator. The study records the number of integrated Gauss points and tests that all four points per element are included.
+
+**Interpretation boundary:** the Kirsch field is the infinite-plate analytical solution, not the exact solution of the finite square with a polygonal hole and prescribed affine outer displacement. Consequently, this ratio is a calibration diagnostic against that analytical field—not a certified finite-model effectivity index, a guaranteed upper bound, or a target that must equal one. Boundary/domain and faceted-hole discrepancies are part of the reference error. Pointwise hoop-stress error remains reported separately.
+
 ## Numerical verification
 
-The benchmark test checks that all stress metrics and free-DOF residual reports are finite, the fixed physical sampling offsets are zero, and global force balance remains below 10^-7 relative to the applied-force scale. The sparse PCG free-DOF residual is an absolute norm and is not compared directly with the dense solver residual without normalization. For MPC-constrained models, support reactions are recovered from the projected residual (T^T(Ku-F)); summing raw slave-node residuals only at independent supports omits the slave contribution and can report a false global force imbalance.
+The benchmark test checks that the reference energy norm and effectivity ratio are finite and positive, that every element contributes its four Gauss points, and that all stress metrics and free-DOF residual reports are finite, the fixed physical sampling offsets are zero, and global force balance remains below 10^-7 relative to the applied-force scale. The sparse PCG free-DOF residual is an absolute norm and is not compared directly with the dense solver residual without normalization. For MPC-constrained models, support reactions are recovered from the projected residual (T^T(Ku-F)); summing raw slave-node residuals only at independent supports omits the slave contribution and can report a false global force imbalance.
 
 ## Interpretation and limitations
 
