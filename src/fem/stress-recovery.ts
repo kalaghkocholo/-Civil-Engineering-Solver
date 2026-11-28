@@ -27,10 +27,6 @@ function vonMises(s:Pick<RecoveredStress,"sx"|"sy"|"txy"|"sz">) {
 function finiteState(state:RecoveredContinuumState) {
   return Object.values(state.stress).concat(Object.values(state.strain)).every(Number.isFinite);
 }
-function stateNorm(state:RecoveredContinuumState) {
-  return Math.hypot(state.stress.sx,state.stress.sy,Math.SQRT2*state.stress.txy,state.stress.sz,
-    state.strain.ex,state.strain.ey,state.strain.gammaXY);
-}
 function differenceNorm(a:RecoveredContinuumState,b:RecoveredContinuumState) {
   return Math.hypot(a.stress.sx-b.stress.sx,a.stress.sy-b.stress.sy,Math.SQRT2*(a.stress.txy-b.stress.txy),
     a.stress.sz-b.stress.sz,a.strain.ex-b.strain.ex,a.strain.ey-b.strain.ey,a.strain.gammaXY-b.strain.gammaXY);
