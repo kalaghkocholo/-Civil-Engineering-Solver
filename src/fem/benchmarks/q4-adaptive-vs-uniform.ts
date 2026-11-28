@@ -823,7 +823,6 @@ export function runQ4AdaptiveFiniteReferenceStudy(options: {
       const uniformSolve = solveQ4_2DSparse(uniformGenerated.model, "plane-stress", {
         tolerance: 1e-9, preconditioner: "ichol0"
       });
-      const uniformEstimate = estimateQ4StressError(uniformGenerated.model, uniformSolve, "plane-stress");
       const candidates = [
         {
           strategy: "base" as const, model: baseGenerated.model, solve: baseSolve,
