@@ -5,6 +5,7 @@
  */
 import type { Node2D, PlaneStressQ4Model, PlaneStressMaterial2D } from "../domain/model";
 import { computeQ4ElementMatrices, q4ShapeFunctions, recoverQ4ElementState, type Q4ElementMatrices, type Q4ElementState } from "./q4-element";
+import { evaluateQ4ElementQuality, summarizeQ4MeshQuality, type Q4ElementQuality, type Q4MeshQuality } from "./q4-mesh-quality";
 import type { CSTFormulation } from "./plane-stress-cst";
 
 export const MAX_Q4_DENSE_DOF = 300;
@@ -17,6 +18,7 @@ export type PlaneStressQ4Result = {
   maxDisplacement: number;
   freeDofResidual: number;
   forceBalance: { x: number; y: number; resultant: number };
+  meshQuality: Q4MeshQuality;
 };
 
 function solveDense(matrix: Matrix, rhs: number[]): number[] {
@@ -75,6 +77,7 @@ export function solveQ4_2D(model: PlaneStressQ4Model, formulation: CSTFormulatio
   const F = Array(dofCount).fill(0) as number[];
   const elementData = new Map<string, { dofs: number[]; matrices: Q4ElementMatrices; nodes: [Node2D, Node2D, Node2D, Node2D]; material: PlaneStressMaterial2D }>();
   const elementById = new Map<string, PlaneStressQ4Model["elements"][number]>();
+  const qualityRecords: Q4ElementQuality[] = [];
   for (const element of model.elements) {
     if (!element.id.trim() || elementById.has(element.id)) throw new Error("Q4 element IDs must be non-empty and unique.");
     if (new Set(element.nodes).size !== 4) throw new Error(`Q4 element ${element.id} must reference four distinct nodes.`);
@@ -86,6 +89,7 @@ export function solveQ4_2D(model: PlaneStressQ4Model, formulation: CSTFormulatio
       return [start, start + 1];
     });
     const nodes = element.nodes.map(id => model.nodes[nodeDof.get(id)! / 2]) as [Node2D, Node2D, Node2D, Node2D];
+    qualityRecords.push(evaluateQ4ElementQuality(element.id, nodes));
     const matrices = computeQ4ElementMatrices(nodes, material, formulation);
     for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
       K[dofs[i]][dofs[j]] += matrices.stiffness[i][j];
@@ -191,7 +195,8 @@ export function solveQ4_2D(model: PlaneStressQ4Model, formulation: CSTFormulatio
     displacement: displacementByNode, reactions, elements,
     maxDisplacement: Math.max(0, ...Object.values(displacementByNode).map(value => Math.hypot(value.ux, value.uy))),
     freeDofResidual: Math.hypot(...free.map(dof => residual[dof])),
-    forceBalance: { x: balanceX, y: balanceY, resultant: Math.hypot(balanceX, balanceY) }
+    forceBalance: { x: balanceX, y: balanceY, resultant: Math.hypot(balanceX, balanceY) },
+    meshQuality: summarizeQ4MeshQuality(qualityRecords)
   };
 }
 

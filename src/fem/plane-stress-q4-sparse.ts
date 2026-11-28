@@ -5,6 +5,7 @@
  */
 import type { Node2D, PlaneStressQ4Model, PlaneStressMaterial2D } from "../domain/model";
 import { computeQ4ElementMatrices, q4ShapeFunctions, recoverQ4ElementState, type Q4ElementMatrices } from "./q4-element";
+import { evaluateQ4ElementQuality, summarizeQ4MeshQuality, type Q4ElementQuality } from "./q4-mesh-quality";
 import type { CSTFormulation } from "./plane-stress-cst";
 import type { PlaneStressQ4Result } from "./plane-stress-q4";
 
@@ -267,6 +268,7 @@ export function solveQ4_2DSparse(
     dofs: number[]; matrices: Q4ElementMatrices; nodes: [Node2D, Node2D, Node2D, Node2D]; material: PlaneStressMaterial2D
   }>();
   const elementById = new Map<string, PlaneStressQ4Model["elements"][number]>();
+  const qualityRecords: Q4ElementQuality[] = [];
   for (const element of model.elements) {
     if (!element.id.trim() || elementById.has(element.id)) throw new Error("Sparse Q4 element IDs must be non-empty and unique.");
     if (new Set(element.nodes).size !== 4) throw new Error(`Q4 element ${element.id} must reference four distinct nodes.`);
@@ -278,6 +280,7 @@ export function solveQ4_2DSparse(
       return index;
     });
     const nodes = indices.map(index => model.nodes[index]) as [Node2D, Node2D, Node2D, Node2D];
+    qualityRecords.push(evaluateQ4ElementQuality(element.id, nodes));
     const matrices = computeQ4ElementMatrices(nodes, material, formulation);
     const dofs = indices.flatMap(index => [2 * index, 2 * index + 1]);
     for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) addEntry(stiffness, dofs[i], dofs[j], matrices.stiffness[i][j]);
@@ -433,6 +436,7 @@ export function solveQ4_2DSparse(
     maxDisplacement: Math.max(0, ...Object.values(displacementByNode).map(value => Math.hypot(value.ux, value.uy))),
     freeDofResidual: norm(free.map(dof => residual[dof])),
     forceBalance: { x: balanceX, y: balanceY, resultant: Math.hypot(balanceX, balanceY) },
+    meshQuality: summarizeQ4MeshQuality(qualityRecords),
     solver: {
       method: preconditioner.method, iterations: solved.iterations,
       relativeResidual: solved.relativeResidual, preconditionerShift: preconditioner.diagonalShift,
