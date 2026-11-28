@@ -32,7 +32,7 @@ export function createPathProbeCsv(options: PathProbeCsvOptions, samples: PathPr
 
   const textCell = (value: string) => {
     // Prevent spreadsheet formula execution in user-controlled labels and element IDs.
-    const safe = /^[=+@-]/.test(value) ? "'" + value : value;
+    const safe = /^[\u0000-\u0020]*[=+@-]/.test(value) ? "'" + value : value;
     return '"' + safe.replace(/"/g, '""') + '"';
   };
   const numberCell = (value: number | null) => {
