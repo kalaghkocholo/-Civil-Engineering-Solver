@@ -11,6 +11,7 @@ describe("Q4 adaptive versus uniform refinement study", () => {
       baseRadialDivisions: 2,
       targetFraction: 0.5
     });
+    console.info("Q4_ADAPTIVE_VS_UNIFORM_RESULTS", JSON.stringify({ definition: study.definition, adaptiveMarking: study.adaptiveMarking, rows: study.rows.map(({ elapsedMs, ...row }) => ({ ...row, elapsedMs: Number(elapsedMs.toFixed(3)) })) }));
     expect(study.rows.map(row => row.strategy)).toEqual([
       "base", "adaptive-one-cycle", "uniform-2x"
     ]);
