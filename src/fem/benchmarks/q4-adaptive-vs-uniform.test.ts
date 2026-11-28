@@ -182,7 +182,7 @@ describe("finite-domain numerical reference for adaptive Q4", () => {
       definition: study.definition,
       rows: study.rows
     }));
-    expect(study.note.join(" ")).toMatch(/not exact and not an independent formulation/);
+    expect(study.note.join(" ")).toMatch(/not exact solutions or independent formulations/);
   }, 120_000);
 
   it("rejects a reference mesh that is not finer than uniform candidates", () => {
