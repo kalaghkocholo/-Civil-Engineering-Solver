@@ -37,10 +37,16 @@ function naturalCoordinates(
   y: number
 ): { xi: number; eta: number } | null {
   let xi = 0, eta = 0;
+  const spanX = Math.max(...nodes.map(node => node.x)) - Math.min(...nodes.map(node => node.x));
+  const spanY = Math.max(...nodes.map(node => node.y)) - Math.min(...nodes.map(node => node.y));
+  const coordinateMagnitude = Math.max(...nodes.flatMap(node => [Math.abs(node.x), Math.abs(node.y)]));
+  const floatingTolerance = Number.EPSILON * coordinateMagnitude * 64;
+  const geometricScale = Math.max(spanX, spanY, floatingTolerance, Number.MIN_VALUE);
+  const physicalTolerance = Math.max(geometricScale * 1e-10, floatingTolerance);
   for (let iteration = 0; iteration < 20; iteration++) {
     const mapped = mapNaturalToPhysical(nodes, xi, eta);
     const rx = mapped.x - x, ry = mapped.y - y;
-    if (Math.hypot(rx, ry) <= 1e-10 * Math.max(1, ...nodes.map(node => Math.hypot(node.x, node.y)))) {
+    if (Math.hypot(rx, ry) <= physicalTolerance) {
       return xi >= -1 - 1e-8 && xi <= 1 + 1e-8 && eta >= -1 - 1e-8 && eta <= 1 + 1e-8
         ? { xi: Math.max(-1, Math.min(1, xi)), eta: Math.max(-1, Math.min(1, eta)) }
         : null;
@@ -53,7 +59,9 @@ function naturalCoordinates(
       j10 += dXi[i] * nodes[i].y; j11 += dEta[i] * nodes[i].y;
     }
     const determinant = j00 * j11 - j01 * j10;
-    if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-18) return null;
+    const jacobianScale = Math.max(Math.abs(j00), Math.abs(j01), Math.abs(j10), Math.abs(j11));
+    if (!Number.isFinite(determinant) || !(jacobianScale > 0)
+      || Math.abs(determinant) <= Number.EPSILON * jacobianScale * jacobianScale * 32) return null;
     const dXiStep = (j11 * rx - j01 * ry) / determinant;
     const dEtaStep = (-j10 * rx + j00 * ry) / determinant;
     xi -= dXiStep;
