@@ -1,5 +1,6 @@
 import type { PlaneStressCSTModel } from "../../domain/model";
 import { solvePlaneStressCST, type PlaneStressCSTResult } from "../plane-stress-cst";
+import { recoverCSTNodalStress } from "../stress-recovery";
 
 export type PlateHoleBenchmarkOptions = {
   radius?: number;
@@ -404,6 +405,63 @@ export function runKirschDomainSizeStudy(
       ...row,
       rmsSampledStressChangeFromLargestDomain: referenceNorm > 0
         ? differenceNorm / referenceNorm : Number.NaN
+    };
+  });
+}
+
+export type KirschRecoveryConvergenceRow = {
+  circumferentialDivisions:number; radialDivisions:number; nodes:number; elements:number; dofs:number;
+  sampleRadius:number; sampleCount:number; rawElementRmsRelativeError:number; averagedNodalRmsRelativeError:number;
+  rawElementMaximumNormalizedError:number; averagedNodalMaximumNormalizedError:number; maxSmoothingDeltaPa:number;
+};
+
+/** Compare element-constant and material-region averaged CST stress at identical physical points. */
+export function runKirschStressRecoveryStudy(
+  resolutions:{circumferentialDivisions:number;radialDivisions:number}[]=[
+    {circumferentialDivisions:8,radialDivisions:3},{circumferentialDivisions:16,radialDivisions:4},{circumferentialDivisions:24,radialDivisions:5}
+  ],sampleRadius=1.25,sampleCount=16,
+  baseOptions:Omit<PlateHoleBenchmarkOptions,"circumferentialDivisions"|"radialDivisions">={}
+):KirschRecoveryConvergenceRow[]{
+  if(resolutions.length<2||!Number.isFinite(sampleRadius)||sampleRadius<=(baseOptions.radius??1)||!Number.isInteger(sampleCount)||sampleCount<4)
+    throw new Error("Stress-recovery study requires at least two resolutions, a sample ring outside the hole and at least four samples.");
+  return resolutions.map(resolution=>{
+    const {model,definition}=generatePlateWithCircularHole({...baseOptions,...resolution});
+    const result=solvePlaneStressCST(model),recovery=recoverCSTNodalStress(model,result);
+    const recoveredByElementNode=new Map(recovery.contributions.map(item=>[item.elementId+"::"+item.nodeId,item.averagedState.stress]));
+    const nodeById=new Map(model.nodes.map(node=>[node.id,node]));
+    const rawErrors:number[]=[],averagedErrors:number[]=[],rawNormalized:number[]=[],averagedNormalized:number[]=[],exactSquares:number[]=[];
+    for(let index=0;index<sampleCount;index++){
+      const angle=2*Math.PI*(index+0.371)/sampleCount,point={x:sampleRadius*Math.cos(angle),y:sampleRadius*Math.sin(angle)};
+      const exact=kirschPolarStress(sampleRadius,angle,definition.radius,definition.farFieldStress).sigmaThetaTheta;
+      const raw=evaluateKirschAtPoint(model,result,definition,point).finiteElementHoopStress;
+      let selected:{elementId:string;nodes:string[];weights:number[];margin:number}|null=null;
+      for(const element of model.elements){
+        const vertices=element.nodes.map(id=>nodeById.get(id));if(vertices.some(node=>!node))continue;
+        const [a,b,c]=vertices as NonNullable<typeof vertices[number]>[];
+        const denominator=(b.y-c.y)*(a.x-c.x)+(c.x-b.x)*(a.y-c.y);if(Math.abs(denominator)<1e-20)continue;
+        const wa=((b.y-c.y)*(point.x-c.x)+(c.x-b.x)*(point.y-c.y))/denominator;
+        const wb=((c.y-a.y)*(point.x-c.x)+(a.x-c.x)*(point.y-c.y))/denominator,wc=1-wa-wb;
+        if(Math.min(wa,wb,wc)<-1e-10)continue;
+        const margin=Math.min(wa,wb,wc);if(!selected||margin>selected.margin)selected={elementId:element.id,nodes:element.nodes,weights:[wa,wb,wc],margin};
+      }
+      if(!selected)throw new Error("No CST element contains a fixed stress-recovery sample point.");
+      const states=selected.nodes.map(id=>recoveredByElementNode.get(selected!.elementId+"::"+id));
+      if(states.some(state=>!state))throw new Error("Stress-recovery benchmark is missing element-nodal averaged values.");
+      const sx=selected.weights.reduce((sum,w,i)=>sum+w*states[i]!.sx,0),sy=selected.weights.reduce((sum,w,i)=>sum+w*states[i]!.sy,0);
+      const txy=selected.weights.reduce((sum,w,i)=>sum+w*states[i]!.txy,0),sin=Math.sin(angle),cos=Math.cos(angle);
+      const averaged=sx*sin*sin+sy*cos*cos-2*txy*sin*cos,floor=1e-6*definition.farFieldStress;
+      rawErrors.push((raw-exact)**2);averagedErrors.push((averaged-exact)**2);exactSquares.push(exact*exact);
+      rawNormalized.push(Math.abs(raw-exact)/Math.max(Math.abs(exact),floor));
+      averagedNormalized.push(Math.abs(averaged-exact)/Math.max(Math.abs(exact),floor));
+    }
+    const exactNorm=Math.sqrt(exactSquares.reduce((sum,value)=>sum+value,0));
+    return {
+      circumferentialDivisions:resolution.circumferentialDivisions,radialDivisions:resolution.radialDivisions,
+      nodes:model.nodes.length,elements:model.elements.length,dofs:model.nodes.length*2,sampleRadius,sampleCount,
+      rawElementRmsRelativeError:exactNorm>0?Math.sqrt(rawErrors.reduce((a,b)=>a+b,0))/exactNorm:Number.NaN,
+      averagedNodalRmsRelativeError:exactNorm>0?Math.sqrt(averagedErrors.reduce((a,b)=>a+b,0))/exactNorm:Number.NaN,
+      rawElementMaximumNormalizedError:Math.max(...rawNormalized),averagedNodalMaximumNormalizedError:Math.max(...averagedNormalized),
+      maxSmoothingDeltaPa:recovery.maxSmoothingDeltaNorm
     };
   });
 }

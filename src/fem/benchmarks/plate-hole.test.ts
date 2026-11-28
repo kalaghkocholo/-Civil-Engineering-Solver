@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { solvePlaneStressCST } from "../plane-stress-cst";
 import { solvePlaneStressCSTSparse } from "../plane-stress-cst-sparse";
 import {
-  evaluateKirschBenchmark, generatePlateWithCircularHole, kirschHoleBoundaryHoopStress, kirschPolarStress, runKirschConvergenceStudy, runKirschDomainSizeStudy
+  evaluateKirschBenchmark, generatePlateWithCircularHole, kirschHoleBoundaryHoopStress, kirschPolarStress, runKirschConvergenceStudy, runKirschDomainSizeStudy, runKirschStressRecoveryStudy
 } from "./plate-hole";
 
 describe("Kirsch circular-hole benchmark", () => {
@@ -106,6 +106,22 @@ describe("Kirsch circular-hole benchmark", () => {
     expect(rows.every(row => row.freeDofResidual < 1e-3 && row.forceBalance < 1e-3)).toBe(true);
     expect(rows.every(row => Number.isFinite(row.rmsSampledStressChangeFromLargestDomain))).toBe(true);
     expect(rows[2].rmsSampledStressChangeFromLargestDomain).toBeCloseTo(0, 14);
+  });
+
+  it("compares CST element and region-aware nodal recovery on identical Kirsch sample points", () => {
+    const rows = runKirschStressRecoveryStudy([
+      { circumferentialDivisions: 8, radialDivisions: 3 },
+      { circumferentialDivisions: 8, radialDivisions: 4 }
+    ], 1.25, 12);
+    expect(rows).toHaveLength(2);
+    expect(rows.every(row => row.sampleRadius === 1.25 && row.sampleCount === 12)).toBe(true);
+    expect(rows.every(row => row.dofs <= 300)).toBe(true);
+    expect(rows.every(row => Number.isFinite(row.rawElementRmsRelativeError)
+      && Number.isFinite(row.averagedNodalRmsRelativeError)
+      && Number.isFinite(row.rawElementMaximumNormalizedError)
+      && Number.isFinite(row.averagedNodalMaximumNormalizedError)
+      && Number.isFinite(row.maxSmoothingDeltaPa))).toBe(true);
+    // No monotonic-convergence assertion: recovery is compared empirically, not presumed superior.
   });
 
   it("rejects invalid angular resolution and meshes beyond the sparse safety limit", () => {
