@@ -24,6 +24,7 @@ describe("Q4 stress-error recovery indicator",()=>{
   const estimate=estimateQ4StressError(twoElementPatch(),result(10e6,12e6));
   expect(estimate.globalRelativeError).toBeGreaterThan(1e-4);
   expect(estimate.elements.every(row=>row.errorEnergy>0)).toBe(true);
+  expect(estimate.elements.every(row=>row.equilibriumJumpEnergy>0)).toBe(true);
  });
  it("uses SPR recovered nodal values in the energy indicator when explicitly supplied",()=>{
   const model=twoElementPatch(), solved=result(12e6,12e6);
@@ -31,6 +32,7 @@ describe("Q4 stress-error recovery indicator",()=>{
   const estimate=estimateQ4StressError(model,solved,"plane-stress",spr);
   expect(estimate.recoveryMethod).toBe("Q4-linear-polynomial-SPR");
   expect(estimate.globalRelativeError).toBeCloseTo(0,9);
+  expect(estimate.elements.every(row=>row.equilibriumJumpEnergy===0)).toBe(true);
  });
  it("rejects missing or incomplete Gauss-point data",()=>{
   expect(()=>estimateQ4StressError(twoElementPatch(),{elements:{L:{area:1,integrationPoints:[]},R:elementResult(12e6)}} as any)).toThrow(/four Gauss-point/);

@@ -6,7 +6,12 @@ import { recoverQ4NodalStressSPR, type StressRecoveryResult } from "./stress-rec
 
 export type Q4StressErrorElement = {
   elementId: string;
+  /** Combined recovery-plus-interior-traction-jump energy indicator. */
   errorEnergy: number;
+  /** ZZ/SPR recovery component before adding the edge-jump term. */
+  recoveryErrorEnergy: number;
+  /** Interior-edge traction-jump contribution, apportioned to this element. */
+  equilibriumJumpEnergy: number;
   recoveredEnergy: number;
   relativeError: number;
 };
@@ -55,6 +60,75 @@ function energyDensity(vector: [number, number, number], inverseD: number[][]): 
   return Math.max(0, value);
 }
 
+type Q4EdgeOwner = { elementId: string; edge: number };
+
+function q4EdgeJumpEnergySquared(
+  model: PlaneStressQ4Model,
+  result: PlaneStressQ4Result,
+  recovered: StressRecoveryResult,
+  materialById: Map<string, PlaneStressQ4Model["materials"][number]>
+): Map<string, number> {
+  const nodeById = new Map(model.nodes.map(node => [node.id, node]));
+  const contributionByElementNode = new Map(recovered.contributions.map(item => [
+    item.elementId + "\u0000" + item.nodeId, item.elementState.stress
+  ]));
+  const edgeOwners = new Map<string, { nodeA: string; nodeB: string; owners: Q4EdgeOwner[] }>();
+  const edgePairs: [number, number][] = [[0, 1], [1, 2], [2, 3], [3, 0]];
+  for (const element of model.elements) {
+    for (let edge = 0; edge < 4; edge++) {
+      const [a, b] = edgePairs[edge];
+      const nodeA = element.nodes[a], nodeB = element.nodes[b];
+      const key = [nodeA, nodeB].sort().join("\u0000");
+      const entry = edgeOwners.get(key) ?? { nodeA, nodeB, owners: [] };
+      entry.owners.push({ elementId: element.id, edge });
+      edgeOwners.set(key, entry);
+    }
+  }
+  const jumpSquaredByElement = new Map(model.elements.map(element => [element.id, 0]));
+  for (const edge of edgeOwners.values()) {
+    if (edge.owners.length > 2) throw new Error("Q4 stress-error estimator found a non-manifold edge.");
+    if (edge.owners.length !== 2) continue;
+    const [ownerA, ownerB] = edge.owners;
+    const elementA = model.elements.find(item => item.id === ownerA.elementId)!;
+    const elementB = model.elements.find(item => item.id === ownerB.elementId)!;
+    if (elementA.material !== elementB.material) continue;
+    const material = materialById.get(elementA.material);
+    if (!material) throw new Error("Q4 edge-jump estimator references a missing material.");
+    const pointA = nodeById.get(edge.nodeA), pointB = nodeById.get(edge.nodeB);
+    if (!pointA || !pointB) throw new Error("Q4 edge-jump estimator references a missing node.");
+    const dx = pointB.x - pointA.x, dy = pointB.y - pointA.y;
+    const length = Math.hypot(dx, dy);
+    if (!(length > 0) || !Number.isFinite(length)) throw new Error("Q4 edge-jump estimator found a degenerate edge.");
+    const normalX = -dy / length, normalY = dx / length;
+    const naturalMidpoints: [number, number][] = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+    const traction = (owner: Q4EdgeOwner): [number, number] => {
+      const element = model.elements.find(item => item.id === owner.elementId)!;
+      const natural = naturalMidpoints[owner.edge];
+      const shape = q4ShapeFunctions(natural[0], natural[1]);
+      const nodal = element.nodes.map(nodeId => contributionByElementNode.get(element.id + "\u0000" + nodeId));
+      if (nodal.some(value => !value)) throw new Error("Q4 edge-jump estimator is missing extrapolated element-node stress.");
+      const sx = shape.reduce((sum, value, index) => sum + value * nodal[index]!.sx, 0);
+      const sy = shape.reduce((sum, value, index) => sum + value * nodal[index]!.sy, 0);
+      const txy = shape.reduce((sum, value, index) => sum + value * nodal[index]!.txy, 0);
+      return [sx * normalX + txy * normalY, txy * normalX + sy * normalY];
+    };
+    const ta = traction(ownerA), tb = traction(ownerB);
+    const jumpSquared = (ta[0] - tb[0]) ** 2 + (ta[1] - tb[1]) ** 2;
+    const areaA = result.elements[ownerA.elementId]?.area;
+    const areaB = result.elements[ownerB.elementId]?.area;
+    if (!(areaA > 0) || !(areaB > 0) || !Number.isFinite(areaA) || !Number.isFinite(areaB)) {
+      throw new Error("Q4 edge-jump estimator requires positive finite element areas.");
+    }
+    // Residual-type scaling: h * edgeLength * thickness * |[sigma.n]|^2 / E.
+    // Half of each interior-edge contribution is assigned to each adjacent element.
+    const h = Math.min(Math.sqrt(areaA), Math.sqrt(areaB));
+    const edgeEnergySquared = h * length * material.thickness * jumpSquared / material.E;
+    jumpSquaredByElement.set(ownerA.elementId, jumpSquaredByElement.get(ownerA.elementId)! + edgeEnergySquared / 2);
+    jumpSquaredByElement.set(ownerB.elementId, jumpSquaredByElement.get(ownerB.elementId)! + edgeEnergySquared / 2);
+  }
+  return jumpSquaredByElement;
+}
+
 /**
  * Zienkiewicz–Zhu-style recovery indicator for linear-elastic Q4 elements.
  * The SPR-recovered field is interpolated from element-corner values and compared
@@ -78,7 +152,8 @@ export function estimateQ4StressError(
   }
   const materialById = new Map(model.materials.map(material => [material.id, material]));
   const complianceByMaterial = new Map<string, number[][]>();
-  const rows: Q4StressErrorElement[] = [];
+  const recoveryErrorSquaredByElement = new Map<string, number>();
+  const recoveredSquaredByElement = new Map<string, number>();
   for (const element of model.elements) {
     const elementResult = result.elements[element.id];
     if (!elementResult || elementResult.integrationPoints.length !== 4) {
@@ -118,15 +193,24 @@ export function estimateQ4StressError(
       errorSquared += energyDensity(difference, inverseD) * weight;
       recoveredSquared += energyDensity(recoveredStress, inverseD) * weight;
     }
-    const errorEnergy = Math.sqrt(errorSquared);
-    const recoveredEnergy = Math.sqrt(recoveredSquared);
-    rows.push({
+    recoveryErrorSquaredByElement.set(element.id, errorSquared);
+    recoveredSquaredByElement.set(element.id, recoveredSquared);
+  }
+  const jumpSquaredByElement = q4EdgeJumpEnergySquared(model, result, recovered, materialById);
+  const rows: Q4StressErrorElement[] = model.elements.map(element => {
+    const recoveryErrorEnergy = Math.sqrt(recoveryErrorSquaredByElement.get(element.id)!);
+    const equilibriumJumpEnergy = Math.sqrt(jumpSquaredByElement.get(element.id) ?? 0);
+    const errorEnergy = Math.hypot(recoveryErrorEnergy, equilibriumJumpEnergy);
+    const recoveredEnergy = Math.sqrt(recoveredSquaredByElement.get(element.id)!);
+    return {
       elementId: element.id,
       errorEnergy,
+      recoveryErrorEnergy,
+      equilibriumJumpEnergy,
       recoveredEnergy,
       relativeError: recoveredEnergy > 0 ? errorEnergy / recoveredEnergy : errorEnergy === 0 ? 0 : Number.POSITIVE_INFINITY
-    });
-  }
+    };
+  });
   const totalErrorEnergy = Math.sqrt(rows.reduce((sum, row) => sum + row.errorEnergy ** 2, 0));
   const totalRecoveredEnergy = Math.sqrt(rows.reduce((sum, row) => sum + row.recoveredEnergy ** 2, 0));
   const globalRelativeError = totalRecoveredEnergy > 0
@@ -141,6 +225,6 @@ export function estimateQ4StressError(
     totalRecoveredEnergy,
     globalRelativeError,
     recoveryMethod: recovered.method,
-    note: "Zienkiewicz–Zhu-style energy indicator: recovered corner stresses are interpolated to 2×2 Gauss points and compared with raw FE stresses using the material compliance norm. Nodal smoothing remains partitioned by material and detected stress-jump regions. This is a heuristic indicator, not a guaranteed upper bound, certified error estimate, or substitute for mesh-convergence and independent validation."
+    note: "Hybrid Q4 indicator: the ZZ/SPR recovered-versus-raw Gauss-point energy term is combined in quadrature with a residual-type interior-edge traction-jump term, scaled by h·edgeLength·thickness/E and split between adjacent same-material elements. Edge traction uses extrapolated element-side corner stresses, not smoothed shared nodal values. Boundary edges and material interfaces are not included. This remains a heuristic indicator, not a guaranteed upper bound or certified error estimate; validate it against independent solutions and mesh convergence."
   };
 }
