@@ -63,8 +63,7 @@ export type Q4AdaptiveVsUniformStudy = {
     requestedElementCount: number;
     selectedElementCount: number;
     selectedElementIds: string[];
-    achievedIndicatorFraction: number;
-  };
+    };
   note: string[];
 };
 
@@ -988,20 +987,27 @@ export type Q4AdaptiveCriticalZoneStudy = {
 type CriticalZoneStress = { sx: number; sy: number; txy: number };
 type CriticalZoneSample = { angle: number; hoop: number };
 
-function sampleCriticalZoneRing(
+function buildCriticalZoneStressMap(
   model: PlaneStressQ4Model,
   result: PlaneStressQ4Result,
-  radius: number,
-  angularSamples: number,
   recovery: "SPR" | "Gauss-extrapolation-average"
-): CriticalZoneSample[] {
-  const nodeById = new Map(model.nodes.map(node => [node.id, node]));
+): Map<string, CriticalZoneStress> {
   const recovered = recovery === "SPR"
     ? recoverQ4NodalStressSPR(model, result, "plane-stress")
     : recoverQ4NodalStress(model, result, "plane-stress");
-  const stressByElementNode = new Map(recovered.contributions.map(item => [
-    item.elementId + "|" + item.nodeId, item.averagedState.stress
+  return new Map(recovered.contributions.map(item => [
+    item.elementId + "|" + item.nodeId,
+    { sx: item.averagedState.stress.sx, sy: item.averagedState.stress.sy, txy: item.averagedState.stress.txy }
   ]));
+}
+
+function sampleCriticalZoneRing(
+  model: PlaneStressQ4Model,
+  stressByElementNode: Map<string, CriticalZoneStress>,
+  radius: number,
+  angularSamples: number
+): CriticalZoneSample[] {
+  const nodeById = new Map(model.nodes.map(node => [node.id, node]));
   return Array.from({ length: angularSamples }, (_, index) => {
     const angle = 2 * Math.PI * (index + 0.371) / angularSamples;
     const target = { x: radius * Math.cos(angle), y: radius * Math.sin(angle) };
@@ -1082,15 +1088,10 @@ function evaluateAdaptiveMarkingAgainstReference(
   estimate: ReturnType<typeof estimateQ4StressError>,
   selectedIds: string[],
   referenceModel: PlaneStressQ4Model,
-  referenceSolve: PlaneStressQ4Result,
+  referenceByElementNode: Map<string, CriticalZoneStress>,
   radius: number,
   angularSamples: number
 ): Omit<Q4AdaptiveMarkingDiagnosticRow, "geometryId" | "baseMesh"> {
-  const referenceRecovery = recoverQ4NodalStressSPR(referenceModel, referenceSolve, "plane-stress");
-  const referenceByElementNode = new Map(referenceRecovery.contributions.map(item => [
-    item.elementId + "|" + item.nodeId,
-    { sx: item.averagedState.stress.sx, sy: item.averagedState.stress.sy, txy: item.averagedState.stress.txy }
-  ]));
   const materialById = new Map(baseModel.materials.map(material => [material.id, material]));
   const errorSquaredByElement = new Map<string, number>();
   for (const element of baseModel.elements) {
@@ -1140,7 +1141,6 @@ function evaluateAdaptiveMarkingAgainstReference(
   return {
     selectedElementCount: selectedIds.length,
     baseElementCount: baseModel.elements.length,
-    achievedIndicatorFraction: selectedIndicatorSquared / Math.max(totalIndicatorSquared, Number.MIN_VALUE),
     selectedIndicatorFraction: selectedIndicatorSquared / Math.max(totalIndicatorSquared, Number.MIN_VALUE),
     selectedReferenceErrorFraction: selectedErrorSquared / Math.max(totalErrorSquared, Number.MIN_VALUE),
     spearmanIndicatorVsReferenceError: spearmanCorrelation(indicatorValues, referenceErrorValues),
@@ -1206,17 +1206,19 @@ export function runQ4AdaptiveCriticalZoneStudy(options: {
       });
       const dofs = generated.model.nodes.length * 2;
       if (dofs > MAX_SPARSE_Q4_DOF) throw new Error("Critical-zone reference exceeds the sparse Q4 DOF limit.");
-      return { ...mesh, generated, solve, dofs };
+      return { ...mesh, generated, solve, dofs,
+        sprStressMap: buildCriticalZoneStressMap(generated.model, solve, "SPR"),
+        extrapolatedStressMap: buildCriticalZoneStressMap(generated.model, solve, "Gauss-extrapolation-average") };
     });
     const ultimate = references[2];
     for (let referenceIndex = 0; referenceIndex < references.length; referenceIndex++) {
       const reference = references[referenceIndex];
       const strategy = ("reference-" + reference.circumferentialDivisions + "x" + reference.radialDivisions) as Q4AdaptiveCriticalZoneRow["strategy"];
       for (const radiusFactor of radiusFactors) {
-        const spr = sampleCriticalZoneRing(reference.generated.model, reference.solve,
-          geometry.radius * radiusFactor, angularSamples, "SPR");
-        const extrapolated = sampleCriticalZoneRing(reference.generated.model, reference.solve,
-          geometry.radius * radiusFactor, angularSamples, "Gauss-extrapolation-average");
+        const spr = sampleCriticalZoneRing(reference.generated.model, reference.sprStressMap,
+          geometry.radius * radiusFactor, angularSamples);
+        const extrapolated = sampleCriticalZoneRing(reference.generated.model, reference.extrapolatedStressMap,
+          geometry.radius * radiusFactor, angularSamples);
         const sprRms = Math.sqrt(spr.reduce((sum, item) => sum + item.hoop ** 2, 0) / angularSamples);
         const difference = spr.map((item, index) => item.hoop - extrapolated[index].hoop);
         const peakSpr = spr.reduce((best, item) => item.hoop > best.hoop ? item : best, spr[0]);
@@ -1237,10 +1239,10 @@ export function runQ4AdaptiveCriticalZoneStudy(options: {
     }
     for (let from = 0; from < references.length - 1; from++) {
       for (const radiusFactor of radiusFactors) {
-        const coarse = sampleCriticalZoneRing(references[from].generated.model, references[from].solve,
-          geometry.radius * radiusFactor, angularSamples, "SPR");
-        const fine = sampleCriticalZoneRing(references[from + 1].generated.model, references[from + 1].solve,
-          geometry.radius * radiusFactor, angularSamples, "SPR");
+        const coarse = sampleCriticalZoneRing(references[from].generated.model, references[from].sprStressMap,
+          geometry.radius * radiusFactor, angularSamples);
+        const fine = sampleCriticalZoneRing(references[from + 1].generated.model, references[from + 1].sprStressMap,
+          geometry.radius * radiusFactor, angularSamples);
         const fineRms = Math.sqrt(fine.reduce((sum, item) => sum + item.hoop ** 2, 0) / angularSamples);
         const differences = coarse.map((item, index) => item.hoop - fine[index].hoop);
         referenceConvergenceRows.push({
@@ -1279,14 +1281,18 @@ export function runQ4AdaptiveCriticalZoneStudy(options: {
         { strategy: "uniform-2x" as const, model: uniformGenerated.model, solve: uniformSolve }
       ];
       for (const candidate of candidates) {
+        const candidateRecovery = {
+          sprStressMap: buildCriticalZoneStressMap(candidate.model, candidate.solve, "SPR"),
+          extrapolatedStressMap: buildCriticalZoneStressMap(candidate.model, candidate.solve, "Gauss-extrapolation-average")
+        };
         const label = resolution.circumferentialDivisions + "x" + resolution.radialDivisions + "-" + candidate.strategy;
         for (const radiusFactor of radiusFactors) {
-          const spr = sampleCriticalZoneRing(candidate.model, candidate.solve,
-            geometry.radius * radiusFactor, angularSamples, "SPR");
-          const extrapolated = sampleCriticalZoneRing(candidate.model, candidate.solve,
-            geometry.radius * radiusFactor, angularSamples, "Gauss-extrapolation-average");
-          const reference = sampleCriticalZoneRing(ultimate.generated.model, ultimate.solve,
-            geometry.radius * radiusFactor, angularSamples, "SPR");
+          const spr = sampleCriticalZoneRing(candidate.model, candidateRecovery.sprStressMap,
+            geometry.radius * radiusFactor, angularSamples);
+          const extrapolated = sampleCriticalZoneRing(candidate.model, candidateRecovery.extrapolatedStressMap,
+            geometry.radius * radiusFactor, angularSamples);
+          const reference = sampleCriticalZoneRing(ultimate.generated.model, ultimate.sprStressMap,
+            geometry.radius * radiusFactor, angularSamples);
           const referenceRms = Math.sqrt(reference.reduce((sum, item) => sum + item.hoop ** 2, 0) / angularSamples);
           for (const [method, samples] of [
             ["SPR", spr], ["Gauss-extrapolation-average", extrapolated]
@@ -1325,7 +1331,7 @@ export function runQ4AdaptiveCriticalZoneStudy(options: {
         }
       }
       const marking = evaluateAdaptiveMarkingAgainstReference(baseGenerated.model, baseSolve, estimate,
-        adaptive.plan.closure.selectedElementIds, ultimate.generated.model, ultimate.solve,
+        adaptive.plan.closure.selectedElementIds, ultimate.generated.model, ultimate.sprStressMap,
         geometry.radius, angularSamples);
       markingRows.push({
         geometryId: geometry.id,
