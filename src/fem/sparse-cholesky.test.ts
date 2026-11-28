@@ -49,7 +49,7 @@ describe("natural-order sparse Cholesky kernel", () => {
   it("rejects invalid ordering and malformed upper-triangular input", () => {
     expect(() => solveSparseCholesky(matrix([[0,0,1]], 1), [1], { ordering: "bad" as "natural" })).toThrow(/ordering/);
     expect(() => solveSparseCholesky([new Map([[0, 1]])], [1], { ordering: "rcm" })).not.toThrow();
-    expect(() => solveSparseCholesky([new Map([[0, 1]]) , new Map([[0, 0.2], [1, 1]])], [1, 1], { ordering: "rcm" })).toThrow(/lower-triangular/);
+    expect(() => solveSparseCholesky([new Map([[0, 1], [1, 0.2]]), new Map([[1, 1]])], [1, 1], { ordering: "rcm" })).toThrow(/lower-triangular/);
   });
 
   it("rejects non-positive pivots instead of silently regularizing the system", () => {
