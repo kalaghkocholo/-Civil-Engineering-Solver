@@ -15,7 +15,7 @@ export default function StressRecoveryPanel({ recovery, family }:{recovery:Stres
         <option value="element">{q4?"Extrapolated per-element nodal values":"Element-constant values at nodes"}</option>
         <option value="averaged">Area-weighted nodal average</option>
       </select></label>
-      <div className="legend"><span>{title}</span><strong>Max smoothing delta: {(recovery.maxSmoothingDeltaNorm/1e6).toExponential(3)} MPa-equivalent</strong></div>
+      <div className="legend"><span>{title}</span><strong>Max smoothing delta: {(recovery.maxSmoothingDeltaNorm/1e6).toExponential(3)} MPa</strong></div>
     </div>
     <div className="result-table continuum-result-table">
       <div className="result-head"><span>NODE / ELEMENT</span><span>MATERIAL</span><span>σX · MPa</span><span>σY · MPa</span><span>τXY · MPa</span><span>σZ · MPa</span><span>VON MISES · MPa</span><span>Δ RECOVERY</span></div>

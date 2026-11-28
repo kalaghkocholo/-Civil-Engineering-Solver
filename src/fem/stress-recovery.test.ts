@@ -34,6 +34,20 @@ describe("continuum nodal stress recovery",()=>{
   }
  });
 
+ it("reports a stress-only smoothing delta with consistent Pa units",()=>{
+  const model:PlaneStressCSTModel={nodes:[{id:"A",x:0,y:0},{id:"B",x:2,y:0},{id:"C",x:0,y:1},{id:"D",x:0,y:3}],
+   materials:[{id:"m",E:100,nu:.25,thickness:1}],
+   elements:[{id:"T1",nodes:["A","B","C"],material:"m"},{id:"T2",nodes:["A","C","D"],material:"m"}],loads:[],supports:[]};
+  const result:any={elements:{
+   T1:{area:1,strain:{ex:0,ey:0,gammaXY:0},stress:{sx:10e6,sy:0,txy:0,sz:0}},
+   T2:{area:3,strain:{ex:100,ey:0,gammaXY:0},stress:{sx:30e6,sy:0,txy:0,sz:0}}
+  }};
+  const recovered=recoverCSTNodalStress(model,result);
+  const shared=recovered.contributions.filter(x=>x.nodeId==="A");
+  expect(shared[0].averagedState.stress.sx).toBeCloseTo(25e6,4);
+  expect(shared[0].smoothingDeltaNorm).toBeCloseTo(15e6,4);
+  expect(shared[1].smoothingDeltaNorm).toBeCloseTo(5e6,4);
+ });
  it("keeps Q4 material-interface nodal averages separate",()=>{
   const g=1/Math.sqrt(3);
   const nodes=[{id:"A",x:0,y:0},{id:"B",x:1,y:0},{id:"C",x:1,y:1},{id:"D",x:0,y:1},{id:"E",x:2,y:0},{id:"F",x:2,y:1}];
