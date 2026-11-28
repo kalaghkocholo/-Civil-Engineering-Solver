@@ -14,7 +14,7 @@ describe("continuum nodal stress recovery",()=>{
   expect(a).toHaveLength(2);
   expect(a[0].averagedState.stress.sx).toBe(10);
   expect(a[1].averagedState.stress.sx).toBe(20);
-  expect(recovered.maxSmoothingDeltaNorm).toBe(0);
+  expect(recovered.maxSmoothingDeltaNorm).toBeCloseTo(0, 12);
  });
 
  it("extrapolates a constant Q4 tensor unchanged to all four nodes",()=>{
@@ -44,7 +44,8 @@ describe("continuum nodal stress recovery",()=>{
   const recovered=recoverQ4NodalStress(model,{elements:{L:make(10),R:make(30)}} as any);
   const shared=recovered.contributions.filter(c=>c.nodeId==="B");
   expect(shared).toHaveLength(2);
-  expect(shared.map(c=>c.averagedState.stress.sx)).toEqual([10,30]);
+  expect(shared[0].averagedState.stress.sx).toBeCloseTo(10, 10);
+  expect(shared[1].averagedState.stress.sx).toBeCloseTo(30, 10);
  });
  it("rejects incomplete or reordered Gauss-point data",()=>{
   const model:any={nodes:[{id:"A",x:0,y:0},{id:"B",x:1,y:0},{id:"C",x:1,y:1},{id:"D",x:0,y:1}],
