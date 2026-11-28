@@ -10,7 +10,7 @@ import { createStructuredQ4Model } from "./fem/mesh-generator";
 import { createPlaneStressQ4Project, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
 import { listProjectsLocally, loadProjectLocally, saveProjectLocally } from "./project-storage";
 import EngineeringReport from "./EngineeringReport";
-import { contourColor, contourRange } from "./fem/plane-stress-postprocess";
+import { clipScalarPolygon, contourColor, contourRange } from "./fem/plane-stress-postprocess";
 import { extractQ4Path, type Q4PathField } from "./fem/q4-path-probe";
 import { createPathProbeCsv } from "./fem/path-probe-export";
 import { sampleCircularArcPath, sampleCubicBezierPath } from "./fem/path-geometry";
@@ -73,6 +73,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   const [model, setModel] = useState<PlaneStressQ4Model>(() => structuredClone(initialModel));
   const [result, setResult] = useState<WorkspaceQ4SolveResult | null>(null);
   const [contourField, setContourField] = useState<Q4ContourField>("vonMises");
+  const [contourRecoveryMethod, setContourRecoveryMethod] = useState<"gauss"|"extrapolated"|"averaged">("gauss");
   const [pathField, setPathField] = useState<Q4PathField>("vonMises");
   const [pathRecoveryMethod, setPathRecoveryMethod] = useState<"gauss"|"extrapolated"|"averaged">("gauss");
   const [multiFieldSelection, setMultiFieldSelection] = useState<Q4PathField[]>(["ux", "uy", "vonMises"]);
@@ -258,7 +259,19 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   }
 
   const maxStress = result ? Math.max(0, ...Object.values(result.elements).flatMap(element => element.integrationPoints.map(point => point.vonMises))) : 0;
-  const contourValues = result ? model.elements.map(element => q4ElementContourValue(result, element.id, contourField)) : [];
+  const recoveredContourValue = (state: import("./fem/stress-recovery").RecoveredContinuumState): number => {
+    const { sx, sy, sz, txy } = state.stress;
+    switch (contourField) {
+      case "sx": return sx; case "sy": return sy; case "txy": return txy;
+      case "vonMises": return Math.sqrt(0.5*((sx-sy)**2+(sy-sz)**2+(sz-sx)**2)+3*txy*txy);
+      case "ex": return state.strain.ex; case "ey": return state.strain.ey; case "gammaXY": return state.strain.gammaXY;
+    }
+  };
+  const recoveredContourMap = new Map((stressRecoveryState.recovery?.contributions ?? []).map(item =>
+    [item.elementId+"::"+item.nodeId, recoveredContourValue(contourRecoveryMethod==="averaged"?item.averagedState:item.elementState)]));
+  const contourValues = result ? (contourRecoveryMethod==="gauss"
+    ? model.elements.map(element => q4ElementContourValue(result, element.id, contourField))
+    : model.elements.flatMap(element => element.nodes.map(nodeId=>recoveredContourMap.get(element.id+"::"+nodeId) ?? 0))) : [];
   const contourLimits = result ? contourRange(contourValues) : null;
   const contourDefinition = Q4_CONTOUR_FIELDS.find(field => field.value === contourField)!;
   const pathDefinition = Q4_PATH_FIELDS.find(field => field.value === pathField)!;
@@ -446,15 +459,27 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
             {model.elements.map(element => {
               const deformed = result !== null;
               const points = element.nodes.map(id => screenPoint(id, deformed));
+              const nodalContour = result && contourRecoveryMethod!=="gauss"
+                ? points.map((point,index)=>({...point,value:recoveredContourMap.get(element.id+"::"+element.nodes[index]) ?? 0})) : null;
               const value = result ? q4ElementContourValue(result, element.id, contourField) : 0;
               const fill = contourLimits ? contourColor(value, contourLimits) : "#5ac0af";
-              return <g key={element.id}><polygon points={points.map(p => `${p.x},${p.y}`).join(" ")} fill={result ? fill : "#5ac0af"} fillOpacity={result ? 0.45 : 0.12} stroke="#d4e2e8" strokeWidth="1.5" /><text x={points.reduce((s,p)=>s+p.x/4,0)} y={points.reduce((s,p)=>s+p.y/4,0)} fill="#f1f5f7" fontSize="9" textAnchor="middle" paintOrder="stroke" stroke="#172430" strokeWidth="3">{element.id}</text></g>;
+              const fills = result && contourLimits && nodalContour
+                ? contourLimits.min===contourLimits.max
+                  ? <polygon points={points.map(p=>`${p.x},${p.y}`).join(" ")} fill={contourColor(contourLimits.min,contourLimits)} />
+                  : Array.from({length:12},(_,band)=>{
+                    const low=contourLimits.min+(contourLimits.max-contourLimits.min)*band/12;
+                    const high=contourLimits.min+(contourLimits.max-contourLimits.min)*(band+1)/12;
+                    const clipped=clipScalarPolygon(clipScalarPolygon(nodalContour,low,true),high,false);
+                    return clipped.length>=3?<polygon key={band} points={clipped.map(p=>`${p.x},${p.y}`).join(" ")} fill={contourColor((low+high)/2,contourLimits)} />:null;
+                  })
+                : <polygon points={points.map(p=>`${p.x},${p.y}`).join(" ")} fill={result ? fill : "#5ac0af"} fillOpacity={result ? 0.45 : 0.12} />;
+              return <g key={element.id}>{fills}<polygon points={points.map(p=>`${p.x},${p.y}`).join(" ")} fill="none" stroke="#d4e2e8" strokeWidth="1.5" /><text x={points.reduce((s,p)=>s+p.x/4,0)} y={points.reduce((s,p)=>s+p.y/4,0)} fill="#f1f5f7" fontSize="9" textAnchor="middle" paintOrder="stroke" stroke="#172430" strokeWidth="3">{element.id}</text></g>;
             })}
             {model.nodes.map(node => { const p = screenPoint(node.id, result !== null); return <g key={node.id}><circle cx={p.x} cy={p.y} r="3.5" fill="#f4f6f7" /><text x={p.x} y={p.y-8} fontSize="9" fill="#f1f5f7" textAnchor="middle" paintOrder="stroke" stroke="#172430" strokeWidth="3">{node.id}</text></g>; })}
           </svg>
           <small>{result ? "DEFORMED Q4 MESH · COLOUR = ELEMENT-AVERAGED FOUR GAUSS-POINT " + contourDefinition.label.toUpperCase() : "Q4 MESH CONNECTIVITY · NOT TO SCALE"}</small>
         </div>
-        {result && <div className="contour-controls"><label>RESULT FIELD<select value={contourField} onChange={event => setContourField(event.target.value as Q4ContourField)}>{Q4_CONTOUR_FIELDS.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}</select></label><div className="legend"><span>{contourDefinition.label} · element mean</span><strong>{contourLimits ? contourLimits.min.toExponential(3) : "—"} {contourDefinition.unit}</strong><strong>{contourLimits ? contourLimits.max.toExponential(3) : "—"} {contourDefinition.unit}</strong></div></div>}
+        {result && <div className="contour-controls"><label>RESULT FIELD<select value={contourField} onChange={event => setContourField(event.target.value as Q4ContourField)}>{Q4_CONTOUR_FIELDS.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}</select></label><label>STRESS RECOVERY<select value={contourRecoveryMethod} onChange={event => setContourRecoveryMethod(event.target.value as "gauss"|"extrapolated"|"averaged")}><option value="gauss">Raw Gauss-point element mean</option><option value="extrapolated">Element-nodal extrapolation</option><option value="averaged">Material-region nodal average</option></select></label><div className="legend"><span>{contourDefinition.label} · {contourRecoveryMethod==="gauss"?"element mean":contourRecoveryMethod==="extrapolated"?"element-nodal extrapolation":"material-region nodal average"}</span><strong>{contourLimits ? contourLimits.min.toExponential(3) : "—"} {contourDefinition.unit}</strong><strong>{contourLimits ? contourLimits.max.toExponential(3) : "—"} {contourDefinition.unit}</strong></div></div>}
         {result && <div className="metrics"><div className="metric"><label>MAX DISPLACEMENT</label><strong>{(result.maxDisplacement * 1000).toFixed(6)}<small> mm</small></strong></div><div className="metric"><label>MAX GAUSS-POINT VON MISES</label><strong>{(maxStress / 1e6).toFixed(4)}<small> MPa</small></strong></div><div className="metric"><label>FREE-DOF RESIDUAL</label><strong>{result.freeDofResidual.toExponential(2)}<small> N</small></strong></div><div className="metric"><label>FORCE BALANCE</label><strong>{result.forceBalance.resultant.toExponential(2)}<small> N</small></strong></div></div>}
       </article>
       {result && <StressJumpPanel diagnostic={stressJumpState.diagnostic} error={stressJumpState.error} />}

@@ -79,6 +79,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [activeProjectCreatedAt, setActiveProjectCreatedAt] = useState<string | null>(null);
   const [contourField, setContourField] = useState<CSTContourField>("vonMises");
+  const [contourRecoveryMethod, setContourRecoveryMethod] = useState<"element"|"averaged">("element");
   const [pathField, setPathField] = useState<CSTContourField>("vonMises");
   const [pathRecoveryMethod, setPathRecoveryMethod] = useState<"element"|"averaged">("element");
   const [multiFieldSelection, setMultiFieldSelection] = useState<CSTContourField[]>(["ux", "uy", "vonMises"]);
@@ -672,8 +673,8 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
         {notice && <div className="notice">{notice}</div>}
         <article className="panel model-panel">
           <div className="panel-title"><div><label>01 / CONTINUUM MESH</label><h2>Geometry and element connectivity</h2></div><small>2D TRIANGULAR MESH · SCHEMATIC</small></div>
-          <div className="contour-controls"><label>RESULT FIELD<select value={contourField} onChange={event => setContourField(event.target.value as CSTContourField)}>{CST_CONTOUR_FIELDS.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}</select></label><label className="deformed-toggle"><input type="checkbox" checked={showDeformed} disabled={!result} onChange={event => setShowDeformed(event.target.checked)} /> Deformed shape (auto scale)</label></div>
-          <ContinuumViewport model={model} result={result} field={contourField} showDeformed={showDeformed} />
+          <div className="contour-controls"><label>RESULT FIELD<select value={contourField} onChange={event => setContourField(event.target.value as CSTContourField)}>{CST_CONTOUR_FIELDS.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}</select></label><label>STRESS RECOVERY<select value={contourRecoveryMethod} onChange={event => setContourRecoveryMethod(event.target.value as "element"|"averaged")}><option value="element">Element-constant</option><option value="averaged">Material-region nodal average</option></select></label><label className="deformed-toggle"><input type="checkbox" checked={showDeformed} disabled={!result} onChange={event => setShowDeformed(event.target.checked)} /> Deformed shape (auto scale)</label></div>
+          <ContinuumViewport model={model} result={result} field={contourField} showDeformed={showDeformed} recovery={stressRecoveryState.recovery} recoveryMethod={contourRecoveryMethod} />
           <div className={`mesh-quality-line ${meshQuality && meshQuality.poorElementCount > 0 ? "quality-warning" : "quality-ok"}`}>{meshQuality ? `MESH QUALITY · ${meshQuality.elementCount} CST ELEMENTS · MIN q = ${meshQuality.minimumQuality.toFixed(3)} · MIN ANGLE = ${meshQuality.minimumAngleDegrees.toFixed(1)}° · MAX AR = ${meshQuality.maximumAspectRatio.toFixed(2)} · POOR ELEMENTS = ${meshQuality.poorElementCount}` : "MESH QUALITY · UNAVAILABLE — CHECK ELEMENT CONNECTIVITY AND GEOMETRY"}</div>
           <div className="legend"><span>△ CST element</span><span>● Node</span><span>→ Nodal load</span><span>⇢ Edge traction</span><span>↓ Body force</span><span>▧ Prescribed displacement</span><span>Contour: nodal-linear or element-constant</span></div>
         </article>
@@ -1122,12 +1123,14 @@ function displayContourValue(value: number, field: CSTContourField): number {
 }
 
 function ContinuumViewport({
-  model, result, field, showDeformed
+  model, result, field, showDeformed, recovery, recoveryMethod
 }: {
   model: PlaneStressCSTModel;
   result: WorkspaceSolveResult | null;
   field: CSTContourField;
   showDeformed: boolean;
+  recovery: import("./fem/stress-recovery").StressRecoveryResult | null;
+  recoveryMethod: "element" | "averaged";
 }) {
   const fieldDefinition = CST_CONTOUR_FIELDS.find(item => item.value === field)!;
   const xs = model.nodes.map(node => node.x), ys = model.nodes.map(node => node.y);
@@ -1150,9 +1153,24 @@ function ContinuumViewport({
   const nodeById = new Map(model.nodes.map(node => [node.id, node]));
   const nodalValues = result && fieldDefinition.location === "nodal"
     ? getNodalContourValues(model, result, field as "ux" | "uy" | "displacement") : null;
+  const recoveredValue = (state: import("./fem/stress-recovery").RecoveredContinuumState): number => {
+    const { sx, sy, sz, txy } = state.stress;
+    switch (field) {
+      case "sx": return sx; case "sy": return sy; case "sz": return sz; case "txy": return txy;
+      case "vonMises": return Math.sqrt(0.5*((sx-sy)**2+(sy-sz)**2+(sz-sx)**2)+3*txy*txy);
+      case "principal1": return (sx+sy)/2+Math.hypot((sx-sy)/2,txy);
+      case "principal2": return (sx+sy)/2-Math.hypot((sx-sy)/2,txy);
+      case "ex": return state.strain.ex; case "ey": return state.strain.ey; case "gammaXY": return state.strain.gammaXY;
+      default: return 0;
+    }
+  };
+  const recoveredByElementNode = new Map((recovery?.contributions ?? []).map(item =>
+    [item.elementId+"::"+item.nodeId, recoveredValue(recoveryMethod==="averaged"?item.averagedState:item.elementState)]));
+  const recoveredValues = result && recoveryMethod==="averaged" && fieldDefinition.location==="element"
+    ? model.elements.flatMap(element=>element.nodes.map(nodeId=>recoveredByElementNode.get(element.id+"::"+nodeId) ?? 0)) : [];
   const elementValues = result && fieldDefinition.location === "element"
     ? model.elements.map(element => getElementContourValue(result, element.id, field as Exclude<CSTContourField, "ux" | "uy" | "displacement">)) : [];
-  const allValues = nodalValues ? Object.values(nodalValues) : elementValues;
+  const allValues = nodalValues ? Object.values(nodalValues) : recoveredValues.length ? recoveredValues : elementValues;
   const range = result && allValues.length ? contourRange(allValues) : null;
   const bandCount = 12;
 
@@ -1179,10 +1197,11 @@ function ContinuumViewport({
         const validNodes = nodes as Node2D[];
         const vertices = validNodes.map(node => {
           const p = point(node);
-          return { ...p, value: nodalValues?.[node.id] ?? 0 };
+          return { ...p, value: nodalValues?.[node.id] ?? (recoveryMethod==="averaged" ? recoveredByElementNode.get(element.id+"::"+node.id) ?? 0 : 0) };
         });
         const outline = vertices.map(vertex => `${vertex.x},${vertex.y}`).join(" ");
-        const fills = result && range ? (nodalValues
+        const elementNodalContour = Boolean(nodalValues) || (recoveryMethod==="averaged" && fieldDefinition.location==="element");
+        const fills = result && range ? (elementNodalContour
           ? range.max === range.min
             ? <polygon points={outline} fill={contourColor(range.min, range)} />
             : Array.from({ length: bandCount }, (_, band) => {
