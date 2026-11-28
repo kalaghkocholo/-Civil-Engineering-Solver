@@ -24,7 +24,7 @@ describe("Q4 stress-error recovery indicator",()=>{
   const estimate=estimateQ4StressError(twoElementPatch(),result(10e6,12e6));
   expect(estimate.globalRelativeError).toBeGreaterThan(1e-4);
   expect(estimate.elements.every(row=>row.errorEnergy>0)).toBe(true);
-  expect(estimate.elements.every(row=>row.equilibriumJumpEnergy>0)).toBe(true);
+  expect(estimate.elements.every(row=>(row.equilibriumJumpEnergy ?? 0)>0)).toBe(true);
  });
  it("uses SPR recovered nodal values in the energy indicator when explicitly supplied",()=>{
   const model=twoElementPatch(), solved=result(12e6,12e6);
