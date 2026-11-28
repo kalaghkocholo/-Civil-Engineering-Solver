@@ -1,6 +1,7 @@
 import type { PlaneStressQ4Model } from "../../domain/model";
 import { q4ShapeFunctions } from "../q4-element";
-import { solveQ4_2DSparse } from "../plane-stress-q4-sparse";
+import { MAX_SPARSE_Q4_DOF, solveQ4_2DSparse } from "../plane-stress-q4-sparse";
+import { MAX_Q4_DENSE_DOF } from "../plane-stress-q4";
 import type { PlaneStressQ4Result } from "../plane-stress-q4";
 import { solveQ4Adaptive, solveQ4AdaptiveRefinementStep } from "../q4-adaptive-solve";
 import { estimateQ4StressError } from "../q4-stress-error";
@@ -14,6 +15,8 @@ export type Q4AdaptiveVsUniformOptions = Omit<Q4KirschOptions,
   baseRadialDivisions?: number;
   targetFraction?: number;
   sampleCount?: number;
+  /** Selects the adaptive backend; dense remains the default for historical benchmark comparability. */
+  adaptiveSolverBackend?: "dense" | "sparse";
 };
 
 export type Q4AdaptiveVsUniformRow = {
@@ -45,6 +48,7 @@ export type Q4AdaptiveVsUniformStudy = {
     uniformCircumferentialDivisions: number;
     uniformRadialDivisions: number;
     targetFraction: number;
+    adaptiveSolverBackend: "dense" | "sparse";
     farFieldStress: number;
     youngsModulus: number;
     poissonRatio: number;
@@ -143,9 +147,10 @@ function sampleKirschError(
 
 /**
  * One reproducible local-adaptivity experiment against the same Kirsch field.
- * Base and uniform meshes use sparse IC(0)-PCG; the current adaptive workflow
- * uses its dense direct backend and is therefore kept below its 300-DOF limit.
- * Stress is compared at identical physical coordinates using inverse-isoparametric location and SPR-recovered Q4 nodal fields.
+ * Base and uniform meshes use sparse IC(0)-PCG. The adaptive backend can be
+ * selected as dense (default) or sparse; selecting sparse makes all three
+ * strategies use the same PCG backend. Stress is compared at identical physical
+ * coordinates using inverse-isoparametric location and SPR-recovered Q4 nodal fields.
  */
 export function runQ4AdaptiveVsUniformStudy(
   options: Q4AdaptiveVsUniformOptions = {}
@@ -154,6 +159,8 @@ export function runQ4AdaptiveVsUniformStudy(
   const baseRadialDivisions = options.baseRadialDivisions ?? 2;
   const targetFraction = options.targetFraction ?? 0.5;
   const sampleCount = options.sampleCount ?? 16;
+  const adaptiveSolverBackend = options.adaptiveSolverBackend ?? "dense";
+  const adaptiveDofLimit = adaptiveSolverBackend === "sparse" ? MAX_SPARSE_Q4_DOF : MAX_Q4_DENSE_DOF;
   if (!Number.isSafeInteger(baseCircumferentialDivisions) || baseCircumferentialDivisions < 8
     || baseCircumferentialDivisions % 8 !== 0
     || !Number.isSafeInteger(baseRadialDivisions) || baseRadialDivisions < 2
@@ -174,11 +181,14 @@ export function runQ4AdaptiveVsUniformStudy(
   const baseEstimate = estimateQ4StressError(baseModel, baseSolve, "plane-stress");
 
   const adaptiveStarted = performance.now();
-  const adaptive = solveQ4AdaptiveRefinementStep(baseModel, baseEstimate, targetFraction);
+  const adaptive = solveQ4AdaptiveRefinementStep(
+    baseModel, baseEstimate, targetFraction, {}, "plane-stress", adaptiveSolverBackend,
+    { tolerance: 1e-9, preconditioner: "ichol0" }
+  );
   const adaptiveElapsed = performance.now() - adaptiveStarted;
   const adaptiveDofs = adaptive.refinedModel.nodes.length * 2;
-  if (adaptiveDofs > 300) {
-    throw new Error("Adaptive comparison exceeds the current dense adaptive-solver limit of 300 DOFs; use a coarser base mesh or a lower marking fraction.");
+  if (adaptiveDofs > adaptiveDofLimit) {
+    throw new Error(`Adaptive comparison exceeds the selected ${adaptiveSolverBackend} backend limit of ${adaptiveDofLimit} DOFs.`);
   }
 
   const uniformGenerated = generateQ4PlateWithCircularHole({
@@ -227,7 +237,8 @@ export function runQ4AdaptiveVsUniformStudy(
     baseEstimate.globalRelativeError, 0, "sparse-IC0-PCG");
   const adaptiveRow = metric("adaptive-one-cycle", adaptive.refinedModel, adaptive.solve,
     adaptiveElapsed, adaptive.nextErrorEstimate.globalRelativeError,
-    adaptive.plan.closure.selectedElementIds.length, "dense-direct");
+    adaptive.plan.closure.selectedElementIds.length,
+    adaptiveSolverBackend === "sparse" ? "sparse-IC0-PCG" : "dense-direct");
   const uniformEstimate = estimateQ4StressError(uniformGenerated.model, uniformSolve, "plane-stress");
   const uniformRow = metric("uniform-2x", uniformGenerated.model, uniformSolve, uniformElapsed,
     uniformEstimate.globalRelativeError, baseModel.elements.length, "sparse-IC0-PCG");
@@ -243,6 +254,7 @@ export function runQ4AdaptiveVsUniformStudy(
       uniformCircumferentialDivisions: baseCircumferentialDivisions * 2,
       uniformRadialDivisions: baseRadialDivisions * 2,
       targetFraction,
+      adaptiveSolverBackend,
       farFieldStress: definition.farFieldStress,
       youngsModulus: definition.E,
       poissonRatio: definition.nu,
@@ -258,7 +270,9 @@ export function runQ4AdaptiveVsUniformStudy(
     note: [
       "The circular-hole Kirsch problem, material, remote affine boundary displacement and physical sampling ring are shared by all strategies.",
       "Uniform refinement doubles both circumferential and radial divisions; adaptive refinement performs one Dörfler-marked red-refinement cycle with 2:1 closure and MPC enforcement.",
-      "The adaptive workflow currently uses a dense direct solver capped at 300 DOFs; base and uniform cases use sparse IC(0)-PCG. Runtime is therefore not a like-for-like solver-speed comparison.",
+      adaptiveSolverBackend === "sparse"
+        ? "All three strategies use sparse IC(0)-PCG with the same requested tolerance; mesh topology and refinement strategy remain the comparison variables."
+        : "The adaptive workflow uses dense direct solving capped at 300 DOFs, while base and uniform cases use sparse IC(0)-PCG. Runtime is not a like-for-like solver-speed comparison.",
       "Stress error is evaluated at the exact fixed physical target coordinates: inverse-isoparametric Q4 point location followed by interpolation of first-order SPR-recovered nodal tensor components. No nearest-Gauss-point offset is introduced.",
       "The ZZ-style global recovery indicator is heuristic and is not the same as the independent Kirsch stress error.",
       "One mesh pair and one adaptive cycle do not establish general superiority, convergence rate, or engineering certification."
@@ -287,6 +301,7 @@ export type Q4AdaptiveMultiCycleStudy = {
     sampleCount: number;
     targetFraction: number;
     maximumRequestedCycles: number;
+    adaptiveSolverBackend: "dense" | "sparse";
   };
   rows: Q4AdaptiveMultiCycleRow[];
   note: string[];
@@ -295,8 +310,9 @@ export type Q4AdaptiveMultiCycleStudy = {
 /**
  * Runs the multi-cycle adaptive workflow repeatedly with increasing cycle
  * budgets so each solved cycle can be compared against the independent
- * Kirsch field at identical physical sample coordinates. The dense adaptive
- * backend and 300-DOF ceiling remain in force.
+ * Kirsch field at identical physical sample coordinates. The adaptive backend
+ * can be dense (default) or sparse; sparse mode uses the same PCG backend as
+ * the base and uniform comparison meshes.
  */
 export function runQ4AdaptiveMultiCycleStudy(
   options: Q4AdaptiveVsUniformOptions & { maxCycles?: number } = {}
@@ -306,6 +322,8 @@ export function runQ4AdaptiveMultiCycleStudy(
   const targetFraction = options.targetFraction ?? 0.5;
   const sampleCount = options.sampleCount ?? 16;
   const maxCycles = options.maxCycles ?? 2;
+  const adaptiveSolverBackend = options.adaptiveSolverBackend ?? "dense";
+  const adaptiveDofLimit = adaptiveSolverBackend === "sparse" ? MAX_SPARSE_Q4_DOF : MAX_Q4_DENSE_DOF;
   if (!Number.isSafeInteger(maxCycles) || maxCycles < 1 || maxCycles > 3) {
     throw new Error("Multi-cycle Kirsch study supports one to three requested adaptive cycles.");
   }
@@ -321,11 +339,13 @@ export function runQ4AdaptiveMultiCycleStudy(
     const result = solveQ4Adaptive(baseModel, {
       maxCycles: cycleBudget,
       targetGlobalRelativeIndicator: 0,
-      maxDegreesOfFreedom: 300,
+      maxDegreesOfFreedom: adaptiveDofLimit,
       minRelativeIndicatorReduction: 0,
       stagnationWindow: maxCycles + 1,
       markingFraction: targetFraction,
-      formulation: "plane-stress"
+      formulation: "plane-stress",
+      solverBackend: adaptiveSolverBackend,
+      sparseSolverOptions: { tolerance: 1e-9, preconditioner: "ichol0" }
     });
     const actualCycle = result.cyclesCompleted;
     if (actualCycle !== cycleBudget) break;
@@ -345,7 +365,7 @@ export function runQ4AdaptiveMultiCycleStudy(
     });
   }
   if (rows.length < 2) {
-    throw new Error("Multi-cycle Kirsch study could not complete even one adaptive cycle within the dense solver DOF limit.");
+    throw new Error("Multi-cycle Kirsch study could not complete even one adaptive cycle within the selected solver DOF limit.");
   }
   return {
     definition: {
@@ -353,13 +373,16 @@ export function runQ4AdaptiveMultiCycleStudy(
       baseRadialDivisions,
       sampleCount,
       targetFraction,
-      maximumRequestedCycles: maxCycles
+      maximumRequestedCycles: maxCycles,
+      adaptiveSolverBackend
     },
     rows,
     note: [
       "Each row is produced by rerunning the same base model with a cycle budget equal to the row's cycle number; this makes the mesh and solution at each recorded cycle independently reproducible.",
       "Stress is sampled at identical fixed physical coordinates using inverse-isoparametric Q4 location and SPR-recovered nodal stress interpolation, then compared with the infinite-plate Kirsch field.",
-      "The current multi-cycle adaptive solve uses dense direct solving with a 300-DOF ceiling. If a later requested cycle exceeds the cap, the study returns the last completed cycle rather than exceeding the limit.",
+      adaptiveSolverBackend === "sparse"
+        ? "All adaptive cycles use sparse IC(0)-PCG with a 10,000-DOF ceiling; if a later requested cycle exceeds the cap, the study returns the last completed cycle."
+        : "The adaptive solve uses dense direct solving with a 300-DOF ceiling; if a later requested cycle exceeds the cap, the study returns the last completed cycle.",
       "The SPR-plus-interior-edge-traction-jump indicator is heuristic. Neither a decreasing indicator nor a decreasing Kirsch error is assumed; finite-boundary and polygonal-hole effects remain in the independent comparison.",
       "This is a numerical diagnostic, not a proof of convergence, a design-code check, or qualification against a commercial finite-element package."
     ]

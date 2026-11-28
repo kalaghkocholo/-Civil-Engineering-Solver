@@ -67,6 +67,18 @@ describe("Q4 adaptive versus uniform refinement study", () => {
     expect(study.note.join(" ")).toMatch(/not establish general superiority/);
   });
 
+  it("supports a like-for-like sparse PCG comparison for all three mesh strategies", () => {
+    const study = runQ4AdaptiveVsUniformStudy({
+      halfWidth: 6, sampleRadius: 1.5, sampleCount: 8,
+      baseCircumferentialDivisions: 8, baseRadialDivisions: 2,
+      targetFraction: 0.5, adaptiveSolverBackend: "sparse"
+    });
+    expect(study.definition.adaptiveSolverBackend).toBe("sparse");
+    expect(study.rows.every(row => row.solver === "sparse-IC0-PCG")).toBe(true);
+    expect(study.rows.every(row => row.forceBalanceRelative < 1e-7)).toBe(true);
+    expect(study.note.join(" ")).toMatch(/same requested tolerance/);
+  });
+
   it("rejects invalid mesh and marking inputs", () => {
     expect(() => runQ4AdaptiveVsUniformStudy({ baseCircumferentialDivisions: 10 }))
       .toThrow(/valid base mesh/);
