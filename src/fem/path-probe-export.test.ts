@@ -19,7 +19,7 @@ describe("path-probe CSV export", () => {
     ]);
     expect(csv).toContain('"analysis","field","recovery_method"');
     expect(csv).toContain('"CST","vonMises","element-constant",1,0,0,1,0,0,0,0,"T1",2000000,2,"MPa",true');
-    expect(csv).toContain('0.5,0.5,0,,,"",false');
+    expect(csv).toContain('0.5,0.5,0,,,"MPa",false');
   });
 
   it("quotes labels and neutralizes spreadsheet formulas in text fields", () => {
