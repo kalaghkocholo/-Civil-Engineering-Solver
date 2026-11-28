@@ -100,7 +100,7 @@ export function evaluateQ4ElementQuality(
   const maxAspectRatio = maxEdge / minEdge;
   const maxSkewness = Math.max(...cornerCosines);
   const minimumAngleDegrees = Math.min(...cornerAngles);
-  const area = jacobians.reduce((sum, value) => sum + value, 0) / 4;
+  const area = jacobians.reduce((sum, value) => sum + value, 0);
   if (![minScaledJacobian, maxAspectRatio, maxSkewness, minimumAngleDegrees, area].every(Number.isFinite)) {
     throw new Error(`Q4 element ${elementId} has non-finite geometric quality metrics.`);
   }
