@@ -130,3 +130,9 @@
 @media(max-width:760px){.mesh-generator-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.mesh-generator-controls .small-action{grid-column:1/-1;justify-content:center}}
 
 .path-probe-data{margin-top:12px;border-top:1px solid #344651;padding-top:9px}.path-probe-data summary{cursor:pointer;color:#9bd9ca;font-size:10px;padding:5px 0}.path-probe-data .result-head,.path-probe-data .result-row{grid-template-columns:.45fr repeat(6,minmax(90px,1fr));min-width:850px}
+
+.path-waypoint-row{grid-column:1/-1;display:grid;grid-template-columns:auto repeat(2,minmax(100px,1fr)) auto;gap:10px;align-items:end;padding:8px 10px;border:1px solid #344955;border-radius:5px;background:#101c26}
+.path-waypoint-row>strong{font-size:9px;letter-spacing:1px;color:#9bd9ca;padding-bottom:9px}
+.path-waypoint-row label{display:flex;flex-direction:column;gap:5px;font-size:8px;letter-spacing:1px;color:#8499a8}
+.path-waypoint-row button{min-height:34px;justify-content:center}
+@media(max-width:520px){.path-waypoint-row{grid-template-columns:1fr 1fr}.path-waypoint-row>strong{grid-column:1/-1}.path-waypoint-row button{grid-column:1/-1}}
