@@ -37,16 +37,17 @@ describe("Q4 adaptive topology", () => {
     const base = mesh(3, 1);
     const plan = createQ4RefinementClosurePlan(base, ["Q1"], { Q1: 1, Q2: 0, Q3: 0 });
     expect(plan.requestedElementIds).toEqual(["Q1"]);
-    expect(plan.selectedElementIds).toEqual(["Q1"]);
-    expect(plan.closureElementIds).toEqual([]);
-    expect(plan.resultingLevels).toEqual({ Q1: 2, Q2: 0, Q3: 0 });
+    expect(plan.selectedElementIds).toEqual(["Q1", "Q2"]);
+    expect(plan.closureElementIds).toEqual(["Q2"]);
+    expect(plan.resultingLevels).toEqual({ Q1: 2, Q2: 1, Q3: 0 });
   });
 
-  it("propagates closure across a chain when level differences require it", () => {
-    const base = mesh(3, 1);
-    const plan = createQ4RefinementClosurePlan(base, ["Q1"], { Q1: 1, Q2: 0, Q3: 0 });
-    expect(plan.selectedElementIds).toEqual(["Q1"]);
-    expect(plan.resultingLevels.Q1 - plan.resultingLevels.Q2).toBe(2);
+  it("propagates closure to the next neighbor along a graded refinement chain", () => {
+    const base = mesh(4, 1);
+    const plan = createQ4RefinementClosurePlan(base, ["Q1", "Q2"], { Q1: 1, Q2: 1, Q3: 0, Q4: 0 });
+    expect(plan.selectedElementIds).toEqual(["Q1", "Q2", "Q3"]);
+    expect(plan.closureElementIds).toEqual(["Q3"]);
+    expect(plan.resultingLevels).toEqual({ Q1: 2, Q2: 2, Q3: 1, Q4: 0 });
   });
 
   it("adds a neighbor exactly when the proposed level gap would exceed one", () => {
