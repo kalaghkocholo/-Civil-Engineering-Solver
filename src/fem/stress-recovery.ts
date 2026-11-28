@@ -10,10 +10,13 @@ export type NodalRecoveryContribution = {
   nodeId:string;
   elementId:string;
   materialId:string;
+  regionId:string;
   elementState:RecoveredContinuumState;
   averagedState:RecoveredContinuumState;
   smoothingDeltaNorm:number;
 };
+export type StressRecoveryOptions = { maxNormalizedJump?:number };
+const DEFAULT_MAX_NORMALIZED_JUMP = 0.25;
 export type StressRecoveryResult = {
   method:"CST-area-weighted-material-region-average"|"Q4-gauss-point-extrapolation-and-area-weighted-material-region-average";
   contributions:NodalRecoveryContribution[];
@@ -46,28 +49,39 @@ function weightedAverage(items:{state:RecoveredContinuumState;weight:number}[]):
   if(!finiteState(result)||!Number.isFinite(stress.vonMises)) throw new Error("Stress recovery produced non-finite averaged state.");
   return result;
 }
-function assembleContributions(
-  method:StressRecoveryResult["method"],
-  raw:{nodeId:string;elementId:string;materialId:string;weight:number;state:RecoveredContinuumState}[],
-  note:string
-):StressRecoveryResult {
-  const groups=new Map<string,typeof raw>();
-  for(const item of raw){
-    if(!Number.isFinite(item.weight)||item.weight<=0||!finiteState(item.state)) throw new Error("Stress recovery input contains invalid element state or weight.");
-    const key=item.materialId+"\u0000"+item.nodeId;
-    const group=groups.get(key)??[];group.push(item);groups.set(key,group);
+function elementAdjacency(elements:{id:string;nodes:string[]}[]):Set<string>{
+  const edges=new Map<string,string[]>();
+  for(const element of elements){
+    const n=element.nodes;
+    const pairs=n.length===3?[[n[0],n[1]],[n[1],n[2]],[n[2],n[0]]]:[[n[0],n[1]],[n[1],n[2]],[n[2],n[3]],[n[3],n[0]]];
+    for(const pair of pairs){const key=[...pair].sort().join("\u0000");const owners=edges.get(key)??[];owners.push(element.id);edges.set(key,owners);}
   }
-  const averaged=new Map<string,RecoveredContinuumState>();
-  for(const [key,items] of groups) averaged.set(key,weightedAverage(items.map(item=>({state:item.state,weight:item.weight}))));
-  const contributions=raw.map(item=>{
-    const average=averaged.get(item.materialId+"\u0000"+item.nodeId)!;
-    return {nodeId:item.nodeId,elementId:item.elementId,materialId:item.materialId,elementState:item.state,
-      averagedState:average,smoothingDeltaNorm:differenceNorm(item.state,average)};
-  });
+  const adjacent=new Set<string>();
+  for(const [edge,owners] of edges){if(owners.length>2)throw new Error("Stress recovery found a non-manifold edge "+edge.replace("\u0000"," / ")+".");if(owners.length===2)adjacent.add([owners[0],owners[1]].sort().join("\u0000"));}
+  return adjacent;
+}
+function normalizedStressJump(a:RecoveredContinuumState,b:RecoveredContinuumState):number{
+  const norm=(s:RecoveredStress)=>Math.hypot(s.sx,s.sy,Math.SQRT2*s.txy,s.sz);
+  const jump=Math.hypot(a.stress.sx-b.stress.sx,a.stress.sy-b.stress.sy,Math.SQRT2*(a.stress.txy-b.stress.txy),a.stress.sz-b.stress.sz);
+  return jump/Math.max(norm(a.stress),norm(b.stress),1);
+}
+function assembleContributions(method:StressRecoveryResult["method"],raw:{nodeId:string;elementId:string;materialId:string;weight:number;state:RecoveredContinuumState}[],note:string,adjacent:Set<string>,maxNormalizedJump:number):StressRecoveryResult{
+  if(!Number.isFinite(maxNormalizedJump)||maxNormalizedJump<0||maxNormalizedJump>2)throw new Error("Stress recovery maximum normalized jump must be finite and between 0 and 2.");
+  const groups=new Map<string,typeof raw>();
+  for(const item of raw){if(!Number.isFinite(item.weight)||item.weight<=0||!finiteState(item.state))throw new Error("Stress recovery input contains invalid element state or weight.");const key=item.materialId+"\u0000"+item.nodeId;const group=groups.get(key)??[];group.push(item);groups.set(key,group);}
+  const contributions:NodalRecoveryContribution[]=[];
+  for(const items of groups.values()){
+    const remaining=new Set(items.map((_,index)=>index));let regionIndex=0;
+    while(remaining.size){const seed=remaining.values().next().value as number;remaining.delete(seed);const cluster=[seed],queue=[seed];
+      while(queue.length){const current=queue.shift()!;for(const candidate of [...remaining]){const a=items[current],b=items[candidate];const pair=[a.elementId,b.elementId].sort().join("\u0000");if(adjacent.has(pair)&&normalizedStressJump(a.state,b.state)<=maxNormalizedJump){remaining.delete(candidate);cluster.push(candidate);queue.push(candidate);}}}
+      const clusterItems=cluster.map(index=>items[index]);const average=weightedAverage(clusterItems.map(item=>({state:item.state,weight:item.weight})));
+      const regionId=clusterItems[0].materialId+":"+clusterItems[0].nodeId+":"+regionIndex++;
+      for(const item of clusterItems)contributions.push({nodeId:item.nodeId,elementId:item.elementId,materialId:item.materialId,regionId,elementState:item.state,averagedState:average,smoothingDeltaNorm:differenceNorm(item.state,average)});
+    }
+  }
   return {method,contributions,note,maxSmoothingDeltaNorm:contributions.reduce((max,item)=>Math.max(max,item.smoothingDeltaNorm),0)};
 }
-
-export function recoverCSTNodalStress(model:PlaneStressCSTModel,result:PlaneStressCSTResult):StressRecoveryResult {
+export function recoverCSTNodalStress(model:PlaneStressCSTModel,result:PlaneStressCSTResult,options:StressRecoveryOptions={}):StressRecoveryResult {
   const materials=new Set(model.materials.map(m=>m.id));
   const raw:{nodeId:string;elementId:string;materialId:string;weight:number;state:RecoveredContinuumState}[]=[];
   for(const element of model.elements){
@@ -79,8 +93,9 @@ export function recoverCSTNodalStress(model:PlaneStressCSTModel,result:PlaneStre
     if(!finiteState(recovered)) throw new Error(`CST recovery has non-finite results for element ${element.id}.`);
     for(const nodeId of element.nodes) raw.push({nodeId,elementId:element.id,materialId:element.material,weight:state.area,state:recovered});
   }
+  const threshold=options.maxNormalizedJump??DEFAULT_MAX_NORMALIZED_JUMP;
   return assembleContributions("CST-area-weighted-material-region-average",raw,
-    "CST has constant strain and stress per element. Nodal values are area-weighted averages of adjacent element-constant states, partitioned by material ID; different materials are never blended. Smoothing deltas are differences from this average, not error estimates.");
+    "CST stress is constant per element. Nodal averaging is area-weighted and restricted to edge-connected same-material contributions with normalized tensor-stress jump <= "+threshold+". This heuristic preserves strong same-material jumps; it is not an error estimator.",elementAdjacency(model.elements),threshold);
 }
 
 function solve4(matrix:number[][],rhs:number[]):number[]{
@@ -97,7 +112,7 @@ function solve4(matrix:number[][],rhs:number[]):number[]{
 }
 
 export function recoverQ4NodalStress(
-  model:PlaneStressQ4Model,result:PlaneStressQ4Result,formulation:CSTFormulation="plane-stress"
+  model:PlaneStressQ4Model,result:PlaneStressQ4Result,formulation:CSTFormulation="plane-stress",options:StressRecoveryOptions={}
 ):StressRecoveryResult{
   if(formulation!=="plane-stress"&&formulation!=="plane-strain")throw new Error("Unsupported Q4 stress recovery formulation.");
   const materials=new Set(model.materials.map(m=>m.id));
@@ -123,6 +138,7 @@ export function recoverQ4NodalStress(
       raw.push({nodeId:element.nodes[i],elementId:element.id,materialId:element.material,weight:elementResult.area,state});
     }
   }
+  const threshold=options.maxNormalizedJump??DEFAULT_MAX_NORMALIZED_JUMP;
   return assembleContributions("Q4-gauss-point-extrapolation-and-area-weighted-material-region-average",raw,
-    "Q4 tensor stress and strain components are extrapolated from the four 2×2 Gauss points to element nodes; von Mises is recomputed from the extrapolated tensor. Shared-node averages are area-weighted and partitioned by material ID. Extrapolated values may overshoot and are not error estimates.");
+    "Q4 tensor components are extrapolated from four 2x2 Gauss points; von Mises is recomputed from the tensor. Nodal averaging is restricted to edge-connected same-material contributions with normalized tensor-stress jump <= "+threshold+". This heuristic is not an error estimator; extrapolated values may overshoot.",elementAdjacency(model.elements),threshold);
 }

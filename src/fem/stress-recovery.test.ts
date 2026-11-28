@@ -42,11 +42,27 @@ describe("continuum nodal stress recovery",()=>{
    T1:{area:1,strain:{ex:0,ey:0,gammaXY:0},stress:{sx:10e6,sy:0,txy:0,sz:0}},
    T2:{area:3,strain:{ex:100,ey:0,gammaXY:0},stress:{sx:30e6,sy:0,txy:0,sz:0}}
   }};
-  const recovered=recoverCSTNodalStress(model,result);
+  const recovered=recoverCSTNodalStress(model,result,{maxNormalizedJump:0.8});
   const shared=recovered.contributions.filter(x=>x.nodeId==="A");
   expect(shared[0].averagedState.stress.sx).toBeCloseTo(25e6,4);
   expect(shared[0].smoothingDeltaNorm).toBeCloseTo(15e6,4);
   expect(shared[1].smoothingDeltaNorm).toBeCloseTo(5e6,4);
+ });
+ it("splits same-material stress jumps but retains smooth neighboring gradients",()=>{
+  const model:PlaneStressCSTModel={nodes:[{id:"A",x:0,y:0},{id:"B",x:1,y:0},{id:"C",x:1,y:1},{id:"D",x:0,y:1},{id:"E",x:2,y:0},{id:"F",x:2,y:1}],
+   materials:[{id:"m",E:100,nu:.25,thickness:1}],
+   elements:[{id:"L",nodes:["A","B","C","D"],material:"m"},{id:"R",nodes:["B","E","F","C"],material:"m"}],loads:[],supports:[]};
+  const make=(sx:number)=>({area:1,strain:{ex:0,ey:0,gammaXY:0},stress:{sx,sy:0,txy:0,sz:0}});
+  const sharp=recoverCSTNodalStress(model,{elements:{L:make(10),R:make(100)}} as any);
+  const atB=sharp.contributions.filter(c=>c.nodeId==="B");
+  expect(atB).toHaveLength(2);
+  expect(atB[0].regionId).not.toBe(atB[1].regionId);
+  expect(atB[0].averagedState.stress.sx).toBeCloseTo(10,10);
+  expect(atB[1].averagedState.stress.sx).toBeCloseTo(100,10);
+  const smooth=recoverCSTNodalStress(model,{elements:{L:make(10),R:make(11)}} as any);
+  const smoothAtB=smooth.contributions.filter(c=>c.nodeId==="B");
+  expect(smoothAtB[0].regionId).toBe(smoothAtB[1].regionId);
+  expect(smoothAtB[0].averagedState.stress.sx).toBeCloseTo(10.5,10);
  });
  it("keeps Q4 material-interface nodal averages separate",()=>{
   const g=1/Math.sqrt(3);

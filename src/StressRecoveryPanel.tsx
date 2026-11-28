@@ -22,7 +22,7 @@ export default function StressRecoveryPanel({ recovery, family }:{recovery:Stres
       {recovery.contributions.map((item,index)=>{
         const state=item[selected];
         return <div className="result-row" key={item.elementId+"-"+item.nodeId+"-"+index}>
-          <strong>{item.nodeId} / {item.elementId}</strong><span>{item.materialId}</span>
+          <strong>{item.nodeId} / {item.elementId}</strong><span>{item.materialId} · {item.regionId}</span>
           <span>{(state.stress.sx/1e6).toFixed(4)}</span><span>{(state.stress.sy/1e6).toFixed(4)}</span>
           <span>{(state.stress.txy/1e6).toFixed(4)}</span><span>{(state.stress.sz/1e6).toFixed(4)}</span>
           <span>{(state.stress.vonMises/1e6).toFixed(4)}</span>
@@ -30,6 +30,6 @@ export default function StressRecoveryPanel({ recovery, family }:{recovery:Stres
         </div>;
       })}
     </div>
-    <p className="disclaimer">RECOVERY LIMITATIONS <span>{recovery.note} Averaging is partitioned by material ID, but same-material sharp stress discontinuities may still be smoothed; inspect the one-sided values and stress-jump diagnostic.</span></p>
+    <p className="disclaimer">RECOVERY LIMITATIONS <span>{recovery.note} Averaging is restricted to edge-connected regions passing a normalized tensor-stress-jump heuristic; inspect region IDs and the one-sided values. The threshold is not an error estimator.</span></p>
   </article>;
 }
