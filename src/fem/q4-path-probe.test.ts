@@ -45,6 +45,16 @@ describe("Q4 straight path extraction", () => {
     expect(probe.samples.every(sample => sample.elementId === "Q1")).toBe(true);
   });
 
+  it("samples a multi-segment path using cumulative distance and preserves nodal interpolation", () => {
+    const probe = extractQ4Path(model, result, {
+      points: [{ x: 0, y: 0.5 }, { x: 1, y: 0.5 }, { x: 1, y: 1 }], samples: 4
+    }, "ux");
+    expect(probe.samples.map(sample => sample.distance)).toEqual([0, 0.5, 1, 1.5]);
+    expect(probe.samples.map(sample => sample.x)).toEqual([0, 0.5, 1, 1]);
+    expect(probe.samples.map(sample => sample.y)).toEqual([0.5, 0.5, 0.5, 1]);
+    expect(probe.samples.map(sample => sample.value)).toEqual([0, 0.5, 1, 1]);
+  });
+
   it("reconstructs stress from four Gauss points and labels the recovery method", () => {
     const probe = extractQ4Path(model, result, {
       start: { x: 1, y: 0.5 }, end: { x: 1, y: 0.5 }, samples: 2
