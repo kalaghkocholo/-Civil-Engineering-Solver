@@ -9,13 +9,15 @@ import { evaluateQ4ElementQuality, summarizeQ4MeshQuality, type Q4ElementQuality
 import type { CSTFormulation } from "./plane-stress-cst";
 import type { PlaneStressQ4Result } from "./plane-stress-q4";
 import type { Q4HangingNodeConstraint } from "./q4-hanging-node";
+import { solveSparseCholesky } from "./sparse-cholesky";
 
 export const MAX_SPARSE_Q4_DOF = 10_000;
-export type SparseQ4Options = { tolerance?: number; maxIterations?: number; preconditioner?: "auto" | "jacobi" | "ichol0" };
+export type SparseQ4Options = { tolerance?: number; maxIterations?: number; preconditioner?: "auto" | "jacobi" | "ichol0"; linearSolver?: "pcg" | "sparse-direct" };
 export type SparsePlaneStressQ4Result = PlaneStressQ4Result & {
   solver: {
-    method: "jacobi-preconditioned-conjugate-gradient" | "incomplete-cholesky-zero-fill-pcg";
+    method: "jacobi-preconditioned-conjugate-gradient" | "incomplete-cholesky-zero-fill-pcg" | "sparse-direct-cholesky";
     iterations: number; relativeResidual: number; preconditionerShift: number;
+    factorNonzeros?: number; fillInNonzeros?: number;
     requestedPreconditioner: "auto" | "jacobi" | "ichol0"; fallbackReason: string | null;
   };
 };
@@ -208,7 +210,7 @@ function validateRigidModes(
 }
 type Preconditioner = {
   apply: (residual: number[]) => number[];
-  method: "jacobi-preconditioned-conjugate-gradient" | "incomplete-cholesky-zero-fill-pcg";
+  method: "jacobi-preconditioned-conjugate-gradient" | "incomplete-cholesky-zero-fill-pcg" | "sparse-direct-cholesky";
   diagonalShift: number;
 };
 
@@ -503,7 +505,20 @@ export function solveQ4_2DSparse(
   let preconditioner: Preconditioner;
   let solved: ReturnType<typeof pcg>;
   let fallbackReason: string | null = null;
-  if (requestedPreconditioner === "auto") {
+  let directDiagnostics: { factorNonzeros: number; fillInNonzeros: number } | null = null;
+  if (options.linearSolver !== undefined && options.linearSolver !== "pcg" && options.linearSolver !== "sparse-direct") {
+    throw new Error("Sparse Q4 linearSolver must be pcg or sparse-direct.");
+  }
+  if (options.linearSolver === "sparse-direct") {
+    // Cholesky consumes one lower-triangular copy of the free, MPC-reduced SPD matrix.
+    const lowerRows = reducedRows.map((row, index) => new Map(
+      [...row].filter(([column, coefficient]) => column <= index && coefficient !== 0)
+    ));
+    const direct = solveSparseCholesky(lowerRows, rhs, { maxDimension: 2_000 });
+    solved = { solution: direct.solution, iterations: 0, relativeResidual: direct.relativeResidual };
+    preconditioner = { apply: residual => residual, method: "sparse-direct-cholesky", diagonalShift: 0 };
+    directDiagnostics = { factorNonzeros: direct.factorNonzeros, fillInNonzeros: direct.fillInNonzeros };
+  } else if (requestedPreconditioner === "auto") {
     try {
       preconditioner = buildPreconditioner(reducedRows, diagonal, "ichol0");
       solved = pcg(multiply, rhs, preconditioner.apply, tolerance, maxIterations);
@@ -572,7 +587,7 @@ export function solveQ4_2DSparse(
     solver: {
       method: preconditioner.method, iterations: solved.iterations,
       relativeResidual: solved.relativeResidual, preconditionerShift: preconditioner.diagonalShift,
-      requestedPreconditioner, fallbackReason
+      ...(directDiagnostics ?? {}), requestedPreconditioner, fallbackReason
     }
   };
 }
