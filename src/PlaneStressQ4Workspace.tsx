@@ -19,6 +19,8 @@ import { diagnoseQ4StressJumps } from "./fem/stress-jump";
 import StressJumpPanel from "./StressJumpPanel";
 import StressRecoveryPanel from "./StressRecoveryPanel";
 import { recoverQ4NodalStress } from "./fem/stress-recovery";
+import { createStructuredQ4ConvergenceLevels } from "./fem/q4-mesh-refinement";
+import { runQ4MeshConvergenceStudyInWorker, type Q4MeshConvergenceStudy } from "./fem/solver-client";
 
 type Q4ContourField = "vonMises" | "sx" | "sy" | "txy" | "ex" | "ey" | "gammaXY";
 const Q4_PATH_FIELDS: { value: Q4PathField; label: string; unit: string }[] = [
@@ -104,6 +106,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   const [bendingStudy, setBendingStudy] = useState<Q4CantileverStudy | null>(null);
   const [kirschStudy, setKirschStudy] = useState<Q4KirschConvergenceStudy | null>(null);
   const [recoveryStudy, setRecoveryStudy] = useState<Q4KirschRecoveryRow[] | null>(null);
+  const [meshConvergenceStudy, setMeshConvergenceStudy] = useState<Q4MeshConvergenceStudy | null>(null);
   const [benchmarkBusy, setBenchmarkBusy] = useState(false);
   const [formulation, setFormulation] = useState<CSTFormulation>("plane-stress");
   const stressJumpState = useMemo(() => {
@@ -211,6 +214,19 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
     } finally {
       setBenchmarkBusy(false);
     }
+  }
+
+  async function runMeshConvergenceStudy() {
+    if (busy || benchmarkBusy) return;
+    setBenchmarkBusy(true); setError(""); setMeshConvergenceStudy(null);
+    setNotice("Building compatible structured Q4 mesh levels and solving them in a background worker…");
+    try {
+      const levels=createStructuredQ4ConvergenceLevels(model);
+      const probe={x:(Math.min(...model.nodes.map(n=>n.x))+Math.max(...model.nodes.map(n=>n.x)))/2,y:(Math.min(...model.nodes.map(n=>n.y))+Math.max(...model.nodes.map(n=>n.y)))/2};
+      const study=await runQ4MeshConvergenceStudyInWorker(levels,{probe,formulation});
+      setMeshConvergenceStudy(study); setNotice("Structured Q4 mesh-convergence study completed. Review response changes, solver residuals and probe sampling offsets.");
+    } catch(cause) { setError(cause instanceof Error?cause.message:"Q4 mesh-convergence study failed."); setNotice(""); }
+    finally { setBenchmarkBusy(false); }
   }
 
   async function runRecoveryStudy() {
@@ -461,7 +477,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
           <label>THICKNESS · m<input type="number" min="0" step="any" value={thickness} onChange={e => setThickness(e.currentTarget.valueAsNumber)} /></label>
           <label>TOTAL X LOAD · N<input type="number" step="any" value={totalForce} onChange={e => setTotalForce(e.currentTarget.valueAsNumber)} /></label>
         </div>
-        <div className="panel-actions"><button className="small-action" onClick={generateMesh}><Plus size={14} /> Generate Q4 mesh</button><label>FORMULATION<select value={formulation} disabled={busy || benchmarkBusy} onChange={e => { setFormulation(e.target.value as CSTFormulation); setResult(null); setRecoveryStudy(null); }}><option value="plane-stress">Plane stress</option><option value="plane-strain">Plane strain</option></select></label><label>SOLVER<select value={solverMode} disabled={busy || benchmarkBusy} onChange={e => setSolverMode(e.target.value as "auto" | "dense" | "sparse")}><option value="auto">Automatic</option><option value="dense">Dense direct</option><option value="sparse">Sparse PCG</option></select></label><button className="small-action" disabled={busy || benchmarkBusy} onClick={runBendingBenchmark}><Activity size={14} /> {benchmarkBusy ? "RUNNING BENDING STUDY…" : "RUN BENDING BENCHMARK"}</button><button className="small-action" disabled={busy || benchmarkBusy} onClick={runKirschBenchmark}><Activity size={14} /> {benchmarkBusy ? "RUNNING BENCHMARK…" : "RUN KIRSCH VALIDATION"}</button><button className="solve-button" disabled={busy || benchmarkBusy} onClick={solve}><Play size={15} fill="currentColor" /> {busy ? "SOLVING..." : result ? "RE-RUN ANALYSIS" : "SOLVE Q4 MODEL"}</button></div>
+        <div className="panel-actions"><button className="small-action" onClick={generateMesh}><Plus size={14} /> Generate Q4 mesh</button><label>FORMULATION<select value={formulation} disabled={busy || benchmarkBusy} onChange={e => { setFormulation(e.target.value as CSTFormulation); setResult(null); setRecoveryStudy(null); }}><option value="plane-stress">Plane stress</option><option value="plane-strain">Plane strain</option></select></label><label>SOLVER<select value={solverMode} disabled={busy || benchmarkBusy} onChange={e => setSolverMode(e.target.value as "auto" | "dense" | "sparse")}><option value="auto">Automatic</option><option value="dense">Dense direct</option><option value="sparse">Sparse PCG</option></select></label><button className="small-action" disabled={busy || benchmarkBusy} onClick={runBendingBenchmark}><Activity size={14} /> {benchmarkBusy ? "RUNNING BENDING STUDY…" : "RUN BENDING BENCHMARK"}</button><button className="small-action" disabled={busy || benchmarkBusy} onClick={runKirschBenchmark}><Activity size={14} /> {benchmarkBusy ? "RUNNING BENCHMARK…" : "RUN KIRSCH VALIDATION"}</button><button className="small-action" disabled={busy || benchmarkBusy} onClick={runMeshConvergenceStudy}><Activity size={14} /> {benchmarkBusy ? "RUNNING STUDY…" : "MESH CONVERGENCE STUDY"}</button><button className="solve-button" disabled={busy || benchmarkBusy} onClick={solve}><Play size={15} fill="currentColor" /> {busy ? "SOLVING..." : result ? "RE-RUN ANALYSIS" : "SOLVE Q4 MODEL"}</button></div>
         <p className="hint">The mesh generator applies a uniform horizontal traction to the right boundary and fixes the left boundary. Edit the geometry, material and load values above, then regenerate to apply them. Automatic mode selects dense direct solving up to 300 DOFs and sparse PCG above that limit. Sparse Q4 uses shifted incomplete-Cholesky IC(0) preconditioning by default; Jacobi remains available as an explicit fallback in the solver API. The sparse path is guarded at 10,000 DOFs and requires an SPD, stable, adequately restrained model. Q4 results are retained at four Gauss points per element.</p>
       </article>
       <article className="panel model-panel">
@@ -733,6 +749,15 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
           </div>
         </details>}
         {pathProbe && !pathLimits && <div className="empty">The selected path does not intersect the current Q4 mesh.</div>}
+      </article>}
+      {meshConvergenceStudy && <article className="panel results">
+        <div className="panel-title"><div><label>06 / NUMERICAL CONVERGENCE DIAGNOSTIC</label><h2>Structured Q4 mesh convergence</h2></div><small className="success">COMPLETED</small></div>
+        <p className="hint">Fixed physical stress probe: X = {meshConvergenceStudy.probe.x.toExponential(4)} m, Y = {meshConvergenceStudy.probe.y.toExponential(4)} m. Nearest-Gauss-point sampling offset is reported per level.</p>
+        <div className="result-table continuum-result-table"><div className="result-head"><span>MESH</span><span>NODES</span><span>ELEMENTS</span><span>MAX U · mm</span><span>PROBE VM · MPa</span><span>REACTION · N</span><span>PCG RESIDUAL</span><span>GP OFFSET · m</span></div>
+        {meshConvergenceStudy.rows.map(row=><div className="result-row" key={row.label}><strong>{row.label}</strong><span>{row.nodes}</span><span>{row.elements}</span><span>{(row.maximumDisplacement*1000).toExponential(4)}</span><span>{(row.probeVonMises/1e6).toExponential(4)}</span><span>{row.reactionResultant.toExponential(3)}</span><span>{row.relativeResidual.toExponential(2)}</span><span>{row.probeSamplingOffset.toExponential(3)}</span></div>)}</div>
+        <h3>SUCCESSIVE-MESH RESPONSE CHANGE</h3><div className="result-table continuum-result-table"><div className="result-head"><span>LEVELS</span><span>MAX U CHANGE</span><span>PROBE VM CHANGE</span><span>REACTION CHANGE</span></div>
+        {meshConvergenceStudy.changes.map(change=><div className="result-row" key={change.to}><strong>{change.from} → {change.to}</strong><span>{(change.maximumDisplacement*100).toFixed(3)}%</span><span>{(change.probeVonMises*100).toFixed(3)}%</span><span>{(change.reactionResultant*100).toFixed(3)}%</span></div>)}</div>
+        <p className="hint">{meshConvergenceStudy.note}</p><p className="disclaimer">DIAGNOSTIC ONLY · AUTOMATIC REFINEMENT IS LIMITED TO SUPPORTED STRUCTURED RECTANGULAR MODELS · NOT A CERTIFIED CONVERGENCE PROOF</p>
       </article>}
       {bendingStudy && <article className="panel results">
         <div className="panel-title"><div><label>03 / NUMERICAL VERIFICATION</label><h2>Q4 cantilever bending study</h2></div><small className="success">COMPLETED</small></div>
