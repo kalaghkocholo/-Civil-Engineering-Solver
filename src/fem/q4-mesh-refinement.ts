@@ -1,6 +1,73 @@
 import type { PlaneStressQ4Model } from "../domain/model";
 import { MAX_STRUCTURED_MESH_NODES } from "./mesh-generator";
 export type GeneratedQ4ConvergenceLevel={label:string;model:PlaneStressQ4Model};
+/**
+ * Extends equal prescribed DOFs along axis-aligned support lines between
+ * supplied support nodes. Isolated nodes and non-uniform values stay nodal.
+ * This inference is intentionally limited to structured-grid straight lines.
+ */
+function refineSupports(
+ supports: PlaneStressQ4Model["supports"],
+ nodesById: Map<string, PlaneStressQ4Model["nodes"][number]>,
+ xi: Map<number, number>,
+ yi: Map<number, number>,
+ factor: number,
+ nid: (i: number, j: number) => string
+): PlaneStressQ4Model["supports"] {
+ const result = new Map<string, { ux: number | null; uy: number | null }>();
+ const assign = (node: string, dof: "ux" | "uy", value: number | null) => {
+  if (value === null) return;
+  const current = result.get(node) ?? { ux: null, uy: null };
+  const previous = current[dof];
+  if (previous !== null && previous !== value) {
+   throw new Error("Conflicting prescribed "+dof+" values occur while refining supports at node "+node+".");
+  }
+  current[dof] = value;
+  result.set(node, current);
+ };
+ const indexed = supports.map(support => {
+  const node = nodesById.get(support.node)!;
+  return { i: xi.get(node.x)!, j: yi.get(node.y)!, ux: support.ux, uy: support.uy };
+ });
+ for (const support of indexed) {
+  const node = nid(support.i * factor, support.j * factor);
+  assign(node, "ux", support.ux);
+  assign(node, "uy", support.uy);
+ }
+ for (const dof of ["ux", "uy"] as const) {
+  const vertical = new Map<string, { line: number; value: number; positions: number[] }>();
+  const horizontal = new Map<string, { line: number; value: number; positions: number[] }>();
+  for (const support of indexed) {
+   const value = support[dof];
+   if (value === null) continue;
+   const vk = support.i + "|" + String(value);
+   const vg = vertical.get(vk) ?? { line: support.i, value, positions: [] };
+   vg.positions.push(support.j); vertical.set(vk, vg);
+   const hk = support.j + "|" + String(value);
+   const hg = horizontal.get(hk) ?? { line: support.j, value, positions: [] };
+   hg.positions.push(support.i); horizontal.set(hk, hg);
+  }
+  const extend = (groups: typeof vertical, isVertical: boolean) => {
+   for (const group of groups.values()) {
+    const positions = [...new Set(group.positions)].sort((a,b)=>a-b);
+    if (positions.length < 2) continue;
+    for (let segment=0; segment<positions.length-1; segment++) {
+     for (let p=positions[segment]; p<=positions[segment+1]; p++) {
+      for (let k=0; k<=factor; k++) {
+       const i=isVertical?group.line*factor: p*factor+k;
+       const j=isVertical? p*factor+k:group.line*factor;
+       assign(nid(i,j),dof,group.value);
+      }
+     }
+    }
+   }
+  };
+  extend(vertical,true);
+  extend(horizontal,false);
+ }
+ return [...result].map(([node,values])=>({node,ux:values.ux,uy:values.uy}));
+}
+
 /** Nested refinement for complete axis-aligned rectilinear Q4 grids; preserves original nodal DOFs/loads and inherits edge tractions, element materials and body forces. */
 export function createStructuredQ4ConvergenceLevels(model:PlaneStressQ4Model):GeneratedQ4ConvergenceLevel[]{
  if(!model||model.nodes.length<4||!model.elements.length)throw new Error("Automatic Q4 refinement requires a non-empty rectangular mesh.");
@@ -30,7 +97,7 @@ export function createStructuredQ4ConvergenceLevels(model:PlaneStressQ4Model):Ge
   const nid=(i:number,j:number)=>"N"+(j*(rx+1)+i+1),elements:PlaneStressQ4Model["elements"]=[],parentByChild=new Map<string,string>(),childAt=new Map<string,PlaneStressQ4Model["elements"][number]>();
   for(let j=0;j<ry;j++)for(let i=0;i<rx;i++){const ci=Math.floor(i/factor),cj=Math.floor(j/factor),parent=elemAt.get(ci+","+cj)!,id="Q"+(j*rx+i+1);const child={id,nodes:[nid(i,j),nid(i+1,j),nid(i+1,j+1),nid(i,j+1)] as [string,string,string,string],material:parent.material};elements.push(child);childAt.set(i+","+j,child);parentByChild.set(id,parent.id);}
   const mapNode=(id:string)=>{const n=nodesById.get(id)!;return nid(xi.get(n.x)!*factor,yi.get(n.y)!*factor);};
-  const supports=model.supports.map(s=>({...s,node:mapNode(s.node)})),loads=model.loads.map(l=>({...l,node:mapNode(l.node)}));
+  const supports=refineSupports(model.supports,nodesById,xi,yi,factor,nid),loads=model.loads.map(l=>({...l,node:mapNode(l.node)}));
   const edgeTractions:NonNullable<PlaneStressQ4Model["edgeTractions"]>=[];
   tractions.forEach((t,index)=>{const e=elemById.get(t.element)!,p=nodesById.get(e.nodes[0])!,i=xi.get(p.x)!,j=yi.get(p.y)!;for(let k=0;k<factor;k++){let ci=i,cj=j;if(t.edge===0){ci=i*factor+k;cj=j*factor;}else if(t.edge===1){ci=i*factor+factor-1;cj=j*factor+k;}else if(t.edge===2){ci=i*factor+k;cj=j*factor+factor-1;}else{ci=i*factor;cj=j*factor+k;}const child=childAt.get(ci+","+cj);if(!child)throw new Error("Could not map edge traction "+t.id+" onto refined child edge.");edgeTractions.push({...t,id:t.id+"-R"+(index+1)+"-"+(k+1),element:child.id});}});
   const bodyForces:NonNullable<PlaneStressQ4Model["bodyForces"]>=[];
