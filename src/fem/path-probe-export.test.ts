@@ -18,8 +18,16 @@ describe("path-probe CSV export", () => {
       { distance: 0.5, x: 0.5, y: 0, elementId: null, value: null }
     ]);
     expect(csv).toContain("analysis,field,recovery_method");
-    expect(csv).toContain('"CST","vonMises","element-constant",1,0,0,1,0,0,0,0,"T1",2000000,2,"MPa",true');
+    expect(csv).toContain('"CST","vonMises","element-constant",1,0,0,1,0,"[{""x"":0,""y"":0},{""x"":1,""y"":0}]",0,0,0,"T1",2000000,2,"MPa",true');
     expect(csv).toContain('0.5,0.5,0,,,,"MPa",false');
+  });
+
+  it("exports all polyline vertices as machine-readable JSON metadata", () => {
+    const csv = createPathProbeCsv({
+      ...base,
+      vertices: [{ x: 0, y: 0 }, { x: 0.5, y: 1 }, { x: 1, y: 0 }]
+    }, [{ distance: 0, x: 0, y: 0, elementId: "T1", value: 10 }]);
+    expect(csv).toContain('"[{""x"":0,""y"":0},{""x"":0.5,""y"":1},{""x"":1,""y"":0}]"');
   });
 
   it("quotes labels and neutralizes spreadsheet formulas in text fields", () => {
@@ -43,7 +51,7 @@ describe("path-probe CSV export", () => {
     ])).toThrow(/display scale/);
     expect(() => createPathProbeCsv({ ...base, start: { x: Number.NaN, y: 0 } }, [
       { distance: 0, x: 0, y: 0, elementId: "T1", value: 1 }
-    ])).toThrow(/coordinates must be finite/);
+    ])).toThrow(/vertices must contain/);
     expect(() => createPathProbeCsv(base, [
       { distance: 0, x: 0, y: 0, elementId: "T1", value: Number.POSITIVE_INFINITY }
     ])).toThrow(/non-finite/);
