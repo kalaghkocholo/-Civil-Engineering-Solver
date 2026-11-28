@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest";
+import { createPathProbeCsv } from "./path-probe-export";
+
+const base = {
+  analysis: "CST" as const,
+  field: "vonMises",
+  recovery: "element-constant",
+  displayUnit: "MPa",
+  displayScale: 1e-6,
+  start: { x: 0, y: 0 },
+  end: { x: 1, y: 0 }
+};
+
+describe("path-probe CSV export", () => {
+  it("exports SI and display values with path coordinates and recovery metadata", () => {
+    const csv = createPathProbeCsv(base, [
+      { distance: 0, x: 0, y: 0, elementId: "T1", value: 2e6 },
+      { distance: 0.5, x: 0.5, y: 0, elementId: null, value: null }
+    ]);
+    expect(csv).toContain('"analysis","field","recovery_method"');
+    expect(csv).toContain('"CST","vonMises","element-constant",1,0,0,1,0,0,0,0,"T1",2000000,2,"MPa",true');
+    expect(csv).toContain('0.5,0.5,0,,,"",false');
+  });
+
+  it("quotes labels and neutralizes spreadsheet formulas in text fields", () => {
+    const csv = createPathProbeCsv({ ...base, field: '=HYPERLINK("bad")' }, [
+      { distance: 0, x: 0, y: 0, elementId: '=CMD()', value: 10 }
+    ]);
+    expect(csv).toContain('"\'=HYPERLINK(""bad"")"');
+    expect(csv).toContain('"\'=CMD()"');
+  });
+
+  it("rejects invalid metadata, coordinates, scales and non-finite values", () => {
+    expect(() => createPathProbeCsv({ ...base, displayScale: 0 }, [
+      { distance: 0, x: 0, y: 0, elementId: "T1", value: 1 }
+    ])).toThrow(/display scale/);
+    expect(() => createPathProbeCsv({ ...base, start: { x: Number.NaN, y: 0 } }, [
+      { distance: 0, x: 0, y: 0, elementId: "T1", value: 1 }
+    ])).toThrow(/coordinates must be finite/);
+    expect(() => createPathProbeCsv(base, [
+      { distance: 0, x: 0, y: 0, elementId: "T1", value: Number.POSITIVE_INFINITY }
+    ])).toThrow(/non-finite/);
+    expect(() => createPathProbeCsv(base, [])).toThrow(/at least one sample/);
+  });
+});
