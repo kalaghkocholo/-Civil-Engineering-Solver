@@ -1,0 +1,146 @@
+import type { PlaneStressQ4Model } from "../domain/model";
+import type { PlaneStressQ4Result } from "./plane-stress-q4";
+import { q4ShapeFunctions } from "./q4-element";
+import { getCSTConstitutiveMatrix, type CSTFormulation } from "./plane-stress-cst";
+import { recoverQ4NodalStress, type StressRecoveryResult } from "./stress-recovery";
+
+export type Q4StressErrorElement = {
+  elementId: string;
+  errorEnergy: number;
+  recoveredEnergy: number;
+  relativeError: number;
+};
+export type Q4StressErrorEstimate = {
+  elements: Q4StressErrorElement[];
+  totalErrorEnergy: number;
+  totalRecoveredEnergy: number;
+  globalRelativeError: number;
+  recoveryMethod: StressRecoveryResult["method"];
+  note: string;
+};
+
+function solve3(matrix: number[][], rhs: number[]): number[] {
+  const a = matrix.map((row, i) => [...row, rhs[i]]);
+  for (let column = 0; column < 3; column++) {
+    let pivot = column;
+    for (let row = column + 1; row < 3; row++) {
+      if (Math.abs(a[row][column]) > Math.abs(a[pivot][column])) pivot = row;
+    }
+    if (!Number.isFinite(a[pivot][column]) || Math.abs(a[pivot][column]) <= Number.MIN_VALUE) {
+      throw new Error("Q4 stress-error constitutive matrix is singular.");
+    }
+    [a[column], a[pivot]] = [a[pivot], a[column]];
+    const diagonal = a[column][column];
+    for (let j = column; j <= 3; j++) a[column][j] /= diagonal;
+    for (let row = 0; row < 3; row++) {
+      if (row === column) continue;
+      const factor = a[row][column];
+      for (let j = column; j <= 3; j++) a[row][j] -= factor * a[column][j];
+    }
+  }
+  return a.map(row => row[3]);
+}
+
+function inverse3(matrix: number[][]): number[][] {
+  const columns = [0, 1, 2].map(column => solve3(matrix, [0, 1, 2].map(row => row === column ? 1 : 0)));
+  return [0, 1, 2].map(row => columns.map(column => column[row]));
+}
+
+function energyDensity(vector: [number, number, number], inverseD: number[][]): number {
+  const product = inverseD.map(row => row.reduce((sum, value, index) => sum + value * vector[index], 0));
+  const value = vector.reduce((sum, component, index) => sum + component * product[index], 0);
+  if (!Number.isFinite(value) || value < -1e-10 * Math.max(1, ...vector.map(v => v * v))) {
+    throw new Error("Q4 stress-error energy density is invalid; check material and stress data.");
+  }
+  return Math.max(0, value);
+}
+
+/**
+ * Zienkiewicz–Zhu-style recovery indicator for linear-elastic Q4 elements.
+ * The recovered field is interpolated from element-corner values and compared
+ * with the raw Gauss-point stress in the material compliance norm. It is an
+ * indicator, not a guaranteed upper bound or a certified error estimate.
+ */
+export function estimateQ4StressError(
+  model: PlaneStressQ4Model,
+  result: PlaneStressQ4Result,
+  formulation: CSTFormulation = "plane-stress",
+  recovery?: StressRecoveryResult
+): Q4StressErrorEstimate {
+  if (formulation !== "plane-stress" && formulation !== "plane-strain") {
+    throw new Error("Unsupported Q4 stress-error formulation.");
+  }
+  const recovered = recovery ?? recoverQ4NodalStress(model, result, formulation);
+  const nodeContributions = new Map<string, typeof recovered.contributions>();
+  for (const contribution of recovered.contributions) {
+    const key = contribution.elementId + "\u0000" + contribution.nodeId;
+    nodeContributions.set(key, [contribution]);
+  }
+  const materialById = new Map(model.materials.map(material => [material.id, material]));
+  const complianceByMaterial = new Map<string, number[][]>();
+  const rows: Q4StressErrorElement[] = [];
+  for (const element of model.elements) {
+    const elementResult = result.elements[element.id];
+    if (!elementResult || elementResult.integrationPoints.length !== 4) {
+      throw new Error(`Q4 stress-error estimate requires four Gauss-point results for element ${element.id}.`);
+    }
+    const material = materialById.get(element.material);
+    if (!material) throw new Error(`Q4 stress-error element ${element.id} references missing material.`);
+    let inverseD = complianceByMaterial.get(material.id);
+    if (!inverseD) {
+      inverseD = inverse3(getCSTConstitutiveMatrix(material, formulation));
+      complianceByMaterial.set(material.id, inverseD);
+    }
+    const nodal = element.nodes.map(nodeId => {
+      const contribution = nodeContributions.get(element.id + "\u0000" + nodeId)?.[0];
+      if (!contribution) throw new Error(`Q4 stress recovery is missing element-node value for ${element.id}/${nodeId}.`);
+      return contribution.averagedState.stress;
+    });
+    let errorSquared = 0;
+    let recoveredSquared = 0;
+    for (const point of elementResult.integrationPoints) {
+      if (!Number.isFinite(point.determinantJ) || point.determinantJ <= 0) {
+        throw new Error(`Q4 stress-error element ${element.id} has an invalid Gauss-point Jacobian.`);
+      }
+      const shape = q4ShapeFunctions(point.xi, point.eta);
+      const recoveredStress: [number, number, number] = [
+        shape.reduce((sum, value, index) => sum + value * nodal[index].sx, 0),
+        shape.reduce((sum, value, index) => sum + value * nodal[index].sy, 0),
+        shape.reduce((sum, value, index) => sum + value * nodal[index].txy, 0)
+      ];
+      const rawStress: [number, number, number] = [point.stress.sx, point.stress.sy, point.stress.txy];
+      const difference: [number, number, number] = [
+        recoveredStress[0] - rawStress[0],
+        recoveredStress[1] - rawStress[1],
+        recoveredStress[2] - rawStress[2]
+      ];
+      const weight = point.determinantJ * material.thickness;
+      errorSquared += energyDensity(difference, inverseD) * weight;
+      recoveredSquared += energyDensity(recoveredStress, inverseD) * weight;
+    }
+    const errorEnergy = Math.sqrt(errorSquared);
+    const recoveredEnergy = Math.sqrt(recoveredSquared);
+    rows.push({
+      elementId: element.id,
+      errorEnergy,
+      recoveredEnergy,
+      relativeError: recoveredEnergy > 0 ? errorEnergy / recoveredEnergy : errorEnergy === 0 ? 0 : Number.POSITIVE_INFINITY
+    });
+  }
+  const totalErrorEnergy = Math.sqrt(rows.reduce((sum, row) => sum + row.errorEnergy ** 2, 0));
+  const totalRecoveredEnergy = Math.sqrt(rows.reduce((sum, row) => sum + row.recoveredEnergy ** 2, 0));
+  const globalRelativeError = totalRecoveredEnergy > 0
+    ? totalErrorEnergy / totalRecoveredEnergy
+    : totalErrorEnergy === 0 ? 0 : Number.POSITIVE_INFINITY;
+  if (![totalErrorEnergy, totalRecoveredEnergy, globalRelativeError].every(Number.isFinite)) {
+    throw new Error("Q4 stress-error estimate produced non-finite energy norms.");
+  }
+  return {
+    elements: rows,
+    totalErrorEnergy,
+    totalRecoveredEnergy,
+    globalRelativeError,
+    recoveryMethod: recovered.method,
+    note: "Zienkiewicz–Zhu-style energy indicator: recovered corner stresses are interpolated to 2×2 Gauss points and compared with raw FE stresses using the material compliance norm. Nodal smoothing remains partitioned by material and detected stress-jump regions. This is a heuristic indicator, not a guaranteed upper bound, certified error estimate, or substitute for mesh-convergence and independent validation."
+  };
+}
