@@ -1,7 +1,6 @@
 import type { PlaneStressQ4Model } from "../domain/model";
 import { MAX_STRUCTURED_MESH_NODES } from "./mesh-generator";
 export type GeneratedQ4ConvergenceLevel={label:string;model:PlaneStressQ4Model};
-const key=(x:number,y:number)=>x+"|"+y;
 /** Nested refinement for complete axis-aligned rectilinear Q4 grids; preserves original nodal DOFs/loads and inherits edge tractions, element materials and body forces. */
 export function createStructuredQ4ConvergenceLevels(model:PlaneStressQ4Model):GeneratedQ4ConvergenceLevel[]{
  if(!model||model.nodes.length<4||!model.elements.length)throw new Error("Automatic Q4 refinement requires a non-empty rectangular mesh.");
