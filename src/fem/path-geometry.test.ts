@@ -117,3 +117,29 @@ describe("curved path arc-length sampling", () => {
     }, 1)).toThrow(/2 and 1001 samples/);
   });
 });
+
+
+  it("preserves collinear Bezier backtracking instead of collapsing to its chord", async () => {
+    const { sampleCubicBezierPath } = await import("./path-geometry");
+    const samples = sampleCubicBezierPath({
+      points: [
+        { x: 0, y: 0 }, { x: 2, y: 0 },
+        { x: -2, y: 0 }, { x: 1, y: 0 }
+      ]
+    }, 21, 1e-5);
+    expect(samples.at(-1)!.distance).toBeGreaterThan(1);
+    expect(samples.some(sample => sample.x < 0)).toBe(true);
+  });
+
+  it("handles a fully degenerate cubic and reports unattainable tolerances", async () => {
+    const { sampleCubicBezierPath } = await import("./path-geometry");
+    const point = { x: 4, y: -2 };
+    const degenerate = sampleCubicBezierPath({ points: [point, point, point, point] }, 5);
+    expect(degenerate.every(sample => sample.x === 4 && sample.y === -2 && sample.distance === 0)).toBe(true);
+    expect(() => sampleCubicBezierPath({
+      points: [
+        { x: 0, y: 0 }, { x: 0, y: 1 },
+        { x: 1, y: 1 }, { x: 1, y: 0 }
+      ]
+    }, 10, 1e-30)).toThrow(/could not meet the requested tolerance/);
+  });
