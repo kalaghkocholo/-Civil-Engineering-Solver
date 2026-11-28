@@ -14,6 +14,8 @@ export type NodalRecoveryContribution = {
   elementState:RecoveredContinuumState;
   averagedState:RecoveredContinuumState;
   smoothingDeltaNorm:number;
+  sprPatchSampleCount?:number;
+  sprPolynomialOrder?:1;
 };
 export type StressRecoveryOptions = { maxNormalizedJump?:number };
 const DEFAULT_MAX_NORMALIZED_JUMP = 0.25;
