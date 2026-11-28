@@ -322,6 +322,8 @@ export type KirschDomainSizeRow = {
   maximumNormalizedError: number;
   freeDofResidual: number;
   forceBalance: number;
+  /** Relative sampled FE hoop-stress change against the largest tested domain. */
+  rmsSampledStressChangeFromLargestDomain: number;
 };
 
 /**
@@ -403,5 +405,5 @@ export function runKirschDomainSizeStudy(
       rmsSampledStressChangeFromLargestDomain: referenceNorm > 0
         ? differenceNorm / referenceNorm : Number.NaN
     };
-  });;
+  });
 }

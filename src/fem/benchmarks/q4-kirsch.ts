@@ -258,6 +258,8 @@ export type Q4KirschDomainSizeRow = {
   meanGaussSamplingOffset: number;
   relativeResidual: number;
   forceBalanceRelative: number;
+  /** Relative sampled FE hoop-stress change against the largest tested domain. */
+  rmsSampledStressChangeFromLargestDomain: number;
 };
 export type Q4KirschDomainSizeStudy = {
   rows: Q4KirschDomainSizeRow[];
@@ -326,7 +328,7 @@ export function runQ4KirschDomainSizeStudy(
       rmsSampledStressChangeFromLargestDomain: referenceNorm > 0
         ? differenceNorm / referenceNorm : Number.NaN
     };
-  });;
+  });
   return {
     rows,
     note: "Only the outer square half-width changes. The target ring and mesh resolution are fixed; Q4 stress is evaluated at the nearest integration point and its distance from each target coordinate is reported. rmsSampledStressChangeFromLargestDomain directly compares sampled FE hoop stresses with the largest tested domain, but remains affected by nearest-Gauss-point offsets and polygonal-hole approximation; it is not an infinite-domain error or a proof that the largest tested domain is converged."
