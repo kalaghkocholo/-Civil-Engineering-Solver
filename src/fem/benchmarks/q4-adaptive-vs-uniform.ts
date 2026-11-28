@@ -53,6 +53,7 @@ export type Q4AdaptiveVsUniformStudy = {
   adaptiveMarking: {
     requestedElementCount: number;
     selectedElementCount: number;
+    selectedElementIds: string[];
     achievedIndicatorFraction: number;
   };
   note: string[];
@@ -227,6 +228,7 @@ export function runQ4AdaptiveVsUniformStudy(
     adaptiveMarking: {
       requestedElementCount: adaptive.plan.marking.selectedElementIds.length,
       selectedElementCount: adaptive.plan.closure.selectedElementIds.length,
+      selectedElementIds: adaptive.plan.closure.selectedElementIds,
       achievedIndicatorFraction: adaptive.plan.marking.achievedFraction
     },
     note: [
