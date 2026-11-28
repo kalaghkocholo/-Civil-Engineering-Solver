@@ -121,3 +121,35 @@ export function summarizeQ4MeshQuality(elements: Q4ElementQuality[]): Q4MeshQual
     elements
   };
 }
+
+/** UI/report adapter retained for the Q4 workspace quality table. */
+export function assessQ4MeshQuality(model: import("../domain/model").PlaneStressQ4Model): {
+  elements: Array<{
+    elementId: string;
+    area: number;
+    minimumScaledJacobian: number;
+    aspectRatio: number;
+    minimumAngleDegrees: number;
+    flagged: boolean;
+  }>;
+} {
+  const nodeById = new Map(model.nodes.map(node => [node.id, node]));
+  return {
+    elements: model.elements.map(element => {
+      const nodes = element.nodes.map(id => {
+        const node = nodeById.get(id);
+        if (!node) throw new Error(`Q4 element ${element.id} references missing node ${id}.`);
+        return node;
+      }) as [Node2D, Node2D, Node2D, Node2D];
+      const quality = evaluateQ4ElementQuality(element.id, nodes);
+      return {
+        elementId: quality.elementId,
+        area: quality.area,
+        minimumScaledJacobian: quality.minScaledJacobian,
+        aspectRatio: quality.maxAspectRatio,
+        minimumAngleDegrees: Math.acos(Math.min(1, quality.maxSkewness)) * 180 / Math.PI,
+        flagged: quality.warnings.length > 0
+      };
+    })
+  };
+}
