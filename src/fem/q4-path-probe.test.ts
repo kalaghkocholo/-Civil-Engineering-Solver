@@ -27,9 +27,9 @@ const result = {
   reactions: {},
   elements: { Q1: { area: 2, integrationPoints: [
     point(-1 / Math.sqrt(3), -1 / Math.sqrt(3), 1),
+    point(-1 / Math.sqrt(3), 1 / Math.sqrt(3), 4),
     point(1 / Math.sqrt(3), -1 / Math.sqrt(3), 2),
-    point(1 / Math.sqrt(3), 1 / Math.sqrt(3), 3),
-    point(-1 / Math.sqrt(3), 1 / Math.sqrt(3), 4)
+    point(1 / Math.sqrt(3), 1 / Math.sqrt(3), 3)
   ] } },
   maxDisplacement: Math.sqrt(5), freeDofResidual: 0,
   forceBalance: { x: 0, y: 0, resultant: 0 }
@@ -51,6 +51,15 @@ describe("Q4 straight path extraction", () => {
     }, "sx");
     expect(probe.recovery).toBe("bilinear-gauss-point-reconstruction");
     expect(probe.samples[0].value).toBeCloseTo(25, 12);
+  });
+
+  it("preserves the solver's Gauss-point ordering at a Gauss location", () => {
+    const xi = -1 / Math.sqrt(3), eta = 1 / Math.sqrt(3);
+    const x = 1 + xi, y = 0.5 + 0.5 * eta;
+    const probe = extractQ4Path(model, result, {
+      start: { x, y }, end: { x, y }, samples: 2
+    }, "sx");
+    expect(probe.samples[0].value).toBeCloseTo(40, 10);
   });
 
   it("retains out-of-domain samples as null rather than extrapolating beyond the mesh", () => {
