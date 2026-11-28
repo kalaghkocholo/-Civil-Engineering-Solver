@@ -36,7 +36,7 @@ This second case is an explicit counterexample to the current adaptive estimator
 
 ## Numerical verification
 
-The benchmark test checks that all stress metrics are finite, the fixed physical sampling offsets are zero, free-DOF residuals remain below tolerance, and global force balance remains below (10^{-7}) relative to the applied-force scale. For MPC-constrained models, support reactions are recovered from the projected residual (T^T(Ku-F)); summing raw slave-node residuals only at independent supports omits the slave contribution and can report a false global force imbalance.
+The benchmark test checks that all stress metrics and free-DOF residual reports are finite, the fixed physical sampling offsets are zero, and global force balance remains below 10^-7 relative to the applied-force scale. The sparse PCG free-DOF residual is an absolute norm and is not compared directly with the dense solver residual without normalization. For MPC-constrained models, support reactions are recovered from the projected residual (T^T(Ku-F)); summing raw slave-node residuals only at independent supports omits the slave contribution and can report a false global force imbalance.
 
 ## Interpretation and limitations
 
