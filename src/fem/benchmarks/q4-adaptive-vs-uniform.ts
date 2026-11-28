@@ -435,7 +435,7 @@ export type Q4AdaptiveMultiCycleRow = {
   forceBalanceRelative: number;
   freeDofResidual: number;
   stopReason: string;
-  solverMethod: "dense-direct" | "jacobi-preconditioned-conjugate-gradient" | "incomplete-cholesky-zero-fill-pcg";
+  solverMethod: "dense-direct" | "jacobi-preconditioned-conjugate-gradient" | "incomplete-cholesky-zero-fill-pcg" | "sparse-direct-cholesky";
   solverIterations: number | null;
   solverRelativeResidual: number | null;
   solverFallbackReason: string | null;
