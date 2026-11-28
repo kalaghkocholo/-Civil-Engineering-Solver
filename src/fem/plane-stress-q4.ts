@@ -168,7 +168,7 @@ export function solveQ4_2D(
     }
   }
   // Eliminate hanging-node slave DOFs through an exact linear transformation.
-  // Each slave component is represented by its two coarse-edge master components.
+  // Slave components are recursively expanded to independent coarse-edge DOFs.
   const slaveExpressions = new Map<number, { masterDofs: [number, number]; weights: [number, number] }>();
   for (const constraint of hangingNodeConstraints) {
     if (!constraint.slaveNodeId || !Array.isArray(constraint.masterNodeIds) || constraint.masterNodeIds.length !== 2

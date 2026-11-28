@@ -87,7 +87,7 @@ describe("multi-cycle adaptive Q4 Kirsch study", () => {
       targetFraction: 0.5,
       maxCycles: 2
     });
-    expect(study.rows.length).toBeGreaterThanOrEqual(2);
+    expect(study.rows).toHaveLength(3);
     expect(study.rows[0].cycle).toBe(0);
     expect(study.rows[study.rows.length - 1].cycle).toBe(study.rows.length - 1);
     for (const row of study.rows) {
@@ -100,6 +100,7 @@ describe("multi-cycle adaptive Q4 Kirsch study", () => {
       expect(row.dofs).toBeLessThanOrEqual(300);
     }
     expect(study.rows[1].dofs).toBeGreaterThan(study.rows[0].dofs);
+    expect(study.rows[2].dofs).toBeGreaterThan(study.rows[1].dofs);
     expect(study.note.join(" ")).toMatch(/not a proof of convergence/);
   });
 
