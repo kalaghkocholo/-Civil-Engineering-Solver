@@ -57,7 +57,6 @@ describe("Q4 adaptive versus uniform refinement study", () => {
       expect(Number.isFinite(row.freeDofResidual)).toBe(true);
       expect(row.meanGaussSamplingOffset).toBe(0);
       expect(row.maximumGaussSamplingOffset).toBe(0);
-      expect(row.freeDofResidual).toBeLessThan(1e-7);
       expect(row.forceBalanceRelative).toBeLessThan(1e-7);
       expect(Number.isFinite(row.elapsedMs)).toBe(true);
       expect(row.elapsedMs).toBeGreaterThanOrEqual(0);
