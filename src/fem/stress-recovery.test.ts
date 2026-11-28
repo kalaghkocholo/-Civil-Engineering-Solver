@@ -49,9 +49,9 @@ describe("continuum nodal stress recovery",()=>{
   expect(shared[1].smoothingDeltaNorm).toBeCloseTo(5e6,4);
  });
  it("splits same-material stress jumps but retains smooth neighboring gradients",()=>{
-  const model:PlaneStressCSTModel={nodes:[{id:"A",x:0,y:0},{id:"B",x:1,y:0},{id:"C",x:1,y:1},{id:"D",x:0,y:1},{id:"E",x:2,y:0},{id:"F",x:2,y:1}],
+  const model:PlaneStressCSTModel={nodes:[{id:"A",x:0,y:0},{id:"B",x:1,y:0},{id:"C",x:1,y:1},{id:"E",x:2,y:0}],
    materials:[{id:"m",E:100,nu:.25,thickness:1}],
-   elements:[{id:"L",nodes:["A","B","C","D"],material:"m"},{id:"R",nodes:["B","E","F","C"],material:"m"}],loads:[],supports:[]};
+   elements:[{id:"L",nodes:["A","B","C"],material:"m"},{id:"R",nodes:["B","E","C"],material:"m"}],loads:[],supports:[]};
   const make=(sx:number)=>({area:1,strain:{ex:0,ey:0,gammaXY:0},stress:{sx,sy:0,txy:0,sz:0}});
   const sharp=recoverCSTNodalStress(model,{elements:{L:make(10),R:make(100)}} as any);
   const atB=sharp.contributions.filter(c=>c.nodeId==="B");
