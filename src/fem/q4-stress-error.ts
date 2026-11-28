@@ -9,9 +9,9 @@ export type Q4StressErrorElement = {
   /** Combined recovery-plus-interior-traction-jump energy indicator. */
   errorEnergy: number;
   /** ZZ/SPR recovery component before adding the edge-jump term. */
-  recoveryErrorEnergy: number;
+  recoveryErrorEnergy?: number;
   /** Interior-edge traction-jump contribution, apportioned to this element. */
-  equilibriumJumpEnergy: number;
+  equilibriumJumpEnergy?: number;
   recoveredEnergy: number;
   relativeError: number;
 };

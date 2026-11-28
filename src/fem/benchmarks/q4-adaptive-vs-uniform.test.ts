@@ -28,6 +28,7 @@ describe("Q4 adaptive versus uniform refinement study", () => {
     expect(higherMarkingStudy.rows[1].rmsKirschHoopRelativeError)
       .toBeGreaterThan(higherMarkingStudy.rows[2].rmsKirschHoopRelativeError);
 
+    console.info("HYBRID_Q4_METRICS", JSON.stringify({coarse:study.rows, higherMarking:higherMarkingStudy.rows, threeRadial:threeRadialLayerStudy.rows, coarseMarking:study.adaptiveMarking, higherMarkingPlan:higherMarkingStudy.adaptiveMarking, threeRadialMarking:threeRadialLayerStudy.adaptiveMarking}));
     const [threeBase, threeAdaptive, threeUniform] = threeRadialLayerStudy.rows;
     expect(threeRadialLayerStudy.adaptiveMarking.selectedElementCount).toBe(7);
     expect(threeAdaptive.dofs).toBeLessThan(threeUniform.dofs);
