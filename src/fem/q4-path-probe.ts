@@ -1,0 +1,152 @@
+import type { PlaneStressQ4Model } from "../domain/model";
+import type { WorkspaceQ4SolveResult } from "./solver-client";
+import { q4ShapeFunctions } from "./q4-element";
+
+export type Q4PathField =
+  | "ux" | "uy" | "displacement"
+  | "sx" | "sy" | "txy" | "sz" | "vonMises"
+  | "ex" | "ey" | "gammaXY";
+
+export type Q4PathSample = {
+  distance: number;
+  x: number;
+  y: number;
+  elementId: string | null;
+  value: number | null;
+};
+
+export type Q4PathProbe = {
+  field: Q4PathField;
+  samples: Q4PathSample[];
+  insideCount: number;
+  outsideCount: number;
+  recovery: "nodal-isoparametric" | "bilinear-gauss-point-reconstruction";
+};
+
+function mapNaturalToPhysical(nodes: PlaneStressQ4Model["nodes"], xi: number, eta: number) {
+  const shape = q4ShapeFunctions(xi, eta);
+  return {
+    x: shape.reduce((sum, value, index) => sum + value * nodes[index].x, 0),
+    y: shape.reduce((sum, value, index) => sum + value * nodes[index].y, 0)
+  };
+}
+
+function naturalCoordinates(
+  nodes: PlaneStressQ4Model["nodes"],
+  x: number,
+  y: number
+): { xi: number; eta: number } | null {
+  let xi = 0, eta = 0;
+  for (let iteration = 0; iteration < 20; iteration++) {
+    const shape = q4ShapeFunctions(xi, eta);
+    const mapped = mapNaturalToPhysical(nodes, xi, eta);
+    const rx = mapped.x - x, ry = mapped.y - y;
+    if (Math.hypot(rx, ry) <= 1e-10 * Math.max(1, ...nodes.map(node => Math.hypot(node.x, node.y)))) {
+      return xi >= -1 - 1e-8 && xi <= 1 + 1e-8 && eta >= -1 - 1e-8 && eta <= 1 + 1e-8
+        ? { xi: Math.max(-1, Math.min(1, xi)), eta: Math.max(-1, Math.min(1, eta)) }
+        : null;
+    }
+    const dXi = [-(1 - eta) / 4, (1 - eta) / 4, (1 + eta) / 4, -(1 + eta) / 4];
+    const dEta = [-(1 - xi) / 4, -(1 + xi) / 4, (1 + xi) / 4, (1 - xi) / 4];
+    let j00 = 0, j01 = 0, j10 = 0, j11 = 0;
+    for (let i = 0; i < 4; i++) {
+      j00 += dXi[i] * nodes[i].x; j01 += dEta[i] * nodes[i].x;
+      j10 += dXi[i] * nodes[i].y; j11 += dEta[i] * nodes[i].y;
+    }
+    const determinant = j00 * j11 - j01 * j10;
+    if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-18) return null;
+    const dXiStep = (j11 * rx - j01 * ry) / determinant;
+    const dEtaStep = (-j10 * rx + j00 * ry) / determinant;
+    xi -= dXiStep;
+    eta -= dEtaStep;
+    if (!Number.isFinite(xi) || !Number.isFinite(eta) || Math.abs(xi) > 4 || Math.abs(eta) > 4) return null;
+  }
+  return null;
+}
+
+function gaussFieldValue(
+  point: WorkspaceQ4SolveResult["elements"][string]["integrationPoints"][number],
+  field: Exclude<Q4PathField, "ux" | "uy" | "displacement">
+): number {
+  switch (field) {
+    case "sx": return point.stress.sx;
+    case "sy": return point.stress.sy;
+    case "txy": return point.stress.txy;
+    case "sz": return point.stress.sz;
+    case "vonMises": return point.vonMises;
+    case "ex": return point.strain.ex;
+    case "ey": return point.strain.ey;
+    case "gammaXY": return point.strain.gammaXY;
+  }
+}
+
+/**
+ * Extracts a straight-line Q4 path. Displacements use the element's isoparametric
+ * nodal interpolation. Stress/strain are reconstructed bilinearly from the four
+ * integration-point values in natural coordinates; this is explicitly not nodal
+ * extrapolation/averaging and should be interpreted as a visualization probe.
+ */
+export function extractQ4Path(
+  model: PlaneStressQ4Model,
+  result: WorkspaceQ4SolveResult,
+  path: { start: { x: number; y: number }; end: { x: number; y: number }; samples?: number },
+  field: Q4PathField
+): Q4PathProbe {
+  const coordinates = [path.start.x, path.start.y, path.end.x, path.end.y];
+  if (coordinates.some(value => !Number.isFinite(value))) throw new Error("Q4 path endpoints must be finite.");
+  const count = path.samples ?? 51;
+  if (!Number.isInteger(count) || count < 2 || count > 1001) throw new Error("Q4 path requires between 2 and 1001 samples.");
+  const nodesById = new Map(model.nodes.map(node => [node.id, node]));
+  const elements = model.elements.map(element => {
+    const nodes = element.nodes.map(id => nodesById.get(id));
+    if (nodes.some(node => !node)) throw new Error(`Q4 path element ${element.id} references a missing node.`);
+    const state = result.elements[element.id];
+    if (!state || state.integrationPoints.length !== 4) throw new Error(`Q4 path requires four Gauss-point results for element ${element.id}.`);
+    return { id: element.id, nodes: nodes as NonNullable<(typeof nodes)[number]>[], state };
+  });
+  const length = Math.hypot(path.end.x - path.start.x, path.end.y - path.start.y);
+  const samples: Q4PathSample[] = [];
+  for (let index = 0; index < count; index++) {
+    const ratio = index / (count - 1);
+    const x = path.start.x + ratio * (path.end.x - path.start.x);
+    const y = path.start.y + ratio * (path.end.y - path.start.y);
+    let located: (typeof elements)[number] | undefined;
+    let natural: { xi: number; eta: number } | null = null;
+    for (const element of elements) {
+      const candidate = naturalCoordinates(element.nodes, x, y);
+      if (candidate) { located = element; natural = candidate; break; }
+    }
+    if (!located || !natural) {
+      samples.push({ distance: ratio * length, x, y, elementId: null, value: null });
+      continue;
+    }
+    let value: number;
+    if (field === "ux" || field === "uy" || field === "displacement") {
+      const shape = q4ShapeFunctions(natural.xi, natural.eta);
+      const components = located.nodes.map(node => result.displacement[node.id]);
+      if (components.some(item => !item)) throw new Error("Q4 path is missing nodal displacement results.");
+      const ux = shape.reduce((sum, weight, i) => sum + weight * components[i].ux, 0);
+      const uy = shape.reduce((sum, weight, i) => sum + weight * components[i].uy, 0);
+      value = field === "ux" ? ux : field === "uy" ? uy : Math.hypot(ux, uy);
+    } else {
+      const points = located.state.integrationPoints;
+      const n = q4ShapeFunctions(natural.xi * Math.SQRT1_2, natural.eta * Math.SQRT1_2);
+      const gpShape = [
+        (1 - natural.xi * Math.SQRT1_2) * (1 - natural.eta * Math.SQRT1_2) / 4,
+        (1 + natural.xi * Math.SQRT1_2) * (1 - natural.eta * Math.SQRT1_2) / 4,
+        (1 + natural.xi * Math.SQRT1_2) * (1 + natural.eta * Math.SQRT1_2) / 4,
+        (1 - natural.xi * Math.SQRT1_2) * (1 + natural.eta * Math.SQRT1_2) / 4
+      ];
+      void n;
+      value = points.reduce((sum, point, i) => sum + gpShape[i] * gaussFieldValue(point, field), 0);
+    }
+    if (!Number.isFinite(value)) throw new Error("Q4 path extraction produced a non-finite value.");
+    samples.push({ distance: ratio * length, x, y, elementId: located.id, value });
+  }
+  const insideCount = samples.filter(sample => sample.value !== null).length;
+  return {
+    field, samples, insideCount, outsideCount: count - insideCount,
+    recovery: field === "ux" || field === "uy" || field === "displacement"
+      ? "nodal-isoparametric" : "bilinear-gauss-point-reconstruction"
+  };
+}
