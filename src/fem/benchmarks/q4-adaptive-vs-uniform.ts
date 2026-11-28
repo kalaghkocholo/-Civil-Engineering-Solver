@@ -32,7 +32,8 @@ export type Q4AdaptiveVsUniformRow = {
   maximumGaussSamplingOffset: number;
   globalRecoveryErrorIndicator: number;
   kirschReferenceEnergyError: number;
-  energyEffectivityIndex: number;
+  sprRecoveryEnergyOnReferenceDomain: number;
+  sprRecoveryEffectivityIndex: number;
   integratedGaussPointCount: number;
   freeDofResidual: number;
   forceBalanceRelative: number;
@@ -116,9 +117,14 @@ function kirschReferenceEnergyError(
   model: PlaneStressQ4Model,
   result: PlaneStressQ4Result,
   definition: { radius: number; farFieldStress: number }
-): { errorEnergy: number; integratedGaussPointCount: number } {
+): { referenceErrorEnergy: number; sprRecoveryEnergy: number; integratedGaussPointCount: number } {
   const nodeById = new Map(model.nodes.map(node => [node.id, node]));
-  let squaredError = 0;
+  const recovered = recoverQ4NodalStressSPR(model, result, "plane-stress");
+  const recoveredByElementNode = new Map(recovered.contributions.map(item => [
+    item.elementId + "\\u0000" + item.nodeId, item.averagedState.stress
+  ]));
+  let referenceSquaredError = 0;
+  let recoverySquaredError = 0;
   let integratedGaussPointCount = 0;
   for (const element of model.elements) {
     const vertices = element.nodes.map(id => nodeById.get(id));
@@ -134,9 +140,10 @@ function kirschReferenceEnergyError(
       const x = shape.reduce((sum, value, index) => sum + value * points[index].x, 0);
       const y = shape.reduce((sum, value, index) => sum + value * points[index].y, 0);
       const radius = Math.hypot(x, y);
-      if (radius < definition.radius * (1 - 1e-9)) {
-        throw new Error("Kirsch energy comparison found a Gauss point inside the analytical hole; refine the radial mesh or change its geometry.");
-      }
+      // The straight-sided polygonal hole can place a small part of the first
+      // Q4 ring inside the ideal circle. Exclude those points from BOTH norms
+      // so the effectivity comparison uses exactly the same physical subset.
+      if (radius < definition.radius * (1 - 1e-9)) continue;
       const angle = Math.atan2(y, x);
       const exact = kirschPolarStress(radius, angle, definition.radius, definition.farFieldStress);
       const sin = Math.sin(angle), cos = Math.cos(angle);
@@ -146,27 +153,41 @@ function kirschReferenceEnergyError(
         + 2 * exact.tauRTheta * sin * cos;
       const exactTxy = (exact.sigmaRR - exact.sigmaThetaTheta) * sin * cos
         + exact.tauRTheta * (cos * cos - sin * sin);
-      const dx = point.stress.sx - exactSx;
-      const dy = point.stress.sy - exactSy;
-      const dxy = point.stress.txy - exactTxy;
-      // sigma^T D^-1 sigma for isotropic plane stress (engineering shear).
-      const density = (dx * dx + dy * dy - 2 * material.nu * dx * dy
-        + 2 * (1 + material.nu) * dxy * dxy) / material.E;
-      if (!Number.isFinite(density) || density < -1e-10 * Math.max(1, dx * dx, dy * dy, dxy * dxy)) {
-        throw new Error("Kirsch reference energy density is invalid.");
+      const nodal = element.nodes.map(nodeId => recoveredByElementNode.get(element.id + "\\u0000" + nodeId));
+      if (nodal.some(value => !value)) throw new Error("Kirsch effectivity comparison is missing SPR nodal stresses.");
+      const recoveredSx = shape.reduce((sum, value, index) => sum + value * nodal[index]!.sx, 0);
+      const recoveredSy = shape.reduce((sum, value, index) => sum + value * nodal[index]!.sy, 0);
+      const recoveredTxy = shape.reduce((sum, value, index) => sum + value * nodal[index]!.txy, 0);
+      const energyDensity = (sx: number, sy: number, txy: number) =>
+        (sx * sx + sy * sy - 2 * material.nu * sx * sy
+          + 2 * (1 + material.nu) * txy * txy) / material.E;
+      const referenceDx = point.stress.sx - exactSx;
+      const referenceDy = point.stress.sy - exactSy;
+      const referenceDxy = point.stress.txy - exactTxy;
+      const recoveryDx = recoveredSx - point.stress.sx;
+      const recoveryDy = recoveredSy - point.stress.sy;
+      const recoveryDxy = recoveredTxy - point.stress.txy;
+      const referenceDensity = energyDensity(referenceDx, referenceDy, referenceDxy);
+      const recoveryDensity = energyDensity(recoveryDx, recoveryDy, recoveryDxy);
+      if (![referenceDensity, recoveryDensity].every(value => Number.isFinite(value) && value >= -1e-10)) {
+        throw new Error("Kirsch reference/recovery energy density is invalid.");
       }
       if (!Number.isFinite(point.determinantJ) || point.determinantJ <= 0) {
         throw new Error("Kirsch reference energy comparison found an invalid Q4 Jacobian.");
       }
-      squaredError += Math.max(0, density) * point.determinantJ * material.thickness;
+      const weight = point.determinantJ * material.thickness;
+      referenceSquaredError += Math.max(0, referenceDensity) * weight;
+      recoverySquaredError += Math.max(0, recoveryDensity) * weight;
       integratedGaussPointCount++;
     }
   }
-  const errorEnergy = Math.sqrt(squaredError);
-  if (!Number.isFinite(errorEnergy) || integratedGaussPointCount === 0) {
-    throw new Error("Kirsch reference energy comparison produced an invalid norm.");
+  const referenceErrorEnergy = Math.sqrt(referenceSquaredError);
+  const sprRecoveryEnergy = Math.sqrt(recoverySquaredError);
+  if (![referenceErrorEnergy, sprRecoveryEnergy].every(Number.isFinite) || referenceErrorEnergy <= 0
+    || integratedGaussPointCount === 0) {
+    throw new Error("Kirsch reference/recovery energy comparison produced an invalid norm or empty physical domain.");
   }
-  return { errorEnergy, integratedGaussPointCount };
+  return { referenceErrorEnergy, sprRecoveryEnergy, integratedGaussPointCount };
 }
 
 function sampleKirschError(
@@ -295,8 +316,9 @@ export function runQ4AdaptiveVsUniformStudy(
       meanGaussSamplingOffset: error.meanOffset,
       maximumGaussSamplingOffset: error.maximumOffset,
       globalRecoveryErrorIndicator: indicator,
-      kirschReferenceEnergyError: referenceEnergy.errorEnergy,
-      energyEffectivityIndex: referenceEnergy.errorEnergy > 0 ? estimateEnergy / referenceEnergy.errorEnergy : Number.NaN,
+      kirschReferenceEnergyError: referenceEnergy.referenceErrorEnergy,
+      sprRecoveryEnergyOnReferenceDomain: referenceEnergy.sprRecoveryEnergy,
+      sprRecoveryEffectivityIndex: referenceEnergy.sprRecoveryEnergy / referenceEnergy.referenceErrorEnergy,
       integratedGaussPointCount: referenceEnergy.integratedGaussPointCount,
       freeDofResidual: solve.freeDofResidual,
       forceBalanceRelative: solve.forceBalance.resultant / forceScale,
@@ -346,8 +368,9 @@ export function runQ4AdaptiveVsUniformStudy(
         ? "All three strategies use sparse IC(0)-PCG with the same requested tolerance; mesh topology and refinement strategy remain the comparison variables."
         : "The adaptive workflow uses dense direct solving capped at 300 DOFs, while base and uniform cases use sparse IC(0)-PCG. Runtime is not a like-for-like solver-speed comparison.",
       "Stress error is evaluated at the exact fixed physical target coordinates: inverse-isoparametric Q4 point location followed by interpolation of first-order SPR-recovered nodal tensor components. No nearest-Gauss-point offset is introduced.",
-      "Energy effectivity is the hybrid recovery-plus-jump indicator norm divided by an independently integrated Kirsch-reference stress-error norm; both use the plane-stress compliance energy units at Q4 Gauss points.",
-      "The Kirsch energy reference is the infinite-plate analytical field, not the exact finite square/faceted-hole boundary-value solution; effectivity is a diagnostic calibration ratio, not a certified estimator bound.",
+      "SPR recovery effectivity is calculated from the SPR-versus-raw stress energy discrepancy divided by the independent Kirsch-reference stress-error energy norm, using the same valid Q4 Gauss-point subset and plane-stress compliance weighting.",
+      "Gauss points lying inside the ideal circle but outside the polygonal-hole boundary are excluded from both norms. The hybrid edge-jump indicator remains separately reported and is not misrepresented as having this effectivity ratio.",
+      "The Kirsch energy reference is the infinite-plate analytical field, not the exact finite square/faceted-hole boundary-value solution; this effectivity ratio is a diagnostic calibration, not a certified estimator bound.",
       "The ZZ-style global recovery indicator is heuristic and is not the same as the independent pointwise Kirsch hoop-stress error.",
       "One mesh pair and one adaptive cycle do not establish general superiority, convergence rate, or engineering certification."
     ]
@@ -371,7 +394,8 @@ export type Q4AdaptiveMultiCycleRow = {
   solverRelativeResidual: number | null;
   solverFallbackReason: string | null;
   kirschReferenceEnergyError: number;
-  energyEffectivityIndex: number;
+  sprRecoveryEnergyOnReferenceDomain: number;
+  sprRecoveryEffectivityIndex: number;
   integratedGaussPointCount: number;
 };
 
@@ -449,9 +473,9 @@ export function runQ4AdaptiveMultiCycleStudy(
       solverIterations: cycleDiagnostics.iterations,
       solverRelativeResidual: cycleDiagnostics.relativeResidual,
       solverFallbackReason: cycleDiagnostics.fallbackReason,
-      kirschReferenceEnergyError: referenceEnergy.errorEnergy,
-      energyEffectivityIndex: referenceEnergy.errorEnergy > 0
-        ? result.errorEstimate.totalErrorEnergy / referenceEnergy.errorEnergy : Number.NaN,
+      kirschReferenceEnergyError: referenceEnergy.referenceErrorEnergy,
+      sprRecoveryEnergyOnReferenceDomain: referenceEnergy.sprRecoveryEnergy,
+      sprRecoveryEffectivityIndex: referenceEnergy.sprRecoveryEnergy / referenceEnergy.referenceErrorEnergy,
       integratedGaussPointCount: referenceEnergy.integratedGaussPointCount
     });
   }
@@ -474,7 +498,8 @@ export function runQ4AdaptiveMultiCycleStudy(
       adaptiveSolverBackend === "sparse"
         ? "All adaptive cycles use sparse IC(0)-PCG with a 10,000-DOF ceiling; if a later requested cycle exceeds the cap, the study returns the last completed cycle."
         : "The adaptive solve uses dense direct solving with a 300-DOF ceiling; if a later requested cycle exceeds the cap, the study returns the last completed cycle.",
-      "Each cycle reports a dimensionally matched energy-effectivity ratio: hybrid estimator energy norm divided by the independently integrated Kirsch stress-error energy norm at all Q4 Gauss points.",
+      "Each cycle reports a dimensionally matched SPR recovery effectivity ratio on the common set of Q4 Gauss points outside the ideal circular hole; points inside that circle but in the faceted mesh sliver are excluded from both norms.",
+      "The hybrid edge-jump indicator remains separately reported; this ratio calibrates only its SPR recovery component, not the complete hybrid indicator.",
       "The reference remains the infinite-plate analytical field, not the exact finite square/faceted-hole solution. The effectivity ratio is diagnostic and is not expected to be one or to bound the true finite-model error.",
       "The SPR-plus-interior-edge-traction-jump indicator is heuristic. Neither a decreasing indicator nor a decreasing Kirsch error is assumed; finite-boundary and polygonal-hole effects remain in the independent comparison.",
       "This is a numerical diagnostic, not a proof of convergence, a design-code check, or qualification against a commercial finite-element package."

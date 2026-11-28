@@ -56,8 +56,8 @@ describe("Q4 adaptive versus uniform refinement study", () => {
       expect(Number.isFinite(row.globalRecoveryErrorIndicator)).toBe(true);
     expect(study.rows.every(row => Number.isFinite(row.kirschReferenceEnergyError)
       && row.kirschReferenceEnergyError > 0)).toBe(true);
-    expect(study.rows.every(row => Number.isFinite(row.energyEffectivityIndex)
-      && row.energyEffectivityIndex > 0)).toBe(true);
+    expect(study.rows.every(row => Number.isFinite(row.sprRecoveryEffectivityIndex)
+      && row.sprRecoveryEffectivityIndex > 0)).toBe(true);
     expect(study.rows.every(row => row.integratedGaussPointCount === row.elements * 4)).toBe(true);
 
       expect(Number.isFinite(row.freeDofResidual)).toBe(true);
@@ -114,7 +114,7 @@ describe("multi-cycle adaptive Q4 Kirsch study", () => {
       expect(Number.isFinite(row.rmsKirschHoopRelativeError)).toBe(true);
       expect(Number.isFinite(row.maximumKirschHoopRelativeError)).toBe(true);
       expect(Number.isFinite(row.kirschReferenceEnergyError)).toBe(true);
-      expect(Number.isFinite(row.energyEffectivityIndex)).toBe(true);
+      expect(Number.isFinite(row.sprRecoveryEffectivityIndex)).toBe(true);
       expect(row.integratedGaussPointCount).toBe(row.elements * 4);
       expect(row.forceBalanceRelative).toBeLessThan(1e-7);
       expect(Number.isFinite(row.freeDofResidual)).toBe(true);
@@ -138,8 +138,8 @@ describe("multi-cycle adaptive Q4 Kirsch study", () => {
     expect(study.rows.every(row => row.forceBalanceRelative < 1e-7)).toBe(true);
     expect(study.rows.every(row => Number.isFinite(row.kirschReferenceEnergyError)
       && row.kirschReferenceEnergyError > 0)).toBe(true);
-    expect(study.rows.every(row => Number.isFinite(row.energyEffectivityIndex)
-      && row.energyEffectivityIndex > 0)).toBe(true);
+    expect(study.rows.every(row => Number.isFinite(row.sprRecoveryEffectivityIndex)
+      && row.sprRecoveryEffectivityIndex > 0)).toBe(true);
     expect(study.rows.every(row => row.integratedGaussPointCount === row.elements * 4)).toBe(true);
     expect(study.rows.every(row => row.solverMethod === "incomplete-cholesky-zero-fill-pcg")).toBe(true);
     expect(study.rows.every(row => (row.solverIterations ?? 0) > 0)).toBe(true);
