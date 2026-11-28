@@ -364,6 +364,17 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
           </svg>
           <p className="hint">{pathProbe.insideCount} points inside mesh · {pathProbe.outsideCount} outside · {pathProbe.recovery === "nodal-isoparametric" ? "Displacement: Q4 shape-function interpolation from nodal DOFs." : "Stress/strain: bilinear reconstruction from four Gauss-point values in natural coordinates; visualization recovery only, not raw integration-point data or nodal stress averaging."}</p>
         </div>}
+        {pathProbe && pathProbe.insideCount > 0 && <details className="path-probe-data">
+          <summary>Inspect all {pathProbe.samples.length} path samples</summary>
+          <div className="result-table continuum-result-table">
+            <div className="result-head"><span>INDEX</span><span>DISTANCE · m</span><span>X · m</span><span>Y · m</span><span>ELEMENT</span><span>VALUE · {pathUnit}</span><span>STATUS</span></div>
+            {pathProbe.samples.map((sample,index) => <div className="result-row" key={index}>
+              <strong>{index+1}</strong><span>{sample.distance.toExponential(4)}</span><span>{sample.x.toExponential(4)}</span><span>{sample.y.toExponential(4)}</span>
+              <span>{sample.elementId ?? "—"}</span><span>{sample.value === null ? "—" : pathDisplay(sample.value).toExponential(5)}</span>
+              <span>{sample.value === null ? "Outside" : "Inside"}</span>
+            </div>)}
+          </div>
+        </details>}
         {pathProbe && !pathLimits && <div className="empty">The selected path does not intersect the current Q4 mesh.</div>}
       </article>}
       {bendingStudy && <article className="panel results">
