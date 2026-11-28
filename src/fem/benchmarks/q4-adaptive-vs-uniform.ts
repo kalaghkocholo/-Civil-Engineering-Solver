@@ -703,6 +703,8 @@ export type Q4AdaptiveFiniteReferenceStudy = {
     resolutions: Q4AdaptiveFiniteReferenceResolution[];
     referenceCircumferentialDivisions: number;
     referenceRadialDivisions: number;
+    verificationReferenceCircumferentialDivisions: number;
+    verificationReferenceRadialDivisions: number;
     sampleCount: number;
     sampleRadiusFactor: number;
     targetFraction: number;
@@ -713,16 +715,18 @@ export type Q4AdaptiveFiniteReferenceStudy = {
 };
 
 /**
- * Compares base/adaptive/uniform Q4 solutions with a substantially finer Q4
- * solution of the same finite square, polygonal hole, material and affine
- * boundary conditions. This is a numerical reference, not an exact solution
- * or an independent element formulation.
+ * Compares base/adaptive/uniform Q4 solutions with a finer numerical reference
+ * and also measures the reference change against a coarser reference mesh.
+ * Both references use the same finite square, polygonal hole, material and
+ * affine boundary conditions. Neither is an exact or independent formulation.
  */
 export function runQ4AdaptiveFiniteReferenceStudy(options: {
   geometries?: Q4AdaptiveFiniteReferenceGeometry[];
   resolutions?: Q4AdaptiveFiniteReferenceResolution[];
   referenceCircumferentialDivisions?: number;
   referenceRadialDivisions?: number;
+  verificationReferenceCircumferentialDivisions?: number;
+  verificationReferenceRadialDivisions?: number;
   sampleCount?: number;
   sampleRadiusFactor?: number;
   targetFraction?: number;
@@ -738,6 +742,8 @@ export function runQ4AdaptiveFiniteReferenceStudy(options: {
   ];
   const referenceCircumferentialDivisions = options.referenceCircumferentialDivisions ?? 64;
   const referenceRadialDivisions = options.referenceRadialDivisions ?? 16;
+  const verificationReferenceCircumferentialDivisions = options.verificationReferenceCircumferentialDivisions ?? 96;
+  const verificationReferenceRadialDivisions = options.verificationReferenceRadialDivisions ?? 24;
   const sampleCount = options.sampleCount ?? 12;
   const sampleRadiusFactor = options.sampleRadiusFactor ?? 1.5;
   const targetFraction = options.targetFraction ?? 0.5;
@@ -750,8 +756,15 @@ export function runQ4AdaptiveFiniteReferenceStudy(options: {
     || !Number.isFinite(targetFraction) || targetFraction <= 0 || targetFraction > 1
     || !Number.isSafeInteger(referenceCircumferentialDivisions)
     || referenceCircumferentialDivisions < 8 || referenceCircumferentialDivisions % 8 !== 0
-    || !Number.isSafeInteger(referenceRadialDivisions) || referenceRadialDivisions < 2) {
-    throw new Error("Finite-reference study requires valid geometries, reference mesh, sampling and marking options.");
+    || !Number.isSafeInteger(referenceRadialDivisions) || referenceRadialDivisions < 2
+    || !Number.isSafeInteger(verificationReferenceCircumferentialDivisions)
+    || verificationReferenceCircumferentialDivisions < 8
+    || verificationReferenceCircumferentialDivisions % 8 !== 0
+    || !Number.isSafeInteger(verificationReferenceRadialDivisions)
+    || verificationReferenceRadialDivisions < 2
+    || verificationReferenceCircumferentialDivisions <= referenceCircumferentialDivisions
+    || verificationReferenceRadialDivisions <= referenceRadialDivisions) {
+    throw new Error("Finite-reference study requires valid geometries, nested reference meshes, sampling and marking options.");
   }
   if (resolutions.length < 1) throw new Error("Finite-reference study requires at least one candidate resolution.");
   for (let index = 0; index < resolutions.length; index++) {
@@ -766,7 +779,7 @@ export function runQ4AdaptiveFiniteReferenceStudy(options: {
     }
     if (referenceCircumferentialDivisions <= current.circumferentialDivisions * 2
       || referenceRadialDivisions <= current.radialDivisions * 2) {
-      throw new Error("Finite-reference mesh must be finer in both directions than every uniform-2x candidate mesh.");
+      throw new Error("Coarse reference mesh must be finer in both directions than every uniform-2x candidate mesh.");
     }
   }
   const rows: Q4AdaptiveFiniteReferenceRow[] = [];
@@ -777,10 +790,22 @@ export function runQ4AdaptiveFiniteReferenceStudy(options: {
       sampleRadius: geometry.radius * sampleRadiusFactor,
       sampleCount
     };
-    const referenceGenerated = generateQ4PlateWithCircularHole({
+    const coarseReferenceGenerated = generateQ4PlateWithCircularHole({
       ...common,
       circumferentialDivisions: referenceCircumferentialDivisions,
       radialDivisions: referenceRadialDivisions
+    });
+    const coarseReferenceSolve = solveQ4_2DSparse(coarseReferenceGenerated.model, "plane-stress", {
+      tolerance: 1e-9, preconditioner: "ichol0"
+    });
+    const coarseReferenceSamples = sampleRecoveredHoopStressRing(
+      coarseReferenceGenerated.model, coarseReferenceSolve, coarseReferenceGenerated.definition
+    );
+
+    const referenceGenerated = generateQ4PlateWithCircularHole({
+      ...common,
+      circumferentialDivisions: verificationReferenceCircumferentialDivisions,
+      radialDivisions: verificationReferenceRadialDivisions
     });
     const referenceSolve = solveQ4_2DSparse(referenceGenerated.model, "plane-stress", {
       tolerance: 1e-9, preconditioner: "ichol0"
@@ -791,9 +816,12 @@ export function runQ4AdaptiveFiniteReferenceStudy(options: {
     const referenceStressRms = Math.sqrt(
       referenceSamples.reduce((sum, sample) => sum + sample.hoop * sample.hoop, 0) / sampleCount
     );
-    if (!Number.isFinite(referenceStressRms) || referenceStressRms <= 1e-12 * referenceGenerated.definition.farFieldStress) {
+    if (!Number.isFinite(referenceStressRms)
+      || referenceStressRms <= 1e-12 * referenceGenerated.definition.farFieldStress) {
       throw new Error("Finite-reference mesh produced an invalid or near-zero sampled stress norm.");
     }
+    const referenceChange = Math.sqrt(referenceSamples.reduce((sum, sample, index) =>
+      sum + (sample.hoop - coarseReferenceSamples[index].hoop) ** 2, 0) / sampleCount) / referenceStressRms;
     const referenceKirschRmsRelativeError = sampleKirschError(
       referenceGenerated.model, referenceSolve, referenceGenerated.definition
     ).rms;
@@ -858,14 +886,15 @@ export function runQ4AdaptiveFiniteReferenceStudy(options: {
           elements: candidate.model.elements.length,
           dofs: candidate.model.nodes.length * 2,
           refinedElementCount: candidate.refinedElementCount,
-          referenceCircumferentialDivisions,
-          referenceRadialDivisions,
+          referenceCircumferentialDivisions: verificationReferenceCircumferentialDivisions,
+          referenceRadialDivisions: verificationReferenceRadialDivisions,
           referenceNodes: referenceGenerated.model.nodes.length,
           referenceDofs: referenceGenerated.model.nodes.length * 2,
           referenceStressRms,
           rmsStressErrorRelativeToFiniteReference: rmsAbsoluteDifference / referenceStressRms,
           maximumStressErrorNormalizedByReferenceRms: Math.max(...differences.map(Math.abs)) / referenceStressRms,
           referenceKirschRmsRelativeError,
+          referenceMeshRelativeChange: referenceChange,
           forceBalanceRelative: candidate.solve.forceBalance.resultant / forceScale,
           referenceForceBalanceRelative,
           freeDofResidual: candidate.solve.freeDofResidual
@@ -876,13 +905,15 @@ export function runQ4AdaptiveFiniteReferenceStudy(options: {
   return {
     definition: {
       geometries, resolutions, referenceCircumferentialDivisions, referenceRadialDivisions,
+      verificationReferenceCircumferentialDivisions, verificationReferenceRadialDivisions,
       sampleCount, sampleRadiusFactor, targetFraction, solver: "sparse-IC0-PCG"
     },
     rows,
     note: [
-      "The fine reference uses the same Q4 element family, finite square, faceted hole, material and affine outer displacement conditions, but a substantially finer mesh.",
-      "The reported RMS stress difference is normalized by the RMS hoop-stress magnitude of the fine reference over the common fixed physical sample ring; this avoids dividing each sample by a near-zero local hoop stress.",
-      "The finite reference is numerical, not exact and not an independent formulation. Its own mesh-convergence must be checked by repeating the study with a still finer reference.",
+      "Candidates are compared with the finer verification Q4 solution of the same finite square, faceted hole, material and affine outer displacement conditions.",
+      "The 64x16 reference is compared with the 96x24 verification reference at the same fixed physical points; referenceMeshRelativeChange reports this relative stress-field change.",
+      "The reported candidate RMS stress difference is normalized by the RMS hoop-stress magnitude of the verification reference, avoiding division by near-zero local hoop stress.",
+      "Both reference solutions use the same Q4 element family and solver, so they are numerical mesh references, not exact solutions or independent formulations. Small referenceMeshRelativeChange is necessary but not sufficient evidence of reference accuracy.",
       "Kirsch remains a secondary infinite-plate diagnostic; its discrepancy from the fine finite-domain reference includes finite-boundary and polygonal-hole effects.",
       "All candidate and reference solutions use sparse IC(0)-PCG with the same requested tolerance. This comparison does not certify solver accuracy or engineering design."
     ]
