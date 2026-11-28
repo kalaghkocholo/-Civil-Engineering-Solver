@@ -1,0 +1,69 @@
+export type PathProbeCsvSample = {
+  distance: number;
+  x: number;
+  y: number;
+  elementId: string | null;
+  value: number | null;
+};
+
+export type PathProbeCsvOptions = {
+  analysis: "CST" | "Q4";
+  field: string;
+  recovery: string;
+  displayUnit: string;
+  displayScale: number;
+  start: { x: number; y: number };
+  end: { x: number; y: number };
+};
+
+/** Serialize path-probe samples without changing their SI values. */
+export function createPathProbeCsv(options: PathProbeCsvOptions, samples: PathProbeCsvSample[]): string {
+  if (!options.field.trim() || !options.recovery.trim() || !options.displayUnit.trim()) {
+    throw new Error("Path-probe CSV metadata must not be empty.");
+  }
+  if (!Number.isFinite(options.displayScale) || options.displayScale === 0) {
+    throw new Error("Path-probe CSV display scale must be finite and non-zero.");
+  }
+  const coordinates = [options.start.x, options.start.y, options.end.x, options.end.y];
+  if (coordinates.some(value => !Number.isFinite(value))) {
+    throw new Error("Path-probe CSV path coordinates must be finite.");
+  }
+  if (samples.length === 0) throw new Error("Path-probe CSV requires at least one sample.");
+
+  const textCell = (value: string) => {
+    // Prevent spreadsheet formula execution in user-controlled labels and element IDs.
+    const safe = /^[=+@-]/.test(value) ? "'" + value : value;
+    return '"' + safe.replace(/"/g, '""') + '"';
+  };
+  const numberCell = (value: number | null) => {
+    if (value === null) return "";
+    if (!Number.isFinite(value)) throw new Error("Path-probe CSV cannot contain non-finite numeric values.");
+    return String(value);
+  };
+  const headers = [
+    "analysis", "field", "recovery_method", "sample_index",
+    "path_start_x_m", "path_start_y_m", "path_end_x_m", "path_end_y_m",
+    "distance_m", "x_m", "y_m", "element_id",
+    "value_si", "value_display", "display_unit", "inside_mesh"
+  ];
+  const rows = samples.map((sample, index) => {
+    if (![sample.distance, sample.x, sample.y].every(Number.isFinite)) {
+      throw new Error("Path-probe CSV sample coordinates and distance must be finite.");
+    }
+    const displayValue = sample.value === null ? null : sample.value * options.displayScale;
+    if (displayValue !== null && !Number.isFinite(displayValue)) {
+      throw new Error("Path-probe CSV display value overflowed.");
+    }
+    return [
+      textCell(options.analysis), textCell(options.field), textCell(options.recovery),
+      String(index + 1),
+      numberCell(options.start.x), numberCell(options.start.y),
+      numberCell(options.end.x), numberCell(options.end.y),
+      numberCell(sample.distance), numberCell(sample.x), numberCell(sample.y),
+      sample.elementId === null ? "" : textCell(sample.elementId),
+      numberCell(sample.value), numberCell(displayValue), textCell(options.displayUnit),
+      sample.value === null ? "false" : "true"
+    ].join(",");
+  });
+  return "\uFEFF" + headers.join(",") + "\r\n" + rows.join("\r\n") + "\r\n";
+}
