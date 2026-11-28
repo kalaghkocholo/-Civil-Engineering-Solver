@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { createStructuredQ4Model } from "./mesh-generator";
+import { runQ4MeshConvergenceStudy } from "./q4-mesh-convergence";
+import type { PlaneStressQ4Model } from "../domain/model";
+
+function cantilever(divisionsX: number, divisionsY: number, totalForce = 1000): PlaneStressQ4Model {
+  const material = { id: "Steel", E: 210e9, nu: 0.3, thickness: 0.01 };
+  const model = createStructuredQ4Model({
+    width: 2, height: 1, divisionsX, divisionsY, materialId: material.id
+  }, [material]);
+  const right = Array.from({ length: divisionsY }, (_, j) => ({
+    id: `TR${j}`, element: `Q${j * divisionsX + divisionsX}`, edge: 1 as const,
+    tx: totalForce / (1 * material.thickness), ty: 0
+  }));
+  const left = model.nodes.filter(node => Math.abs(node.x) < 1e-12)
+    .map(node => ({ node: node.id, ux: 0, uy: 0 }));
+  return { ...model, supports: left, edgeTractions: right };
+}
+
+describe("general Q4 mesh convergence study", () => {
+  it("compares supplied meshes while preserving geometry, material, supports and resultant loading", () => {
+    const study = runQ4MeshConvergenceStudy([
+      { label: "coarse", model: cantilever(4, 2) },
+      { label: "medium", model: cantilever(8, 4) },
+      { label: "fine", model: cantilever(12, 6) }
+    ], { probe: { x: 1.5, y: 0.5 } });
+    expect(study.rows).toHaveLength(3);
+    expect(study.changes).toHaveLength(2);
+    expect(study.rows[0].elements).toBe(8);
+    expect(study.rows[2].elements).toBe(72);
+    for (const row of study.rows) {
+      expect(Number.isFinite(row.maximumDisplacement)).toBe(true);
+      expect(Number.isFinite(row.probeVonMises)).toBe(true);
+      expect(Number.isFinite(row.probeSamplingOffset)).toBe(true);
+      expect(row.relativeResidual).toBeLessThanOrEqual(1e-9);
+      expect(row.relativeForceBalance).toBeLessThan(1e-8);
+    }
+    for (const change of study.changes) {
+      expect(Number.isFinite(change.maximumDisplacement)).toBe(true);
+      expect(Number.isFinite(change.probeVonMises)).toBe(true);
+      expect(Number.isFinite(change.reactionResultant)).toBe(true);
+    }
+    expect(study.note).toMatch(/not proof of convergence/);
+  });
+
+  it("rejects inconsistent load resultants and non-refined sequences", () => {
+    expect(() => runQ4MeshConvergenceStudy([
+      { label: "coarse", model: cantilever(4, 2) },
+      { label: "fine", model: cantilever(8, 4, 1100) }
+    ], { probe: { x: 1.5, y: 0.5 } })).toThrow(/resultant applied force/);
+    expect(() => runQ4MeshConvergenceStudy([
+      { label: "fine", model: cantilever(8, 4) },
+      { label: "coarse", model: cantilever(4, 2) }
+    ], { probe: { x: 1.5, y: 0.5 } })).toThrow(/increase both node and element counts/);
+  });
+
+  it("rejects fewer than two levels and invalid probe coordinates", () => {
+    expect(() => runQ4MeshConvergenceStudy([
+      { label: "single", model: cantilever(4, 2) }
+    ], { probe: { x: 1, y: 0.5 } })).toThrow(/between two and five/);
+    expect(() => runQ4MeshConvergenceStudy([
+      { label: "a", model: cantilever(4, 2) }, { label: "b", model: cantilever(8, 4) }
+    ], { probe: { x: Number.NaN, y: 0.5 } })).toThrow(/finite physical/);
+  });
+});

@@ -1,0 +1,205 @@
+import type { PlaneStressQ4Model } from "../domain/model";
+import { q4ShapeFunctions } from "./q4-element";
+import { solveQ4_2DSparse } from "./plane-stress-q4-sparse";
+import type { CSTFormulation } from "./plane-stress-cst";
+
+export type Q4ConvergenceLevelInput = { label: string; model: PlaneStressQ4Model };
+export type Q4ConvergenceOptions = {
+  probe: { x: number; y: number };
+  formulation?: CSTFormulation;
+  tolerance?: number;
+};
+export type Q4ConvergenceRow = {
+  label: string;
+  nodes: number;
+  elements: number;
+  dofs: number;
+  area: number;
+  maximumDisplacement: number;
+  probeVonMises: number;
+  probeSamplingOffset: number;
+  reactionResultant: number;
+  relativeResidual: number;
+  relativeForceBalance: number;
+  poorQualityElementCount: number;
+};
+export type Q4ConvergenceChange = {
+  from: string;
+  to: string;
+  maximumDisplacement: number;
+  probeVonMises: number;
+  reactionResultant: number;
+};
+export type Q4MeshConvergenceStudy = {
+  probe: { x: number; y: number };
+  formulation: CSTFormulation;
+  rows: Q4ConvergenceRow[];
+  changes: Q4ConvergenceChange[];
+  note: string;
+};
+
+function close(a: number, b: number, tolerance = 1e-8): boolean {
+  return Math.abs(a - b) <= tolerance * Math.max(1, Math.abs(a), Math.abs(b));
+}
+function modelBounds(model: PlaneStressQ4Model) {
+  return {
+    minX: Math.min(...model.nodes.map(node => node.x)),
+    maxX: Math.max(...model.nodes.map(node => node.x)),
+    minY: Math.min(...model.nodes.map(node => node.y)),
+    maxY: Math.max(...model.nodes.map(node => node.y))
+  };
+}
+function supportSignature(model: PlaneStressQ4Model) {
+  const nodes = new Map(model.nodes.map(node => [node.id, node]));
+  const points = model.supports.map(support => {
+    const node = nodes.get(support.node);
+    if (!node) throw new Error(`Convergence model has support on missing node ${support.node}.`);
+    return { x: node.x, y: node.y, ux: support.ux, uy: support.uy };
+  });
+  if (!points.length) throw new Error("Every Q4 convergence level must define supports.");
+  return {
+    minX: Math.min(...points.map(point => point.x)), maxX: Math.max(...points.map(point => point.x)),
+    minY: Math.min(...points.map(point => point.y)), maxY: Math.max(...points.map(point => point.y)),
+    uxValues: [...new Set(points.map(point => point.ux === null ? "free" : String(point.ux)))].sort(),
+    uyValues: [...new Set(points.map(point => point.uy === null ? "free" : String(point.uy)))].sort()
+  };
+}
+function appliedResultant(model: PlaneStressQ4Model) {
+  const nodes = new Map(model.nodes.map(node => [node.id, node]));
+  const elements = new Map(model.elements.map(element => [element.id, element]));
+  const materials = new Map(model.materials.map(material => [material.id, material]));
+  let x = model.loads.reduce((sum, load) => sum + load.fx, 0);
+  let y = model.loads.reduce((sum, load) => sum + load.fy, 0);
+  for (const traction of model.edgeTractions ?? []) {
+    const element = elements.get(traction.element);
+    if (!element) throw new Error(`Convergence load ${traction.id} references a missing element.`);
+    const material = materials.get(element.material);
+    if (!material) throw new Error(`Convergence element ${element.id} references a missing material.`);
+    const edge = [[0, 1], [1, 2], [2, 3], [3, 0]][traction.edge];
+    if (!edge) throw new Error(`Convergence load ${traction.id} has an invalid edge index.`);
+    const a = nodes.get(element.nodes[edge[0]]), b = nodes.get(element.nodes[edge[1]]);
+    if (!a || !b) throw new Error("Convergence edge traction references a missing node.");
+    const scale = Math.hypot(b.x - a.x, b.y - a.y) * material.thickness;
+    x += scale * traction.tx; y += scale * traction.ty;
+  }
+  for (const force of model.bodyForces ?? []) {
+    const element = elements.get(force.element);
+    if (!element) throw new Error(`Convergence body force ${force.id} references a missing element.`);
+    const material = materials.get(element.material);
+    if (!material) throw new Error(`Convergence element ${element.id} references a missing material.`);
+    const points = element.nodes.map(id => nodes.get(id));
+    if (points.some(point => !point)) throw new Error("Convergence body force references a missing node.");
+    const p = points as NonNullable<typeof points[number]>[];
+    const area = Math.abs(p.reduce((sum, point, index) => {
+      const next = p[(index + 1) % 4];
+      return sum + point.x * next.y - next.x * point.y;
+    }, 0)) / 2;
+    x += area * material.thickness * force.bx;
+    y += area * material.thickness * force.by;
+  }
+  return { x, y, magnitude: Math.hypot(x, y) };
+}
+function sampleProbe(model: PlaneStressQ4Model, result: ReturnType<typeof solveQ4_2DSparse>, probe: {x:number;y:number}) {
+  const nodes = new Map(model.nodes.map(node => [node.id, node]));
+  let best: { distance: number; vonMises: number } | null = null;
+  for (const element of model.elements) {
+    const corners = element.nodes.map(id => nodes.get(id));
+    if (corners.some(node => !node)) throw new Error(`Convergence element ${element.id} references a missing node.`);
+    const points = corners as NonNullable<typeof corners[number]>[];
+    const state = result.elements[element.id];
+    if (!state) throw new Error(`Convergence result is missing element ${element.id}.`);
+    for (const gauss of state.integrationPoints) {
+      const shape = q4ShapeFunctions(gauss.xi, gauss.eta);
+      const x = shape.reduce((sum, value, index) => sum + value * points[index].x, 0);
+      const y = shape.reduce((sum, value, index) => sum + value * points[index].y, 0);
+      const distance = Math.hypot(x - probe.x, y - probe.y);
+      if (!best || distance < best.distance) best = { distance, vonMises: gauss.vonMises };
+    }
+  }
+  if (!best) throw new Error("Q4 convergence study could not locate any integration points.");
+  return best;
+}
+
+/**
+ * Compares caller-supplied Q4 meshes of one unchanged physical problem.
+ * Mesh generation/refinement is deliberately external: this avoids silently
+ * changing user loads or boundary conditions when arbitrary topology is refined.
+ */
+export function runQ4MeshConvergenceStudy(
+  levels: Q4ConvergenceLevelInput[],
+  options: Q4ConvergenceOptions
+): Q4MeshConvergenceStudy {
+  if (!Array.isArray(levels) || levels.length < 2 || levels.length > 5) {
+    throw new Error("Q4 convergence study requires between two and five mesh levels.");
+  }
+  if (!options || !Number.isFinite(options.probe?.x) || !Number.isFinite(options.probe?.y)) {
+    throw new Error("Q4 convergence study requires a finite physical stress-probe coordinate.");
+  }
+  const formulation = options.formulation ?? "plane-stress";
+  if (formulation !== "plane-stress" && formulation !== "plane-strain") throw new Error("Unsupported Q4 convergence formulation.");
+  const tolerance = options.tolerance ?? 1e-9;
+  if (!Number.isFinite(tolerance) || tolerance <= 0 || tolerance >= 1) throw new Error("Q4 convergence solver tolerance must be between zero and one.");
+  const labels = new Set<string>();
+  let reference: {
+    bounds: ReturnType<typeof modelBounds>;
+    area: number;
+    materials: string;
+    supports: ReturnType<typeof supportSignature>;
+    applied: ReturnType<typeof appliedResultant>;
+  } | null = null;
+  const rows: Q4ConvergenceRow[] = [];
+  for (let index = 0; index < levels.length; index++) {
+    const { label, model } = levels[index];
+    if (!label?.trim() || labels.has(label)) throw new Error("Q4 convergence level labels must be non-empty and unique.");
+    labels.add(label);
+    if (!model || !model.nodes.length || !model.elements.length) throw new Error(`Q4 convergence level ${label} has an empty model.`);
+    const bounds = modelBounds(model);
+    const materials = JSON.stringify([...model.materials].sort((a,b)=>a.id.localeCompare(b.id)));
+    const supports = supportSignature(model);
+    const applied = appliedResultant(model);
+    const result = solveQ4_2DSparse(model, formulation, { tolerance });
+    const area = Object.values(result.elements).reduce((sum, element) => sum + element.area, 0);
+    if (reference) {
+      if (!Object.keys(bounds).every(key => close(bounds[key as keyof typeof bounds], reference!.bounds[key as keyof typeof bounds]))) {
+        throw new Error("Q4 convergence levels must preserve the same global geometry bounds.");
+      }
+      if (!close(area, reference.area)) throw new Error("Q4 convergence levels must preserve the same total element area.");
+      if (materials !== reference.materials) throw new Error("Q4 convergence levels must preserve identical material definitions.");
+      if (!Object.keys(supports).every(key => JSON.stringify(supports[key as keyof typeof supports]) === JSON.stringify(reference!.supports[key as keyof typeof supports])
+        || (typeof supports[key as keyof typeof supports] === "number" && close(supports[key as keyof typeof supports] as number, reference!.supports[key as keyof typeof supports] as number)))) {
+        throw new Error("Q4 convergence levels must preserve the same support extents and prescribed displacement values.");
+      }
+      if (!close(applied.x, reference.applied.x) || !close(applied.y, reference.applied.y)) {
+        throw new Error("Q4 convergence levels must preserve the same resultant applied force.");
+      }
+      if (model.elements.length <= levels[index - 1].model.elements.length
+        || model.nodes.length <= levels[index - 1].model.nodes.length) {
+        throw new Error("Q4 convergence levels must increase both node and element counts.");
+      }
+    }
+    const probe = sampleProbe(model, result, options.probe);
+    const reactionX = Object.values(result.reactions).reduce((sum, reaction) => sum + reaction.rx, 0);
+    const reactionY = Object.values(result.reactions).reduce((sum, reaction) => sum + reaction.ry, 0);
+    const reactionResultant = Math.hypot(reactionX, reactionY);
+    rows.push({
+      label, nodes: model.nodes.length, elements: model.elements.length, dofs: model.nodes.length * 2,
+      area, maximumDisplacement: result.maxDisplacement, probeVonMises: probe.vonMises,
+      probeSamplingOffset: probe.distance, reactionResultant,
+      relativeResidual: result.solver.relativeResidual,
+      relativeForceBalance: result.forceBalance.resultant / Math.max(applied.magnitude, 1e-30),
+      poorQualityElementCount: result.meshQuality.warningCount
+    });
+    if (!reference) reference = { bounds, area, materials, supports, applied };
+  }
+  const relative = (a: number, b: number) => Math.abs(b - a) / Math.max(Math.abs(a), Math.abs(b), 1e-30);
+  const changes = rows.slice(1).map((row, index): Q4ConvergenceChange => ({
+    from: rows[index].label, to: row.label,
+    maximumDisplacement: relative(rows[index].maximumDisplacement, row.maximumDisplacement),
+    probeVonMises: relative(rows[index].probeVonMises, row.probeVonMises),
+    reactionResultant: relative(rows[index].reactionResultant, row.reactionResultant)
+  }));
+  return {
+    probe: { ...options.probe }, formulation, rows, changes,
+    note: "Only caller-supplied mesh levels are compared. Geometry bounds, total area, material definitions, support extents/prescribed values and resultant applied force are checked. Equal resultants do not prove identical load distributions or topology. Probe stress is taken from the nearest Gauss point; its spatial offset is reported. Relative changes are diagnostics, not proof of convergence, and need not decrease monotonically."
+  };
+}

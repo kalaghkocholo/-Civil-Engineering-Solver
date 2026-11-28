@@ -7,6 +7,7 @@ import type { KirschConvergenceRow, PlateHoleBenchmarkOptions, PlateHoleBenchmar
 import type { Q4CantileverStudy } from "./benchmarks/q4-cantilever";
 import type { Q4KirschOptions, Q4KirschConvergenceStudy, Q4KirschRecoveryRow } from "./benchmarks/q4-kirsch";
 import type { KirschRecoveryConvergenceRow } from "./benchmarks/plate-hole";
+import type { Q4ConvergenceLevelInput, Q4ConvergenceOptions, Q4MeshConvergenceStudy } from "./q4-mesh-convergence";
 
 export type SolverMethod = "dense" | "sparse";
 export type WorkspaceQ4SolveResult = PlaneStressQ4Result & {
@@ -30,7 +31,8 @@ type WorkerTask =
   | { task: "q4-cantilever-study" }
   | { task: "q4-kirsch-study"; options?: Omit<Q4KirschOptions, "circumferentialDivisions" | "radialDivisions"> }
   | { task: "cst-recovery-study" }
-  | { task: "q4-recovery-study" };
+  | { task: "q4-recovery-study" }
+  | { task: "q4-mesh-convergence-study"; levels: Q4ConvergenceLevelInput[]; options: Q4ConvergenceOptions };
 type WorkerRequest = WorkerTask & { id: number };
 type WorkerResponse = { id: number; ok: true; data: unknown } | { id: number; ok: false; error: string };
 
@@ -114,4 +116,10 @@ export function runCSTKirschRecoveryStudyInWorker(): Promise<KirschRecoveryConve
 
 export function runQ4KirschRecoveryStudyInWorker(): Promise<Q4KirschRecoveryRow[]> {
   return requestWorker<Q4KirschRecoveryRow[]>({ task: "q4-recovery-study" });
+}
+
+export function runQ4MeshConvergenceStudyInWorker(
+  levels: Q4ConvergenceLevelInput[], options: Q4ConvergenceOptions
+): Promise<Q4MeshConvergenceStudy> {
+  return requestWorker<Q4MeshConvergenceStudy>({ task: "q4-mesh-convergence-study", levels, options });
 }
