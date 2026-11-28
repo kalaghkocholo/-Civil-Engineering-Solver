@@ -585,6 +585,17 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
             </svg>
             <p className="hint">{pathProbe.insideCount} points inside mesh · {pathProbe.outsideCount} outside · {pathProbe.recovery === "nodal-linear" ? "Displacement: linear barycentric interpolation of nodal DOFs." : "Stress/strain: element-constant CST values; discontinuities across element boundaries are preserved, with no nodal averaging."}</p>
           </div>}
+          {pathProbe && pathProbe.insideCount > 0 && <details className="path-probe-data">
+            <summary>Inspect all {pathProbe.samples.length} path samples</summary>
+            <div className="result-table continuum-result-table">
+              <div className="result-head"><span>INDEX</span><span>DISTANCE · m</span><span>X · m</span><span>Y · m</span><span>ELEMENT</span><span>VALUE · {pathUnit}</span><span>STATUS</span></div>
+              {pathProbe.samples.map((sample,index) => <div className="result-row" key={index}>
+                <strong>{index+1}</strong><span>{sample.distance.toExponential(4)}</span><span>{sample.x.toExponential(4)}</span><span>{sample.y.toExponential(4)}</span>
+                <span>{sample.elementId ?? "—"}</span><span>{sample.value === null ? "—" : pathDisplay(sample.value).toExponential(5)}</span>
+                <span>{sample.value === null ? "Outside" : "Inside"}</span>
+              </div>)}
+            </div>
+          </details>}
           {pathProbe && !pathLimits && <div className="empty">The selected path does not intersect the current CST mesh.</div>}
         </article>}
         <article className="panel mesh-generator-panel">
