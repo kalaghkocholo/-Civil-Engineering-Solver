@@ -79,6 +79,14 @@ describe("general Q4 mesh convergence study", () => {
     ], { probe: { x: 0.5, y: 0.5 } })).toThrow(/support-line locations/);
   });
 
+
+  it("rejects a stress probe outside the model geometry bounds", () => {
+    expect(() => runQ4MeshConvergenceStudy([
+      { label: "coarse", model: cantilever(4, 2) },
+      { label: "fine", model: cantilever(8, 4) }
+    ], { probe: { x: 2.5, y: 0.5 } })).toThrow(/within the model's global geometry bounds/);
+  });
+
   it("rejects fewer than two levels and invalid probe coordinates", () => {
     expect(() => runQ4MeshConvergenceStudy([
       { label: "single", model: cantilever(4, 2) }

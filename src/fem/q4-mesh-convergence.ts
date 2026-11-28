@@ -200,6 +200,11 @@ export function runQ4MeshConvergenceStudy(
     labels.add(label);
     if (!model || !model.nodes.length || !model.elements.length) throw new Error(`Q4 convergence level ${label} has an empty model.`);
     const bounds = modelBounds(model);
+    const probeTolerance = 1e-10 * Math.max(1, Math.abs(bounds.minX), Math.abs(bounds.maxX), Math.abs(bounds.minY), Math.abs(bounds.maxY));
+    if (options.probe.x < bounds.minX - probeTolerance || options.probe.x > bounds.maxX + probeTolerance
+      || options.probe.y < bounds.minY - probeTolerance || options.probe.y > bounds.maxY + probeTolerance) {
+      throw new Error("Q4 stress probe must lie within the model's global geometry bounds.");
+    }
     const materials = JSON.stringify([...model.materials].sort((a,b)=>a.id.localeCompare(b.id)));
     const supports = supportSignature(model);
     const applied = appliedResultant(model);
