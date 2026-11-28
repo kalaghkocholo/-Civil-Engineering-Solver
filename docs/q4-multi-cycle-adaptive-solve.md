@@ -6,7 +6,7 @@ The executable orchestration API is `solveQ4Adaptive` in `src/fem/q4-adaptive-so
 
 - `targetGlobalRelativeIndicator`: stops when the heuristic global relative indicator is at or below the requested value (default 0.05).
 - `maxCycles`: maximum number of completed refinement cycles (default 5); the initial solution is cycle 0.
-- `maxDegreesOfFreedom`: user DOF ceiling (default 300). The next mesh size is estimated from the unique planned refinement nodes before mutation. A lower user cap reports `max-dofs`; the hard dense-solver ceiling reports `solver-limit`.
+- `maxDegreesOfFreedom`: user DOF ceiling (default 300). The initial mesh must already fit the configured cap. The next mesh size is estimated from the unique planned refinement nodes before mutation. A lower user cap reports `max-dofs`; the hard dense-solver ceiling reports `solver-limit`.
 - `minRelativeIndicatorReduction` and `stagnationWindow`: stop after the configured number of consecutive cycles whose relative indicator reduction is below the threshold (defaults 0.01 and 2).
 - `markingFraction`: Dörfler fraction used in each cycle (default 0.5).
 

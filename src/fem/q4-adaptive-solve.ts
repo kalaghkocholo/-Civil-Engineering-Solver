@@ -165,6 +165,10 @@ export function solveQ4Adaptive(
   let stagnantCycles = 0;
   let stopReason: Q4AdaptiveStopReason = "max-cycles";
   const effectiveMaxDofs = Math.min(requestedMaxDofs, MAX_Q4_DENSE_DOF);
+  const initialDofs = 2 * initialModel.nodes.length;
+  if (initialDofs > requestedMaxDofs) {
+    throw new Error("Initial Q4 mesh already exceeds the configured adaptive DOF ceiling.");
+  }
 
   while (true) {
     if (errorEstimate.globalRelativeError <= target) {
