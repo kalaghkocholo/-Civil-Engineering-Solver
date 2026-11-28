@@ -11,7 +11,7 @@ describe("natural-order sparse Cholesky kernel", () => {
   it("solves a tridiagonal SPD system and reports its residual", () => {
     const A = matrix([[0,0,4],[1,0,-1],[1,1,4],[2,1,-1],[2,2,3]], 3);
     const expected = [1, 2, -1];
-    const rhs = [2, 6, -5];
+    const rhs = [2, 8, -5];
     const result = solveSparseCholesky(A, rhs);
     expect(result.solution[0]).toBeCloseTo(expected[0], 12);
     expect(result.solution[1]).toBeCloseTo(expected[1], 12);
