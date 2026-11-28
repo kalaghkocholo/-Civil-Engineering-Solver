@@ -7,7 +7,7 @@
 
 This experiment compares a base Q4 mesh, one Dörfler-marked local red-refinement cycle with 2:1 closure and MPC enforcement, and global uniform 2× refinement. The finite plate-with-circular-hole geometry, material, remote stress, affine outer displacement boundary condition, and physical sampling coordinates are shared by all strategies.
 
-Stress is evaluated at the same fixed physical target coordinates for every mesh. Each target is located in a Q4 element by inverse-isoparametric mapping; the first-order SPR-recovered nodal stress tensor is interpolated with Q4 shape functions, then transformed to hoop stress. The reported sampling offsets are therefore exactly zero. The independent comparison field is the infinite-plate Kirsch solution, so finite-boundary and faceted-hole differences remain part of the measured discrepancy.
+The marking indicator combines the ZZ/SPR recovery discrepancy with an interior-edge traction-jump residual. Edge tractions are evaluated from extrapolated element-side corner stresses at each shared-edge midpoint; the squared jump is scaled by h·edgeLength·thickness/E and split equally between adjacent same-material elements. Boundary edges and material interfaces are excluded. This is a residual-inspired heuristic, not a guaranteed bound. Stress is evaluated at the same fixed physical target coordinates for every mesh. Each target is located in a Q4 element by inverse-isoparametric mapping; the first-order SPR-recovered nodal stress tensor is interpolated with Q4 shape functions, then transformed to hoop stress. The reported sampling offsets are therefore exactly zero. The independent comparison field is the infinite-plate Kirsch solution, so finite-boundary and faceted-hole differences remain part of the measured discrepancy.
 
 The adaptive solver currently uses a dense direct backend and is limited to 300 DOFs. Base and uniform models use sparse IC(0)-PCG. Runtime is not a like-for-like solver-speed comparison.
 
@@ -17,22 +17,22 @@ The adaptive solver currently uses a dense direct backend and is limited to 300 
 
 | Strategy | Nodes | Elements | DOFs | Refined parents | RMS Kirsch hoop relative error | Maximum relative error | SPR recovery indicator |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Base | 24 | 16 | 48 | 0 | 0.561840 | 1.069912 | 0.057988 |
-| Adaptive, target 0.5 | 50 | 34 | 100 | 6 | 0.448563 | 0.891134 | 0.050929 |
-| Adaptive, target 0.8 | 64 | 46 | 128 | 10 | 0.524329 | 1.014243 | 0.047916 |
-| Uniform 2× | 80 | 64 | 160 | 16 | 0.365260 | 0.707424 | 0.055619 |
+| Base | 24 | 16 | 48 | 0 | 0.561840 | 1.069912 | 0.180866 |
+| Adaptive, target 0.5 | 49 | 34 | 98 | 6 | 0.416690 | 0.832569 | 0.121777 |
+| Adaptive, target 0.8 | 64 | 46 | 128 | 10 | 0.550754 | 1.000800 | 0.135839 |
+| Uniform 2× | 80 | 64 | 160 | 16 | 0.365260 | 0.707424 | 0.168401 |
 
-On this coarse mesh, target 0.5 improves the sampled Kirsch error over the base mesh but remains less accurate than uniform refinement. Increasing the marking fraction from 0.5 to 0.8 selects more parents and lowers the recovery indicator, yet the independent pointwise Kirsch error becomes worse (0.5243 versus 0.4486). This directly demonstrates that a lower recovery indicator or more marked elements does not guarantee a lower independent stress error after one cycle.
+On this coarse mesh, target 0.5 improves the sampled Kirsch error over the base mesh but remains less accurate than uniform refinement. Increasing the marking fraction from 0.5 to 0.8 selects more parents and lowers the hybrid indicator, yet the independent pointwise Kirsch error becomes worse (0.5508 versus 0.4167). This directly demonstrates that a lower recovery-plus-jump indicator or more marked elements does not guarantee a lower independent stress error after one cycle.
 
 ### 8 × 3 base mesh
 
 | Strategy | Nodes | Elements | DOFs | Refined parents | RMS Kirsch hoop relative error | Maximum relative error | SPR recovery indicator |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Base | 32 | 24 | 64 | 0 | 0.409620 | 0.769186 | 0.070566 |
-| Adaptive, target 0.5 | 64 | 45 | 128 | 7 | 0.659562 | 1.296250 | 0.051343 |
-| Uniform 2× | 112 | 96 | 224 | 24 | 0.386434 | 0.762114 | 0.049856 |
+| Base | 32 | 24 | 64 | 0 | 0.409620 | 0.769186 | 0.201565 |
+| Adaptive, target 0.5 | 64 | 48 | 128 | 8 | 0.599977 | 1.161166 | 0.150157 |
+| Uniform 2× | 112 | 96 | 224 | 24 | 0.386434 | 0.762114 | 0.154630 |
 
-This second case is an explicit counterexample to the current adaptive estimator/marking combination: the recovery indicator decreases, but the independent Kirsch stress error increases materially. Uniform refinement is more accurate here, although it uses more DOFs. The current one-cycle adaptive strategy must therefore not be described as generally more accurate or more efficient in error per DOF.
+This second case remains an explicit counterexample to the current adaptive estimator/marking combination: the hybrid indicator decreases, but the independent Kirsch stress error increases materially. Uniform refinement is more accurate here, although it uses more DOFs. The added edge-jump term changes the marked set and reduces the discrepancy in this fixture compared with the prior SPR-only run, but does not eliminate the estimator blind spot. The current one-cycle adaptive strategy must therefore not be described as generally more accurate or more efficient in error per DOF.
 
 ## Numerical verification
 
@@ -49,4 +49,4 @@ The benchmark test checks that all stress metrics and free-DOF residual reports 
 
 ## Decision
 
-The adaptive Q4 workflow is executable and its MPC equilibrium accounting is now corrected, but the present SPR/Dörfler one-cycle strategy is not yet robust enough to claim superiority over uniform refinement. The current estimator combines the ZZ/SPR recovery discrepancy with a residual-type interior-edge traction-jump term. The jump term uses element-side extrapolated stresses, h·edgeLength·thickness/E scaling, and equal apportionment to the two adjacent same-material elements; material interfaces and boundary edges are excluded. This is still heuristic and needs calibration against independent reference solutions. The next numerical improvements should target effectivity studies, marking robustness, multiple adaptive cycles, and validation across several geometries and independent stress metrics. Sparse solving with MPC is also required before larger adaptive meshes can be assessed fairly.
+The adaptive Q4 workflow is executable and its MPC equilibrium accounting is now corrected, but the present SPR/Dörfler one-cycle strategy is not yet robust enough to claim superiority over uniform refinement. The current estimator combines the ZZ/SPR recovery discrepancy with a residual-type interior-edge traction-jump term. The jump term uses element-side extrapolated stresses, h·edgeLength·thickness/E scaling, and equal apportionment to the two adjacent same-material elements; material interfaces and boundary edges are excluded. The new benchmark values show that this addition changes the marking pattern and improves the one-cycle Kirsch error on the coarse 8×2 case, but it does not fix the 8×3 counterexample. This is still heuristic and needs calibration against independent reference solutions. The next numerical improvements should target effectivity studies, marking robustness, multiple adaptive cycles, and validation across several geometries and independent stress metrics. Sparse solving with MPC is also required before larger adaptive meshes can be assessed fairly.
