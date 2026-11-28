@@ -610,6 +610,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
               };
               const primarySegments = project(data.primaryProbe.samples);
               const comparisonSegments = data.comparisonProbe ? project(data.comparisonProbe.samples) : [];
+              const activeSampleIndex = Math.min(selectedPathSampleIndex, data.primaryProbe.samples.length - 1);
               return <article className="multi-field-chart" key={data.field}>
                 <div className="multi-field-chart-heading">
                   <div><strong>{data.label}</strong><small>{data.unit} · {data.primaryProbe.recovery}</small></div>
@@ -628,10 +629,10 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
                     key={`multi-field-sample-${index}`}
                     cx={42 + sample.distance / chartDistanceMax * 578}
                     cy={112 - ((sample.value * data.displayScale - low) / (high - low)) * 92}
-                    r={index === selectedPathSampleIndex ? 5 : 2.5}
-                    fill={index === selectedPathSampleIndex ? "white" : "#36b7c8"}
+                    r={index === activeSampleIndex ? 5 : 2.5}
+                    fill={index === activeSampleIndex ? "white" : "#36b7c8"}
                     stroke="#168b9b"
-                    strokeWidth={index === selectedPathSampleIndex ? 2 : 0.8}
+                    strokeWidth={index === activeSampleIndex ? 2 : 0.8}
                     role="button"
                     tabIndex={0}
                     aria-label={`Select sample ${index + 1} at distance ${sample.distance.toFixed(4)} metres for ${data.label}`}
@@ -643,7 +644,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
                   <text x="620" y="12" fill="currentColor" fontSize="9" textAnchor="end">{high.toExponential(2)} {data.unit}</text>
                   <text x="42" y="12" fill="currentColor" fontSize="9">{low.toExponential(2)} {data.unit}</text>
                 </svg>
-                <div className="multi-field-chart-legend"><span><i className="path-legend-line path-a" /> Path A</span>{data.comparisonProbe && <span><i className="path-legend-line path-b" /> Path B</span>}<span>Selected sample: {selectedPathSampleIndex + 1}</span></div>
+                <div className="multi-field-chart-legend"><span><i className="path-legend-line path-a" /> Path A</span>{data.comparisonProbe && <span><i className="path-legend-line path-b" /> Path B</span>}<span>Selected sample: {activeSampleIndex + 1}</span></div>
               </article>;
             })}
           </section>}
