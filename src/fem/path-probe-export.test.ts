@@ -58,3 +58,20 @@ describe("path-probe CSV export", () => {
     expect(() => createPathProbeCsv(base, [])).toThrow(/at least one sample/);
   });
 });
+
+  
+  it("exports typed curve definition metadata and rejects malformed JSON", () => {
+    const csv = createPathProbeCsv({
+      ...base,
+      geometry: {
+        type: "circular-arc",
+        definition: JSON.stringify({ center: { x: 0, y: 0 }, radius: 2, startAngle: 0, endAngle: 1 })
+      }
+    }, [{ distance: 0, x: 2, y: 0, elementId: "Q1", value: 5 }]);
+    expect(csv).toContain("path_geometry_type,path_geometry_json");
+    expect(csv).toContain('"circular-arc"');
+    expect(csv).toContain('""radius"":2');
+    expect(() => createPathProbeCsv({
+      ...base, geometry: { type: "cubic-bezier", definition: "{bad json" }
+    }, [{ distance: 0, x: 0, y: 0, elementId: "Q1", value: 5 }])).toThrow(/valid JSON/);
+  });
