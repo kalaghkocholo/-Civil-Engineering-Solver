@@ -55,7 +55,7 @@ describe("general Q4 mesh convergence study", () => {
     expect(() => runQ4MeshConvergenceStudy([
       { label: "fine", model: cantilever(8, 4) },
       { label: "coarse", model: cantilever(4, 2) }
-    ], { probe: { x: 1.5, y: 0.5 } })).toThrow(/increase both node and element counts/);
+    ], { probe: { x: 1.37, y: 0.43 } })).toThrow(/increase both node and element counts/);
   });
 
 
