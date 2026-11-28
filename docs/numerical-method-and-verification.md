@@ -309,3 +309,8 @@ The extraction module validates finite endpoints and sample counts (2–1001), u
 The CST Results Explorer supports a straight path defined by two physical coordinates and a separately selected displacement, stress or strain field. Each sample is located with barycentric coordinates in the triangular mesh. Displacement components and magnitude are interpolated linearly from the three nodal displacement degrees of freedom. CST strain and stress use the element's constant recovered value, so element-to-element jumps are retained rather than smoothed with nodal averaging. Samples outside all elements remain explicit gaps and are never extrapolated.
 
 The extraction validates finite endpoints, sample count (2–1001), element connectivity, non-degenerate triangle geometry and finite results. The chart reports the recovery method and inside/outside sample counts. Straight paths only are supported in this first version; polylines, curved paths, automatic CAD-edge selection and exportable probe tables remain future work.
+
+
+## Path-probe CSV export
+
+Both CST and Q4 Results Explorers can export the current straight-path samples as UTF-8 CSV. Each row retains the SI value and also includes a separately scaled display value (mm, MPa or microstrain as appropriate), physical sample coordinates, distance along the path, element ID when inside the mesh, path endpoints, field name and recovery method. Outside-mesh samples are retained with blank values and an explicit false inside-mesh flag; no extrapolated values are fabricated. Text cells are quoted and spreadsheet-formula prefixes in user-controlled labels or element IDs are neutralized. The CSV is a data export, not a replacement for the raw CST element result or Q4 Gauss-point result tables.
