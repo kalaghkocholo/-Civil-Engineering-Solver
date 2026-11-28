@@ -831,7 +831,6 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
               };
               const primarySegments = project(data.primaryProbe.samples);
               const comparisonSegments = data.comparisonProbe ? project(data.comparisonProbe.samples) : [];
-              const selected = data.primaryProbe.samples[Math.min(selectedPathSampleIndex, data.primaryProbe.samples.length - 1)];
               return <article className="multi-field-chart" key={data.field}>
                 <div className="multi-field-chart-heading">
                   <div><strong>{data.label}</strong><small>{data.unit} · {data.primaryProbe.recovery}</small></div>
@@ -846,7 +845,20 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
                   <line x1="42" y1="112" x2="620" y2="112" stroke="currentColor" opacity=".4" />
                   {primarySegments.map((points,index) => <polyline key={`a-${index}`} points={points} fill="none" stroke="#36b7c8" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />)}
                   {comparisonSegments.map((points,index) => <polyline key={`b-${index}`} points={points} fill="none" stroke="#e0a34b" strokeWidth="2.2" strokeDasharray="6 4" strokeLinejoin="round" strokeLinecap="round" />)}
-                  {selected?.value !== null && selected && <circle cx={42 + selected.distance / chartDistanceMax * 578} cy={112 - ((selected.value * data.displayScale - low) / (high - low)) * 92} r="5" fill="white" stroke="#168b9b" strokeWidth="2" />}
+                  {data.primaryProbe.samples.map((sample,index) => sample.value === null ? null : <circle
+                    key={`multi-field-sample-${index}`}
+                    cx={42 + sample.distance / chartDistanceMax * 578}
+                    cy={112 - ((sample.value * data.displayScale - low) / (high - low)) * 92}
+                    r={index === selectedPathSampleIndex ? 5 : 2.5}
+                    fill={index === selectedPathSampleIndex ? "white" : "#36b7c8"}
+                    stroke="#168b9b"
+                    strokeWidth={index === selectedPathSampleIndex ? 2 : 0.8}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Select sample ${index + 1} at distance ${sample.distance.toFixed(4)} metres for ${data.label}`}
+                    onClick={() => setSelectedPathSampleIndex(index)}
+                    onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedPathSampleIndex(index); } }}
+                  />)}
                   <text x="42" y="132" fill="currentColor" fontSize="9">{data.primaryProbe.samples[0].distance.toFixed(3)} m</text>
                   <text x="620" y="132" fill="currentColor" fontSize="9" textAnchor="end">{chartDistanceMax.toFixed(3)} m</text>
                   <text x="620" y="12" fill="currentColor" fontSize="9" textAnchor="end">{high.toExponential(2)} {data.unit}</text>
