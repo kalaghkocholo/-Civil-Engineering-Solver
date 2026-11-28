@@ -127,6 +127,9 @@ describe("multi-cycle adaptive Q4 Kirsch study", () => {
     expect(study.rows.map(row => row.cycle)).toEqual([0, 1, 2]);
     expect(study.rows.every(row => row.dofs <= 10_000)).toBe(true);
     expect(study.rows.every(row => row.forceBalanceRelative < 1e-7)).toBe(true);
+    expect(study.rows.every(row => row.solverMethod === "incomplete-cholesky-zero-fill-pcg")).toBe(true);
+    expect(study.rows.every(row => (row.solverIterations ?? 0) > 0)).toBe(true);
+    expect(study.rows.every(row => (row.solverRelativeResidual ?? 1) <= 1e-9)).toBe(true);
     expect(study.note.join(" ")).toMatch(/All adaptive cycles use sparse IC\(0\)-PCG/);
   });
 
