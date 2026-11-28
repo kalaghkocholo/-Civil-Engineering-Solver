@@ -181,10 +181,13 @@ export function solveQ4Adaptive(
   }
 
   const initialDofs = 2 * initialModel.nodes.length;
+  const effectiveMaxDofs = Math.min(requestedMaxDofs, solverLimit);
   if (initialDofs > requestedMaxDofs) {
     throw new Error("Initial Q4 mesh already exceeds the configured adaptive DOF ceiling.");
   }
-  const effectiveMaxDofs = Math.min(requestedMaxDofs, solverLimit);
+  if (initialDofs > effectiveMaxDofs) {
+    throw new Error(`Initial Q4 mesh has ${initialDofs} DOFs, exceeding the selected ${solverBackend} solver hard limit of ${solverLimit}.`);
+  }
   let model = initialModel;
   let solve = solveAdaptiveQ4Model(model, formulation, solverBackend, [], sparseSolverOptions);
   let errorEstimate = estimateQ4StressError(model, solve, formulation);
