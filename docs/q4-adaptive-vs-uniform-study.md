@@ -115,3 +115,43 @@ The default run is now a permanent regression test and prints its complete numer
 ### Next validation priority
 
 Before changing the Dörfler marking rule, investigate why the fixed-point Kirsch hoop-stress metric becomes non-monotonic at finer meshes. The current reference mixes an infinite-plate analytical field with a finite square and polygonal hole; SPR interpolation and the sampling ring may also influence the pointwise metric. A stronger next study should compare against a separately generated, substantially finer numerical reference for the *same finite geometry and boundary conditions*, retain the analytical Kirsch comparison as a secondary diagnostic, and report both pointwise and integrated stress errors. Only after that calibration should marking weights or refinement thresholds be tuned.
+
+
+## Two-level finite-domain numerical reference check
+
+**Implementation:** \`runQ4AdaptiveFiniteReferenceStudy()\`  
+**Successful verification run:** [GitHub Actions run 46184010724](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46184010724)  
+**Configuration:** same two finite geometries, same 8×2 / 16×4 / 24×6 candidate meshes, 12 fixed angular samples at 1.5R, sparse IC(0)-PCG for all solutions. The candidate fields are compared with a 96×24 Q4 solution; a 64×16 Q4 solution is used to estimate reference-mesh sensitivity.
+
+| Geometry | Base mesh | Strategy | Candidate DOFs | RMS stress difference / reference RMS | Maximum difference / reference RMS |
+|---|---:|---|---:|---:|---:|
+| Compact (4R) | 8×2 | Base | 48 | 0.20013 | 0.24261 |
+| Compact (4R) | 8×2 | Adaptive | 98 | 0.17880 | 0.26876 |
+| Compact (4R) | 8×2 | Uniform 2× | 160 | 0.05774 | 0.09019 |
+| Compact (4R) | 16×4 | Base | 160 | 0.05774 | 0.09019 |
+| Compact (4R) | 16×4 | Adaptive | 292 | 0.07678 | 0.15357 |
+| Compact (4R) | 16×4 | Uniform 2× | 576 | 0.02944 | 0.04163 |
+| Compact (4R) | 24×6 | Base | 336 | 0.03850 | 0.05450 |
+| Compact (4R) | 24×6 | Adaptive | 576 | 0.03586 | 0.04748 |
+| Compact (4R) | 24×6 | Uniform 2× | 1248 | 0.01833 | 0.03047 |
+| Wide (8R) | 8×2 | Base | 48 | 0.09909 | 0.19112 |
+| Wide (8R) | 8×2 | Adaptive | 100 | 0.09708 | 0.21600 |
+| Wide (8R) | 8×2 | Uniform 2× | 160 | 0.02290 | 0.03769 |
+| Wide (8R) | 16×4 | Base | 160 | 0.02290 | 0.03769 |
+| Wide (8R) | 16×4 | Adaptive | 274 | 0.05306 | 0.15987 |
+| Wide (8R) | 16×4 | Uniform 2× | 576 | 0.05784 | 0.09909 |
+| Wide (8R) | 24×6 | Base | 336 | 0.08821 | 0.14030 |
+| Wide (8R) | 24×6 | Adaptive | 568 | 0.07476 | 0.11108 |
+| Wide (8R) | 24×6 | Uniform 2× | 1248 | 0.03333 | 0.04796 |
+
+### Reference quality and interpretation
+
+- The 64×16 to 96×24 reference-field change, normalized by the 96×24 reference RMS, is **0.00678 (0.678%)** for the compact domain and **0.01433 (1.433%)** for the wide domain. This is a useful preliminary stability check, not a proof that the reference is mesh-independent.
+- The fine reference's pointwise Kirsch relative RMS diagnostic is 1.1142 for the compact geometry and 0.3071 for the wide geometry. This reinforces that the infinite-plate analytical field is not a suitable sole error reference for the finite compact model; local relative errors are also sensitive where the analytical hoop stress approaches zero.
+- The finite-reference metric is more stable in its normalization: it compares the absolute difference of recovered hoop stresses at the same physical points and divides the RMS difference by the RMS hoop stress of the reference field, rather than dividing each sample by its own potentially near-zero analytical value.
+- Adaptive refinement improves the finite-reference RMS over the base mesh in some cases (compact 8×2 and 24×6; wide 8×2 and 24×6) but worsens it in others (compact 16×4 and wide 16×4). Uniform refinement is often more accurate, but is not uniformly monotonic either; for wide 16×4, its one-step uniform result is farther from the reference than the base mesh.
+- Candidate relative force-balance residuals remain below 1e-7; the largest in this run is about 9.2e-9. Reference residuals are about 1.4e-8 (compact) and 1.0e-8 (wide).
+
+**Decision:** retain the current Dörfler marking implementation without tuning weights from this dataset. The reference comparison is now substantially better aligned with the finite boundary-value problem, but the non-monotonic wide-domain results and the 1.433% reference sensitivity warrant another reference refinement level and investigation of stress recovery/mesh topology before any adaptive-efficiency claim. This remains a numerical Q4-to-Q4 comparison, not an independent element verification or an exact solution.
+
+The successful CI run for the current implementation completed typecheck, all 36 test files and 237 tests, and the production build; npm audit reported zero vulnerabilities.
