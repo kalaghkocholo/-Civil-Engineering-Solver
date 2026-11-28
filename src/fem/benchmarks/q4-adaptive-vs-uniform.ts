@@ -949,7 +949,7 @@ export type Q4AdaptiveReferenceConvergenceRow = {
 export type Q4AdaptiveCandidateReferenceErrorRow = {
   geometryId: string;
   baseMesh: string;
-  strategy: "base" | "adaptive-one-cycle" | "uniform-2x";
+  strategy: "base" | "adaptive-one-cycle" | "adaptive-critical-zone-one-cycle" | "uniform-2x";
   radiusFactor: number;
   recovery: "SPR" | "Gauss-extrapolation-average";
   rmsDifferenceNormalizedByReference: number;
@@ -981,6 +981,7 @@ export type Q4AdaptiveCriticalZoneStudy = {
   referenceConvergenceRows: Q4AdaptiveReferenceConvergenceRow[];
   candidateReferenceErrorRows: Q4AdaptiveCandidateReferenceErrorRow[];
   markingRows: Q4AdaptiveMarkingDiagnosticRow[];
+  criticalZoneMarkingRows: Q4AdaptiveMarkingDiagnosticRow[];
   notes: string[];
 };
 
