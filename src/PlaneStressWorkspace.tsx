@@ -633,7 +633,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
                 const markerRange = pathLimits!.max === pathLimits!.min ? { min: pathLimits!.min - 0.5, max: pathLimits!.max + 0.5 } : pathLimits!;
                 return <>
                   {segments.map((segment,index) => <polyline key={`line-${index}`} points={segment} fill="none" stroke="#36b7c8" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />)}
-                  {pathProbe.samples.map((sample,index) => sample.value === null ? null : <circle
+                  {pathProbe!.samples.map((sample,index) => sample.value === null ? null : <circle
                     key={`sample-${index}`}
                     cx={42 + sample.distance / chartDistanceMax * 578}
                     cy={12 + (markerRange.max - sample.value) / (markerRange.max - markerRange.min) * 146}
