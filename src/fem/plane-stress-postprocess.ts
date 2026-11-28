@@ -1,5 +1,6 @@
 import type { PlaneStressCSTModel } from "../domain/model";
 import type { PlaneStressCSTResult } from "./plane-stress-cst";
+import { samplePolylinePath, type PathPoint2D } from "./path-geometry";
 
 
 export type ScalarContourVertex = { x: number; y: number; value: number };
@@ -138,16 +139,12 @@ export type CSTPathProbe = {
 export function extractCSTPath(
   model: PlaneStressCSTModel,
   result: PlaneStressCSTResult,
-  path: { start: { x: number; y: number }; end: { x: number; y: number }; samples?: number },
+  path: { points?: PathPoint2D[]; start?: PathPoint2D; end?: PathPoint2D; samples?: number },
   field: CSTContourField
 ): CSTPathProbe {
-  if ([path.start.x, path.start.y, path.end.x, path.end.y].some(value => !Number.isFinite(value))) {
-    throw new Error("CST path endpoints must be finite.");
-  }
+  const vertices = path.points ?? (path.start && path.end ? [path.start, path.end] : []);
   const count = path.samples ?? 51;
-  if (!Number.isInteger(count) || count < 2 || count > 1001) {
-    throw new Error("CST path requires between 2 and 1001 samples.");
-  }
+  const pathSamples = samplePolylinePath(vertices, count);
   const nodesById = new Map(model.nodes.map(node => [node.id, node]));
   const elements = model.elements.map(element => {
     const nodes = element.nodes.map(id => nodesById.get(id));
@@ -165,13 +162,10 @@ export function extractCSTPath(
     if (!result.elements[element.id]) throw new Error(`CST path requires a result for element ${element.id}.`);
     return { id: element.id, nodes: [a, b, c] as [typeof a, typeof b, typeof c], denominator };
   });
-  const length = Math.hypot(path.end.x-path.start.x, path.end.y-path.start.y);
   const nodalField = field === "ux" || field === "uy" || field === "displacement";
   const samples: CSTPathSample[] = [];
   for (let index = 0; index < count; index++) {
-    const ratio = index / (count-1);
-    const x = path.start.x + ratio * (path.end.x-path.start.x);
-    const y = path.start.y + ratio * (path.end.y-path.start.y);
+    const { x, y, distance } = pathSamples[index];
     let sample: CSTPathSample | null = null;
     for (const element of elements) {
       const [a,b,c] = element.nodes;
@@ -191,10 +185,10 @@ export function extractCSTPath(
         value = getElementContourValue(result, element.id, field as Exclude<CSTContourField, "ux" | "uy" | "displacement">);
       }
       if (!Number.isFinite(value)) throw new Error("CST path extraction produced a non-finite value.");
-      sample = { distance: ratio*length, x, y, elementId: element.id, value };
+      sample = { distance, x, y, elementId: element.id, value };
       break;
     }
-    samples.push(sample ?? { distance: ratio*length, x, y, elementId: null, value: null });
+    samples.push(sample ?? { distance, x, y, elementId: null, value: null });
   }
   const insideCount = samples.filter(sample => sample.value !== null).length;
   return {
