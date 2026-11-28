@@ -75,6 +75,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   const [pathEndY, setPathEndY] = useState(0.5);
   const [pathSampleCount, setPathSampleCount] = useState(61);
   const [pathWaypoints, setPathWaypoints] = useState<{ x: number; y: number }[]>([]);
+  const [selectedPathSampleIndex, setSelectedPathSampleIndex] = useState(0);
   const [solverMode, setSolverMode] = useState<"auto" | "dense" | "sparse">("auto");
   const [bendingStudy, setBendingStudy] = useState<Q4CantileverStudy | null>(null);
   const [kirschStudy, setKirschStudy] = useState<Q4KirschConvergenceStudy | null>(null);
@@ -235,6 +236,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   const pathValues = pathProbe?.samples.filter(sample => sample.value !== null).map(sample => sample.value as number) ?? [];
   const pathLimits = pathValues.length ? contourRange(pathValues) : null;
   const pathUnit = pathDefinition.unit;
+  const selectedPathSample = pathProbe?.samples[Math.min(selectedPathSampleIndex, Math.max(0, (pathProbe?.samples.length ?? 1) - 1))] ?? null;
   const pathDisplay = (value: number) => pathField === "ux" || pathField === "uy" || pathField === "displacement"
     ? value * 1000 : pathField === "ex" || pathField === "ey" || pathField === "gammaXY" ? value * 1e6 : value / 1e6;
   function exportPathProbeCsv() {
@@ -375,6 +377,18 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
             <text x="620" y="179" fill="currentColor" fontSize="10" textAnchor="end">{pathProbe.samples[pathProbe.samples.length-1].distance.toFixed(3)} m</text>
           </svg>
           <p className="hint">{pathProbe.insideCount} points inside mesh · {pathProbe.outsideCount} outside · {pathProbe.recovery === "nodal-isoparametric" ? "Displacement: Q4 shape-function interpolation from nodal DOFs." : "Stress/strain: bilinear reconstruction from four Gauss-point values in natural coordinates; visualization recovery only, not raw integration-point data or nodal stress averaging."}</p>
+        </div>}
+        {pathProbe && selectedPathSample && <div className="path-sample-inspector">
+          <div className="path-sample-inspector-head"><strong>SELECTED SAMPLE · {selectedPathSampleIndex + 1} / {pathProbe.samples.length}</strong><span>{selectedPathSample.value === null ? "OUTSIDE MESH" : "INSIDE MESH"}</span></div>
+          <label>SELECT SAMPLE<input aria-label="Select Q4 path sample" type="range" min={0} max={Math.max(0, pathProbe.samples.length - 1)} step={1} value={Math.min(selectedPathSampleIndex, pathProbe.samples.length - 1)} onChange={event => setSelectedPathSampleIndex(Number(event.currentTarget.value))} /></label>
+          <div className="path-sample-inspector-grid">
+            <span>DISTANCE <b>{selectedPathSample.distance.toExponential(6)} m</b></span>
+            <span>X <b>{selectedPathSample.x.toExponential(6)} m</b></span>
+            <span>Y <b>{selectedPathSample.y.toExponential(6)} m</b></span>
+            <span>ELEMENT <b>{selectedPathSample.elementId ?? "—"}</b></span>
+            <span>VALUE · {pathUnit}<b>{selectedPathSample.value === null ? "—" : pathDisplay(selectedPathSample.value).toExponential(7)}</b></span>
+            <span>RAW SI VALUE <b>{selectedPathSample.value === null ? "—" : selectedPathSample.value.toExponential(7)}</b></span>
+          </div>
         </div>}
         {pathProbe && pathProbe.insideCount > 0 && <details className="path-probe-data">
           <summary>Inspect all {pathProbe.samples.length} path samples</summary>
