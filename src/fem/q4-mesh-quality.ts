@@ -8,6 +8,7 @@ export type Q4ElementQuality = {
   minScaledJacobian: number;
   maxAspectRatio: number;
   maxSkewness: number;
+  minimumAngleDegrees: number;
   warnings: string[];
 };
 
@@ -18,6 +19,7 @@ export type Q4MeshQuality = {
   minScaledJacobian: number;
   maxAspectRatio: number;
   maxSkewness: number;
+  minimumAngleDegrees: number;
   elements: Q4ElementQuality[];
 };
 
@@ -57,6 +59,7 @@ export function evaluateQ4ElementQuality(
   const scaled: number[] = [];
   const edgeLengths: number[] = [];
   const cornerCosines: number[] = [];
+  const cornerAngles: number[] = [];
   const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const;
   for (const [xi, eta] of corners) {
     const dXi = [-(1 - eta) / 4, (1 - eta) / 4, (1 + eta) / 4, -(1 + eta) / 4];
@@ -85,7 +88,9 @@ export function evaluateQ4ElementQuality(
     if (!(denominator > 0) || !Number.isFinite(denominator)) {
       throw new Error(`Q4 element ${elementId} has a zero-length edge or undefined corner angle.`);
     }
-    cornerCosines.push(Math.abs((ux * vx + uy * vy) / denominator));
+    const cosine = Math.max(-1, Math.min(1, (ux * vx + uy * vy) / denominator));
+    cornerCosines.push(Math.abs(cosine));
+    cornerAngles.push(Math.acos(cosine) * 180 / Math.PI);
   }
   const minEdge = Math.min(...edgeLengths), maxEdge = Math.max(...edgeLengths);
   if (!(minEdge > 0) || !Number.isFinite(maxEdge)) {
@@ -94,8 +99,9 @@ export function evaluateQ4ElementQuality(
   const minScaledJacobian = Math.min(...scaled);
   const maxAspectRatio = maxEdge / minEdge;
   const maxSkewness = Math.max(...cornerCosines);
+  const minimumAngleDegrees = Math.min(...cornerAngles);
   const area = jacobians.reduce((sum, value) => sum + value, 0) / 4;
-  if (![minScaledJacobian, maxAspectRatio, maxSkewness, area].every(Number.isFinite)) {
+  if (![minScaledJacobian, maxAspectRatio, maxSkewness, minimumAngleDegrees, area].every(Number.isFinite)) {
     throw new Error(`Q4 element ${elementId} has non-finite geometric quality metrics.`);
   }
   const warnings: string[] = [];
@@ -104,7 +110,7 @@ export function evaluateQ4ElementQuality(
   if (maxSkewness > limits.maxSkewness) warnings.push("high-skewness");
   return {
     elementId, area, minJacobian: Math.min(...jacobians), maxJacobian: Math.max(...jacobians),
-    minScaledJacobian, maxAspectRatio, maxSkewness, warnings
+    minScaledJacobian, maxAspectRatio, maxSkewness, minimumAngleDegrees, warnings
   };
 }
 
@@ -118,12 +124,18 @@ export function summarizeQ4MeshQuality(elements: Q4ElementQuality[]): Q4MeshQual
     minScaledJacobian: Math.min(...elements.map(element => element.minScaledJacobian)),
     maxAspectRatio: Math.max(...elements.map(element => element.maxAspectRatio)),
     maxSkewness: Math.max(...elements.map(element => element.maxSkewness)),
+    minimumAngleDegrees: Math.min(...elements.map(element => element.minimumAngleDegrees)),
     elements
   };
 }
 
 /** UI/report adapter retained for the Q4 workspace quality table. */
 export function assessQ4MeshQuality(model: import("../domain/model").PlaneStressQ4Model): {
+  elementCount: number;
+  minimumScaledJacobian: number;
+  minimumAngleDegrees: number;
+  maximumAspectRatio: number;
+  poorElementCount: number;
   elements: Array<{
     elementId: string;
     area: number;
@@ -134,8 +146,7 @@ export function assessQ4MeshQuality(model: import("../domain/model").PlaneStress
   }>;
 } {
   const nodeById = new Map(model.nodes.map(node => [node.id, node]));
-  return {
-    elements: model.elements.map(element => {
+  const elements = model.elements.map(element => {
       const nodes = element.nodes.map(id => {
         const node = nodeById.get(id);
         if (!node) throw new Error(`Q4 element ${element.id} references missing node ${id}.`);
@@ -147,9 +158,16 @@ export function assessQ4MeshQuality(model: import("../domain/model").PlaneStress
         area: quality.area,
         minimumScaledJacobian: quality.minScaledJacobian,
         aspectRatio: quality.maxAspectRatio,
-        minimumAngleDegrees: Math.acos(Math.min(1, quality.maxSkewness)) * 180 / Math.PI,
+        minimumAngleDegrees: quality.minimumAngleDegrees,
         flagged: quality.warnings.length > 0
       };
-    })
+    });
+  return {
+    elementCount: elements.length,
+    minimumScaledJacobian: Math.min(...elements.map(element => element.minimumScaledJacobian)),
+    minimumAngleDegrees: Math.min(...elements.map(element => element.minimumAngleDegrees)),
+    maximumAspectRatio: Math.max(...elements.map(element => element.aspectRatio)),
+    poorElementCount: elements.filter(element => element.flagged).length,
+    elements
   };
 }
