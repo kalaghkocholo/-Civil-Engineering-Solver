@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PlaneStressQ4Model } from "../domain/model";
 import type { Q4StressErrorEstimate } from "./q4-stress-error";
 import { solveQ4Adaptive, solveQ4AdaptiveRefinementStep } from "./q4-adaptive-solve";
+import { solveQ4_2DSparse } from "./plane-stress-q4-sparse";
 
 const model: PlaneStressQ4Model = {
   nodes: [
@@ -89,6 +90,15 @@ describe("end-to-end adaptive Q4 solve step", () => {
     expect(second.transferAudit.difference.fx).toBeCloseTo(0, 8);
     expect(second.transferAudit.difference.fy).toBeCloseTo(0, 8);
     expect(second.note).toMatch(/One adaptive Q4 cycle completed/);
+    const sparse = solveQ4_2DSparse(
+      second.refinedModel, "plane-stress", { tolerance: 1e-10 }, second.plan.hangingNodes.constraints
+    );
+    for (const node of second.refinedModel.nodes) {
+      expect(sparse.displacement[node.id].ux).toBeCloseTo(second.solve.displacement[node.id].ux, 7);
+      expect(sparse.displacement[node.id].uy).toBeCloseTo(second.solve.displacement[node.id].uy, 7);
+    }
+    expect(sparse.freeDofResidual).toBeLessThan(1e-6);
+    expect(sparse.forceBalance.resultant).toBeLessThan(1e-6);
   });
 
   it("rejects an error estimate that marks an unknown element", () => {
@@ -146,6 +156,9 @@ describe("multi-cycle adaptive Q4 solve", () => {
     const largeModel = structuredQ4Grid(12);
     expect(largeModel.nodes.length * 2).toBe(338);
     expect(() => solveQ4Adaptive(largeModel, { maxCycles: 0 })).toThrow(/Initial Q4 mesh already exceeds/);
+    expect(() => solveQ4Adaptive(largeModel, {
+      solverBackend: "dense", maxDegreesOfFreedom: 1000
+    })).toThrow(/selected dense solver hard limit of 300/);
     const result = solveQ4Adaptive(largeModel, {
       solverBackend: "sparse",
       maxCycles: 2,
