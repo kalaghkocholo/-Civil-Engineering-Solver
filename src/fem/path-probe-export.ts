@@ -50,6 +50,7 @@ export function createPathProbeCsv(options: PathProbeCsvOptions, samples: PathPr
     if (![sample.distance, sample.x, sample.y].every(Number.isFinite)) {
       throw new Error("Path-probe CSV sample coordinates and distance must be finite.");
     }
+    const siValue = numberCell(sample.value);
     const displayValue = sample.value === null ? null : sample.value * options.displayScale;
     if (displayValue !== null && !Number.isFinite(displayValue)) {
       throw new Error("Path-probe CSV display value overflowed.");
@@ -61,7 +62,7 @@ export function createPathProbeCsv(options: PathProbeCsvOptions, samples: PathPr
       numberCell(options.end.x), numberCell(options.end.y),
       numberCell(sample.distance), numberCell(sample.x), numberCell(sample.y),
       sample.elementId === null ? "" : textCell(sample.elementId),
-      numberCell(sample.value), numberCell(displayValue), textCell(options.displayUnit),
+      siValue, numberCell(displayValue), textCell(options.displayUnit),
       sample.value === null ? "false" : "true"
     ].join(",");
   });
