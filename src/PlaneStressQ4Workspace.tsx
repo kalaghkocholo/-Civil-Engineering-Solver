@@ -775,7 +775,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
             </svg><div className="mesh-convergence-legend">{series.map(s=><span key={s.label}><i style={{background:s.color}}/>{s.label}</span>)}</div>
           </section>;
         })()}
-        <p className="hint">{meshConvergenceStudy.note}</p><p className="disclaimer">DIAGNOSTIC ONLY · NESTED RECTILINEAR Q4 REFINEMENT PRESERVES NODAL LOADS, SUPPORTS, EDGE TRACTIONS, MATERIALS AND ELEMENT BODY FORCES · NOT A CERTIFIED CONVERGENCE PROOF</p>
+        <p className="hint">{meshConvergenceStudy.note}</p><p className="disclaimer">DIAGNOSTIC ONLY · NESTED RECTILINEAR Q4 REFINEMENT PRESERVES LOAD RESULTANTS AND SUPPORT LINES · ONLY COMPLETE OUTER SUPPORT EDGES WITH UNIFORM VALUES ARE EXTENDED · NOT A CERTIFIED CONVERGENCE PROOF</p>
       </article>}
       {bendingStudy && <article className="panel results">
         <div className="panel-title"><div><label>03 / NUMERICAL VERIFICATION</label><h2>Q4 cantilever bending study</h2></div><small className="success">COMPLETED</small></div>

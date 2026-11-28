@@ -251,6 +251,6 @@ export function runQ4MeshConvergenceStudy(
   }));
   return {
     probe: { ...options.probe }, formulation, rows, changes,
-    note: "Only caller-supplied mesh levels are compared. Geometry bounds, total area, material definitions, support-line locations/prescribed values and resultant applied force are checked. Equal resultants do not prove identical load distributions or topology. Probe stress is taken from the nearest Gauss point; its spatial offset is reported. Relative changes are diagnostics, not proof of convergence, and need not decrease monotonically."
+    note: "Only caller-supplied mesh levels are compared. Geometry bounds, total area, material definitions, support-line locations/prescribed values and resultant applied force are checked. Equal resultants do not prove identical load distributions or topology. Probe stress is taken from the nearest Gauss point; its spatial offset is reported. Relative changes are diagnostics, not proof of convergence, and need not decrease monotonically. The automatic structured refinement helper extends supports only on complete outer edges with uniform prescribed values; partial/interior supports remain nodal and varying values are not interpolated."
   };
 }
