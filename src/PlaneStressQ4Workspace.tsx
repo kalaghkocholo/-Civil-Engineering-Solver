@@ -18,6 +18,8 @@ import { assessQ4MeshQuality } from "./fem/q4-mesh-quality";
 import { diagnoseQ4StressJumps } from "./fem/stress-jump";
 import StressJumpPanel from "./StressJumpPanel";
 import StressRecoveryPanel from "./StressRecoveryPanel";
+import Q4StressErrorPanel from "./Q4StressErrorPanel";
+import { estimateQ4StressError } from "./fem/q4-stress-error";
 import { recoverQ4NodalStress } from "./fem/stress-recovery";
 import { createStructuredQ4ConvergenceLevels } from "./fem/q4-mesh-refinement";
 import { runQ4MeshConvergenceStudyInWorker } from "./fem/solver-client";
@@ -120,6 +122,11 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
     try { return { recovery: recoverQ4NodalStress(model, result, formulation), error: null }; }
     catch (cause) { return { recovery: null, error: cause instanceof Error ? cause.message : "Q4 stress recovery failed." }; }
   }, [model, result, formulation]);
+  const stressErrorState = useMemo(() => {
+    if (!result) return { estimate: null, error: null };
+    try { return { estimate: estimateQ4StressError(model, result, formulation, stressRecoveryState.recovery ?? undefined), error: null }; }
+    catch (cause) { return { estimate: null, error: cause instanceof Error ? cause.message : "Q4 stress-error estimate failed." }; }
+  }, [model, result, formulation, stressRecoveryState.recovery]);
   const [width, setWidth] = useState(4);
   const [height, setHeight] = useState(2);
   const [divisionsX, setDivisionsX] = useState(8);
@@ -517,6 +524,8 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
       </article>
       {result && <StressJumpPanel diagnostic={stressJumpState.diagnostic} error={stressJumpState.error} />}
       {result && <StressRecoveryPanel recovery={stressRecoveryState.recovery} family="Q4" />}
+       {result && <Q4StressErrorPanel estimate={stressErrorState.estimate} />}
+       {stressErrorState.error && <p className="error">{stressErrorState.error}</p>}
       {stressRecoveryState.error && <p className="error">{stressRecoveryState.error}</p>}
 
       {result && <article className="panel results q4-path-probe">
