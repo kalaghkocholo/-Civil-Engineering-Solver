@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PlaneStressCSTModel } from "../domain/model";
-import { solvePlaneStressCST } from "./plane-stress-cst";
-import { solvePlaneStressCSTSparse } from "./plane-stress-cst-sparse";
+import { solvePlaneStrainCST, solvePlaneStressCST } from "./plane-stress-cst";
+import { solvePlaneStrainCSTSparse, solvePlaneStressCSTSparse } from "./plane-stress-cst-sparse";
 
 const patchModel = (): PlaneStressCSTModel => {
   const ex = 1e-4, ey = -2e-4, gamma = 3e-4;
@@ -168,8 +168,8 @@ describe("Sparse plane-stress CST solver", () => {
 
   it("matches dense and sparse plane-strain solutions on the same affine patch", () => {
     const model = patchModel();
-    const dense = solvePlaneStressCST(model, "plane-strain");
-    const sparse = solvePlaneStressCSTSparse(model, "plane-strain");
+    const dense = solvePlaneStrainCST(model);
+    const sparse = solvePlaneStrainCSTSparse(model);
     for (const node of model.nodes) {
       expect(sparse.displacement[node.id].ux).toBeCloseTo(dense.displacement[node.id].ux, 10);
       expect(sparse.displacement[node.id].uy).toBeCloseTo(dense.displacement[node.id].uy, 10);
@@ -179,7 +179,7 @@ describe("Sparse plane-stress CST solver", () => {
     for (const element of model.elements) {
       expect(sparse.elements[element.id].stress.sx).toBeCloseTo(dense.elements[element.id].stress.sx, 3);
       expect(sparse.elements[element.id].stress.sy).toBeCloseTo(dense.elements[element.id].stress.sy, 3);
-      expect(sparse.elements[element.id].stress.sz).toBeCloseTo(dense.elements[element.id].stress.sz, 3);
+      expect(sparse.elements[element.id].stress.sz ?? 0).toBeCloseTo(dense.elements[element.id].stress.sz ?? 0, 3);
     }
     expect(sparse.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
     expect(sparse.forceBalance.resultant).toBeLessThan(1e-5);
