@@ -63,7 +63,8 @@ export type Q4AdaptiveVsUniformStudy = {
     requestedElementCount: number;
     selectedElementCount: number;
     selectedElementIds: string[];
-    };
+    achievedIndicatorFraction: number;
+  };
   note: string[];
 };
 
@@ -959,7 +960,6 @@ export type Q4AdaptiveMarkingDiagnosticRow = {
   baseMesh: string;
   selectedElementCount: number;
   baseElementCount: number;
-  achievedIndicatorFraction: number;
   selectedIndicatorFraction: number;
   selectedReferenceErrorFraction: number;
   spearmanIndicatorVsReferenceError: number;
@@ -1093,6 +1093,7 @@ function evaluateAdaptiveMarkingAgainstReference(
   angularSamples: number
 ): Omit<Q4AdaptiveMarkingDiagnosticRow, "geometryId" | "baseMesh"> {
   const materialById = new Map(baseModel.materials.map(material => [material.id, material]));
+  const nodeById = new Map(baseModel.nodes.map(node => [node.id, node]));
   const errorSquaredByElement = new Map<string, number>();
   for (const element of baseModel.elements) {
     const material = materialById.get(element.material);
@@ -1101,8 +1102,15 @@ function evaluateAdaptiveMarkingAgainstReference(
       throw new Error("Marking validation requires material and four Gauss points for every base element.");
     }
     let squared = 0;
+    const vertices = element.nodes.map(id => nodeById.get(id));
+    if (vertices.some(node => !node)) throw new Error("Marking validation found a missing base-mesh node.");
     for (const point of result.integrationPoints) {
-      const reference = interpolateReferenceStress(referenceModel, referenceByElementNode, { x: point.x, y: point.y });
+      const shape = q4ShapeFunctions(point.xi, point.eta);
+      const target = {
+        x: shape.reduce((sum, value, index) => sum + value * vertices[index]!.x, 0),
+        y: shape.reduce((sum, value, index) => sum + value * vertices[index]!.y, 0)
+      };
+      const reference = interpolateReferenceStress(referenceModel, referenceByElementNode, target);
       const dx = point.stress.sx - reference.sx;
       const dy = point.stress.sy - reference.sy;
       const dxy = point.stress.txy - reference.txy;
@@ -1120,7 +1128,6 @@ function evaluateAdaptiveMarkingAgainstReference(
   const totalIndicatorSquared = estimate.elements.reduce((sum, item) => sum + item.errorEnergy ** 2, 0);
   const selectedIndicatorSquared = estimate.elements.filter(item => selected.has(item.elementId))
     .reduce((sum, item) => sum + item.errorEnergy ** 2, 0);
-  const nodeById = new Map(baseModel.nodes.map(node => [node.id, node]));
   const selectedElements = baseModel.elements.filter(element => selected.has(element.id));
   const selectedNearHole = selectedElements.filter(element => {
     const nodes = element.nodes.map(id => nodeById.get(id));
