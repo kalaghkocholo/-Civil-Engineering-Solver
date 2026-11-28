@@ -100,7 +100,7 @@ export type Q4AdaptiveSolveOptions = {
   maxCycles?: number;
   /** Stop when the heuristic global relative indicator is at or below this value. */
   targetGlobalRelativeIndicator?: number;
-  /** User-configured DOF ceiling; the dense solver imposes an absolute 300-DOF ceiling. */
+  /** User-configured DOF ceiling; dense is capped at 300 and sparse at 10,000 total DOFs. */
   maxDegreesOfFreedom?: number;
   /** A cycle is stagnant when its relative indicator reduction is below this threshold. */
   minRelativeIndicatorReduction?: number;
@@ -150,8 +150,8 @@ function createCycleRecord(
 /**
  * Runs repeated local Q4 refinement cycles. Stopping uses the heuristic
  * recovery/jump indicator, stagnation, cycle and DOF limits; it is not a
- * certified error-convergence test. The current dense solver caps the mesh
- * at 300 total DOFs.
+ * certified error-convergence test. Dense solving is capped at 300 total DOFs;
+ * sparse MPC-aware PCG is capped at 10,000 total DOFs.
  */
 export function solveQ4Adaptive(
   initialModel: PlaneStressQ4Model,
@@ -159,13 +159,13 @@ export function solveQ4Adaptive(
 ): Q4AdaptiveSolveResult {
   const maxCycles = options.maxCycles ?? 5;
   const target = options.targetGlobalRelativeIndicator ?? 0.05;
-  const requestedMaxDofs = options.maxDegreesOfFreedom ?? solverLimit;
   const minReduction = options.minRelativeIndicatorReduction ?? 0.01;
   const stagnationWindow = options.stagnationWindow ?? 2;
   const markingFraction = options.markingFraction ?? 0.5;
   const formulation = options.formulation ?? "plane-stress";
   const solverBackend = options.solverBackend ?? "dense";
   const solverLimit = solverBackend === "sparse" ? MAX_SPARSE_Q4_DOF : MAX_Q4_DENSE_DOF;
+  const requestedMaxDofs = options.maxDegreesOfFreedom ?? solverLimit;
   const sparseSolverOptions = options.sparseSolverOptions ?? {};
 
   if (!Number.isSafeInteger(maxCycles) || maxCycles < 0) throw new Error("Adaptive Q4 maxCycles must be a non-negative integer.");
@@ -180,6 +180,11 @@ export function solveQ4Adaptive(
     throw new Error("Adaptive Q4 stagnation window must be a positive integer.");
   }
 
+  const initialDofs = 2 * initialModel.nodes.length;
+  if (initialDofs > requestedMaxDofs) {
+    throw new Error("Initial Q4 mesh already exceeds the configured adaptive DOF ceiling.");
+  }
+  const effectiveMaxDofs = Math.min(requestedMaxDofs, solverLimit);
   let model = initialModel;
   let solve = solveAdaptiveQ4Model(model, formulation, solverBackend, [], sparseSolverOptions);
   let errorEstimate = estimateQ4StressError(model, solve, formulation);
@@ -188,11 +193,6 @@ export function solveQ4Adaptive(
   let cyclesCompleted = 0;
   let stagnantCycles = 0;
   let stopReason: Q4AdaptiveStopReason = "max-cycles";
-  const effectiveMaxDofs = Math.min(requestedMaxDofs, solverLimit);
-  const initialDofs = 2 * initialModel.nodes.length;
-  if (initialDofs > requestedMaxDofs) {
-    throw new Error("Initial Q4 mesh already exceeds the configured adaptive DOF ceiling.");
-  }
 
   while (true) {
     if (errorEstimate.globalRelativeError <= target) {
