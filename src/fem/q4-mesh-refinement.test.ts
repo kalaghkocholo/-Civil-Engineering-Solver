@@ -13,6 +13,14 @@ describe("automatic structured Q4 refinement",()=>{
   const model={...base,nodes,elements,supports:[{node:"N1",ux:0,uy:0},{node:"N2",ux:null,uy:.001}],loads:[{node:"N3",fx:10,fy:20}],edgeTractions:[{id:"bottom",element:"Q1",edge:0 as const,tx:100,ty:0},{id:"top",element:"Q4",edge:2 as const,tx:0,ty:200},{id:"left",element:"Q3",edge:3 as const,tx:-50,ty:0}],bodyForces:[{id:"gravity",element:"Q2",bx:0,by:-9.81}]};
   const levels=createStructuredQ4ConvergenceLevels(model),fine=levels[1].model;expect(levels.map(l=>l.model.elements.length)).toEqual([4,16,64]);expect(fine.materials).toHaveLength(2);expect(fine.elements.filter(e=>e.material==="Al")).toHaveLength(4);expect(fine.supports).toHaveLength(2);expect(fine.loads).toHaveLength(1);expect(fine.edgeTractions).toHaveLength(6);expect(fine.edgeTractions?.map(t=>t.edge).sort()).toEqual([0,0,2,2,3,3]);expect(fine.bodyForces).toHaveLength(4);expect(fine.bodyForces?.every(f=>f.by===-9.81)).toBe(true);
  });
+
+ it("does not infer a continuous support from a partial boundary node set",()=>{
+  const base=createStructuredQ4Model({width:2,height:1,divisionsX:2,divisionsY:2,materialId:"Steel"},[mat]);
+  const model={...base,supports:[{node:"N1",ux:0,uy:0},{node:"N2",ux:0,uy:0}]};
+  const levels=createStructuredQ4ConvergenceLevels(model);
+  expect(levels[1].model.supports).toHaveLength(2);
+  expect(levels[2].model.supports).toHaveLength(2);
+ });
  it("rejects incomplete structured grids",()=>{
   const base=createStructuredQ4Model({width:2,height:1,divisionsX:2,divisionsY:1,materialId:"Steel"},[mat]);expect(()=>createStructuredQ4ConvergenceLevels({...base,nodes:base.nodes.slice(0,5)})).toThrow(/complete rectilinear/);
  });

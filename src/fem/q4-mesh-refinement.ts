@@ -2,9 +2,9 @@ import type { PlaneStressQ4Model } from "../domain/model";
 import { MAX_STRUCTURED_MESH_NODES } from "./mesh-generator";
 export type GeneratedQ4ConvergenceLevel={label:string;model:PlaneStressQ4Model};
 /**
- * Extends equal prescribed DOFs along axis-aligned support lines between
- * supplied support nodes. Isolated nodes and non-uniform values stay nodal.
- * This inference is intentionally limited to structured-grid straight lines.
+ * Extends equal prescribed DOFs only when every node on a complete outer
+ * structured-grid edge is constrained. Partial and interior nodal supports
+ * remain nodal; non-uniform prescribed values are never interpolated.
  */
 function refineSupports(
  supports: PlaneStressQ4Model["supports"],
@@ -12,6 +12,8 @@ function refineSupports(
  xi: Map<number, number>,
  yi: Map<number, number>,
  factor: number,
+ nx: number,
+ ny: number,
  nid: (i: number, j: number) => string
 ): PlaneStressQ4Model["supports"] {
  const result = new Map<string, { ux: number | null; uy: number | null }>();
@@ -50,7 +52,9 @@ function refineSupports(
   const extend = (groups: typeof vertical, isVertical: boolean) => {
    for (const group of groups.values()) {
     const positions = [...new Set(group.positions)].sort((a,b)=>a-b);
-    if (positions.length < 2) continue;
+    const expectedCount=isVertical?ny+1:nx+1;
+    const isOuterEdge=isVertical?(group.line===0||group.line===nx):(group.line===0||group.line===ny);
+    if (!isOuterEdge || positions.length !== expectedCount || positions.some((value,index)=>value!==index)) continue;
     const start=positions[0]*factor,end=positions[positions.length-1]*factor;
     for (let p=start; p<=end; p++) {
      const i=isVertical?group.line*factor:p;
@@ -94,7 +98,7 @@ export function createStructuredQ4ConvergenceLevels(model:PlaneStressQ4Model):Ge
   const nid=(i:number,j:number)=>"N"+(j*(rx+1)+i+1),elements:PlaneStressQ4Model["elements"]=[],parentByChild=new Map<string,string>(),childAt=new Map<string,PlaneStressQ4Model["elements"][number]>();
   for(let j=0;j<ry;j++)for(let i=0;i<rx;i++){const ci=Math.floor(i/factor),cj=Math.floor(j/factor),parent=elemAt.get(ci+","+cj)!,id="Q"+(j*rx+i+1);const child={id,nodes:[nid(i,j),nid(i+1,j),nid(i+1,j+1),nid(i,j+1)] as [string,string,string,string],material:parent.material};elements.push(child);childAt.set(i+","+j,child);parentByChild.set(id,parent.id);}
   const mapNode=(id:string)=>{const n=nodesById.get(id)!;return nid(xi.get(n.x)!*factor,yi.get(n.y)!*factor);};
-  const supports=refineSupports(model.supports,nodesById,xi,yi,factor,nid),loads=model.loads.map(l=>({...l,node:mapNode(l.node)}));
+  const supports=refineSupports(model.supports,nodesById,xi,yi,factor,nx,ny,nid),loads=model.loads.map(l=>({...l,node:mapNode(l.node)}));
   const edgeTractions:NonNullable<PlaneStressQ4Model["edgeTractions"]>=[];
   tractions.forEach((t,index)=>{const e=elemById.get(t.element)!,p=nodesById.get(e.nodes[0])!,i=xi.get(p.x)!,j=yi.get(p.y)!;for(let k=0;k<factor;k++){let ci=i,cj=j;if(t.edge===0){ci=i*factor+k;cj=j*factor;}else if(t.edge===1){ci=i*factor+factor-1;cj=j*factor+k;}else if(t.edge===2){ci=i*factor+k;cj=j*factor+factor-1;}else{ci=i*factor;cj=j*factor+k;}const child=childAt.get(ci+","+cj);if(!child)throw new Error("Could not map edge traction "+t.id+" onto refined child edge.");edgeTractions.push({...t,id:t.id+"-R"+(index+1)+"-"+(k+1),element:child.id});}});
   const bodyForces:NonNullable<PlaneStressQ4Model["bodyForces"]>=[];
