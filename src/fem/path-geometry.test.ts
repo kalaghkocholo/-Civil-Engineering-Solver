@@ -26,7 +26,7 @@ describe("polyline path sampling", () => {
   });
 
   it("rejects invalid vertices and sample counts", () => {
-    expect(() => samplePolylinePath([{ x: 0, y: 0 }], 2)).toThrow(/2 and 100 vertices/);
+    expect(() => samplePolylinePath([{ x: 0, y: 0 }], 2)).toThrow(/2 and 1001 vertices/);
     expect(() => samplePolylinePath([{ x: 0, y: 0 }, { x: Number.NaN, y: 1 }], 2)).toThrow(/finite coordinates/);
     expect(() => samplePolylinePath([{ x: 0, y: 0 }, { x: 1, y: 0 }], 1002)).toThrow(/2 and 1001 samples/);
   });
