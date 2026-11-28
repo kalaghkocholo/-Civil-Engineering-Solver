@@ -23,57 +23,78 @@ export type Q4AdaptiveRefinementPlan = {
   note: string;
 };
 
-/**
- * Dörfler bulk-chasing marking based on squared element energy indicators.
- * This creates a marking plan only; it does not mutate or refine the mesh.
- */
+/** Dörfler marking; optional annular zones bias the ranking without altering raw error diagnostics. */
 export function createQ4AdaptiveRefinementPlan(
   estimate: Q4StressErrorEstimate,
-  targetFraction = 0.5
+  targetFraction = 0.5,
+  criticalZones: Q4CriticalZone[] = []
 ): Q4AdaptiveRefinementPlan {
   if (!Number.isFinite(targetFraction) || targetFraction <= 0 || targetFraction > 1) {
     throw new Error("Dörfler target fraction must be in (0, 1].");
   }
-  if (!Array.isArray(criticalZones)) throw new Error("Critical zones must be an array.");\n  for (const zone of criticalZones) {\n    if (!zone || !Number.isFinite(zone.center?.x) || !Number.isFinite(zone.center?.y)\n      || !Number.isFinite(zone.innerRadius) || zone.innerRadius < 0\n      || !Number.isFinite(zone.outerRadius) || zone.outerRadius <= zone.innerRadius\n      || !Number.isFinite(zone.multiplier) || zone.multiplier < 1) {\n      throw new Error("Critical zones require finite centers, 0 <= innerRadius < outerRadius, and multiplier >= 1.");\n    }\n  }\n  if (!estimate || !Array.isArray(estimate.elements) || estimate.elements.length === 0) {
+  if (!Array.isArray(criticalZones)) throw new Error("Critical zones must be an array.");
+  for (const zone of criticalZones) {
+    if (!zone || !Number.isFinite(zone.center?.x) || !Number.isFinite(zone.center?.y)
+      || !Number.isFinite(zone.innerRadius) || zone.innerRadius < 0
+      || !Number.isFinite(zone.outerRadius) || zone.outerRadius <= zone.innerRadius
+      || !Number.isFinite(zone.multiplier) || zone.multiplier < 1) {
+      throw new Error("Critical zones require finite centers, 0 <= innerRadius < outerRadius, and multiplier >= 1.");
+    }
+  }
+  if (!estimate || !Array.isArray(estimate.elements) || estimate.elements.length === 0) {
     throw new Error("Adaptive marking requires element-wise Q4 stress-error indicators.");
   }
   const ids = new Set<string>();
-  const ranked = estimate.elements.map(row => {
-    if (!row.elementId || ids.has(row.elementId)) {
-      throw new Error("Adaptive marking requires unique, non-empty element identifiers.");
-    }
+  const totalIndicatorSquared = estimate.elements.reduce((sum, row) => {
+    if (!row.elementId || ids.has(row.elementId)) throw new Error("Adaptive marking requires unique, non-empty element identifiers.");
     ids.add(row.elementId);
-    if (!Number.isFinite(row.errorEnergy) || row.errorEnergy < 0) {
-      throw new Error("Adaptive marking requires finite, non-negative element error energies.");
-    }
-    return { elementId: row.elementId, errorEnergy: row.errorEnergy, square: row.errorEnergy ** 2 };
-  }).sort((a, b) => b.square - a.square || a.elementId.localeCompare(b.elementId));
-  const totalIndicatorSquared = ranked.reduce((sum, row) => sum + row.square, 0);
-  if (!Number.isFinite(totalIndicatorSquared)) {
-    throw new Error("Adaptive marking indicator sum overflowed; check the stress-error data.");
+    if (!Number.isFinite(row.errorEnergy) || row.errorEnergy < 0) throw new Error("Adaptive marking requires finite, non-negative element error energies.");
+    return sum + row.errorEnergy ** 2;
+  }, 0);
+  if (!Number.isFinite(totalIndicatorSquared)) throw new Error("Adaptive marking indicator sum overflowed; check the stress-error data.");
+  if (criticalZones.length && !estimate.elementCentroids) {
+    throw new Error("Critical-zone marking requires element centroids in the stress-error estimate.");
   }
-  const weightedIndicatorSquared = weighted.reduce((sum, row) => sum + row.weightedSquare, 0);\n  let selectedIndicatorSquared = 0;\n  let selectedRawIndicatorSquared = 0;
+  const ranked = estimate.elements.map(row => {
+    const point = estimate.elementCentroids?.[row.elementId];
+    if (criticalZones.length && (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y))) {
+      throw new Error("Critical-zone marking is missing a finite centroid for " + row.elementId + ".");
+    }
+    const multiplier = criticalZones.reduce((best, zone) => {
+      const distance = Math.hypot(point!.x - zone.center.x, point!.y - zone.center.y);
+      return distance >= zone.innerRadius && distance <= zone.outerRadius ? Math.max(best, zone.multiplier) : best;
+    }, 1);
+    return { elementId: row.elementId, errorEnergy: row.errorEnergy, square: row.errorEnergy ** 2, multiplier,
+      weightedSquare: row.errorEnergy ** 2 * multiplier };
+  }).sort((a, b) => b.weightedSquare - a.weightedSquare || a.elementId.localeCompare(b.elementId));
+  const weightedIndicatorSquared = ranked.reduce((sum, row) => sum + row.weightedSquare, 0);
+  let selectedIndicatorSquared = 0;
+  let selectedRawIndicatorSquared = 0;
   const selected = new Set<string>();
-  if (totalIndicatorSquared > 0) {
-    const target = targetFraction * totalIndicatorSquared;
+  if (weightedIndicatorSquared > 0) {
+    const target = targetFraction * weightedIndicatorSquared;
     for (const row of ranked) {
       if (selectedIndicatorSquared >= target) break;
       selected.add(row.elementId);
-      selectedIndicatorSquared += row.square;
+      selectedIndicatorSquared += row.weightedSquare;
+      selectedRawIndicatorSquared += row.square;
     }
   }
   return {
+    markingStrategy: criticalZones.length ? "critical-zone-weighted" : "global-dorfler",
+    weightedIndicatorSquared,
+    selectedRawIndicatorFraction: totalIndicatorSquared > 0 ? selectedRawIndicatorSquared / totalIndicatorSquared : 0,
+    criticalZoneSelectedCount: ranked.filter(row => selected.has(row.elementId) && row.multiplier > 1).length,
     targetFraction,
     totalIndicatorSquared,
     selectedIndicatorSquared,
-    achievedFraction: totalIndicatorSquared > 0 ? selectedIndicatorSquared / totalIndicatorSquared : 0,
+    achievedFraction: weightedIndicatorSquared > 0 ? selectedIndicatorSquared / weightedIndicatorSquared : 0,
     selectedElementIds: ranked.filter(row => selected.has(row.elementId)).map(row => row.elementId),
     rankedElements: ranked.map(row => ({
-      elementId: row.elementId,
-      errorEnergy: row.errorEnergy,
+      elementId: row.elementId, errorEnergy: row.errorEnergy,
       contributionFraction: totalIndicatorSquared > 0 ? row.square / totalIndicatorSquared : 0,
       selected: selected.has(row.elementId)
     })),
-    note: "Dörfler bulk-chasing of squared recovery-based indicators; optional annular priorities multiply squared contributions and preserve raw-indicator diagnostics. Marked elements are recommendations only: no topology change, hanging-node treatment, load transfer, or automatic remeshing is performed. Validate the estimator and refinement constraints before modifying the FE mesh."
+    note: "Weighted Dörfler marking uses squared element indicators. Annular multipliers change ranking only; raw indicator fractions remain separately reported. This is a user-priority heuristic, not a goal-oriented error estimator or accuracy guarantee."
   };
 }
