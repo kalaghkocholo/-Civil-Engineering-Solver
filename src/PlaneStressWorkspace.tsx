@@ -71,6 +71,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const [pathEndY, setPathEndY] = useState(0.5);
   const [pathSampleCount, setPathSampleCount] = useState(61);
   const [pathWaypoints, setPathWaypoints] = useState<{ x: number; y: number }[]>([]);
+  const [selectedPathSampleIndex, setSelectedPathSampleIndex] = useState(0);
   const [showDeformed, setShowDeformed] = useState(true);
   const [benchmarkReport, setBenchmarkReport] = useState<{ definition: PlateHoleBenchmarkDefinition; evaluation: PlateHoleBenchmarkEvaluation } | null>(null);
   const [benchmarkStudy, setBenchmarkStudy] = useState<KirschConvergenceRow[] | null>(null);
@@ -487,6 +488,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const pathValues = pathProbe?.samples.filter(sample => sample.value !== null).map(sample => sample.value as number) ?? [];
   const pathLimits = pathValues.length ? contourRange(pathValues) : null;
   const pathUnit = pathDefinition.unit;
+  const selectedPathSample = pathProbe?.samples[Math.min(selectedPathSampleIndex, Math.max(0, (pathProbe?.samples.length ?? 1) - 1))] ?? null;
   const pathDisplay = (value: number) => pathField === "ux" || pathField === "uy" || pathField === "displacement"
     ? value * 1000 : pathField === "ex" || pathField === "ey" || pathField === "gammaXY" ? value * 1e6 : value / 1e6;
   function exportPathProbeCsv() {
@@ -596,6 +598,18 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
               <text x="620" y="179" fill="currentColor" fontSize="10" textAnchor="end">{pathProbe.samples[pathProbe.samples.length-1].distance.toFixed(3)} m</text>
             </svg>
             <p className="hint">{pathProbe.insideCount} points inside mesh · {pathProbe.outsideCount} outside · {pathProbe.recovery === "nodal-linear" ? "Displacement: linear barycentric interpolation of nodal DOFs." : "Stress/strain: element-constant CST values; discontinuities across element boundaries are preserved, with no nodal averaging."}</p>
+          </div>}
+          {pathProbe && selectedPathSample && <div className="path-sample-inspector">
+            <div className="path-sample-inspector-head"><strong>SELECTED SAMPLE · {selectedPathSampleIndex + 1} / {pathProbe.samples.length}</strong><span>{selectedPathSample.value === null ? "OUTSIDE MESH" : "INSIDE MESH"}</span></div>
+            <label>SELECT SAMPLE<input aria-label="Select CST path sample" type="range" min={0} max={Math.max(0, pathProbe.samples.length - 1)} step={1} value={Math.min(selectedPathSampleIndex, pathProbe.samples.length - 1)} onChange={event => setSelectedPathSampleIndex(Number(event.currentTarget.value))} /></label>
+            <div className="path-sample-inspector-grid">
+              <span>DISTANCE <b>{selectedPathSample.distance.toExponential(6)} m</b></span>
+              <span>X <b>{selectedPathSample.x.toExponential(6)} m</b></span>
+              <span>Y <b>{selectedPathSample.y.toExponential(6)} m</b></span>
+              <span>ELEMENT <b>{selectedPathSample.elementId ?? "—"}</b></span>
+              <span>VALUE · {pathUnit}<b>{selectedPathSample.value === null ? "—" : pathDisplay(selectedPathSample.value).toExponential(7)}</b></span>
+              <span>RAW SI VALUE <b>{selectedPathSample.value === null ? "—" : selectedPathSample.value.toExponential(7)}</b></span>
+            </div>
           </div>}
           {pathProbe && pathProbe.insideCount > 0 && <details className="path-probe-data">
             <summary>Inspect all {pathProbe.samples.length} path samples</summary>
