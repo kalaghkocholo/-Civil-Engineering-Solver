@@ -1,6 +1,7 @@
 import type { Node2D, PlaneStressQ4Model } from "../../domain/model";
 import { q4ShapeFunctions } from "../q4-element";
 import { solveQ4_2DSparse } from "../plane-stress-q4-sparse";
+import { recoverQ4NodalStress } from "../stress-recovery";
 import { kirschPolarStress } from "./plate-hole";
 
 export type Q4KirschOptions = {
@@ -333,4 +334,89 @@ export function runQ4KirschDomainSizeStudy(
     rows,
     note: "Only the outer square half-width changes. The target ring and mesh resolution are fixed; Q4 stress is evaluated at the nearest integration point and its distance from each target coordinate is reported. rmsSampledStressChangeFromLargestDomain directly compares sampled FE hoop stresses with the largest tested domain, but remains affected by nearest-Gauss-point offsets and polygonal-hole approximation; it is not an infinite-domain error or a proof that the largest tested domain is converged."
   };
+}
+
+export type Q4KirschRecoveryRow = {
+  circumferentialDivisions:number; radialDivisions:number; nodes:number; elements:number; dofs:number;
+  sampleRadius:number; sampleCount:number;
+  rawGaussRmsRelativeError:number; extrapolatedNodalRmsRelativeError:number; averagedNodalRmsRelativeError:number;
+  rawGaussMaximumNormalizedError:number; extrapolatedNodalMaximumNormalizedError:number; averagedNodalMaximumNormalizedError:number;
+  maxSmoothingDeltaPa:number; maximumGaussSamplingOffset:number;
+};
+
+/**
+ * Compares raw Gauss stress, element-nodal extrapolation and region-aware
+ * averaging at the same nearest Gauss points for a fixed physical sample ring.
+ * Nearest-point offsets are retained explicitly; this is not a proof of
+ * monotonic convergence or that extrapolation is inherently more accurate.
+ */
+export function runQ4KirschStressRecoveryStudy(
+  resolutions:Q4KirschConvergenceResolution[]=[
+    {circumferentialDivisions:16,radialDivisions:6},
+    {circumferentialDivisions:24,radialDivisions:8}
+  ],
+  options:Omit<Q4KirschOptions,"circumferentialDivisions"|"radialDivisions">={}
+):Q4KirschRecoveryRow[]{
+  if(resolutions.length<2)throw new Error("Q4 stress-recovery study requires at least two mesh resolutions.");
+  return resolutions.map(resolution=>{
+    const generated=generateQ4PlateWithCircularHole({...options,...resolution});
+    const {model,definition}=generated,result=solveQ4_2DSparse(model,"plane-stress",{tolerance:1e-9});
+    const recovery=recoverQ4NodalStress(model,result,"plane-stress");
+    const recoveredByElementNode=new Map(recovery.contributions.map(item=>[item.elementId+"::"+item.nodeId,item]));
+    const nodeById=new Map(model.nodes.map(node=>[node.id,node]));
+    const candidates:{elementId:string;xi:number;eta:number;x:number;y:number;sx:number;sy:number;txy:number;offset:number;nodes:string[]}[]=[];
+    for(const element of model.elements){
+      const vertices=element.nodes.map(id=>nodeById.get(id));
+      if(vertices.some(node=>!node))throw new Error("Q4 stress-recovery benchmark encountered a missing node.");
+      const points=vertices as Node2D[];
+      for(const point of result.elements[element.id].integrationPoints){
+        const shape=q4ShapeFunctions(point.xi,point.eta);
+        const x=shape.reduce((sum,value,index)=>sum+value*points[index].x,0);
+        const y=shape.reduce((sum,value,index)=>sum+value*points[index].y,0);
+        candidates.push({elementId:element.id,xi:point.xi,eta:point.eta,x,y,sx:point.stress.sx,sy:point.stress.sy,txy:point.stress.txy,offset:0,nodes:element.nodes});
+      }
+    }
+    const rawErrors:number[]=[],extrapolatedErrors:number[]=[],averagedErrors:number[]=[],exactSquares:number[]=[];
+    const rawNormalized:number[]=[],extrapolatedNormalized:number[]=[],averagedNormalized:number[]=[],offsets:number[]=[];
+    for(let index=0;index<definition.sampleCount;index++){
+      const angle=2*Math.PI*(index+0.371)/definition.sampleCount;
+      const targetX=definition.sampleRadius*Math.cos(angle),targetY=definition.sampleRadius*Math.sin(angle);
+      let nearest=candidates[0],distance=Number.POSITIVE_INFINITY;
+      for(const candidate of candidates){const d=Math.hypot(candidate.x-targetX,candidate.y-targetY);if(d<distance){nearest=candidate;distance=d;}}
+      if(!nearest)throw new Error("Q4 stress-recovery benchmark has no Gauss-point samples.");
+      offsets.push(distance);
+      const shape=q4ShapeFunctions(nearest.xi,nearest.eta);
+      const contributions=nearest.nodes.map(id=>recoveredByElementNode.get(nearest.elementId+"::"+id));
+      if(contributions.some(item=>!item))throw new Error("Q4 stress-recovery benchmark is missing element-nodal values.");
+      const interpolate=(method:"elementState"|"averagedState",key:"sx"|"sy"|"txy")=>
+        shape.reduce((sum,weight,i)=>sum+weight*contributions[i]![method].stress[key],0);
+      const hoop=(sx:number,sy:number,txy:number)=>{
+        const a=Math.atan2(nearest.y,nearest.x),sin=Math.sin(a),cos=Math.cos(a);
+        return sx*sin*sin+sy*cos*cos-2*txy*sin*cos;
+      };
+      const raw=hoop(nearest.sx,nearest.sy,nearest.txy);
+      const extrapolated=hoop(interpolate("elementState","sx"),interpolate("elementState","sy"),interpolate("elementState","txy"));
+      const averaged=hoop(interpolate("averagedState","sx"),interpolate("averagedState","sy"),interpolate("averagedState","txy"));
+      const radius=Math.hypot(nearest.x,nearest.y),sampleAngle=Math.atan2(nearest.y,nearest.x);
+      const exact=kirschPolarStress(radius,sampleAngle,definition.radius,definition.farFieldStress).sigmaThetaTheta;
+      const floor=1e-6*definition.farFieldStress;
+      rawErrors.push((raw-exact)**2);extrapolatedErrors.push((extrapolated-exact)**2);averagedErrors.push((averaged-exact)**2);exactSquares.push(exact*exact);
+      rawNormalized.push(Math.abs(raw-exact)/Math.max(Math.abs(exact),floor));
+      extrapolatedNormalized.push(Math.abs(extrapolated-exact)/Math.max(Math.abs(exact),floor));
+      averagedNormalized.push(Math.abs(averaged-exact)/Math.max(Math.abs(exact),floor));
+    }
+    const exactNorm=Math.sqrt(exactSquares.reduce((sum,value)=>sum+value,0));
+    const relative=(values:number[])=>exactNorm>0?Math.sqrt(values.reduce((sum,value)=>sum+value,0))/exactNorm:Number.NaN;
+    return {
+      circumferentialDivisions:resolution.circumferentialDivisions,radialDivisions:resolution.radialDivisions,
+      nodes:model.nodes.length,elements:model.elements.length,dofs:model.nodes.length*2,
+      sampleRadius:definition.sampleRadius,sampleCount:definition.sampleCount,
+      rawGaussRmsRelativeError:relative(rawErrors),extrapolatedNodalRmsRelativeError:relative(extrapolatedErrors),
+      averagedNodalRmsRelativeError:relative(averagedErrors),
+      rawGaussMaximumNormalizedError:Math.max(...rawNormalized),
+      extrapolatedNodalMaximumNormalizedError:Math.max(...extrapolatedNormalized),
+      averagedNodalMaximumNormalizedError:Math.max(...averagedNormalized),
+      maxSmoothingDeltaPa:recovery.maxSmoothingDeltaNorm,maximumGaussSamplingOffset:Math.max(...offsets)
+    };
+  });
 }

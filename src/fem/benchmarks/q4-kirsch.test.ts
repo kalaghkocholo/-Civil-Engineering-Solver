@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { generateQ4PlateWithCircularHole, runQ4KirschBenchmark, runQ4KirschConvergenceStudy, runQ4KirschDomainSizeStudy } from "./q4-kirsch";
+import { generateQ4PlateWithCircularHole, runQ4KirschBenchmark, runQ4KirschConvergenceStudy, runQ4KirschDomainSizeStudy, runQ4KirschStressRecoveryStudy } from "./q4-kirsch";
 
 describe("Q4 circular-hole Kirsch benchmark", () => {
   it("builds a valid annular Q4 mesh and compares Gauss-point hoop stress with Kirsch", () => {
@@ -69,6 +69,25 @@ describe("Q4 circular-hole Kirsch benchmark", () => {
     expect(study.rows.every(row => Number.isFinite(row.rmsSampledStressChangeFromLargestDomain))).toBe(true);
     expect(study.rows[2].rmsSampledStressChangeFromLargestDomain).toBeCloseTo(0, 14);
     expect(study.note).toMatch(/not an infinite-domain error/);
+  });
+
+  it("compares raw, extrapolated and averaged Q4 stresses at identical nearest Gauss points", () => {
+    const rows = runQ4KirschStressRecoveryStudy([
+      { circumferentialDivisions: 8, radialDivisions: 3 },
+      { circumferentialDivisions: 8, radialDivisions: 4 }
+    ], { sampleRadius: 1.5, sampleCount: 8 });
+    expect(rows).toHaveLength(2);
+    expect(rows.every(row => row.sampleRadius === 1.5 && row.sampleCount === 8)).toBe(true);
+    expect(rows.every(row => row.dofs <= 300)).toBe(true);
+    expect(rows.every(row => Number.isFinite(row.rawGaussRmsRelativeError)
+      && Number.isFinite(row.extrapolatedNodalRmsRelativeError)
+      && Number.isFinite(row.averagedNodalRmsRelativeError)
+      && Number.isFinite(row.rawGaussMaximumNormalizedError)
+      && Number.isFinite(row.extrapolatedNodalMaximumNormalizedError)
+      && Number.isFinite(row.averagedNodalMaximumNormalizedError)
+      && Number.isFinite(row.maxSmoothingDeltaPa)
+      && Number.isFinite(row.maximumGaussSamplingOffset))).toBe(true);
+    // The benchmark compares observed errors; it does not assume extrapolation or averaging is superior.
   });
 
   it("rejects invalid divisions, sampling radii and excessive mesh sizes", () => {
