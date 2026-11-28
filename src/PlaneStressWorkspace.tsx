@@ -630,7 +630,6 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
                   active.push(`${px.toFixed(2)},${py.toFixed(2)}`);
                 }
                 if (active.length) segments.push(active.join(" "));
-                return segments.map((segment,index) => <polyline key={index} points={segment} fill="none" stroke="#36b7c8" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />);
                 const markerRange = pathLimits!.max === pathLimits!.min ? { min: pathLimits!.min - 0.5, max: pathLimits!.max + 0.5 } : pathLimits!;
                 return <>
                   {segments.map((segment,index) => <polyline key={`line-${index}`} points={segment} fill="none" stroke="#36b7c8" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />)}
