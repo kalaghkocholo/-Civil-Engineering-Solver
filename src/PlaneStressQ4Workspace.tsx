@@ -15,6 +15,20 @@ import { extractQ4Path, type Q4PathField } from "./fem/q4-path-probe";
 import { assessQ4MeshQuality } from "./fem/q4-mesh-quality";
 
 type Q4ContourField = "vonMises" | "sx" | "sy" | "txy" | "ex" | "ey" | "gammaXY";
+const Q4_PATH_FIELDS: { value: Q4PathField; label: string; unit: string }[] = [
+  { value: "ux", label: "Displacement UX", unit: "mm" },
+  { value: "uy", label: "Displacement UY", unit: "mm" },
+  { value: "displacement", label: "Displacement magnitude", unit: "mm" },
+  { value: "sx", label: "Normal stress σx", unit: "MPa" },
+  { value: "sy", label: "Normal stress σy", unit: "MPa" },
+  { value: "txy", label: "Shear stress τxy", unit: "MPa" },
+  { value: "sz", label: "Out-of-plane stress σz", unit: "MPa" },
+  { value: "vonMises", label: "Von Mises stress", unit: "MPa" },
+  { value: "ex", label: "Normal strain εx", unit: "με" },
+  { value: "ey", label: "Normal strain εy", unit: "με" },
+  { value: "gammaXY", label: "Engineering shear strain γxy", unit: "με" }
+];
+
 const Q4_CONTOUR_FIELDS: { value: Q4ContourField; label: string; unit: string }[] = [
   { value: "vonMises", label: "Von Mises stress", unit: "MPa" },
   { value: "sx", label: "Normal stress σx", unit: "MPa" },
@@ -53,6 +67,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   const [model, setModel] = useState<PlaneStressQ4Model>(() => structuredClone(initialModel));
   const [result, setResult] = useState<WorkspaceQ4SolveResult | null>(null);
   const [contourField, setContourField] = useState<Q4ContourField>("vonMises");
+  const [pathField, setPathField] = useState<Q4PathField>("vonMises");
   const [pathStartX, setPathStartX] = useState(0);
   const [pathStartY, setPathStartY] = useState(0.5);
   const [pathEndX, setPathEndX] = useState(1);
@@ -209,14 +224,15 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   const contourValues = result ? model.elements.map(element => q4ElementContourValue(result, element.id, contourField)) : [];
   const contourLimits = result ? contourRange(contourValues) : null;
   const contourDefinition = Q4_CONTOUR_FIELDS.find(field => field.value === contourField)!;
+  const pathDefinition = Q4_PATH_FIELDS.find(field => field.value === pathField)!;
   const pathProbe = result ? extractQ4Path(model, result, {
     start: { x: pathStartX, y: pathStartY }, end: { x: pathEndX, y: pathEndY }, samples: 61
-  }, contourField as Q4PathField) : null;
+  }, pathField) : null;
   const pathValues = pathProbe?.samples.filter(sample => sample.value !== null).map(sample => sample.value as number) ?? [];
   const pathLimits = pathValues.length ? contourRange(pathValues) : null;
-  const pathUnit = contourDefinition.unit;
-  const pathDisplay = (value: number) => contourField === "ex" || contourField === "ey" || contourField === "gammaXY"
-    ? value * 1e6 : value / 1e6;
+  const pathUnit = pathDefinition.unit;
+  const pathDisplay = (value: number) => pathField === "ux" || pathField === "uy" || pathField === "displacement"
+    ? value * 1000 : pathField === "ex" || pathField === "ey" || pathField === "gammaXY" ? value * 1e6 : value / 1e6;
   const meshQuality = (() => { try { return assessQ4MeshQuality(model); } catch { return null; } })();
   const xs = model.nodes.map(node => node.x), ys = model.nodes.map(node => node.y);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
@@ -294,17 +310,18 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
         {result && <div className="metrics"><div className="metric"><label>MAX DISPLACEMENT</label><strong>{(result.maxDisplacement * 1000).toFixed(6)}<small> mm</small></strong></div><div className="metric"><label>MAX GAUSS-POINT VON MISES</label><strong>{(maxStress / 1e6).toFixed(4)}<small> MPa</small></strong></div><div className="metric"><label>FREE-DOF RESIDUAL</label><strong>{result.freeDofResidual.toExponential(2)}<small> N</small></strong></div><div className="metric"><label>FORCE BALANCE</label><strong>{result.forceBalance.resultant.toExponential(2)}<small> N</small></strong></div></div>}
       </article>
       {result && <article className="panel results q4-path-probe">
-        <div className="panel-title"><div><label>03 / RESULTS EXPLORER</label><h2>Path probe · {contourDefinition.label}</h2></div><small className="success">61 SAMPLES</small></div>
+        <div className="panel-title"><div><label>03 / RESULTS EXPLORER</label><h2>Path probe · {pathDefinition.label}</h2></div><small className="success">61 SAMPLES</small></div>
         <p className="hint">Define a straight path in model coordinates (m). Samples outside the mesh are retained as gaps; no extrapolation beyond the mesh is performed.</p>
         <div className="mesh-generator-controls">
+          <label>PATH RESULT FIELD<select value={pathField} onChange={event => setPathField(event.target.value as Q4PathField)}>{Q4_PATH_FIELDS.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}</select></label>
           <label>START X · m<input type="number" step="any" value={pathStartX} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setPathStartX(e.currentTarget.valueAsNumber)} /></label>
           <label>START Y · m<input type="number" step="any" value={pathStartY} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setPathStartY(e.currentTarget.valueAsNumber)} /></label>
           <label>END X · m<input type="number" step="any" value={pathEndX} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setPathEndX(e.currentTarget.valueAsNumber)} /></label>
           <label>END Y · m<input type="number" step="any" value={pathEndY} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setPathEndY(e.currentTarget.valueAsNumber)} /></label>
         </div>
         {pathProbe && pathLimits && <div className="path-probe-chart">
-          <div className="legend"><span>{contourDefinition.label} · {pathUnit}</span><strong>{pathDisplay(pathLimits.min).toExponential(3)} {pathUnit}</strong><strong>{pathDisplay(pathLimits.max).toExponential(3)} {pathUnit}</strong></div>
-          <svg viewBox="0 0 640 190" role="img" aria-label={`Q4 ${contourDefinition.label} along a straight path`}>
+          <div className="legend"><span>{pathDefinition.label} · {pathUnit}</span><strong>{pathDisplay(pathLimits.min).toExponential(3)} {pathUnit}</strong><strong>{pathDisplay(pathLimits.max).toExponential(3)} {pathUnit}</strong></div>
+          <svg viewBox="0 0 640 190" role="img" aria-label={`Q4 ${pathDefinition.label} along a straight path`}>
             <line x1="42" y1="12" x2="42" y2="158" stroke="currentColor" opacity=".45" />
             <line x1="42" y1="158" x2="620" y2="158" stroke="currentColor" opacity=".45" />
             {[0,1,2,3,4].map(tick => <line key={tick} x1="42" x2="620" y1={12+tick*36.5} y2={12+tick*36.5} stroke="currentColor" opacity=".12" />)}
