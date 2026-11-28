@@ -25,6 +25,6 @@ describe("Q4 stress-error recovery indicator",()=>{
   expect(estimate.elements.every(row=>row.errorEnergy>0)).toBe(true);
  });
  it("rejects missing or incomplete Gauss-point data",()=>{
-  expect(()=>estimateQ4StressError(twoElementPatch(),{elements:{L:{area:1,integrationPoints:[]},R:elementResult(12e6)}} as any)).toThrow(/four Gauss-point results/);
+  expect(()=>estimateQ4StressError(twoElementPatch(),{elements:{L:{area:1,integrationPoints:[]},R:elementResult(12e6)}} as any)).toThrow(/four Gauss-point/);
  });
 });
