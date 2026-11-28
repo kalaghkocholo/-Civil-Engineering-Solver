@@ -80,6 +80,15 @@ describe("CST straight path extraction", () => {
     expect(probe.insideCount).toBe(3);
   });
 
+  it("samples a multi-segment path by cumulative arc length", () => {
+    const probe = extractCSTPath(model, result, {
+      points: [{ x: 0, y: 0 }, { x: 0.5, y: 0 }, { x: 0.5, y: 0.5 }], samples: 5
+    }, "ux");
+    expect(probe.samples.map(sample => sample.distance)).toEqual([0, 0.25, 0.5, 0.75, 1]);
+    expect(probe.samples.map(sample => sample.x)).toEqual([0, 0.25, 0.5, 0.5, 0.5]);
+    expect(probe.samples.map(sample => sample.value)).toEqual([0, 0.0005, 0.001, 0.001, 0.001]);
+  });
+
   it("keeps CST element stress constant and records element identity", () => {
     const probe = extractCSTPath(model, result, {
       start: { x: 0.1, y: 0.1 }, end: { x: 0.7, y: 0.1 }, samples: 3
