@@ -187,7 +187,7 @@ export function runQ4MeshConvergenceStudy(
       }
       if (!close(applied.x, reference.applied.x) || !close(applied.y, reference.applied.y)
         || !close(applied.moment, reference.applied.moment)) {
-        throw new Error("Q4 convergence levels must preserve the same applied force resultant and moment.");
+        throw new Error("Q4 convergence levels must preserve the same resultant applied force and moment.");
       }
       if (model.elements.length <= levels[index - 1].model.elements.length
         || model.nodes.length <= levels[index - 1].model.nodes.length) {
