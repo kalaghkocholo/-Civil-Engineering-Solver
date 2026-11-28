@@ -266,15 +266,17 @@ export function solveQ4_2D(
   model.nodes.forEach((node, index) => {
     const dof = 2 * index;
     displacementByNode[node.id] = { ux: displacement[dof], uy: displacement[dof + 1] };
-    const xIndependent = independentIndex.get(dof), yIndependent = independentIndex.get(dof + 1);
-    if (xIndependent === undefined || yIndependent === undefined) {
-      throw new Error("Q4 reaction recovery could not map a nodal DOF to the independent system.");
+    // With MPCs, slave residuals contribute to generalized reactions at
+    // prescribed independent masters through T^T r, not raw nodal residuals.
+    const xIndependent = prescribed.has(dof) ? independentIndex.get(dof) : undefined;
+    const yIndependent = prescribed.has(dof + 1) ? independentIndex.get(dof + 1) : undefined;
+    if ((prescribed.has(dof) && xIndependent === undefined)
+      || (prescribed.has(dof + 1) && yIndependent === undefined)) {
+      throw new Error("Q4 prescribed reaction DOF could not be mapped to the independent system.");
     }
-    // With MPCs, slave residuals contribute to the generalized reactions at
-    // their independent masters through T^T r, not through the raw nodal r.
     reactions[node.id] = {
-      rx: prescribed.has(dof) ? projectedResidual[xIndependent] : 0,
-      ry: prescribed.has(dof + 1) ? projectedResidual[yIndependent] : 0
+      rx: xIndependent === undefined ? 0 : projectedResidual[xIndependent],
+      ry: yIndependent === undefined ? 0 : projectedResidual[yIndependent]
     };
   });
   const elements: PlaneStressQ4Result["elements"] = {};
