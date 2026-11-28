@@ -14,6 +14,7 @@ export type PathProbeCsvOptions = {
   displayScale: number;
   start: { x: number; y: number };
   end: { x: number; y: number };
+  vertices?: { x: number; y: number }[];
 };
 
 /** Serialize path-probe samples without changing their SI values. */
@@ -24,9 +25,10 @@ export function createPathProbeCsv(options: PathProbeCsvOptions, samples: PathPr
   if (!Number.isFinite(options.displayScale) || options.displayScale === 0) {
     throw new Error("Path-probe CSV display scale must be finite and non-zero.");
   }
-  const coordinates = [options.start.x, options.start.y, options.end.x, options.end.y];
-  if (coordinates.some(value => !Number.isFinite(value))) {
-    throw new Error("Path-probe CSV path coordinates must be finite.");
+  const vertices = options.vertices ?? [options.start, options.end];
+  if (vertices.length < 2 || vertices.length > 100
+    || vertices.some(point => !Number.isFinite(point.x) || !Number.isFinite(point.y))) {
+    throw new Error("Path-probe CSV path vertices must contain 2–100 finite points.");
   }
   if (samples.length === 0) throw new Error("Path-probe CSV requires at least one sample.");
 
@@ -42,7 +44,7 @@ export function createPathProbeCsv(options: PathProbeCsvOptions, samples: PathPr
   };
   const headers = [
     "analysis", "field", "recovery_method", "sample_index",
-    "path_start_x_m", "path_start_y_m", "path_end_x_m", "path_end_y_m",
+    "path_start_x_m", "path_start_y_m", "path_end_x_m", "path_end_y_m", "path_vertices_json",
     "distance_m", "x_m", "y_m", "element_id",
     "value_si", "value_display", "display_unit", "inside_mesh"
   ];
@@ -59,7 +61,7 @@ export function createPathProbeCsv(options: PathProbeCsvOptions, samples: PathPr
       textCell(options.analysis), textCell(options.field), textCell(options.recovery),
       String(index + 1),
       numberCell(options.start.x), numberCell(options.start.y),
-      numberCell(options.end.x), numberCell(options.end.y),
+      numberCell(options.end.x), numberCell(options.end.y), textCell(JSON.stringify(vertices)),
       numberCell(sample.distance), numberCell(sample.x), numberCell(sample.y),
       sample.elementId === null ? "" : textCell(sample.elementId),
       siValue, numberCell(displayValue), textCell(options.displayUnit),
