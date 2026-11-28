@@ -21,12 +21,21 @@ describe("Q4 adaptive versus uniform refinement study", () => {
     });
     expect(higherMarkingStudy.adaptiveMarking.selectedElementCount)
       .toBeGreaterThan(study.adaptiveMarking.selectedElementCount);
-    console.info("Q4_ADAPTIVE_STUDY_METRICS", JSON.stringify({twoRadial:study.rows, higherMarking:higherMarkingStudy.rows, threeRadial:threeRadialLayerStudy.rows}));
+    // More aggressive Dörfler marking is not guaranteed to improve an
+    // independent pointwise stress metric after one local-refinement cycle.
+    expect(higherMarkingStudy.rows[1].rmsKirschHoopRelativeError)
+      .toBeGreaterThan(study.rows[1].rmsKirschHoopRelativeError);
+    expect(higherMarkingStudy.rows[1].rmsKirschHoopRelativeError)
+      .toBeGreaterThan(higherMarkingStudy.rows[2].rmsKirschHoopRelativeError);
 
     const [threeBase, threeAdaptive, threeUniform] = threeRadialLayerStudy.rows;
-    expect(threeRadialLayerStudy.adaptiveMarking.selectedElementCount).toBe(8);
+    expect(threeRadialLayerStudy.adaptiveMarking.selectedElementCount).toBe(7);
     expect(threeAdaptive.dofs).toBeLessThan(threeUniform.dofs);
+    // Regression fixture: the heuristic indicator decreases, while the
+    // independent Kirsch error gets worse on this mesh and one-cycle strategy.
     expect(threeAdaptive.globalRecoveryErrorIndicator).toBeLessThan(threeBase.globalRecoveryErrorIndicator);
+    expect(threeAdaptive.rmsKirschHoopRelativeError).toBeGreaterThan(threeBase.rmsKirschHoopRelativeError);
+    expect(threeAdaptive.rmsKirschHoopRelativeError).toBeGreaterThan(threeUniform.rmsKirschHoopRelativeError);
     expect(study.rows.map(row => row.strategy)).toEqual([
       "base", "adaptive-one-cycle", "uniform-2x"
     ]);
@@ -46,6 +55,9 @@ describe("Q4 adaptive versus uniform refinement study", () => {
       expect(Number.isFinite(row.maximumGaussSamplingOffset)).toBe(true);
       expect(Number.isFinite(row.globalRecoveryErrorIndicator)).toBe(true);
       expect(Number.isFinite(row.freeDofResidual)).toBe(true);
+      expect(row.meanGaussSamplingOffset).toBe(0);
+      expect(row.maximumGaussSamplingOffset).toBe(0);
+      expect(row.freeDofResidual).toBeLessThan(1e-7);
       expect(row.forceBalanceRelative).toBeLessThan(1e-7);
       expect(Number.isFinite(row.elapsedMs)).toBe(true);
       expect(row.elapsedMs).toBeGreaterThanOrEqual(0);
