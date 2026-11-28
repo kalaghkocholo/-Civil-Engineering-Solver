@@ -67,6 +67,7 @@ describe("Sparse Q4 continuum solver", () => {
     const pcg = solveQ4_2DSparse(model);
     const direct = solveQ4_2DSparse(model, "plane-stress", { linearSolver: "sparse-direct" });
     expect(direct.solver.method).toBe("sparse-direct-cholesky");
+    expect(direct.solver.ordering).toBe("rcm");
     expect(direct.solver.iterations).toBe(0);
     expect(direct.solver.factorNonzeros).toBeGreaterThan(0);
     expect(direct.solver.fillInNonzeros).toBeGreaterThanOrEqual(0);

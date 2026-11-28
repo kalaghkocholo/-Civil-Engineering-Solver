@@ -19,6 +19,7 @@ describe("natural-order sparse Cholesky kernel", () => {
     expect(result.relativeResidual).toBeLessThan(1e-12);
     expect(result.factorNonzeros).toBe(5);
     expect(result.fillInNonzeros).toBe(0);
+    expect(result.ordering).toBe("natural");
   });
 
   it("creates fill-in for a sparse SPD matrix under natural ordering", () => {
@@ -27,6 +28,28 @@ describe("natural-order sparse Cholesky kernel", () => {
     expect(result.solution.every(Number.isFinite)).toBe(true);
     expect(result.fillInNonzeros).toBeGreaterThan(0);
     expect(result.relativeResidual).toBeLessThan(1e-12);
+  });
+
+  it("uses RCM to reduce fill-in on a star-connected SPD system without changing the solution", () => {
+    const leaves = 8;
+    const entries: [number, number, number][] = [[0, 0, leaves + 1]];
+    for (let leaf = 1; leaf <= leaves; leaf++) entries.push([leaf, 0, -1], [leaf, leaf, 2]);
+    const A = matrix(entries, leaves + 1);
+    const rhs = Array.from({ length: leaves + 1 }, (_, index) => index + 1);
+    const natural = solveSparseCholesky(A, rhs);
+    const rcm = solveSparseCholesky(A, rhs, { ordering: "rcm" });
+    expect(rcm.ordering).toBe("rcm");
+    expect(rcm.fillInNonzeros).toBeLessThan(natural.fillInNonzeros);
+    expect(rcm.relativeResidual).toBeLessThan(1e-12);
+    for (let i = 0; i < rhs.length; i++) {
+      expect(rcm.solution[i]).toBeCloseTo(natural.solution[i], 12);
+    }
+  });
+
+  it("rejects invalid ordering and malformed upper-triangular input", () => {
+    expect(() => solveSparseCholesky(matrix([[0,0,1]], 1), [1], { ordering: "bad" as "natural" })).toThrow(/ordering/);
+    expect(() => solveSparseCholesky([new Map([[0, 1]])], [1], { ordering: "rcm" })).not.toThrow();
+    expect(() => solveSparseCholesky([new Map([[0, 1]]) , new Map([[0, 0.2], [1, 1]])], [1, 1], { ordering: "rcm" })).toThrow(/lower-triangular/);
   });
 
   it("rejects non-positive pivots instead of silently regularizing the system", () => {

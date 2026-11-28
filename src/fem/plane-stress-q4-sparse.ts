@@ -17,7 +17,7 @@ export type SparsePlaneStressQ4Result = PlaneStressQ4Result & {
   solver: {
     method: "jacobi-preconditioned-conjugate-gradient" | "incomplete-cholesky-zero-fill-pcg" | "sparse-direct-cholesky";
     iterations: number; relativeResidual: number; preconditionerShift: number;
-    factorNonzeros?: number; fillInNonzeros?: number;
+    factorNonzeros?: number; fillInNonzeros?: number; ordering?: "natural" | "rcm";
     requestedPreconditioner: "auto" | "jacobi" | "ichol0"; fallbackReason: string | null;
   };
 };
@@ -505,7 +505,7 @@ export function solveQ4_2DSparse(
   let preconditioner: Preconditioner;
   let solved: ReturnType<typeof pcg>;
   let fallbackReason: string | null = null;
-  let directDiagnostics: { factorNonzeros: number; fillInNonzeros: number } | null = null;
+  let directDiagnostics: { factorNonzeros: number; fillInNonzeros: number; ordering: "natural" | "rcm" } | null = null;
   if (options.linearSolver !== undefined && options.linearSolver !== "pcg" && options.linearSolver !== "sparse-direct") {
     throw new Error("Sparse Q4 linearSolver must be pcg or sparse-direct.");
   }
@@ -514,10 +514,10 @@ export function solveQ4_2DSparse(
     const lowerRows = reducedRows.map((row, index) => new Map(
       [...row].filter(([column, coefficient]) => column <= index && coefficient !== 0)
     ));
-    const direct = solveSparseCholesky(lowerRows, rhs, { maxDimension: 2_000 });
+    const direct = solveSparseCholesky(lowerRows, rhs, { maxDimension: 2_000, ordering: "rcm" });
     solved = { solution: direct.solution, iterations: 0, relativeResidual: direct.relativeResidual };
     preconditioner = { apply: residual => residual, method: "sparse-direct-cholesky", diagonalShift: 0 };
-    directDiagnostics = { factorNonzeros: direct.factorNonzeros, fillInNonzeros: direct.fillInNonzeros };
+    directDiagnostics = { factorNonzeros: direct.factorNonzeros, fillInNonzeros: direct.fillInNonzeros, ordering: direct.ordering };
   } else if (requestedPreconditioner === "auto") {
     try {
       preconditioner = buildPreconditioner(reducedRows, diagonal, "ichol0");
