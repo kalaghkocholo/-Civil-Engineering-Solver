@@ -152,7 +152,7 @@ describe("multi-cycle adaptive Q4 solve", () => {
       maxDegreesOfFreedom: 2000,
       targetGlobalRelativeIndicator: 0,
       minRelativeIndicatorReduction: 0,
-      stagnationWindow: 2,
+      stagnationWindow: 3,
       sparseSolverOptions: { tolerance: 1e-8 }
     });
     expect(result.solverBackend).toBe("sparse");
