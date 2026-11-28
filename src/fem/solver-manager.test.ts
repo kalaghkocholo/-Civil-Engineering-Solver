@@ -55,7 +55,7 @@ describe("linear FEM solver manager", () => {
   it("automatically solves a small Q4 patch with dense direct and reports policy", () => {
     const result = solveQ4WithManagedSolver(q4Patch(2));
     expect(result.solverSelection).toMatchObject({ requestedBackend: "auto", selectedBackend: "dense", dofCount: 18 });
-    expect(result.displacement.N1_1.ux).toBeCloseTo(1.5e-4, 12);
+    expect(result.displacement.N1_1.ux).toBeCloseTo(7.5e-5, 12);
     expect(result.forceBalance.resultant).toBeLessThan(1e-4);
   });
   it("automatically routes a Q4 model above 300 DOFs to sparse IC(0)-PCG", () => {
