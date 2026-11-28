@@ -53,7 +53,7 @@ describe("curved path arc-length sampling", () => {
     const { sampleCircularArcPath } = await import("./path-geometry");
     const clockwise = sampleCircularArcPath({
       center: { x: 0, y: 0 }, radius: 1,
-      startAngle: 0, endAngle: Math.PI / 2, clockwise: true
+      startAngle: 0, endAngle: -Math.PI / 2, clockwise: true
     }, 3);
     expect(clockwise.at(-1)!.x).toBeCloseTo(0, 10);
     expect(clockwise.at(-1)!.y).toBeCloseTo(-1, 10);
