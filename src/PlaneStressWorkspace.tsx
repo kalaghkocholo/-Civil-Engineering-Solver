@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Activity, ArrowLeft, Download, FileText, Play, Plus, Save, Trash2, Upload } from "lucide-react";
 import type { Node2D, PlaneStressCSTModel } from "./domain/model";
 import type { CSTFormulation } from "./fem/plane-stress-cst";
@@ -14,6 +14,8 @@ import { createPolygonCSTModel } from "./fem/polygon-mesh-generator";
 import EngineeringReport from "./EngineeringReport";
 import { createPathProbeCsv } from "./fem/path-probe-export";
 import { sampleCircularArcPath, sampleCubicBezierPath } from "./fem/path-geometry";
+import { diagnoseCSTStressJumps } from "./fem/stress-jump";
+import StressJumpPanel from "./StressJumpPanel";
 
 const initialModel: PlaneStressCSTModel = {
   nodes: [
@@ -57,6 +59,11 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const [polygonRefinement, setPolygonRefinement] = useState(1);
   const [meshMaterialId, setMeshMaterialId] = useState("");
   const [formulation, setFormulation] = useState<CSTFormulation>("plane-stress");
+  const stressJumpState = useMemo(() => {
+    if (!result) return { diagnostic: null, error: null };
+    try { return { diagnostic: diagnoseCSTStressJumps(model, result, 1), error: null }; }
+    catch (cause) { return { diagnostic: null, error: cause instanceof Error ? cause.message : "Stress-jump diagnostic failed." }; }
+  }, [model, result]);
   const [isSolving, setIsSolving] = useState(false);
   const modelRevision = useRef(0);
   const [error, setError] = useState("");
@@ -662,6 +669,8 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
           <div className={`mesh-quality-line ${meshQuality && meshQuality.poorElementCount > 0 ? "quality-warning" : "quality-ok"}`}>{meshQuality ? `MESH QUALITY · ${meshQuality.elementCount} CST ELEMENTS · MIN q = ${meshQuality.minimumQuality.toFixed(3)} · MIN ANGLE = ${meshQuality.minimumAngleDegrees.toFixed(1)}° · MAX AR = ${meshQuality.maximumAspectRatio.toFixed(2)} · POOR ELEMENTS = ${meshQuality.poorElementCount}` : "MESH QUALITY · UNAVAILABLE — CHECK ELEMENT CONNECTIVITY AND GEOMETRY"}</div>
           <div className="legend"><span>△ CST element</span><span>● Node</span><span>→ Nodal load</span><span>⇢ Edge traction</span><span>↓ Body force</span><span>▧ Prescribed displacement</span><span>Contour: nodal-linear or element-constant</span></div>
         </article>
+
+        {result && <StressJumpPanel diagnostic={stressJumpState.diagnostic} error={stressJumpState.error} />}
 
         {result && <article className="panel results cst-path-probe">
           <div className="panel-title"><div><label>RESULTS EXPLORER</label><h2>CST path probe · {pathDefinition.label}</h2></div><small className="success">{pathSampleCount} SAMPLES</small></div>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Activity, ArrowLeft, Download, FileText, Play, Plus, Save, Upload } from "lucide-react";
 import type { PlaneStressQ4Model } from "./domain/model";
 import type { CSTFormulation } from "./fem/plane-stress-cst";
@@ -15,6 +15,8 @@ import { extractQ4Path, type Q4PathField } from "./fem/q4-path-probe";
 import { createPathProbeCsv } from "./fem/path-probe-export";
 import { sampleCircularArcPath, sampleCubicBezierPath } from "./fem/path-geometry";
 import { assessQ4MeshQuality } from "./fem/q4-mesh-quality";
+import { diagnoseQ4StressJumps } from "./fem/stress-jump";
+import StressJumpPanel from "./StressJumpPanel";
 
 type Q4ContourField = "vonMises" | "sx" | "sy" | "txy" | "ex" | "ey" | "gammaXY";
 const Q4_PATH_FIELDS: { value: Q4PathField; label: string; unit: string }[] = [
@@ -99,6 +101,11 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   const [kirschStudy, setKirschStudy] = useState<Q4KirschConvergenceStudy | null>(null);
   const [benchmarkBusy, setBenchmarkBusy] = useState(false);
   const [formulation, setFormulation] = useState<CSTFormulation>("plane-stress");
+  const stressJumpState = useMemo(() => {
+    if (!result) return { diagnostic: null, error: null };
+    try { return { diagnostic: diagnoseQ4StressJumps(model, result, formulation, 1), error: null }; }
+    catch (cause) { return { diagnostic: null, error: cause instanceof Error ? cause.message : "Stress-jump diagnostic failed." }; }
+  }, [model, result, formulation]);
   const [width, setWidth] = useState(4);
   const [height, setHeight] = useState(2);
   const [divisionsX, setDivisionsX] = useState(8);
@@ -442,6 +449,8 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
         {result && <div className="contour-controls"><label>RESULT FIELD<select value={contourField} onChange={event => setContourField(event.target.value as Q4ContourField)}>{Q4_CONTOUR_FIELDS.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}</select></label><div className="legend"><span>{contourDefinition.label} · element mean</span><strong>{contourLimits ? contourLimits.min.toExponential(3) : "—"} {contourDefinition.unit}</strong><strong>{contourLimits ? contourLimits.max.toExponential(3) : "—"} {contourDefinition.unit}</strong></div></div>}
         {result && <div className="metrics"><div className="metric"><label>MAX DISPLACEMENT</label><strong>{(result.maxDisplacement * 1000).toFixed(6)}<small> mm</small></strong></div><div className="metric"><label>MAX GAUSS-POINT VON MISES</label><strong>{(maxStress / 1e6).toFixed(4)}<small> MPa</small></strong></div><div className="metric"><label>FREE-DOF RESIDUAL</label><strong>{result.freeDofResidual.toExponential(2)}<small> N</small></strong></div><div className="metric"><label>FORCE BALANCE</label><strong>{result.forceBalance.resultant.toExponential(2)}<small> N</small></strong></div></div>}
       </article>
+      {result && <StressJumpPanel diagnostic={stressJumpState.diagnostic} error={stressJumpState.error} />}
+
       {result && <article className="panel results q4-path-probe">
         <div className="panel-title"><div><label>03 / RESULTS EXPLORER</label><h2>Path probe · {pathDefinition.label}</h2></div><small className="success">{pathSampleCount} SAMPLES</small></div>
         <p className="hint">Define a polyline, circular arc or cubic Bézier path in model coordinates (m). Curves are adaptively approximated and sampled along cumulative arc length. Samples outside the mesh are retained as gaps; no extrapolation is performed.</p>
