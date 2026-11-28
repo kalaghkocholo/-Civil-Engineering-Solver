@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+import type { PlaneStressQ4Model } from "../domain/model";
+import type { Q4StressErrorEstimate } from "./q4-stress-error";
+import { solveQ4AdaptiveRefinementStep } from "./q4-adaptive-solve";
+
+const model: PlaneStressQ4Model = {
+  nodes: [
+    { id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 },
+    { id: "C", x: 1, y: 1 }, { id: "D", x: 0, y: 1 },
+    { id: "E", x: 2, y: 0 }, { id: "F", x: 2, y: 1 }
+  ],
+  materials: [{ id: "m", E: 1000, nu: 0.25, thickness: 1 }],
+  elements: [
+    { id: "Q1", nodes: ["A", "B", "C", "D"], material: "m" },
+    { id: "Q2", nodes: ["B", "E", "F", "C"], material: "m" }
+  ],
+  loads: [{ node: "E", fx: 100, fy: 0 }, { node: "F", fx: 100, fy: 0 }],
+  supports: [{ node: "A", ux: 0, uy: 0 }, { node: "D", ux: 0, uy: 0 }]
+};
+
+const estimate: Q4StressErrorEstimate = {
+  elements: [
+    { elementId: "Q1", errorEnergy: 10, recoveredEnergy: 20, relativeError: 0.5 },
+    { elementId: "Q2", errorEnergy: 1, recoveredEnergy: 20, relativeError: 0.05 }
+  ],
+  totalErrorEnergy: Math.sqrt(101),
+  totalRecoveredEnergy: Math.sqrt(800),
+  globalRelativeError: Math.sqrt(101 / 800),
+  recoveryMethod: "SPR",
+  note: "synthetic test indicator"
+};
+
+describe("end-to-end adaptive Q4 solve step", () => {
+  it("refines, transfers, enforces MPCs, solves and estimates the new mesh", () => {
+    const step = solveQ4AdaptiveRefinementStep(model, estimate, 0.5);
+    expect(step.plan.closure.selectedElementIds).toEqual(["Q1"]);
+    expect(step.refinedModel.elements).toHaveLength(5);
+    expect(step.requiresHangingNodeMpc).toBe(true);
+    expect(step.transferAudit.difference.fx).toBeCloseTo(0, 10);
+    expect(step.transferAudit.difference.fy).toBeCloseTo(0, 10);
+    expect(step.solve.freeDofResidual).toBeLessThan(1e-8);
+    expect(step.solve.forceBalance.resultant).toBeLessThan(1e-8);
+    expect(step.nextErrorEstimate.elements).toHaveLength(5);
+    expect(Object.keys(step.refinementLevels)).toHaveLength(5);
+    expect(step.refinementLevels["Q1/r0"]).toBe(1);
+    expect(step.refinementLevels.Q2).toBe(0);
+  });
+
+  it("rejects an error estimate that marks an unknown element", () => {
+    const invalid = { ...estimate, elements: [{ ...estimate.elements[0], elementId: "absent" }] };
+    expect(() => solveQ4AdaptiveRefinementStep(model, invalid)).toThrow(/unknown Q4 element/);
+  });
+});
