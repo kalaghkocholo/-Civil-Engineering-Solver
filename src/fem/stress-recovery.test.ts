@@ -1,0 +1,54 @@
+import {describe,expect,it} from "vitest";
+import type {PlaneStressCSTModel,PlaneStressQ4Model} from "../domain/model";
+import {recoverCSTNodalStress,recoverQ4NodalStress} from "./stress-recovery";
+
+describe("continuum nodal stress recovery",()=>{
+ it("area-weights CST constant element stresses without blending material regions",()=>{
+  const model:PlaneStressCSTModel={nodes:[{id:"A",x:0,y:0},{id:"B",x:2,y:0},{id:"C",x:0,y:1},{id:"D",x:0,y:3}],
+   materials:[{id:"m1",E:100,nu:.25,thickness:1},{id:"m2",E:200,nu:.25,thickness:1}],
+   elements:[{id:"T1",nodes:["A","B","C"],material:"m1"},{id:"T2",nodes:["A","C","D"],material:"m2"}],loads:[],supports:[]};
+  const result:any={elements:{T1:{area:1,strain:{ex:.1,ey:0,gammaXY:0},stress:{sx:10,sy:0,txy:0,sz:0}},
+   T2:{area:3,strain:{ex:.2,ey:0,gammaXY:0},stress:{sx:20,sy:0,txy:0,sz:0}}}};
+  const recovered=recoverCSTNodalStress(model,result);
+  const a=recovered.contributions.filter(x=>x.nodeId==="A");
+  expect(a).toHaveLength(2);
+  expect(a[0].averagedState.stress.sx).toBe(10);
+  expect(a[1].averagedState.stress.sx).toBe(20);
+  expect(recovered.maxSmoothingDeltaNorm).toBe(0);
+ });
+
+ it("extrapolates a constant Q4 tensor unchanged to all four nodes",()=>{
+  const g=1/Math.sqrt(3);
+  const model:PlaneStressQ4Model={nodes:[{id:"A",x:0,y:0},{id:"B",x:1,y:0},{id:"C",x:1,y:1},{id:"D",x:0,y:1}],
+   materials:[{id:"m",E:1000,nu:.25,thickness:1}],elements:[{id:"Q",nodes:["A","B","C","D"],material:"m"}],loads:[],supports:[]};
+  const integrationPoints=[[-g,-g],[-g,g],[g,-g],[g,g]].map(([xi,eta])=>({xi,eta,stress:{sx:12,sy:4,txy:2,sz:0},
+   strain:{ex:.01,ey:.02,gammaXY:.003},vonMises:Math.sqrt(.5*(8**2+4**2+12**2)+12)}));
+  const result:any={elements:{Q:{area:1,integrationPoints}}};
+  const recovered=recoverQ4NodalStress(model,result);
+  expect(recovered.contributions).toHaveLength(4);
+  for(const c of recovered.contributions){
+   expect(c.elementState.stress.sx).toBeCloseTo(12,10);
+   expect(c.elementState.stress.sy).toBeCloseTo(4,10);
+   expect(c.elementState.stress.txy).toBeCloseTo(2,10);
+   expect(c.elementState.stress.vonMises).toBeCloseTo(Math.sqrt(.5*(64+16+144)+12),8);
+  }
+ });
+
+ it("keeps Q4 material-interface nodal averages separate",()=>{
+  const g=1/Math.sqrt(3);
+  const nodes=[{id:"A",x:0,y:0},{id:"B",x:1,y:0},{id:"C",x:1,y:1},{id:"D",x:0,y:1},{id:"E",x:2,y:0},{id:"F",x:2,y:1}];
+  const model:PlaneStressQ4Model={nodes,materials:[{id:"m1",E:100,nu:.25,thickness:1},{id:"m2",E:200,nu:.25,thickness:1}],
+   elements:[{id:"L",nodes:["A","B","C","D"],material:"m1"},{id:"R",nodes:["B","E","F","C"],material:"m2"}],loads:[],supports:[]};
+  const make= (sx:number)=>({area:1,integrationPoints:[[-g,-g],[-g,g],[g,-g],[g,g]].map(([xi,eta])=>({xi,eta,
+   stress:{sx,sy:0,txy:0,sz:0},strain:{ex:0,ey:0,gammaXY:0},vonMises:Math.abs(sx)}))});
+  const recovered=recoverQ4NodalStress(model,{elements:{L:make(10),R:make(30)}} as any);
+  const shared=recovered.contributions.filter(c=>c.nodeId==="B");
+  expect(shared).toHaveLength(2);
+  expect(shared.map(c=>c.averagedState.stress.sx)).toEqual([10,30]);
+ });
+ it("rejects incomplete or reordered Gauss-point data",()=>{
+  const model:any={nodes:[{id:"A",x:0,y:0},{id:"B",x:1,y:0},{id:"C",x:1,y:1},{id:"D",x:0,y:1}],
+   materials:[{id:"m",E:1,nu:.2,thickness:1}],elements:[{id:"Q",nodes:["A","B","C","D"],material:"m"}]};
+  expect(()=>recoverQ4NodalStress(model,{elements:{Q:{area:1,integrationPoints:[]}}} as any)).toThrow(/four Gauss/);
+ });
+});
