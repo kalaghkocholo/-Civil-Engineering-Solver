@@ -65,9 +65,9 @@ function samplePolylinePathInternal(
 }
 
 
-/** Public polyline input remains capped at 100 user-authored vertices. */
+/** Path tessellation accepts up to 1001 vertices; the UI separately caps manual waypoints. */
 export function samplePolylinePath(points: PathPoint2D[], sampleCount: number): PolylinePathSample[] {
-  return samplePolylinePathInternal(points, sampleCount, 100);
+  return samplePolylinePathInternal(points, sampleCount, 1001);
 }
 
 
