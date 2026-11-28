@@ -48,6 +48,33 @@ describe("Q4 hanging-node MPC enforcement", () => {
     expect(() => solveQ4_2D(refined, "plane-stress", [{
       ...constraints[0], masterNodeIds: [constraints[0].slaveNodeId, constraints[0].masterNodeIds[1]]
     }])).toThrow(/self-reference/);
+
+    const first = constraints[0];
+    const chainSlave = "__test_chained_slave__";
+    const [masterA, masterB] = first.masterNodeIds;
+    const firstSlaveNode = refined.nodes.find(node => node.id === first.slaveNodeId)!;
+    const secondMasterNode = refined.nodes.find(node => node.id === masterB)!;
+    const chainedModel: PlaneStressQ4Model = {
+      ...refined,
+      nodes: [...refined.nodes, {
+        id: chainSlave,
+        x: (firstSlaveNode.x + secondMasterNode.x) / 2,
+        y: (firstSlaveNode.y + secondMasterNode.y) / 2
+      }]
+    };
+    const chainedConstraint = {
+      ...first,
+      slaveNodeId: chainSlave,
+      x: (firstSlaveNode.x + secondMasterNode.x) / 2,
+      y: (firstSlaveNode.y + secondMasterNode.y) / 2,
+      masterNodeIds: [first.slaveNodeId, masterB] as [string, string],
+      weights: [0.5, 0.5] as [number, number]
+    };
+    const chainedResult = solveQ4_2D(chainedModel, "plane-stress", [first, chainedConstraint]);
+    expect(chainedResult.displacement[chainSlave].ux)
+      .toBeCloseTo(0.5 * (chainedResult.displacement[first.slaveNodeId].ux + chainedResult.displacement[masterB].ux), 12);
+    expect(chainedResult.displacement[chainSlave].uy)
+      .toBeCloseTo(0.5 * (chainedResult.displacement[first.slaveNodeId].uy + chainedResult.displacement[masterB].uy), 12);
     const incompatible: PlaneStressQ4Model = {
       ...refined,
       supports: [...refined.supports, { node: constraints[0].slaveNodeId, ux: 1, uy: null }]

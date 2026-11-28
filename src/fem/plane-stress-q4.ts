@@ -195,34 +195,59 @@ export function solveQ4_2D(
       slaveExpressions.set(slaveDof, { masterDofs, weights: [...constraint.weights] });
     }
   }
-  for (const [slaveDof, expression] of slaveExpressions) {
-    if (slaveExpressions.has(expression.masterDofs[0]) || slaveExpressions.has(expression.masterDofs[1])) {
-      throw new Error("Chained Q4 hanging-node MPC constraints are not supported; provide constraints against coarse master nodes.");
-    }
-    if (prescribed.has(slaveDof)) {
-      const a = prescribed.get(expression.masterDofs[0]), b = prescribed.get(expression.masterDofs[1]);
-      if (a === undefined || b === undefined) {
-        throw new Error("A prescribed hanging-node displacement requires both master DOFs to be prescribed consistently.");
-      }
-      const expected = expression.weights[0] * a + expression.weights[1] * b;
-      const actual = prescribed.get(slaveDof)!;
-      if (Math.abs(actual - expected) > 1e-10 * Math.max(1, Math.abs(actual), Math.abs(expected))) {
-        throw new Error("Prescribed hanging-node displacement conflicts with its MPC interpolation.");
-      }
-      prescribed.delete(slaveDof);
-    }
-  }
-
   const independentDofs = Array.from({ length: dofCount }, (_, i) => i).filter(i => !slaveExpressions.has(i));
   const independentIndex = new Map(independentDofs.map((dof, index) => [dof, index]));
-  const transformation: { index: number; weight: number }[][] = Array.from({ length: dofCount }, (_, dof) => {
+  type TransformTerm = { index: number; weight: number };
+  const expansionCache = new Map<number, TransformTerm[]>();
+  const resolving = new Set<number>();
+  const expandToIndependent = (dof: number): TransformTerm[] => {
+    const cached = expansionCache.get(dof);
+    if (cached) return cached;
     const expression = slaveExpressions.get(dof);
-    if (!expression) return [{ index: independentIndex.get(dof)!, weight: 1 }];
-    return expression.masterDofs.map((master, index) => ({
-      index: independentIndex.get(master)!,
-      weight: expression.weights[index]
-    }));
-  });
+    if (!expression) {
+      const index = independentIndex.get(dof);
+      if (index === undefined) throw new Error("Q4 MPC expansion could not map a master DOF to the independent system.");
+      const term = [{ index, weight: 1 }];
+      expansionCache.set(dof, term);
+      return term;
+    }
+    if (resolving.has(dof)) {
+      throw new Error("Cyclic Q4 hanging-node MPC constraints are invalid.");
+    }
+    resolving.add(dof);
+    const combined = new Map<number, number>();
+    for (let master = 0; master < 2; master++) {
+      for (const term of expandToIndependent(expression.masterDofs[master])) {
+        combined.set(term.index, (combined.get(term.index) ?? 0) + expression.weights[master] * term.weight);
+      }
+    }
+    resolving.delete(dof);
+    const terms = [...combined]
+      .filter(([, weight]) => Math.abs(weight) > 1e-15)
+      .map(([index, weight]) => ({ index, weight }));
+    if (terms.length === 0 || terms.some(term => !Number.isFinite(term.weight))) {
+      throw new Error("Q4 hanging-node MPC expansion produced invalid independent weights.");
+    }
+    expansionCache.set(dof, terms);
+    return terms;
+  };
+  const transformation: TransformTerm[][] = Array.from({ length: dofCount }, (_, dof) => expandToIndependent(dof));
+
+  // A prescribed slave is admissible only if every independent master in its
+  // recursively expanded expression is prescribed and the value is consistent.
+  for (const [slaveDof, actual] of [...prescribed]) {
+    if (!slaveExpressions.has(slaveDof)) continue;
+    const terms = transformation[slaveDof];
+    const masterValues = terms.map(term => prescribed.get(independentDofs[term.index]));
+    if (masterValues.some(value => value === undefined)) {
+      throw new Error("A prescribed hanging-node displacement requires all independent master DOFs to be prescribed consistently.");
+    }
+    const expected = terms.reduce((sum, term, index) => sum + term.weight * masterValues[index]!, 0);
+    if (Math.abs(actual - expected) > 1e-10 * Math.max(1, Math.abs(actual), Math.abs(expected))) {
+      throw new Error("Prescribed hanging-node displacement conflicts with its MPC interpolation.");
+    }
+    prescribed.delete(slaveDof);
+  }
   const reducedSize = independentDofs.length;
   const transformedK = Array.from({ length: reducedSize }, () => Array(reducedSize).fill(0) as number[]);
   const transformedF = Array(reducedSize).fill(0) as number[];
