@@ -20,7 +20,7 @@ import StressJumpPanel from "./StressJumpPanel";
 import StressRecoveryPanel from "./StressRecoveryPanel";
 import Q4StressErrorPanel from "./Q4StressErrorPanel";
 import { estimateQ4StressError } from "./fem/q4-stress-error";
-import { recoverQ4NodalStress } from "./fem/stress-recovery";
+import { recoverQ4NodalStress, recoverQ4NodalStressSPR } from "./fem/stress-recovery";
 import { createStructuredQ4ConvergenceLevels } from "./fem/q4-mesh-refinement";
 import { runQ4MeshConvergenceStudyInWorker } from "./fem/solver-client";
 import type { Q4MeshConvergenceStudy } from "./fem/q4-mesh-convergence";
@@ -111,7 +111,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   const [recoveryStudy, setRecoveryStudy] = useState<Q4KirschRecoveryRow[] | null>(null);
   const [meshConvergenceStudy, setMeshConvergenceStudy] = useState<Q4MeshConvergenceStudy | null>(null);
   const [benchmarkBusy, setBenchmarkBusy] = useState(false);
-  const [formulation, setFormulation] = useState<CSTFormulation>("plane-stress");
+  const [formulation, setFormulation] = useState<CSTFormulation>("plane-stress");\n  const [stressRecoveryMethod, setStressRecoveryMethod] = useState<"average"|"spr">("average");
   const stressJumpState = useMemo(() => {
     if (!result) return { diagnostic: null, error: null };
     try { return { diagnostic: diagnoseQ4StressJumps(model, result, formulation, 1), error: null }; }
@@ -119,7 +119,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   }, [model, result, formulation]);
   const stressRecoveryState = useMemo(() => {
     if (!result) return { recovery: null, error: null };
-    try { return { recovery: recoverQ4NodalStress(model, result, formulation), error: null }; }
+    try { return { recovery: stressRecoveryMethod === "spr" ? recoverQ4NodalStressSPR(model, result, formulation) : recoverQ4NodalStress(model, result, formulation), error: null }; }
     catch (cause) { return { recovery: null, error: cause instanceof Error ? cause.message : "Q4 stress recovery failed." }; }
   }, [model, result, formulation]);
   const stressErrorState = useMemo(() => {
@@ -523,7 +523,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
         {result && <div className="metrics"><div className="metric"><label>MAX DISPLACEMENT</label><strong>{(result.maxDisplacement * 1000).toFixed(6)}<small> mm</small></strong></div><div className="metric"><label>MAX GAUSS-POINT VON MISES</label><strong>{(maxStress / 1e6).toFixed(4)}<small> MPa</small></strong></div><div className="metric"><label>FREE-DOF RESIDUAL</label><strong>{result.freeDofResidual.toExponential(2)}<small> N</small></strong></div><div className="metric"><label>FORCE BALANCE</label><strong>{result.forceBalance.resultant.toExponential(2)}<small> N</small></strong></div></div>}
       </article>
       {result && <StressJumpPanel diagnostic={stressJumpState.diagnostic} error={stressJumpState.error} />}
-      {result && <StressRecoveryPanel recovery={stressRecoveryState.recovery} family="Q4" />}
+      {result && <StressRecoveryPanel recovery={stressRecoveryState.recovery} family="Q4" method={stressRecoveryMethod} onMethodChange={setStressRecoveryMethod} />}
        {result && <Q4StressErrorPanel estimate={stressErrorState.estimate} />}
        {stressErrorState.error && <p className="error">{stressErrorState.error}</p>}
       {stressRecoveryState.error && <p className="error">{stressRecoveryState.error}</p>}

@@ -1,6 +1,6 @@
 import {describe,expect,it} from "vitest";
 import type {PlaneStressCSTModel,PlaneStressQ4Model} from "../domain/model";
-import {recoverCSTNodalStress,recoverQ4NodalStress} from "./stress-recovery";
+import {recoverCSTNodalStress,recoverQ4NodalStress,recoverQ4NodalStressSPR} from "./stress-recovery";
 
 describe("continuum nodal stress recovery",()=>{
  it("area-weights CST constant element stresses without blending material regions",()=>{

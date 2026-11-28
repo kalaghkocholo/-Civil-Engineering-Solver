@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { StressRecoveryResult } from "./fem/stress-recovery";
 
-export default function StressRecoveryPanel({ recovery, family }:{recovery:StressRecoveryResult|null;family:"CST"|"Q4"}) {
+export default function StressRecoveryPanel({ recovery, family, method, onMethodChange }:{recovery:StressRecoveryResult|null;family:"CST"|"Q4";method?:"average"|"spr";onMethodChange?:(method:"average"|"spr")=>void}) {
   const [view,setView]=useState<"element"|"averaged">("averaged");
   if(!recovery)return null;
   const q4=family==="Q4";
@@ -9,7 +9,7 @@ export default function StressRecoveryPanel({ recovery, family }:{recovery:Stres
   const title=view==="averaged"?"Material-partitioned nodal average":q4?"Element-nodal extrapolation":"Element-constant stress";
   return <article className="panel results stress-recovery-panel">
     <div className="panel-title"><div><label>POST-PROCESSING / STRESS RECOVERY</label><h2>Nodal stress recovery · {family}</h2></div><small className="success">RECOVERED</small></div>
-    <p className="hint">{q4?"Four Gauss-point tensor components are extrapolated to each element corner.":"CST stress and strain are constant inside each element; element values are transferred to its corner nodes."} Select the displayed recovery stage. The original integration-point values remain available in the solver output above.</p>
+    <p className="hint">{q4?(recovery.method==="Q4-linear-polynomial-SPR"?"Raw Gauss-point stress/strain components are fitted with a weighted first-order polynomial over each node-centred patch.":"Four Gauss-point tensor components are extrapolated to each element corner."):"CST stress and strain are constant inside each element; element values are transferred to its corner nodes."} Select the displayed recovery stage. The original integration-point values remain available in the solver output above.</p>
     <div className="contour-controls">
       <label>DISPLAY METHOD<select value={view} onChange={event=>setView(event.target.value as "element"|"averaged")}>
         <option value="element">{q4?"Extrapolated per-element nodal values":"Element-constant values at nodes"}</option>
