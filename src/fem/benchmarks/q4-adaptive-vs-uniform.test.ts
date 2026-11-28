@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { runQ4AdaptiveConvergenceStudy, runQ4AdaptiveMultiCycleStudy, runQ4AdaptiveVsUniformStudy } from "./q4-adaptive-vs-uniform";
+import { runQ4AdaptiveConvergenceStudy, runQ4AdaptiveFiniteReferenceStudy, runQ4AdaptiveMultiCycleStudy, runQ4AdaptiveVsUniformStudy } from "./q4-adaptive-vs-uniform";
 
 describe("Q4 adaptive versus uniform refinement study", () => {
   it("compares three strategies on the same Kirsch geometry and physical stress targets", () => {
@@ -153,6 +153,43 @@ describe("multi-cycle adaptive Q4 Kirsch study", () => {
   });
 });
 
+
+
+describe("finite-domain numerical reference for adaptive Q4", () => {
+  it("compares all default meshes against a finer same-boundary-value Q4 reference", () => {
+    const study = runQ4AdaptiveFiniteReferenceStudy();
+    expect(study.rows).toHaveLength(18);
+    expect(study.definition.solver).toBe("sparse-IC0-PCG");
+    expect(study.definition.referenceCircumferentialDivisions).toBe(64);
+    expect(study.definition.referenceRadialDivisions).toBe(16);
+    for (const row of study.rows) {
+      expect(row.referenceDofs).toBeGreaterThan(row.dofs);
+      expect(Number.isFinite(row.referenceStressRms) && row.referenceStressRms > 0).toBe(true);
+      expect(Number.isFinite(row.rmsStressErrorRelativeToFiniteReference)
+        && row.rmsStressErrorRelativeToFiniteReference >= 0).toBe(true);
+      expect(Number.isFinite(row.maximumStressErrorNormalizedByReferenceRms)
+        && row.maximumStressErrorNormalizedByReferenceRms >= 0).toBe(true);
+      expect(Number.isFinite(row.referenceKirschRmsRelativeError)).toBe(true);
+      expect(row.forceBalanceRelative).toBeLessThan(1e-7);
+      expect(row.referenceForceBalanceRelative).toBeLessThan(1e-7);
+      expect(Number.isFinite(row.freeDofResidual) && row.freeDofResidual >= 0).toBe(true);
+    }
+    console.info("Q4_FINITE_REFERENCE_DATA=" + JSON.stringify({
+      definition: study.definition,
+      rows: study.rows
+    }));
+    expect(study.note.join(" ")).toMatch(/not exact and not an independent formulation/);
+  }, 120_000);
+
+  it("rejects a reference mesh that is not finer than uniform candidates", () => {
+    expect(() => runQ4AdaptiveFiniteReferenceStudy({
+      geometries: [{ id: "compact", radius: 1, halfWidth: 4 }],
+      resolutions: [{ circumferentialDivisions: 8, radialDivisions: 2 }],
+      referenceCircumferentialDivisions: 16,
+      referenceRadialDivisions: 4
+    })).toThrow(/must be finer/);
+  });
+});
 
 describe("cross-geometry adaptive Q4 convergence study", () => {
   it("records the complete default cross-geometry convergence dataset", () => {
