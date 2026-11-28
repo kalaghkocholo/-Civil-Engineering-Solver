@@ -90,9 +90,11 @@ function gaussFieldValue(
 
 /**
  * Extracts a straight-line Q4 path. Displacements use the element's isoparametric
- * nodal interpolation. Stress/strain are reconstructed bilinearly from the four
- * integration-point values in natural coordinates; this is explicitly not nodal
- * extrapolation/averaging and should be interpreted as a visualization probe.
+ * nodal interpolation. Stress/strain components are reconstructed bilinearly from
+ * the four integration-point values in natural coordinates. Von Mises is derived
+ * from the reconstructed stress tensor (not interpolated as a nonlinear scalar).
+ * This is explicitly not nodal extrapolation/averaging and should be interpreted
+ * as a visualization probe.
  */
 export function extractQ4Path(
   model: PlaneStressQ4Model,
@@ -153,7 +155,18 @@ export function extractQ4Path(
         (1 + normalizedXi) * (1 - normalizedEta) / 4,
         (1 + normalizedXi) * (1 + normalizedEta) / 4
       ];
-      value = points.reduce((sum, point, i) => sum + gpShape[i] * gaussFieldValue(point, field), 0);
+      if (field === "vonMises") {
+        // Recover the stress tensor components first, then derive the invariant.
+        // Interpolating already-computed von Mises values is not equivalent because
+        // von Mises is nonlinear in the stress components.
+        const sx = points.reduce((sum, point, i) => sum + gpShape[i] * point.stress.sx, 0);
+        const sy = points.reduce((sum, point, i) => sum + gpShape[i] * point.stress.sy, 0);
+        const txy = points.reduce((sum, point, i) => sum + gpShape[i] * point.stress.txy, 0);
+        const sz = points.reduce((sum, point, i) => sum + gpShape[i] * point.stress.sz, 0);
+        value = Math.sqrt(0.5 * ((sx - sy) ** 2 + (sy - sz) ** 2 + (sz - sx) ** 2) + 3 * txy * txy);
+      } else {
+        value = points.reduce((sum, point, i) => sum + gpShape[i] * gaussFieldValue(point, field), 0);
+      }
     }
     if (!Number.isFinite(value)) throw new Error("Q4 path extraction produced a non-finite value.");
     samples.push({ distance, x, y, elementId: located.id, value });

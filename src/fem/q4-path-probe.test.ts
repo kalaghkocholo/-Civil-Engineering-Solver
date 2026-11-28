@@ -63,6 +63,26 @@ describe("Q4 straight path extraction", () => {
     expect(probe.samples[0].value).toBeCloseTo(25, 12);
   });
 
+
+  it("derives von Mises from reconstructed stress components rather than interpolating the invariant", () => {
+    const tensorPoints = [
+      { ...point(-1 / Math.sqrt(3), -1 / Math.sqrt(3), 1), stress: { sx: 10, sy: 2, txy: 1, sz: 0 }, vonMises: 900 },
+      { ...point(-1 / Math.sqrt(3), 1 / Math.sqrt(3), 1), stress: { sx: 10, sy: 2, txy: 1, sz: 0 }, vonMises: 900 },
+      { ...point(1 / Math.sqrt(3), -1 / Math.sqrt(3), 1), stress: { sx: 10, sy: 2, txy: 1, sz: 0 }, vonMises: 900 },
+      { ...point(1 / Math.sqrt(3), 1 / Math.sqrt(3), 1), stress: { sx: 10, sy: 2, txy: 1, sz: 0 }, vonMises: 900 }
+    ];
+    const tensorResult = {
+      ...result,
+      elements: { Q1: { area: 2, integrationPoints: tensorPoints } }
+    } as WorkspaceQ4SolveResult;
+    const probe = extractQ4Path(model, tensorResult, {
+      start: { x: 1, y: 0.5 }, end: { x: 1, y: 0.5 }, samples: 2
+    }, "vonMises");
+    const expected = Math.sqrt(0.5 * ((10 - 2) ** 2 + 2 ** 2 + 10 ** 2) + 3);
+    expect(probe.samples[0].value).toBeCloseTo(expected, 12);
+    expect(probe.samples[0].value).not.toBeCloseTo(900, 6);
+  });
+
   it("preserves the solver's Gauss-point ordering at a Gauss location", () => {
     const xi = -1 / Math.sqrt(3), eta = 1 / Math.sqrt(3);
     const x = 1 + xi, y = 0.5 + 0.5 * eta;
