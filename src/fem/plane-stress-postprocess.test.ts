@@ -76,7 +76,7 @@ describe("CST straight path extraction", () => {
       start: { x: 0, y: 0 }, end: { x: 1, y: 0 }, samples: 3
     }, "ux");
     expect(probe.recovery).toBe("nodal-linear");
-    expect(probe.samples.map(sample => sample.value)).toEqual([0, 0.002, 0.002]);
+    expect(probe.samples.map(sample => sample.value)).toEqual([0, 0.001, 0.002]);
     expect(probe.insideCount).toBe(3);
   });
 
