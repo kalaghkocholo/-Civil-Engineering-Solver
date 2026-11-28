@@ -150,6 +150,7 @@ describe("multi-cycle adaptive Q4 solve", () => {
     expect(() => solveQ4Adaptive(model, { maxDegreesOfFreedom: 11 })).toThrow(/maximum DOFs/);
     expect(() => solveQ4Adaptive(model, { maxDegreesOfFreedom: 10 })).toThrow(/Initial Q4 mesh already exceeds/);
     expect(() => solveQ4Adaptive(model, { stagnationWindow: 0 })).toThrow(/stagnation window/);
+    expect(() => solveQ4Adaptive(model, { solverBackend: "gpu" as never })).toThrow(/backend must be dense or sparse/);
   });
 
   it("runs a sparse MPC-constrained adaptive cycle above the dense 300-DOF limit", () => {

@@ -7,7 +7,7 @@ import { MAX_Q4_DENSE_DOF, solveQ4_2D, type PlaneStressQ4Result } from "./plane-
 import { estimateQ4StressError } from "./q4-stress-error";
 import { MAX_SPARSE_Q4_DOF, solveQ4_2DSparse, type SparseQ4Options } from "./plane-stress-q4-sparse";
 
-type Q4AdaptiveSolverBackend = "dense" | "sparse";
+export type Q4AdaptiveSolverBackend = "dense" | "sparse";
 
 function solveAdaptiveQ4Model(
   model: PlaneStressQ4Model,
@@ -164,6 +164,9 @@ export function solveQ4Adaptive(
   const markingFraction = options.markingFraction ?? 0.5;
   const formulation = options.formulation ?? "plane-stress";
   const solverBackend = options.solverBackend ?? "dense";
+  if (solverBackend !== "dense" && solverBackend !== "sparse") {
+    throw new Error("Adaptive Q4 solver backend must be dense or sparse.");
+  }
   const solverLimit = solverBackend === "sparse" ? MAX_SPARSE_Q4_DOF : MAX_Q4_DENSE_DOF;
   const requestedMaxDofs = options.maxDegreesOfFreedom ?? solverLimit;
   const sparseSolverOptions = options.sparseSolverOptions ?? {};
