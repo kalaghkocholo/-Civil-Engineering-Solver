@@ -17,7 +17,7 @@ describe("path-probe CSV export", () => {
       { distance: 0, x: 0, y: 0, elementId: "T1", value: 2e6 },
       { distance: 0.5, x: 0.5, y: 0, elementId: null, value: null }
     ]);
-    expect(csv).toContain('"analysis","field","recovery_method"');
+    expect(csv).toContain("analysis,field,recovery_method");
     expect(csv).toContain('"CST","vonMises","element-constant",1,0,0,1,0,0,0,0,"T1",2000000,2,"MPa",true');
     expect(csv).toContain('0.5,0.5,0,,,"MPa",false');
   });
