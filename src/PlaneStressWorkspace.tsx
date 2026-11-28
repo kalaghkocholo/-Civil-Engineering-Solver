@@ -6,7 +6,7 @@ import { solveCST2DInWorker, runKirschBenchmarkInWorker, runKirschStudyInWorker,
 import { createPlaneStrainProject, createPlaneStressProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
 import { listProjectsLocally, loadProjectLocally, saveProjectLocally } from "./project-storage";
 import type { KirschConvergenceRow, PlateHoleBenchmarkDefinition, PlateHoleBenchmarkEvaluation } from "./fem/benchmarks/plate-hole";
-import { clipScalarPolygon, contourColor, contourRange, CST_CONTOUR_FIELDS, getElementContourValue, getNodalContourValues, type CSTContourField } from "./fem/plane-stress-postprocess";
+import { clipScalarPolygon, contourColor, contourRange, CST_CONTOUR_FIELDS, extractCSTPath, getElementContourValue, getNodalContourValues, type CSTContourField } from "./fem/plane-stress-postprocess";
 import { assessCSTMeshQuality } from "./fem/mesh-quality";
 import { createStructuredCSTModel } from "./fem/mesh-generator";
 import { createPolygonCSTModel } from "./fem/polygon-mesh-generator";
@@ -63,6 +63,11 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [activeProjectCreatedAt, setActiveProjectCreatedAt] = useState<string | null>(null);
   const [contourField, setContourField] = useState<CSTContourField>("vonMises");
+  const [pathField, setPathField] = useState<CSTContourField>("vonMises");
+  const [pathStartX, setPathStartX] = useState(0);
+  const [pathStartY, setPathStartY] = useState(0.5);
+  const [pathEndX, setPathEndX] = useState(1);
+  const [pathEndY, setPathEndY] = useState(0.5);
   const [showDeformed, setShowDeformed] = useState(true);
   const [benchmarkReport, setBenchmarkReport] = useState<{ definition: PlateHoleBenchmarkDefinition; evaluation: PlateHoleBenchmarkEvaluation } | null>(null);
   const [benchmarkStudy, setBenchmarkStudy] = useState<KirschConvergenceRow[] | null>(null);
@@ -471,6 +476,15 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
 
   const maxDisplacement = result?.maxDisplacement ?? 0;
   const maxVonMises = result ? Math.max(0, ...Object.values(result.elements).map(element => element.vonMises)) : 0;
+  const pathDefinition = CST_CONTOUR_FIELDS.find(field => field.value === pathField)!;
+  const pathProbe = result ? extractCSTPath(model, result, {
+    start: { x: pathStartX, y: pathStartY }, end: { x: pathEndX, y: pathEndY }, samples: 61
+  }, pathField) : null;
+  const pathValues = pathProbe?.samples.filter(sample => sample.value !== null).map(sample => sample.value as number) ?? [];
+  const pathLimits = pathValues.length ? contourRange(pathValues) : null;
+  const pathUnit = pathDefinition.unit;
+  const pathDisplay = (value: number) => pathField === "ux" || pathField === "uy" || pathField === "displacement"
+    ? value * 1000 : pathField === "ex" || pathField === "ey" || pathField === "gammaXY" ? value * 1e6 : value / 1e6;
   const meshQuality = (() => { try { return assessCSTMeshQuality(model); } catch { return null; } })();
   const reportTables = result ? [
     { title: "Nodal displacements and reactions", columns: ["Node", "X (m)", "Y (m)", "UX (mm)", "UY (mm)", "RX (N)", "RY (N)"], rows: model.nodes.map(node => [node.id, node.x.toExponential(4), node.y.toExponential(4), (result.displacement[node.id].ux * 1000).toFixed(6), (result.displacement[node.id].uy * 1000).toFixed(6), (result.reactions[node.id]?.rx ?? 0).toFixed(4), (result.reactions[node.id]?.ry ?? 0).toFixed(4)]) },
@@ -516,6 +530,42 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
           <div className="legend"><span>△ CST element</span><span>● Node</span><span>→ Nodal load</span><span>⇢ Edge traction</span><span>↓ Body force</span><span>▧ Prescribed displacement</span><span>Contour: nodal-linear or element-constant</span></div>
         </article>
 
+        {result && <article className="panel results cst-path-probe">
+          <div className="panel-title"><div><label>RESULTS EXPLORER</label><h2>CST path probe · {pathDefinition.label}</h2></div><small className="success">61 SAMPLES</small></div>
+          <p className="hint">Straight path in model coordinates (m). Displacements are interpolated with linear triangle shape functions; CST stress/strain remain constant within each element. Samples outside the mesh are shown as gaps.</p>
+          <div className="mesh-generator-controls">
+            <label>PATH RESULT FIELD<select value={pathField} onChange={event => setPathField(event.target.value as CSTContourField)}>{CST_CONTOUR_FIELDS.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}</select></label>
+            <label>START X · m<NumberInput ariaLabel="CST path start X in metres" value={pathStartX} onChange={setPathStartX} /></label>
+            <label>START Y · m<NumberInput ariaLabel="CST path start Y in metres" value={pathStartY} onChange={setPathStartY} /></label>
+            <label>END X · m<NumberInput ariaLabel="CST path end X in metres" value={pathEndX} onChange={setPathEndX} /></label>
+            <label>END Y · m<NumberInput ariaLabel="CST path end Y in metres" value={pathEndY} onChange={setPathEndY} /></label>
+          </div>
+          {pathProbe && pathLimits && <div className="path-probe-chart">
+            <div className="legend"><span>{pathDefinition.label} · {pathUnit}</span><strong>{pathDisplay(pathLimits.min).toExponential(3)} {pathUnit}</strong><strong>{pathDisplay(pathLimits.max).toExponential(3)} {pathUnit}</strong></div>
+            <svg viewBox="0 0 640 190" role="img" aria-label={`CST ${pathDefinition.label} along a straight path`}>
+              <line x1="42" y1="12" x2="42" y2="158" stroke="currentColor" opacity=".45" />
+              <line x1="42" y1="158" x2="620" y2="158" stroke="currentColor" opacity=".45" />
+              {[0,1,2,3,4].map(tick => <line key={tick} x1="42" x2="620" y1={12+tick*36.5} y2={12+tick*36.5} stroke="currentColor" opacity=".12" />)}
+              {(() => {
+                const range = pathLimits.max === pathLimits.min ? { min: pathLimits.min - 0.5, max: pathLimits.max + 0.5 } : pathLimits;
+                const segments: string[] = [];
+                let active: string[] = [];
+                for (const sample of pathProbe.samples) {
+                  if (sample.value === null) { if (active.length) segments.push(active.join(" ")); active = []; continue; }
+                  const px = 42 + sample.distance / Math.max(1e-12, pathProbe.samples[pathProbe.samples.length-1].distance) * 578;
+                  const py = 12 + (range.max - sample.value) / (range.max - range.min) * 146;
+                  active.push(`${px.toFixed(2)},${py.toFixed(2)}`);
+                }
+                if (active.length) segments.push(active.join(" "));
+                return segments.map((segment,index) => <polyline key={index} points={segment} fill="none" stroke="#36b7c8" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />);
+              })()}
+              <text x="42" y="179" fill="currentColor" fontSize="10">0.000 m</text>
+              <text x="620" y="179" fill="currentColor" fontSize="10" textAnchor="end">{pathProbe.samples[pathProbe.samples.length-1].distance.toFixed(3)} m</text>
+            </svg>
+            <p className="hint">{pathProbe.insideCount} points inside mesh · {pathProbe.outsideCount} outside · {pathProbe.recovery === "nodal-linear" ? "Displacement: linear barycentric interpolation of nodal DOFs." : "Stress/strain: element-constant CST values; discontinuities across element boundaries are preserved, with no nodal averaging."}</p>
+          </div>}
+          {pathProbe && !pathLimits && <div className="empty">The selected path does not intersect the current CST mesh.</div>}
+        </article>}
         <article className="panel mesh-generator-panel">
           <div className="panel-title"><div><label>02 / MESH GENERATION</label><h2>Structured rectangular CST mesh</h2></div><small>2 TRIANGLES / CELL</small></div>
           <div className="mesh-generator-controls">
