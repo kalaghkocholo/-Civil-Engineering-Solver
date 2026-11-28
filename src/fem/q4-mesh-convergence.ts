@@ -70,6 +70,11 @@ function appliedResultant(model: PlaneStressQ4Model) {
   const materials = new Map(model.materials.map(material => [material.id, material]));
   let x = model.loads.reduce((sum, load) => sum + load.fx, 0);
   let y = model.loads.reduce((sum, load) => sum + load.fy, 0);
+  let moment = model.loads.reduce((sum, load) => {
+    const node = nodes.get(load.node);
+    if (!node) throw new Error(`Convergence nodal load references missing node ${load.node}.`);
+    return sum + node.x * load.fy - node.y * load.fx;
+  }, 0);
   for (const traction of model.edgeTractions ?? []) {
     const element = elements.get(traction.element);
     if (!element) throw new Error(`Convergence load ${traction.id} references a missing element.`);
@@ -80,7 +85,9 @@ function appliedResultant(model: PlaneStressQ4Model) {
     const a = nodes.get(element.nodes[edge[0]]), b = nodes.get(element.nodes[edge[1]]);
     if (!a || !b) throw new Error("Convergence edge traction references a missing node.");
     const scale = Math.hypot(b.x - a.x, b.y - a.y) * material.thickness;
-    x += scale * traction.tx; y += scale * traction.ty;
+    const fx = scale * traction.tx, fy = scale * traction.ty;
+    x += fx; y += fy;
+    moment += ((a.x + b.x) / 2) * fy - ((a.y + b.y) / 2) * fx;
   }
   for (const force of model.bodyForces ?? []) {
     const element = elements.get(force.element);
@@ -90,14 +97,23 @@ function appliedResultant(model: PlaneStressQ4Model) {
     const points = element.nodes.map(id => nodes.get(id));
     if (points.some(point => !point)) throw new Error("Convergence body force references a missing node.");
     const p = points as NonNullable<typeof points[number]>[];
-    const area = Math.abs(p.reduce((sum, point, index) => {
-      const next = p[(index + 1) % 4];
-      return sum + point.x * next.y - next.x * point.y;
-    }, 0)) / 2;
-    x += area * material.thickness * force.bx;
-    y += area * material.thickness * force.by;
+    let twiceArea = 0, centroidNumeratorX = 0, centroidNumeratorY = 0;
+    for (let index = 0; index < 4; index++) {
+      const current = p[index], next = p[(index + 1) % 4];
+      const cross = current.x * next.y - next.x * current.y;
+      twiceArea += cross;
+      centroidNumeratorX += (current.x + next.x) * cross;
+      centroidNumeratorY += (current.y + next.y) * cross;
+    }
+    const area = Math.abs(twiceArea) / 2;
+    if (Math.abs(twiceArea) <= Number.EPSILON) throw new Error(`Convergence element ${element.id} has zero polygon area.`);
+    const centroidX = centroidNumeratorX / (3 * twiceArea);
+    const centroidY = centroidNumeratorY / (3 * twiceArea);
+    const fx = area * material.thickness * force.bx, fy = area * material.thickness * force.by;
+    x += fx; y += fy;
+    moment += centroidX * fy - centroidY * fx;
   }
-  return { x, y, magnitude: Math.hypot(x, y) };
+  return { x, y, moment, magnitude: Math.hypot(x, y) };
 }
 function sampleProbe(model: PlaneStressQ4Model, result: ReturnType<typeof solveQ4_2DSparse>, probe: {x:number;y:number}) {
   const nodes = new Map(model.nodes.map(node => [node.id, node]));
@@ -169,8 +185,9 @@ export function runQ4MeshConvergenceStudy(
         || (typeof supports[key as keyof typeof supports] === "number" && close(supports[key as keyof typeof supports] as number, reference!.supports[key as keyof typeof supports] as number)))) {
         throw new Error("Q4 convergence levels must preserve the same support extents and prescribed displacement values.");
       }
-      if (!close(applied.x, reference.applied.x) || !close(applied.y, reference.applied.y)) {
-        throw new Error("Q4 convergence levels must preserve the same resultant applied force.");
+      if (!close(applied.x, reference.applied.x) || !close(applied.y, reference.applied.y)
+        || !close(applied.moment, reference.applied.moment)) {
+        throw new Error("Q4 convergence levels must preserve the same applied force resultant and moment.");
       }
       if (model.elements.length <= levels[index - 1].model.elements.length
         || model.nodes.length <= levels[index - 1].model.nodes.length) {
