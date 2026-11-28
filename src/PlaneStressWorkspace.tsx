@@ -72,6 +72,11 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const [pathSampleCount, setPathSampleCount] = useState(61);
   const [pathWaypoints, setPathWaypoints] = useState<{ x: number; y: number }[]>([]);
   const [selectedPathSampleIndex, setSelectedPathSampleIndex] = useState(0);
+  const [pathComparisonEnabled, setPathComparisonEnabled] = useState(false);
+  const [comparisonStartX, setComparisonStartX] = useState(0.5);
+  const [comparisonStartY, setComparisonStartY] = useState(0);
+  const [comparisonEndX, setComparisonEndX] = useState(0.5);
+  const [comparisonEndY, setComparisonEndY] = useState(1);
   const [showDeformed, setShowDeformed] = useState(true);
   const [benchmarkReport, setBenchmarkReport] = useState<{ definition: PlateHoleBenchmarkDefinition; evaluation: PlateHoleBenchmarkEvaluation } | null>(null);
   const [benchmarkStudy, setBenchmarkStudy] = useState<KirschConvergenceRow[] | null>(null);
@@ -485,7 +490,12 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const pathProbe = result ? extractCSTPath(model, result, {
     points: pathPoints, samples: pathSampleCount
   }, pathField) : null;
-  const pathValues = pathProbe?.samples.filter(sample => sample.value !== null).map(sample => sample.value as number) ?? [];
+  const comparisonPoints = [{ x: comparisonStartX, y: comparisonStartY }, { x: comparisonEndX, y: comparisonEndY }];
+  const pathComparisonProbe = result && pathComparisonEnabled ? extractCSTPath(model, result, { points: comparisonPoints, samples: pathSampleCount }, pathField) : null;
+  const pathValues = [
+    ...(pathProbe?.samples.filter(sample => sample.value !== null).map(sample => sample.value as number) ?? []),
+    ...(pathComparisonProbe?.samples.filter(sample => sample.value !== null).map(sample => sample.value as number) ?? [])
+  ];
   const pathLimits = pathValues.length ? contourRange(pathValues) : null;
   const pathUnit = pathDefinition.unit;
   const selectedPathSample = pathProbe?.samples[Math.min(selectedPathSampleIndex, Math.max(0, (pathProbe?.samples.length ?? 1) - 1))] ?? null;
@@ -508,6 +518,25 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not export CST path data.");
+    }
+  }
+  function exportComparisonPathProbeCsv() {
+    if (!pathComparisonProbe || pathComparisonProbe.insideCount === 0) return;
+    try {
+      const csv = createPathProbeCsv({
+        analysis: "CST", field: pathDefinition.label, recovery: pathComparisonProbe.recovery,
+        displayUnit: pathUnit, displayScale: pathField === "ux" || pathField === "uy" || pathField === "displacement"
+          ? 1000 : pathField === "ex" || pathField === "ey" || pathField === "gammaXY" ? 1e6 : 1e-6,
+        start: comparisonPoints[0], end: comparisonPoints[1], vertices: comparisonPoints
+      }, pathComparisonProbe.samples);
+      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `civil-cst-${pathField}-comparison-path.csv`;
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not export comparison path data.");
     }
   }
   const meshQuality = (() => { try { return assessCSTMeshQuality(model); } catch { return null; } })();
@@ -565,6 +594,13 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
             <label>END X · m<NumberInput ariaLabel="CST path end X in metres" value={pathEndX} onChange={setPathEndX} /></label>
             <label>END Y · m<NumberInput ariaLabel="CST path end Y in metres" value={pathEndY} onChange={setPathEndY} /></label>
             <label>NUMBER OF SAMPLES<input aria-label="CST path sample count" type="number" min={2} max={1001} step={1} value={pathSampleCount} onChange={event => { const value = event.currentTarget.valueAsNumber; if (Number.isFinite(value)) setPathSampleCount(Math.max(2, Math.min(1001, Math.round(value)))); }} /></label>
+            <label className="path-comparison-toggle"><input type="checkbox" checked={pathComparisonEnabled} onChange={event => setPathComparisonEnabled(event.currentTarget.checked)} /> COMPARE WITH PATH B</label>
+            {pathComparisonEnabled && <>
+              <label>PATH B START X · m<input aria-label="CST comparison path start X" type="number" step="any" value={comparisonStartX} onChange={event => Number.isFinite(event.currentTarget.valueAsNumber) && setComparisonStartX(event.currentTarget.valueAsNumber)} /></label>
+              <label>PATH B START Y · m<input aria-label="CST comparison path start Y" type="number" step="any" value={comparisonStartY} onChange={event => Number.isFinite(event.currentTarget.valueAsNumber) && setComparisonStartY(event.currentTarget.valueAsNumber)} /></label>
+              <label>PATH B END X · m<input aria-label="CST comparison path end X" type="number" step="any" value={comparisonEndX} onChange={event => Number.isFinite(event.currentTarget.valueAsNumber) && setComparisonEndX(event.currentTarget.valueAsNumber)} /></label>
+              <label>PATH B END Y · m<input aria-label="CST comparison path end Y" type="number" step="any" value={comparisonEndY} onChange={event => Number.isFinite(event.currentTarget.valueAsNumber) && setComparisonEndY(event.currentTarget.valueAsNumber)} /></label>
+            </>}
             {pathWaypoints.map((point, index) => <div className="path-waypoint-row" key={index}>
               <strong>WAYPOINT {index + 1}</strong>
               <label>X · m<input aria-label={`Path waypoint ${index + 1} X in metres`} type="number" step="any" value={point.x} onChange={event => { const value = event.currentTarget.valueAsNumber; if (Number.isFinite(value)) setPathWaypoints(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, x: value } : item)); }} /></label>
@@ -575,8 +611,9 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
           </div>
           <p className="hint">Sample count: 2–1001, including both path endpoints. Points are spaced uniformly by cumulative polyline arc length.</p>
           <button className="small-action" onClick={exportPathProbeCsv} disabled={!pathProbe || pathProbe.insideCount === 0}><Download size={14} /> Export path data CSV</button>
+          {pathComparisonEnabled && <button className="small-action" onClick={exportComparisonPathProbeCsv} disabled={!pathComparisonProbe || pathComparisonProbe.insideCount === 0}><Download size={14} /> Export path B CSV</button>}
           {pathProbe && pathLimits && <div className="path-probe-chart">
-            <div className="legend"><span>{pathDefinition.label} · {pathUnit}</span><strong>{pathDisplay(pathLimits.min).toExponential(3)} {pathUnit}</strong><strong>{pathDisplay(pathLimits.max).toExponential(3)} {pathUnit}</strong></div>
+            <div className="legend"><span><i className="path-legend-line path-a" /> PATH A · {pathDefinition.label}</span>{pathComparisonProbe && <span><i className="path-legend-line path-b" /> PATH B</span>}<strong>{pathDisplay(pathLimits.min).toExponential(3)} {pathUnit}</strong><strong>{pathDisplay(pathLimits.max).toExponential(3)} {pathUnit}</strong></div>
             <svg viewBox="0 0 640 190" role="img" aria-label={`CST ${pathDefinition.label} along a polyline path`}>
               <line x1="42" y1="12" x2="42" y2="158" stroke="currentColor" opacity=".45" />
               <line x1="42" y1="158" x2="620" y2="158" stroke="currentColor" opacity=".45" />
@@ -594,7 +631,20 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
                 if (active.length) segments.push(active.join(" "));
                 return segments.map((segment,index) => <polyline key={index} points={segment} fill="none" stroke="#36b7c8" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />);
               })()}
-              <text x="42" y="179" fill="currentColor" fontSize="10">0.000 m</text>
+              {pathComparisonProbe && (() => {
+            const segments: string[] = [];
+            let active: string[] = [];
+            const total = Math.max(1e-12, pathComparisonProbe.samples[pathComparisonProbe.samples.length - 1].distance);
+            for (const sample of pathComparisonProbe.samples) {
+              if (sample.value === null) { if (active.length) segments.push(active.join(" ")); active = []; continue; }
+              const px = 42 + sample.distance / total * 578;
+              const py = 12 + (range.max - sample.value) / (range.max - range.min) * 146;
+              active.push(`${px.toFixed(2)},${py.toFixed(2)}`);
+            }
+            if (active.length) segments.push(active.join(" "));
+            return segments.map((segment, index) => <polyline key={index} points={segment} fill="none" stroke="#e0a34b" strokeWidth="2.5" strokeDasharray="6 4" strokeLinejoin="round" strokeLinecap="round" />);
+          })()}
+<text x="42" y="179" fill="currentColor" fontSize="10">0.000 m</text>
               <text x="620" y="179" fill="currentColor" fontSize="10" textAnchor="end">{pathProbe.samples[pathProbe.samples.length-1].distance.toFixed(3)} m</text>
             </svg>
             <p className="hint">{pathProbe.insideCount} points inside mesh · {pathProbe.outsideCount} outside · {pathProbe.recovery === "nodal-linear" ? "Displacement: linear barycentric interpolation of nodal DOFs." : "Stress/strain: element-constant CST values; discontinuities across element boundaries are preserved, with no nodal averaging."}</p>
