@@ -22,6 +22,14 @@ describe("path-probe CSV export", () => {
     expect(csv).toContain('0.5,0.5,0,,,,"MPa",false');
   });
 
+  it("exports recovery-region identifiers as JSON metadata", () => {
+    const csv = createPathProbeCsv(base, [
+      { distance: 0, x: 0, y: 0, elementId: "T1", value: 2e6, regionIds: ["steel:A:0", "steel:B:1"] }
+    ]);
+    expect(csv).toContain("recovery_region_ids_json");
+    expect(csv).toContain('"[""steel:A:0"",""steel:B:1""]"');
+  });
+
   it("exports all polyline vertices as machine-readable JSON metadata", () => {
     const csv = createPathProbeCsv({
       ...base,

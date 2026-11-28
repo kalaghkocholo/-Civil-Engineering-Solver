@@ -4,6 +4,7 @@ export type PathProbeCsvSample = {
   y: number;
   elementId: string | null;
   value: number | null;
+  regionIds?: string[];
 };
 
 export type PathProbeCsvOptions = {
@@ -51,7 +52,7 @@ export function createPathProbeCsv(options: PathProbeCsvOptions, samples: PathPr
     "analysis", "field", "recovery_method", "sample_index",
     "path_start_x_m", "path_start_y_m", "path_end_x_m", "path_end_y_m", "path_vertices_json",
     "distance_m", "x_m", "y_m", "element_id",
-    "value_si", "value_display", "display_unit", "inside_mesh", "path_geometry_type", "path_geometry_json"
+    "value_si", "value_display", "display_unit", "inside_mesh", "path_geometry_type", "path_geometry_json", "recovery_region_ids_json"
   ];
   const rows = samples.map((sample, index) => {
     if (![sample.distance, sample.x, sample.y].every(Number.isFinite)) {
@@ -72,7 +73,8 @@ export function createPathProbeCsv(options: PathProbeCsvOptions, samples: PathPr
       siValue, numberCell(displayValue), textCell(options.displayUnit),
       sample.value === null ? "false" : "true",
       textCell(options.geometry?.type ?? "polyline"),
-      textCell(options.geometry?.definition ?? JSON.stringify(vertices))
+      textCell(options.geometry?.definition ?? JSON.stringify(vertices)),
+      textCell(JSON.stringify(sample.regionIds ?? []))
     ].join(",");
   });
   return "\uFEFF" + headers.join(",") + "\r\n" + rows.join("\r\n") + "\r\n";
