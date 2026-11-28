@@ -56,16 +56,12 @@ describe("Q4 red-refinement transfer and materialization", () => {
     expect(result.audit.difference.mz).toBeCloseTo(0, 9);
   });
 
-  it("rejects conflicting interpolated support values and malformed lineage", () => {
-    const conflict: PlaneStressQ4Model = {
+  it("rejects duplicate source supports and malformed parent-child lineage", () => {
+    const duplicateSupport: PlaneStressQ4Model = {
       ...base,
-      supports: [
-        { node: "A", ux: 0, uy: 0 }, { node: "B", ux: 2, uy: 0 },
-        { node: "C", ux: 0, uy: 0 }, { node: "D", ux: 0, uy: 0 },
-        { node: "E", ux: 10, uy: 0 }, { node: "F", ux: 10, uy: 0 }
-      ]
+      supports: [...base.supports, { node: "A", ux: 0, uy: 0 }]
     };
-    expect(() => materializeQ4RedRefinement(conflict, createQ4RedRefinementPlan(conflict, ["Q1", "Q2"]))).toThrow(/Conflicting/);
+    expect(() => materializeQ4RedRefinement(duplicateSupport, createQ4RedRefinementPlan(duplicateSupport, ["Q1"]))).toThrow(/duplicate original support/);
     const plan = createQ4RedRefinementPlan(base, ["Q1"]);
     expect(() => materializeQ4RedRefinement(base, { ...plan, parentChildren: [] })).toThrow(/lineage/);
   });
