@@ -73,6 +73,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   const [pathStartY, setPathStartY] = useState(0.5);
   const [pathEndX, setPathEndX] = useState(1);
   const [pathEndY, setPathEndY] = useState(0.5);
+  const [pathSampleCount, setPathSampleCount] = useState(61);
   const [solverMode, setSolverMode] = useState<"auto" | "dense" | "sparse">("auto");
   const [bendingStudy, setBendingStudy] = useState<Q4CantileverStudy | null>(null);
   const [kirschStudy, setKirschStudy] = useState<Q4KirschConvergenceStudy | null>(null);
@@ -227,7 +228,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   const contourDefinition = Q4_CONTOUR_FIELDS.find(field => field.value === contourField)!;
   const pathDefinition = Q4_PATH_FIELDS.find(field => field.value === pathField)!;
   const pathProbe = result ? extractQ4Path(model, result, {
-    start: { x: pathStartX, y: pathStartY }, end: { x: pathEndX, y: pathEndY }, samples: 61
+    start: { x: pathStartX, y: pathStartY }, end: { x: pathEndX, y: pathEndY }, samples: pathSampleCount
   }, pathField) : null;
   const pathValues = pathProbe?.samples.filter(sample => sample.value !== null).map(sample => sample.value as number) ?? [];
   const pathLimits = pathValues.length ? contourRange(pathValues) : null;
@@ -330,7 +331,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
         {result && <div className="metrics"><div className="metric"><label>MAX DISPLACEMENT</label><strong>{(result.maxDisplacement * 1000).toFixed(6)}<small> mm</small></strong></div><div className="metric"><label>MAX GAUSS-POINT VON MISES</label><strong>{(maxStress / 1e6).toFixed(4)}<small> MPa</small></strong></div><div className="metric"><label>FREE-DOF RESIDUAL</label><strong>{result.freeDofResidual.toExponential(2)}<small> N</small></strong></div><div className="metric"><label>FORCE BALANCE</label><strong>{result.forceBalance.resultant.toExponential(2)}<small> N</small></strong></div></div>}
       </article>
       {result && <article className="panel results q4-path-probe">
-        <div className="panel-title"><div><label>03 / RESULTS EXPLORER</label><h2>Path probe · {pathDefinition.label}</h2></div><small className="success">61 SAMPLES</small></div>
+        <div className="panel-title"><div><label>03 / RESULTS EXPLORER</label><h2>Path probe · {pathDefinition.label}</h2></div><small className="success">{pathSampleCount} SAMPLES</small></div>
         <p className="hint">Define a straight path in model coordinates (m). Samples outside the mesh are retained as gaps; no extrapolation beyond the mesh is performed.</p>
         <div className="mesh-generator-controls">
           <label>PATH RESULT FIELD<select value={pathField} onChange={event => setPathField(event.target.value as Q4PathField)}>{Q4_PATH_FIELDS.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}</select></label>
@@ -338,7 +339,9 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
           <label>START Y · m<input type="number" step="any" value={pathStartY} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setPathStartY(e.currentTarget.valueAsNumber)} /></label>
           <label>END X · m<input type="number" step="any" value={pathEndX} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setPathEndX(e.currentTarget.valueAsNumber)} /></label>
           <label>END Y · m<input type="number" step="any" value={pathEndY} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setPathEndY(e.currentTarget.valueAsNumber)} /></label>
+          <label>NUMBER OF SAMPLES<input aria-label="Q4 path sample count" type="number" min={2} max={1001} step={1} value={pathSampleCount} onChange={e => { const value = e.currentTarget.valueAsNumber; if (Number.isFinite(value)) setPathSampleCount(Math.max(2, Math.min(1001, Math.round(value)))); }} /></label>
         </div>
+        <p className="hint">Sample count: 2–1001, including both path endpoints. Current spacing is uniform in path distance.</p>
         <button className="small-action" onClick={exportPathProbeCsv} disabled={!pathProbe || pathProbe.insideCount === 0}><Download size={14} /> Export path data CSV</button>
         {pathProbe && pathLimits && <div className="path-probe-chart">
           <div className="legend"><span>{pathDefinition.label} · {pathUnit}</span><strong>{pathDisplay(pathLimits.min).toExponential(3)} {pathUnit}</strong><strong>{pathDisplay(pathLimits.max).toExponential(3)} {pathUnit}</strong></div>
