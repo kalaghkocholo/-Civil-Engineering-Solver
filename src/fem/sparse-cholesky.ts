@@ -3,14 +3,15 @@
  *
  * Input is a lower-triangular sparse matrix represented by row maps:
  * rows[i].get(j) stores A(i,j), for j <= i. Missing entries are zero.
- * The routine performs no pivoting or reordering; it is intended as a verified
- * kernel for SPD stiffness systems, not as a universal sparse direct solver.
+ * Optional Reverse Cuthill-McKee (RCM) ordering reduces bandwidth before elimination.
+ * The routine performs no pivoting; it is intended for SPD systems, not as a universal solver.
  */
 export type SparseSymmetricRows = Map<number, number>[];
 
 export type SparseCholeskyOptions = {
   pivotTolerance?: number;
   maxDimension?: number;
+  ordering?: "natural" | "rcm";
 };
 
 export type SparseCholeskyResult = {
@@ -19,6 +20,7 @@ export type SparseCholeskyResult = {
   factorNonzeros: number;
   fillInNonzeros: number;
   relativeResidual: number;
+  ordering: "natural" | "rcm";
 };
 
 function vectorNorm(values: number[]): number {
@@ -37,6 +39,44 @@ function multiplyLowerSymmetric(rows: SparseSymmetricRows, vector: number[]): nu
   return result;
 }
 
+function reverseCuthillMcKee(matrix: SparseSymmetricRows): number[] {
+  const n = matrix.length;
+  const adjacency: Set<number>[] = Array.from({ length: n }, () => new Set<number>());
+  for (let row = 0; row < n; row++) for (const [column, value] of matrix[row]) {
+    if (value !== 0 && column !== row) { adjacency[row].add(column); adjacency[column].add(row); }
+  }
+  const degree = adjacency.map(neighbors => neighbors.size);
+  const visited = new Set<number>(), order: number[] = [];
+  while (visited.size < n) {
+    let start = -1;
+    for (let node = 0; node < n; node++) if (!visited.has(node)
+      && (start === -1 || degree[node] < degree[start] || (degree[node] === degree[start] && node < start))) start = node;
+    const component: number[] = [], queue = [start];
+    visited.add(start);
+    for (let cursor = 0; cursor < queue.length; cursor++) {
+      const node = queue[cursor]; component.push(node);
+      const neighbors = [...adjacency[node]].filter(next => !visited.has(next))
+        .sort((a, b) => degree[a] - degree[b] || a - b);
+      for (const next of neighbors) { visited.add(next); queue.push(next); }
+    }
+    order.push(...component.reverse());
+  }
+  return order;
+}
+
+function permuteLowerMatrix(matrix: SparseSymmetricRows, rhs: number[], ordering: "natural" | "rcm") {
+  const n = matrix.length;
+  const order = ordering === "rcm" ? reverseCuthillMcKee(matrix) : Array.from({ length: n }, (_, i) => i);
+  const inverse = Array(n).fill(0) as number[];
+  order.forEach((original, permuted) => { inverse[original] = permuted; });
+  const rows: SparseSymmetricRows = Array.from({ length: n }, () => new Map<number, number>());
+  for (let row = 0; row < n; row++) for (const [column, value] of matrix[row]) {
+    const a = inverse[row], b = inverse[column];
+    if (a >= b) rows[a].set(b, value); else rows[b].set(a, value);
+  }
+  return { matrix: rows, rhs: order.map(original => rhs[original]), order };
+}
+
 export function solveSparseCholesky(
   matrix: SparseSymmetricRows,
   rhs: number[],
@@ -45,6 +85,8 @@ export function solveSparseCholesky(
   const n = matrix.length;
   const maxDimension = options.maxDimension ?? 2_000;
   const pivotTolerance = options.pivotTolerance ?? 1e-12;
+  const ordering = options.ordering ?? "natural";
+  if (ordering !== "natural" && ordering !== "rcm") throw new Error("Sparse Cholesky ordering must be natural or rcm.");
   if (!Number.isInteger(maxDimension) || maxDimension < 1
     || !Number.isInteger(n) || n < 1 || n > maxDimension) {
     throw new Error(`Sparse Cholesky dimension must be from 1 through ${maxDimension}.`);
@@ -56,11 +98,18 @@ export function solveSparseCholesky(
     throw new Error("Sparse Cholesky pivotTolerance must be in (0,1).");
   }
 
+  for (let i = 0; i < n; i++) for (const [j, value] of matrix[i]) {
+    if (!Number.isInteger(j) || j < 0 || j > i || !Number.isFinite(value)) {
+      throw new Error("Sparse Cholesky matrix entries must be finite lower-triangular coefficients with valid indices.");
+    }
+  }
+  const permuted = permuteLowerMatrix(matrix, rhs, ordering);
+  const factorInput = permuted.matrix, factorRhs = permuted.rhs;
   const work: Map<number, number>[] = Array.from({ length: n }, () => new Map<number, number>());
   let inputNonzeros = 0;
   let diagonalScale = 0;
   for (let i = 0; i < n; i++) {
-    for (const [j, value] of matrix[i]) {
+    for (const [j, value] of factorInput[i]) {
       if (!Number.isInteger(j) || j < 0 || j > i || !Number.isFinite(value)) {
         throw new Error("Sparse Cholesky matrix entries must be finite lower-triangular coefficients with valid indices.");
       }
@@ -118,22 +167,24 @@ export function solveSparseCholesky(
 
   const forward = Array(n).fill(0) as number[];
   for (let i = 0; i < n; i++) {
-    let value = rhs[i];
+    let value = factorRhs[i];
     for (const [j, coefficient] of lower[i]) {
       if (j >= i) break;
       value -= coefficient * forward[j];
     }
     forward[i] = value / lower[i].get(i)!;
   }
-  const solution = Array(n).fill(0) as number[];
+  const permutedSolution = Array(n).fill(0) as number[];
   for (let i = n - 1; i >= 0; i--) {
     let value = forward[i];
     for (let row = i + 1; row < n; row++) {
       const coefficient = lower[row].get(i);
-      if (coefficient !== undefined) value -= coefficient * solution[row];
+      if (coefficient !== undefined) value -= coefficient * permutedSolution[row];
     }
-    solution[i] = value / lower[i].get(i)!;
+    permutedSolution[i] = value / lower[i].get(i)!;
   }
+  const solution = Array(n).fill(0) as number[];
+  permuted.order.forEach((original, index) => { solution[original] = permutedSolution[index]; });
 
   const product = multiplyLowerSymmetric(matrix, solution);
   const residual = rhs.map((value, index) => value - product[index]);
@@ -146,6 +197,7 @@ export function solveSparseCholesky(
     dimension: n,
     factorNonzeros,
     fillInNonzeros: Math.max(0, factorNonzeros - inputNonzeros),
-    relativeResidual
+    relativeResidual,
+    ordering
   };
 }
