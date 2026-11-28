@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { generateQ4PlateWithCircularHole, runQ4KirschBenchmark, runQ4KirschConvergenceStudy, runQ4KirschDomainSizeStudy, runQ4KirschStressRecoveryStudy } from "./q4-kirsch";
+import { generateQ4PlateWithCircularHole, runQ4KirschBenchmark, runQ4KirschConvergenceStudy, runQ4KirschDomainSizeStudy, runQ4KirschStressRecoveryStudy, runQ4SparsePreconditionerStudy } from "./q4-kirsch";
 
 describe("Q4 circular-hole Kirsch benchmark", () => {
   it("builds a valid annular Q4 mesh and compares Gauss-point hoop stress with Kirsch", () => {
@@ -88,6 +88,41 @@ describe("Q4 circular-hole Kirsch benchmark", () => {
       && Number.isFinite(row.maxSmoothingDeltaPa)
       && Number.isFinite(row.maximumGaussSamplingOffset))).toBe(true);
     // The benchmark compares observed errors; it does not assume extrapolation or averaging is superior.
+  });
+
+  it("compares Jacobi and IC(0) on identical Q4 meshes with convergence diagnostics", () => {
+    const rows = runQ4SparsePreconditionerStudy([
+      { circumferentialDivisions: 8, radialDivisions: 2 },
+      { circumferentialDivisions: 16, radialDivisions: 3 }
+    ], { sampleRadius: 1.5, sampleCount: 8 });
+    expect(rows).toHaveLength(4);
+    for (const resolution of [[8, 2], [16, 3]]) {
+      const pair = rows.filter(row => row.circumferentialDivisions === resolution[0]
+        && row.radialDivisions === resolution[1]);
+      expect(pair.map(row => row.preconditioner)).toEqual(["jacobi", "ichol0"]);
+      expect(pair[0].nodes).toBe(pair[1].nodes);
+      expect(pair[0].elements).toBe(pair[1].elements);
+      expect(pair[0].dofs).toBe(pair[1].dofs);
+    }
+    for (const row of rows) {
+      expect(row.elapsedMs).toBeGreaterThanOrEqual(0);
+      expect(row.iterations).toBeGreaterThan(0);
+      expect(Number.isFinite(row.relativeResidual)).toBe(true);
+      expect(row.relativeResidual).toBeLessThanOrEqual(1e-9);
+      expect(Number.isFinite(row.freeDofResidual)).toBe(true);
+      expect(Number.isFinite(row.forceBalance)).toBe(true);
+      expect(Number.isFinite(row.forceBalanceRelative)).toBe(true);
+      expect(row.forceBalanceRelative).toBeLessThan(1e-8);
+      expect(Number.isFinite(row.preconditionerShift)).toBe(true);
+      if (row.preconditioner === "jacobi") expect(row.preconditionerShift).toBe(0);
+    }
+    // No universal speed or iteration winner is assumed.
+  });
+
+  it("rejects a Q4 preconditioner study with fewer than two resolutions", () => {
+    expect(() => runQ4SparsePreconditionerStudy([
+      { circumferentialDivisions: 8, radialDivisions: 2 }
+    ])).toThrow(/at least two mesh resolutions/);
   });
 
   it("rejects invalid divisions, sampling radii and excessive mesh sizes", () => {

@@ -420,3 +420,76 @@ export function runQ4KirschStressRecoveryStudy(
     };
   });
 }
+
+
+export type Q4SparseScalingResolution = {
+  circumferentialDivisions: number;
+  radialDivisions: number;
+};
+export type Q4SparseScalingRow = {
+  circumferentialDivisions: number;
+  radialDivisions: number;
+  nodes: number;
+  elements: number;
+  dofs: number;
+  preconditioner: "jacobi" | "ichol0";
+  elapsedMs: number;
+  iterations: number;
+  relativeResidual: number;
+  freeDofResidual: number;
+  forceBalance: number;
+  forceBalanceRelative: number;
+  preconditionerShift: number;
+};
+
+/**
+ * Compares Jacobi and IC(0) PCG on each identical Q4 mesh, load case and
+ * tolerance. Runtime is observational; convergence and equilibrium diagnostics
+ * must be considered alongside iteration count and IC(0) diagonal shift.
+ */
+export function runQ4SparsePreconditionerStudy(
+  resolutions: Q4SparseScalingResolution[] = [
+    { circumferentialDivisions: 8, radialDivisions: 2 },
+    { circumferentialDivisions: 16, radialDivisions: 4 },
+    { circumferentialDivisions: 24, radialDivisions: 6 }
+  ],
+  options: Omit<Q4KirschOptions, "circumferentialDivisions" | "radialDivisions"> = {}
+): Q4SparseScalingRow[] {
+  if (resolutions.length < 2) {
+    throw new Error("Q4 sparse preconditioner study requires at least two mesh resolutions.");
+  }
+  const rows: Q4SparseScalingRow[] = [];
+  for (const resolution of resolutions) {
+    const { model, definition } = generateQ4PlateWithCircularHole({
+      ...options,
+      circumferentialDivisions: resolution.circumferentialDivisions,
+      radialDivisions: resolution.radialDivisions
+    });
+    for (const preconditioner of ["jacobi", "ichol0"] as const) {
+      const started = performance.now();
+      const result = solveQ4_2DSparse(model, "plane-stress", {
+        tolerance: 1e-9,
+        preconditioner
+      });
+      const elapsedMs = performance.now() - started;
+      const appliedScale = 2 * definition.halfWidth * definition.thickness * definition.farFieldStress;
+      rows.push({
+        circumferentialDivisions: resolution.circumferentialDivisions,
+        radialDivisions: resolution.radialDivisions,
+        nodes: model.nodes.length,
+        elements: model.elements.length,
+        dofs: model.nodes.length * 2,
+        preconditioner,
+        elapsedMs,
+        iterations: result.solver.iterations,
+        relativeResidual: result.solver.relativeResidual,
+        freeDofResidual: result.freeDofResidual,
+        forceBalance: result.forceBalance.resultant,
+        forceBalanceRelative: appliedScale > 0
+          ? result.forceBalance.resultant / appliedScale : Number.NaN,
+        preconditionerShift: result.solver.preconditionerShift
+      });
+    }
+  }
+  return rows;
+}
