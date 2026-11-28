@@ -410,6 +410,25 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
               }
               if (active.length) segments.push(active.join(" "));
               return segments.map((segment,index) => <polyline key={index} points={segment} fill="none" stroke="#36b7c8" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />);
+                const markerRange = pathLimits!.max === pathLimits!.min ? { min: pathLimits!.min - 0.5, max: pathLimits!.max + 0.5 } : pathLimits!;
+                return <>
+                  {segments.map((segment,index) => <polyline key={`line-${index}`} points={segment} fill="none" stroke="#36b7c8" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />)}
+                  {pathProbe.samples.map((sample,index) => sample.value === null ? null : <circle
+                    key={`sample-${index}`}
+                    cx={42 + sample.distance / chartDistanceMax * 578}
+                    cy={12 + (markerRange.max - sample.value) / (markerRange.max - markerRange.min) * 146}
+                    r={index === selectedPathSampleIndex ? 4.5 : 2}
+                    fill="#36b7c8"
+                    stroke={index === selectedPathSampleIndex ? "#ffffff" : "#13232e"}
+                    strokeWidth={index === selectedPathSampleIndex ? 1.5 : 0.6}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Select path A sample ${index + 1}`}
+                    onClick={() => setSelectedPathSampleIndex(index)}
+                    onKeyDown={event => { if (event.key === "Enter" || event.key === " ") setSelectedPathSampleIndex(index); }}
+                    style={{ cursor: "pointer" }}
+                  />)}
+                </>;
             })()}
             {pathComparisonProbe && (() => {
                 const range = pathLimits!.max === pathLimits!.min ? { min: pathLimits!.min - 0.5, max: pathLimits!.max + 0.5 } : pathLimits!;
