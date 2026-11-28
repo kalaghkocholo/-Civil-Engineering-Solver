@@ -497,6 +497,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
     ...(pathComparisonProbe?.samples.filter(sample => sample.value !== null).map(sample => sample.value as number) ?? [])
   ];
   const pathLimits = pathValues.length ? contourRange(pathValues) : null;
+  const chartDistanceMax = Math.max(pathProbe?.samples[pathProbe.samples.length - 1]?.distance ?? 0, pathComparisonProbe?.samples[pathComparisonProbe.samples.length - 1]?.distance ?? 0, 1e-12);
   const pathUnit = pathDefinition.unit;
   const selectedPathSample = pathProbe?.samples[Math.min(selectedPathSampleIndex, Math.max(0, (pathProbe?.samples.length ?? 1) - 1))] ?? null;
   const pathDisplay = (value: number) => pathField === "ux" || pathField === "uy" || pathField === "displacement"
@@ -624,7 +625,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
                 let active: string[] = [];
                 for (const sample of pathProbe.samples) {
                   if (sample.value === null) { if (active.length) segments.push(active.join(" ")); active = []; continue; }
-                  const px = 42 + sample.distance / Math.max(1e-12, pathProbe.samples[pathProbe.samples.length-1].distance) * 578;
+                  const px = 42 + sample.distance / chartDistanceMax * 578;
                   const py = 12 + (range.max - sample.value) / (range.max - range.min) * 146;
                   active.push(`${px.toFixed(2)},${py.toFixed(2)}`);
                 }
@@ -632,9 +633,10 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
                 return segments.map((segment,index) => <polyline key={index} points={segment} fill="none" stroke="#36b7c8" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />);
               })()}
               {pathComparisonProbe && (() => {
+                const range = pathLimits!.max === pathLimits!.min ? { min: pathLimits!.min - 0.5, max: pathLimits!.max + 0.5 } : pathLimits!;
             const segments: string[] = [];
             let active: string[] = [];
-            const total = Math.max(1e-12, pathComparisonProbe.samples[pathComparisonProbe.samples.length - 1].distance);
+            const total = chartDistanceMax;
             for (const sample of pathComparisonProbe.samples) {
               if (sample.value === null) { if (active.length) segments.push(active.join(" ")); active = []; continue; }
               const px = 42 + sample.distance / total * 578;
@@ -645,7 +647,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
             return segments.map((segment, index) => <polyline key={index} points={segment} fill="none" stroke="#e0a34b" strokeWidth="2.5" strokeDasharray="6 4" strokeLinejoin="round" strokeLinecap="round" />);
           })()}
 <text x="42" y="179" fill="currentColor" fontSize="10">0.000 m</text>
-              <text x="620" y="179" fill="currentColor" fontSize="10" textAnchor="end">{pathProbe.samples[pathProbe.samples.length-1].distance.toFixed(3)} m</text>
+              <text x="620" y="179" fill="currentColor" fontSize="10" textAnchor="end">{chartDistanceMax.toFixed(3)} m</text>
             </svg>
             <p className="hint">{pathProbe.insideCount} points inside mesh · {pathProbe.outsideCount} outside · {pathProbe.recovery === "nodal-linear" ? "Displacement: linear barycentric interpolation of nodal DOFs." : "Stress/strain: element-constant CST values; discontinuities across element boundaries are preserved, with no nodal averaging."}</p>
           </div>}
