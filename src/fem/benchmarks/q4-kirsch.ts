@@ -255,9 +255,11 @@ export function runQ4KirschConvergenceStudy(
       || current.radialDivisions < 2) {
       throw new Error("Q4 convergence resolutions must use valid circumferential and radial divisions.");
     }
-    if (index > 0 && (current.circumferentialDivisions <= resolutions[index - 1].circumferentialDivisions
-      || current.radialDivisions <= resolutions[index - 1].radialDivisions)) {
-      throw new Error("Q4 convergence resolutions must strictly refine both circumferential and radial divisions.");
+    if (index > 0 && (current.circumferentialDivisions < resolutions[index - 1].circumferentialDivisions
+      || current.radialDivisions < resolutions[index - 1].radialDivisions
+      || (current.circumferentialDivisions === resolutions[index - 1].circumferentialDivisions
+        && current.radialDivisions === resolutions[index - 1].radialDivisions))) {
+      throw new Error("Q4 convergence resolutions must refine at least one direction without coarsening either direction.");
     }
   }
   const rows = resolutions.map(resolution => runQ4KirschBenchmark({

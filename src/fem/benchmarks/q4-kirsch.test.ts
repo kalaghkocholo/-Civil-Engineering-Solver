@@ -62,9 +62,9 @@ describe("Q4 circular-hole Kirsch benchmark", () => {
 
   it("rejects non-refining or invalid Q4 convergence sequences", () => {
     expect(() => runQ4KirschConvergenceStudy([
-      { circumferentialDivisions: 16, radialDivisions: 4 },
-      { circumferentialDivisions: 16, radialDivisions: 5 }
-    ])).toThrow(/strictly refine both/);
+      { circumferentialDivisions: 16, radialDivisions: 5 },
+      { circumferentialDivisions: 16, radialDivisions: 4 }
+    ])).toThrow(/without coarsening/);
     expect(() => runQ4KirschConvergenceStudy([
       { circumferentialDivisions: 10, radialDivisions: 3 },
       { circumferentialDivisions: 16, radialDivisions: 4 }
