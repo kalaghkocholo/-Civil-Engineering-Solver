@@ -2,7 +2,7 @@ import type { PlaneStressQ4Model } from "../../domain/model";
 import { q4ShapeFunctions } from "../q4-element";
 import { solveQ4_2DSparse } from "../plane-stress-q4-sparse";
 import type { PlaneStressQ4Result } from "../plane-stress-q4";
-import { solveQ4AdaptiveRefinementStep } from "../q4-adaptive-solve";
+import { solveQ4Adaptive, solveQ4AdaptiveRefinementStep } from "../q4-adaptive-solve";
 import { estimateQ4StressError } from "../q4-stress-error";
 import { recoverQ4NodalStressSPR } from "../stress-recovery";
 import { kirschPolarStress } from "./plate-hole";
