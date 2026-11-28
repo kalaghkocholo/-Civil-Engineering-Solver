@@ -13,6 +13,7 @@ import { createPolygonCSTModel } from "./fem/polygon-mesh-generator";
 
 import EngineeringReport from "./EngineeringReport";
 import { createPathProbeCsv } from "./fem/path-probe-export";
+import { sampleCircularArcPath, sampleCubicBezierPath } from "./fem/path-geometry";
 
 const initialModel: PlaneStressCSTModel = {
   nodes: [
@@ -71,6 +72,17 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const [pathEndY, setPathEndY] = useState(0.5);
   const [pathSampleCount, setPathSampleCount] = useState(61);
   const [pathWaypoints, setPathWaypoints] = useState<{ x: number; y: number }[]>([]);
+  const [pathType, setPathType] = useState<"polyline" | "arc" | "bezier">("polyline");
+  const [arcCenterX, setArcCenterX] = useState(0.5);
+  const [arcCenterY, setArcCenterY] = useState(0.5);
+  const [arcRadius, setArcRadius] = useState(0.5);
+  const [arcStartAngle, setArcStartAngle] = useState(Math.PI);
+  const [arcEndAngle, setArcEndAngle] = useState(Math.PI * 2);
+  const [arcClockwise, setArcClockwise] = useState(false);
+  const [bezierControl1X, setBezierControl1X] = useState(0.33);
+  const [bezierControl1Y, setBezierControl1Y] = useState(0.9);
+  const [bezierControl2X, setBezierControl2X] = useState(0.67);
+  const [bezierControl2Y, setBezierControl2Y] = useState(0.9);
   const [selectedPathSampleIndex, setSelectedPathSampleIndex] = useState(0);
   const [pathComparisonEnabled, setPathComparisonEnabled] = useState(false);
   const [comparisonStartX, setComparisonStartX] = useState(0.5);
@@ -486,8 +498,38 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const maxDisplacement = result?.maxDisplacement ?? 0;
   const maxVonMises = result ? Math.max(0, ...Object.values(result.elements).map(element => element.vonMises)) : 0;
   const pathDefinition = CST_CONTOUR_FIELDS.find(field => field.value === pathField)!;
-  const pathPoints = [{ x: pathStartX, y: pathStartY }, ...pathWaypoints, { x: pathEndX, y: pathEndY }];
-  const pathProbe = result ? extractCSTPath(model, result, {
+  const polylinePoints = [{ x: pathStartX, y: pathStartY }, ...pathWaypoints, { x: pathEndX, y: pathEndY }];
+  let pathGeometryError: string | null = null;
+  let pathPoints = polylinePoints;
+  if (pathType !== "polyline") {
+    try {
+      const curveSamples = pathType === "arc"
+        ? sampleCircularArcPath({
+            center: { x: arcCenterX, y: arcCenterY }, radius: arcRadius,
+            startAngle: arcStartAngle, endAngle: arcEndAngle, clockwise: arcClockwise
+          }, Math.max(100, pathSampleCount), 1e-5)
+        : sampleCubicBezierPath({
+            points: [
+              { x: pathStartX, y: pathStartY },
+              { x: bezierControl1X, y: bezierControl1Y },
+              { x: bezierControl2X, y: bezierControl2Y },
+              { x: pathEndX, y: pathEndY }
+            ]
+          }, Math.max(100, pathSampleCount), 1e-5);
+      pathPoints = curveSamples.map(({ x, y }) => ({ x, y }));
+    } catch (cause) {
+      pathGeometryError = cause instanceof Error ? cause.message : "Could not construct the selected curve.";
+    }
+  }
+  const pathGeometryMetadata = {
+    type: pathType === "arc" ? "circular-arc" as const : pathType === "bezier" ? "cubic-bezier" as const : "polyline" as const,
+    definition: JSON.stringify(pathType === "arc"
+      ? { center: { x: arcCenterX, y: arcCenterY }, radius: arcRadius, startAngle: arcStartAngle, endAngle: arcEndAngle, clockwise: arcClockwise }
+      : pathType === "bezier"
+        ? { points: [{ x: pathStartX, y: pathStartY }, { x: bezierControl1X, y: bezierControl1Y }, { x: bezierControl2X, y: bezierControl2Y }, { x: pathEndX, y: pathEndY }] }
+        : { vertices: pathPoints })
+  };
+  const pathProbe = result && !pathGeometryError ? extractCSTPath(model, result, {
     points: pathPoints, samples: pathSampleCount
   }, pathField) : null;
   const comparisonPoints = [{ x: comparisonStartX, y: comparisonStartY }, { x: comparisonEndX, y: comparisonEndY }];
@@ -509,7 +551,8 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
         analysis: "CST", field: pathDefinition.label, recovery: pathProbe.recovery,
         displayUnit: pathUnit, displayScale: pathField === "ux" || pathField === "uy" || pathField === "displacement"
           ? 1000 : pathField === "ex" || pathField === "ey" || pathField === "gammaXY" ? 1e6 : 1e-6,
-        start: pathPoints[0], end: pathPoints[pathPoints.length - 1], vertices: pathPoints
+        start: pathPoints[0], end: pathPoints[pathPoints.length - 1], vertices: pathPoints,
+        geometry: pathGeometryMetadata
       }, pathProbe.samples);
       const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
       const anchor = document.createElement("a");
@@ -587,10 +630,28 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
 
         {result && <article className="panel results cst-path-probe">
           <div className="panel-title"><div><label>RESULTS EXPLORER</label><h2>CST path probe · {pathDefinition.label}</h2></div><small className="success">{pathSampleCount} SAMPLES</small></div>
-          <p className="hint">Polyline path in model coordinates (m). Displacements are interpolated with linear triangle shape functions; CST stress/strain remain constant within each element. Samples outside the mesh are shown as gaps.</p>
+          <p className="hint">Define a polyline, circular arc or cubic Bézier curve in model coordinates (m). Curves are adaptively approximated and sampled along cumulative arc length; CST stress/strain remain element-constant. Samples outside the mesh are shown as gaps.</p>
           <div className="mesh-generator-controls">
             <label>PATH RESULT FIELD<select value={pathField} onChange={event => setPathField(event.target.value as CSTContourField)}>{CST_CONTOUR_FIELDS.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}</select></label>
-            <label>START X · m<NumberInput ariaLabel="CST path start X in metres" value={pathStartX} onChange={setPathStartX} /></label>
+            <label>PATH GEOMETRY<select value={pathType} onChange={event => setPathType(event.target.value as "polyline" | "arc" | "bezier")}><option value="polyline">Polyline</option><option value="arc">Circular arc</option><option value="bezier">Cubic Bézier</option></select></label>
+            {pathType !== "arc" && <>
+              <label>START X · m<NumberInput ariaLabel="CST path start X in metres" value={pathStartX} onChange={setPathStartX} /></label>
+                  </>}
+            {pathType === "arc" && <>
+              <label>ARC CENTER X · m<NumberInput ariaLabel="CST arc center X" value={arcCenterX} onChange={setArcCenterX} /></label>
+              <label>ARC CENTER Y · m<NumberInput ariaLabel="CST arc center Y" value={arcCenterY} onChange={setArcCenterY} /></label>
+              <label>ARC RADIUS · m<input aria-label="CST arc radius" type="number" min="0.0000001" step="any" value={arcRadius} onChange={event => { const value = event.currentTarget.valueAsNumber; if (Number.isFinite(value) && value > 0) setArcRadius(value); }} /></label>
+              <label>START ANGLE · rad<NumberInput ariaLabel="CST arc start angle radians" value={arcStartAngle} onChange={setArcStartAngle} /></label>
+              <label>END ANGLE · rad<NumberInput ariaLabel="CST arc end angle radians" value={arcEndAngle} onChange={setArcEndAngle} /></label>
+              <label>ARC DIRECTION<select value={arcClockwise ? "clockwise" : "counterclockwise"} onChange={event => setArcClockwise(event.target.value === "clockwise")}><option value="counterclockwise">Counter-clockwise</option><option value="clockwise">Clockwise</option></select></label>
+            </>}
+            {pathType === "bezier" && <>
+              <label>CONTROL 1 X · m<NumberInput ariaLabel="CST Bezier control 1 X" value={bezierControl1X} onChange={setBezierControl1X} /></label>
+              <label>CONTROL 1 Y · m<NumberInput ariaLabel="CST Bezier control 1 Y" value={bezierControl1Y} onChange={setBezierControl1Y} /></label>
+              <label>CONTROL 2 X · m<NumberInput ariaLabel="CST Bezier control 2 X" value={bezierControl2X} onChange={setBezierControl2X} /></label>
+              <label>CONTROL 2 Y · m<NumberInput ariaLabel="CST Bezier control 2 Y" value={bezierControl2Y} onChange={setBezierControl2Y} /></label>
+            </>}
+
             <label>START Y · m<NumberInput ariaLabel="CST path start Y in metres" value={pathStartY} onChange={setPathStartY} /></label>
             <label>END X · m<NumberInput ariaLabel="CST path end X in metres" value={pathEndX} onChange={setPathEndX} /></label>
             <label>END Y · m<NumberInput ariaLabel="CST path end Y in metres" value={pathEndY} onChange={setPathEndY} /></label>
@@ -602,6 +663,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
               <label>PATH B END X · m<input aria-label="CST comparison path end X" type="number" step="any" value={comparisonEndX} onChange={event => Number.isFinite(event.currentTarget.valueAsNumber) && setComparisonEndX(event.currentTarget.valueAsNumber)} /></label>
               <label>PATH B END Y · m<input aria-label="CST comparison path end Y" type="number" step="any" value={comparisonEndY} onChange={event => Number.isFinite(event.currentTarget.valueAsNumber) && setComparisonEndY(event.currentTarget.valueAsNumber)} /></label>
             </>}
+            {pathType === "polyline" && <>
             {pathWaypoints.map((point, index) => <div className="path-waypoint-row" key={index}>
               <strong>WAYPOINT {index + 1}</strong>
               <label>X · m<input aria-label={`Path waypoint ${index + 1} X in metres`} type="number" step="any" value={point.x} onChange={event => { const value = event.currentTarget.valueAsNumber; if (Number.isFinite(value)) setPathWaypoints(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, x: value } : item)); }} /></label>
@@ -609,8 +671,10 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
               <button type="button" className="small-action" onClick={() => setPathWaypoints(current => current.filter((_, itemIndex) => itemIndex !== index))}>Remove</button>
             </div>)}
             <button type="button" className="small-action" onClick={() => setPathWaypoints(current => [...current, { x: current.length ? (current[current.length - 1].x + pathEndX) / 2 : (pathStartX + pathEndX) / 2, y: current.length ? (current[current.length - 1].y + pathEndY) / 2 : (pathStartY + pathEndY) / 2 }])} disabled={pathWaypoints.length >= 98}>Add waypoint</button>
+            </>}
           </div>
-          <p className="hint">Sample count: 2–1001, including both path endpoints. Points are spaced uniformly by cumulative polyline arc length.</p>
+          <p className="hint">Sample count: 2–1001. Curves use a 1e-5 m approximation tolerance and a bounded 100–1001 point representation; reported distances follow the approximated arc length.</p>
+          {pathGeometryError && <p className="error">Path geometry: {pathGeometryError}</p>}
           <button className="small-action" onClick={exportPathProbeCsv} disabled={!pathProbe || pathProbe.insideCount === 0}><Download size={14} /> Export path data CSV</button>
           {pathComparisonEnabled && <button className="small-action" onClick={exportComparisonPathProbeCsv} disabled={!pathComparisonProbe || pathComparisonProbe.insideCount === 0}><Download size={14} /> Export path B CSV</button>}
           {pathProbe && pathLimits && <div className="path-probe-chart">
