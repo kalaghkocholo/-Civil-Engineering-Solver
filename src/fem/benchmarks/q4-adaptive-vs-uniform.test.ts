@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { runQ4AdaptiveConvergenceStudy, runQ4AdaptiveFiniteReferenceStudy, runQ4AdaptiveMultiCycleStudy, runQ4AdaptiveVsUniformStudy } from "./q4-adaptive-vs-uniform";
+import { runQ4AdaptiveConvergenceStudy, runQ4AdaptiveCriticalZoneStudy, runQ4AdaptiveFiniteReferenceStudy, runQ4AdaptiveMultiCycleStudy, runQ4AdaptiveVsUniformStudy } from "./q4-adaptive-vs-uniform";
 
 describe("Q4 adaptive versus uniform refinement study", () => {
   it("compares three strategies on the same Kirsch geometry and physical stress targets", () => {
@@ -279,6 +279,70 @@ describe("cross-geometry adaptive Q4 convergence study", () => {
         { circumferentialDivisions: 8, radialDivisions: 2 },
         { circumferentialDivisions: 16, radialDivisions: 2 }
       ]
+    })).toThrow(/strictly refine/);
+  });
+});
+
+
+describe("three-level Q4 critical-zone, stress-recovery and marking diagnostics", () => {
+  it("checks the 128x32 finite reference and local adaptive marking at multiple radii", () => {
+    const study = runQ4AdaptiveCriticalZoneStudy();
+    expect(study.definition.referenceMeshes).toEqual([
+      { circumferentialDivisions: 64, radialDivisions: 16 },
+      { circumferentialDivisions: 96, radialDivisions: 24 },
+      { circumferentialDivisions: 128, radialDivisions: 32 }
+    ]);
+    expect(study.definition.maximumReferenceDofs).toBeLessThanOrEqual(10_000);
+    expect(study.recoveryRows).toHaveLength(72);
+    expect(study.referenceConvergenceRows).toHaveLength(12);
+    expect(study.candidateReferenceErrorRows).toHaveLength(108);
+    expect(study.markingRows).toHaveLength(6);
+    for (const row of study.recoveryRows) {
+      expect(Number.isFinite(row.sprHoopRms) && row.sprHoopRms > 0).toBe(true);
+      expect(Number.isFinite(row.extrapolatedHoopRms) && row.extrapolatedHoopRms > 0).toBe(true);
+      expect(Number.isFinite(row.recoveryDifferenceRmsNormalized)
+        && row.recoveryDifferenceRmsNormalized >= 0).toBe(true);
+      expect(Number.isFinite(row.recoveryDifferenceMaximumNormalized)
+        && row.recoveryDifferenceMaximumNormalized >= 0).toBe(true);
+      expect(Number.isFinite(row.sprPeakHoop)).toBe(true);
+      expect(Number.isFinite(row.sprPeakAngleDegrees)).toBe(true);
+      expect(Number.isFinite(row.extrapolatedPeakHoop)).toBe(true);
+      expect(Number.isFinite(row.extrapolatedPeakAngleDegrees)).toBe(true);
+    }
+    for (const row of study.referenceConvergenceRows) {
+      expect(Number.isFinite(row.relativeSprFieldChange) && row.relativeSprFieldChange >= 0).toBe(true);
+      expect(Number.isFinite(row.maximumDifferenceNormalizedByFineRms)
+        && row.maximumDifferenceNormalizedByFineRms >= 0).toBe(true);
+    }
+    for (const row of study.candidateReferenceErrorRows) {
+      expect(Number.isFinite(row.rmsDifferenceNormalizedByReference)
+        && row.rmsDifferenceNormalizedByReference >= 0).toBe(true);
+      expect(Number.isFinite(row.maximumDifferenceNormalizedByReference)
+        && row.maximumDifferenceNormalizedByReference >= 0).toBe(true);
+    }
+    for (const row of study.markingRows) {
+      expect(row.selectedElementCount).toBeGreaterThan(0);
+      expect(row.selectedElementCount).toBeLessThanOrEqual(row.baseElementCount);
+      expect(row.selectedIndicatorFraction).toBeGreaterThanOrEqual(0);
+      expect(row.selectedIndicatorFraction).toBeLessThanOrEqual(1 + 1e-8);
+      expect(row.selectedReferenceErrorFraction).toBeGreaterThanOrEqual(0);
+      expect(row.selectedReferenceErrorFraction).toBeLessThanOrEqual(1 + 1e-8);
+      expect(row.spearmanIndicatorVsReferenceError).toBeGreaterThanOrEqual(-1);
+      expect(row.spearmanIndicatorVsReferenceError).toBeLessThanOrEqual(1);
+      expect(row.selectedElementsNearHoleFraction).toBeGreaterThanOrEqual(0);
+      expect(row.selectedElementsNearHoleFraction).toBeLessThanOrEqual(1);
+      expect(row.criticalRingCoverageAt1_05R).toBeGreaterThanOrEqual(0);
+      expect(row.criticalRingCoverageAt1_05R).toBeLessThanOrEqual(1);
+    }
+    console.info("Q4_CRITICAL_ZONE_DATA=" + JSON.stringify(study));
+    expect(study.notes.join(" ")).toMatch(/not a certified estimator efficiency/);
+  }, 180_000);
+
+  it("rejects invalid critical-zone sampling and mesh options", () => {
+    expect(() => runQ4AdaptiveCriticalZoneStudy({ radiusFactors: [1.05] }))
+      .toThrow(/valid geometries, radii/);
+    expect(() => runQ4AdaptiveCriticalZoneStudy({
+      resolutions: [{ circumferentialDivisions: 10, radialDivisions: 2 }]
     })).toThrow(/strictly refine/);
   });
 });
