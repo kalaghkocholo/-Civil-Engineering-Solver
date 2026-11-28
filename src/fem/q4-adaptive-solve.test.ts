@@ -18,6 +18,36 @@ const model: PlaneStressQ4Model = {
   supports: [{ node: "A", ux: 0, uy: 0 }, { node: "D", ux: 0, uy: 0 }]
 };
 
+
+function structuredQ4Grid(divisions: number): PlaneStressQ4Model {
+  const nodes = [];
+  const nodeId = (i: number, j: number) => "G" + i + "_" + j;
+  for (let j = 0; j <= divisions; j++) {
+    for (let i = 0; i <= divisions; i++) nodes.push({ id: nodeId(i, j), x: i, y: j });
+  }
+  const elements: PlaneStressQ4Model["elements"] = [];
+  for (let j = 0; j < divisions; j++) {
+    for (let i = 0; i < divisions; i++) {
+      elements.push({
+        id: "Q" + elements.length,
+        nodes: [nodeId(i,j), nodeId(i+1,j), nodeId(i+1,j+1), nodeId(i,j+1)],
+        material: "grid-mat"
+      });
+    }
+  }
+  return {
+    nodes,
+    elements,
+    materials: [{ id: "grid-mat", E: 200e9, nu: 0.3, thickness: 0.01 }],
+    loads: Array.from({ length: divisions + 1 }, (_, j) => ({
+      node: nodeId(divisions, j), fx: 1000 / (divisions + 1), fy: 0
+    })),
+    supports: Array.from({ length: divisions + 1 }, (_, j) => ({
+      node: nodeId(0, j), ux: 0, uy: j === 0 ? 0 : null
+    }))
+  };
+}
+
 const estimate: Q4StressErrorEstimate = {
   elements: [
     { elementId: "Q1", errorEnergy: 10, recoveredEnergy: 20, relativeError: 0.5 },
@@ -110,5 +140,27 @@ describe("multi-cycle adaptive Q4 solve", () => {
     expect(() => solveQ4Adaptive(model, { maxDegreesOfFreedom: 11 })).toThrow(/maximum DOFs/);
     expect(() => solveQ4Adaptive(model, { maxDegreesOfFreedom: 10 })).toThrow(/Initial Q4 mesh already exceeds/);
     expect(() => solveQ4Adaptive(model, { stagnationWindow: 0 })).toThrow(/stagnation window/);
+  });
+
+  it("runs a sparse MPC-constrained adaptive cycle above the dense 300-DOF limit", () => {
+    const largeModel = structuredQ4Grid(12);
+    expect(largeModel.nodes.length * 2).toBe(338);
+    expect(() => solveQ4Adaptive(largeModel, { maxCycles: 0 })).toThrow(/maximum is 300/);
+    const result = solveQ4Adaptive(largeModel, {
+      solverBackend: "sparse",
+      maxCycles: 1,
+      maxDegreesOfFreedom: 1000,
+      targetGlobalRelativeIndicator: 0,
+      minRelativeIndicatorReduction: 0,
+      stagnationWindow: 2,
+      sparseSolverOptions: { tolerance: 1e-8 }
+    });
+    expect(result.solverBackend).toBe("sparse");
+    expect(result.cyclesCompleted).toBe(1);
+    expect(result.history).toHaveLength(2);
+    expect(result.history[1].degreesOfFreedom).toBeGreaterThan(300);
+    expect(result.history[1].forceBalanceResultant).toBeLessThan(1e-3);
+    expect(Number.isFinite(result.history[1].freeDofResidual)).toBe(true);
+    expect(result.stopReason).toBe("max-cycles");
   });
 });

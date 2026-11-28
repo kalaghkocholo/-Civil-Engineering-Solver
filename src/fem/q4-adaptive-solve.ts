@@ -5,6 +5,21 @@ import type { Q4StressErrorEstimate } from "./q4-stress-error";
 import { materializeQ4RedRefinement } from "./q4-red-refinement-transfer";
 import { MAX_Q4_DENSE_DOF, solveQ4_2D, type PlaneStressQ4Result } from "./plane-stress-q4";
 import { estimateQ4StressError } from "./q4-stress-error";
+import { MAX_SPARSE_Q4_DOF, solveQ4_2DSparse, type SparseQ4Options } from "./plane-stress-q4-sparse";
+
+type Q4AdaptiveSolverBackend = "dense" | "sparse";
+
+function solveAdaptiveQ4Model(
+  model: PlaneStressQ4Model,
+  formulation: CSTFormulation,
+  backend: Q4AdaptiveSolverBackend,
+  constraints: Parameters<typeof solveQ4_2D>[2] = [],
+  sparseOptions: SparseQ4Options = {}
+): PlaneStressQ4Result {
+  return backend === "sparse"
+    ? solveQ4_2DSparse(model, formulation, sparseOptions, constraints)
+    : solveQ4_2D(model, formulation, constraints);
+}
 
 export type Q4AdaptiveSolveStepResult = {
   refinedModel: PlaneStressQ4Model;
@@ -26,14 +41,16 @@ export function solveQ4AdaptiveRefinementStep(
   currentErrorEstimate: Q4StressErrorEstimate,
   targetFraction = 0.5,
   refinementLevels: Record<string, number> = {},
-  formulation: CSTFormulation = "plane-stress"
+  formulation: CSTFormulation = "plane-stress",
+  solverBackend: Q4AdaptiveSolverBackend = "dense",
+  sparseSolverOptions: SparseQ4Options = {}
 ): Q4AdaptiveSolveStepResult {
   const plan = createQ4AdaptiveMeshRefinementPlan(model, currentErrorEstimate, targetFraction, refinementLevels);
   const transfer = materializeQ4RedRefinement(model, plan.redRefinement);
   if (transfer.requiresHangingNodeMpc && plan.hangingNodes.constraints.length === 0) {
     throw new Error("Adaptive Q4 refinement produced a nonconforming interface without MPC constraints; solve was stopped.");
   }
-  const solve = solveQ4_2D(transfer.model, formulation, plan.hangingNodes.constraints);
+  const solve = solveAdaptiveQ4Model(transfer.model, formulation, solverBackend, plan.hangingNodes.constraints, sparseSolverOptions);
   const nextErrorEstimate = estimateQ4StressError(transfer.model, solve, formulation);
   const nextLevels: Record<string, number> = {};
   for (const element of model.elements) {
@@ -53,7 +70,7 @@ export function solveQ4AdaptiveRefinementStep(
     plan,
     transferAudit: transfer.audit,
     requiresHangingNodeMpc: transfer.requiresHangingNodeMpc,
-    note: "One adaptive Q4 cycle completed: Dörfler marking, 2:1 closure, red refinement, load/support transfer, MPC-constrained linear solve, and a new recovery-based error indicator. The indicator is heuristic, the solver remains dense and limited to 300 DOFs, and this result is not a certified convergence or accuracy guarantee."
+    note: "One adaptive Q4 cycle completed: Dörfler marking, 2:1 closure, red refinement, load/support transfer, MPC-constrained " + solverBackend + " solve, and a new recovery-based error indicator. The indicator is heuristic; the selected solver backend imposes its own DOF ceiling, and this result is not a certified convergence or accuracy guarantee."
   };
 }
 
@@ -92,6 +109,9 @@ export type Q4AdaptiveSolveOptions = {
   /** Dörfler marking fraction used for every cycle. */
   markingFraction?: number;
   formulation?: CSTFormulation;
+  /** Dense direct is the default; sparse PCG supports MPC and larger meshes. */
+  solverBackend?: Q4AdaptiveSolverBackend;
+  sparseSolverOptions?: SparseQ4Options;
 };
 
 export type Q4AdaptiveSolveResult = {
@@ -102,6 +122,7 @@ export type Q4AdaptiveSolveResult = {
   history: Q4AdaptiveCycleRecord[];
   cyclesCompleted: number;
   stopReason: Q4AdaptiveStopReason;
+  solverBackend: Q4AdaptiveSolverBackend;
   note: string;
 };
 
@@ -138,11 +159,14 @@ export function solveQ4Adaptive(
 ): Q4AdaptiveSolveResult {
   const maxCycles = options.maxCycles ?? 5;
   const target = options.targetGlobalRelativeIndicator ?? 0.05;
-  const requestedMaxDofs = options.maxDegreesOfFreedom ?? MAX_Q4_DENSE_DOF;
+  const requestedMaxDofs = options.maxDegreesOfFreedom ?? solverLimit;
   const minReduction = options.minRelativeIndicatorReduction ?? 0.01;
   const stagnationWindow = options.stagnationWindow ?? 2;
   const markingFraction = options.markingFraction ?? 0.5;
   const formulation = options.formulation ?? "plane-stress";
+  const solverBackend = options.solverBackend ?? "dense";
+  const solverLimit = solverBackend === "sparse" ? MAX_SPARSE_Q4_DOF : MAX_Q4_DENSE_DOF;
+  const sparseSolverOptions = options.sparseSolverOptions ?? {};
 
   if (!Number.isSafeInteger(maxCycles) || maxCycles < 0) throw new Error("Adaptive Q4 maxCycles must be a non-negative integer.");
   if (!Number.isFinite(target) || target < 0) throw new Error("Adaptive Q4 target indicator must be finite and non-negative.");
@@ -157,14 +181,14 @@ export function solveQ4Adaptive(
   }
 
   let model = initialModel;
-  let solve = solveQ4_2D(model, formulation);
+  let solve = solveAdaptiveQ4Model(model, formulation, solverBackend, [], sparseSolverOptions);
   let errorEstimate = estimateQ4StressError(model, solve, formulation);
   let refinementLevels: Record<string, number> = {};
   const history: Q4AdaptiveCycleRecord[] = [createCycleRecord(0, model, solve, errorEstimate, 0)];
   let cyclesCompleted = 0;
   let stagnantCycles = 0;
   let stopReason: Q4AdaptiveStopReason = "max-cycles";
-  const effectiveMaxDofs = Math.min(requestedMaxDofs, MAX_Q4_DENSE_DOF);
+  const effectiveMaxDofs = Math.min(requestedMaxDofs, solverLimit);
   const initialDofs = 2 * initialModel.nodes.length;
   if (initialDofs > requestedMaxDofs) {
     throw new Error("Initial Q4 mesh already exceeds the configured adaptive DOF ceiling.");
@@ -187,12 +211,13 @@ export function solveQ4Adaptive(
     }
     const predictedDofs = 2 * (model.nodes.length + plan.redRefinement.addedNodes.length);
     if (predictedDofs > effectiveMaxDofs) {
-      stopReason = requestedMaxDofs < MAX_Q4_DENSE_DOF ? "max-dofs" : "solver-limit";
+      stopReason = requestedMaxDofs < solverLimit ? "max-dofs" : "solver-limit";
       break;
     }
 
     const step = solveQ4AdaptiveRefinementStep(
-      model, errorEstimate, markingFraction, refinementLevels, formulation
+      model, errorEstimate, markingFraction, refinementLevels, formulation,
+      solverBackend, sparseSolverOptions
     );
     const previousIndicator = errorEstimate.globalRelativeError;
     model = step.refinedModel;
@@ -219,7 +244,7 @@ export function solveQ4Adaptive(
   }
 
   return {
-    model, solve, errorEstimate, refinementLevels, history, cyclesCompleted, stopReason,
-    note: "Multi-cycle adaptive Q4 linear-static solve completed. History records the initial mesh (cycle 0) and every solved refined mesh. Stopping is based on a heuristic SPR-plus-interior-traction-jump indicator, stagnation, user limits, or the dense solver's 300-DOF ceiling; it is not a certified error bound or proof of convergence. Adaptive Q4 MPC solving remains dense, so larger meshes require a sparse MPC-capable backend."
+    model, solve, errorEstimate, refinementLevels, history, cyclesCompleted, stopReason, solverBackend,
+    note: "Multi-cycle adaptive Q4 linear-static solve completed using the " + solverBackend + " backend. History records the initial mesh (cycle 0) and every solved refined mesh. Stopping is based on a heuristic SPR-plus-interior-traction-jump indicator, stagnation, user limits, or the selected solver's DOF ceiling; it is not a certified error bound or proof of convergence."
   };
 }
