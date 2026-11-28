@@ -451,6 +451,24 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
           <button type="button" className="small-action" onClick={() => setPathWaypoints(current => [...current, { x: current.length ? (current[current.length - 1].x + pathEndX) / 2 : (pathStartX + pathEndX) / 2, y: current.length ? (current[current.length - 1].y + pathEndY) / 2 : (pathStartY + pathEndY) / 2 }])} disabled={pathWaypoints.length >= 98}>Add waypoint</button>
           </>}
         </div>
+        <div className="path-geometry-preview">
+          <strong>PATH GEOMETRY PREVIEW · MODEL COORDINATES (m)</strong>
+          <svg viewBox="0 0 640 160" role="img" aria-label="Selected path geometry preview">
+            {(() => {
+              const xs = pathPoints.map(point => point.x), ys = pathPoints.map(point => point.y);
+              const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+              const spanX = maxX - minX || 1, spanY = maxY - minY || 1;
+              const scale = Math.min(560 / spanX, 120 / spanY);
+              const offsetX = 40 + (560 - spanX * scale) / 2, offsetY = 20 + (120 - spanY * scale) / 2;
+              const projected = pathPoints.map(point => ({ x: offsetX + (point.x - minX) * scale, y: offsetY + 120 - (point.y - minY) * scale }));
+              return <>
+                <polyline points={projected.map(point => `${point.x},${point.y}`).join(" ")} fill="none" stroke="#36b7c8" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
+                <circle cx={projected[0].x} cy={projected[0].y} r="5" fill="#36b7c8" />
+                <circle cx={projected[projected.length - 1].x} cy={projected[projected.length - 1].y} r="5" fill="#e0a34b" />
+              </>;
+            })()}
+          </svg>
+        </div>
         <p className="hint">Sample count: 2–1001. Curves use a 1e-5 m approximation tolerance and a bounded 100–1001 point representation; reported distances follow the approximated arc length.</p>
         {pathGeometryError && <p className="error">Path geometry: {pathGeometryError}</p>}
         <button className="small-action" onClick={exportPathProbeCsv} disabled={!pathProbe || pathProbe.insideCount === 0}><Download size={14} /> Export path data CSV</button>
