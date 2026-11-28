@@ -60,13 +60,15 @@ describe("Q4 hanging-node constraint planning", () => {
   it("re-emits an existing hanging-node MPC on later adaptive cycles", () => {
     const topology = analyzeQ4AdaptiveTopology(previouslyRefined);
     const plan = createQ4HangingNodeConstraintPlan(previouslyRefined, topology, ["Q2a"]);
-    expect(plan.constraints).toHaveLength(1);
-    expect(plan.constraints[0]).toMatchObject({
+    const retained = plan.constraints.find(item => item.slaveNodeId === "H");
+    expect(retained).toMatchObject({
       slaveNodeId: "H",
       masterNodeIds: ["B", "C"],
       weights: [0.5, 0.5],
       coarseElementId: "Q1"
     });
+    // Refining Q2a also creates a new interface against Q2b.
+    expect(plan.constraints).toHaveLength(2);
   });
 
   it("drops an old hanging-node MPC when the coarse-side element is also refined", () => {
