@@ -1,4 +1,4 @@
-import type { PlaneStressQ4Model } from "../domain/model";
+import type { Node2D, PlaneStressQ4Model } from "../domain/model";
 import { q4ShapeFunctionDerivatives, q4ShapeFunctions, evaluateQ4ElementStateAtNaturalPoint } from "./q4-element";
 import { solveQ4_2DSparse } from "./plane-stress-q4-sparse";
 import type { CSTFormulation } from "./plane-stress-cst";
@@ -161,7 +161,7 @@ function sampleProbe(
   for (const element of model.elements) {
     const corners = element.nodes.map(id => nodes.get(id));
     if (corners.some(node => !node)) throw new Error(`Convergence element ${element.id} references a missing node.`);
-    const points = corners as NonNullable<typeof corners[number]>[];
+    const points = corners as [Node2D, Node2D, Node2D, Node2D];
     const material = materials.get(element.material);
     if (!material) throw new Error(`Convergence element ${element.id} references missing material ${element.material}.`);
     let xi = 0, eta = 0, converged = false;
