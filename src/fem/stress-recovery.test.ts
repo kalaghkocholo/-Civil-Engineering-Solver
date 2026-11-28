@@ -82,4 +82,38 @@ describe("continuum nodal stress recovery",()=>{
    materials:[{id:"m",E:1,nu:.2,thickness:1}],elements:[{id:"Q",nodes:["A","B","C","D"],material:"m"}]};
   expect(()=>recoverQ4NodalStress(model,{elements:{Q:{area:1,integrationPoints:[]}}} as any)).toThrow(/four Gauss/);
  });
+
+ it("recovers an exact linear stress field with a first-order SPR patch fit",()=>{
+  const g=1/Math.sqrt(3),nodes=[{id:"A",x:0,y:0},{id:"B",x:2,y:0},{id:"C",x:2,y:1},{id:"D",x:0,y:1}];
+  const model:PlaneStressQ4Model={nodes,materials:[{id:"m",E:1000,nu:.25,thickness:1}],elements:[{id:"Q",nodes:["A","B","C","D"],material:"m"}],loads:[],supports:[]};
+  const N=(xi:number,eta:number)=>[(1-xi)*(1-eta)/4,(1+xi)*(1-eta)/4,(1+xi)*(1+eta)/4,(1-xi)*(1+eta)/4];
+  const integrationPoints=[[-g,-g],[-g,g],[g,-g],[g,g]].map(([xi,eta])=>{
+   const shape=N(xi,eta),x=shape.reduce((sum,v,i)=>sum+v*nodes[i].x,0),y=shape.reduce((sum,v,i)=>sum+v*nodes[i].y,0);
+   return {xi,eta,determinantJ:.5,stress:{sx:10+2*x+3*y,sy:-5+x,txy:4-.5*x+2*y,sz:0},
+    strain:{ex:.01+1e-3*x,ey:.02-2e-3*y,gammaXY:.003+5e-4*x},vonMises:0};
+  });
+  const recovered=recoverQ4NodalStressSPR(model,{elements:{Q:{area:2,integrationPoints}}} as any);
+  expect(recovered.method).toBe("Q4-linear-polynomial-SPR");
+  for(const item of recovered.contributions){
+   const node=nodes.find(n=>n.id===item.nodeId)!;
+   expect(item.averagedState.stress.sx).toBeCloseTo(10+2*node.x+3*node.y,8);
+   expect(item.averagedState.stress.sy).toBeCloseTo(-5+node.x,8);
+   expect(item.averagedState.stress.txy).toBeCloseTo(4-.5*node.x+2*node.y,8);
+   expect(item.averagedState.strain.ex).toBeCloseTo(.01+1e-3*node.x,10);
+   expect(item.sprPolynomialOrder).toBe(1);
+   expect(item.sprPatchSampleCount).toBe(4);
+  }
+ });
+ it("keeps SPR patches separated across material interfaces",()=>{
+  const g=1/Math.sqrt(3),nodes=[{id:"A",x:0,y:0},{id:"B",x:1,y:0},{id:"C",x:1,y:1},{id:"D",x:0,y:1},{id:"E",x:2,y:0},{id:"F",x:2,y:1}];
+  const model:PlaneStressQ4Model={nodes,materials:[{id:"m1",E:100,nu:.25,thickness:1},{id:"m2",E:200,nu:.25,thickness:1}],
+   elements:[{id:"L",nodes:["A","B","C","D"],material:"m1"},{id:"R",nodes:["B","E","F","C"],material:"m2"}],loads:[],supports:[]};
+  const make=(sx:number)=>({area:1,integrationPoints:[[-g,-g],[-g,g],[g,-g],[g,g]].map(([xi,eta])=>({xi,eta,determinantJ:.25,
+   stress:{sx,sy:0,txy:0,sz:0},strain:{ex:0,ey:0,gammaXY:0},vonMises:Math.abs(sx)}))});
+  const recovered=recoverQ4NodalStressSPR(model,{elements:{L:make(10),R:make(30)}} as any);
+  const atB=recovered.contributions.filter(item=>item.nodeId==="B");
+  expect(atB).toHaveLength(2);
+  expect(atB[0].averagedState.stress.sx).toBeCloseTo(10,8);
+  expect(atB[1].averagedState.stress.sx).toBeCloseTo(30,8);
+ });
 });

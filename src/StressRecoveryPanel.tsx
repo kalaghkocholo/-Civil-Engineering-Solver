@@ -11,6 +11,7 @@ export default function StressRecoveryPanel({ recovery, family, method, onMethod
     <div className="panel-title"><div><label>POST-PROCESSING / STRESS RECOVERY</label><h2>Nodal stress recovery · {family}</h2></div><small className="success">RECOVERED</small></div>
     <p className="hint">{q4?(recovery.method==="Q4-linear-polynomial-SPR"?"Raw Gauss-point stress/strain components are fitted with a weighted first-order polynomial over each node-centred patch.":"Four Gauss-point tensor components are extrapolated to each element corner."):"CST stress and strain are constant inside each element; element values are transferred to its corner nodes."} Select the displayed recovery stage. The original integration-point values remain available in the solver output above.</p>
     <div className="contour-controls">
+      {q4 && onMethodChange && <label>RECOVERY ALGORITHM<select value={method??"average"} onChange={event=>onMethodChange(event.target.value as "average"|"spr")}><option value="average">Gauss extrapolation + region average</option><option value="spr">Linear-polynomial SPR (least squares)</option></select></label>}
       <label>DISPLAY METHOD<select value={view} onChange={event=>setView(event.target.value as "element"|"averaged")}>
         <option value="element">{q4?"Extrapolated per-element nodal values":"Element-constant values at nodes"}</option>
         <option value="averaged">Area-weighted nodal average</option>
