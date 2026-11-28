@@ -188,7 +188,7 @@ export function extractCSTPath(
         const uy = weights.reduce((sum, weight, i) => sum + weight*displacement[i].uy, 0);
         value = field === "ux" ? ux : field === "uy" ? uy : Math.hypot(ux,uy);
       } else {
-        value = getElementContourValue(result, element.id, field);
+        value = getElementContourValue(result, element.id, field as Exclude<CSTContourField, "ux" | "uy" | "displacement">);
       }
       if (!Number.isFinite(value)) throw new Error("CST path extraction produced a non-finite value.");
       sample = { distance: ratio*length, x, y, elementId: element.id, value };
