@@ -292,6 +292,10 @@ export type Q4AdaptiveMultiCycleRow = {
   forceBalanceRelative: number;
   freeDofResidual: number;
   stopReason: string;
+  solverMethod: "dense-direct" | "jacobi-preconditioned-conjugate-gradient" | "incomplete-cholesky-zero-fill-pcg";
+  solverIterations: number | null;
+  solverRelativeResidual: number | null;
+  solverFallbackReason: string | null;
 };
 
 export type Q4AdaptiveMultiCycleStudy = {
@@ -351,6 +355,7 @@ export function runQ4AdaptiveMultiCycleStudy(
     if (actualCycle !== cycleBudget) break;
     const error = sampleKirschError(result.model, result.solve, definition);
     const forceScale = 2 * definition.halfWidth * definition.thickness * definition.farFieldStress;
+    const cycleDiagnostics = result.history[actualCycle].solverDiagnostics;
     rows.push({
       cycle: actualCycle,
       nodes: result.model.nodes.length,
@@ -361,7 +366,11 @@ export function runQ4AdaptiveMultiCycleStudy(
       maximumKirschHoopRelativeError: error.maximum,
       forceBalanceRelative: result.solve.forceBalance.resultant / forceScale,
       freeDofResidual: result.solve.freeDofResidual,
-      stopReason: result.stopReason
+      stopReason: result.stopReason,
+      solverMethod: cycleDiagnostics.method,
+      solverIterations: cycleDiagnostics.iterations,
+      solverRelativeResidual: cycleDiagnostics.relativeResidual,
+      solverFallbackReason: cycleDiagnostics.fallbackReason
     });
   }
   if (rows.length < 2) {

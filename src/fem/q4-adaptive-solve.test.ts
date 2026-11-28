@@ -142,6 +142,9 @@ describe("multi-cycle adaptive Q4 solve", () => {
     );
     expect(result.history.every(row => Number.isFinite(row.globalRelativeError))).toBe(true);
     expect(result.history.every(row => row.forceBalanceResultant < 1e-7)).toBe(true);
+    expect(result.history.every(row => row.solverDiagnostics.backend === "dense")).toBe(true);
+    expect(result.history.every(row => row.solverDiagnostics.method === "dense-direct")).toBe(true);
+    expect(result.history.every(row => row.solverDiagnostics.iterations === null)).toBe(true);
     expect(result.stopReason).toBe("max-cycles");
   });
 
@@ -173,6 +176,10 @@ describe("multi-cycle adaptive Q4 solve", () => {
     expect(result.cyclesCompleted).toBe(2);
     expect(result.history).toHaveLength(3);
     expect(result.history[1].degreesOfFreedom).toBeGreaterThan(300);
+    expect(result.history.every(row => row.solverDiagnostics.backend === "sparse")).toBe(true);
+    expect(result.history.every(row => row.solverDiagnostics.method === "incomplete-cholesky-zero-fill-pcg")).toBe(true);
+    expect(result.history.every(row => (row.solverDiagnostics.iterations ?? 0) > 0)).toBe(true);
+    expect(result.history.every(row => (row.solverDiagnostics.relativeResidual ?? 1) <= 1e-8)).toBe(true);
     expect(result.history[2].degreesOfFreedom).toBeGreaterThan(result.history[1].degreesOfFreedom);
     expect(result.history.slice(1).every(row => row.forceBalanceResultant < 1e-3)).toBe(true);
     expect(result.history.slice(1).every(row => Number.isFinite(row.freeDofResidual))).toBe(true);

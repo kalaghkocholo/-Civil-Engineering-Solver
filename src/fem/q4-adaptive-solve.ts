@@ -5,9 +5,12 @@ import type { Q4StressErrorEstimate } from "./q4-stress-error";
 import { materializeQ4RedRefinement } from "./q4-red-refinement-transfer";
 import { MAX_Q4_DENSE_DOF, solveQ4_2D, type PlaneStressQ4Result } from "./plane-stress-q4";
 import { estimateQ4StressError } from "./q4-stress-error";
-import { MAX_SPARSE_Q4_DOF, solveQ4_2DSparse, type SparseQ4Options } from "./plane-stress-q4-sparse";
+import { MAX_SPARSE_Q4_DOF, solveQ4_2DSparse, type SparsePlaneStressQ4Result, type SparseQ4Options } from "./plane-stress-q4-sparse";
 
 export type Q4AdaptiveSolverBackend = "dense" | "sparse";
+export type Q4AdaptiveLinearSolveResult = PlaneStressQ4Result & {
+  solver?: SparsePlaneStressQ4Result["solver"];
+};
 
 function solveAdaptiveQ4Model(
   model: PlaneStressQ4Model,
@@ -15,7 +18,7 @@ function solveAdaptiveQ4Model(
   backend: Q4AdaptiveSolverBackend,
   constraints: Parameters<typeof solveQ4_2D>[2] = [],
   sparseOptions: SparseQ4Options = {}
-): PlaneStressQ4Result {
+): Q4AdaptiveLinearSolveResult {
   return backend === "sparse"
     ? solveQ4_2DSparse(model, formulation, sparseOptions, constraints)
     : solveQ4_2D(model, formulation, constraints);
@@ -23,7 +26,7 @@ function solveAdaptiveQ4Model(
 
 export type Q4AdaptiveSolveStepResult = {
   refinedModel: PlaneStressQ4Model;
-  solve: PlaneStressQ4Result;
+  solve: Q4AdaptiveLinearSolveResult;
   nextErrorEstimate: Q4StressErrorEstimate;
   refinementLevels: Record<string, number>;
   plan: ReturnType<typeof createQ4AdaptiveMeshRefinementPlan>;
@@ -93,6 +96,14 @@ export type Q4AdaptiveCycleRecord = {
   forceBalanceResultant: number;
   freeDofResidual: number;
   refinedParentCount: number;
+  solverDiagnostics: {
+    backend: Q4AdaptiveSolverBackend;
+    method: "dense-direct" | SparsePlaneStressQ4Result["solver"]["method"];
+    iterations: number | null;
+    relativeResidual: number | null;
+    preconditionerShift: number | null;
+    fallbackReason: string | null;
+  };
 };
 
 export type Q4AdaptiveSolveOptions = {
@@ -116,7 +127,7 @@ export type Q4AdaptiveSolveOptions = {
 
 export type Q4AdaptiveSolveResult = {
   model: PlaneStressQ4Model;
-  solve: PlaneStressQ4Result;
+  solve: Q4AdaptiveLinearSolveResult;
   errorEstimate: Q4StressErrorEstimate;
   refinementLevels: Record<string, number>;
   history: Q4AdaptiveCycleRecord[];
@@ -129,9 +140,10 @@ export type Q4AdaptiveSolveResult = {
 function createCycleRecord(
   cycle: number,
   model: PlaneStressQ4Model,
-  solve: PlaneStressQ4Result,
+  solve: Q4AdaptiveLinearSolveResult,
   estimate: Q4StressErrorEstimate,
-  refinedParentCount: number
+  refinedParentCount: number,
+  backend: Q4AdaptiveSolverBackend
 ): Q4AdaptiveCycleRecord {
   return {
     cycle,
@@ -143,7 +155,15 @@ function createCycleRecord(
     maxElementErrorEnergy: Math.max(0, ...estimate.elements.map(row => row.errorEnergy)),
     forceBalanceResultant: solve.forceBalance.resultant,
     freeDofResidual: solve.freeDofResidual,
-    refinedParentCount
+    refinedParentCount,
+    solverDiagnostics: {
+      backend,
+      method: solve.solver?.method ?? "dense-direct",
+      iterations: solve.solver?.iterations ?? null,
+      relativeResidual: solve.solver?.relativeResidual ?? null,
+      preconditionerShift: solve.solver?.preconditionerShift ?? null,
+      fallbackReason: solve.solver?.fallbackReason ?? null
+    }
   };
 }
 
@@ -195,7 +215,7 @@ export function solveQ4Adaptive(
   let solve = solveAdaptiveQ4Model(model, formulation, solverBackend, [], sparseSolverOptions);
   let errorEstimate = estimateQ4StressError(model, solve, formulation);
   let refinementLevels: Record<string, number> = {};
-  const history: Q4AdaptiveCycleRecord[] = [createCycleRecord(0, model, solve, errorEstimate, 0)];
+  const history: Q4AdaptiveCycleRecord[] = [createCycleRecord(0, model, solve, errorEstimate, 0, solverBackend)];
   let cyclesCompleted = 0;
   let stagnantCycles = 0;
   let stopReason: Q4AdaptiveStopReason = "max-cycles";
@@ -232,7 +252,7 @@ export function solveQ4Adaptive(
     refinementLevels = step.refinementLevels;
     cyclesCompleted++;
     history.push(createCycleRecord(
-      cyclesCompleted, model, solve, errorEstimate, step.plan.closure.selectedElementIds.length
+      cyclesCompleted, model, solve, errorEstimate, step.plan.closure.selectedElementIds.length, solverBackend
     ));
 
     const relativeReduction = previousIndicator > 0
