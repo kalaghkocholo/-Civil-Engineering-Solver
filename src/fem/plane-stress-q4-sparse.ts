@@ -13,7 +13,8 @@ export type SparseQ4Options = { tolerance?: number; maxIterations?: number; prec
 export type SparsePlaneStressQ4Result = PlaneStressQ4Result & {
   solver: {
     method: "jacobi-preconditioned-conjugate-gradient" | "incomplete-cholesky-zero-fill-pcg";
-    iterations: number; relativeResidual: number; preconditionerShift: number;\n    requestedPreconditioner: "auto" | "jacobi" | "ichol0"; fallbackReason: string | null;
+    iterations: number; relativeResidual: number; preconditionerShift: number;
+    requestedPreconditioner: "auto" | "jacobi" | "ichol0"; fallbackReason: string | null;
   };
 };
 type SparseRows = Map<number, number>[];
@@ -434,7 +435,8 @@ export function solveQ4_2DSparse(
     forceBalance: { x: balanceX, y: balanceY, resultant: Math.hypot(balanceX, balanceY) },
     solver: {
       method: preconditioner.method, iterations: solved.iterations,
-      relativeResidual: solved.relativeResidual, preconditionerShift: preconditioner.diagonalShift,\n      requestedPreconditioner, fallbackReason
+      relativeResidual: solved.relativeResidual, preconditionerShift: preconditioner.diagonalShift,
+      requestedPreconditioner, fallbackReason
     }
   };
 }
