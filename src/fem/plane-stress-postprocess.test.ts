@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PlaneStressCSTModel } from "../domain/model";
 import type { PlaneStressCSTResult } from "./plane-stress-cst";
 import {
-  clipScalarPolygon, contourColor, contourRange, getElementContourValue, getNodalContourValues
+  clipScalarPolygon, contourColor, contourRange, extractCSTPath, getElementContourValue, getNodalContourValues
 } from "./plane-stress-postprocess";
 
 const model: PlaneStressCSTModel = {
@@ -66,5 +66,40 @@ describe("CST post-processing fields", () => {
     expect(contourColor(5, { min: 5, max: 5 })).toBe("#4ab170");
     expect(() => contourRange([])).toThrow(/non-empty/);
     expect(() => contourRange([0, Number.NaN])).toThrow(/finite/);
+  });
+});
+
+
+describe("CST straight path extraction", () => {
+  it("interpolates nodal displacement linearly inside triangles", () => {
+    const probe = extractCSTPath(model, result, {
+      start: { x: 0, y: 0 }, end: { x: 1, y: 0 }, samples: 3
+    }, "ux");
+    expect(probe.recovery).toBe("nodal-linear");
+    expect(probe.samples.map(sample => sample.value)).toEqual([0, 0.002, 0.002]);
+    expect(probe.insideCount).toBe(3);
+  });
+
+  it("keeps CST element stress constant and records element identity", () => {
+    const probe = extractCSTPath(model, result, {
+      start: { x: 0.1, y: 0.1 }, end: { x: 0.7, y: 0.1 }, samples: 3
+    }, "sx");
+    expect(probe.recovery).toBe("element-constant");
+    expect(probe.samples.map(sample => sample.value)).toEqual([3e6, 3e6, 3e6]);
+    expect(probe.samples.every(sample => sample.elementId === "T1")).toBe(true);
+  });
+
+  it("does not extrapolate points outside the triangular mesh", () => {
+    const probe = extractCSTPath(model, result, {
+      start: { x: -1, y: 2 }, end: { x: 2, y: 2 }, samples: 3
+    }, "vonMises");
+    expect(probe.outsideCount).toBe(3);
+    expect(probe.samples.every(sample => sample.value === null)).toBe(true);
+  });
+
+  it("rejects degenerate path sampling requests", () => {
+    expect(() => extractCSTPath(model, result, {
+      start: { x: 0, y: 0 }, end: { x: 1, y: 0 }, samples: 1
+    }, "ux")).toThrow(/between 2 and 1001/);
   });
 });
