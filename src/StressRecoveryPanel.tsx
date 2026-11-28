@@ -6,7 +6,7 @@ export default function StressRecoveryPanel({ recovery, family, method, onMethod
   if(!recovery)return null;
   const q4=family==="Q4";
   const selected=view==="averaged"?"averagedState":"elementState";
-  const title=view==="averaged"?"Material-partitioned nodal average":q4?"Element-nodal extrapolation":"Element-constant stress";
+  const spr=q4&&recovery.method==="Q4-linear-polynomial-SPR";\n  const title=view==="averaged"?(spr?"SPR nodal patch recovery":"Material-partitioned nodal average"):q4?"Element-nodal extrapolation":"Element-constant stress";
   return <article className="panel results stress-recovery-panel">
     <div className="panel-title"><div><label>POST-PROCESSING / STRESS RECOVERY</label><h2>Nodal stress recovery · {family}</h2></div><small className="success">RECOVERED</small></div>
     <p className="hint">{q4?(recovery.method==="Q4-linear-polynomial-SPR"?"Raw Gauss-point stress/strain components are fitted with a weighted first-order polynomial over each node-centred patch.":"Four Gauss-point tensor components are extrapolated to each element corner."):"CST stress and strain are constant inside each element; element values are transferred to its corner nodes."} Select the displayed recovery stage. The original integration-point values remain available in the solver output above.</p>
@@ -14,9 +14,9 @@ export default function StressRecoveryPanel({ recovery, family, method, onMethod
       {q4 && onMethodChange && <label>RECOVERY ALGORITHM<select value={method??"average"} onChange={event=>onMethodChange(event.target.value as "average"|"spr")}><option value="average">Gauss extrapolation + region average</option><option value="spr">Linear-polynomial SPR (least squares)</option></select></label>}
       <label>DISPLAY METHOD<select value={view} onChange={event=>setView(event.target.value as "element"|"averaged")}>
         <option value="element">{q4?"Extrapolated per-element nodal values":"Element-constant values at nodes"}</option>
-        <option value="averaged">Area-weighted nodal average</option>
+        <option value="averaged">{spr?"SPR recovered nodal values":"Area-weighted nodal average"}</option>
       </select></label>
-      <div className="legend"><span>{title}</span><strong>Max smoothing delta: {(recovery.maxSmoothingDeltaNorm/1e6).toExponential(3)} MPa</strong></div>
+      <div className="legend"><span>{title}</span><strong>{spr?"Max SPR recovery delta":"Max smoothing delta"}: {(recovery.maxSmoothingDeltaNorm/1e6).toExponential(3)} MPa</strong></div>
     </div>
     <div className="result-table continuum-result-table">
       <div className="result-head"><span>NODE / ELEMENT</span><span>MATERIAL</span><span>σX · MPa</span><span>σY · MPa</span><span>τXY · MPa</span><span>σZ · MPa</span><span>VON MISES · MPa</span><span>Δ RECOVERY</span></div>
