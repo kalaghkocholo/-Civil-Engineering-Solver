@@ -283,7 +283,7 @@ export function runQ4KirschDomainSizeStudy(
     !Number.isFinite(width) || width <= sampleRadius || width <= radius)) {
     throw new Error("Q4 Kirsch domain-size study requires at least two domains larger than the fixed sampling ring.");
   }
-  const rows = halfWidths.map(halfWidth => {
+  const studies = halfWidths.map(halfWidth => {
     const study = runQ4KirschBenchmark({
       ...options, halfWidth,
       circumferentialDivisions: resolution.circumferentialDivisions,
@@ -305,11 +305,30 @@ export function runQ4KirschDomainSizeStudy(
       maximumGaussSamplingOffset: Math.max(...offsets),
       meanGaussSamplingOffset: offsets.reduce((sum, value) => sum + value, 0) / offsets.length,
       relativeResidual: study.relativeResidual,
-      forceBalanceRelative: study.forceBalanceRelative
+      forceBalanceRelative: study.forceBalanceRelative,
+      sampledHoopStresses: study.samples.map(sample => sample.finiteElementHoopStress)
     };
   });
+  const largestDomain = studies.reduce((largest, study) =>
+    study.halfWidth > largest.halfWidth ? study : largest
+  );
+  const referenceNorm = Math.sqrt(largestDomain.sampledHoopStresses.reduce(
+    (sum, value) => sum + value * value, 0
+  ));
+  const rows = studies.map(study => {
+    const differences = study.sampledHoopStresses.map((value, index) =>
+      value - largestDomain.sampledHoopStresses[index]
+    );
+    const differenceNorm = Math.sqrt(differences.reduce((sum, value) => sum + value * value, 0));
+    const { sampledHoopStresses: _samples, ...row } = study;
+    return {
+      ...row,
+      rmsSampledStressChangeFromLargestDomain: referenceNorm > 0
+        ? differenceNorm / referenceNorm : Number.NaN
+    };
+  });;
   return {
     rows,
-    note: "Only the outer square half-width changes. The target ring and mesh resolution are fixed; Q4 stress is evaluated at the nearest integration point and its distance from each target coordinate is reported. Do not interpret the Kirsch difference as pure boundary error without considering this sampling offset and the polygonal hole."
+    note: "Only the outer square half-width changes. The target ring and mesh resolution are fixed; Q4 stress is evaluated at the nearest integration point and its distance from each target coordinate is reported. rmsSampledStressChangeFromLargestDomain directly compares sampled FE hoop stresses with the largest tested domain, but remains affected by nearest-Gauss-point offsets and polygonal-hole approximation; it is not an infinite-domain error or a proof that the largest tested domain is converged."
   };
 }

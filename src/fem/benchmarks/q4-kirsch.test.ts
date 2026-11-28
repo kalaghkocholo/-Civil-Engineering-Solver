@@ -66,7 +66,9 @@ describe("Q4 circular-hole Kirsch benchmark", () => {
       && row.maximumGaussSamplingOffset >= row.meanGaussSamplingOffset)).toBe(true);
     expect(study.rows.every(row => row.relativeResidual <= 1e-8
       && row.forceBalanceRelative < 1e-7)).toBe(true);
-    expect(study.note).toMatch(/sampling offset/);
+    expect(study.rows.every(row => Number.isFinite(row.rmsSampledStressChangeFromLargestDomain))).toBe(true);
+    expect(study.rows[2].rmsSampledStressChangeFromLargestDomain).toBeCloseTo(0, 14);
+    expect(study.note).toMatch(/not an infinite-domain error/);
   });
 
   it("rejects invalid divisions, sampling radii and excessive mesh sizes", () => {

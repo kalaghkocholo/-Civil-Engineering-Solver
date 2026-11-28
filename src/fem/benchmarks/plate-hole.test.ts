@@ -104,6 +104,8 @@ describe("Kirsch circular-hole benchmark", () => {
     expect(rows.every(row => Number.isFinite(row.rmsRelativeError)
       && Number.isFinite(row.maximumNormalizedError))).toBe(true);
     expect(rows.every(row => row.freeDofResidual < 1e-3 && row.forceBalance < 1e-3)).toBe(true);
+    expect(rows.every(row => Number.isFinite(row.rmsSampledStressChangeFromLargestDomain))).toBe(true);
+    expect(rows[2].rmsSampledStressChangeFromLargestDomain).toBeCloseTo(0, 14);
   });
 
   it("rejects invalid angular resolution and meshes beyond the sparse safety limit", () => {

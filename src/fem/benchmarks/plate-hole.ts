@@ -352,7 +352,7 @@ export function runKirschDomainSizeStudy(
     || !Number.isInteger(resolution.radialDivisions) || resolution.radialDivisions < 2) {
     throw new Error("Kirsch domain-size study requires a valid fixed mesh resolution.");
   }
-  return halfWidths.map(halfWidth => {
+  const studies = halfWidths.map(halfWidth => {
     const { model, definition } = generatePlateWithCircularHole({
       ...baseOptions, halfWidth, ...resolution
     });
@@ -382,7 +382,26 @@ export function runKirschDomainSizeStudy(
       rmsRelativeError: squaredReference > 0 ? Math.sqrt(squaredError / squaredReference) : Number.NaN,
       maximumNormalizedError,
       freeDofResidual: result.freeDofResidual,
-      forceBalance: result.forceBalance.resultant
+      forceBalance: result.forceBalance.resultant,
+      sampledHoopStresses: comparisons.map(item => item.finiteElementHoopStress)
     };
   });
+  const largestDomain = studies.reduce((largest, study) =>
+    study.halfWidth > largest.halfWidth ? study : largest
+  );
+  const referenceNorm = Math.sqrt(largestDomain.sampledHoopStresses.reduce(
+    (sum, value) => sum + value * value, 0
+  ));
+  return studies.map(study => {
+    const differences = study.sampledHoopStresses.map((value, index) =>
+      value - largestDomain.sampledHoopStresses[index]
+    );
+    const differenceNorm = Math.sqrt(differences.reduce((sum, value) => sum + value * value, 0));
+    const { sampledHoopStresses: _samples, ...row } = study;
+    return {
+      ...row,
+      rmsSampledStressChangeFromLargestDomain: referenceNorm > 0
+        ? differenceNorm / referenceNorm : Number.NaN
+    };
+  });;
 }
