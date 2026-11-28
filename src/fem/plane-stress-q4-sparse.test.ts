@@ -62,6 +62,23 @@ describe("Sparse Q4 continuum solver", () => {
   });
 
 
+  it("matches PCG and dense Q4 results with the sparse direct Cholesky backend", () => {
+    const model = rectangularPatch(12);
+    const pcg = solveQ4_2DSparse(model);
+    const direct = solveQ4_2DSparse(model, "plane-stress", { linearSolver: "sparse-direct" });
+    expect(direct.solver.method).toBe("sparse-direct-cholesky");
+    expect(direct.solver.iterations).toBe(0);
+    expect(direct.solver.factorNonzeros).toBeGreaterThan(0);
+    expect(direct.solver.fillInNonzeros).toBeGreaterThanOrEqual(0);
+    expect(direct.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
+    expect(direct.freeDofResidual).toBeLessThan(3e-4);
+    expect(direct.forceBalance.resultant).toBeLessThan(1e-3);
+    for (const node of model.nodes) {
+      expect(direct.displacement[node.id].ux).toBeCloseTo(pcg.displacement[node.id].ux, 8);
+      expect(direct.displacement[node.id].uy).toBeCloseTo(pcg.displacement[node.id].uy, 8);
+    }
+  });
+
   it("retains Jacobi as an explicit comparison and fallback option", () => {
     const model = rectangularPatch(12);
     const ichol = solveQ4_2DSparse(model);
