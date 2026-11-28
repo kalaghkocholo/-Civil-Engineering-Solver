@@ -693,6 +693,7 @@ export type Q4AdaptiveFiniteReferenceRow = {
   rmsStressErrorRelativeToFiniteReference: number;
   maximumStressErrorNormalizedByReferenceRms: number;
   referenceKirschRmsRelativeError: number;
+  referenceMeshRelativeChange: number;
   forceBalanceRelative: number;
   referenceForceBalanceRelative: number;
   freeDofResidual: number;
