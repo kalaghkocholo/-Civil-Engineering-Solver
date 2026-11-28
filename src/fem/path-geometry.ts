@@ -203,5 +203,5 @@ export function sampleCubicBezierPath(
     if (vertices.length > 8193) throw new Error("Cubic Bézier tolerance requires too many approximation segments.");
   };
   flatten(definition.points, 0);
-  return samplePolylinePath(vertices, sampleCount);
+  return samplePolylinePathInternal(vertices, sampleCount, 8193);
 }
