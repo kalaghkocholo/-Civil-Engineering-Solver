@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import { solveSparseCholesky, type SparseSymmetricRows } from "./sparse-cholesky";
+
+function matrix(entries: [number, number, number][], dimension: number): SparseSymmetricRows {
+  const rows = Array.from({ length: dimension }, () => new Map<number, number>());
+  for (const [i, j, value] of entries) rows[i].set(j, value);
+  return rows;
+}
+
+describe("natural-order sparse Cholesky kernel", () => {
+  it("solves a tridiagonal SPD system and reports its residual", () => {
+    const A = matrix([[0,0,4],[1,0,-1],[1,1,4],[2,1,-1],[2,2,3]], 3);
+    const expected = [1, 2, -1];
+    const rhs = [2, 6, -5];
+    const result = solveSparseCholesky(A, rhs);
+    expect(result.solution[0]).toBeCloseTo(expected[0], 12);
+    expect(result.solution[1]).toBeCloseTo(expected[1], 12);
+    expect(result.solution[2]).toBeCloseTo(expected[2], 12);
+    expect(result.relativeResidual).toBeLessThan(1e-12);
+    expect(result.factorNonzeros).toBe(5);
+    expect(result.fillInNonzeros).toBe(0);
+  });
+
+  it("creates fill-in for a sparse SPD matrix under natural ordering", () => {
+    const A = matrix([[0,0,4],[1,0,-1],[1,1,4],[2,0,-1],[2,2,4]], 3);
+    const result = solveSparseCholesky(A, [2, 6, 3]);
+    expect(result.solution.every(Number.isFinite)).toBe(true);
+    expect(result.fillInNonzeros).toBeGreaterThan(0);
+    expect(result.relativeResidual).toBeLessThan(1e-12);
+  });
+
+  it("rejects non-positive pivots instead of silently regularizing the system", () => {
+    const indefinite = matrix([[0,0,1],[1,0,2],[1,1,1]], 2);
+    expect(() => solveSparseCholesky(indefinite, [1, 1])).toThrow(/non-positive|singular pivot/);
+  });
+
+  it("validates matrix dimensions, triangular storage and finite values", () => {
+    expect(() => solveSparseCholesky(matrix([[0,0,1]], 1), [])).toThrow(/right-hand side/);
+    expect(() => solveSparseCholesky(matrix([[0,0,1]], 1), [1], { maxDimension: 0 })).toThrow(/dimension/);
+    expect(() => solveSparseCholesky([new Map([[1, 1]])], [1])).toThrow(/lower-triangular/);
+    expect(() => solveSparseCholesky([new Map([[0, Number.NaN]])], [1])).toThrow(/finite lower-triangular/);
+  });
+
+  it("rejects a numerically singular positive diagonal pivot", () => {
+    const nearSingular = matrix([[0,0,1],[1,0,0.5],[1,1,0.25 + 1e-15]], 2);
+    expect(() => solveSparseCholesky(nearSingular, [1, 1])).toThrow(/singular pivot/);
+  });
+});
