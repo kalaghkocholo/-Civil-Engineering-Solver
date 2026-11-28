@@ -76,6 +76,50 @@ function strainDisplacementMatrix(nodes: [Node2D, Node2D, Node2D, Node2D], xi: n
   return { determinantJ, B };
 }
 
+export type Q4PointState = {
+  determinantJ: number;
+  strain: { ex: number; ey: number; gammaXY: number };
+  stress: { sx: number; sy: number; txy: number; sz: number };
+  vonMises: number;
+};
+
+/** Recover the Q4 continuum state directly from nodal displacement at any parent point. */
+export function evaluateQ4ElementStateAtNaturalPoint(
+  nodes: [Node2D, Node2D, Node2D, Node2D],
+  material: PlaneStressMaterial2D,
+  displacement: [number, number, number, number, number, number, number, number],
+  xi: number,
+  eta: number,
+  formulation: CSTFormulation = "plane-stress"
+): Q4PointState {
+  if (!Number.isFinite(xi) || !Number.isFinite(eta)
+    || xi < -1 - 1e-9 || xi > 1 + 1e-9 || eta < -1 - 1e-9 || eta > 1 + 1e-9) {
+    throw new Error("Q4 natural coordinates must be finite and lie within [-1, 1].");
+  }
+  if (displacement.some(value => !Number.isFinite(value))) throw new Error("Q4 element displacement vector must be finite.");
+  if (new Set(nodes.map(node => node.id)).size !== 4
+    || nodes.some(node => !Number.isFinite(node.x) || !Number.isFinite(node.y))) {
+    throw new Error("Q4 element requires four distinct nodes with finite coordinates.");
+  }
+  if (!Number.isFinite(material.E) || material.E <= 0 || !Number.isFinite(material.nu)
+    || material.nu <= -1 || material.nu >= 0.5 || !Number.isFinite(material.thickness) || material.thickness <= 0) {
+    throw new Error("Q4 material requires E > 0, thickness > 0 and -1 < nu < 0.5.");
+  }
+  if (formulation !== "plane-stress" && formulation !== "plane-strain") throw new Error("Unsupported Q4 formulation.");
+  const { determinantJ, B } = strainDisplacementMatrix(nodes, Math.max(-1, Math.min(1, xi)), Math.max(-1, Math.min(1, eta)));
+  const D = getCSTConstitutiveMatrix(material, formulation);
+  const strain = [0, 0, 0];
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 8; j++) strain[i] += B[i][j] * displacement[j];
+  const stress = D.map(row => row.reduce((sum, value, index) => sum + value * strain[index], 0));
+  const [sx, sy, txy] = stress;
+  const sz = formulation === "plane-strain" ? material.nu * (sx + sy) : 0;
+  const vonMises = Math.sqrt(0.5 * ((sx - sy) ** 2 + (sy - sz) ** 2 + (sz - sx) ** 2) + 3 * txy * txy);
+  if ([...strain, ...stress, sz, vonMises].some(value => !Number.isFinite(value))) {
+    throw new Error("Q4 recovered strain or stress contains non-finite values.");
+  }
+  return { determinantJ, strain: { ex: strain[0], ey: strain[1], gammaXY: strain[2] }, stress: { sx, sy, txy, sz }, vonMises };
+}
+
 export function computeQ4ElementMatrices(
   nodes: [Node2D, Node2D, Node2D, Node2D],
   material: PlaneStressMaterial2D,
