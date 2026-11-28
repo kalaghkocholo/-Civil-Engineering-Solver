@@ -257,6 +257,10 @@ export function solveQ4_2D(
   const internal = K.map(row => row.reduce((sum, value, col) => sum + value * displacement[col], 0));
   const residual = internal.map((value, index) => value - F[index]);
   if (residual.some(value => !Number.isFinite(value))) throw new Error("Q4 equilibrium residual contains non-finite values.");
+  const projectedResidual = Array(reducedSize).fill(0) as number[];
+  for (let dof = 0; dof < dofCount; dof++) {
+    for (const term of transformation[dof]) projectedResidual[term.index] += term.weight * residual[dof];
+  }
   const displacementByNode: PlaneStressQ4Result["displacement"] = {};
   const reactions: PlaneStressQ4Result["reactions"] = {};
   model.nodes.forEach((node, index) => {
@@ -278,7 +282,7 @@ export function solveQ4_2D(
   return {
     displacement: displacementByNode, reactions, elements,
     maxDisplacement: Math.max(0, ...Object.values(displacementByNode).map(value => Math.hypot(value.ux, value.uy))),
-    freeDofResidual: Math.hypot(...free.map(dof => residual[dof])),
+    freeDofResidual: Math.hypot(...freeIndependent.map(index => projectedResidual[index])),
     forceBalance: { x: balanceX, y: balanceY, resultant: Math.hypot(balanceX, balanceY) },
     meshQuality: summarizeQ4MeshQuality(qualityRecords)
   };
