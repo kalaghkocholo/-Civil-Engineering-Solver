@@ -7,6 +7,7 @@ import type { Node2D, PlaneStressQ4Model, PlaneStressMaterial2D } from "../domai
 import { computeQ4ElementMatrices, q4ShapeFunctions, recoverQ4ElementState, type Q4ElementMatrices, type Q4ElementState } from "./q4-element";
 import { evaluateQ4ElementQuality, summarizeQ4MeshQuality, type Q4ElementQuality, type Q4MeshQuality } from "./q4-mesh-quality";
 import type { CSTFormulation } from "./plane-stress-cst";
+import type { Q4HangingNodeConstraint } from "./q4-hanging-node";
 
 export const MAX_Q4_DENSE_DOF = 300;
 type Matrix = number[][];
@@ -51,7 +52,11 @@ function solveDense(matrix: Matrix, rhs: number[]): number[] {
   return solution;
 }
 
-export function solveQ4_2D(model: PlaneStressQ4Model, formulation: CSTFormulation = "plane-stress"): PlaneStressQ4Result {
+export function solveQ4_2D(
+  model: PlaneStressQ4Model,
+  formulation: CSTFormulation = "plane-stress",
+  hangingNodeConstraints: Q4HangingNodeConstraint[] = []
+): PlaneStressQ4Result {
   if (formulation !== "plane-stress" && formulation !== "plane-strain") throw new Error("Unsupported Q4 formulation.");
   if (!model.nodes.length || !model.elements.length) throw new Error("Q4 model requires at least one node and one element.");
   const dofCount = 2 * model.nodes.length;
@@ -162,14 +167,93 @@ export function solveQ4_2D(model: PlaneStressQ4Model, formulation: CSTFormulatio
       }
     }
   }
-  const free = Array.from({ length: dofCount }, (_, i) => i).filter(i => !prescribed.has(i));
-  const constrained = [...prescribed.keys()];
-  const rhs = free.map(row => F[row] - constrained.reduce((sum, col) => sum + K[row][col] * prescribed.get(col)!, 0));
-  const reduced = free.map(row => free.map(col => K[row][col]));
+  // Eliminate hanging-node slave DOFs through an exact linear transformation.
+  // Each slave component is represented by its two coarse-edge master components.
+  const slaveExpressions = new Map<number, { masterDofs: [number, number]; weights: [number, number] }>();
+  for (const constraint of hangingNodeConstraints) {
+    if (!constraint.slaveNodeId || !Array.isArray(constraint.masterNodeIds) || constraint.masterNodeIds.length !== 2
+      || constraint.masterNodeIds[0] === constraint.masterNodeIds[1]
+      || !Array.isArray(constraint.weights) || constraint.weights.length !== 2
+      || constraint.weights.some(weight => !Number.isFinite(weight))
+      || Math.abs(constraint.weights[0] + constraint.weights[1] - 1) > 1e-12
+      || !Array.isArray(constraint.dofs) || constraint.dofs.length !== 2
+      || constraint.dofs[0] !== "ux" || constraint.dofs[1] !== "uy") {
+      throw new Error("Q4 hanging-node MPC contains invalid interpolation data.");
+    }
+    const slaveStart = nodeDof.get(constraint.slaveNodeId);
+    const masterA = nodeDof.get(constraint.masterNodeIds[0]);
+    const masterB = nodeDof.get(constraint.masterNodeIds[1]);
+    if (slaveStart === undefined || masterA === undefined || masterB === undefined) {
+      throw new Error("Q4 hanging-node MPC references a missing slave or master node.");
+    }
+    for (let offset = 0; offset < 2; offset++) {
+      const slaveDof = slaveStart + offset;
+      const masterDofs: [number, number] = [masterA + offset, masterB + offset];
+      if (masterDofs.includes(slaveDof) || slaveExpressions.has(slaveDof)) {
+        throw new Error("Q4 hanging-node MPC contains a self-reference or duplicate slave DOF.");
+      }
+      slaveExpressions.set(slaveDof, { masterDofs, weights: [...constraint.weights] });
+    }
+  }
+  for (const [slaveDof, expression] of slaveExpressions) {
+    if (slaveExpressions.has(expression.masterDofs[0]) || slaveExpressions.has(expression.masterDofs[1])) {
+      throw new Error("Chained Q4 hanging-node MPC constraints are not supported; provide constraints against coarse master nodes.");
+    }
+    if (prescribed.has(slaveDof)) {
+      const a = prescribed.get(expression.masterDofs[0]), b = prescribed.get(expression.masterDofs[1]);
+      if (a === undefined || b === undefined) {
+        throw new Error("A prescribed hanging-node displacement requires both master DOFs to be prescribed consistently.");
+      }
+      const expected = expression.weights[0] * a + expression.weights[1] * b;
+      const actual = prescribed.get(slaveDof)!;
+      if (Math.abs(actual - expected) > 1e-10 * Math.max(1, Math.abs(actual), Math.abs(expected))) {
+        throw new Error("Prescribed hanging-node displacement conflicts with its MPC interpolation.");
+      }
+      prescribed.delete(slaveDof);
+    }
+  }
+
+  const independentDofs = Array.from({ length: dofCount }, (_, i) => i).filter(i => !slaveExpressions.has(i));
+  const independentIndex = new Map(independentDofs.map((dof, index) => [dof, index]));
+  const transformation: { index: number; weight: number }[][] = Array.from({ length: dofCount }, (_, dof) => {
+    const expression = slaveExpressions.get(dof);
+    if (!expression) return [{ index: independentIndex.get(dof)!, weight: 1 }];
+    return expression.masterDofs.map((master, index) => ({
+      index: independentIndex.get(master)!,
+      weight: expression.weights[index]
+    }));
+  });
+  const reducedSize = independentDofs.length;
+  const transformedK = Array.from({ length: reducedSize }, () => Array(reducedSize).fill(0) as number[]);
+  const transformedF = Array(reducedSize).fill(0) as number[];
+  for (let row = 0; row < dofCount; row++) {
+    for (const rowTerm of transformation[row]) {
+      transformedF[rowTerm.index] += rowTerm.weight * F[row];
+      for (let col = 0; col < dofCount; col++) {
+        const stiffness = K[row][col];
+        if (stiffness === 0) continue;
+        for (const colTerm of transformation[col]) {
+          transformedK[rowTerm.index][colTerm.index] += rowTerm.weight * stiffness * colTerm.weight;
+        }
+      }
+    }
+  }
+  const fixedIndependent = new Map<number, number>();
+  for (const [dof, value] of prescribed) {
+    const index = independentIndex.get(dof);
+    if (index === undefined) throw new Error("Q4 prescribed DOF could not be mapped to an independent degree of freedom.");
+    fixedIndependent.set(index, value);
+  }
+  const freeIndependent = Array.from({ length: reducedSize }, (_, index) => index).filter(index => !fixedIndependent.has(index));
+  const fixedIndices = [...fixedIndependent.keys()];
+  const rhs = freeIndependent.map(row => transformedF[row]
+    - fixedIndices.reduce((sum, col) => sum + transformedK[row][col] * fixedIndependent.get(col)!, 0));
+  const reduced = freeIndependent.map(row => freeIndependent.map(col => transformedK[row][col]));
   const freeU = solveDense(reduced, rhs);
-  const displacement = Array(dofCount).fill(0) as number[];
-  prescribed.forEach((value, dof) => { displacement[dof] = value; });
-  free.forEach((dof, index) => { displacement[dof] = freeU[index]; });
+  const independentU = Array(reducedSize).fill(0) as number[];
+  fixedIndependent.forEach((value, index) => { independentU[index] = value; });
+  freeIndependent.forEach((index, position) => { independentU[index] = freeU[position]; });
+  const displacement = transformation.map(terms => terms.reduce((sum, term) => sum + term.weight * independentU[term.index], 0));
   const internal = K.map(row => row.reduce((sum, value, col) => sum + value * displacement[col], 0));
   const residual = internal.map((value, index) => value - F[index]);
   if (residual.some(value => !Number.isFinite(value))) throw new Error("Q4 equilibrium residual contains non-finite values.");
