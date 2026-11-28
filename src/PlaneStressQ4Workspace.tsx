@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Activity, ArrowLeft, Download, FileText, Play, Plus, Save, Upload } from "lucide-react";
 import type { PlaneStressQ4Model } from "./domain/model";
 import type { CSTFormulation } from "./fem/plane-stress-cst";
-import { solveQ4_2DInWorker, runQ4CantileverStudyInWorker, runQ4KirschConvergenceStudyInWorker, type WorkspaceQ4SolveResult } from "./fem/solver-client";
+import { solveQ4_2DInWorker, runQ4CantileverStudyInWorker, runQ4KirschConvergenceStudyInWorker, runQ4KirschRecoveryStudyInWorker, type WorkspaceQ4SolveResult } from "./fem/solver-client";
 import type { Q4CantileverStudy } from "./fem/benchmarks/q4-cantilever";
-import type { Q4KirschConvergenceStudy } from "./fem/benchmarks/q4-kirsch";
+import type { Q4KirschConvergenceStudy, Q4KirschRecoveryRow } from "./fem/benchmarks/q4-kirsch";
 import { MAX_Q4_DENSE_DOF } from "./fem/plane-stress-q4";
 import { createStructuredQ4Model } from "./fem/mesh-generator";
 import { createPlaneStressQ4Project, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
@@ -103,6 +103,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   const [solverMode, setSolverMode] = useState<"auto" | "dense" | "sparse">("auto");
   const [bendingStudy, setBendingStudy] = useState<Q4CantileverStudy | null>(null);
   const [kirschStudy, setKirschStudy] = useState<Q4KirschConvergenceStudy | null>(null);
+  const [recoveryStudy, setRecoveryStudy] = useState<Q4KirschRecoveryRow[] | null>(null);
   const [benchmarkBusy, setBenchmarkBusy] = useState(false);
   const [formulation, setFormulation] = useState<CSTFormulation>("plane-stress");
   const stressJumpState = useMemo(() => {
@@ -209,6 +210,19 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
     } finally {
       setBenchmarkBusy(false);
     }
+  }
+
+  async function runRecoveryStudy() {
+    if (busy || benchmarkBusy || formulation !== "plane-stress") return;
+    setBenchmarkBusy(true); setError("");
+    setNotice("Running Q4 raw-Gauss, extrapolated and region-averaged stress recovery comparison in a Web Worker…");
+    try {
+      const rows = await runQ4KirschRecoveryStudyInWorker();
+      setRecoveryStudy(rows);
+      setNotice("Q4 stress-recovery comparison completed at fixed nearest-Gauss-point samples. Review sampling offsets and all three recovery errors; no monotonic improvement is assumed.");
+    } catch (cause) {
+      setRecoveryStudy(null); setError(cause instanceof Error ? cause.message : "Q4 stress-recovery study failed."); setNotice("");
+    } finally { setBenchmarkBusy(false); }
   }
 
   async function saveLocal() {
@@ -429,9 +443,10 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
     <div className="main continuum-main">
       <div className="heading">
         <div><label>CONTINUUM FEM / Q4 WORKSPACE</label><h1>2D {formulation === "plane-stress" ? "Plane-Stress" : "Plane-Strain"} · Q4</h1><p>Four-node bilinear isoparametric quadrilaterals · 2×2 Gauss integration · SI units</p></div>
-        <div className="heading-actions"><span className="tag">{formulation.toUpperCase()} · Q4</span></div>
+        <div className="heading-actions"><span className="tag">{formulation.toUpperCase()} · Q4</span><button className="small-action benchmark-button" disabled={busy || benchmarkBusy || formulation !== "plane-stress"} onClick={runRecoveryStudy}>Run recovery study</button></div>
       </div>
       {notice && <div className="notice">{notice}</div>}
+      {recoveryStudy && <article className="panel results"><div className="panel-title"><div><label>STRESS RECOVERY VERIFICATION</label><h2>Q4 · Kirsch fixed-ring comparison</h2></div><small className="success">COMPLETED</small></div><p className="hint">Raw Gauss-point, element-nodal extrapolation and region-aware nodal averaging are compared at the same nearest Gauss points. Sampling offsets are reported because target coordinates do not generally coincide with integration points.</p><div className="result-table continuum-result-table"><div className="result-head"><span>MESH θ × r</span><span>NODES</span><span>RAW RMS</span><span>EXTRAP. RMS</span><span>AVERAGED RMS</span><span>MAX GP OFFSET · m</span></div>{recoveryStudy.map((row,index)=><div className="result-row" key={index}><strong>{row.circumferentialDivisions} × {row.radialDivisions}</strong><span>{row.nodes}</span><span>{(row.rawGaussRmsRelativeError*100).toFixed(3)}%</span><span>{(row.extrapolatedNodalRmsRelativeError*100).toFixed(3)}%</span><span>{(row.averagedNodalRmsRelativeError*100).toFixed(3)}%</span><span>{row.maximumGaussSamplingOffset.toExponential(2)}</span></div>)}</div><p className="disclaimer">DIAGNOSTIC COMPARISON · NEAREST GAUSS-POINT SAMPLING · NOT AN ERROR ESTIMATOR OR CERTIFICATION</p></article>}
       {error && <div className="error">{error}</div>}
       <article className="panel mesh-generator-panel">
         <div className="panel-title"><div><label>01 / MODEL AND MESH</label><h2>Structured Q4 rectangle</h2></div><small>1 QUADRILATERAL / CELL</small></div>

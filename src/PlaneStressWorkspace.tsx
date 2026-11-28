@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Activity, ArrowLeft, Download, FileText, Play, Plus, Save, Trash2, Upload } from "lucide-react";
 import type { Node2D, PlaneStressCSTModel } from "./domain/model";
 import type { CSTFormulation } from "./fem/plane-stress-cst";
-import { solveCST2DInWorker, runKirschBenchmarkInWorker, runKirschStudyInWorker, type SolverMethod, type WorkspaceSolveResult } from "./fem/solver-client";
+import { solveCST2DInWorker, runKirschBenchmarkInWorker, runKirschStudyInWorker, runCSTKirschRecoveryStudyInWorker, type SolverMethod, type WorkspaceSolveResult } from "./fem/solver-client";
 import { createPlaneStrainProject, createPlaneStressProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
 import { listProjectsLocally, loadProjectLocally, saveProjectLocally } from "./project-storage";
-import type { KirschConvergenceRow, PlateHoleBenchmarkDefinition, PlateHoleBenchmarkEvaluation } from "./fem/benchmarks/plate-hole";
+import type { KirschConvergenceRow, KirschRecoveryConvergenceRow, PlateHoleBenchmarkDefinition, PlateHoleBenchmarkEvaluation } from "./fem/benchmarks/plate-hole";
 import { clipScalarPolygon, contourColor, contourRange, CST_CONTOUR_FIELDS, extractCSTPath, getElementContourValue, getNodalContourValues, type CSTContourField } from "./fem/plane-stress-postprocess";
 import { assessCSTMeshQuality } from "./fem/mesh-quality";
 import { createStructuredCSTModel } from "./fem/mesh-generator";
@@ -109,6 +109,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const [showDeformed, setShowDeformed] = useState(true);
   const [benchmarkReport, setBenchmarkReport] = useState<{ definition: PlateHoleBenchmarkDefinition; evaluation: PlateHoleBenchmarkEvaluation } | null>(null);
   const [benchmarkStudy, setBenchmarkStudy] = useState<KirschConvergenceRow[] | null>(null);
+  const [recoveryStudy, setRecoveryStudy] = useState<KirschRecoveryConvergenceRow[] | null>(null);
   const [sparseSolverInfo, setSparseSolverInfo] = useState<{ iterations: number; relativeResidual: number } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [savedProjects, setSavedProjects] = useState<Awaited<ReturnType<typeof listProjectsLocally>>>([]);
@@ -436,6 +437,20 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
     }
   }
 
+  async function runRecoveryStudy() {
+    if (isSolving || formulation !== "plane-stress") return;
+    const revision = modelRevision.current;
+    setIsSolving(true); setError("");
+    try {
+      const rows = await runCSTKirschRecoveryStudyInWorker();
+      if (revision !== modelRevision.current) return;
+      setRecoveryStudy(rows);
+      setNotice("CST stress-recovery comparison completed in a Web Worker at fixed physical ring points. Compare element-constant and region-averaged recovery; improvement is not assumed.");
+    } catch (cause) {
+      if (revision === modelRevision.current) { setRecoveryStudy(null); setError(cause instanceof Error ? cause.message : "CST stress-recovery study failed."); }
+    } finally { setIsSolving(false); }
+  }
+
   function startNewProject() {
     if (!window.confirm("Start a new continuum project? Unsaved changes in the current model will be lost.")) return;
     commit(cloneModel(initialModel));
@@ -668,9 +683,10 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
       <div className="main continuum-main">
         <div className="heading">
           <div><label>CONTINUUM FEM / WORKSPACE 02</label><h1>2D {formulation === "plane-stress" ? "Plane-Stress" : "Plane-Strain"} Model</h1><p>Three-node constant-strain triangles · Linear isotropic elasticity · SI units</p></div>
-          <div className="heading-actions"><span className="tag">{formulation.toUpperCase()} · CST</span><button className="small-action benchmark-button" disabled={isSolving || formulation !== "plane-stress"} onClick={runKirschBenchmark}>Run dense Kirsch benchmark</button><button className="small-action benchmark-button" disabled={isSolving || formulation !== "plane-stress"} onClick={runSparseKirschBenchmark}>Run sparse Kirsch benchmark</button><button className="small-action benchmark-button" disabled={isSolving || formulation !== "plane-stress"} onClick={runKirschStudy}>Run 3-mesh comparison</button></div>
+          <div className="heading-actions"><span className="tag">{formulation.toUpperCase()} · CST</span><button className="small-action benchmark-button" disabled={isSolving || formulation !== "plane-stress"} onClick={runKirschBenchmark}>Run dense Kirsch benchmark</button><button className="small-action benchmark-button" disabled={isSolving || formulation !== "plane-stress"} onClick={runSparseKirschBenchmark}>Run sparse Kirsch benchmark</button><button className="small-action benchmark-button" disabled={isSolving || formulation !== "plane-stress"} onClick={runKirschStudy}>Run 3-mesh comparison</button><button className="small-action benchmark-button" disabled={isSolving || formulation !== "plane-stress"} onClick={runRecoveryStudy}>Run recovery study</button></div>
         </div>
         {notice && <div className="notice">{notice}</div>}
+        {recoveryStudy && <article className="panel results"><div className="panel-title"><div><label>STRESS RECOVERY VERIFICATION</label><h2>CST · Kirsch fixed-ring comparison</h2></div><small className="success">COMPLETED</small></div><p className="hint">Same physical sample ring and analytical Kirsch reference across mesh resolutions. RMS relative errors are reported independently; nodal averaging is not assumed to improve every result.</p><div className="result-table continuum-result-table"><div className="result-head"><span>MESH θ × r</span><span>NODES</span><span>ELEMENTS</span><span>RAW RMS</span><span>AVERAGED RMS</span><span>MAX SMOOTHING · MPa</span></div>{recoveryStudy.map((row,index)=><div className="result-row" key={index}><strong>{row.circumferentialDivisions} × {row.radialDivisions}</strong><span>{row.nodes}</span><span>{row.elements}</span><span>{(row.rawElementRmsRelativeError*100).toFixed(3)}%</span><span>{(row.averagedNodalRmsRelativeError*100).toFixed(3)}%</span><span>{(row.maxSmoothingDeltaPa/1e6).toFixed(3)}</span></div>)}</div><p className="disclaimer">DIAGNOSTIC COMPARISON · FIXED PHYSICAL SAMPLE LOCATIONS · NOT AN ERROR ESTIMATOR OR CERTIFICATION</p></article>}
         <article className="panel model-panel">
           <div className="panel-title"><div><label>01 / CONTINUUM MESH</label><h2>Geometry and element connectivity</h2></div><small>2D TRIANGULAR MESH · SCHEMATIC</small></div>
           <div className="contour-controls"><label>RESULT FIELD<select value={contourField} onChange={event => setContourField(event.target.value as CSTContourField)}>{CST_CONTOUR_FIELDS.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}</select></label><label>STRESS RECOVERY<select value={contourRecoveryMethod} onChange={event => setContourRecoveryMethod(event.target.value as "element"|"averaged")}><option value="element">Element-constant</option><option value="averaged">Material-region nodal average</option></select></label><label className="deformed-toggle"><input type="checkbox" checked={showDeformed} disabled={!result} onChange={event => setShowDeformed(event.target.checked)} /> Deformed shape (auto scale)</label></div>

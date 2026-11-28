@@ -5,7 +5,8 @@ import type { SparsePlaneStressQ4Result } from "./plane-stress-q4-sparse";
 import type { SparsePlaneStressCSTResult } from "./plane-stress-cst-sparse";
 import type { KirschConvergenceRow, PlateHoleBenchmarkOptions, PlateHoleBenchmarkDefinition, PlateHoleBenchmarkEvaluation } from "./benchmarks/plate-hole";
 import type { Q4CantileverStudy } from "./benchmarks/q4-cantilever";
-import type { Q4KirschOptions, Q4KirschConvergenceStudy } from "./benchmarks/q4-kirsch";
+import type { Q4KirschOptions, Q4KirschConvergenceStudy, Q4KirschRecoveryRow } from "./benchmarks/q4-kirsch";
+import type { KirschRecoveryConvergenceRow } from "./benchmarks/plate-hole";
 
 export type SolverMethod = "dense" | "sparse";
 export type WorkspaceQ4SolveResult = PlaneStressQ4Result & {
@@ -27,7 +28,9 @@ type WorkerTask =
   | { task: "kirsch-study" }
   | { task: "kirsch-benchmark"; method: SolverMethod; options?: PlateHoleBenchmarkOptions }
   | { task: "q4-cantilever-study" }
-  | { task: "q4-kirsch-study"; options?: Omit<Q4KirschOptions, "circumferentialDivisions" | "radialDivisions"> };
+  | { task: "q4-kirsch-study"; options?: Omit<Q4KirschOptions, "circumferentialDivisions" | "radialDivisions"> }
+  | { task: "cst-recovery-study" }
+  | { task: "q4-recovery-study" };
 type WorkerRequest = WorkerTask & { id: number };
 type WorkerResponse = { id: number; ok: true; data: unknown } | { id: number; ok: false; error: string };
 
@@ -103,4 +106,12 @@ export function runQ4KirschConvergenceStudyInWorker(
   options?: Omit<Q4KirschOptions, "circumferentialDivisions" | "radialDivisions">
 ): Promise<Q4KirschConvergenceStudy> {
   return requestWorker<Q4KirschConvergenceStudy>({ task: "q4-kirsch-study", options });
+}
+
+export function runCSTKirschRecoveryStudyInWorker(): Promise<KirschRecoveryConvergenceRow[]> {
+  return requestWorker<KirschRecoveryConvergenceRow[]>({ task: "cst-recovery-study" });
+}
+
+export function runQ4KirschRecoveryStudyInWorker(): Promise<Q4KirschRecoveryRow[]> {
+  return requestWorker<Q4KirschRecoveryRow[]>({ task: "q4-recovery-study" });
 }
