@@ -16,7 +16,7 @@ export type Q4StressErrorElement = {
   relativeError: number;
 };
 export type Q4StressErrorEstimate = {
-  elements: Q4StressErrorElement[];
+  elements: Q4StressErrorElement[];\n  elementCentroids?: Record<string, { x: number; y: number }>;
   totalErrorEnergy: number;
   totalRecoveredEnergy: number;
   globalRelativeError: number;

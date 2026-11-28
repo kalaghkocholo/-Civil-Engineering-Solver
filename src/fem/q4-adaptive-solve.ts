@@ -1,7 +1,7 @@
 import type { PlaneStressQ4Model } from "../domain/model";
 import type { CSTFormulation } from "./plane-stress-cst";
 import { createQ4AdaptiveMeshRefinementPlan } from "./q4-adaptive-topology";
-import type { Q4StressErrorEstimate } from "./q4-stress-error";
+import type { Q4StressErrorEstimate } from "./q4-stress-error";\nimport type { Q4CriticalZone } from "./q4-adaptive-refinement";
 import { materializeQ4RedRefinement } from "./q4-red-refinement-transfer";
 import { MAX_Q4_DENSE_DOF, solveQ4_2D, type PlaneStressQ4Result } from "./plane-stress-q4";
 import { estimateQ4StressError } from "./q4-stress-error";
@@ -230,7 +230,7 @@ export function solveQ4Adaptive(
       break;
     }
 
-    const plan = createQ4AdaptiveMeshRefinementPlan(model, errorEstimate, markingFraction, refinementLevels);
+    const plan = createQ4AdaptiveMeshRefinementPlan(model, errorEstimate, markingFraction, refinementLevels, options.criticalZones ?? []);
     if (plan.closure.selectedElementIds.length === 0) {
       stopReason = "no-refinement";
       break;

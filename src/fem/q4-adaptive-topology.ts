@@ -1,6 +1,6 @@
 import type { PlaneStressQ4Model } from "../domain/model";
 import { createQ4AdaptiveRefinementPlan, type Q4AdaptiveRefinementPlan } from "./q4-adaptive-refinement";
-import type { Q4StressErrorEstimate } from "./q4-stress-error";
+import type { Q4StressErrorEstimate } from "./q4-stress-error";\nimport type { Q4CriticalZone } from "./q4-adaptive-refinement";
 import { createQ4HangingNodeConstraintPlan, type Q4HangingNodeConstraintPlan } from "./q4-hanging-node";
 import { createQ4RedRefinementPlan, type Q4RedRefinementPlan } from "./q4-red-refinement";
 
