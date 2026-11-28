@@ -60,8 +60,6 @@ export type Q4AdaptiveVsUniformStudy = {
   note: string[];
 };
 
-type StressSample = { x: number; y: number; sx: number; sy: number; txy: number };
-
 function q4ShapeDerivatives(xi: number, eta: number) {
   return [
     [-(1-eta)/4, -(1-xi)/4],
