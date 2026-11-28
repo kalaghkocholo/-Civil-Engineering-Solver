@@ -16,6 +16,8 @@ import { createPathProbeCsv } from "./fem/path-probe-export";
 import { sampleCircularArcPath, sampleCubicBezierPath } from "./fem/path-geometry";
 import { diagnoseCSTStressJumps } from "./fem/stress-jump";
 import StressJumpPanel from "./StressJumpPanel";
+import StressRecoveryPanel from "./StressRecoveryPanel";
+import { recoverCSTNodalStress } from "./fem/stress-recovery";
 
 const initialModel: PlaneStressCSTModel = {
   nodes: [
@@ -63,6 +65,11 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
     if (!result) return { diagnostic: null, error: null };
     try { return { diagnostic: diagnoseCSTStressJumps(model, result, 1), error: null }; }
     catch (cause) { return { diagnostic: null, error: cause instanceof Error ? cause.message : "Stress-jump diagnostic failed." }; }
+  }, [model, result]);
+  const stressRecoveryState = useMemo(() => {
+    if (!result) return { recovery: null, error: null };
+    try { return { recovery: recoverCSTNodalStress(model, result), error: null }; }
+    catch (cause) { return { recovery: null, error: cause instanceof Error ? cause.message : "CST stress recovery failed." }; }
   }, [model, result]);
   const [isSolving, setIsSolving] = useState(false);
   const modelRevision = useRef(0);
@@ -671,6 +678,8 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
         </article>
 
         {result && <StressJumpPanel diagnostic={stressJumpState.diagnostic} error={stressJumpState.error} />}
+        {result && <StressRecoveryPanel recovery={stressRecoveryState.recovery} family="CST" />}
+        {stressRecoveryState.error && <p className="error">{stressRecoveryState.error}</p>}
 
         {result && <article className="panel results cst-path-probe">
           <div className="panel-title"><div><label>RESULTS EXPLORER</label><h2>CST path probe · {pathDefinition.label}</h2></div><small className="success">{pathSampleCount} SAMPLES</small></div>

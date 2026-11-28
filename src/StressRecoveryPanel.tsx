@@ -1,0 +1,35 @@
+import { useState } from "react";
+import type { StressRecoveryResult } from "./fem/stress-recovery";
+
+export default function StressRecoveryPanel({ recovery, family }:{recovery:StressRecoveryResult|null;family:"CST"|"Q4"}) {
+  const [view,setView]=useState<"element"|"averaged">("averaged");
+  if(!recovery)return null;
+  const q4=family==="Q4";
+  const selected=view==="averaged"?"averagedState":"elementState";
+  const title=view==="averaged"?"Material-partitioned nodal average":q4?"Element-nodal extrapolation":"Element-constant stress";
+  return <article className="panel results stress-recovery-panel">
+    <div className="panel-title"><div><label>POST-PROCESSING / STRESS RECOVERY</label><h2>Nodal stress recovery · {family}</h2></div><small className="success">RECOVERED</small></div>
+    <p className="hint">{q4?"Four Gauss-point tensor components are extrapolated to each element corner.":"CST stress and strain are constant inside each element; element values are transferred to its corner nodes."} Select the displayed recovery stage. The original integration-point values remain available in the solver output above.</p>
+    <div className="contour-controls">
+      <label>DISPLAY METHOD<select value={view} onChange={event=>setView(event.target.value as "element"|"averaged")}>
+        <option value="element">{q4?"Extrapolated per-element nodal values":"Element-constant values at nodes"}</option>
+        <option value="averaged">Area-weighted nodal average</option>
+      </select></label>
+      <div className="legend"><span>{title}</span><strong>Max smoothing delta: {(recovery.maxSmoothingDeltaNorm/1e6).toExponential(3)} MPa-equivalent</strong></div>
+    </div>
+    <div className="result-table continuum-result-table">
+      <div className="result-head"><span>NODE / ELEMENT</span><span>MATERIAL</span><span>σX · MPa</span><span>σY · MPa</span><span>τXY · MPa</span><span>σZ · MPa</span><span>VON MISES · MPa</span><span>Δ RECOVERY</span></div>
+      {recovery.contributions.map((item,index)=>{
+        const state=item[selected];
+        return <div className="result-row" key={item.elementId+"-"+item.nodeId+"-"+index}>
+          <strong>{item.nodeId} / {item.elementId}</strong><span>{item.materialId}</span>
+          <span>{(state.stress.sx/1e6).toFixed(4)}</span><span>{(state.stress.sy/1e6).toFixed(4)}</span>
+          <span>{(state.stress.txy/1e6).toFixed(4)}</span><span>{(state.stress.sz/1e6).toFixed(4)}</span>
+          <span>{(state.stress.vonMises/1e6).toFixed(4)}</span>
+          <span>{(item.smoothingDeltaNorm/1e6).toExponential(2)}</span>
+        </div>;
+      })}
+    </div>
+    <p className="disclaimer">RECOVERY LIMITATIONS <span>{recovery.note} Averaging is partitioned by material ID, but same-material sharp stress discontinuities may still be smoothed; inspect the one-sided values and stress-jump diagnostic.</span></p>
+  </article>;
+}

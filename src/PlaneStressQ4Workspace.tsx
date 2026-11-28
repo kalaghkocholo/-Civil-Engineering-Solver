@@ -17,6 +17,8 @@ import { sampleCircularArcPath, sampleCubicBezierPath } from "./fem/path-geometr
 import { assessQ4MeshQuality } from "./fem/q4-mesh-quality";
 import { diagnoseQ4StressJumps } from "./fem/stress-jump";
 import StressJumpPanel from "./StressJumpPanel";
+import StressRecoveryPanel from "./StressRecoveryPanel";
+import { recoverQ4NodalStress } from "./fem/stress-recovery";
 
 type Q4ContourField = "vonMises" | "sx" | "sy" | "txy" | "ex" | "ey" | "gammaXY";
 const Q4_PATH_FIELDS: { value: Q4PathField; label: string; unit: string }[] = [
@@ -105,6 +107,11 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
     if (!result) return { diagnostic: null, error: null };
     try { return { diagnostic: diagnoseQ4StressJumps(model, result, formulation, 1), error: null }; }
     catch (cause) { return { diagnostic: null, error: cause instanceof Error ? cause.message : "Stress-jump diagnostic failed." }; }
+  }, [model, result, formulation]);
+  const stressRecoveryState = useMemo(() => {
+    if (!result) return { recovery: null, error: null };
+    try { return { recovery: recoverQ4NodalStress(model, result, formulation), error: null }; }
+    catch (cause) { return { recovery: null, error: cause instanceof Error ? cause.message : "Q4 stress recovery failed." }; }
   }, [model, result, formulation]);
   const [width, setWidth] = useState(4);
   const [height, setHeight] = useState(2);
@@ -450,6 +457,8 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
         {result && <div className="metrics"><div className="metric"><label>MAX DISPLACEMENT</label><strong>{(result.maxDisplacement * 1000).toFixed(6)}<small> mm</small></strong></div><div className="metric"><label>MAX GAUSS-POINT VON MISES</label><strong>{(maxStress / 1e6).toFixed(4)}<small> MPa</small></strong></div><div className="metric"><label>FREE-DOF RESIDUAL</label><strong>{result.freeDofResidual.toExponential(2)}<small> N</small></strong></div><div className="metric"><label>FORCE BALANCE</label><strong>{result.forceBalance.resultant.toExponential(2)}<small> N</small></strong></div></div>}
       </article>
       {result && <StressJumpPanel diagnostic={stressJumpState.diagnostic} error={stressJumpState.error} />}
+      {result && <StressRecoveryPanel recovery={stressRecoveryState.recovery} family="Q4" />}
+      {stressRecoveryState.error && <p className="error">{stressRecoveryState.error}</p>}
 
       {result && <article className="panel results q4-path-probe">
         <div className="panel-title"><div><label>03 / RESULTS EXPLORER</label><h2>Path probe · {pathDefinition.label}</h2></div><small className="success">{pathSampleCount} SAMPLES</small></div>
