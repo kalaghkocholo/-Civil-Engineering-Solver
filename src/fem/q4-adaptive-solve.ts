@@ -3,7 +3,7 @@ import type { CSTFormulation } from "./plane-stress-cst";
 import { createQ4AdaptiveMeshRefinementPlan } from "./q4-adaptive-topology";
 import type { Q4StressErrorEstimate } from "./q4-stress-error";
 import { materializeQ4RedRefinement } from "./q4-red-refinement-transfer";
-import { solveQ4_2D, type PlaneStressQ4Result } from "./plane-stress-q4";
+import { MAX_Q4_DENSE_DOF, solveQ4_2D, type PlaneStressQ4Result } from "./plane-stress-q4";
 import { estimateQ4StressError } from "./q4-stress-error";
 
 export type Q4AdaptiveSolveStepResult = {
@@ -54,5 +54,168 @@ export function solveQ4AdaptiveRefinementStep(
     transferAudit: transfer.audit,
     requiresHangingNodeMpc: transfer.requiresHangingNodeMpc,
     note: "One adaptive Q4 cycle completed: Dörfler marking, 2:1 closure, red refinement, load/support transfer, MPC-constrained linear solve, and a new recovery-based error indicator. The indicator is heuristic, the solver remains dense and limited to 300 DOFs, and this result is not a certified convergence or accuracy guarantee."
+  };
+}
+
+export type Q4AdaptiveStopReason =
+  | "target-indicator"
+  | "max-cycles"
+  | "max-dofs"
+  | "solver-limit"
+  | "stagnation"
+  | "no-refinement";
+
+export type Q4AdaptiveCycleRecord = {
+  cycle: number;
+  nodes: number;
+  elements: number;
+  degreesOfFreedom: number;
+  totalErrorEnergy: number;
+  globalRelativeError: number;
+  maxElementErrorEnergy: number;
+  forceBalanceResultant: number;
+  freeDofResidual: number;
+  refinedParentCount: number;
+};
+
+export type Q4AdaptiveSolveOptions = {
+  /** Maximum completed refinement cycles; the initial solve is cycle zero. */
+  maxCycles?: number;
+  /** Stop when the heuristic global relative indicator is at or below this value. */
+  targetGlobalRelativeIndicator?: number;
+  /** User-configured DOF ceiling; the dense solver imposes an absolute 300-DOF ceiling. */
+  maxDegreesOfFreedom?: number;
+  /** A cycle is stagnant when its relative indicator reduction is below this threshold. */
+  minRelativeIndicatorReduction?: number;
+  /** Number of consecutive stagnant cycles required to stop. */
+  stagnationWindow?: number;
+  /** Dörfler marking fraction used for every cycle. */
+  markingFraction?: number;
+  formulation?: CSTFormulation;
+};
+
+export type Q4AdaptiveSolveResult = {
+  model: PlaneStressQ4Model;
+  solve: PlaneStressQ4Result;
+  errorEstimate: Q4StressErrorEstimate;
+  refinementLevels: Record<string, number>;
+  history: Q4AdaptiveCycleRecord[];
+  cyclesCompleted: number;
+  stopReason: Q4AdaptiveStopReason;
+  note: string;
+};
+
+function createCycleRecord(
+  cycle: number,
+  model: PlaneStressQ4Model,
+  solve: PlaneStressQ4Result,
+  estimate: Q4StressErrorEstimate,
+  refinedParentCount: number
+): Q4AdaptiveCycleRecord {
+  return {
+    cycle,
+    nodes: model.nodes.length,
+    elements: model.elements.length,
+    degreesOfFreedom: 2 * model.nodes.length,
+    totalErrorEnergy: estimate.totalErrorEnergy,
+    globalRelativeError: estimate.globalRelativeError,
+    maxElementErrorEnergy: Math.max(0, ...estimate.elements.map(row => row.errorEnergy)),
+    forceBalanceResultant: solve.forceBalance.resultant,
+    freeDofResidual: solve.freeDofResidual,
+    refinedParentCount
+  };
+}
+
+/**
+ * Runs repeated local Q4 refinement cycles. Stopping uses the heuristic
+ * recovery/jump indicator, stagnation, cycle and DOF limits; it is not a
+ * certified error-convergence test. The current dense solver caps the mesh
+ * at 300 total DOFs.
+ */
+export function solveQ4Adaptive(
+  initialModel: PlaneStressQ4Model,
+  options: Q4AdaptiveSolveOptions = {}
+): Q4AdaptiveSolveResult {
+  const maxCycles = options.maxCycles ?? 5;
+  const target = options.targetGlobalRelativeIndicator ?? 0.05;
+  const requestedMaxDofs = options.maxDegreesOfFreedom ?? MAX_Q4_DENSE_DOF;
+  const minReduction = options.minRelativeIndicatorReduction ?? 0.01;
+  const stagnationWindow = options.stagnationWindow ?? 2;
+  const markingFraction = options.markingFraction ?? 0.5;
+  const formulation = options.formulation ?? "plane-stress";
+
+  if (!Number.isSafeInteger(maxCycles) || maxCycles < 0) throw new Error("Adaptive Q4 maxCycles must be a non-negative integer.");
+  if (!Number.isFinite(target) || target < 0) throw new Error("Adaptive Q4 target indicator must be finite and non-negative.");
+  if (!Number.isSafeInteger(requestedMaxDofs) || requestedMaxDofs < 2 || requestedMaxDofs % 2 !== 0) {
+    throw new Error("Adaptive Q4 maximum DOFs must be a positive even integer.");
+  }
+  if (!Number.isFinite(minReduction) || minReduction < 0 || minReduction >= 1) {
+    throw new Error("Adaptive Q4 minimum relative indicator reduction must be in [0, 1).");
+  }
+  if (!Number.isSafeInteger(stagnationWindow) || stagnationWindow < 1) {
+    throw new Error("Adaptive Q4 stagnation window must be a positive integer.");
+  }
+
+  let model = initialModel;
+  let solve = solveQ4_2D(model, formulation);
+  let errorEstimate = estimateQ4StressError(model, solve, formulation);
+  let refinementLevels: Record<string, number> = {};
+  const history: Q4AdaptiveCycleRecord[] = [createCycleRecord(0, model, solve, errorEstimate, 0)];
+  let cyclesCompleted = 0;
+  let stagnantCycles = 0;
+  let stopReason: Q4AdaptiveStopReason = "max-cycles";
+  const effectiveMaxDofs = Math.min(requestedMaxDofs, MAX_Q4_DENSE_DOF);
+
+  while (true) {
+    if (errorEstimate.globalRelativeError <= target) {
+      stopReason = "target-indicator";
+      break;
+    }
+    if (cyclesCompleted >= maxCycles) {
+      stopReason = "max-cycles";
+      break;
+    }
+
+    const plan = createQ4AdaptiveMeshRefinementPlan(model, errorEstimate, markingFraction, refinementLevels);
+    if (plan.closure.selectedElementIds.length === 0) {
+      stopReason = "no-refinement";
+      break;
+    }
+    const predictedDofs = 2 * (model.nodes.length + plan.redRefinement.addedNodes.length);
+    if (predictedDofs > effectiveMaxDofs) {
+      stopReason = requestedMaxDofs < MAX_Q4_DENSE_DOF ? "max-dofs" : "solver-limit";
+      break;
+    }
+
+    const step = solveQ4AdaptiveRefinementStep(
+      model, errorEstimate, markingFraction, refinementLevels, formulation
+    );
+    const previousIndicator = errorEstimate.globalRelativeError;
+    model = step.refinedModel;
+    solve = step.solve;
+    errorEstimate = step.nextErrorEstimate;
+    refinementLevels = step.refinementLevels;
+    cyclesCompleted++;
+    history.push(createCycleRecord(
+      cyclesCompleted, model, solve, errorEstimate, step.plan.closure.selectedElementIds.length
+    ));
+
+    const relativeReduction = previousIndicator > 0
+      ? (previousIndicator - errorEstimate.globalRelativeError) / previousIndicator
+      : 0;
+    stagnantCycles = relativeReduction < minReduction ? stagnantCycles + 1 : 0;
+    if (errorEstimate.globalRelativeError <= target) {
+      stopReason = "target-indicator";
+      break;
+    }
+    if (stagnantCycles >= stagnationWindow) {
+      stopReason = "stagnation";
+      break;
+    }
+  }
+
+  return {
+    model, solve, errorEstimate, refinementLevels, history, cyclesCompleted, stopReason,
+    note: "Multi-cycle adaptive Q4 linear-static solve completed. History records the initial mesh (cycle 0) and every solved refined mesh. Stopping is based on a heuristic SPR-plus-interior-traction-jump indicator, stagnation, user limits, or the dense solver's 300-DOF ceiling; it is not a certified error bound or proof of convergence. Adaptive Q4 MPC solving remains dense, so larger meshes require a sparse MPC-capable backend."
   };
 }

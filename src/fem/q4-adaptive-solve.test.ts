@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PlaneStressQ4Model } from "../domain/model";
 import type { Q4StressErrorEstimate } from "./q4-stress-error";
-import { solveQ4AdaptiveRefinementStep } from "./q4-adaptive-solve";
+import { solveQ4Adaptive, solveQ4AdaptiveRefinementStep } from "./q4-adaptive-solve";
 
 const model: PlaneStressQ4Model = {
   nodes: [
@@ -64,5 +64,50 @@ describe("end-to-end adaptive Q4 solve step", () => {
   it("rejects an error estimate that marks an unknown element", () => {
     const invalid = { ...estimate, elements: [{ ...estimate.elements[0], elementId: "absent" }] };
     expect(() => solveQ4AdaptiveRefinementStep(model, invalid)).toThrow(/unknown Q4 element/);
+  });
+});
+
+describe("multi-cycle adaptive Q4 solve", () => {
+  it("records cycle zero and stops immediately when the indicator target is met", () => {
+    const result = solveQ4Adaptive(model, { targetGlobalRelativeIndicator: 1, maxCycles: 4 });
+    expect(result.cyclesCompleted).toBe(0);
+    expect(result.history).toHaveLength(1);
+    expect(result.history[0].cycle).toBe(0);
+    expect(result.stopReason).toBe("target-indicator");
+  });
+
+  it("honors the configured DOF ceiling before changing the mesh", () => {
+    const result = solveQ4Adaptive(model, {
+      targetGlobalRelativeIndicator: 0,
+      maxDegreesOfFreedom: 12,
+      maxCycles: 4
+    });
+    expect(result.cyclesCompleted).toBe(0);
+    expect(result.model.nodes).toHaveLength(model.nodes.length);
+    expect(result.stopReason).toBe("max-dofs");
+    expect(result.history[0].degreesOfFreedom).toBe(12);
+  });
+
+  it("runs repeated cycles and retains equilibrium and mesh history", () => {
+    const result = solveQ4Adaptive(model, {
+      targetGlobalRelativeIndicator: 0,
+      maxCycles: 2,
+      maxDegreesOfFreedom: 300,
+      stagnationWindow: 3
+    });
+    expect(result.cyclesCompleted).toBeGreaterThan(0);
+    expect(result.history).toHaveLength(result.cyclesCompleted + 1);
+    expect(result.history.map(row => row.cycle)).toEqual(
+      Array.from({ length: result.cyclesCompleted + 1 }, (_, index) => index)
+    );
+    expect(result.history.every(row => Number.isFinite(row.globalRelativeError))).toBe(true);
+    expect(result.history.every(row => row.forceBalanceResultant < 1e-7)).toBe(true);
+    expect(result.stopReason).toBe("max-cycles");
+  });
+
+  it("validates user stopping options", () => {
+    expect(() => solveQ4Adaptive(model, { maxCycles: -1 })).toThrow(/maxCycles/);
+    expect(() => solveQ4Adaptive(model, { maxDegreesOfFreedom: 11 })).toThrow(/maximum DOFs/);
+    expect(() => solveQ4Adaptive(model, { stagnationWindow: 0 })).toThrow(/stagnation window/);
   });
 });
