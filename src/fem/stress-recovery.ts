@@ -18,7 +18,7 @@ export type NodalRecoveryContribution = {
 export type StressRecoveryOptions = { maxNormalizedJump?:number };
 const DEFAULT_MAX_NORMALIZED_JUMP = 0.25;
 export type StressRecoveryResult = {
-  method:"CST-area-weighted-material-region-average"|"Q4-gauss-point-extrapolation-and-area-weighted-material-region-average";
+  method:"CST-area-weighted-material-region-average"|"Q4-gauss-point-extrapolation-and-area-weighted-material-region-average"|"Q4-linear-polynomial-SPR";
   contributions:NodalRecoveryContribution[];
   note:string;
   maxSmoothingDeltaNorm:number;
@@ -141,4 +141,100 @@ export function recoverQ4NodalStress(
   const threshold=options.maxNormalizedJump??DEFAULT_MAX_NORMALIZED_JUMP;
   return assembleContributions("Q4-gauss-point-extrapolation-and-area-weighted-material-region-average",raw,
     "Q4 tensor components are extrapolated from four 2x2 Gauss points; von Mises is recomputed from the tensor. Nodal averaging is restricted to edge-connected same-material contributions with normalized tensor-stress jump <= "+threshold+". This heuristic is not an error estimator; extrapolated values may overshoot.",elementAdjacency(model.elements),threshold);
+}
+
+
+type SPRSample = { x:number; y:number; weight:number; values:number[] };
+
+/** Weighted first-order polynomial least-squares fit in a node-centred, scaled coordinate patch. */
+function fitSPRAtNode(samples: SPRSample[], node:{x:number;y:number}, scale:number):number[] {
+  if(samples.length<3) throw new Error("Q4 SPR patch has fewer than three Gauss-point samples.");
+  const normal=Array.from({length:3},()=>[0,0,0]);
+  const rhs=Array.from({length:7},()=>[0,0,0]);
+  for(const sample of samples) {
+    const basis=[1,(sample.x-node.x)/scale,(sample.y-node.y)/scale];
+    if(!Number.isFinite(sample.weight)||sample.weight<=0||!basis.every(Number.isFinite)||!sample.values.every(Number.isFinite))
+      throw new Error("Q4 SPR patch contains invalid coordinates, weights, or Gauss-point values.");
+    for(let i=0;i<3;i++) for(let j=0;j<3;j++) normal[i][j]+=sample.weight*basis[i]*basis[j];
+    for(let component=0;component<7;component++) for(let i=0;i<3;i++)
+      rhs[component][i]+=sample.weight*basis[i]*sample.values[component];
+  }
+  const solve=(matrix:number[][], vector:number[])=>{
+    const a=matrix.map((row,i)=>[...row,vector[i]]);
+    let matrixScale=Math.max(...matrix.flat().map(Math.abs));
+    if(!(matrixScale>0)||!Number.isFinite(matrixScale)) throw new Error("Q4 SPR patch is rank deficient.");
+    for(let col=0;col<3;col++) {
+      let pivot=col;
+      for(let row=col+1;row<3;row++) if(Math.abs(a[row][col])>Math.abs(a[pivot][col])) pivot=row;
+      if(!Number.isFinite(a[pivot][col])||Math.abs(a[pivot][col])<=matrixScale*1e-11)
+        throw new Error("Q4 SPR patch is rank deficient; first-order polynomial recovery is unavailable.");
+      [a[col],a[pivot]]=[a[pivot],a[col]];
+      const diagonal=a[col][col];
+      for(let j=col;j<=3;j++) a[col][j]/=diagonal;
+      for(let row=0;row<3;row++) { if(row===col) continue; const factor=a[row][col]; for(let j=col;j<=3;j++) a[row][j]-=factor*a[col][j]; }
+    }
+    return a.map(row=>row[3]);
+  };
+  // At the target node the scaled coordinates are (0,0), so the fitted value is the intercept.
+  return rhs.map(vector=>solve(normal,vector)[0]);
+}
+
+/**
+ * Superconvergent Patch Recovery (SPR) using a weighted linear polynomial
+ * least-squares fit to raw Q4 Gauss-point tensor/strain components on each
+ * material- and stress-jump-partitioned nodal patch. This is not the
+ * superconvergent variant requiring a proven superconvergence location.
+ */
+export function recoverQ4NodalStressSPR(
+  model:PlaneStressQ4Model,result:PlaneStressQ4Result,formulation:CSTFormulation="plane-stress",options:StressRecoveryOptions={}
+):StressRecoveryResult {
+  const extrapolated=recoverQ4NodalStress(model,result,formulation,options);
+  const nodeById=new Map(model.nodes.map(node=>[node.id,node]));
+  const elementById=new Map(model.elements.map(element=>[element.id,element]));
+  const groups=new Map<string,NodalRecoveryContribution[]>();
+  for(const contribution of extrapolated.contributions) {
+    const key=contribution.nodeId+"\\u0000"+contribution.regionId;
+    const group=groups.get(key)??[]; group.push(contribution); groups.set(key,group);
+  }
+  const g=1/Math.sqrt(3), expected:[number,number][]=[[-g,-g],[-g,g],[g,-g],[g,g]];
+  const recovered:NodalRecoveryContribution[]=[];
+  for(const group of groups.values()) {
+    const first=group[0], node=nodeById.get(first.nodeId);
+    if(!node) throw new Error("Q4 SPR patch references a missing target node.");
+    const elementIds=[...new Set(group.map(item=>item.elementId))];
+    const samples:SPRSample[]=[];
+    for(const elementId of elementIds) {
+      const element=elementById.get(elementId), elementResult=result.elements[elementId];
+      if(!element||!elementResult||elementResult.integrationPoints.length!==4)
+        throw new Error("Q4 SPR patch requires four Gauss-point states for every contributing element.");
+      const coordinates=element.nodes.map(id=>nodeById.get(id));
+      if(coordinates.some(value=>!value)) throw new Error("Q4 SPR element references a missing node.");
+      for(let i=0;i<4;i++) {
+        const point=elementResult.integrationPoints[i];
+        if(Math.abs(point.xi-expected[i][0])>1e-8||Math.abs(point.eta-expected[i][1])>1e-8)
+          throw new Error("Q4 SPR Gauss-point ordering or coordinates are unexpected.");
+        if(!Number.isFinite(point.determinantJ)||point.determinantJ<=0)
+          throw new Error("Q4 SPR requires positive finite Gauss-point Jacobians.");
+        const shape=q4ShapeFunctions(point.xi,point.eta);
+        const x=shape.reduce((sum,value,index)=>sum+value*coordinates[index]!.x,0);
+        const y=shape.reduce((sum,value,index)=>sum+value*coordinates[index]!.y,0);
+        const material=model.materials.find(item=>item.id===element.material);
+        if(!material) throw new Error("Q4 SPR element references a missing material.");
+        samples.push({x,y,weight:point.determinantJ*material.thickness,values:[
+          point.stress.sx,point.stress.sy,point.stress.txy,formulation==="plane-strain"?point.stress.sz:0,
+          point.strain.ex,point.strain.ey,point.strain.gammaXY
+        ]});
+      }
+    }
+    const scale=Math.max(...samples.map(sample=>Math.hypot(sample.x-node.x,sample.y-node.y)),Number.MIN_VALUE);
+    const fitted=fitSPRAtNode(samples,node,scale);
+    const stress={sx:fitted[0],sy:fitted[1],txy:fitted[2],sz:formulation==="plane-strain"?fitted[3]:0};
+    const state:RecoveredContinuumState={stress:{...stress,vonMises:vonMises(stress)},strain:{ex:fitted[4],ey:fitted[5],gammaXY:fitted[6]}};
+    if(!finiteState(state)||!Number.isFinite(state.stress.vonMises)) throw new Error("Q4 SPR produced non-finite recovered nodal values.");
+    for(const contribution of group) recovered.push({...contribution,averagedState:state,
+      smoothingDeltaNorm:differenceNorm(contribution.elementState,state),sprPatchSampleCount:samples.length,sprPolynomialOrder:1});
+  }
+  return {method:"Q4-linear-polynomial-SPR",contributions:recovered,
+    note:"Linear-polynomial Superconvergent Patch Recovery (SPR): seven stress/strain components are fitted by weighted least squares to raw 2x2 Gauss-point samples in each node-centred patch. Patches are partitioned by material and stress-jump regions; rank-deficient patches are rejected rather than silently downgraded. This is a recovery estimate, not a certified error bound; linear fits may be biased near singularities, interfaces, and strong gradients.",
+    maxSmoothingDeltaNorm:recovered.reduce((max,item)=>Math.max(max,item.smoothingDeltaNorm),0)};
 }
