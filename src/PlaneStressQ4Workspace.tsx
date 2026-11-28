@@ -415,7 +415,10 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
           <label>PATH GEOMETRY<select value={pathType} onChange={event => setPathType(event.target.value as "polyline" | "arc" | "bezier")}><option value="polyline">Polyline</option><option value="arc">Circular arc</option><option value="bezier">Cubic Bézier</option></select></label>
           {pathType !== "arc" && <>
             <label>START X · m<input type="number" step="any" value={pathStartX} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setPathStartX(e.currentTarget.valueAsNumber)} /></label>
-                </>}
+            <label>START Y · m<input type="number" step="any" value={pathStartY} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setPathStartY(e.currentTarget.valueAsNumber)} /></label>
+            <label>END X · m<input type="number" step="any" value={pathEndX} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setPathEndX(e.currentTarget.valueAsNumber)} /></label>
+            <label>END Y · m<input type="number" step="any" value={pathEndY} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setPathEndY(e.currentTarget.valueAsNumber)} /></label>
+          </>}
           {pathType === "arc" && <>
             <label>ARC CENTER X · m<input type="number" step="any" value={arcCenterX} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setArcCenterX(e.currentTarget.valueAsNumber)} /></label>
             <label>ARC CENTER Y · m<input type="number" step="any" value={arcCenterY} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setArcCenterY(e.currentTarget.valueAsNumber)} /></label>
@@ -430,10 +433,6 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
             <label>CONTROL 2 X · m<input type="number" step="any" value={bezierControl2X} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setBezierControl2X(e.currentTarget.valueAsNumber)} /></label>
             <label>CONTROL 2 Y · m<input type="number" step="any" value={bezierControl2Y} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setBezierControl2Y(e.currentTarget.valueAsNumber)} /></label>
           </>}
-
-          <label>START Y · m<input type="number" step="any" value={pathStartY} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setPathStartY(e.currentTarget.valueAsNumber)} /></label>
-          <label>END X · m<input type="number" step="any" value={pathEndX} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setPathEndX(e.currentTarget.valueAsNumber)} /></label>
-          <label>END Y · m<input type="number" step="any" value={pathEndY} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setPathEndY(e.currentTarget.valueAsNumber)} /></label>
           <label>NUMBER OF SAMPLES<input aria-label="Q4 path sample count" type="number" min={2} max={1001} step={1} value={pathSampleCount} onChange={e => { const value = e.currentTarget.valueAsNumber; if (Number.isFinite(value)) setPathSampleCount(Math.max(2, Math.min(1001, Math.round(value)))); }} /></label>
           <label className="path-comparison-toggle"><input type="checkbox" checked={pathComparisonEnabled} onChange={event => setPathComparisonEnabled(event.currentTarget.checked)} /> COMPARE WITH PATH B</label>
           {pathComparisonEnabled && <>
