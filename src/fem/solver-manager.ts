@@ -1,0 +1,88 @@
+/**
+ * Deterministic backend selection for the supported 2D linear-elastic FEM kernels.
+ * Dense direct remains the small-model reference path; sparse PCG is experimental.
+ */
+import type { PlaneStressCSTModel, PlaneStressQ4Model } from "../domain/model";
+import { MAX_CST_DENSE_DOF, solveCST2D, type CSTFormulation, type PlaneStressCSTResult } from "./plane-stress-cst";
+import { MAX_SPARSE_CST_DOF, solveCST2DSparse, type SparseCSTOptions, type SparsePlaneStressCSTResult } from "./plane-stress-cst-sparse";
+import { MAX_Q4_DENSE_DOF, solveQ4_2D, type PlaneStressQ4Result } from "./plane-stress-q4";
+import { MAX_SPARSE_Q4_DOF, solveQ4_2DSparse, type SparseQ4Options, type SparsePlaneStressQ4Result } from "./plane-stress-q4-sparse";
+import type { Q4HangingNodeConstraint } from "./q4-hanging-node";
+
+export type SolverBackend = "auto" | "dense" | "sparse";
+export type SolverSelection = {
+  requestedBackend: SolverBackend;
+  selectedBackend: Exclude<SolverBackend, "auto">;
+  dofCount: number;
+  denseThreshold: number;
+  reason: string;
+};
+export type SolverManagerOptions = {
+  backend?: SolverBackend;
+  denseThreshold?: number;
+  sparseTolerance?: number;
+  sparseMaxIterations?: number;
+  q4Preconditioner?: SparseQ4Options["preconditioner"];
+};
+export type ManagedCSTResult = (PlaneStressCSTResult | SparsePlaneStressCSTResult) & { solverSelection: SolverSelection };
+export type ManagedQ4Result = (PlaneStressQ4Result | SparsePlaneStressQ4Result) & { solverSelection: SolverSelection };
+
+export function chooseLinearSolverBackend(
+  dofCount: number, requestedBackend: SolverBackend = "auto", denseThreshold = 300
+): SolverSelection {
+  if (!Number.isInteger(dofCount) || dofCount < 1) throw new Error("Solver manager DOF count must be a positive integer.");
+  if (requestedBackend !== "auto" && requestedBackend !== "dense" && requestedBackend !== "sparse") {
+    throw new Error("Solver manager backend must be auto, dense or sparse.");
+  }
+  if (!Number.isInteger(denseThreshold) || denseThreshold < 1 || denseThreshold > 300) {
+    throw new Error("Solver manager dense threshold must be an integer from 1 through the 300-DOF dense-kernel limit.");
+  }
+  if (requestedBackend === "dense") return {
+    requestedBackend, selectedBackend: "dense", dofCount, denseThreshold,
+    reason: "Dense direct was explicitly requested; the dense kernel enforces its own 300-DOF limit."
+  };
+  if (requestedBackend === "sparse") return {
+    requestedBackend, selectedBackend: "sparse", dofCount, denseThreshold,
+    reason: "Sparse iterative solving was explicitly requested; the sparse kernel enforces its own 10,000-DOF limit."
+  };
+  if (dofCount <= denseThreshold) return {
+    requestedBackend, selectedBackend: "dense", dofCount, denseThreshold,
+    reason: "Automatic policy selects dense direct at or below the configured small-model threshold."
+  };
+  return {
+    requestedBackend, selectedBackend: "sparse", dofCount, denseThreshold,
+    reason: "Automatic policy selects the current experimental sparse iterative backend above the small-model threshold."
+  };
+}
+
+function configuredThreshold(options: SolverManagerOptions, denseLimit: number): number {
+  return options.denseThreshold ?? denseLimit;
+}
+
+export function solveCSTWithManagedSolver(
+  model: PlaneStressCSTModel, formulation: CSTFormulation = "plane-stress", options: SolverManagerOptions = {}
+): ManagedCSTResult {
+  const selection = chooseLinearSolverBackend(2 * model.nodes.length, options.backend ?? "auto",
+    configuredThreshold(options, MAX_CST_DENSE_DOF));
+  const result = selection.selectedBackend === "dense"
+    ? solveCST2D(model, formulation)
+    : solveCST2DSparse(model, formulation, {
+      tolerance: options.sparseTolerance, maxIterations: options.sparseMaxIterations
+    } satisfies SparseCSTOptions);
+  return { ...result, solverSelection: selection };
+}
+
+export function solveQ4WithManagedSolver(
+  model: PlaneStressQ4Model, formulation: CSTFormulation = "plane-stress",
+  options: SolverManagerOptions = {}, hangingNodeConstraints: Q4HangingNodeConstraint[] = []
+): ManagedQ4Result {
+  const selection = chooseLinearSolverBackend(2 * model.nodes.length, options.backend ?? "auto",
+    configuredThreshold(options, MAX_Q4_DENSE_DOF));
+  const result = selection.selectedBackend === "dense"
+    ? solveQ4_2D(model, formulation, hangingNodeConstraints)
+    : solveQ4_2DSparse(model, formulation, {
+      tolerance: options.sparseTolerance, maxIterations: options.sparseMaxIterations,
+      preconditioner: options.q4Preconditioner
+    } satisfies SparseQ4Options, hangingNodeConstraints);
+  return { ...result, solverSelection: selection };
+}

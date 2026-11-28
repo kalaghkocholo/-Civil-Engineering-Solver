@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+import type { PlaneStressCSTModel, PlaneStressQ4Model } from "../domain/model";
+import { chooseLinearSolverBackend, solveCSTWithManagedSolver, solveQ4WithManagedSolver } from "./solver-manager";
+
+const material = { id: "mat", E: 200e9, nu: 0.3, thickness: 0.01 };
+
+function q4Patch(divisions: number): PlaneStressQ4Model {
+  const nodes: PlaneStressQ4Model["nodes"] = [];
+  const elements: PlaneStressQ4Model["elements"] = [];
+  for (let j = 0; j <= divisions; j++) for (let i = 0; i <= divisions; i++) {
+    nodes.push({ id: `N${i}_${j}`, x: i / divisions, y: j / divisions });
+  }
+  const id = (i: number, j: number) => `N${i}_${j}`;
+  for (let j = 0; j < divisions; j++) for (let i = 0; i < divisions; i++) {
+    elements.push({ id: `Q${elements.length + 1}`, nodes: [id(i,j), id(i+1,j), id(i+1,j+1), id(i,j+1)], material: "mat" });
+  }
+  const affine = (x: number, y: number) => ({ ux: 1e-4 * x + 5e-5 * y, uy: -1e-4 * y + 5e-5 * x });
+  return {
+    nodes, elements, materials: [material], loads: [],
+    supports: nodes.filter(node => node.x === 0 || node.x === 1 || node.y === 0 || node.y === 1)
+      .map(node => ({ node: node.id, ...affine(node.x, node.y) }))
+  };
+}
+
+function cstPatch(): PlaneStressCSTModel {
+  return {
+    nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 }, { id: "C", x: 1, y: 1 }, { id: "D", x: 0, y: 1 }],
+    elements: [
+      { id: "T1", nodes: ["A", "B", "C"], material: "mat" },
+      { id: "T2", nodes: ["A", "C", "D"], material: "mat" }
+    ],
+    materials: [material], loads: [],
+    supports: [
+      { node: "A", ux: 0, uy: 0 }, { node: "B", ux: 1e-4, uy: 0 },
+      { node: "C", ux: 1e-4, uy: -1e-4 }, { node: "D", ux: 0, uy: -1e-4 }
+    ]
+  };
+}
+
+describe("linear FEM solver manager", () => {
+  it("selects dense direct for small systems and sparse above the configured threshold", () => {
+    expect(chooseLinearSolverBackend(300)).toMatchObject({ selectedBackend: "dense", denseThreshold: 300 });
+    expect(chooseLinearSolverBackend(302)).toMatchObject({ selectedBackend: "sparse", denseThreshold: 300 });
+    expect(chooseLinearSolverBackend(120, "auto", 100)).toMatchObject({ selectedBackend: "sparse", denseThreshold: 100 });
+  });
+  it("preserves explicit backend requests and explains the decision", () => {
+    expect(chooseLinearSolverBackend(20, "sparse").reason).toMatch(/explicitly requested/);
+    expect(chooseLinearSolverBackend(400, "dense").selectedBackend).toBe("dense");
+  });
+  it("rejects invalid DOF counts, backend names and thresholds", () => {
+    expect(() => chooseLinearSolverBackend(0)).toThrow(/positive integer/);
+    expect(() => chooseLinearSolverBackend(4, "invalid" as never)).toThrow(/backend/);
+    expect(() => chooseLinearSolverBackend(4, "auto", 301)).toThrow(/dense threshold/);
+  });
+  it("automatically solves a small Q4 patch with dense direct and reports policy", () => {
+    const result = solveQ4WithManagedSolver(q4Patch(2));
+    expect(result.solverSelection).toMatchObject({ requestedBackend: "auto", selectedBackend: "dense", dofCount: 18 });
+    expect(result.displacement.N1_1.ux).toBeCloseTo(1.5e-4, 12);
+    expect(result.forceBalance.resultant).toBeLessThan(1e-4);
+  });
+  it("automatically routes a Q4 model above 300 DOFs to sparse IC(0)-PCG", () => {
+    const result = solveQ4WithManagedSolver(q4Patch(12), "plane-stress", { sparseTolerance: 1e-10 });
+    expect(result.solverSelection.selectedBackend).toBe("sparse");
+    expect("solver" in result).toBe(true);
+    if ("solver" in result) {
+      expect(result.solver.method).toBe("incomplete-cholesky-zero-fill-pcg");
+      expect(result.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
+    }
+    expect(result.freeDofResidual).toBeLessThan(1e-3);
+    expect(result.forceBalance.resultant).toBeLessThan(1e-3);
+  });
+  it("allows explicit Jacobi selection on the sparse Q4 path", () => {
+    const result = solveQ4WithManagedSolver(q4Patch(12), "plane-stress", { backend: "sparse", q4Preconditioner: "jacobi" });
+    expect(result.solverSelection.selectedBackend).toBe("sparse");
+    if ("solver" in result) expect(result.solver.method).toBe("jacobi-preconditioned-conjugate-gradient");
+  });
+  it("routes a small CST patch through dense direct and preserves equilibrium", () => {
+    const result = solveCSTWithManagedSolver(cstPatch());
+    expect(result.solverSelection.selectedBackend).toBe("dense");
+    expect(result.solverSelection.dofCount).toBe(8);
+    expect(result.forceBalance.resultant).toBeLessThan(1e-5);
+  });
+  it("rejects explicit dense selection above the dense kernel limit", () => {
+    expect(() => solveQ4WithManagedSolver(q4Patch(12), "plane-stress", { backend: "dense" }))
+      .toThrow(/Dense Q4 solver limit/);
+  });
+});
