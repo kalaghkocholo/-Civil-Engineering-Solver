@@ -55,8 +55,21 @@ export function createQ4RedRefinementPlan(
     { pair: [3, 0] as const, xi: -1, eta: 0 }
   ] as const;
 
-  const addNode = (node: Node2D) => {
-    if (existingNodeIds.has(node.id)) throw new Error("Q4 red-refinement node identifier collides with an existing node: " + node.id + ".");
+  const addNode = (node: Node2D, allowExistingMidpoint = false) => {
+    const existing = nodeById.get(node.id);
+    if (existing) {
+      if (!allowExistingMidpoint) {
+        throw new Error("Q4 red-refinement node identifier collides with an existing node: " + node.id + ".");
+      }
+      const scale = Math.max(1, Math.abs(existing.x), Math.abs(existing.y), Math.abs(node.x), Math.abs(node.y));
+      if (Math.hypot(existing.x - node.x, existing.y - node.y) > 1e-10 * scale) {
+        throw new Error("Existing Q4 hanging-node midpoint has coordinates inconsistent with the refined edge: " + node.id + ".");
+      }
+      // A previous-cycle hanging node is exactly the midpoint needed when
+      // its coarse-side parent is refined. Reuse it so the interface becomes
+      // conforming instead of creating a duplicate node.
+      return;
+    }
     const previous = addedNodes.get(node.id);
     if (previous) {
       const scale = Math.max(1, Math.abs(previous.x), Math.abs(previous.y), Math.abs(node.x), Math.abs(node.y));
@@ -85,7 +98,7 @@ export function createQ4RedRefinementPlan(
       const a = parent.nodes[aIndex], b = parent.nodes[bIndex];
       const id = createQ4EdgeMidpointNodeId(a, b);
       const point = interpolateQ4(parentNodes, edge.xi, edge.eta);
-      addNode({ id, ...point });
+      addNode({ id, ...point }, true);
       midpointIds.push(id);
     }
     const centerId = "__q4_center__" + encodeURIComponent(parentId);
