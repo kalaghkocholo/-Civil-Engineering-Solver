@@ -11,6 +11,7 @@ import { createPlaneStressQ4Project, MAX_PROJECT_FILE_BYTES, parseProjectJson, p
 import { listProjectsLocally, loadProjectLocally, saveProjectLocally } from "./project-storage";
 import EngineeringReport from "./EngineeringReport";
 import { contourColor, contourRange } from "./fem/plane-stress-postprocess";
+import { extractQ4Path, type Q4PathField } from "./fem/q4-path-probe";
 import { assessQ4MeshQuality } from "./fem/q4-mesh-quality";
 
 type Q4ContourField = "vonMises" | "sx" | "sy" | "txy" | "ex" | "ey" | "gammaXY";
@@ -52,6 +53,10 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   const [model, setModel] = useState<PlaneStressQ4Model>(() => structuredClone(initialModel));
   const [result, setResult] = useState<WorkspaceQ4SolveResult | null>(null);
   const [contourField, setContourField] = useState<Q4ContourField>("vonMises");
+  const [pathStartX, setPathStartX] = useState(0);
+  const [pathStartY, setPathStartY] = useState(0.5);
+  const [pathEndX, setPathEndX] = useState(1);
+  const [pathEndY, setPathEndY] = useState(0.5);
   const [solverMode, setSolverMode] = useState<"auto" | "dense" | "sparse">("auto");
   const [bendingStudy, setBendingStudy] = useState<Q4CantileverStudy | null>(null);
   const [kirschStudy, setKirschStudy] = useState<Q4KirschConvergenceStudy | null>(null);
@@ -204,6 +209,14 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   const contourValues = result ? model.elements.map(element => q4ElementContourValue(result, element.id, contourField)) : [];
   const contourLimits = result ? contourRange(contourValues) : null;
   const contourDefinition = Q4_CONTOUR_FIELDS.find(field => field.value === contourField)!;
+  const pathProbe = result ? extractQ4Path(model, result, {
+    start: { x: pathStartX, y: pathStartY }, end: { x: pathEndX, y: pathEndY }, samples: 61
+  }, contourField as Q4PathField) : null;
+  const pathValues = pathProbe?.samples.filter(sample => sample.value !== null).map(sample => sample.value as number) ?? [];
+  const pathLimits = pathValues.length ? contourRange(pathValues) : null;
+  const pathUnit = contourDefinition.unit;
+  const pathDisplay = (value: number) => contourField === "ux" || contourField === "uy" || contourField === "displacement"
+    ? value * 1000 : contourField === "ex" || contourField === "ey" || contourField === "gammaXY" ? value * 1e6 : value / 1e6;
   const meshQuality = (() => { try { return assessQ4MeshQuality(model); } catch { return null; } })();
   const xs = model.nodes.map(node => node.x), ys = model.nodes.map(node => node.y);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
@@ -280,6 +293,41 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
         {result && <div className="contour-controls"><label>RESULT FIELD<select value={contourField} onChange={event => setContourField(event.target.value as Q4ContourField)}>{Q4_CONTOUR_FIELDS.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}</select></label><div className="legend"><span>{contourDefinition.label} · element mean</span><strong>{contourLimits ? contourLimits.min.toExponential(3) : "—"} {contourDefinition.unit}</strong><strong>{contourLimits ? contourLimits.max.toExponential(3) : "—"} {contourDefinition.unit}</strong></div></div>}
         {result && <div className="metrics"><div className="metric"><label>MAX DISPLACEMENT</label><strong>{(result.maxDisplacement * 1000).toFixed(6)}<small> mm</small></strong></div><div className="metric"><label>MAX GAUSS-POINT VON MISES</label><strong>{(maxStress / 1e6).toFixed(4)}<small> MPa</small></strong></div><div className="metric"><label>FREE-DOF RESIDUAL</label><strong>{result.freeDofResidual.toExponential(2)}<small> N</small></strong></div><div className="metric"><label>FORCE BALANCE</label><strong>{result.forceBalance.resultant.toExponential(2)}<small> N</small></strong></div></div>}
       </article>
+      {result && <article className="panel results q4-path-probe">
+        <div className="panel-title"><div><label>03 / RESULTS EXPLORER</label><h2>Path probe · {contourDefinition.label}</h2></div><small className="success">61 SAMPLES</small></div>
+        <p className="hint">Define a straight path in model coordinates (m). Samples outside the mesh are retained as gaps; no extrapolation beyond the mesh is performed.</p>
+        <div className="mesh-generator-controls">
+          <label>START X · m<input type="number" step="any" value={pathStartX} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setPathStartX(e.currentTarget.valueAsNumber)} /></label>
+          <label>START Y · m<input type="number" step="any" value={pathStartY} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setPathStartY(e.currentTarget.valueAsNumber)} /></label>
+          <label>END X · m<input type="number" step="any" value={pathEndX} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setPathEndX(e.currentTarget.valueAsNumber)} /></label>
+          <label>END Y · m<input type="number" step="any" value={pathEndY} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setPathEndY(e.currentTarget.valueAsNumber)} /></label>
+        </div>
+        {pathProbe && pathLimits && <div className="path-probe-chart">
+          <div className="legend"><span>{contourDefinition.label} · {pathUnit}</span><strong>{pathDisplay(pathLimits.min).toExponential(3)} {pathUnit}</strong><strong>{pathDisplay(pathLimits.max).toExponential(3)} {pathUnit}</strong></div>
+          <svg viewBox="0 0 640 190" role="img" aria-label={`Q4 ${contourDefinition.label} along a straight path`}>
+            <line x1="42" y1="12" x2="42" y2="158" stroke="currentColor" opacity=".45" />
+            <line x1="42" y1="158" x2="620" y2="158" stroke="currentColor" opacity=".45" />
+            {[0,1,2,3,4].map(tick => <line key={tick} x1="42" x2="620" y1={12+tick*36.5} y2={12+tick*36.5} stroke="currentColor" opacity=".12" />)}
+            {(() => {
+              const range = pathLimits.max === pathLimits.min ? { min: pathLimits.min - 0.5, max: pathLimits.max + 0.5 } : pathLimits;
+              const segments: string[] = [];
+              let active: string[] = [];
+              for (const sample of pathProbe.samples) {
+                if (sample.value === null) { if (active.length) segments.push(active.join(" ")); active = []; continue; }
+                const px = 42 + sample.distance / Math.max(1e-12, pathProbe.samples[pathProbe.samples.length-1].distance) * 578;
+                const py = 12 + (range.max - sample.value) / (range.max - range.min) * 146;
+                active.push(`${px.toFixed(2)},${py.toFixed(2)}`);
+              }
+              if (active.length) segments.push(active.join(" "));
+              return segments.map((segment,index) => <polyline key={index} points={segment} fill="none" stroke="#36b7c8" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />);
+            })()}
+            <text x="42" y="179" fill="currentColor" fontSize="10">{pathProbe.samples[0].distance.toFixed(3)} m</text>
+            <text x="620" y="179" fill="currentColor" fontSize="10" textAnchor="end">{pathProbe.samples[pathProbe.samples.length-1].distance.toFixed(3)} m</text>
+          </svg>
+          <p className="hint">{pathProbe.insideCount} points inside mesh · {pathProbe.outsideCount} outside · {pathProbe.recovery === "nodal-isoparametric" ? "Displacement: Q4 shape-function interpolation from nodal DOFs." : "Stress/strain: bilinear reconstruction from four Gauss-point values in natural coordinates; visualization recovery only, not raw integration-point data or nodal stress averaging."}</p>
+        </div>}
+        {pathProbe && !pathLimits && <div className="empty">The selected path does not intersect the current Q4 mesh.</div>}
+      </article>}
       {bendingStudy && <article className="panel results">
         <div className="panel-title"><div><label>03 / NUMERICAL VERIFICATION</label><h2>Q4 cantilever bending study</h2></div><small className="success">COMPLETED</small></div>
         <p className="hint">The centreline tip deflection is compared with a one-dimensional Timoshenko beam approximation (κ = {bendingStudy.assumptions.shearCorrection.toFixed(4)}). This is not an exact 2D elasticity solution. End effects, Q4 shear locking and discretization error remain part of the comparison; monotonic convergence is not assumed.</p>
