@@ -298,7 +298,6 @@ export function runQ4AdaptiveVsUniformStudy(
     solve: PlaneStressQ4Result,
     elapsedMs: number,
     indicator: number,
-    estimateEnergy: number,
     refinedElementCount: number,
     solver: Q4AdaptiveVsUniformRow["solver"]
   ): Q4AdaptiveVsUniformRow => {
@@ -328,14 +327,14 @@ export function runQ4AdaptiveVsUniformStudy(
   };
 
   const baseRow = metric("base", baseModel, baseSolve, baseElapsed,
-    baseEstimate.globalRelativeError, baseEstimate.totalErrorEnergy, 0, "sparse-IC0-PCG");
+    baseEstimate.globalRelativeError, 0, "sparse-IC0-PCG");
   const adaptiveRow = metric("adaptive-one-cycle", adaptive.refinedModel, adaptive.solve,
-    adaptiveElapsed, adaptive.nextErrorEstimate.globalRelativeError, adaptive.nextErrorEstimate.totalErrorEnergy,
+    adaptiveElapsed, adaptive.nextErrorEstimate.globalRelativeError,
     adaptive.plan.closure.selectedElementIds.length,
     adaptiveSolverBackend === "sparse" ? "sparse-IC0-PCG" : "dense-direct");
   const uniformEstimate = estimateQ4StressError(uniformGenerated.model, uniformSolve, "plane-stress");
   const uniformRow = metric("uniform-2x", uniformGenerated.model, uniformSolve, uniformElapsed,
-    uniformEstimate.globalRelativeError, uniformEstimate.totalErrorEnergy, baseModel.elements.length, "sparse-IC0-PCG");
+    uniformEstimate.globalRelativeError, baseModel.elements.length, "sparse-IC0-PCG");
 
   return {
     definition: {
