@@ -162,6 +162,8 @@ describe("finite-domain numerical reference for adaptive Q4", () => {
     expect(study.definition.solver).toBe("sparse-IC0-PCG");
     expect(study.definition.referenceCircumferentialDivisions).toBe(64);
     expect(study.definition.referenceRadialDivisions).toBe(16);
+    expect(study.definition.verificationReferenceCircumferentialDivisions).toBe(96);
+    expect(study.definition.verificationReferenceRadialDivisions).toBe(24);
     for (const row of study.rows) {
       expect(row.referenceDofs).toBeGreaterThan(row.dofs);
       expect(Number.isFinite(row.referenceStressRms) && row.referenceStressRms > 0).toBe(true);
@@ -170,6 +172,8 @@ describe("finite-domain numerical reference for adaptive Q4", () => {
       expect(Number.isFinite(row.maximumStressErrorNormalizedByReferenceRms)
         && row.maximumStressErrorNormalizedByReferenceRms >= 0).toBe(true);
       expect(Number.isFinite(row.referenceKirschRmsRelativeError)).toBe(true);
+      expect(Number.isFinite(row.referenceMeshRelativeChange)
+        && row.referenceMeshRelativeChange >= 0).toBe(true);
       expect(row.forceBalanceRelative).toBeLessThan(1e-7);
       expect(row.referenceForceBalanceRelative).toBeLessThan(1e-7);
       expect(Number.isFinite(row.freeDofResidual) && row.freeDofResidual >= 0).toBe(true);
