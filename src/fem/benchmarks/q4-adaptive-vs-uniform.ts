@@ -505,3 +505,121 @@ export function runQ4AdaptiveMultiCycleStudy(
     ]
   };
 }
+
+export type Q4AdaptiveConvergenceGeometry = { id: string; radius: number; halfWidth: number };
+export type Q4AdaptiveConvergenceResolution = { circumferentialDivisions: number; radialDivisions: number };
+export type Q4AdaptiveConvergenceRow = {
+  geometryId: string; radius: number; halfWidth: number; domainToHoleRatio: number;
+  circumferentialDivisions: number; radialDivisions: number;
+  strategy: Q4AdaptiveVsUniformRow["strategy"];
+  nodes: number; elements: number; dofs: number; refinedElementCount: number; hProxy: number;
+  rmsKirschHoopRelativeError: number; maximumKirschHoopRelativeError: number;
+  globalRecoveryErrorIndicator: number; kirschReferenceEnergyError: number;
+  sprRecoveryEffectivityIndex: number; forceBalanceRelative: number; freeDofResidual: number;
+  observedStressErrorOrder: number | null;
+};
+export type Q4AdaptiveConvergenceStudy = {
+  definition: {
+    sampleCount: number; sampleRadiusFactor: number; targetFraction: number;
+    adaptiveSolverBackend: "dense" | "sparse";
+    geometries: Q4AdaptiveConvergenceGeometry[];
+    resolutions: Q4AdaptiveConvergenceResolution[];
+  };
+  rows: Q4AdaptiveConvergenceRow[];
+  note: string[];
+};
+
+export function runQ4AdaptiveConvergenceStudy(options: {
+  geometries?: Q4AdaptiveConvergenceGeometry[];
+  resolutions?: Q4AdaptiveConvergenceResolution[];
+  sampleCount?: number;
+  sampleRadiusFactor?: number;
+  targetFraction?: number;
+  adaptiveSolverBackend?: "dense" | "sparse";
+} = {}): Q4AdaptiveConvergenceStudy {
+  const geometries = options.geometries ?? [
+    { id: "compact-domain", radius: 1, halfWidth: 4 },
+    { id: "wide-domain", radius: 1, halfWidth: 8 }
+  ];
+  const resolutions = options.resolutions ?? [
+    { circumferentialDivisions: 8, radialDivisions: 2 },
+    { circumferentialDivisions: 16, radialDivisions: 4 },
+    { circumferentialDivisions: 24, radialDivisions: 6 }
+  ];
+  const sampleCount = options.sampleCount ?? 12;
+  const sampleRadiusFactor = options.sampleRadiusFactor ?? 1.5;
+  const targetFraction = options.targetFraction ?? 0.5;
+  const adaptiveSolverBackend = options.adaptiveSolverBackend ?? "sparse";
+  if (geometries.length < 2 || new Set(geometries.map(item => item.id)).size !== geometries.length
+    || geometries.some(item => !item.id.trim() || !Number.isFinite(item.radius)
+      || !Number.isFinite(item.halfWidth) || item.radius <= 0
+      || item.halfWidth <= item.radius * sampleRadiusFactor)
+    || !Number.isSafeInteger(sampleCount) || sampleCount < 8
+    || !Number.isFinite(sampleRadiusFactor) || sampleRadiusFactor <= 1
+    || !Number.isFinite(targetFraction) || targetFraction <= 0 || targetFraction > 1
+    || (adaptiveSolverBackend !== "dense" && adaptiveSolverBackend !== "sparse")) {
+    throw new Error("Adaptive convergence study requires at least two valid geometries and valid sampling/marking/backend options.");
+  }
+  if (resolutions.length < 2) throw new Error("Adaptive convergence study requires at least two mesh resolutions.");
+  for (let index = 0; index < resolutions.length; index++) {
+    const current = resolutions[index];
+    if (!Number.isSafeInteger(current.circumferentialDivisions)
+      || !Number.isSafeInteger(current.radialDivisions)
+      || current.circumferentialDivisions < 8 || current.circumferentialDivisions % 8 !== 0
+      || current.radialDivisions < 2
+      || (index > 0 && (current.circumferentialDivisions <= resolutions[index - 1].circumferentialDivisions
+        || current.radialDivisions <= resolutions[index - 1].radialDivisions))) {
+      throw new Error("Adaptive convergence resolutions must strictly refine both valid mesh directions.");
+    }
+  }
+  const rows: Q4AdaptiveConvergenceRow[] = [];
+  for (const geometry of geometries) {
+    const previousByStrategy = new Map<Q4AdaptiveVsUniformRow["strategy"], { h: number; error: number }>();
+    for (const resolution of resolutions) {
+      const study = runQ4AdaptiveVsUniformStudy({
+        radius: geometry.radius, halfWidth: geometry.halfWidth,
+        sampleRadius: geometry.radius * sampleRadiusFactor, sampleCount,
+        baseCircumferentialDivisions: resolution.circumferentialDivisions,
+        baseRadialDivisions: resolution.radialDivisions,
+        targetFraction, adaptiveSolverBackend
+      });
+      const physicalArea = 4 * geometry.halfWidth * geometry.halfWidth - Math.PI * geometry.radius * geometry.radius;
+      for (const result of study.rows) {
+        const hProxy = Math.sqrt(physicalArea / result.elements);
+        const previous = previousByStrategy.get(result.strategy);
+        const observedStressErrorOrder = previous
+          ? Math.log(previous.error / result.rmsKirschHoopRelativeError) / Math.log(previous.h / hProxy)
+          : null;
+        rows.push({
+          geometryId: geometry.id, radius: geometry.radius, halfWidth: geometry.halfWidth,
+          domainToHoleRatio: geometry.halfWidth / geometry.radius,
+          circumferentialDivisions: resolution.circumferentialDivisions,
+          radialDivisions: resolution.radialDivisions, strategy: result.strategy,
+          nodes: result.nodes, elements: result.elements, dofs: result.dofs,
+          refinedElementCount: result.refinedElementCount, hProxy,
+          rmsKirschHoopRelativeError: result.rmsKirschHoopRelativeError,
+          maximumKirschHoopRelativeError: result.maximumKirschHoopRelativeError,
+          globalRecoveryErrorIndicator: result.globalRecoveryErrorIndicator,
+          kirschReferenceEnergyError: result.kirschReferenceEnergyError,
+          sprRecoveryEffectivityIndex: result.sprRecoveryEffectivityIndex,
+          forceBalanceRelative: result.forceBalanceRelative, freeDofResidual: result.freeDofResidual,
+          observedStressErrorOrder: observedStressErrorOrder !== null && Number.isFinite(observedStressErrorOrder)
+            ? observedStressErrorOrder : null
+        });
+        previousByStrategy.set(result.strategy, { h: hProxy, error: result.rmsKirschHoopRelativeError });
+      }
+    }
+  }
+  return {
+    definition: { sampleCount, sampleRadiusFactor, targetFraction, adaptiveSolverBackend, geometries, resolutions },
+    rows,
+    note: [
+      "Multiple plate-to-hole domain ratios and strictly refined mesh resolutions are evaluated at identical physical angular sample coordinates within each geometry.",
+      "Base, one-cycle Dörfler adaptive, and uniform 2x strategies are reported separately. Sparse IC(0)-PCG is the default for all strategies.",
+      "hProxy = sqrt((4*halfWidth^2 - pi*radius^2)/elementCount) is an average-area proxy, not a local mesh-size field, and is approximate for adaptive meshes.",
+      "Observed stress-error orders are descriptive pairwise slopes from the fixed-point SPR hoop-stress RMS metric. They may be negative or non-monotonic.",
+      "Kirsch is the infinite-plate reference, not the exact finite square/faceted-hole solution. Effectivity is SPR-only and is not a certified bound for the hybrid estimator.",
+      "This numerical comparison is not proof of convergence, mesh independence, estimator reliability, or qualification against a commercial solver."
+    ]
+  };
+}

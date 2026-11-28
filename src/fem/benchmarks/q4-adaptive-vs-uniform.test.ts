@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { runQ4AdaptiveMultiCycleStudy, runQ4AdaptiveVsUniformStudy } from "./q4-adaptive-vs-uniform";
+import { runQ4AdaptiveConvergenceStudy, runQ4AdaptiveMultiCycleStudy, runQ4AdaptiveVsUniformStudy } from "./q4-adaptive-vs-uniform";
 
 describe("Q4 adaptive versus uniform refinement study", () => {
   it("compares three strategies on the same Kirsch geometry and physical stress targets", () => {
@@ -150,5 +150,54 @@ describe("multi-cycle adaptive Q4 Kirsch study", () => {
   it("rejects a requested cycle count outside the bounded study range", () => {
     expect(() => runQ4AdaptiveMultiCycleStudy({ maxCycles: 0 })).toThrow(/one to three/);
     expect(() => runQ4AdaptiveMultiCycleStudy({ maxCycles: 4 })).toThrow(/one to three/);
+  });
+});
+
+
+describe("cross-geometry adaptive Q4 convergence study", () => {
+  it("compares all refinement strategies across multiple geometries and mesh resolutions", () => {
+    const study = runQ4AdaptiveConvergenceStudy({
+      geometries: [
+        { id: "compact", radius: 1, halfWidth: 4 },
+        { id: "wide", radius: 1, halfWidth: 8 }
+      ],
+      resolutions: [
+        { circumferentialDivisions: 8, radialDivisions: 2 },
+        { circumferentialDivisions: 16, radialDivisions: 4 }
+      ],
+      sampleCount: 8,
+      adaptiveSolverBackend: "sparse"
+    });
+    expect(study.rows).toHaveLength(12);
+    for (const geometryId of ["compact", "wide"]) {
+      const geometryRows = study.rows.filter(row => row.geometryId === geometryId);
+      expect(geometryRows).toHaveLength(6);
+      for (const strategy of ["base", "adaptive-one-cycle", "uniform-2x"] as const) {
+        const strategyRows = geometryRows.filter(row => row.strategy === strategy);
+        expect(strategyRows).toHaveLength(2);
+        expect(strategyRows[0].observedStressErrorOrder).toBeNull();
+        expect(strategyRows[1].observedStressErrorOrder === null
+          || Number.isFinite(strategyRows[1].observedStressErrorOrder)).toBe(true);
+        expect(strategyRows[1].dofs).toBeGreaterThan(strategyRows[0].dofs);
+      }
+    }
+    expect(study.rows.every(row => Number.isFinite(row.hProxy) && row.hProxy > 0)).toBe(true);
+    expect(study.rows.every(row => Number.isFinite(row.rmsKirschHoopRelativeError))).toBe(true);
+    expect(study.rows.every(row => Number.isFinite(row.sprRecoveryEffectivityIndex)
+      && row.sprRecoveryEffectivityIndex > 0)).toBe(true);
+    expect(study.rows.every(row => row.forceBalanceRelative < 1e-7)).toBe(true);
+    expect(study.note.join(" ")).toMatch(/not proof of convergence/);
+  });
+
+  it("rejects invalid geometry and non-refining resolution definitions", () => {
+    expect(() => runQ4AdaptiveConvergenceStudy({
+      geometries: [{ id: "same", radius: 1, halfWidth: 4 }, { id: "same", radius: 1, halfWidth: 8 }]
+    })).toThrow(/valid geometries/);
+    expect(() => runQ4AdaptiveConvergenceStudy({
+      resolutions: [
+        { circumferentialDivisions: 8, radialDivisions: 2 },
+        { circumferentialDivisions: 16, radialDivisions: 2 }
+      ]
+    })).toThrow(/strictly refine/);
   });
 });
