@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { solvePlaneStressCST } from "../plane-stress-cst";
 import { solvePlaneStressCSTSparse } from "../plane-stress-cst-sparse";
+import { runCSTSparseScalingStudy } from "./plate-hole";
 import {
   evaluateKirschBenchmark, generatePlateWithCircularHole, kirschHoleBoundaryHoopStress, kirschPolarStress, runKirschConvergenceStudy, runKirschDomainSizeStudy, runKirschStressRecoveryStudy
 } from "./plate-hole";
@@ -129,5 +130,30 @@ describe("Kirsch circular-hole benchmark", () => {
       .toThrow(/multiple of 8/);
     expect(() => generatePlateWithCircularHole({ circumferentialDivisions: 32, radialDivisions: 156 }))
       .toThrow(/5,000 nodes/);
+  });
+
+  it("reports sparse CST scaling together with residual and equilibrium diagnostics", () => {
+    const rows = runCSTSparseScalingStudy([
+      { circumferentialDivisions: 8, radialDivisions: 2 },
+      { circumferentialDivisions: 16, radialDivisions: 3 }
+    ]);
+    expect(rows).toHaveLength(2);
+    expect(rows[1].dofs).toBeGreaterThan(rows[0].dofs);
+    for (const row of rows) {
+      expect(row.nodes).toBeGreaterThan(0);
+      expect(row.elements).toBeGreaterThan(0);
+      expect(row.elapsedMs).toBeGreaterThanOrEqual(0);
+      expect(row.iterations).toBeGreaterThan(0);
+      expect(Number.isFinite(row.relativeResidual)).toBe(true);
+      expect(row.relativeResidual).toBeLessThanOrEqual(1e-9);
+      expect(Number.isFinite(row.freeDofResidual)).toBe(true);
+      expect(Number.isFinite(row.forceBalanceRelative)).toBe(true);
+      expect(row.forceBalanceRelative).toBeLessThan(1e-8);
+    }
+  });
+
+  it("rejects a scaling study with fewer than two resolutions", () => {
+    expect(() => runCSTSparseScalingStudy([{ circumferentialDivisions: 8, radialDivisions: 2 }]))
+      .toThrow(/at least two mesh resolutions/);
   });
 });

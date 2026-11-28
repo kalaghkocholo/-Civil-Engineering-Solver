@@ -1,5 +1,6 @@
 import type { PlaneStressCSTModel } from "../../domain/model";
 import { solvePlaneStressCST, type PlaneStressCSTResult } from "../plane-stress-cst";
+import { solvePlaneStressCSTSparse } from "../plane-stress-cst-sparse";
 import { recoverCSTNodalStress } from "../stress-recovery";
 
 export type PlateHoleBenchmarkOptions = {
@@ -462,6 +463,71 @@ export function runKirschStressRecoveryStudy(
       averagedNodalRmsRelativeError:exactNorm>0?Math.sqrt(averagedErrors.reduce((a,b)=>a+b,0))/exactNorm:Number.NaN,
       rawElementMaximumNormalizedError:Math.max(...rawNormalized),averagedNodalMaximumNormalizedError:Math.max(...averagedNormalized),
       maxSmoothingDeltaPa:recovery.maxSmoothingDeltaNorm
+    };
+  });
+}
+
+
+export type CSTSparseScalingResolution = {
+  circumferentialDivisions: number;
+  radialDivisions: number;
+};
+
+export type CSTSparseScalingRow = {
+  circumferentialDivisions: number;
+  radialDivisions: number;
+  nodes: number;
+  elements: number;
+  dofs: number;
+  elapsedMs: number;
+  iterations: number;
+  relativeResidual: number;
+  freeDofResidual: number;
+  forceBalance: number;
+  forceBalanceRelative: number;
+};
+
+/**
+ * Measures CST sparse-PCG scaling on a reproducible plate-with-hole family.
+ * Timings are observational (environment-dependent); residual and equilibrium
+ * metrics are retained so faster but less accurate runs are not rewarded.
+ */
+export function runCSTSparseScalingStudy(
+  resolutions: CSTSparseScalingResolution[] = [
+    { circumferentialDivisions: 8, radialDivisions: 2 },
+    { circumferentialDivisions: 16, radialDivisions: 4 },
+    { circumferentialDivisions: 24, radialDivisions: 6 }
+  ],
+  options: Omit<PlateHoleBenchmarkOptions, "circumferentialDivisions" | "radialDivisions"> = {}
+): CSTSparseScalingRow[] {
+  if (resolutions.length < 2) {
+    throw new Error("CST sparse scaling study requires at least two mesh resolutions.");
+  }
+  return resolutions.map(resolution => {
+    const generated = generatePlateWithCircularHole({
+      ...options,
+      circumferentialDivisions: resolution.circumferentialDivisions,
+      radialDivisions: resolution.radialDivisions
+    });
+    const { model } = generated;
+    const started = performance.now();
+    const result = solvePlaneStressCSTSparse(model, { tolerance: 1e-9 });
+    const elapsedMs = performance.now() - started;
+    const appliedScale = 2 * generated.definition.halfWidth
+      * generated.definition.thickness * generated.definition.farFieldStress;
+    return {
+      circumferentialDivisions: resolution.circumferentialDivisions,
+      radialDivisions: resolution.radialDivisions,
+      nodes: model.nodes.length,
+      elements: model.elements.length,
+      dofs: model.nodes.length * 2,
+      elapsedMs,
+      iterations: result.solver.iterations,
+      relativeResidual: result.solver.relativeResidual,
+      freeDofResidual: result.freeDofResidual,
+      forceBalance: result.forceBalance.resultant,
+      forceBalanceRelative: appliedScale > 0
+        ? result.forceBalance.resultant / appliedScale : Number.NaN
     };
   });
 }
