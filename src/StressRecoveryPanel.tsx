@@ -6,7 +6,8 @@ export default function StressRecoveryPanel({ recovery, family, method, onMethod
   if(!recovery)return null;
   const q4=family==="Q4";
   const selected=view==="averaged"?"averagedState":"elementState";
-  const spr=q4&&recovery.method==="Q4-linear-polynomial-SPR";\n  const title=view==="averaged"?(spr?"SPR nodal patch recovery":"Material-partitioned nodal average"):q4?"Element-nodal extrapolation":"Element-constant stress";
+  const spr=q4&&recovery.method==="Q4-linear-polynomial-SPR";
+  const title=view==="averaged"?(spr?"SPR nodal patch recovery":"Material-partitioned nodal average"):q4?"Element-nodal extrapolation":"Element-constant stress";
   return <article className="panel results stress-recovery-panel">
     <div className="panel-title"><div><label>POST-PROCESSING / STRESS RECOVERY</label><h2>Nodal stress recovery · {family}</h2></div><small className="success">RECOVERED</small></div>
     <p className="hint">{q4?(recovery.method==="Q4-linear-polynomial-SPR"?"Raw Gauss-point stress/strain components are fitted with a weighted first-order polynomial over each node-centred patch.":"Four Gauss-point tensor components are extrapolated to each element corner."):"CST stress and strain are constant inside each element; element values are transferred to its corner nodes."} Select the displayed recovery stage. The original integration-point values remain available in the solver output above.</p>
