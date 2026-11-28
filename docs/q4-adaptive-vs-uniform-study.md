@@ -73,3 +73,45 @@ For each row the study reports DOFs, element count, independent fixed-point SPR 
 The order is descriptive only. The proxy is not a local mesh-size measure and is particularly approximate for locally refined meshes. The fixed-point hoop-stress metric is sensitive to SPR recovery, and the Kirsch field is not the exact solution of the finite square/faceted-hole model. Therefore the study deliberately does not require monotonic error reduction or a positive convergence order. Results must be interpreted per geometry and strategy rather than pooled into a universal claim that adaptive refinement is superior.
 
 Tests use two distinct domain ratios and two mesh resolutions, verify all three strategies, ensure the physical resolution increases, and check finite error/effectivity values and equilibrium. They do not assert that any strategy has a better error or convergence rate.
+
+
+## Executed default cross-geometry convergence run
+
+**CI commit:** `47553083ec0cce8d928561b6692b61b17a454623`  
+**Workflow:** [GitHub Actions run 46183347127](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46183347127)  
+**Configuration:** 12 angular samples, sample radius 1.5R, Dörfler target 0.5, sparse IC(0)-PCG for all strategies. The two domain ratios are 4 and 8; the base meshes are 8×2, 16×4 and 24×6. All 18 rows below were emitted by the default study and retained in the CI log.
+
+| Geometry | Base divisions | Strategy | DOFs | Elements | Refined parents | h proxy | RMS hoop error | Max hoop error | Hybrid indicator | Kirsch energy error | SPR effectivity |
+|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Compact (4R) | 8×2 | Base | 48 | 16 | 0 | 1.9503 | 2.3591 | 5.6830 | 0.2463 | 0.3279 | 0.3840 |
+| Compact (4R) | 8×2 | Adaptive | 98 | 34 | 6 | 1.3379 | 1.6258 | 4.7789 | 0.1647 | 0.3040 | 0.3990 |
+| Compact (4R) | 8×2 | Uniform 2× | 160 | 64 | 16 | 0.9751 | 0.9029 | 2.1658 | 0.2223 | 0.2411 | 0.4348 |
+| Compact (4R) | 16×4 | Base | 160 | 64 | 0 | 0.9751 | 0.9029 | 2.1658 | 0.2223 | 0.2411 | 0.4348 |
+| Compact (4R) | 16×4 | Adaptive | 292 | 112 | 16 | 0.7371 | 1.0407 | 2.5125 | 0.1515 | 0.2310 | 0.4258 |
+| Compact (4R) | 16×4 | Uniform 2× | 576 | 256 | 64 | 0.4876 | 0.4427 | 1.0701 | 0.1449 | 0.1990 | 0.3742 |
+| Compact (4R) | 24×6 | Base | 336 | 144 | 0 | 0.6501 | 0.6295 | 1.5107 | 0.1794 | 0.2118 | 0.4413 |
+| Compact (4R) | 24×6 | Adaptive | 576 | 240 | 32 | 0.5036 | 0.6372 | 1.5456 | 0.1269 | 0.2046 | 0.3632 |
+| Compact (4R) | 24×6 | Uniform 2× | 1248 | 576 | 144 | 0.3250 | 0.9422 | 2.3004 | 0.1035 | 0.1885 | 0.2846 |
+| Wide (8R) | 8×2 | Base | 48 | 16 | 0 | 3.9754 | 1.0167 | 2.4566 | 0.1412 | 0.2998 | 0.5828 |
+| Wide (8R) | 8×2 | Adaptive | 100 | 34 | 6 | 2.7271 | 0.5659 | 1.7793 | 0.0891 | 0.2940 | 0.5181 |
+| Wide (8R) | 8×2 | Uniform 2× | 160 | 64 | 16 | 1.9877 | 0.9481 | 2.3092 | 0.1329 | 0.2242 | 0.6664 |
+| Wide (8R) | 16×4 | Base | 160 | 64 | 0 | 1.9877 | 0.9481 | 2.3092 | 0.1329 | 0.2242 | 0.6664 |
+| Wide (8R) | 16×4 | Adaptive | 274 | 109 | 15 | 1.5231 | 1.1251 | 3.1390 | 0.0958 | 0.2010 | 0.6587 |
+| Wide (8R) | 16×4 | Uniform 2× | 576 | 256 | 64 | 0.9938 | 0.7667 | 1.8620 | 0.0875 | 0.1509 | 0.6255 |
+| Wide (8R) | 24×6 | Base | 336 | 144 | 0 | 1.3251 | 2.7412 | 6.6676 | 0.1065 | 0.1771 | 0.6365 |
+| Wide (8R) | 24×6 | Adaptive | 568 | 237 | 31 | 1.0329 | 1.7588 | 4.2523 | 0.0782 | 0.1615 | 0.6456 |
+| Wide (8R) | 24×6 | Uniform 2× | 1248 | 576 | 144 | 0.6626 | 1.3128 | 3.1739 | 0.0631 | 0.1265 | 0.5377 |
+
+### What the measurements do and do not show
+
+- The one-cycle adaptive strategy is not consistently more accurate than the base mesh. It reduces the pointwise RMS hoop error on compact 8×2 (2.3591 → 1.6258) and wide 8×2 (1.0167 → 0.5659), but increases it on compact 16×4 (0.9029 → 1.0407) and wide 16×4 (0.9481 → 1.1251). At compact 24×6 the change is small and adverse (0.6295 → 0.6372); at wide 24×6 it improves (2.7412 → 1.7588).
+- Uniform refinement is not monotonic in the independent pointwise metric either. For example, compact 24×6 uniform-2× has RMS 0.9422, higher than its base mesh's 0.6295. Wide 24×6 base also has a much larger RMS than wide 16×4 base. These observations need investigation; they must not be smoothed over or interpreted as a universal convergence trend.
+- The integrated Kirsch-reference energy error decreases across the three base resolutions for both geometries (compact: 0.3279 → 0.2411 → 0.2118; wide: 0.2998 → 0.2242 → 0.1771). This is encouraging but remains an error against the infinite-plate field, not an exact finite-domain solution.
+- The hybrid indicator decreases from base to adaptive in all six geometry/resolution pairs, but this does not consistently predict the pointwise stress error. The SPR-only effectivity diagnostic ranges from about 0.285 to 0.666; it is not a certified bound.
+- Relative force-balance residuals are below 1e-7 in all 18 cases (largest approximately 9.2e-9). The reported free-DOF residual is an absolute norm (approximately 9.6e-6 to 3.9e-4 here), so it should not be compared with a relative PCG tolerance without normalization.
+
+The default run is now a permanent regression test and prints its complete numerical dataset into CI. The run completed in about 1.5 seconds for the benchmark test on the CI runner; the full verification workflow passed (36 test files, 235 tests, typecheck and production build; npm audit reported zero vulnerabilities).
+
+### Next validation priority
+
+Before changing the Dörfler marking rule, investigate why the fixed-point Kirsch hoop-stress metric becomes non-monotonic at finer meshes. The current reference mixes an infinite-plate analytical field with a finite square and polygonal hole; SPR interpolation and the sampling ring may also influence the pointwise metric. A stronger next study should compare against a separately generated, substantially finer numerical reference for the *same finite geometry and boundary conditions*, retain the analytical Kirsch comparison as a secondary diagnostic, and report both pointwise and integrated stress errors. Only after that calibration should marking weights or refinement thresholds be tuned.
