@@ -100,6 +100,30 @@ describe("Sparse Q4 continuum solver", () => {
     expect(sparse.forceBalance.resultant).toBeLessThan(1e-10);
   });
 
+  it("checks rigid-body restraints with component-local length scales", () => {
+    const model: PlaneStressQ4Model = {
+      nodes: [
+        { id: "A", x: 0, y: 0 }, { id: "B", x: 1e8, y: 0 },
+        { id: "C", x: 1e8, y: 1e8 }, { id: "D", x: 0, y: 1e8 },
+        { id: "E", x: 2e8, y: 0 }, { id: "F", x: 2e8 + 1e-3, y: 0 },
+        { id: "G", x: 2e8 + 1e-3, y: 1e-3 }, { id: "H", x: 2e8, y: 1e-3 }
+      ],
+      elements: [
+        { id: "large", nodes: ["A", "B", "C", "D"], material: "mat" },
+        { id: "small", nodes: ["E", "F", "G", "H"], material: "mat" }
+      ],
+      materials: [{ id: "mat", E, nu, thickness }],
+      loads: [],
+      supports: [
+        { node: "A", ux: 0, uy: 0 }, { node: "B", ux: null, uy: 0 },
+        { node: "E", ux: 0, uy: 0 }, { node: "F", ux: null, uy: 0 }
+      ]
+    };
+    const result = solveQ4_2DSparse(model);
+    expect(result.solver.relativeResidual).toBe(0);
+    expect(result.displacement.H.ux).toBe(0);
+  });
+
   it("rejects mechanisms, isolated nodes and invalid iteration controls", () => {
     const model = rectangularPatch(1);
     expect(() => solveQ4_2DSparse({ ...model, supports: [] })).toThrow(/rigid-body modes/);

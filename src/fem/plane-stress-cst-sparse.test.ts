@@ -137,6 +137,28 @@ describe("Sparse plane-stress CST solver", () => {
     expect(() => solvePlaneStressCSTSparse(isolated)).toThrow(/isolated nodes/);
   });
 
+  it("checks rigid-body restraints with component-local length scales", () => {
+    const model: PlaneStressCSTModel = {
+      nodes: [
+        { id: "A", x: 0, y: 0 }, { id: "B", x: 1e8, y: 0 }, { id: "C", x: 0, y: 1e8 },
+        { id: "D", x: 2e8, y: 0 }, { id: "E", x: 2e8 + 1e-3, y: 0 }, { id: "F", x: 2e8, y: 1e-3 }
+      ],
+      materials: [{ id: "mat", E: 1e9, nu: 0.25, thickness: 0.1 }],
+      elements: [
+        { id: "large", nodes: ["A", "B", "C"], material: "mat" },
+        { id: "small", nodes: ["D", "E", "F"], material: "mat" }
+      ],
+      loads: [],
+      supports: [
+        { node: "A", ux: 0, uy: 0 }, { node: "B", ux: null, uy: 0 },
+        { node: "D", ux: 0, uy: 0 }, { node: "E", ux: null, uy: 0 }
+      ]
+    };
+    const result = solvePlaneStressCSTSparse(model);
+    expect(result.solver.relativeResidual).toBe(0);
+    expect(result.displacement.F.ux).toBe(0);
+  });
+
   it("rejects invalid iterative solver controls", () => {
     expect(() => solvePlaneStressCSTSparse(patchModel(), { tolerance: 0 }))
       .toThrow(/tolerance/);

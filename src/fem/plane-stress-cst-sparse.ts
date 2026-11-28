@@ -98,9 +98,6 @@ function validateRigidBodyRestraints(
     throw new Error("Sparse CST model contains isolated nodes that are not connected to an element.");
   }
 
-  const spanX = Math.max(...model.nodes.map(node => node.x)) - Math.min(...model.nodes.map(node => node.x));
-  const spanY = Math.max(...model.nodes.map(node => node.y)) - Math.min(...model.nodes.map(node => node.y));
-  const characteristicLength = Math.max(Math.hypot(spanX, spanY), Number.MIN_VALUE);
   const components = new Map<number, number[]>();
   model.nodes.forEach((_, index) => {
     const root = find(index);
@@ -108,14 +105,22 @@ function validateRigidBodyRestraints(
   });
   for (const indices of components.values()) {
     const indexSet = new Set(indices);
+    // Scale and origin must be local to each connected body. A global mesh
+    // extent or absolute coordinate origin can make a small, distant body
+    // appear rank-deficient even when its supports remove all rigid modes.
+    const centerX = indices.reduce((sum, index) => sum + model.nodes[index].x, 0) / indices.length;
+    const centerY = indices.reduce((sum, index) => sum + model.nodes[index].y, 0) / indices.length;
+    const spanX = Math.max(...indices.map(index => model.nodes[index].x)) - Math.min(...indices.map(index => model.nodes[index].x));
+    const spanY = Math.max(...indices.map(index => model.nodes[index].y)) - Math.min(...indices.map(index => model.nodes[index].y));
+    const characteristicLength = Math.max(Math.hypot(spanX, spanY), Number.MIN_VALUE);
     const rigidRows: number[][] = [];
     for (const support of model.supports) {
       const index = nodeIndex.get(support.node)!;
       if (!indexSet.has(index)) continue;
       const node = model.nodes[index];
       const ux = 2 * index, uy = ux + 1;
-      if (prescribed.has(ux)) rigidRows.push([1, 0, -node.y / characteristicLength]);
-      if (prescribed.has(uy)) rigidRows.push([0, 1, node.x / characteristicLength]);
+      if (prescribed.has(ux)) rigidRows.push([1, 0, -(node.y - centerY) / characteristicLength]);
+      if (prescribed.has(uy)) rigidRows.push([0, 1, (node.x - centerX) / characteristicLength]);
     }
     if (rank3(rigidRows) < 3) {
       throw new Error("Insufficient prescribed displacements to suppress all rigid-body modes in a connected component.");
