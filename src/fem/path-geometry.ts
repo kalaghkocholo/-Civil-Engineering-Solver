@@ -10,12 +10,13 @@ export type PolylinePathSample = PathPoint2D & {
  * The first and last vertices are always represented; zero-length segments
  * are tolerated, but all coordinates and the sample count are validated.
  */
-export function samplePolylinePath(
+function samplePolylinePathInternal(
   points: PathPoint2D[],
-  sampleCount: number
+  sampleCount: number,
+  maxVertices: number
 ): PolylinePathSample[] {
-  if (!Array.isArray(points) || points.length < 2 || points.length > 100) {
-    throw new Error("A path requires between 2 and 100 vertices.");
+  if (!Array.isArray(points) || points.length < 2 || points.length > maxVertices) {
+    throw new Error(`A path requires between 2 and ${maxVertices} vertices.`);
   }
   if (points.some(point => !point || !Number.isFinite(point.x) || !Number.isFinite(point.y))) {
     throw new Error("Polyline path vertices must have finite coordinates.");
@@ -61,6 +62,12 @@ export function samplePolylinePath(
       segmentIndex: segment.index
     };
   });
+}
+
+
+/** Public polyline input remains capped at 100 user-authored vertices. */
+export function samplePolylinePath(points: PathPoint2D[], sampleCount: number): PolylinePathSample[] {
+  return samplePolylinePathInternal(points, sampleCount, 100);
 }
 
 
@@ -132,7 +139,7 @@ export function sampleCircularArcPath(
       y: definition.center.y + definition.radius * Math.sin(angle)
     };
   });
-  return samplePolylinePath(vertices, sampleCount);
+  return samplePolylinePathInternal(vertices, sampleCount, 8193);
 }
 
 function pointLineDistance(point: PathPoint2D, start: PathPoint2D, end: PathPoint2D): number {
