@@ -111,4 +111,17 @@ describe("CST straight path extraction", () => {
       start: { x: 0, y: 0 }, end: { x: 1, y: 0 }, samples: 1
     }, "ux")).toThrow(/between 2 and 1001/);
   });
+  it("keeps displacement and stress fields aligned on identical physical path samples", () => {
+    const fields = ["ux", "uy", "vonMises"] as const;
+    const probes = fields.map(field => extractCSTPath(model, result, {
+      start: { x: 0, y: 0 }, end: { x: 1, y: 0 }, samples: 3
+    }, field));
+    expect(probes.map(probe => probe.samples.map(sample => sample.distance))).toEqual([
+      [0, 0.5, 1], [0, 0.5, 1], [0, 0.5, 1]
+    ]);
+    expect(probes[0].samples.map(sample => sample.value)).toEqual([0, 0.001, 0.002]);
+    expect(probes[1].samples.map(sample => sample.value)).toEqual([0, 0, 0]);
+    expect(probes[2].samples.every(sample => sample.value === result.elements.T1.vonMises)).toBe(true);
+  });
+
 });
