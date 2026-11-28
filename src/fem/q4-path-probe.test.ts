@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import type { PlaneStressQ4Model } from "../domain/model";
+import type { WorkspaceQ4SolveResult } from "./solver-client";
+import { extractQ4Path } from "./q4-path-probe";
+
+const model: PlaneStressQ4Model = {
+  nodes: [
+    { id: "A", x: 0, y: 0 }, { id: "B", x: 2, y: 0 },
+    { id: "C", x: 2, y: 1 }, { id: "D", x: 0, y: 1 }
+  ],
+  materials: [{ id: "steel", E: 200e9, nu: 0.3, thickness: 0.01 }],
+  elements: [{ id: "Q1", nodes: ["A", "B", "C", "D"], material: "steel" }],
+  loads: [], supports: []
+};
+
+const point = (xi: number, eta: number, value: number) => ({
+  xi, eta, determinantJ: 0.5,
+  strain: { ex: value, ey: 2 * value, gammaXY: 3 * value },
+  stress: { sx: 10 * value, sy: 20 * value, txy: 30 * value, sz: 0 },
+  vonMises: 40 * value
+});
+const result = {
+  displacement: {
+    A: { ux: 0, uy: 0 }, B: { ux: 2, uy: 0 },
+    C: { ux: 2, uy: 1 }, D: { ux: 0, uy: 1 }
+  },
+  reactions: {},
+  elements: { Q1: { area: 2, integrationPoints: [
+    point(-1 / Math.sqrt(3), -1 / Math.sqrt(3), 1),
+    point(1 / Math.sqrt(3), -1 / Math.sqrt(3), 2),
+    point(1 / Math.sqrt(3), 1 / Math.sqrt(3), 3),
+    point(-1 / Math.sqrt(3), 1 / Math.sqrt(3), 4)
+  ] } },
+  maxDisplacement: Math.sqrt(5), freeDofResidual: 0,
+  forceBalance: { x: 0, y: 0, resultant: 0 }
+} as unknown as WorkspaceQ4SolveResult;
+
+describe("Q4 straight path extraction", () => {
+  it("uses isoparametric interpolation for nodal displacement", () => {
+    const probe = extractQ4Path(model, result, {
+      start: { x: 0, y: 0.5 }, end: { x: 2, y: 0.5 }, samples: 3
+    }, "ux");
+    expect(probe.recovery).toBe("nodal-isoparametric");
+    expect(probe.samples.map(sample => sample.value)).toEqual([0, 1, 2]);
+    expect(probe.samples.every(sample => sample.elementId === "Q1")).toBe(true);
+  });
+
+  it("reconstructs stress from four Gauss points and labels the recovery method", () => {
+    const probe = extractQ4Path(model, result, {
+      start: { x: 1, y: 0.5 }, end: { x: 1, y: 0.5 }, samples: 2
+    }, "sx");
+    expect(probe.recovery).toBe("bilinear-gauss-point-reconstruction");
+    expect(probe.samples[0].value).toBeCloseTo(25, 12);
+  });
+
+  it("retains out-of-domain samples as null rather than extrapolating beyond the mesh", () => {
+    const probe = extractQ4Path(model, result, {
+      start: { x: -1, y: 0.5 }, end: { x: 3, y: 0.5 }, samples: 5
+    }, "vonMises");
+    expect(probe.outsideCount).toBe(2);
+    expect(probe.samples[0].value).toBeNull();
+    expect(probe.samples[1].value).not.toBeNull();
+    expect(probe.samples[4].value).toBeNull();
+  });
+
+  it("rejects invalid sampling counts and non-finite path coordinates", () => {
+    expect(() => extractQ4Path(model, result, {
+      start: { x: 0, y: 0 }, end: { x: 1, y: 1 }, samples: 1
+    }, "sx")).toThrow(/between 2 and 1001/);
+    expect(() => extractQ4Path(model, result, {
+      start: { x: Number.NaN, y: 0 }, end: { x: 1, y: 1 }
+    }, "sx")).toThrow(/finite/);
+  });
+});
