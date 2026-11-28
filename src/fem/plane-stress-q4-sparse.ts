@@ -8,6 +8,7 @@ import { computeQ4ElementMatrices, q4ShapeFunctions, recoverQ4ElementState, type
 import { evaluateQ4ElementQuality, summarizeQ4MeshQuality, type Q4ElementQuality } from "./q4-mesh-quality";
 import type { CSTFormulation } from "./plane-stress-cst";
 import type { PlaneStressQ4Result } from "./plane-stress-q4";
+import type { Q4HangingNodeConstraint } from "./q4-hanging-node";
 
 export const MAX_SPARSE_Q4_DOF = 10_000;
 export type SparseQ4Options = { tolerance?: number; maxIterations?: number; preconditioner?: "auto" | "jacobi" | "ichol0" };
@@ -19,6 +20,105 @@ export type SparsePlaneStressQ4Result = PlaneStressQ4Result & {
   };
 };
 type SparseRows = Map<number, number>[];
+
+type Q4TransformTerm = { index: number; weight: number };
+type Q4MpcTransformation = {
+  independentDofs: number[];
+  transformation: Q4TransformTerm[][];
+  fixedIndependent: Map<number, number>;
+};
+
+function buildQ4MpcTransformation(
+  dofCount: number,
+  nodeIndex: Map<string, number>,
+  constraints: Q4HangingNodeConstraint[],
+  prescribed: Map<number, number>
+): Q4MpcTransformation {
+  const slaveExpressions = new Map<number, { masterDofs: [number, number]; weights: [number, number] }>();
+  for (const constraint of constraints) {
+    if (!constraint.slaveNodeId || !Array.isArray(constraint.masterNodeIds) || constraint.masterNodeIds.length !== 2
+      || constraint.masterNodeIds[0] === constraint.masterNodeIds[1]
+      || !Array.isArray(constraint.weights) || constraint.weights.length !== 2
+      || constraint.weights.some(weight => !Number.isFinite(weight))
+      || Math.abs(constraint.weights[0] + constraint.weights[1] - 1) > 1e-12
+      || !Array.isArray(constraint.dofs) || constraint.dofs.length !== 2
+      || constraint.dofs[0] !== "ux" || constraint.dofs[1] !== "uy") {
+      throw new Error("Sparse Q4 hanging-node MPC contains invalid interpolation data.");
+    }
+    const slaveIndex = nodeIndex.get(constraint.slaveNodeId);
+    const masterA = nodeIndex.get(constraint.masterNodeIds[0]);
+    const masterB = nodeIndex.get(constraint.masterNodeIds[1]);
+    if (slaveIndex === undefined || masterA === undefined || masterB === undefined) {
+      throw new Error("Sparse Q4 hanging-node MPC references a missing slave or master node.");
+    }
+    for (let offset = 0; offset < 2; offset++) {
+      const slaveDof = 2 * slaveIndex + offset;
+      const masterDofs: [number, number] = [2 * masterA + offset, 2 * masterB + offset];
+      if (masterDofs.includes(slaveDof) || slaveExpressions.has(slaveDof)) {
+        throw new Error("Sparse Q4 hanging-node MPC contains a self-reference or duplicate slave DOF.");
+      }
+      slaveExpressions.set(slaveDof, { masterDofs, weights: [...constraint.weights] });
+    }
+  }
+
+  const independentDofs = Array.from({ length: dofCount }, (_, index) => index)
+    .filter(index => !slaveExpressions.has(index));
+  const independentIndex = new Map(independentDofs.map((dof, index) => [dof, index]));
+  const cache = new Map<number, Q4TransformTerm[]>();
+  const resolving = new Set<number>();
+  const expand = (dof: number): Q4TransformTerm[] => {
+    const cached = cache.get(dof);
+    if (cached) return cached;
+    const expression = slaveExpressions.get(dof);
+    if (!expression) {
+      const index = independentIndex.get(dof);
+      if (index === undefined) throw new Error("Sparse Q4 MPC expansion could not map a master to an independent DOF.");
+      const result = [{ index, weight: 1 }];
+      cache.set(dof, result);
+      return result;
+    }
+    if (resolving.has(dof)) throw new Error("Cyclic sparse Q4 hanging-node MPC constraints are invalid.");
+    resolving.add(dof);
+    const combined = new Map<number, number>();
+    for (let master = 0; master < 2; master++) {
+      for (const term of expand(expression.masterDofs[master])) {
+        combined.set(term.index, (combined.get(term.index) ?? 0) + expression.weights[master] * term.weight);
+      }
+    }
+    resolving.delete(dof);
+    const result = [...combined]
+      .filter(([, weight]) => Math.abs(weight) > 1e-15)
+      .map(([index, weight]) => ({ index, weight }));
+    if (!result.length || result.some(term => !Number.isFinite(term.weight))) {
+      throw new Error("Sparse Q4 MPC expansion produced invalid independent weights.");
+    }
+    cache.set(dof, result);
+    return result;
+  };
+  const transformation = Array.from({ length: dofCount }, (_, dof) => expand(dof));
+
+  for (const [slaveDof, actual] of [...prescribed]) {
+    if (!slaveExpressions.has(slaveDof)) continue;
+    const terms = transformation[slaveDof];
+    const masterValues = terms.map(term => prescribed.get(independentDofs[term.index]));
+    if (masterValues.some(value => value === undefined)) {
+      throw new Error("A prescribed sparse Q4 slave displacement requires all independent master DOFs to be prescribed consistently.");
+    }
+    const expected = terms.reduce((sum, term, index) => sum + term.weight * masterValues[index]!, 0);
+    if (Math.abs(actual - expected) > 1e-10 * Math.max(1, Math.abs(actual), Math.abs(expected))) {
+      throw new Error("Prescribed sparse Q4 slave displacement conflicts with its MPC interpolation.");
+    }
+    prescribed.delete(slaveDof);
+  }
+
+  const fixedIndependent = new Map<number, number>();
+  for (const [dof, value] of prescribed) {
+    const index = independentIndex.get(dof);
+    if (index === undefined) throw new Error("Sparse Q4 prescribed DOF could not be mapped to an independent DOF.");
+    fixedIndependent.set(index, value);
+  }
+  return { independentDofs, transformation, fixedIndependent };
+}
 
 function addEntry(rows: SparseRows, row: number, column: number, value: number): void {
   if (value === 0) return;
@@ -235,7 +335,8 @@ function pcg(
 }
 
 export function solveQ4_2DSparse(
-  model: PlaneStressQ4Model, formulation: CSTFormulation = "plane-stress", options: SparseQ4Options = {}
+  model: PlaneStressQ4Model, formulation: CSTFormulation = "plane-stress", options: SparseQ4Options = {},
+  hangingNodeConstraints: Q4HangingNodeConstraint[] = []
 ): SparsePlaneStressQ4Result {
   if (formulation !== "plane-stress" && formulation !== "plane-strain") throw new Error("Unsupported Q4 formulation.");
   if (!model.nodes.length || !model.elements.length) throw new Error("Sparse Q4 model requires nodes and elements.");
@@ -354,22 +455,41 @@ export function solveQ4_2DSparse(
     }
   }
   validateRigidModes(model, nodeIndex, prescribed);
-  const free = Array.from({ length: dofCount }, (_, index) => index).filter(index => !prescribed.has(index));
-  const freeIndex = new Map(free.map((dof, index) => [dof, index]));
-  const rhs = free.map(row => {
-    let value = force[row];
-    for (const [column, displacement] of prescribed) value -= (stiffness[row].get(column) ?? 0) * displacement;
+  const mpc = buildQ4MpcTransformation(dofCount, nodeIndex, hangingNodeConstraints, prescribed);
+  const reducedSize = mpc.independentDofs.length;
+  const transformedStiffness: SparseRows = Array.from({ length: reducedSize }, () => new Map<number, number>());
+  const transformedForce = Array(reducedSize).fill(0) as number[];
+  for (let row = 0; row < dofCount; row++) {
+    for (const rowTerm of mpc.transformation[row]) {
+      transformedForce[rowTerm.index] += rowTerm.weight * force[row];
+      for (const [column, coefficient] of stiffness[row]) {
+        if (coefficient === 0) continue;
+        for (const columnTerm of mpc.transformation[column]) {
+          addEntry(transformedStiffness, rowTerm.index, columnTerm.index,
+            rowTerm.weight * coefficient * columnTerm.weight);
+        }
+      }
+    }
+  }
+  const freeIndependent = Array.from({ length: reducedSize }, (_, index) => index)
+    .filter(index => !mpc.fixedIndependent.has(index));
+  const freeIndex = new Map(freeIndependent.map((index, position) => [index, position]));
+  const rhs = freeIndependent.map(row => {
+    let value = transformedForce[row];
+    for (const [column, displacement] of mpc.fixedIndependent) {
+      value -= (transformedStiffness[row].get(column) ?? 0) * displacement;
+    }
     return value;
   });
-  const diagonal = free.map(dof => stiffness[dof].get(dof) ?? 0);
-  const reducedRows: SparseRows = free.map(dof => {
+  const reducedRows: SparseRows = freeIndependent.map(independent => {
     const row = new Map<number, number>();
-    for (const [column, coefficient] of stiffness[dof]) {
+    for (const [column, coefficient] of transformedStiffness[independent]) {
       const index = freeIndex.get(column);
       if (index !== undefined && coefficient !== 0) row.set(index, coefficient);
     }
     return row;
   });
+  const diagonal = reducedRows.map((row, index) => row.get(index) ?? 0);
   const multiply = (vector: number[]) => reducedRows.map(row => {
     let value = 0;
     for (const [column, coefficient] of row) value += coefficient * vector[column];
@@ -403,9 +523,12 @@ export function solveQ4_2DSparse(
     preconditioner = buildPreconditioner(reducedRows, diagonal, requestedPreconditioner);
     solved = pcg(multiply, rhs, preconditioner.apply, tolerance, maxIterations);
   }
-  const displacement = Array(dofCount).fill(0) as number[];
-  prescribed.forEach((value, dof) => { displacement[dof] = value; });
-  free.forEach((dof, index) => { displacement[dof] = solved.solution[index]; });
+  const independentU = Array(reducedSize).fill(0) as number[];
+  mpc.fixedIndependent.forEach((value, index) => { independentU[index] = value; });
+  freeIndependent.forEach((index, position) => { independentU[index] = solved.solution[position]; });
+  const displacement = mpc.transformation.map(terms =>
+    terms.reduce((sum, term) => sum + term.weight * independentU[term.index], 0)
+  );
   const internal = stiffness.map(row => {
     let value = 0;
     for (const [column, coefficient] of row) value += coefficient * displacement[column];
@@ -413,12 +536,23 @@ export function solveQ4_2DSparse(
   });
   const residual = internal.map((value, index) => value - force[index]);
   if (residual.some(value => !Number.isFinite(value))) throw new Error("Sparse Q4 equilibrium residual contains non-finite values.");
+  const projectedResidual = Array(reducedSize).fill(0) as number[];
+  for (let dof = 0; dof < dofCount; dof++) {
+    for (const term of mpc.transformation[dof]) projectedResidual[term.index] += term.weight * residual[dof];
+  }
   const displacementByNode: PlaneStressQ4Result["displacement"] = {};
   const reactions: PlaneStressQ4Result["reactions"] = {};
   model.nodes.forEach((node, index) => {
     const ux = 2 * index, uy = ux + 1;
     displacementByNode[node.id] = { ux: displacement[ux], uy: displacement[uy] };
-    reactions[node.id] = { rx: prescribed.has(ux) ? residual[ux] : 0, ry: prescribed.has(uy) ? residual[uy] : 0 };
+    const xIndependent = mpc.fixedIndependent.has(mpc.transformation[ux][0]?.index ?? -1)
+      && mpc.transformation[ux].length === 1 ? mpc.transformation[ux][0].index : undefined;
+    const yIndependent = mpc.fixedIndependent.has(mpc.transformation[uy][0]?.index ?? -1)
+      && mpc.transformation[uy].length === 1 ? mpc.transformation[uy][0].index : undefined;
+    reactions[node.id] = {
+      rx: xIndependent === undefined ? 0 : projectedResidual[xIndependent],
+      ry: yIndependent === undefined ? 0 : projectedResidual[yIndependent]
+    };
   });
   const elements: PlaneStressQ4Result["elements"] = {};
   for (const element of model.elements) {
@@ -434,7 +568,7 @@ export function solveQ4_2DSparse(
   return {
     displacement: displacementByNode, reactions, elements,
     maxDisplacement: Math.max(0, ...Object.values(displacementByNode).map(value => Math.hypot(value.ux, value.uy))),
-    freeDofResidual: norm(free.map(dof => residual[dof])),
+    freeDofResidual: norm(freeIndependent.map(index => projectedResidual[index])),
     forceBalance: { x: balanceX, y: balanceY, resultant: Math.hypot(balanceX, balanceY) },
     meshQuality: summarizeQ4MeshQuality(qualityRecords),
     solver: {

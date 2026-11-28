@@ -5,6 +5,7 @@ import { createQ4HangingNodeConstraintPlan } from "./q4-hanging-node";
 import { createQ4RedRefinementPlan } from "./q4-red-refinement";
 import { materializeQ4RedRefinement } from "./q4-red-refinement-transfer";
 import { solveQ4_2D } from "./plane-stress-q4";
+import { solveQ4_2DSparse } from "./plane-stress-q4-sparse";
 
 const model: PlaneStressQ4Model = {
   nodes: [
@@ -35,6 +36,14 @@ describe("Q4 hanging-node MPC enforcement", () => {
     expect(result.displacement[slave].uy).toBeCloseTo((result.displacement[a].uy + result.displacement[b].uy) / 2, 12);
     expect(result.freeDofResidual).toBeLessThan(1e-8);
     expect(result.forceBalance.resultant).toBeLessThan(1e-8);
+    const sparse = solveQ4_2DSparse(refined.model, "plane-stress", { tolerance: 1e-10 }, constraints.constraints);
+    for (const node of refined.model.nodes) {
+      expect(sparse.displacement[node.id].ux).toBeCloseTo(result.displacement[node.id].ux, 8);
+      expect(sparse.displacement[node.id].uy).toBeCloseTo(result.displacement[node.id].uy, 8);
+    }
+    expect(sparse.freeDofResidual).toBeLessThan(1e-6);
+    expect(sparse.forceBalance.resultant).toBeLessThan(1e-6);
+    expect(sparse.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
   });
 
   it("rejects missing nodes, duplicate slaves, self references and incompatible prescribed slave values", () => {
