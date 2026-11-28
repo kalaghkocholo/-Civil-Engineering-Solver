@@ -5,7 +5,7 @@ import { MAX_Q4_DENSE_DOF } from "../plane-stress-q4";
 import type { PlaneStressQ4Result } from "../plane-stress-q4";
 import { solveQ4Adaptive, solveQ4AdaptiveRefinementStep } from "../q4-adaptive-solve";
 import { estimateQ4StressError } from "../q4-stress-error";
-import { recoverQ4NodalStressSPR } from "../stress-recovery";
+import { recoverQ4NodalStress, recoverQ4NodalStressSPR } from "../stress-recovery";
 import { kirschPolarStress } from "./plate-hole";
 import { generateQ4PlateWithCircularHole, type Q4KirschOptions } from "./q4-kirsch";
 
@@ -917,6 +917,440 @@ export function runQ4AdaptiveFiniteReferenceStudy(options: {
       "Both reference solutions use the same Q4 element family and solver, so they are numerical mesh references, not exact solutions or independent formulations. Small referenceMeshRelativeChange is necessary but not sufficient evidence of reference accuracy.",
       "Kirsch remains a secondary infinite-plate diagnostic; its discrepancy from the fine finite-domain reference includes finite-boundary and polygonal-hole effects.",
       "All candidate and reference solutions use sparse IC(0)-PCG with the same requested tolerance. This comparison does not certify solver accuracy or engineering design."
+    ]
+  };
+}
+
+
+export type Q4AdaptiveCriticalZoneRow = {
+  geometryId: string;
+  meshLabel: string;
+  strategy: "base" | "adaptive-one-cycle" | "uniform-2x" | "reference-64x16" | "reference-96x24" | "reference-128x32";
+  circumferentialDivisions: number;
+  radialDivisions: number;
+  radiusFactor: number;
+  sprHoopRms: number;
+  extrapolatedHoopRms: number;
+  recoveryDifferenceRmsNormalized: number;
+  recoveryDifferenceMaximumNormalized: number;
+  sprPeakHoop: number;
+  sprPeakAngleDegrees: number;
+  extrapolatedPeakHoop: number;
+  extrapolatedPeakAngleDegrees: number;
+};
+export type Q4AdaptiveReferenceConvergenceRow = {
+  geometryId: string;
+  radiusFactor: number;
+  fromMesh: string;
+  toMesh: string;
+  relativeSprFieldChange: number;
+  maximumDifferenceNormalizedByFineRms: number;
+};
+export type Q4AdaptiveCandidateReferenceErrorRow = {
+  geometryId: string;
+  baseMesh: string;
+  strategy: "base" | "adaptive-one-cycle" | "uniform-2x";
+  radiusFactor: number;
+  recovery: "SPR" | "Gauss-extrapolation-average";
+  rmsDifferenceNormalizedByReference: number;
+  maximumDifferenceNormalizedByReference: number;
+};
+export type Q4AdaptiveMarkingDiagnosticRow = {
+  geometryId: string;
+  baseMesh: string;
+  selectedElementCount: number;
+  baseElementCount: number;
+  achievedIndicatorFraction: number;
+  selectedIndicatorFraction: number;
+  selectedReferenceErrorFraction: number;
+  spearmanIndicatorVsReferenceError: number;
+  selectedElementsNearHoleFraction: number;
+  criticalRingCoverageAt1_05R: number;
+};
+export type Q4AdaptiveCriticalZoneStudy = {
+  definition: {
+    referenceMeshes: { circumferentialDivisions: number; radialDivisions: number }[];
+    geometries: Q4AdaptiveConvergenceGeometry[];
+    resolutions: Q4AdaptiveConvergenceResolution[];
+    radiusFactors: number[];
+    angularSamples: number;
+    targetFraction: number;
+    solver: "sparse-IC0-PCG";
+    maximumReferenceDofs: number;
+  };
+  recoveryRows: Q4AdaptiveCriticalZoneRow[];
+  referenceConvergenceRows: Q4AdaptiveReferenceConvergenceRow[];
+  candidateReferenceErrorRows: Q4AdaptiveCandidateReferenceErrorRow[];
+  markingRows: Q4AdaptiveMarkingDiagnosticRow[];
+  notes: string[];
+};
+
+type CriticalZoneStress = { sx: number; sy: number; txy: number };
+type CriticalZoneSample = { angle: number; hoop: number };
+
+function sampleCriticalZoneRing(
+  model: PlaneStressQ4Model,
+  result: PlaneStressQ4Result,
+  radius: number,
+  angularSamples: number,
+  recovery: "SPR" | "Gauss-extrapolation-average"
+): CriticalZoneSample[] {
+  const nodeById = new Map(model.nodes.map(node => [node.id, node]));
+  const recovered = recovery === "SPR"
+    ? recoverQ4NodalStressSPR(model, result, "plane-stress")
+    : recoverQ4NodalStress(model, result, "plane-stress");
+  const stressByElementNode = new Map(recovered.contributions.map(item => [
+    item.elementId + "|" + item.nodeId, item.averagedState.stress
+  ]));
+  return Array.from({ length: angularSamples }, (_, index) => {
+    const angle = 2 * Math.PI * (index + 0.371) / angularSamples;
+    const target = { x: radius * Math.cos(angle), y: radius * Math.sin(angle) };
+    let sampled: CriticalZoneStress | undefined;
+    for (const element of model.elements) {
+      const vertices = element.nodes.map(id => nodeById.get(id));
+      if (vertices.some(node => !node)) throw new Error("Critical-zone sampling found a missing Q4 node.");
+      const located = locateInQ4(target, vertices as { x: number; y: number }[]);
+      if (!located) continue;
+      const nodal = element.nodes.map(id => stressByElementNode.get(element.id + "|" + id));
+      if (nodal.some(value => !value)) throw new Error("Critical-zone sampling is missing recovered element-node stress.");
+      sampled = {
+        sx: located.shape.reduce((sum, value, i) => sum + value * nodal[i]!.sx, 0),
+        sy: located.shape.reduce((sum, value, i) => sum + value * nodal[i]!.sy, 0),
+        txy: located.shape.reduce((sum, value, i) => sum + value * nodal[i]!.txy, 0)
+      };
+      break;
+    }
+    if (!sampled) throw new Error("Critical-zone target is not contained in the Q4 mesh.");
+    const sin = Math.sin(angle), cos = Math.cos(angle);
+    return {
+      angle,
+      hoop: sampled.sx * sin * sin + sampled.sy * cos * cos - 2 * sampled.txy * sin * cos
+    };
+  });
+}
+
+function rankForSpearman(values: number[]): number[] {
+  const ordered = values.map((value, index) => ({ value, index }))
+    .sort((a, b) => a.value - b.value);
+  const ranks = new Array<number>(values.length);
+  for (let start = 0; start < ordered.length;) {
+    let end = start + 1;
+    while (end < ordered.length && ordered[end].value === ordered[start].value) end++;
+    const averageRank = (start + 1 + end) / 2;
+    for (let index = start; index < end; index++) ranks[ordered[index].index] = averageRank;
+    start = end;
+  }
+  return ranks;
+}
+
+function spearmanCorrelation(a: number[], b: number[]): number {
+  if (a.length !== b.length || a.length < 2) throw new Error("Spearman comparison requires equal arrays with at least two entries.");
+  const ra = rankForSpearman(a), rb = rankForSpearman(b);
+  const meanA = ra.reduce((sum, value) => sum + value, 0) / ra.length;
+  const meanB = rb.reduce((sum, value) => sum + value, 0) / rb.length;
+  const covariance = ra.reduce((sum, value, index) => sum + (value - meanA) * (rb[index] - meanB), 0);
+  const normA = Math.sqrt(ra.reduce((sum, value) => sum + (value - meanA) ** 2, 0));
+  const normB = Math.sqrt(rb.reduce((sum, value) => sum + (value - meanB) ** 2, 0));
+  return normA > 0 && normB > 0 ? covariance / (normA * normB) : 0;
+}
+
+function interpolateReferenceStress(
+  model: PlaneStressQ4Model,
+  stressByElementNode: Map<string, CriticalZoneStress>,
+  target: { x: number; y: number }
+): CriticalZoneStress {
+  const nodeById = new Map(model.nodes.map(node => [node.id, node]));
+  for (const element of model.elements) {
+    const vertices = element.nodes.map(id => nodeById.get(id));
+    if (vertices.some(node => !node)) throw new Error("Reference interpolation found a missing Q4 node.");
+    const located = locateInQ4(target, vertices as { x: number; y: number }[]);
+    if (!located) continue;
+    const nodal = element.nodes.map(id => stressByElementNode.get(element.id + "|" + id));
+    if (nodal.some(value => !value)) throw new Error("Reference interpolation is missing SPR element-node stress.");
+    return {
+      sx: located.shape.reduce((sum, value, index) => sum + value * nodal[index]!.sx, 0),
+      sy: located.shape.reduce((sum, value, index) => sum + value * nodal[index]!.sy, 0),
+      txy: located.shape.reduce((sum, value, index) => sum + value * nodal[index]!.txy, 0)
+    };
+  }
+  throw new Error("Candidate Gauss point is outside the fine reference Q4 mesh.");
+}
+
+function evaluateAdaptiveMarkingAgainstReference(
+  baseModel: PlaneStressQ4Model,
+  baseSolve: PlaneStressQ4Result,
+  estimate: ReturnType<typeof estimateQ4StressError>,
+  selectedIds: string[],
+  referenceModel: PlaneStressQ4Model,
+  referenceSolve: PlaneStressQ4Result,
+  radius: number,
+  angularSamples: number
+): Omit<Q4AdaptiveMarkingDiagnosticRow, "geometryId" | "baseMesh"> {
+  const referenceRecovery = recoverQ4NodalStressSPR(referenceModel, referenceSolve, "plane-stress");
+  const referenceByElementNode = new Map(referenceRecovery.contributions.map(item => [
+    item.elementId + "|" + item.nodeId,
+    { sx: item.averagedState.stress.sx, sy: item.averagedState.stress.sy, txy: item.averagedState.stress.txy }
+  ]));
+  const materialById = new Map(baseModel.materials.map(material => [material.id, material]));
+  const errorSquaredByElement = new Map<string, number>();
+  for (const element of baseModel.elements) {
+    const material = materialById.get(element.material);
+    const result = baseSolve.elements[element.id];
+    if (!material || !result || result.integrationPoints.length !== 4) {
+      throw new Error("Marking validation requires material and four Gauss points for every base element.");
+    }
+    let squared = 0;
+    for (const point of result.integrationPoints) {
+      const reference = interpolateReferenceStress(referenceModel, referenceByElementNode, { x: point.x, y: point.y });
+      const dx = point.stress.sx - reference.sx;
+      const dy = point.stress.sy - reference.sy;
+      const dxy = point.stress.txy - reference.txy;
+      squared += (dx * dx + dy * dy + 2 * dxy * dxy) * point.determinantJ * material.thickness;
+    }
+    errorSquaredByElement.set(element.id, squared);
+  }
+  const selected = new Set(selectedIds);
+  const estimateById = new Map(estimate.elements.map(item => [item.elementId, item.errorEnergy]));
+  const indicatorValues = baseModel.elements.map(element => estimateById.get(element.id) ?? 0);
+  const referenceErrorValues = baseModel.elements.map(element => Math.sqrt(errorSquaredByElement.get(element.id) ?? 0));
+  const totalErrorSquared = [...errorSquaredByElement.values()].reduce((sum, value) => sum + value, 0);
+  const selectedErrorSquared = baseModel.elements.filter(element => selected.has(element.id))
+    .reduce((sum, element) => sum + (errorSquaredByElement.get(element.id) ?? 0), 0);
+  const totalIndicatorSquared = estimate.elements.reduce((sum, item) => sum + item.errorEnergy ** 2, 0);
+  const selectedIndicatorSquared = estimate.elements.filter(item => selected.has(item.elementId))
+    .reduce((sum, item) => sum + item.errorEnergy ** 2, 0);
+  const nodeById = new Map(baseModel.nodes.map(node => [node.id, node]));
+  const selectedElements = baseModel.elements.filter(element => selected.has(element.id));
+  const selectedNearHole = selectedElements.filter(element => {
+    const nodes = element.nodes.map(id => nodeById.get(id));
+    const centroidX = nodes.reduce((sum, node) => sum + node!.x, 0) / nodes.length;
+    const centroidY = nodes.reduce((sum, node) => sum + node!.y, 0) / nodes.length;
+    return Math.hypot(centroidX, centroidY) <= radius * 1.5;
+  }).length;
+  let covered = 0;
+  for (let index = 0; index < angularSamples; index++) {
+    const angle = 2 * Math.PI * (index + 0.371) / angularSamples;
+    const target = { x: radius * 1.05 * Math.cos(angle), y: radius * 1.05 * Math.sin(angle) };
+    const host = baseModel.elements.find(element => {
+      const vertices = element.nodes.map(id => nodeById.get(id));
+      return vertices.every(Boolean) && !!locateInQ4(target, vertices as { x: number; y: number }[]);
+    });
+    if (host && selected.has(host.id)) covered++;
+  }
+  return {
+    selectedElementCount: selectedIds.length,
+    baseElementCount: baseModel.elements.length,
+    achievedIndicatorFraction: selectedIndicatorSquared / Math.max(totalIndicatorSquared, Number.MIN_VALUE),
+    selectedIndicatorFraction: selectedIndicatorSquared / Math.max(totalIndicatorSquared, Number.MIN_VALUE),
+    selectedReferenceErrorFraction: selectedErrorSquared / Math.max(totalErrorSquared, Number.MIN_VALUE),
+    spearmanIndicatorVsReferenceError: spearmanCorrelation(indicatorValues, referenceErrorValues),
+    selectedElementsNearHoleFraction: selectedElements.length > 0 ? selectedNearHole / selectedElements.length : 0,
+    criticalRingCoverageAt1_05R: covered / angularSamples
+  };
+}
+
+export function runQ4AdaptiveCriticalZoneStudy(options: {
+  geometries?: Q4AdaptiveConvergenceGeometry[];
+  resolutions?: Q4AdaptiveConvergenceResolution[];
+  radiusFactors?: number[];
+  angularSamples?: number;
+  targetFraction?: number;
+} = {}): Q4AdaptiveCriticalZoneStudy {
+  const geometries = options.geometries ?? [
+    { id: "compact-domain", radius: 1, halfWidth: 4 },
+    { id: "wide-domain", radius: 1, halfWidth: 8 }
+  ];
+  const resolutions = options.resolutions ?? [
+    { circumferentialDivisions: 8, radialDivisions: 2 },
+    { circumferentialDivisions: 16, radialDivisions: 4 },
+    { circumferentialDivisions: 24, radialDivisions: 6 }
+  ];
+  const referenceMeshes = [
+    { circumferentialDivisions: 64, radialDivisions: 16 },
+    { circumferentialDivisions: 96, radialDivisions: 24 },
+    { circumferentialDivisions: 128, radialDivisions: 32 }
+  ];
+  const radiusFactors = options.radiusFactors ?? [1.05, 1.25, 1.5];
+  const angularSamples = options.angularSamples ?? 48;
+  const targetFraction = options.targetFraction ?? 0.5;
+  if (geometries.length < 1 || new Set(geometries.map(item => item.id)).size !== geometries.length
+    || geometries.some(item => !item.id.trim() || !Number.isFinite(item.radius) || item.radius <= 0
+      || !Number.isFinite(item.halfWidth) || item.halfWidth <= item.radius * Math.max(...radiusFactors))
+    || radiusFactors.length < 2 || radiusFactors.some(value => !Number.isFinite(value) || value <= 1)
+    || !Number.isSafeInteger(angularSamples) || angularSamples < 16
+    || !Number.isFinite(targetFraction) || targetFraction <= 0 || targetFraction > 1) {
+    throw new Error("Critical-zone study requires valid geometries, radii, angular samples and marking fraction.");
+  }
+  if (resolutions.length < 1 || resolutions.some((item, index) =>
+    !Number.isSafeInteger(item.circumferentialDivisions) || item.circumferentialDivisions < 8
+    || item.circumferentialDivisions % 8 !== 0 || !Number.isSafeInteger(item.radialDivisions)
+    || item.radialDivisions < 2 || (index > 0 &&
+      (item.circumferentialDivisions <= resolutions[index - 1].circumferentialDivisions
+        || item.radialDivisions <= resolutions[index - 1].radialDivisions)))) {
+    throw new Error("Critical-zone candidate resolutions must strictly refine both mesh directions.");
+  }
+  const recoveryRows: Q4AdaptiveCriticalZoneRow[] = [];
+  const referenceConvergenceRows: Q4AdaptiveReferenceConvergenceRow[] = [];
+  const candidateReferenceErrorRows: Q4AdaptiveCandidateReferenceErrorRow[] = [];
+  const markingRows: Q4AdaptiveMarkingDiagnosticRow[] = [];
+  for (const geometry of geometries) {
+    const common = { radius: geometry.radius, halfWidth: geometry.halfWidth, sampleCount: angularSamples };
+    const references = referenceMeshes.map(mesh => {
+      const generated = generateQ4PlateWithCircularHole({
+        ...common,
+        circumferentialDivisions: mesh.circumferentialDivisions,
+        radialDivisions: mesh.radialDivisions
+      });
+      const solve = solveQ4_2DSparse(generated.model, "plane-stress", {
+        tolerance: 1e-9, preconditioner: "ichol0"
+      });
+      const dofs = generated.model.nodes.length * 2;
+      if (dofs > MAX_SPARSE_Q4_DOF) throw new Error("Critical-zone reference exceeds the sparse Q4 DOF limit.");
+      return { ...mesh, generated, solve, dofs };
+    });
+    const ultimate = references[2];
+    for (let referenceIndex = 0; referenceIndex < references.length; referenceIndex++) {
+      const reference = references[referenceIndex];
+      const strategy = ("reference-" + reference.circumferentialDivisions + "x" + reference.radialDivisions) as Q4AdaptiveCriticalZoneRow["strategy"];
+      for (const radiusFactor of radiusFactors) {
+        const spr = sampleCriticalZoneRing(reference.generated.model, reference.solve,
+          geometry.radius * radiusFactor, angularSamples, "SPR");
+        const extrapolated = sampleCriticalZoneRing(reference.generated.model, reference.solve,
+          geometry.radius * radiusFactor, angularSamples, "Gauss-extrapolation-average");
+        const sprRms = Math.sqrt(spr.reduce((sum, item) => sum + item.hoop ** 2, 0) / angularSamples);
+        const difference = spr.map((item, index) => item.hoop - extrapolated[index].hoop);
+        const peakSpr = spr.reduce((best, item) => item.hoop > best.hoop ? item : best, spr[0]);
+        const peakExtrapolated = extrapolated.reduce((best, item) => item.hoop > best.hoop ? item : best, extrapolated[0]);
+        recoveryRows.push({
+          geometryId: geometry.id, meshLabel: strategy, strategy,
+          circumferentialDivisions: reference.circumferentialDivisions,
+          radialDivisions: reference.radialDivisions, radiusFactor,
+          sprHoopRms: sprRms,
+          extrapolatedHoopRms: Math.sqrt(extrapolated.reduce((sum, item) => sum + item.hoop ** 2, 0) / angularSamples),
+          recoveryDifferenceRmsNormalized: Math.sqrt(difference.reduce((sum, value) => sum + value ** 2, 0) / angularSamples)
+            / Math.max(sprRms, Number.MIN_VALUE),
+          recoveryDifferenceMaximumNormalized: Math.max(...difference.map(Math.abs)) / Math.max(sprRms, Number.MIN_VALUE),
+          sprPeakHoop: peakSpr.hoop, sprPeakAngleDegrees: peakSpr.angle * 180 / Math.PI,
+          extrapolatedPeakHoop: peakExtrapolated.hoop, extrapolatedPeakAngleDegrees: peakExtrapolated.angle * 180 / Math.PI
+        });
+      }
+    }
+    for (let from = 0; from < references.length - 1; from++) {
+      for (const radiusFactor of radiusFactors) {
+        const coarse = sampleCriticalZoneRing(references[from].generated.model, references[from].solve,
+          geometry.radius * radiusFactor, angularSamples, "SPR");
+        const fine = sampleCriticalZoneRing(references[from + 1].generated.model, references[from + 1].solve,
+          geometry.radius * radiusFactor, angularSamples, "SPR");
+        const fineRms = Math.sqrt(fine.reduce((sum, item) => sum + item.hoop ** 2, 0) / angularSamples);
+        const differences = coarse.map((item, index) => item.hoop - fine[index].hoop);
+        referenceConvergenceRows.push({
+          geometryId: geometry.id, radiusFactor,
+          fromMesh: references[from].circumferentialDivisions + "x" + references[from].radialDivisions,
+          toMesh: references[from + 1].circumferentialDivisions + "x" + references[from + 1].radialDivisions,
+          relativeSprFieldChange: Math.sqrt(differences.reduce((sum, value) => sum + value ** 2, 0) / angularSamples)
+            / Math.max(fineRms, Number.MIN_VALUE),
+          maximumDifferenceNormalizedByFineRms: Math.max(...differences.map(Math.abs)) / Math.max(fineRms, Number.MIN_VALUE)
+        });
+      }
+    }
+    for (const resolution of resolutions) {
+      const baseGenerated = generateQ4PlateWithCircularHole({
+        ...common,
+        circumferentialDivisions: resolution.circumferentialDivisions,
+        radialDivisions: resolution.radialDivisions
+      });
+      const baseSolve = solveQ4_2DSparse(baseGenerated.model, "plane-stress", {
+        tolerance: 1e-9, preconditioner: "ichol0"
+      });
+      const estimate = estimateQ4StressError(baseGenerated.model, baseSolve, "plane-stress");
+      const adaptive = solveQ4AdaptiveRefinementStep(baseGenerated.model, estimate, targetFraction, {},
+        "plane-stress", "sparse", { tolerance: 1e-9, preconditioner: "ichol0" });
+      const uniformGenerated = generateQ4PlateWithCircularHole({
+        ...common,
+        circumferentialDivisions: resolution.circumferentialDivisions * 2,
+        radialDivisions: resolution.radialDivisions * 2
+      });
+      const uniformSolve = solveQ4_2DSparse(uniformGenerated.model, "plane-stress", {
+        tolerance: 1e-9, preconditioner: "ichol0"
+      });
+      const candidates = [
+        { strategy: "base" as const, model: baseGenerated.model, solve: baseSolve },
+        { strategy: "adaptive-one-cycle" as const, model: adaptive.refinedModel, solve: adaptive.solve },
+        { strategy: "uniform-2x" as const, model: uniformGenerated.model, solve: uniformSolve }
+      ];
+      for (const candidate of candidates) {
+        const label = resolution.circumferentialDivisions + "x" + resolution.radialDivisions + "-" + candidate.strategy;
+        for (const radiusFactor of radiusFactors) {
+          const spr = sampleCriticalZoneRing(candidate.model, candidate.solve,
+            geometry.radius * radiusFactor, angularSamples, "SPR");
+          const extrapolated = sampleCriticalZoneRing(candidate.model, candidate.solve,
+            geometry.radius * radiusFactor, angularSamples, "Gauss-extrapolation-average");
+          const reference = sampleCriticalZoneRing(ultimate.generated.model, ultimate.solve,
+            geometry.radius * radiusFactor, angularSamples, "SPR");
+          const referenceRms = Math.sqrt(reference.reduce((sum, item) => sum + item.hoop ** 2, 0) / angularSamples);
+          for (const [method, samples] of [
+            ["SPR", spr], ["Gauss-extrapolation-average", extrapolated]
+          ] as const) {
+            const differences = samples.map((item, index) => item.hoop - reference[index].hoop);
+            candidateReferenceErrorRows.push({
+              geometryId: geometry.id,
+              baseMesh: resolution.circumferentialDivisions + "x" + resolution.radialDivisions,
+              strategy: candidate.strategy,
+              radiusFactor,
+              recovery: method,
+              rmsDifferenceNormalizedByReference: Math.sqrt(differences.reduce((sum, value) => sum + value ** 2, 0)
+                / angularSamples) / Math.max(referenceRms, Number.MIN_VALUE),
+              maximumDifferenceNormalizedByReference: Math.max(...differences.map(Math.abs))
+                / Math.max(referenceRms, Number.MIN_VALUE)
+            });
+          }
+          const sprRms = Math.sqrt(spr.reduce((sum, item) => sum + item.hoop ** 2, 0) / angularSamples);
+          const difference = spr.map((item, index) => item.hoop - extrapolated[index].hoop);
+          const peakSpr = spr.reduce((best, item) => item.hoop > best.hoop ? item : best, spr[0]);
+          const peakExtrapolated = extrapolated.reduce((best, item) => item.hoop > best.hoop ? item : best, extrapolated[0]);
+          recoveryRows.push({
+            geometryId: geometry.id, meshLabel: label, strategy: candidate.strategy,
+            circumferentialDivisions: candidate.strategy === "uniform-2x"
+              ? resolution.circumferentialDivisions * 2 : resolution.circumferentialDivisions,
+            radialDivisions: candidate.strategy === "uniform-2x"
+              ? resolution.radialDivisions * 2 : resolution.radialDivisions,
+            radiusFactor, sprHoopRms: sprRms,
+            extrapolatedHoopRms: Math.sqrt(extrapolated.reduce((sum, item) => sum + item.hoop ** 2, 0) / angularSamples),
+            recoveryDifferenceRmsNormalized: Math.sqrt(difference.reduce((sum, value) => sum + value ** 2, 0)
+              / angularSamples) / Math.max(sprRms, Number.MIN_VALUE),
+            recoveryDifferenceMaximumNormalized: Math.max(...difference.map(Math.abs)) / Math.max(sprRms, Number.MIN_VALUE),
+            sprPeakHoop: peakSpr.hoop, sprPeakAngleDegrees: peakSpr.angle * 180 / Math.PI,
+            extrapolatedPeakHoop: peakExtrapolated.hoop, extrapolatedPeakAngleDegrees: peakExtrapolated.angle * 180 / Math.PI
+          });
+        }
+      }
+      const marking = evaluateAdaptiveMarkingAgainstReference(baseGenerated.model, baseSolve, estimate,
+        adaptive.plan.closure.selectedElementIds, ultimate.generated.model, ultimate.solve,
+        geometry.radius, angularSamples);
+      markingRows.push({
+        geometryId: geometry.id,
+        baseMesh: resolution.circumferentialDivisions + "x" + resolution.radialDivisions,
+        ...marking
+      });
+    }
+  }
+  return {
+    definition: {
+      referenceMeshes, geometries, resolutions, radiusFactors, angularSamples, targetFraction,
+      solver: "sparse-IC0-PCG", maximumReferenceDofs: 2 * 128 * 33
+    },
+    recoveryRows,
+    referenceConvergenceRows,
+    candidateReferenceErrorRows,
+    markingRows,
+    notes: [
+      "Reference levels 64x16, 96x24 and 128x32 use the same finite square, polygonal hole, material, affine boundary conditions, Q4 formulation and sparse IC(0)-PCG solver.",
+      "Stress is sampled at 1.05R, 1.25R and 1.5R using 48 identical physical angular points. The 1.05R ring probes the near-hole gradient; it is not a stress value on the ideal circular boundary.",
+      "SPR is compared with the existing Gauss-point extrapolation plus same-material area-weighted nodal averaging. The difference is a recovery-method sensitivity diagnostic, not a proof that either method is exact.",
+      "Candidate-to-reference field errors use the 128x32 SPR field at the same points. The reference uses the same Q4 family, so it remains a mesh-convergence reference, not an independent exact solution.",
+      "The marking diagnostic compares the base-mesh hybrid indicator ranking with a fine-reference discrepancy sampled at the base elements' Gauss points. Spearman correlation and selectedReferenceErrorFraction measure ranking relevance, not certified estimator efficiency.",
+      "criticalRingCoverageAt1_05R reports the fraction of near-hole ring points whose host base element was selected by Dörfler marking. It is a geometric coverage metric.",
+      "No adaptive superiority, guaranteed convergence, certified error bound, or commercial-solver equivalence is inferred from this study."
     ]
   };
 }
