@@ -15,6 +15,7 @@ export type PathProbeCsvOptions = {
   start: { x: number; y: number };
   end: { x: number; y: number };
   vertices?: { x: number; y: number }[];
+  geometry?: { type: "polyline" | "circular-arc" | "cubic-bezier"; definition: string };
 };
 
 /** Serialize path-probe samples without changing their SI values. */
@@ -26,9 +27,13 @@ export function createPathProbeCsv(options: PathProbeCsvOptions, samples: PathPr
     throw new Error("Path-probe CSV display scale must be finite and non-zero.");
   }
   const vertices = options.vertices ?? [options.start, options.end];
-  if (vertices.length < 2 || vertices.length > 100
+  if (vertices.length < 2 || vertices.length > 1001
     || vertices.some(point => !Number.isFinite(point.x) || !Number.isFinite(point.y))) {
-    throw new Error("Path-probe CSV path vertices must contain 2–100 finite points.");
+    throw new Error("Path-probe CSV path vertices must contain 2–1001 finite points.");
+  }
+  if (options.geometry) {
+    try { JSON.parse(options.geometry.definition); }
+    catch { throw new Error("Path-probe CSV geometry definition must be valid JSON."); }
   }
   if (samples.length === 0) throw new Error("Path-probe CSV requires at least one sample.");
 
@@ -46,7 +51,7 @@ export function createPathProbeCsv(options: PathProbeCsvOptions, samples: PathPr
     "analysis", "field", "recovery_method", "sample_index",
     "path_start_x_m", "path_start_y_m", "path_end_x_m", "path_end_y_m", "path_vertices_json",
     "distance_m", "x_m", "y_m", "element_id",
-    "value_si", "value_display", "display_unit", "inside_mesh"
+    "value_si", "value_display", "display_unit", "inside_mesh", "path_geometry_type", "path_geometry_json"
   ];
   const rows = samples.map((sample, index) => {
     if (![sample.distance, sample.x, sample.y].every(Number.isFinite)) {
@@ -65,7 +70,9 @@ export function createPathProbeCsv(options: PathProbeCsvOptions, samples: PathPr
       numberCell(sample.distance), numberCell(sample.x), numberCell(sample.y),
       sample.elementId === null ? "" : textCell(sample.elementId),
       siValue, numberCell(displayValue), textCell(options.displayUnit),
-      sample.value === null ? "false" : "true"
+      sample.value === null ? "false" : "true",
+      textCell(options.geometry?.type ?? "polyline"),
+      textCell(options.geometry?.definition ?? JSON.stringify(vertices))
     ].join(",");
   });
   return "\uFEFF" + headers.join(",") + "\r\n" + rows.join("\r\n") + "\r\n";
