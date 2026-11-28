@@ -37,7 +37,7 @@ describe("Q4 hanging-node MPC enforcement", () => {
     expect(result.forceBalance.resultant).toBeLessThan(1e-8);
   });
 
-  it("rejects missing nodes, duplicate slaves, chained constraints and incompatible prescribed slave values", () => {
+  it("rejects missing nodes, duplicate slaves, self references and incompatible prescribed slave values", () => {
     const topology = analyzeQ4AdaptiveTopology(model);
     const constraints = createQ4HangingNodeConstraintPlan(model, topology, ["Q1"]).constraints;
     const refined = materializeQ4RedRefinement(model, createQ4RedRefinementPlan(model, ["Q1"])).model;
@@ -75,11 +75,19 @@ describe("Q4 hanging-node MPC enforcement", () => {
       .toBeCloseTo(0.5 * (chainedResult.displacement[first.slaveNodeId].ux + chainedResult.displacement[masterB].ux), 12);
     expect(chainedResult.displacement[chainSlave].uy)
       .toBeCloseTo(0.5 * (chainedResult.displacement[first.slaveNodeId].uy + chainedResult.displacement[masterB].uy), 12);
+    const cyclicConstraint = {
+      ...first,
+      slaveNodeId: masterA,
+      masterNodeIds: [chainSlave, masterB] as [string, string],
+      weights: [0.5, 0.5] as [number, number]
+    };
+    expect(() => solveQ4_2D(chainedModel, "plane-stress", [first, chainedConstraint, cyclicConstraint]))
+      .toThrow(/Cyclic Q4 hanging-node MPC/);
     const incompatible: PlaneStressQ4Model = {
       ...refined,
       supports: [...refined.supports, { node: constraints[0].slaveNodeId, ux: 1, uy: null }]
     };
-    expect(() => solveQ4_2D(incompatible, "plane-stress", constraints)).toThrow(/requires both master DOFs/);
+    expect(() => solveQ4_2D(incompatible, "plane-stress", constraints)).toThrow(/requires all independent master DOFs/);
   });
 
   it("accepts a prescribed slave only when it matches prescribed master interpolation", () => {
