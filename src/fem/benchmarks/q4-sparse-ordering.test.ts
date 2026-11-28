@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { runQ4SparseOrderingBenchmark } from "./q4-sparse-ordering";
+
+describe("Q4 sparse direct ordering benchmark", () => {
+  it("compares natural and RCM on increasing structured Q4 meshes without assuming a winner", () => {
+    const rows = runQ4SparseOrderingBenchmark([12, 16, 20]);
+    expect(rows.map(row => row.divisions)).toEqual([12, 16, 20]);
+    expect(rows.map(row => row.freeDofs)).toEqual([242, 450, 722]);
+    for (const row of rows) {
+      expect(row.totalDofs).toBe(row.nodes * 2);
+      expect(row.elements).toBe(row.divisions ** 2);
+      expect(row.natural.factorNonzeros).toBeGreaterThan(0);
+      expect(row.rcm.factorNonzeros).toBeGreaterThan(0);
+      expect(row.natural.fillInNonzeros).toBeGreaterThanOrEqual(0);
+      expect(row.rcm.fillInNonzeros).toBeGreaterThanOrEqual(0);
+      expect(Number.isFinite(row.natural.elapsedMs)).toBe(true);
+      expect(Number.isFinite(row.rcm.elapsedMs)).toBe(true);
+      expect(row.natural.elapsedMs).toBeGreaterThanOrEqual(0);
+      expect(row.rcm.elapsedMs).toBeGreaterThanOrEqual(0);
+      expect(row.natural.relativeResidual).toBeLessThanOrEqual(1e-10);
+      expect(row.rcm.relativeResidual).toBeLessThanOrEqual(1e-10);
+      expect(row.natural.freeDofResidual).toBeLessThan(1e-3);
+      expect(row.rcm.freeDofResidual).toBeLessThan(1e-3);
+      expect(row.natural.forceBalance).toBeLessThan(1e-3);
+      expect(row.rcm.forceBalance).toBeLessThan(1e-3);
+      expect(row.maximumDisplacementDifference).toBeLessThan(1e-10);
+      expect(row.maximumReactionDifference).toBeLessThan(1e-3);
+    }
+  }, 30_000);
+
+  it("rejects invalid or duplicate mesh sizes", () => {
+    expect(() => runQ4SparseOrderingBenchmark([])).toThrow(/unique integer mesh divisions/);
+    expect(() => runQ4SparseOrderingBenchmark([8, 8])).toThrow(/unique integer mesh divisions/);
+    expect(() => runQ4SparseOrderingBenchmark([1])).toThrow(/unique integer mesh divisions/);
+  });
+});

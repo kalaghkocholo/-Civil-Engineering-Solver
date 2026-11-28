@@ -12,7 +12,7 @@ import type { Q4HangingNodeConstraint } from "./q4-hanging-node";
 import { solveSparseCholesky } from "./sparse-cholesky";
 
 export const MAX_SPARSE_Q4_DOF = 10_000;
-export type SparseQ4Options = { tolerance?: number; maxIterations?: number; preconditioner?: "auto" | "jacobi" | "ichol0"; linearSolver?: "pcg" | "sparse-direct" };
+export type SparseQ4Options = { tolerance?: number; maxIterations?: number; preconditioner?: "auto" | "jacobi" | "ichol0"; linearSolver?: "pcg" | "sparse-direct"; ordering?: "natural" | "rcm" };
 export type SparsePlaneStressQ4Result = PlaneStressQ4Result & {
   solver: {
     method: "jacobi-preconditioned-conjugate-gradient" | "incomplete-cholesky-zero-fill-pcg" | "sparse-direct-cholesky";
@@ -509,12 +509,15 @@ export function solveQ4_2DSparse(
   if (options.linearSolver !== undefined && options.linearSolver !== "pcg" && options.linearSolver !== "sparse-direct") {
     throw new Error("Sparse Q4 linearSolver must be pcg or sparse-direct.");
   }
+  if (options.ordering !== undefined && options.ordering !== "natural" && options.ordering !== "rcm") {
+    throw new Error("Sparse Q4 ordering must be natural or rcm.");
+  }
   if (options.linearSolver === "sparse-direct") {
     // Cholesky consumes one lower-triangular copy of the free, MPC-reduced SPD matrix.
     const lowerRows = reducedRows.map((row, index) => new Map(
       [...row].filter(([column, coefficient]) => column <= index && coefficient !== 0)
     ));
-    const direct = solveSparseCholesky(lowerRows, rhs, { maxDimension: 2_000, ordering: "rcm" });
+    const direct = solveSparseCholesky(lowerRows, rhs, { maxDimension: 2_000, ordering: options.ordering ?? "rcm" });
     solved = { solution: direct.solution, iterations: 0, relativeResidual: direct.relativeResidual };
     preconditioner = { apply: residual => residual, method: "sparse-direct-cholesky", diagonalShift: 0 };
     directDiagnostics = { factorNonzeros: direct.factorNonzeros, fillInNonzeros: direct.fillInNonzeros, ordering: direct.ordering };
