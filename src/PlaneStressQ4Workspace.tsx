@@ -215,8 +215,8 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   const pathValues = pathProbe?.samples.filter(sample => sample.value !== null).map(sample => sample.value as number) ?? [];
   const pathLimits = pathValues.length ? contourRange(pathValues) : null;
   const pathUnit = contourDefinition.unit;
-  const pathDisplay = (value: number) => contourField === "ux" || contourField === "uy" || contourField === "displacement"
-    ? value * 1000 : contourField === "ex" || contourField === "ey" || contourField === "gammaXY" ? value * 1e6 : value / 1e6;
+  const pathDisplay = (value: number) => contourField === "ex" || contourField === "ey" || contourField === "gammaXY"
+    ? value * 1e6 : value / 1e6;
   const meshQuality = (() => { try { return assessQ4MeshQuality(model); } catch { return null; } })();
   const xs = model.nodes.map(node => node.x), ys = model.nodes.map(node => node.y);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
