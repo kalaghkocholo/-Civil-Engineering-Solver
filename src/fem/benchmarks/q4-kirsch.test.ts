@@ -47,7 +47,28 @@ describe("Q4 circular-hole Kirsch benchmark", () => {
       expect(row.forceBalanceRelative).toBeLessThan(1e-7);
       expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
     }
-    expect(study.note).toMatch(/not required to decrease monotonically/);
+    expect(study.changes).toHaveLength(2);
+    for (const change of study.changes) {
+      expect(change.fromMesh).not.toBe(change.toMesh);
+      expect(Number.isFinite(change.sampledHoopStressRelativeChange)).toBe(true);
+      expect(change.sampledHoopStressRelativeChange).toBeGreaterThanOrEqual(0);
+      expect(Number.isFinite(change.maximumDisplacementRelativeChange)).toBe(true);
+      expect(Number.isFinite(change.supportReactionRelativeChange)).toBe(true);
+    }
+    expect(study.rows.every(row => Number.isFinite(row.maxDisplacement)
+      && Number.isFinite(row.reactionResultant))).toBe(true);
+    expect(study.note).toMatch(/not proof of convergence/);
+  });
+
+  it("rejects non-refining or invalid Q4 convergence sequences", () => {
+    expect(() => runQ4KirschConvergenceStudy([
+      { circumferentialDivisions: 16, radialDivisions: 4 },
+      { circumferentialDivisions: 16, radialDivisions: 5 }
+    ])).toThrow(/strictly refine both/);
+    expect(() => runQ4KirschConvergenceStudy([
+      { circumferentialDivisions: 10, radialDivisions: 3 },
+      { circumferentialDivisions: 16, radialDivisions: 4 }
+    ])).toThrow(/valid circumferential/);
   });
 
   it("isolates finite-domain effects at fixed Q4 resolution and reports Gauss-point offsets", () => {

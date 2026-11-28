@@ -757,6 +757,12 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
           <div className="result-head"><span>MESH θ × r</span><span>NODES</span><span>ELEMENTS</span><span>DOFs</span><span>RMS ERROR</span><span>MAX ERROR</span><span>PCG / ms</span></div>
           {kirschStudy.rows.map((row,index) => <div className="result-row" key={index}><strong>{row.definition.circumferentialDivisions} × {row.definition.radialDivisions}</strong><span>{row.nodes}</span><span>{row.elements}</span><span>{row.dofs}</span><span>{(row.rmsRelativeError*100).toFixed(3)}%</span><span>{(row.maximumRelativeError*100).toFixed(2)}%</span><span>{row.iterations} / {row.elapsedMs.toFixed(1)}</span></div>)}
         </div>
+        <h3>SUCCESSIVE-MESH CHANGE · ENGINEERING RESPONSE</h3>
+        <p className="hint">Relative changes are measured between adjacent refinements. Stress values use the same angular target indices but nearest Gauss points; displacement is the global maximum and reaction is the resultant over prescribed support nodes.</p>
+        <div className="result-table continuum-result-table">
+          <div className="result-head"><span>REFINEMENT</span><span>HOOP-STRESS CHANGE</span><span>MAX DISPLACEMENT CHANGE</span><span>SUPPORT REACTION CHANGE</span></div>
+          {kirschStudy.changes.map((change,index) => <div className="result-row" key={index}><strong>{change.fromMesh} → {change.toMesh}</strong><span>{(change.sampledHoopStressRelativeChange*100).toFixed(3)}%</span><span>{(change.maximumDisplacementRelativeChange*100).toFixed(3)}%</span><span>{(change.supportReactionRelativeChange*100).toFixed(3)}%</span></div>)}
+        </div>
         {(() => { const finest = kirschStudy.rows[kirschStudy.rows.length - 1]; return <div>
           <div className="metrics">
             <div className="metric"><label>FINEST-MESH RMS ERROR</label><strong>{(finest.rmsRelativeError * 100).toFixed(3)}<small> %</small></strong></div>

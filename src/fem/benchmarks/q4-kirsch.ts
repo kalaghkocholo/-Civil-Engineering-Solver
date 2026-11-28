@@ -36,6 +36,8 @@ export type Q4KirschStudy = {
   nodes: number;
   elements: number;
   dofs: number;
+  maxDisplacement: number;
+  reactionResultant: number;
   elapsedMs: number;
   iterations: number;
   relativeResidual: number;
@@ -190,6 +192,11 @@ export function runQ4KirschBenchmark(options: Q4KirschOptions = {}): Q4KirschStu
     nodes: model.nodes.length,
     elements: model.elements.length,
     dofs: model.nodes.length * 2,
+    maxDisplacement: result.maxDisplacement,
+    reactionResultant: Math.hypot(
+      model.supports.reduce((sum, support) => sum + (result.reactions[support.node]?.rx ?? 0), 0),
+      model.supports.reduce((sum, support) => sum + (result.reactions[support.node]?.ry ?? 0), 0)
+    ),
     elapsedMs,
     iterations: result.solver.iterations,
     relativeResidual: result.solver.relativeResidual,
@@ -212,15 +219,24 @@ export type Q4KirschConvergenceResolution = {
   circumferentialDivisions: number;
   radialDivisions: number;
 };
+export type Q4KirschConvergenceChange = {
+  fromMesh: string;
+  toMesh: string;
+  sampledHoopStressRelativeChange: number;
+  maximumDisplacementRelativeChange: number;
+  supportReactionRelativeChange: number;
+};
 export type Q4KirschConvergenceStudy = {
   rows: Q4KirschStudy[];
+  changes: Q4KirschConvergenceChange[];
   note: string;
 };
 
 /**
  * Runs independent Kirsch comparisons on multiple Q4 mesh resolutions.
- * The same physical sampling ring and far-field/domain parameters are used
- * throughout; no monotonic error-reduction assertion is implied.
+ * The same physical geometry, material, loading, constraints and sampling
+ * ring are retained. Pairwise changes compare like-indexed angular samples;
+ * nearest-Gauss-point offsets remain a source of spatial sampling error.
  */
 export function runQ4KirschConvergenceStudy(
   resolutions: Q4KirschConvergenceResolution[] = [
@@ -231,14 +247,47 @@ export function runQ4KirschConvergenceStudy(
   options: Omit<Q4KirschOptions, "circumferentialDivisions" | "radialDivisions"> = {}
 ): Q4KirschConvergenceStudy {
   if (resolutions.length < 2) throw new Error("Q4 Kirsch convergence study requires at least two mesh resolutions.");
+  for (let index = 0; index < resolutions.length; index++) {
+    const current = resolutions[index];
+    if (!Number.isSafeInteger(current.circumferentialDivisions)
+      || !Number.isSafeInteger(current.radialDivisions)
+      || current.circumferentialDivisions < 8 || current.circumferentialDivisions % 8 !== 0
+      || current.radialDivisions < 2) {
+      throw new Error("Q4 convergence resolutions must use valid circumferential and radial divisions.");
+    }
+    if (index > 0 && (current.circumferentialDivisions <= resolutions[index - 1].circumferentialDivisions
+      || current.radialDivisions <= resolutions[index - 1].radialDivisions)) {
+      throw new Error("Q4 convergence resolutions must strictly refine both circumferential and radial divisions.");
+    }
+  }
   const rows = resolutions.map(resolution => runQ4KirschBenchmark({
     ...options,
     circumferentialDivisions: resolution.circumferentialDivisions,
     radialDivisions: resolution.radialDivisions
   }));
+  const relativeChange = (previous: number, current: number) =>
+    Math.abs(current - previous) / Math.max(Math.abs(current), Math.abs(previous), 1e-30);
+  const changes = rows.slice(1).map((current, index): Q4KirschConvergenceChange => {
+    const previous = rows[index];
+    const previousStress = previous.samples.map(sample => sample.finiteElementHoopStress);
+    const currentStress = current.samples.map(sample => sample.finiteElementHoopStress);
+    const differenceNorm = Math.sqrt(currentStress.reduce(
+      (sum, value, sampleIndex) => sum + (value - previousStress[sampleIndex]) ** 2, 0
+    ));
+    const currentNorm = Math.sqrt(currentStress.reduce((sum, value) => sum + value * value, 0));
+    const sampledHoopStressRelativeChange = differenceNorm / Math.max(currentNorm, 1e-30);
+    return {
+      fromMesh: previous.definition.circumferentialDivisions + " × " + previous.definition.radialDivisions,
+      toMesh: current.definition.circumferentialDivisions + " × " + current.definition.radialDivisions,
+      sampledHoopStressRelativeChange,
+      maximumDisplacementRelativeChange: relativeChange(previous.maxDisplacement, current.maxDisplacement),
+      supportReactionRelativeChange: relativeChange(previous.reactionResultant, current.reactionResultant)
+    };
+  });
   return {
     rows,
-    note: "Each mesh is compared with the same infinite-domain Kirsch field at the same physical sampling ring. Finite outer-boundary effects, polygonal hole approximation and nearest Gauss-point sampling remain. Reported errors are diagnostic and are not required to decrease monotonically."
+    changes,
+    note: "Each mesh is compared with the same infinite-domain Kirsch field at the same physical sampling ring. Pairwise changes compare samples at matching angular target indices, but each stress value is taken from its nearest Gauss point; reported sampling offsets, finite outer-boundary effects and polygonal-hole approximation remain. Relative changes are observed diagnostics, not proof of convergence, and are not required to decrease monotonically."
   };
 }
 
