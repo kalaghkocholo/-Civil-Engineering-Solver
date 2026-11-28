@@ -116,3 +116,89 @@ export function contourColor(value: number, range: { min: number; max: number })
   const rgb = lower.rgb.map((channel, index) => Math.round(channel + (upper.rgb[index] - channel) * local));
   return `#${rgb.map(channel => channel.toString(16).padStart(2, "0")).join("")}`;
 }
+
+
+export type CSTPathSample = {
+  distance: number;
+  x: number;
+  y: number;
+  elementId: string | null;
+  value: number | null;
+};
+
+export type CSTPathProbe = {
+  field: CSTContourField;
+  samples: CSTPathSample[];
+  insideCount: number;
+  outsideCount: number;
+  recovery: "nodal-linear" | "element-constant";
+};
+
+/** Extract a straight path using linear CST barycentric coordinates. */
+export function extractCSTPath(
+  model: PlaneStressCSTModel,
+  result: PlaneStressCSTResult,
+  path: { start: { x: number; y: number }; end: { x: number; y: number }; samples?: number },
+  field: CSTContourField
+): CSTPathProbe {
+  if ([path.start.x, path.start.y, path.end.x, path.end.y].some(value => !Number.isFinite(value))) {
+    throw new Error("CST path endpoints must be finite.");
+  }
+  const count = path.samples ?? 51;
+  if (!Number.isInteger(count) || count < 2 || count > 1001) {
+    throw new Error("CST path requires between 2 and 1001 samples.");
+  }
+  const nodesById = new Map(model.nodes.map(node => [node.id, node]));
+  const elements = model.elements.map(element => {
+    const nodes = element.nodes.map(id => nodesById.get(id));
+    if (nodes.some(node => !node)) throw new Error(`CST path element ${element.id} references a missing node.`);
+    const [a, b, c] = nodes as NonNullable<(typeof nodes)[number]>[];
+    const denominator = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    const edgeScale = Math.max(
+      (b.x-a.x)**2 + (b.y-a.y)**2,
+      (c.x-b.x)**2 + (c.y-b.y)**2,
+      (a.x-c.x)**2 + (a.y-c.y)**2
+    );
+    if (!Number.isFinite(denominator) || Math.abs(denominator) <= Number.EPSILON * edgeScale * 32) {
+      throw new Error(`CST path element ${element.id} is degenerate.`);
+    }
+    if (!result.elements[element.id]) throw new Error(`CST path requires a result for element ${element.id}.`);
+    return { id: element.id, nodes: [a, b, c] as [typeof a, typeof b, typeof c], denominator };
+  });
+  const length = Math.hypot(path.end.x-path.start.x, path.end.y-path.start.y);
+  const nodalField = field === "ux" || field === "uy" || field === "displacement";
+  const samples: CSTPathSample[] = [];
+  for (let index = 0; index < count; index++) {
+    const ratio = index / (count-1);
+    const x = path.start.x + ratio * (path.end.x-path.start.x);
+    const y = path.start.y + ratio * (path.end.y-path.start.y);
+    let sample: CSTPathSample | null = null;
+    for (const element of elements) {
+      const [a,b,c] = element.nodes;
+      const px=x-a.x, py=y-a.y;
+      const lB = (px*(c.y-a.y)-py*(c.x-a.x))/element.denominator;
+      const lC = ((b.x-a.x)*py-(b.y-a.y)*px)/element.denominator;
+      const weights = [1-lB-lC,lB,lC];
+      if (weights.some(weight => weight < -1e-10 || weight > 1+1e-10)) continue;
+      let value: number;
+      if (nodalField) {
+        const displacement = element.nodes.map(node => result.displacement[node.id]);
+        if (displacement.some(item => !item)) throw new Error("CST path is missing nodal displacement results.");
+        const ux = weights.reduce((sum, weight, i) => sum + weight*displacement[i].ux, 0);
+        const uy = weights.reduce((sum, weight, i) => sum + weight*displacement[i].uy, 0);
+        value = field === "ux" ? ux : field === "uy" ? uy : Math.hypot(ux,uy);
+      } else {
+        value = getElementContourValue(result, element.id, field);
+      }
+      if (!Number.isFinite(value)) throw new Error("CST path extraction produced a non-finite value.");
+      sample = { distance: ratio*length, x, y, elementId: element.id, value };
+      break;
+    }
+    samples.push(sample ?? { distance: ratio*length, x, y, elementId: null, value: null });
+  }
+  const insideCount = samples.filter(sample => sample.value !== null).length;
+  return {
+    field, samples, insideCount, outsideCount: count-insideCount,
+    recovery: nodalField ? "nodal-linear" : "element-constant"
+  };
+}
