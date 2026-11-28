@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import type { PlaneStressQ4Model } from "../domain/model";
+import { analyzeQ4AdaptiveTopology } from "./q4-adaptive-topology";
+import { createQ4HangingNodeConstraintPlan } from "./q4-hanging-node";
+import { createQ4RedRefinementPlan } from "./q4-red-refinement";
+import { materializeQ4RedRefinement } from "./q4-red-refinement-transfer";
+import { solveQ4_2D } from "./plane-stress-q4";
+
+const model: PlaneStressQ4Model = {
+  nodes: [
+    { id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 },
+    { id: "C", x: 1, y: 1 }, { id: "D", x: 0, y: 1 },
+    { id: "E", x: 2, y: 0 }, { id: "F", x: 2, y: 1 }
+  ],
+  materials: [{ id: "m", E: 1000, nu: 0.25, thickness: 1 }],
+  elements: [
+    { id: "Q1", nodes: ["A", "B", "C", "D"], material: "m" },
+    { id: "Q2", nodes: ["B", "E", "F", "C"], material: "m" }
+  ],
+  loads: [{ node: "E", fx: 100, fy: 0 }, { node: "F", fx: 100, fy: 0 }],
+  supports: [{ node: "A", ux: 0, uy: 0 }, { node: "D", ux: 0, uy: 0 }]
+};
+
+describe("Q4 hanging-node MPC enforcement", () => {
+  it("enforces exact midpoint displacement interpolation in a locally refined solve", () => {
+    const topology = analyzeQ4AdaptiveTopology(model);
+    const constraints = createQ4HangingNodeConstraintPlan(model, topology, ["Q1"]);
+    const plan = createQ4RedRefinementPlan(model, ["Q1"]);
+    const refined = materializeQ4RedRefinement(model, plan);
+    expect(refined.requiresHangingNodeMpc).toBe(true);
+    const result = solveQ4_2D(refined.model, "plane-stress", constraints.constraints);
+    const slave = constraints.constraints[0].slaveNodeId;
+    const [a, b] = constraints.constraints[0].masterNodeIds;
+    expect(result.displacement[slave].ux).toBeCloseTo((result.displacement[a].ux + result.displacement[b].ux) / 2, 12);
+    expect(result.displacement[slave].uy).toBeCloseTo((result.displacement[a].uy + result.displacement[b].uy) / 2, 12);
+    expect(result.freeDofResidual).toBeLessThan(1e-8);
+    expect(result.forceBalance.resultant).toBeLessThan(1e-8);
+  });
+
+  it("rejects missing nodes, duplicate slaves, chained constraints and incompatible prescribed slave values", () => {
+    const topology = analyzeQ4AdaptiveTopology(model);
+    const constraints = createQ4HangingNodeConstraintPlan(model, topology, ["Q1"]).constraints;
+    const refined = materializeQ4RedRefinement(model, createQ4RedRefinementPlan(model, ["Q1"])).model;
+    expect(() => solveQ4_2D(refined, "plane-stress", [{
+      ...constraints[0], slaveNodeId: "absent"
+    }])).toThrow(/missing slave or master/);
+    expect(() => solveQ4_2D(refined, "plane-stress", [constraints[0], constraints[0]])).toThrow(/duplicate slave/);
+    expect(() => solveQ4_2D(refined, "plane-stress", [{
+      ...constraints[0], masterNodeIds: [constraints[0].slaveNodeId, constraints[0].masterNodeIds[1]]
+    }])).toThrow(/self-reference/);
+    const incompatible: PlaneStressQ4Model = {
+      ...refined,
+      supports: [...refined.supports, { node: constraints[0].slaveNodeId, ux: 1, uy: null }]
+    };
+    expect(() => solveQ4_2D(incompatible, "plane-stress", constraints)).toThrow(/requires both master DOFs/);
+  });
+
+  it("accepts a prescribed slave only when it matches prescribed master interpolation", () => {
+    const topology = analyzeQ4AdaptiveTopology(model);
+    const constraints = createQ4HangingNodeConstraintPlan(model, topology, ["Q1"]).constraints;
+    const refined = materializeQ4RedRefinement(model, createQ4RedRefinementPlan(model, ["Q1"])).model;
+    const [a, b] = constraints[0].masterNodeIds;
+    const withSupports: PlaneStressQ4Model = {
+      ...refined,
+      supports: [
+        ...refined.supports,
+        { node: a, ux: 0, uy: 0 },
+        { node: b, ux: 2, uy: 4 },
+        { node: constraints[0].slaveNodeId, ux: 1, uy: 2 }
+      ]
+    };
+    const result = solveQ4_2D(withSupports, "plane-stress", constraints);
+    expect(result.displacement[constraints[0].slaveNodeId].ux).toBeCloseTo(1, 12);
+    expect(result.displacement[constraints[0].slaveNodeId].uy).toBeCloseTo(2, 12);
+  });
+});
