@@ -130,14 +130,14 @@ export function extractQ4Path(
       value = field === "ux" ? ux : field === "uy" ? uy : Math.hypot(ux, uy);
     } else {
       const points = located.state.integrationPoints;
-      const n = q4ShapeFunctions(natural.xi * Math.SQRT1_2, natural.eta * Math.SQRT1_2);
+      const normalizedXi = natural.xi * Math.sqrt(3);
+      const normalizedEta = natural.eta * Math.sqrt(3);
       const gpShape = [
-        (1 - natural.xi * Math.SQRT1_2) * (1 - natural.eta * Math.SQRT1_2) / 4,
-        (1 + natural.xi * Math.SQRT1_2) * (1 - natural.eta * Math.SQRT1_2) / 4,
-        (1 + natural.xi * Math.SQRT1_2) * (1 + natural.eta * Math.SQRT1_2) / 4,
-        (1 - natural.xi * Math.SQRT1_2) * (1 + natural.eta * Math.SQRT1_2) / 4
+        (1 - normalizedXi) * (1 - normalizedEta) / 4,
+        (1 + normalizedXi) * (1 - normalizedEta) / 4,
+        (1 + normalizedXi) * (1 + normalizedEta) / 4,
+        (1 - normalizedXi) * (1 + normalizedEta) / 4
       ];
-      void n;
       value = points.reduce((sum, point, i) => sum + gpShape[i] * gaussFieldValue(point, field), 0);
     }
     if (!Number.isFinite(value)) throw new Error("Q4 path extraction produced a non-finite value.");
