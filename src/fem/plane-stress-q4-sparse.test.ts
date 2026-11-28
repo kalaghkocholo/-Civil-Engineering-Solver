@@ -76,6 +76,25 @@ describe("Sparse Q4 continuum solver", () => {
     expect(ichol.solver.iterations).toBeLessThanOrEqual(jacobi.solver.iterations);
   });
 
+  it("uses automatic IC(0)-first selection and reports the selected method", () => {
+    const model = rectangularPatch(12);
+    const automatic = solveQ4_2DSparse(model, "plane-stress", { preconditioner: "auto" });
+    expect(automatic.solver.requestedPreconditioner).toBe("auto");
+    expect(automatic.solver.method).toBe("incomplete-cholesky-zero-fill-pcg");
+    expect(automatic.solver.fallbackReason).toBeNull();
+    expect(automatic.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
+    expect(automatic.freeDofResidual).toBeLessThan(3e-4);
+    expect(automatic.forceBalance.resultant).toBeLessThan(1e-3);
+  });
+
+  it("keeps explicit preconditioner selection observable", () => {
+    const model = rectangularPatch(2);
+    const jacobi = solveQ4_2DSparse(model, "plane-stress", { preconditioner: "jacobi" });
+    expect(jacobi.solver.requestedPreconditioner).toBe("jacobi");
+    expect(jacobi.solver.method).toBe("jacobi-preconditioned-conjugate-gradient");
+    expect(jacobi.solver.fallbackReason).toBeNull();
+  });
+
   it("integrates Q4 edge traction and body force consistently", () => {
     const model: PlaneStressQ4Model = {
       nodes: [

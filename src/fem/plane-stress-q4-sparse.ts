@@ -9,11 +9,11 @@ import type { CSTFormulation } from "./plane-stress-cst";
 import type { PlaneStressQ4Result } from "./plane-stress-q4";
 
 export const MAX_SPARSE_Q4_DOF = 10_000;
-export type SparseQ4Options = { tolerance?: number; maxIterations?: number; preconditioner?: "jacobi" | "ichol0" };
+export type SparseQ4Options = { tolerance?: number; maxIterations?: number; preconditioner?: "auto" | "jacobi" | "ichol0" };
 export type SparsePlaneStressQ4Result = PlaneStressQ4Result & {
   solver: {
     method: "jacobi-preconditioned-conjugate-gradient" | "incomplete-cholesky-zero-fill-pcg";
-    iterations: number; relativeResidual: number; preconditionerShift: number;
+    iterations: number; relativeResidual: number; preconditionerShift: number;\n    requestedPreconditioner: "auto" | "jacobi" | "ichol0"; fallbackReason: string | null;
   };
 };
 type SparseRows = Map<number, number>[];
@@ -371,12 +371,34 @@ export function solveQ4_2DSparse(
     for (const [column, coefficient] of row) value += coefficient * vector[column];
     return value;
   });
-  const requestedPreconditioner = options.preconditioner ?? "ichol0";
-  if (requestedPreconditioner !== "jacobi" && requestedPreconditioner !== "ichol0") {
-    throw new Error("Sparse Q4 preconditioner must be jacobi or ichol0.");
+  const requestedPreconditioner = options.preconditioner ?? "auto";
+  if (requestedPreconditioner !== "auto" && requestedPreconditioner !== "jacobi"
+    && requestedPreconditioner !== "ichol0") {
+    throw new Error("Sparse Q4 preconditioner must be auto, jacobi or ichol0.");
   }
-  const preconditioner = buildPreconditioner(reducedRows, diagonal, requestedPreconditioner);
-  const solved = pcg(multiply, rhs, preconditioner.apply, tolerance, maxIterations);
+  let preconditioner: Preconditioner;
+  let solved: ReturnType<typeof pcg>;
+  let fallbackReason: string | null = null;
+  if (requestedPreconditioner === "auto") {
+    try {
+      preconditioner = buildPreconditioner(reducedRows, diagonal, "ichol0");
+      solved = pcg(multiply, rhs, preconditioner.apply, tolerance, maxIterations);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "unknown IC(0) failure";
+      fallbackReason = detail;
+      preconditioner = buildPreconditioner(reducedRows, diagonal, "jacobi");
+      try {
+        solved = pcg(multiply, rhs, preconditioner.apply, tolerance, maxIterations);
+      } catch (fallbackError) {
+        const fallbackDetail = fallbackError instanceof Error ? fallbackError.message : "unknown Jacobi failure";
+        throw new Error("Sparse Q4 automatic preconditioning failed: IC(0): " + detail
+          + "; Jacobi fallback: " + fallbackDetail);
+      }
+    }
+  } else {
+    preconditioner = buildPreconditioner(reducedRows, diagonal, requestedPreconditioner);
+    solved = pcg(multiply, rhs, preconditioner.apply, tolerance, maxIterations);
+  }
   const displacement = Array(dofCount).fill(0) as number[];
   prescribed.forEach((value, dof) => { displacement[dof] = value; });
   free.forEach((dof, index) => { displacement[dof] = solved.solution[index]; });
@@ -412,7 +434,7 @@ export function solveQ4_2DSparse(
     forceBalance: { x: balanceX, y: balanceY, resultant: Math.hypot(balanceX, balanceY) },
     solver: {
       method: preconditioner.method, iterations: solved.iterations,
-      relativeResidual: solved.relativeResidual, preconditionerShift: preconditioner.diagonalShift
+      relativeResidual: solved.relativeResidual, preconditionerShift: preconditioner.diagonalShift,\n      requestedPreconditioner, fallbackReason
     }
   };
 }
