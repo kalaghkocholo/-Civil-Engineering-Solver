@@ -54,7 +54,8 @@ const estimate: Q4StressErrorEstimate = {
     { elementId: "Q1", errorEnergy: 10, recoveredEnergy: 20, relativeError: 0.5 },
     { elementId: "Q2", errorEnergy: 1, recoveredEnergy: 20, relativeError: 0.05 }
   ],
-  elementCentroids: { Q1: { x: 0.5, y: 0.5 }, Q2: { x: 1.5, y: 0.5 } },\n  totalErrorEnergy: Math.sqrt(101),
+  elementCentroids: { Q1: { x: 0.5, y: 0.5 }, Q2: { x: 1.5, y: 0.5 } },
+  totalErrorEnergy: Math.sqrt(101),
   totalRecoveredEnergy: Math.sqrt(800),
   globalRelativeError: Math.sqrt(101 / 800),
   recoveryMethod: "Q4-linear-polynomial-SPR",
