@@ -30,6 +30,13 @@ describe("path-probe CSV export", () => {
     expect(csv).toContain('"\'=CMD()"');
   });
 
+  it("neutralizes formula prefixes preceded by whitespace", () => {
+    const csv = createPathProbeCsv(base, [
+      { distance: 0, x: 0, y: 0, elementId: " =1+1", value: 10 }
+    ]);
+    expect(csv).toContain('"\' =1+1"');
+  });
+
   it("rejects invalid metadata, coordinates, scales and non-finite values", () => {
     expect(() => createPathProbeCsv({ ...base, displayScale: 0 }, [
       { distance: 0, x: 0, y: 0, elementId: "T1", value: 1 }
