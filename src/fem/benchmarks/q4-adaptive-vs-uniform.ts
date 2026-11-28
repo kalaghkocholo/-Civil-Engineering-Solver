@@ -20,7 +20,7 @@ export type Q4AdaptiveVsUniformOptions = Omit<Q4KirschOptions,
 };
 
 export type Q4AdaptiveVsUniformRow = {
-  strategy: "base" | "adaptive-one-cycle" | "uniform-2x";
+  strategy: "base" | "adaptive-one-cycle" | "adaptive-critical-zone-one-cycle" | "uniform-2x";
   nodes: number;
   elements: number;
   dofs: number;
@@ -925,7 +925,7 @@ export function runQ4AdaptiveFiniteReferenceStudy(options: {
 export type Q4AdaptiveCriticalZoneRow = {
   geometryId: string;
   meshLabel: string;
-  strategy: "base" | "adaptive-one-cycle" | "uniform-2x" | "reference-64x16" | "reference-96x24" | "reference-128x32";
+  strategy: "base" | "adaptive-one-cycle" | "adaptive-critical-zone-one-cycle" | "uniform-2x" | "reference-64x16" | "reference-96x24" | "reference-128x32";
   circumferentialDivisions: number;
   radialDivisions: number;
   radiusFactor: number;
@@ -1199,7 +1199,7 @@ export function runQ4AdaptiveCriticalZoneStudy(options: {
   const recoveryRows: Q4AdaptiveCriticalZoneRow[] = [];
   const referenceConvergenceRows: Q4AdaptiveReferenceConvergenceRow[] = [];
   const candidateReferenceErrorRows: Q4AdaptiveCandidateReferenceErrorRow[] = [];
-  const markingRows: Q4AdaptiveMarkingDiagnosticRow[] = [];
+  const markingRows: Q4AdaptiveMarkingDiagnosticRow[] = [];\n  const criticalZoneMarkingRows: Q4AdaptiveMarkingDiagnosticRow[] = [];
   for (const geometry of geometries) {
     const common = { radius: geometry.radius, halfWidth: geometry.halfWidth, sampleCount: angularSamples };
     const references = referenceMeshes.map(mesh => {
@@ -1274,6 +1274,12 @@ export function runQ4AdaptiveCriticalZoneStudy(options: {
       const estimate = estimateQ4StressError(baseGenerated.model, baseSolve, "plane-stress");
       const adaptive = solveQ4AdaptiveRefinementStep(baseGenerated.model, estimate, targetFraction, {},
         "plane-stress", "sparse", { tolerance: 1e-9, preconditioner: "ichol0" });
+      const criticalZones = [{
+        center: { x: 0, y: 0 }, innerRadius: geometry.radius,
+        outerRadius: geometry.radius * 1.6, multiplier: 8
+      }];
+      const criticalAdaptive = solveQ4AdaptiveRefinementStep(baseGenerated.model, estimate, targetFraction, {},
+        "plane-stress", "sparse", { tolerance: 1e-9, preconditioner: "ichol0" }, criticalZones);
       const uniformGenerated = generateQ4PlateWithCircularHole({
         ...common,
         circumferentialDivisions: resolution.circumferentialDivisions * 2,
@@ -1285,6 +1291,7 @@ export function runQ4AdaptiveCriticalZoneStudy(options: {
       const candidates = [
         { strategy: "base" as const, model: baseGenerated.model, solve: baseSolve },
         { strategy: "adaptive-one-cycle" as const, model: adaptive.refinedModel, solve: adaptive.solve },
+        { strategy: "adaptive-critical-zone-one-cycle" as const, model: criticalAdaptive.refinedModel, solve: criticalAdaptive.solve },
         { strategy: "uniform-2x" as const, model: uniformGenerated.model, solve: uniformSolve }
       ];
       for (const candidate of candidates) {
@@ -1337,14 +1344,15 @@ export function runQ4AdaptiveCriticalZoneStudy(options: {
           });
         }
       }
+      const baseMesh = resolution.circumferentialDivisions + "x" + resolution.radialDivisions;
       const marking = evaluateAdaptiveMarkingAgainstReference(baseGenerated.model, baseSolve, estimate,
         adaptive.plan.closure.selectedElementIds, ultimate.generated.model, ultimate.sprStressMap,
         geometry.radius, angularSamples);
-      markingRows.push({
-        geometryId: geometry.id,
-        baseMesh: resolution.circumferentialDivisions + "x" + resolution.radialDivisions,
-        ...marking
-      });
+      markingRows.push({ geometryId: geometry.id, baseMesh, ...marking });
+      const criticalMarking = evaluateAdaptiveMarkingAgainstReference(baseGenerated.model, baseSolve, estimate,
+        criticalAdaptive.plan.closure.selectedElementIds, ultimate.generated.model, ultimate.sprStressMap,
+        geometry.radius, angularSamples);
+      criticalZoneMarkingRows.push({ geometryId: geometry.id, baseMesh, ...criticalMarking });
     }
   }
   return {
@@ -1363,7 +1371,7 @@ export function runQ4AdaptiveCriticalZoneStudy(options: {
       "Candidate-to-reference field errors use the 128x32 SPR field at the same points. The reference uses the same Q4 family, so it remains a mesh-convergence reference, not an independent exact solution.",
       "The marking diagnostic compares the base-mesh hybrid indicator ranking with a fine-reference discrepancy sampled at the base elements' Gauss points. Spearman correlation and selectedReferenceErrorFraction measure ranking relevance, not certified estimator efficiency.",
       "criticalRingCoverageAt1_05R reports the fraction of near-hole ring points whose host base element was selected by Dörfler marking. It is a geometric coverage metric.",
-      "No adaptive superiority, guaranteed convergence, certified error bound, or commercial-solver equivalence is inferred from this study."
+      "The optional critical-zone candidate applies an annular priority from 1.0R to 1.6R with multiplier 8; this is a spatial-priority heuristic, not a goal-oriented estimator.",\n      "Critical-zone and global adaptive candidates use the same Dörfler target fraction but can produce different element counts and DOFs after 2:1 closure. Compare their reported actual DOFs; this is a near-budget diagnostic, not an exact equal-DOF experiment.",\n      "No adaptive superiority, guaranteed convergence, certified error bound, or commercial-solver equivalence is inferred from this study."
     ]
   };
 }
