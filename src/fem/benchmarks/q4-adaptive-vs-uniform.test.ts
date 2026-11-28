@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import { runQ4AdaptiveVsUniformStudy } from "./q4-adaptive-vs-uniform";
+
+describe("Q4 adaptive versus uniform refinement study", () => {
+  it("compares three strategies on the same Kirsch geometry and physical stress targets", () => {
+    const study = runQ4AdaptiveVsUniformStudy({
+      halfWidth: 6,
+      sampleRadius: 1.5,
+      sampleCount: 8,
+      baseCircumferentialDivisions: 8,
+      baseRadialDivisions: 2,
+      targetFraction: 0.5
+    });
+    expect(study.rows.map(row => row.strategy)).toEqual([
+      "base", "adaptive-one-cycle", "uniform-2x"
+    ]);
+    expect(study.definition.uniformCircumferentialDivisions).toBe(16);
+    expect(study.definition.uniformRadialDivisions).toBe(4);
+    expect(study.rows[0].nodes).toBe(24);
+    expect(study.rows[0].elements).toBe(16);
+    expect(study.rows[1].elements).toBeGreaterThan(study.rows[0].elements);
+    expect(study.rows[2].elements).toBe(64);
+    expect(study.adaptiveMarking.selectedElementCount).toBeGreaterThan(0);
+    for (const row of study.rows) {
+      expect(row.dofs).toBe(row.nodes * 2);
+      expect(row.maxDisplacement).toBeGreaterThan(0);
+      expect(Number.isFinite(row.rmsKirschHoopRelativeError)).toBe(true);
+      expect(Number.isFinite(row.maximumKirschHoopRelativeError)).toBe(true);
+      expect(Number.isFinite(row.meanGaussSamplingOffset)).toBe(true);
+      expect(Number.isFinite(row.maximumGaussSamplingOffset)).toBe(true);
+      expect(Number.isFinite(row.globalRecoveryErrorIndicator)).toBe(true);
+      expect(Number.isFinite(row.freeDofResidual)).toBe(true);
+      expect(row.forceBalanceRelative).toBeLessThan(1e-7);
+      expect(Number.isFinite(row.elapsedMs)).toBe(true);
+      expect(row.elapsedMs).toBeGreaterThanOrEqual(0);
+    }
+    expect(study.rows[0].solver).toBe("sparse-IC0-PCG");
+    expect(study.rows[1].solver).toBe("dense-direct");
+    expect(study.rows[2].solver).toBe("sparse-IC0-PCG");
+    expect(study.note.join(" ")).toMatch(/not establish general superiority/);
+  });
+
+  it("rejects invalid mesh and marking inputs", () => {
+    expect(() => runQ4AdaptiveVsUniformStudy({ baseCircumferentialDivisions: 10 }))
+      .toThrow(/valid base mesh/);
+    expect(() => runQ4AdaptiveVsUniformStudy({ targetFraction: 0 }))
+      .toThrow(/valid base mesh/);
+  });
+});
