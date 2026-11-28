@@ -15,4 +15,30 @@ describe("automatic structured Q4 refinement",()=>{
  it("rejects incomplete structured grids",()=>{
   const base=createStructuredQ4Model({width:2,height:1,divisionsX:2,divisionsY:1,materialId:"Steel"},[mat]);expect(()=>createStructuredQ4ConvergenceLevels({...base,nodes:base.nodes.slice(0,5)})).toThrow(/complete rectilinear/);
  });
-});
+
+ it("conserves total force and moment for nodal, edge-traction and body-force loads at every refinement level",()=>{
+  const base=createStructuredQ4Model({width:3,height:2,divisionsX:2,divisionsY:2,materialId:"Steel"},[mat,{id:"Al",E:70e9,nu:.33,thickness:.02}]);
+  const nodes=base.nodes.map(n=>({...n,x:n.x===1.5?1.1:n.x,y:n.y===1?0.7:n.y}));
+  const elements=base.elements.map(e=>({...e,material:e.id==="Q2"||e.id==="Q3"?"Al":"Steel"}));
+  const model={...base,nodes,elements,
+   loads:[{node:"N3",fx:17,fy:-11},{node:"N7",fx:-5,fy:23}],
+   edgeTractions:[
+    {id:"bottom",element:"Q1",edge:0 as const,tx:120,ty:-30},
+    {id:"right",element:"Q2",edge:1 as const,tx:0,ty:210},
+    {id:"top",element:"Q4",edge:2 as const,tx:-80,ty:10},
+    {id:"left",element:"Q3",edge:3 as const,tx:45,ty:0}
+   ],
+   bodyForces:[{id:"gravity-steel",element:"Q1",bx:2,by:-9.81},{id:"gravity-al",element:"Q2",bx:-1,by:-9.81}]
+  };
+  const resultant=(m:typeof model)=>{
+   const byId=new Map(m.nodes.map(n=>[n.id,n])),elById=new Map(m.elements.map(e=>[e.id,e])),matById=new Map(m.materials.map(v=>[v.id,v]));
+   let fx=0,fy=0,mz=0;
+   for(const load of m.loads){const n=byId.get(load.node)!;fx+=load.fx;fy+=load.fy;mz+=n.x*load.fy-n.y*load.fx;}
+   for(const load of m.edgeTractions??[]){const e=elById.get(load.element)!,mat=matById.get(e.material)!,pair=[[0,1],[1,2],[2,3],[3,0]][load.edge],a=byId.get(e.nodes[pair[0]])!,b=byId.get(e.nodes[pair[1]])!,scale=Math.hypot(b.x-a.x,b.y-a.y)*mat.thickness,x=(a.x+b.x)/2,y=(a.y+b.y)/2,px=scale*load.tx,py=scale*load.ty;fx+=px;fy+=py;mz+=x*py-y*px;}
+   for(const load of m.bodyForces??[]){const e=elById.get(load.element)!,mat=matById.get(e.material)!,p=e.nodes.map(id=>byId.get(id)!);let twice=0,cx=0,cy=0;for(let i=0;i<4;i++){const a=p[i],b=p[(i+1)%4],cross=a.x*b.y-b.x*a.y;twice+=cross;cx+=(a.x+b.x)*cross;cy+=(a.y+b.y)*cross;}const area=Math.abs(twice)/2,x=cx/(3*twice),y=cy/(3*twice),px=area*mat.thickness*load.bx,py=area*mat.thickness*load.by;fx+=px;fy+=py;mz+=x*py-y*px;}
+   return {fx,fy,mz};
+  };
+  const expected=resultant(model),levels=createStructuredQ4ConvergenceLevels(model);
+  for(const level of levels){const actual=resultant(level.model);expect(actual.fx).toBeCloseTo(expected.fx,8);expect(actual.fy).toBeCloseTo(expected.fy,8);expect(actual.mz).toBeCloseTo(expected.mz,8);}
+ });
+\n});\n
