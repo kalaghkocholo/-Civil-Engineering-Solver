@@ -165,4 +165,23 @@ describe("Sparse plane-stress CST solver", () => {
     expect(() => solvePlaneStressCSTSparse(patchModel(), { maxIterations: 0 }))
       .toThrow(/maxIterations/);
   });
+
+  it("matches dense and sparse plane-strain solutions on the same affine patch", () => {
+    const model = patchModel();
+    const dense = solvePlaneStressCST(model, "plane-strain");
+    const sparse = solvePlaneStressCSTSparse(model, "plane-strain");
+    for (const node of model.nodes) {
+      expect(sparse.displacement[node.id].ux).toBeCloseTo(dense.displacement[node.id].ux, 10);
+      expect(sparse.displacement[node.id].uy).toBeCloseTo(dense.displacement[node.id].uy, 10);
+      expect(sparse.reactions[node.id].rx).toBeCloseTo(dense.reactions[node.id].rx, 3);
+      expect(sparse.reactions[node.id].ry).toBeCloseTo(dense.reactions[node.id].ry, 3);
+    }
+    for (const element of model.elements) {
+      expect(sparse.elements[element.id].stress.sx).toBeCloseTo(dense.elements[element.id].stress.sx, 3);
+      expect(sparse.elements[element.id].stress.sy).toBeCloseTo(dense.elements[element.id].stress.sy, 3);
+      expect(sparse.elements[element.id].stress.sz).toBeCloseTo(dense.elements[element.id].stress.sz, 3);
+    }
+    expect(sparse.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
+    expect(sparse.forceBalance.resultant).toBeLessThan(1e-5);
+  });
 });

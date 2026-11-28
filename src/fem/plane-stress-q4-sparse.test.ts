@@ -132,4 +132,26 @@ describe("Sparse Q4 continuum solver", () => {
     expect(() => solveQ4_2DSparse(model, "plane-stress", { tolerance: 0 })).toThrow(/tolerance/);
     expect(() => solveQ4_2DSparse(model, "plane-stress", { maxIterations: 0 })).toThrow(/maxIterations/);
   });
+
+  it("matches dense and sparse plane-strain Q4 stress and reaction results", () => {
+    const model = rectangularPatch(2);
+    const dense = solveQ4_2D(model, "plane-strain");
+    const sparse = solveQ4_2DSparse(model, "plane-strain");
+    for (const node of model.nodes) {
+      expect(sparse.displacement[node.id].ux).toBeCloseTo(dense.displacement[node.id].ux, 9);
+      expect(sparse.displacement[node.id].uy).toBeCloseTo(dense.displacement[node.id].uy, 9);
+      expect(sparse.reactions[node.id].rx).toBeCloseTo(dense.reactions[node.id].rx, 2);
+      expect(sparse.reactions[node.id].ry).toBeCloseTo(dense.reactions[node.id].ry, 2);
+    }
+    for (const element of model.elements) {
+      for (let i = 0; i < 4; i++) {
+        expect(sparse.elements[element.id].integrationPoints[i].stress.sz)
+          .toBeCloseTo(dense.elements[element.id].integrationPoints[i].stress.sz, 2);
+        expect(sparse.elements[element.id].integrationPoints[i].vonMises)
+          .toBeCloseTo(dense.elements[element.id].integrationPoints[i].vonMises, 2);
+      }
+    }
+    expect(sparse.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
+    expect(sparse.forceBalance.resultant).toBeLessThan(1e-4);
+  });
 });
