@@ -132,11 +132,12 @@ export function extractQ4Path(
       const points = located.state.integrationPoints;
       const normalizedXi = natural.xi * Math.sqrt(3);
       const normalizedEta = natural.eta * Math.sqrt(3);
+      // q4-element stores points in nested-loop order: (-,-), (-,+), (+,-), (+,+).
       const gpShape = [
         (1 - normalizedXi) * (1 - normalizedEta) / 4,
+        (1 - normalizedXi) * (1 + normalizedEta) / 4,
         (1 + normalizedXi) * (1 - normalizedEta) / 4,
-        (1 + normalizedXi) * (1 + normalizedEta) / 4,
-        (1 - normalizedXi) * (1 + normalizedEta) / 4
+        (1 + normalizedXi) * (1 + normalizedEta) / 4
       ];
       value = points.reduce((sum, point, i) => sum + gpShape[i] * gaussFieldValue(point, field), 0);
     }
