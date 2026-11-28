@@ -38,7 +38,6 @@ function naturalCoordinates(
 ): { xi: number; eta: number } | null {
   let xi = 0, eta = 0;
   for (let iteration = 0; iteration < 20; iteration++) {
-    const shape = q4ShapeFunctions(xi, eta);
     const mapped = mapNaturalToPhysical(nodes, xi, eta);
     const rx = mapped.x - x, ry = mapped.y - y;
     if (Math.hypot(rx, ry) <= 1e-10 * Math.max(1, ...nodes.map(node => Math.hypot(node.x, node.y)))) {
