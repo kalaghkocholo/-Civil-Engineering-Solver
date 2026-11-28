@@ -572,7 +572,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
       const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = `civil-${cfg.analysis.toLowerCase()}-${field.toLowerCase()}-path-${side.toLowerCase()}.csv`;
+      anchor.download = `civil-cst-${field.toLowerCase()}-path-${side.toLowerCase()}.csv`;
       anchor.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (cause) {
