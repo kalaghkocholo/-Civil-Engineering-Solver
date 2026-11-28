@@ -142,12 +142,15 @@ export function sampleCircularArcPath(
   return samplePolylinePathInternal(vertices, sampleCount, 8193);
 }
 
-function pointLineDistance(point: PathPoint2D, start: PathPoint2D, end: PathPoint2D): number {
+function pointSegmentDistance(point: PathPoint2D, start: PathPoint2D, end: PathPoint2D): number {
   const dx = end.x - start.x;
   const dy = end.y - start.y;
-  const length = Math.hypot(dx, dy);
-  if (length === 0) return Math.hypot(point.x - start.x, point.y - start.y);
-  return Math.abs(dy * point.x - dx * point.y + end.x * start.y - end.y * start.x) / length;
+  const lengthSquared = dx * dx + dy * dy;
+  if (lengthSquared === 0) return Math.hypot(point.x - start.x, point.y - start.y);
+  const projection = Math.max(0, Math.min(1,
+    ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared
+  ));
+  return Math.hypot(point.x - (start.x + projection * dx), point.y - (start.y + projection * dy));
 }
 
 function splitCubicBezier(points: [PathPoint2D, PathPoint2D, PathPoint2D, PathPoint2D]): [
@@ -190,12 +193,15 @@ export function sampleCubicBezierPath(
   const vertices: PathPoint2D[] = [definition.points[0]];
   const flatten = (curve: [PathPoint2D, PathPoint2D, PathPoint2D, PathPoint2D], depth: number): void => {
     const flatness = Math.max(
-      pointLineDistance(curve[1], curve[0], curve[3]),
-      pointLineDistance(curve[2], curve[0], curve[3])
+      pointSegmentDistance(curve[1], curve[0], curve[3]),
+      pointSegmentDistance(curve[2], curve[0], curve[3])
     );
-    if (flatness <= tolerance || depth >= 16) {
+    if (flatness <= tolerance) {
       vertices.push(curve[3]);
       return;
+    }
+    if (depth >= 16) {
+      throw new Error("Cubic Bézier curve could not meet the requested tolerance within the subdivision limit.");
     }
     const [left, right] = splitCubicBezier(curve);
     flatten(left, depth + 1);
