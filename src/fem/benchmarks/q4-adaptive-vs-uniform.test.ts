@@ -155,6 +155,45 @@ describe("multi-cycle adaptive Q4 Kirsch study", () => {
 
 
 describe("cross-geometry adaptive Q4 convergence study", () => {
+  it("records the complete default cross-geometry convergence dataset", () => {
+    const study = runQ4AdaptiveConvergenceStudy();
+    expect(study.rows).toHaveLength(18);
+    expect(study.definition.geometries.map(item => item.id)).toEqual([
+      "compact-domain", "wide-domain"
+    ]);
+    expect(study.definition.resolutions).toHaveLength(3);
+    expect(study.rows.every(row => Number.isFinite(row.rmsKirschHoopRelativeError)
+      && row.rmsKirschHoopRelativeError > 0)).toBe(true);
+    expect(study.rows.every(row => Number.isFinite(row.observedStressErrorOrder)
+      || row.observedStressErrorOrder === null)).toBe(true);
+    expect(study.rows.every(row => row.forceBalanceRelative < 1e-7)).toBe(true);
+    expect(study.rows.every(row => row.freeDofResidual < 1e-8)).toBe(true);
+    // Keep the complete numerical record in the CI log so the measured
+    // convergence trends can be reviewed without asserting monotonicity.
+    console.info("Q4_DEFAULT_CONVERGENCE_DATA=" + JSON.stringify({
+      definition: study.definition,
+      rows: study.rows.map(row => ({
+        geometryId: row.geometryId,
+        circumferentialDivisions: row.circumferentialDivisions,
+        radialDivisions: row.radialDivisions,
+        strategy: row.strategy,
+        nodes: row.nodes,
+        elements: row.elements,
+        dofs: row.dofs,
+        refinedElementCount: row.refinedElementCount,
+        hProxy: row.hProxy,
+        rmsKirschHoopRelativeError: row.rmsKirschHoopRelativeError,
+        maximumKirschHoopRelativeError: row.maximumKirschHoopRelativeError,
+        globalRecoveryErrorIndicator: row.globalRecoveryErrorIndicator,
+        kirschReferenceEnergyError: row.kirschReferenceEnergyError,
+        sprRecoveryEffectivityIndex: row.sprRecoveryEffectivityIndex,
+        forceBalanceRelative: row.forceBalanceRelative,
+        freeDofResidual: row.freeDofResidual,
+        observedStressErrorOrder: row.observedStressErrorOrder
+      }))
+    }));
+  }, 120_000);
+
   it("compares all refinement strategies across multiple geometries and mesh resolutions", () => {
     const study = runQ4AdaptiveConvergenceStudy({
       geometries: [
