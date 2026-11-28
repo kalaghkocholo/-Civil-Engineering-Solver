@@ -72,6 +72,18 @@ describe("Q4 straight path extraction", () => {
     expect(probe.samples[4].value).toBeNull();
   });
 
+  it("uses element-relative tolerances for very small SI geometries", () => {
+    const tinyModel: PlaneStressQ4Model = {
+      ...model,
+      nodes: model.nodes.map(node => ({ ...node, x: node.x * 1e-9, y: node.y * 1e-9 }))
+    };
+    const probe = extractQ4Path(tinyModel, result, {
+      start: { x: 0.5e-9, y: 0.5e-9 }, end: { x: 0.5e-9, y: 0.5e-9 }, samples: 2
+    }, "ux");
+    expect(probe.insideCount).toBe(2);
+    expect(probe.samples[0].value).toBeCloseTo(0.5, 10);
+  });
+
   it("rejects invalid sampling counts and non-finite path coordinates", () => {
     expect(() => extractQ4Path(model, result, {
       start: { x: 0, y: 0 }, end: { x: 1, y: 1 }, samples: 1
