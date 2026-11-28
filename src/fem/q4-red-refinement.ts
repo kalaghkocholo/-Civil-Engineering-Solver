@@ -44,7 +44,6 @@ export function createQ4RedRefinementPlan(
   if (selected.length !== selectedElementIds.length) throw new Error("Q4 red refinement requires unique selected element IDs.");
   if (selected.some(id => !elementById.has(id))) throw new Error("Q4 red refinement references an unknown parent element.");
   const existingElementIds = new Set(elementById.keys());
-  const existingNodeIds = new Set(nodeById.keys());
   const addedNodes = new Map<string, Node2D>();
   const addedElements: Q4Element2D[] = [];
   const parentChildren: Q4RefinementParentChildren[] = [];
