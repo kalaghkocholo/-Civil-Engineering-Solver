@@ -155,3 +155,78 @@ Before changing the Dörfler marking rule, investigate why the fixed-point Kirsc
 **Decision:** retain the current Dörfler marking implementation without tuning weights from this dataset. The reference comparison is now substantially better aligned with the finite boundary-value problem, but the non-monotonic wide-domain results and the 1.433% reference sensitivity warrant another reference refinement level and investigation of stress recovery/mesh topology before any adaptive-efficiency claim. This remains a numerical Q4-to-Q4 comparison, not an independent element verification or an exact solution.
 
 The successful CI run for the current implementation completed typecheck, all 36 test files and 237 tests, and the production build; npm audit reported zero vulnerabilities.
+
+
+## Three-level critical-zone, recovery and adaptive-marking study
+
+**Implementation:** \`runQ4AdaptiveCriticalZoneStudy()\`  
+**Successful CI:** [GitHub Actions run 46185337786](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46185337786)  
+**Configuration:** 64×16, 96×24 and 128×32 numerical references; compact (4R) and wide (8R) domains; 8×2, 16×4 and 24×6 candidate bases; 48 common angular samples on rings at 1.05R, 1.25R and 1.5R. Every solve uses sparse IC(0)-PCG with tolerance 1e-9. The 128×32 reference has 4,224 nodes / 8,448 DOFs, below the 10,000-DOF sparse limit.
+
+### Reference-level sensitivity
+
+The following table reports the SPR hoop-stress field change from the 96×24 reference to 128×32, normalized by the RMS magnitude of the finer field.
+
+| Geometry | Ring | RMS field change | Maximum point difference / fine RMS |
+|---|---:|---:|---:|
+| Compact (4R) | 1.05R | 1.278% | 4.322% |
+| Compact (4R) | 1.25R | 0.256% | 0.930% |
+| Compact (4R) | 1.50R | 0.264% | 0.419% |
+| Wide (8R) | 1.05R | 1.133% | 4.409% |
+| Wide (8R) | 1.25R | 0.430% | 1.369% |
+| Wide (8R) | 1.50R | 0.559% | 1.064% |
+
+The 64×16 to 96×24 changes at 1.05R were 3.039% (compact) and 2.865% (wide). The reduction at the next level is encouraging, but the 1.05R ring is still the least stable location. The 128×32 solution must therefore be treated as the finest available numerical reference in this study, not as a mesh-independent exact solution.
+
+### Stress-recovery sensitivity
+
+The 128×32 reference's SPR-versus-Gauss-extrapolation/area-average hoop-stress RMS difference, normalized by SPR RMS, was:
+
+| Geometry | 1.05R | 1.25R | 1.50R |
+|---|---:|---:|---:|
+| Compact (4R) | 0.18% | 0.35% | 0.34% |
+| Wide (8R) | 0.19% | 0.75% | 0.70% |
+
+On the coarser candidate meshes, recovery choice matters more. At 1.05R, the Gauss-extrapolation/area-average field had a lower RMS difference from the 128×32 SPR reference than candidate SPR for all 18 geometry/mesh/strategy combinations. Across those cases, mean normalized errors were 14.64% (extrapolation/average) and 17.78% (SPR). At 1.25R and 1.50R neither method dominated consistently. This is evidence of recovery-method sensitivity near the hole, not proof that extrapolation/averaging is universally more accurate: the reference itself uses SPR and the same Q4 family.
+
+### Candidate field error relative to the 128×32 reference
+
+Mean RMS hoop-stress differences over both geometries and all three base resolutions:
+
+| Ring | Strategy | Candidate SPR | Candidate extrapolation/average |
+|---|---|---:|---:|
+| 1.05R | Base | 21.86% | 17.68% |
+| 1.05R | Adaptive one cycle | 21.26% | 17.19% |
+| 1.05R | Uniform 2× | 10.23% | 9.04% |
+| 1.25R | Base | 11.43% | 9.04% |
+| 1.25R | Adaptive one cycle | 11.84% | 9.66% |
+| 1.25R | Uniform 2× | 5.79% | 6.20% |
+| 1.50R | Base | 8.88% | 8.88% |
+| 1.50R | Adaptive one cycle | 8.80% | 8.88% |
+| 1.50R | Uniform 2× | 4.61% | 3.88% |
+
+At the near-hole ring, uniform 2× is clearly more accurate on average than one-cycle global Dörfler refinement. Adaptive refinement is only marginally better than the base mesh on average; at 1.25R it is slightly worse. At 1.50R, adaptive and base are nearly tied. These aggregate results do not support a general claim that the current one-cycle global marking strategy is more efficient.
+
+### Does global Dörfler marking select the critical zone?
+
+The independent reference discrepancy was evaluated at the base mesh's Gauss points and integrated element-by-element with a tensor Frobenius stress norm. The following metrics compare the Dörfler-selected set with that reference discrepancy:
+
+| Geometry | Base mesh | Selected / total elements | Indicator fraction selected | Reference discrepancy captured | Spearman rank correlation | Selected centroids within 1.5R | 1.05R ring coverage |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Compact | 8×2 | 6 / 16 | 55.5% | 44.5% | 0.379 | 66.7% | 50.0% |
+| Compact | 16×4 | 16 / 64 | 50.9% | 48.5% | 0.842 | 25.0% | 0.0% |
+| Compact | 24×6 | 32 / 144 | 51.0% | 45.9% | 0.916 | 12.5% | 0.0% |
+| Wide | 8×2 | 6 / 16 | 56.6% | 58.8% | 0.727 | 0.0% | 50.0% |
+| Wide | 16×4 | 15 / 64 | 50.0% | 52.8% | 0.745 | 0.0% | 0.0% |
+| Wide | 24×6 | 31 / 144 | 50.2% | 51.3% | 0.919 | 12.9% | 0.0% |
+
+Interpretation:
+
+- On the finer base meshes, the element indicator ranking correlates strongly with the reference discrepancy (Spearman 0.84–0.92), but the coarsest compact case is weak (0.38).
+- The selected elements capture about 44.5–58.8% of the integrated base-mesh reference discrepancy while selecting about 50–57% of indicator energy. The two quantities are not identical, as expected for a heuristic estimator.
+- In four of six cases, none of the 48 physical points on the 1.05R ring lies in a Dörfler-selected base element. This is a key limitation when the engineering objective is accurate near-hole stress, even though the global indicator target has been met.
+- The 1.05R coverage is a geometric overlap metric, not a claim that every selected element should touch the hole. It does show that global energy marking does not guarantee refinement at a prescribed critical location.
+
+**Decision:** retain global Dörfler marking as the default; do not tune its weights based on this single benchmark. The next algorithmic experiment should be an *optional* critical-zone/goal-oriented marking mode that can prioritize a user-defined region or response quantity, compared against global Dörfler at equal DOF budgets. It must remain opt-in until tested across several geometries and independent verification problems.
+
+**Limitations:** the fine reference and candidates share the same Q4 element family, linear-elastic model, finite geometry and boundary conditions. SPR and extrapolation/averaging are recovery procedures, not exact stress fields. The reference changes near 1.05R remain around 1.1–1.3% from 96×24 to 128×32. These results do not certify the estimator, establish mesh independence, or validate the solver against ANSYS/Abaqus.
