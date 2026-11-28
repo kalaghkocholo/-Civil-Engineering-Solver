@@ -265,3 +265,103 @@ export function runQ4AdaptiveVsUniformStudy(
     ]
   };
 }
+
+
+export type Q4AdaptiveMultiCycleRow = {
+  cycle: number;
+  nodes: number;
+  elements: number;
+  dofs: number;
+  globalRecoveryErrorIndicator: number;
+  rmsKirschHoopRelativeError: number;
+  maximumKirschHoopRelativeError: number;
+  forceBalanceRelative: number;
+  freeDofResidual: number;
+  stopReason: string;
+};
+
+export type Q4AdaptiveMultiCycleStudy = {
+  definition: {
+    baseCircumferentialDivisions: number;
+    baseRadialDivisions: number;
+    sampleCount: number;
+    targetFraction: number;
+    maximumRequestedCycles: number;
+  };
+  rows: Q4AdaptiveMultiCycleRow[];
+  note: string[];
+};
+
+/**
+ * Runs the multi-cycle adaptive workflow repeatedly with increasing cycle
+ * budgets so each solved cycle can be compared against the independent
+ * Kirsch field at identical physical sample coordinates. The dense adaptive
+ * backend and 300-DOF ceiling remain in force.
+ */
+export function runQ4AdaptiveMultiCycleStudy(
+  options: Q4AdaptiveVsUniformOptions & { maxCycles?: number } = {}
+): Q4AdaptiveMultiCycleStudy {
+  const baseCircumferentialDivisions = options.baseCircumferentialDivisions ?? 8;
+  const baseRadialDivisions = options.baseRadialDivisions ?? 2;
+  const targetFraction = options.targetFraction ?? 0.5;
+  const sampleCount = options.sampleCount ?? 16;
+  const maxCycles = options.maxCycles ?? 2;
+  if (!Number.isSafeInteger(maxCycles) || maxCycles < 1 || maxCycles > 3) {
+    throw new Error("Multi-cycle Kirsch study supports one to three requested adaptive cycles.");
+  }
+  const generated = generateQ4PlateWithCircularHole({
+    ...options,
+    circumferentialDivisions: baseCircumferentialDivisions,
+    radialDivisions: baseRadialDivisions,
+    sampleCount
+  });
+  const { model: baseModel, definition } = generated;
+  const rows: Q4AdaptiveMultiCycleRow[] = [];
+  for (let cycleBudget = 0; cycleBudget <= maxCycles; cycleBudget++) {
+    const result = solveQ4Adaptive(baseModel, {
+      maxCycles: cycleBudget,
+      targetGlobalRelativeIndicator: 0,
+      maxDegreesOfFreedom: 300,
+      minRelativeIndicatorReduction: 0,
+      stagnationWindow: maxCycles + 1,
+      markingFraction: targetFraction,
+      formulation: "plane-stress"
+    });
+    const actualCycle = result.cyclesCompleted;
+    if (actualCycle !== cycleBudget) break;
+    const error = sampleKirschError(result.model, result.solve, definition);
+    const forceScale = 2 * definition.halfWidth * definition.thickness * definition.farFieldStress;
+    rows.push({
+      cycle: actualCycle,
+      nodes: result.model.nodes.length,
+      elements: result.model.elements.length,
+      dofs: result.model.nodes.length * 2,
+      globalRecoveryErrorIndicator: result.errorEstimate.globalRelativeError,
+      rmsKirschHoopRelativeError: error.rms,
+      maximumKirschHoopRelativeError: error.maximum,
+      forceBalanceRelative: result.solve.forceBalance.resultant / forceScale,
+      freeDofResidual: result.solve.freeDofResidual,
+      stopReason: result.stopReason
+    });
+  }
+  if (rows.length < 2) {
+    throw new Error("Multi-cycle Kirsch study could not complete even one adaptive cycle within the dense solver DOF limit.");
+  }
+  return {
+    definition: {
+      baseCircumferentialDivisions,
+      baseRadialDivisions,
+      sampleCount,
+      targetFraction,
+      maximumRequestedCycles: maxCycles
+    },
+    rows,
+    note: [
+      "Each row is produced by rerunning the same base model with a cycle budget equal to the row's cycle number; this makes the mesh and solution at each recorded cycle independently reproducible.",
+      "Stress is sampled at identical fixed physical coordinates using inverse-isoparametric Q4 location and SPR-recovered nodal stress interpolation, then compared with the infinite-plate Kirsch field.",
+      "The current multi-cycle adaptive solve uses dense direct solving with a 300-DOF ceiling. If a later requested cycle exceeds the cap, the study returns the last completed cycle rather than exceeding the limit.",
+      "The SPR-plus-interior-edge-traction-jump indicator is heuristic. Neither a decreasing indicator nor a decreasing Kirsch error is assumed; finite-boundary and polygonal-hole effects remain in the independent comparison.",
+      "This is a numerical diagnostic, not a proof of convergence, a design-code check, or qualification against a commercial finite-element package."
+    ]
+  };
+}

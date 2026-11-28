@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { runQ4AdaptiveVsUniformStudy } from "./q4-adaptive-vs-uniform";
+import { runQ4AdaptiveMultiCycleStudy, runQ4AdaptiveVsUniformStudy } from "./q4-adaptive-vs-uniform";
 
 describe("Q4 adaptive versus uniform refinement study", () => {
   it("compares three strategies on the same Kirsch geometry and physical stress targets", () => {
@@ -72,5 +72,39 @@ describe("Q4 adaptive versus uniform refinement study", () => {
       .toThrow(/valid base mesh/);
     expect(() => runQ4AdaptiveVsUniformStudy({ targetFraction: 0 }))
       .toThrow(/valid base mesh/);
+  });
+});
+
+
+describe("multi-cycle adaptive Q4 Kirsch study", () => {
+  it("tracks independent stress error and equilibrium over completed cycles", () => {
+    const study = runQ4AdaptiveMultiCycleStudy({
+      halfWidth: 6,
+      sampleRadius: 1.5,
+      sampleCount: 8,
+      baseCircumferentialDivisions: 8,
+      baseRadialDivisions: 2,
+      targetFraction: 0.5,
+      maxCycles: 2
+    });
+    expect(study.rows.length).toBeGreaterThanOrEqual(2);
+    expect(study.rows[0].cycle).toBe(0);
+    expect(study.rows[study.rows.length - 1].cycle).toBe(study.rows.length - 1);
+    for (const row of study.rows) {
+      expect(row.dofs).toBe(row.nodes * 2);
+      expect(Number.isFinite(row.globalRecoveryErrorIndicator)).toBe(true);
+      expect(Number.isFinite(row.rmsKirschHoopRelativeError)).toBe(true);
+      expect(Number.isFinite(row.maximumKirschHoopRelativeError)).toBe(true);
+      expect(row.forceBalanceRelative).toBeLessThan(1e-7);
+      expect(Number.isFinite(row.freeDofResidual)).toBe(true);
+      expect(row.dofs).toBeLessThanOrEqual(300);
+    }
+    expect(study.rows[1].dofs).toBeGreaterThan(study.rows[0].dofs);
+    expect(study.note.join(" ")).toMatch(/not a proof of convergence/);
+  });
+
+  it("rejects a requested cycle count outside the bounded study range", () => {
+    expect(() => runQ4AdaptiveMultiCycleStudy({ maxCycles: 0 })).toThrow(/one to three/);
+    expect(() => runQ4AdaptiveMultiCycleStudy({ maxCycles: 4 })).toThrow(/one to three/);
   });
 });
