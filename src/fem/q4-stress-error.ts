@@ -2,7 +2,7 @@ import type { PlaneStressQ4Model } from "../domain/model";
 import type { PlaneStressQ4Result } from "./plane-stress-q4";
 import { q4ShapeFunctions } from "./q4-element";
 import { getCSTConstitutiveMatrix, type CSTFormulation } from "./plane-stress-cst";
-import { recoverQ4NodalStress, type StressRecoveryResult } from "./stress-recovery";
+import { recoverQ4NodalStressSPR, type StressRecoveryResult } from "./stress-recovery";
 
 export type Q4StressErrorElement = {
   elementId: string;
@@ -57,7 +57,7 @@ function energyDensity(vector: [number, number, number], inverseD: number[][]): 
 
 /**
  * Zienkiewicz–Zhu-style recovery indicator for linear-elastic Q4 elements.
- * The recovered field is interpolated from element-corner values and compared
+ * The SPR-recovered field is interpolated from element-corner values and compared
  * with the raw Gauss-point stress in the material compliance norm. It is an
  * indicator, not a guaranteed upper bound or a certified error estimate.
  */
@@ -70,7 +70,7 @@ export function estimateQ4StressError(
   if (formulation !== "plane-stress" && formulation !== "plane-strain") {
     throw new Error("Unsupported Q4 stress-error formulation.");
   }
-  const recovered = recovery ?? recoverQ4NodalStress(model, result, formulation);
+  const recovered = recovery ?? recoverQ4NodalStressSPR(model, result, formulation);
   const nodeContributions = new Map<string, typeof recovered.contributions>();
   for (const contribution of recovered.contributions) {
     const key = contribution.elementId + "\u0000" + contribution.nodeId;

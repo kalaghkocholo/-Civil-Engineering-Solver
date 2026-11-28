@@ -1,9 +1,10 @@
-import type { Node2D, PlaneStressQ4Model } from "../../domain/model";
+import type { PlaneStressQ4Model } from "../../domain/model";
 import { q4ShapeFunctions } from "../q4-element";
 import { solveQ4_2DSparse } from "../plane-stress-q4-sparse";
 import type { PlaneStressQ4Result } from "../plane-stress-q4";
 import { solveQ4AdaptiveRefinementStep } from "../q4-adaptive-solve";
 import { estimateQ4StressError } from "../q4-stress-error";
+import { recoverQ4NodalStressSPR } from "../stress-recovery";
 import { kirschPolarStress } from "./plate-hole";
 import { generateQ4PlateWithCircularHole, type Q4KirschOptions } from "./q4-kirsch";
 
@@ -59,61 +60,86 @@ export type Q4AdaptiveVsUniformStudy = {
   note: string[];
 };
 
-type StressSample = {
-  x: number; y: number; sx: number; sy: number; txy: number;
-};
+type StressSample = { x: number; y: number; sx: number; sy: number; txy: number };
+
+function q4ShapeDerivatives(xi: number, eta: number) {
+  return [
+    [-(1-eta)/4, -(1-xi)/4],
+    [ (1-eta)/4, -(1+xi)/4],
+    [ (1+eta)/4,  (1+xi)/4],
+    [-(1+eta)/4,  (1-xi)/4]
+  ] as const;
+}
+
+function locateInQ4(
+  point: {x:number;y:number},
+  vertices: {x:number;y:number}[]
+): {xi:number;eta:number;shape:number[]}|null {
+  let xi=0, eta=0;
+  for(let iteration=0;iteration<30;iteration++) {
+    const shape=q4ShapeFunctions(xi,eta), derivatives=q4ShapeDerivatives(xi,eta);
+    const x=shape.reduce((sum,value,index)=>sum+value*vertices[index].x,0);
+    const y=shape.reduce((sum,value,index)=>sum+value*vertices[index].y,0);
+    const dxDxi=derivatives.reduce((sum,d,index)=>sum+d[0]*vertices[index].x,0);
+    const dxDeta=derivatives.reduce((sum,d,index)=>sum+d[1]*vertices[index].x,0);
+    const dyDxi=derivatives.reduce((sum,d,index)=>sum+d[0]*vertices[index].y,0);
+    const dyDeta=derivatives.reduce((sum,d,index)=>sum+d[1]*vertices[index].y,0);
+    const determinant=dxDxi*dyDeta-dxDeta*dyDxi;
+    if(!Number.isFinite(determinant)||Math.abs(determinant)<1e-14) return null;
+    const rx=x-point.x, ry=y-point.y;
+    const dXi=(dyDeta*rx-dxDeta*ry)/determinant;
+    const dEta=(-dyDxi*rx+dxDxi*ry)/determinant;
+    xi-=dXi; eta-=dEta;
+    if(Math.hypot(dXi,dEta)<1e-11) break;
+  }
+  const shape=q4ShapeFunctions(xi,eta);
+  const x=shape.reduce((sum,value,index)=>sum+value*vertices[index].x,0);
+  const y=shape.reduce((sum,value,index)=>sum+value*vertices[index].y,0);
+  if(Math.hypot(x-point.x,y-point.y)>1e-8*Math.max(1,Math.hypot(point.x,point.y))
+    || xi < -1-1e-8 || xi > 1+1e-8 || eta < -1-1e-8 || eta > 1+1e-8) return null;
+  return {xi,eta,shape};
+}
 
 function sampleKirschError(
   model: PlaneStressQ4Model,
-  result: { elements: Record<string, { integrationPoints: { xi: number; eta: number; stress: { sx: number; sy: number; txy: number } }[] }> },
+  result: PlaneStressQ4Result,
   definition: { radius: number; farFieldStress: number; sampleRadius: number; sampleCount: number }
 ) {
-  const nodeById = new Map(model.nodes.map(node => [node.id, node]));
-  const gauss: StressSample[] = [];
-  for (const element of model.elements) {
-    const nodes = element.nodes.map(id => nodeById.get(id));
-    if (nodes.some(node => !node)) throw new Error("Adaptive comparison encountered a Q4 element with a missing node.");
-    const vertices = nodes as [Node2D, Node2D, Node2D, Node2D];
-    const state = result.elements[element.id];
-    if (!state || state.integrationPoints.length !== 4) {
-      throw new Error("Adaptive comparison requires four Gauss stress states for every Q4 element.");
+  const nodeById=new Map(model.nodes.map(node=>[node.id,node]));
+  const recovered=recoverQ4NodalStressSPR(model,result,"plane-stress");
+  const recoveredByElementNode=new Map(recovered.contributions.map(item=>[
+    item.elementId+"\\u0000"+item.nodeId,item.averagedState.stress
+  ]));
+  const errors:number[]=[];
+  for(let index=0;index<definition.sampleCount;index++) {
+    const angle=2*Math.PI*(index+0.371)/definition.sampleCount;
+    const target={x:definition.sampleRadius*Math.cos(angle),y:definition.sampleRadius*Math.sin(angle)};
+    let sampled:{sx:number;sy:number;txy:number}|undefined;
+    for(const element of model.elements) {
+      const vertices=element.nodes.map(id=>nodeById.get(id));
+      if(vertices.some(node=>!node)) throw new Error("Adaptive comparison encountered a Q4 element with a missing node.");
+      const located=locateInQ4(target,vertices as {x:number;y:number}[]);
+      if(!located) continue;
+      const nodal=element.nodes.map(id=>recoveredByElementNode.get(element.id+"\\u0000"+id));
+      if(nodal.some(value=>!value)) throw new Error("Adaptive comparison is missing an SPR-recovered element-node stress.");
+      sampled={
+        sx:located.shape.reduce((sum,value,i)=>sum+value*nodal[i]!.sx,0),
+        sy:located.shape.reduce((sum,value,i)=>sum+value*nodal[i]!.sy,0),
+        txy:located.shape.reduce((sum,value,i)=>sum+value*nodal[i]!.txy,0)
+      };
+      break;
     }
-    for (const point of state.integrationPoints) {
-      const shape = q4ShapeFunctions(point.xi, point.eta);
-      gauss.push({
-        x: shape.reduce((sum, value, index) => sum + value * vertices[index].x, 0),
-        y: shape.reduce((sum, value, index) => sum + value * vertices[index].y, 0),
-        sx: point.stress.sx, sy: point.stress.sy, txy: point.stress.txy
-      });
-    }
+    if(!sampled) throw new Error("Adaptive comparison physical target is not contained in the Q4 mesh.");
+    const sin=Math.sin(angle),cos=Math.cos(angle);
+    const hoop=sampled.sx*sin*sin+sampled.sy*cos*cos-2*sampled.txy*sin*cos;
+    const exact=kirschPolarStress(definition.sampleRadius,angle,definition.radius,definition.farFieldStress).sigmaThetaTheta;
+    errors.push(Math.abs(hoop-exact)/Math.max(Math.abs(exact),1e-12*definition.farFieldStress));
   }
-  const errors: number[] = [];
-  const offsets: number[] = [];
-  for (let index = 0; index < definition.sampleCount; index++) {
-    const angle = 2 * Math.PI * (index + 0.371) / definition.sampleCount;
-    const tx = definition.sampleRadius * Math.cos(angle);
-    const ty = definition.sampleRadius * Math.sin(angle);
-    let nearest = gauss[0];
-    let distance = Number.POSITIVE_INFINITY;
-    for (const point of gauss) {
-      const candidate = Math.hypot(point.x - tx, point.y - ty);
-      if (candidate < distance) { nearest = point; distance = candidate; }
-    }
-    if (!nearest) throw new Error("Adaptive comparison produced no Gauss stress samples.");
-    const radius = Math.hypot(nearest.x, nearest.y);
-    const theta = Math.atan2(nearest.y, nearest.x);
-    const sin = Math.sin(theta), cos = Math.cos(theta);
-    const hoop = nearest.sx * sin * sin + nearest.sy * cos * cos - 2 * nearest.txy * sin * cos;
-    const exact = kirschPolarStress(radius, theta, definition.radius, definition.farFieldStress).sigmaThetaTheta;
-    errors.push(Math.abs(hoop - exact) / Math.max(Math.abs(exact), 1e-12 * definition.farFieldStress));
-    offsets.push(distance);
-  }
-  const rms = Math.sqrt(errors.reduce((sum, value) => sum + value * value, 0) / errors.length);
   return {
-    rms,
-    maximum: Math.max(...errors),
-    meanOffset: offsets.reduce((sum, value) => sum + value, 0) / offsets.length,
-    maximumOffset: Math.max(...offsets)
+    rms:Math.sqrt(errors.reduce((sum,value)=>sum+value*value,0)/errors.length),
+    maximum:Math.max(...errors),
+    meanOffset:0,
+    maximumOffset:0
   };
 }
 
@@ -121,7 +147,7 @@ function sampleKirschError(
  * One reproducible local-adaptivity experiment against the same Kirsch field.
  * Base and uniform meshes use sparse IC(0)-PCG; the current adaptive workflow
  * uses its dense direct backend and is therefore kept below its 300-DOF limit.
- * Stress is compared at the nearest Gauss point to identical physical targets.
+ * Stress is compared at identical physical coordinates using inverse-isoparametric location and SPR-recovered Q4 nodal fields.
  */
 export function runQ4AdaptiveVsUniformStudy(
   options: Q4AdaptiveVsUniformOptions = {}
@@ -235,7 +261,7 @@ export function runQ4AdaptiveVsUniformStudy(
       "The circular-hole Kirsch problem, material, remote affine boundary displacement and physical sampling ring are shared by all strategies.",
       "Uniform refinement doubles both circumferential and radial divisions; adaptive refinement performs one Dörfler-marked red-refinement cycle with 2:1 closure and MPC enforcement.",
       "The adaptive workflow currently uses a dense direct solver capped at 300 DOFs; base and uniform cases use sparse IC(0)-PCG. Runtime is therefore not a like-for-like solver-speed comparison.",
-      "Stress error uses the nearest 2×2 Gauss point to each fixed physical target; sampling offsets are reported and can differ by mesh.",
+      "Stress error is evaluated at the exact fixed physical target coordinates: inverse-isoparametric Q4 point location followed by interpolation of first-order SPR-recovered nodal tensor components. No nearest-Gauss-point offset is introduced.",
       "The ZZ-style global recovery indicator is heuristic and is not the same as the independent Kirsch stress error.",
       "One mesh pair and one adaptive cycle do not establish general superiority, convergence rate, or engineering certification."
     ]
