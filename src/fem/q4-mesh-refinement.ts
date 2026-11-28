@@ -51,14 +51,11 @@ function refineSupports(
    for (const group of groups.values()) {
     const positions = [...new Set(group.positions)].sort((a,b)=>a-b);
     if (positions.length < 2) continue;
-    for (let segment=0; segment<positions.length-1; segment++) {
-     for (let p=positions[segment]; p<=positions[segment+1]; p++) {
-      for (let k=0; k<=factor; k++) {
-       const i=isVertical?group.line*factor: p*factor+k;
-       const j=isVertical? p*factor+k:group.line*factor;
-       assign(nid(i,j),dof,group.value);
-      }
-     }
+    const start=positions[0]*factor,end=positions[positions.length-1]*factor;
+    for (let p=start; p<=end; p++) {
+     const i=isVertical?group.line*factor:p;
+     const j=isVertical?p:group.line*factor;
+     assign(nid(i,j),dof,group.value);
     }
    }
   };
