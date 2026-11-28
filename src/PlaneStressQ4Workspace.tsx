@@ -111,7 +111,8 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   const [recoveryStudy, setRecoveryStudy] = useState<Q4KirschRecoveryRow[] | null>(null);
   const [meshConvergenceStudy, setMeshConvergenceStudy] = useState<Q4MeshConvergenceStudy | null>(null);
   const [benchmarkBusy, setBenchmarkBusy] = useState(false);
-  const [formulation, setFormulation] = useState<CSTFormulation>("plane-stress");\n  const [stressRecoveryMethod, setStressRecoveryMethod] = useState<"average"|"spr">("average");
+  const [formulation, setFormulation] = useState<CSTFormulation>("plane-stress");
+  const [stressRecoveryMethod, setStressRecoveryMethod] = useState<"average"|"spr">("average");
   const stressJumpState = useMemo(() => {
     if (!result) return { diagnostic: null, error: null };
     try { return { diagnostic: diagnoseQ4StressJumps(model, result, formulation, 1), error: null }; }
