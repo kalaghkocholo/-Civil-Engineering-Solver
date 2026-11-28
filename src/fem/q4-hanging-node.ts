@@ -1,5 +1,6 @@
 import type { PlaneStressQ4Model } from "../domain/model";
 import type { Q4AdaptiveTopology } from "./q4-adaptive-topology";
+import { createQ4EdgeMidpointNodeId } from "./q4-edge-node-id";
 
 export type Q4HangingNodeConstraint = {
   slaveNodeId: string;
@@ -19,11 +20,7 @@ export type Q4HangingNodeConstraintPlan = {
   note: string;
 };
 
-/**
- * Plans linear edge constraints at the midpoint of every interior edge whose
- * refined side is split while its neighboring coarse Q4 element is not.
- * No mesh nodes are inserted and the solver does not yet enforce these MPCs.
- */
+/** Plans linear edge constraints; the current solver does not enforce these MPCs. */
 export function createQ4HangingNodeConstraintPlan(
   model: PlaneStressQ4Model,
   topology: Q4AdaptiveTopology,
@@ -49,27 +46,21 @@ export function createQ4HangingNodeConstraintPlan(
     const [aId, bId] = edge.nodeIds;
     const a = nodeById.get(aId), b = nodeById.get(bId);
     if (!a || !b) throw new Error("Q4 hanging-node edge references a missing endpoint.");
-    const slaveNodeId = "__q4_hanging__" + encodeURIComponent(aId) + "__" + encodeURIComponent(bId);
+    const slaveNodeId = createQ4EdgeMidpointNodeId(aId, bId);
     if (nodeById.has(slaveNodeId) || generatedIds.has(slaveNodeId)) {
       throw new Error("Q4 hanging-node identifier collides with an existing or generated node.");
     }
     generatedIds.add(slaveNodeId);
     constraints.push({
-      slaveNodeId,
-      x: (a.x + b.x) / 2,
-      y: (a.y + b.y) / 2,
-      masterNodeIds: [aId, bId],
-      weights: [0.5, 0.5],
-      dofs: ["ux", "uy"],
-      refinedElementId: refinedOwners[0],
-      coarseElementId: coarseOwners[0],
-      edgeKey: edge.key
+      slaveNodeId, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2,
+      masterNodeIds: [aId, bId], weights: [0.5, 0.5], dofs: ["ux", "uy"],
+      refinedElementId: refinedOwners[0], coarseElementId: coarseOwners[0], edgeKey: edge.key
     });
   }
   constraints.sort((a, b) => a.edgeKey.localeCompare(b.edgeKey));
   return {
     constraints,
     selectedElementIds: [...selected].sort(),
-    note: "Linear midpoint hanging-node MPC plan for Q4 edge compatibility. The slave displacement is the 0.5/0.5 interpolation of its coarse-edge masters in ux and uy. This is planning metadata only: no slave nodes are inserted, no equations are assembled, and the current Q4 solver does not enforce these constraints."
+    note: "Linear midpoint hanging-node MPC plan for Q4 edge compatibility. The slave displacement is the 0.5/0.5 interpolation of its coarse-edge masters in ux and uy. Planning metadata only: no equations are assembled and the current Q4 solver does not enforce these constraints."
   };
 }

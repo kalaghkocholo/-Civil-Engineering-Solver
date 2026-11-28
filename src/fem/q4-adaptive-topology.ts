@@ -2,6 +2,7 @@ import type { PlaneStressQ4Model } from "../domain/model";
 import { createQ4AdaptiveRefinementPlan, type Q4AdaptiveRefinementPlan } from "./q4-adaptive-refinement";
 import type { Q4StressErrorEstimate } from "./q4-stress-error";
 import { createQ4HangingNodeConstraintPlan, type Q4HangingNodeConstraintPlan } from "./q4-hanging-node";
+import { createQ4RedRefinementPlan, type Q4RedRefinementPlan } from "./q4-red-refinement";
 
 export type Q4EdgeAdjacency = {
   key: string;
@@ -162,6 +163,7 @@ export type Q4AdaptiveMeshRefinementPlan = {
   topology: Q4AdaptiveTopology;
   closure: Q4RefinementClosurePlan;
   hangingNodes: Q4HangingNodeConstraintPlan;
+  redRefinement: Q4RedRefinementPlan;
   note: string;
 };
 
@@ -176,11 +178,13 @@ export function createQ4AdaptiveMeshRefinementPlan(
   const topology = analyzeQ4AdaptiveTopology(model);
   const closure = createQ4RefinementClosurePlan(model, marking.selectedElementIds, refinementLevels);
   const hangingNodes = createQ4HangingNodeConstraintPlan(model, topology, closure.selectedElementIds);
+  const redRefinement = createQ4RedRefinementPlan(model, closure.selectedElementIds);
   return {
     marking,
     topology,
     closure,
     hangingNodes,
-    note: "Combined recovery-indicator marking, 2:1 neighbor closure, and linear midpoint hanging-node MPC planning. This remains planning only: the mesh is not mutated, MPC equations are not assembled or enforced by the current solver, and nodal/edge/body loads or supports are not transferred."
+    redRefinement,
+    note: "Combined recovery-indicator marking, 2:1 closure, hanging-node MPC metadata, and four-child Q4 red-refinement templates. This remains planning only: the mesh is not mutated, MPC equations are not enforced, and loads/supports are not transferred."
   };
 }
