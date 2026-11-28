@@ -20,7 +20,6 @@ export type Q4HangingNodeConstraintPlan = {
   note: string;
 };
 
-const edgeKey = (a: string, b: string) => a < b ? a + "\u0000" + b : b + "\u0000" + a;
 
 /**
  * Plans linear edge MPCs for both newly-created refinement interfaces and
