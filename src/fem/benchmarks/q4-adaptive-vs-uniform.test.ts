@@ -21,6 +21,16 @@ describe("Q4 adaptive versus uniform refinement study", () => {
       adaptive: higherMarkingStudy.rows[1],
       uniform: higherMarkingStudy.rows[2]
     }));
+    const threeRadialLayerStudy = runQ4AdaptiveVsUniformStudy({
+      halfWidth: 6, sampleRadius: 1.5, sampleCount: 8,
+      baseCircumferentialDivisions: 8, baseRadialDivisions: 3, targetFraction: 0.5
+    });
+    console.info("Q4_ADAPTIVE_VS_UNIFORM_BASE_8x3", JSON.stringify({
+      adaptiveMarking: threeRadialLayerStudy.adaptiveMarking,
+      base: threeRadialLayerStudy.rows[0],
+      adaptive: threeRadialLayerStudy.rows[1],
+      uniform: threeRadialLayerStudy.rows[2]
+    }));
     expect(study.rows.map(row => row.strategy)).toEqual([
       "base", "adaptive-one-cycle", "uniform-2x"
     ]);
