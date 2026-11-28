@@ -545,10 +545,8 @@ export function solveQ4_2DSparse(
   model.nodes.forEach((node, index) => {
     const ux = 2 * index, uy = ux + 1;
     displacementByNode[node.id] = { ux: displacement[ux], uy: displacement[uy] };
-    const xIndependent = mpc.fixedIndependent.has(mpc.transformation[ux][0]?.index ?? -1)
-      && mpc.transformation[ux].length === 1 ? mpc.transformation[ux][0].index : undefined;
-    const yIndependent = mpc.fixedIndependent.has(mpc.transformation[uy][0]?.index ?? -1)
-      && mpc.transformation[uy].length === 1 ? mpc.transformation[uy][0].index : undefined;
+    const xIndependent = prescribed.has(ux) ? mpc.transformation[ux][0]?.index : undefined;
+    const yIndependent = prescribed.has(uy) ? mpc.transformation[uy][0]?.index : undefined;
     reactions[node.id] = {
       rx: xIndependent === undefined ? 0 : projectedResidual[xIndependent],
       ry: yIndependent === undefined ? 0 : projectedResidual[yIndependent]
