@@ -57,12 +57,42 @@ function supportSignature(model: PlaneStressQ4Model) {
     return { x: node.x, y: node.y, ux: support.ux, uy: support.uy };
   });
   if (!points.length) throw new Error("Every Q4 convergence level must define supports.");
-  return {
-    minX: Math.min(...points.map(point => point.x)), maxX: Math.max(...points.map(point => point.x)),
-    minY: Math.min(...points.map(point => point.y)), maxY: Math.max(...points.map(point => point.y)),
-    uxValues: [...new Set(points.map(point => point.ux === null ? "free" : String(point.ux)))].sort(),
-    uyValues: [...new Set(points.map(point => point.uy === null ? "free" : String(point.uy)))].sort()
+  const dofSignature = (dof: "ux" | "uy") => {
+    const constrained = points.flatMap(point => point[dof] === null ? [] : [{
+      x: point.x, y: point.y, value: point[dof] as number
+    }]);
+    const used = new Set<string>();
+    const signatures: string[] = [];
+    const key = (point: {x:number;y:number;value:number}) =>
+      point.x + "|" + point.y + "|" + String(point.value);
+    const vertical = new Map<string, typeof constrained>();
+    const horizontal = new Map<string, typeof constrained>();
+    for (const point of constrained) {
+      const vk = point.x + "|" + String(point.value);
+      const vg = vertical.get(vk) ?? [];
+      vg.push(point); vertical.set(vk, vg);
+      const hk = point.y + "|" + String(point.value);
+      const hg = horizontal.get(hk) ?? [];
+      hg.push(point); horizontal.set(hk, hg);
+    }
+    for (const [line, group] of vertical) {
+      const unique = [...new Map(group.map(point => [point.y, point])).values()].sort((a,b)=>a.y-b.y);
+      if (unique.length < 2) continue;
+      signatures.push("V|" + line + "|" + unique[0].y + "|" + unique[unique.length-1].y);
+      for (const point of unique) used.add(key(point));
+    }
+    for (const [line, group] of horizontal) {
+      const unique = [...new Map(group.map(point => [point.x, point])).values()].sort((a,b)=>a.x-b.x);
+      if (unique.length < 2) continue;
+      signatures.push("H|" + line + "|" + unique[0].x + "|" + unique[unique.length-1].x);
+      for (const point of unique) used.add(key(point));
+    }
+    for (const point of constrained) {
+      if (!used.has(key(point))) signatures.push("P|" + point.x + "|" + point.y + "|" + String(point.value));
+    }
+    return signatures.sort();
   };
+  return { ux: dofSignature("ux"), uy: dofSignature("uy") };
 }
 function appliedResultant(model: PlaneStressQ4Model) {
   const nodes = new Map(model.nodes.map(node => [node.id, node]));
@@ -217,6 +247,6 @@ export function runQ4MeshConvergenceStudy(
   }));
   return {
     probe: { ...options.probe }, formulation, rows, changes,
-    note: "Only caller-supplied mesh levels are compared. Geometry bounds, total area, material definitions, support extents/prescribed values and resultant applied force are checked. Equal resultants do not prove identical load distributions or topology. Probe stress is taken from the nearest Gauss point; its spatial offset is reported. Relative changes are diagnostics, not proof of convergence, and need not decrease monotonically."
+    note: "Only caller-supplied mesh levels are compared. Geometry bounds, total area, material definitions, support-line locations/prescribed values and resultant applied force are checked. Equal resultants do not prove identical load distributions or topology. Probe stress is taken from the nearest Gauss point; its spatial offset is reported. Relative changes are diagnostics, not proof of convergence, and need not decrease monotonically."
   };
 }

@@ -54,6 +54,31 @@ describe("general Q4 mesh convergence study", () => {
     ], { probe: { x: 1.5, y: 0.5 } })).toThrow(/increase both node and element counts/);
   });
 
+
+  it("rejects different constrained edges even when support bounds and values match", () => {
+    const material = { id: "Steel", E: 210e9, nu: 0.3, thickness: 0.01 };
+    const coarseBase = createStructuredQ4Model({
+      width: 1, height: 1, divisionsX: 1, divisionsY: 1, materialId: material.id
+    }, [material]);
+    const fineBase = createStructuredQ4Model({
+      width: 1, height: 1, divisionsX: 2, divisionsY: 2, materialId: material.id
+    }, [material]);
+    const coarse = {
+      ...coarseBase,
+      supports: coarseBase.nodes.filter(node => node.x === 0 || node.y === 0)
+        .map(node => ({ node: node.id, ux: 0, uy: 0 }))
+    };
+    const fine = {
+      ...fineBase,
+      supports: fineBase.nodes.filter(node => node.x === 1 || node.y === 1)
+        .map(node => ({ node: node.id, ux: 0, uy: 0 }))
+    };
+    expect(() => runQ4MeshConvergenceStudy([
+      { label: "coarse", model: coarse },
+      { label: "fine", model: fine }
+    ], { probe: { x: 0.5, y: 0.5 } })).toThrow(/support-line locations/);
+  });
+
   it("rejects fewer than two levels and invalid probe coordinates", () => {
     expect(() => runQ4MeshConvergenceStudy([
       { label: "single", model: cantilever(4, 2) }
