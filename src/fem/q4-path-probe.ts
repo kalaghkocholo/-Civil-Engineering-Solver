@@ -2,6 +2,7 @@ import type { PlaneStressQ4Model } from "../domain/model";
 import type { WorkspaceQ4SolveResult } from "./solver-client";
 import { q4ShapeFunctions } from "./q4-element";
 import { samplePolylinePath, type PathPoint2D } from "./path-geometry";
+import type { StressRecoveryResult } from "./stress-recovery";
 
 export type Q4PathField =
   | "ux" | "uy" | "displacement"
@@ -14,6 +15,7 @@ export type Q4PathSample = {
   y: number;
   elementId: string | null;
   value: number | null;
+  regionIds?: string[];
 };
 
 export type Q4PathProbe = {
@@ -21,7 +23,7 @@ export type Q4PathProbe = {
   samples: Q4PathSample[];
   insideCount: number;
   outsideCount: number;
-  recovery: "nodal-isoparametric" | "bilinear-gauss-point-reconstruction";
+  recovery: "nodal-isoparametric" | "bilinear-gauss-point-reconstruction" | "element-nodal-extrapolation" | "material-region-nodal-average";
 };
 
 function mapNaturalToPhysical(nodes: PlaneStressQ4Model["nodes"], xi: number, eta: number) {
@@ -100,11 +102,15 @@ export function extractQ4Path(
   model: PlaneStressQ4Model,
   result: WorkspaceQ4SolveResult,
   path: { points?: PathPoint2D[]; start?: PathPoint2D; end?: PathPoint2D; samples?: number },
-  field: Q4PathField
+  field: Q4PathField,
+  options: { recoveryMethod?: "gauss" | "extrapolated" | "averaged"; recovery?: StressRecoveryResult } = {}
 ): Q4PathProbe {
   const vertices = path.points ?? (path.start && path.end ? [path.start, path.end] : []);
   const count = path.samples ?? 51;
   const pathSamples = samplePolylinePath(vertices, count);
+  const recoveryMethod=options.recoveryMethod??"gauss";
+  if(recoveryMethod!=="gauss"&&!options.recovery)throw new Error("Q4 nodal path recovery requires a completed stress-recovery result.");
+  const recoveredByElementNode=new Map((options.recovery?.contributions??[]).map(item=>[item.elementId+"::"+item.nodeId,item]));
   const nodesById = new Map(model.nodes.map(node => [node.id, node]));
   const elements = model.elements.map(element => {
     const nodes = element.nodes.map(id => nodesById.get(id));
@@ -144,6 +150,26 @@ export function extractQ4Path(
       const ux = shape.reduce((sum, weight, i) => sum + weight * components[i].ux, 0);
       const uy = shape.reduce((sum, weight, i) => sum + weight * components[i].uy, 0);
       value = field === "ux" ? ux : field === "uy" ? uy : Math.hypot(ux, uy);
+    } else if(recoveryMethod!=="gauss") {
+      const shape=q4ShapeFunctions(natural.xi,natural.eta);
+      const recovered=located.nodes.map(node=>recoveredByElementNode.get(located!.id+"::"+node.id));
+      if(recovered.some(item=>!item))throw new Error("Q4 path is missing element-nodal stress recovery values.");
+      const states=recovered.map(item=>recoveryMethod==="averaged"?item!.averagedState:item!.elementState);
+      const regionIds=[...new Set(recovered.map(item=>item!.regionId))];
+      const interpolate=(key:"sx"|"sy"|"txy"|"sz")=>shape.reduce((sum,weight,i)=>sum+weight*states[i].stress[key],0);
+      const interpolateStrain=(key:"ex"|"ey"|"gammaXY")=>shape.reduce((sum,weight,i)=>sum+weight*states[i].strain[key],0);
+      const sx=interpolate("sx"),sy=interpolate("sy"),txy=interpolate("txy"),sz=interpolate("sz");
+      if(field==="vonMises")value=Math.sqrt(0.5*((sx-sy)**2+(sy-sz)**2+(sz-sx)**2)+3*txy*txy);
+      else if(field==="sx")value=sx;
+      else if(field==="sy")value=sy;
+      else if(field==="txy")value=txy;
+      else if(field==="sz")value=sz;
+      else if(field==="ex")value=interpolateStrain("ex");
+      else if(field==="ey")value=interpolateStrain("ey");
+      else value=interpolateStrain("gammaXY");
+      if(!Number.isFinite(value))throw new Error("Q4 recovered nodal path produced a non-finite value.");
+      samples.push({distance,x,y,elementId:located.id,value,regionIds});
+      continue;
     } else {
       const points = located.state.integrationPoints;
       const normalizedXi = natural.xi * Math.sqrt(3);
@@ -175,6 +201,7 @@ export function extractQ4Path(
   return {
     field, samples, insideCount, outsideCount: count - insideCount,
     recovery: field === "ux" || field === "uy" || field === "displacement"
-      ? "nodal-isoparametric" : "bilinear-gauss-point-reconstruction"
+      ? "nodal-isoparametric" : recoveryMethod==="extrapolated" ? "element-nodal-extrapolation"
+      : recoveryMethod==="averaged" ? "material-region-nodal-average" : "bilinear-gauss-point-reconstruction"
   };
 }

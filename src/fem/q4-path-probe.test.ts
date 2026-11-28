@@ -92,6 +92,44 @@ describe("Q4 straight path extraction", () => {
     expect(probe.samples[0].value).toBeCloseTo(40, 10);
   });
 
+  it("samples element-extrapolated and region-averaged nodal tensors without blending regions", () => {
+    const contributions = model.elements[0].nodes.map((nodeId, index) => ({
+      nodeId, elementId: "Q1", materialId: "steel", regionId: "steel:" + nodeId + ":0",
+      elementState: { stress: { sx: 10 + 4 * index, sy: 2, txy: 1, sz: 0, vonMises: 999 },
+        strain: { ex: 0.01 * index, ey: 0, gammaXY: 0 } },
+      averagedState: { stress: { sx: 30, sy: 4, txy: 2, sz: 0, vonMises: 999 },
+        strain: { ex: 0.02, ey: 0, gammaXY: 0 } },
+      smoothingDeltaNorm: 0
+    }));
+    const recovery = { method: "Q4-gauss-point-extrapolation-and-area-weighted-material-region-average",
+      contributions, note: "test", maxSmoothingDeltaNorm: 0 } as any;
+    const path = { start: { x: 1, y: 0.5 }, end: { x: 1, y: 0.5 }, samples: 2 };
+    const extrapolated = extractQ4Path(model, result, path, "sx", { recoveryMethod: "extrapolated", recovery });
+    const averaged = extractQ4Path(model, result, path, "sx", { recoveryMethod: "averaged", recovery });
+    expect(extrapolated.recovery).toBe("element-nodal-extrapolation");
+    expect(extrapolated.samples[0].value).toBeCloseTo(16, 10);
+    expect(averaged.recovery).toBe("material-region-nodal-average");
+    expect(averaged.samples[0].value).toBeCloseTo(30, 10);
+    expect(averaged.samples[0].regionIds).toHaveLength(4);
+  });
+
+  it("recomputes path von Mises from recovered nodal tensor components", () => {
+    const contributions = model.elements[0].nodes.map(nodeId => ({
+      nodeId, elementId: "Q1", materialId: "steel", regionId: "r",
+      elementState: { stress: { sx: 10, sy: 2, txy: 1, sz: 0, vonMises: 900 },
+        strain: { ex: 0, ey: 0, gammaXY: 0 } },
+      averagedState: { stress: { sx: 10, sy: 2, txy: 1, sz: 0, vonMises: 900 },
+        strain: { ex: 0, ey: 0, gammaXY: 0 } }, smoothingDeltaNorm: 0
+    }));
+    const recovery = { method: "Q4-gauss-point-extrapolation-and-area-weighted-material-region-average",
+      contributions, note: "test", maxSmoothingDeltaNorm: 0 } as any;
+    const probe = extractQ4Path(model, result, {
+      start: { x: 1, y: 0.5 }, end: { x: 1, y: 0.5 }, samples: 2
+    }, "vonMises", { recoveryMethod: "extrapolated", recovery });
+    expect(probe.samples[0].value).toBeCloseTo(Math.sqrt(0.5 * (64 + 4 + 100) + 3), 10);
+    expect(probe.samples[0].value).not.toBeCloseTo(900, 6);
+  });
+
   it("retains out-of-domain samples as null rather than extrapolating beyond the mesh", () => {
     const probe = extractQ4Path(model, result, {
       start: { x: -1, y: 0.5 }, end: { x: 3, y: 0.5 }, samples: 5

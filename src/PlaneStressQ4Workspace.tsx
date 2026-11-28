@@ -74,6 +74,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   const [result, setResult] = useState<WorkspaceQ4SolveResult | null>(null);
   const [contourField, setContourField] = useState<Q4ContourField>("vonMises");
   const [pathField, setPathField] = useState<Q4PathField>("vonMises");
+  const [pathRecoveryMethod, setPathRecoveryMethod] = useState<"gauss"|"extrapolated"|"averaged">("gauss");
   const [multiFieldSelection, setMultiFieldSelection] = useState<Q4PathField[]>(["ux", "uy", "vonMises"]);
   const [pathStartX, setPathStartX] = useState(0);
   const [pathStartY, setPathStartY] = useState(0.5);
@@ -294,9 +295,9 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   };
   const pathProbe = result && !pathGeometryError ? extractQ4Path(model, result, {
     points: pathPoints, samples: pathSampleCount
-  }, pathField) : null;
+  }, pathField, { recoveryMethod: pathRecoveryMethod, recovery: stressRecoveryState.recovery ?? undefined }) : null;
   const comparisonPoints = [{ x: comparisonStartX, y: comparisonStartY }, { x: comparisonEndX, y: comparisonEndY }];
-  const pathComparisonProbe = result && pathComparisonEnabled ? extractQ4Path(model, result, { points: comparisonPoints, samples: pathSampleCount }, pathField) : null;
+  const pathComparisonProbe = result && pathComparisonEnabled ? extractQ4Path(model, result, { points: comparisonPoints, samples: pathSampleCount }, pathField, { recoveryMethod: pathRecoveryMethod, recovery: stressRecoveryState.recovery ?? undefined }) : null;
   const pathValues = [
     ...(pathProbe?.samples.filter(sample => sample.value !== null).map(sample => sample.value as number) ?? []),
     ...(pathComparisonProbe?.samples.filter(sample => sample.value !== null).map(sample => sample.value as number) ?? [])
@@ -310,9 +311,9 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   const multiFieldPathData = result && !pathGeometryError
     ? multiFieldSelection.map(field => {
         const definition = Q4_PATH_FIELDS.find(item => item.value === field)!;
-        const primaryProbe = extractQ4Path(model, result, { points: pathPoints, samples: pathSampleCount }, field);
+        const primaryProbe = extractQ4Path(model, result, { points: pathPoints, samples: pathSampleCount }, field, { recoveryMethod: pathRecoveryMethod, recovery: stressRecoveryState.recovery ?? undefined });
         const comparisonProbe = pathComparisonEnabled
-          ? extractQ4Path(model, result, { points: comparisonPoints, samples: pathSampleCount }, field)
+          ? extractQ4Path(model, result, { points: comparisonPoints, samples: pathSampleCount }, field, { recoveryMethod: pathRecoveryMethod, recovery: stressRecoveryState.recovery ?? undefined })
           : null;
         const displayScale = field === "ux" || field === "uy" || field === "displacement"
           ? 1000 : field === "ex" || field === "ey" || field === "gammaXY" ? 1e6 : 1e-6;
@@ -465,6 +466,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
         <p className="hint">Define a polyline, circular arc or cubic Bézier path in model coordinates (m). Curves are adaptively approximated and sampled along cumulative arc length. Samples outside the mesh are retained as gaps; no extrapolation is performed.</p>
         <div className="mesh-generator-controls">
           <label>PATH RESULT FIELD<select value={pathField} onChange={event => setPathField(event.target.value as Q4PathField)}>{Q4_PATH_FIELDS.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}</select></label>
+          <label>STRESS RECOVERY<select value={pathRecoveryMethod} onChange={event => setPathRecoveryMethod(event.target.value as "gauss"|"extrapolated"|"averaged")}><option value="gauss">Raw Gauss-point reconstruction</option><option value="extrapolated">Element-nodal extrapolation</option><option value="averaged">Material-region nodal average</option></select></label>
           <label>PATH GEOMETRY<select value={pathType} onChange={event => setPathType(event.target.value as "polyline" | "arc" | "bezier")}><option value="polyline">Polyline</option><option value="arc">Circular arc</option><option value="bezier">Cubic Bézier</option></select></label>
           {pathType !== "arc" && <>
             <label>START X · m<input type="number" step="any" value={pathStartX} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setPathStartX(e.currentTarget.valueAsNumber)} /></label>
