@@ -1,6 +1,7 @@
 import type { PlaneStressQ4Model } from "../domain/model";
 import type { WorkspaceQ4SolveResult } from "./solver-client";
 import { q4ShapeFunctions } from "./q4-element";
+import { samplePolylinePath, type PathPoint2D } from "./path-geometry";
 
 export type Q4PathField =
   | "ux" | "uy" | "displacement"
@@ -96,13 +97,12 @@ function gaussFieldValue(
 export function extractQ4Path(
   model: PlaneStressQ4Model,
   result: WorkspaceQ4SolveResult,
-  path: { start: { x: number; y: number }; end: { x: number; y: number }; samples?: number },
+  path: { points?: PathPoint2D[]; start?: PathPoint2D; end?: PathPoint2D; samples?: number },
   field: Q4PathField
 ): Q4PathProbe {
-  const coordinates = [path.start.x, path.start.y, path.end.x, path.end.y];
-  if (coordinates.some(value => !Number.isFinite(value))) throw new Error("Q4 path endpoints must be finite.");
+  const vertices = path.points ?? (path.start && path.end ? [path.start, path.end] : []);
   const count = path.samples ?? 51;
-  if (!Number.isInteger(count) || count < 2 || count > 1001) throw new Error("Q4 path requires between 2 and 1001 samples.");
+  const pathSamples = samplePolylinePath(vertices, count);
   const nodesById = new Map(model.nodes.map(node => [node.id, node]));
   const elements = model.elements.map(element => {
     const nodes = element.nodes.map(id => nodesById.get(id));
@@ -116,12 +116,9 @@ export function extractQ4Path(
       bounds: { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) }
     };
   });
-  const length = Math.hypot(path.end.x - path.start.x, path.end.y - path.start.y);
   const samples: Q4PathSample[] = [];
   for (let index = 0; index < count; index++) {
-    const ratio = index / (count - 1);
-    const x = path.start.x + ratio * (path.end.x - path.start.x);
-    const y = path.start.y + ratio * (path.end.y - path.start.y);
+    const { x, y, distance } = pathSamples[index];
     let located: (typeof elements)[number] | undefined;
     let natural: { xi: number; eta: number } | null = null;
     for (const element of elements) {
@@ -134,7 +131,7 @@ export function extractQ4Path(
       if (candidate) { located = element; natural = candidate; break; }
     }
     if (!located || !natural) {
-      samples.push({ distance: ratio * length, x, y, elementId: null, value: null });
+      samples.push({ distance, x, y, elementId: null, value: null });
       continue;
     }
     let value: number;
@@ -159,7 +156,7 @@ export function extractQ4Path(
       value = points.reduce((sum, point, i) => sum + gpShape[i] * gaussFieldValue(point, field), 0);
     }
     if (!Number.isFinite(value)) throw new Error("Q4 path extraction produced a non-finite value.");
-    samples.push({ distance: ratio * length, x, y, elementId: located.id, value });
+    samples.push({ distance, x, y, elementId: located.id, value });
   }
   const insideCount = samples.filter(sample => sample.value !== null).length;
   return {
