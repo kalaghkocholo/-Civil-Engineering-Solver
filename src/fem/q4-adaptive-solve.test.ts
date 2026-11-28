@@ -148,19 +148,20 @@ describe("multi-cycle adaptive Q4 solve", () => {
     expect(() => solveQ4Adaptive(largeModel, { maxCycles: 0 })).toThrow(/Initial Q4 mesh already exceeds/);
     const result = solveQ4Adaptive(largeModel, {
       solverBackend: "sparse",
-      maxCycles: 1,
-      maxDegreesOfFreedom: 1000,
+      maxCycles: 2,
+      maxDegreesOfFreedom: 2000,
       targetGlobalRelativeIndicator: 0,
       minRelativeIndicatorReduction: 0,
       stagnationWindow: 2,
       sparseSolverOptions: { tolerance: 1e-8 }
     });
     expect(result.solverBackend).toBe("sparse");
-    expect(result.cyclesCompleted).toBe(1);
-    expect(result.history).toHaveLength(2);
+    expect(result.cyclesCompleted).toBe(2);
+    expect(result.history).toHaveLength(3);
     expect(result.history[1].degreesOfFreedom).toBeGreaterThan(300);
-    expect(result.history[1].forceBalanceResultant).toBeLessThan(1e-3);
-    expect(Number.isFinite(result.history[1].freeDofResidual)).toBe(true);
+    expect(result.history[2].degreesOfFreedom).toBeGreaterThan(result.history[1].degreesOfFreedom);
+    expect(result.history.slice(1).every(row => row.forceBalanceResultant < 1e-3)).toBe(true);
+    expect(result.history.slice(1).every(row => Number.isFinite(row.freeDofResidual))).toBe(true);
     expect(result.stopReason).toBe("max-cycles");
   });
 });

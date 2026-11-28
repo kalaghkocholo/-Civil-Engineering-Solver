@@ -31,3 +31,6 @@ The study reports DOFs, elements, global heuristic indicator, RMS and maximum Ki
 ## MPC chaining across refinement generations
 
 The Q4 dense solver now recursively expands chained hanging-node MPC expressions into independent DOFs before constructing the transformation matrix. Repeated master paths are combined by summing their weights; cyclic dependency graphs are rejected. Prescribed slave displacements are checked against the fully expanded independent-master interpolation and are accepted only when all independent masters are prescribed consistently. This enables the current two-cycle nonconforming refinement pattern without claiming support for arbitrary contact or general constraint systems.
+
+
+The regression suite also runs a structured 12×12 Q4 grid with 338 initial DOFs through two sparse adaptive cycles. This exercises the sparse backend above the dense cap and forces the MPC transformation to handle the nonconforming interfaces carried into the next cycle. The test checks that both refined meshes remain under the configured sparse cap and retain force balance; it does not assert monotonic error reduction.
