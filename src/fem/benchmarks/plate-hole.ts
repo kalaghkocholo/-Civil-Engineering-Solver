@@ -306,3 +306,83 @@ export function runKirschConvergenceStudy(
     };
   });
 }
+
+
+export type KirschDomainSizeRow = {
+  halfWidth: number;
+  domainToHoleRatio: number;
+  circumferentialDivisions: number;
+  radialDivisions: number;
+  nodes: number;
+  elements: number;
+  dofs: number;
+  sampleRadius: number;
+  sampleCount: number;
+  rmsRelativeError: number;
+  maximumNormalizedError: number;
+  freeDofResidual: number;
+  forceBalance: number;
+};
+
+/**
+ * Isolates finite outer-domain effects by holding the mesh resolution and
+ * physical sample coordinates fixed while changing only the square half-width.
+ * CST stresses are element-constant; each target coordinate is evaluated in
+ * the containing element, without moving the analytical comparison point.
+ */
+export function runKirschDomainSizeStudy(
+  halfWidths: number[] = [4, 6, 8],
+  resolution: { circumferentialDivisions: number; radialDivisions: number } = {
+    circumferentialDivisions: 8, radialDivisions: 3
+  },
+  sampleRadius = 1.25,
+  sampleCount = 16,
+  baseOptions: Omit<PlateHoleBenchmarkOptions,
+    "halfWidth" | "circumferentialDivisions" | "radialDivisions"> = {}
+): KirschDomainSizeRow[] {
+  const holeRadius = baseOptions.radius ?? 1;
+  if (halfWidths.length < 2 || halfWidths.some(width =>
+    !Number.isFinite(width) || width <= sampleRadius || width <= holeRadius)
+    || !Number.isFinite(sampleRadius) || sampleRadius <= holeRadius
+    || !Number.isInteger(sampleCount) || sampleCount < 4) {
+    throw new Error("Kirsch domain-size study requires at least two domains larger than the fixed sampling ring and a valid sample count.");
+  }
+  if (!Number.isInteger(resolution.circumferentialDivisions)
+    || resolution.circumferentialDivisions < 8 || resolution.circumferentialDivisions % 8 !== 0
+    || !Number.isInteger(resolution.radialDivisions) || resolution.radialDivisions < 2) {
+    throw new Error("Kirsch domain-size study requires a valid fixed mesh resolution.");
+  }
+  return halfWidths.map(halfWidth => {
+    const { model, definition } = generatePlateWithCircularHole({
+      ...baseOptions, halfWidth, ...resolution
+    });
+    const result = solvePlaneStressCST(model);
+    const comparisons = Array.from({ length: sampleCount }, (_, index) => {
+      const angle = 2 * Math.PI * (index + 0.371) / sampleCount;
+      return evaluateKirschAtPoint(model, result, definition, {
+        x: sampleRadius * Math.cos(angle),
+        y: sampleRadius * Math.sin(angle)
+      });
+    });
+    const squaredError = comparisons.reduce((sum, item) => sum + item.absoluteError ** 2, 0);
+    const squaredReference = comparisons.reduce((sum, item) => sum + item.kirschHoopStress ** 2, 0);
+    const maximumNormalizedError = Math.max(...comparisons.map(item =>
+      item.absoluteError / Math.max(Math.abs(item.kirschHoopStress), 1e-6 * definition.farFieldStress)
+    ));
+    return {
+      halfWidth,
+      domainToHoleRatio: halfWidth / definition.radius,
+      circumferentialDivisions: resolution.circumferentialDivisions,
+      radialDivisions: resolution.radialDivisions,
+      nodes: model.nodes.length,
+      elements: model.elements.length,
+      dofs: model.nodes.length * 2,
+      sampleRadius,
+      sampleCount,
+      rmsRelativeError: squaredReference > 0 ? Math.sqrt(squaredError / squaredReference) : Number.NaN,
+      maximumNormalizedError,
+      freeDofResidual: result.freeDofResidual,
+      forceBalance: result.forceBalance.resultant
+    };
+  });
+}

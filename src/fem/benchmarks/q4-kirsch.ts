@@ -23,6 +23,9 @@ export type Q4KirschSample = {
   y: number;
   radius: number;
   angleRadians: number;
+  targetX: number;
+  targetY: number;
+  samplingDistance: number;
   finiteElementHoopStress: number;
   kirschHoopStress: number;
   relativeError: number;
@@ -175,6 +178,7 @@ export function runQ4KirschBenchmark(options: Q4KirschOptions = {}): Q4KirschStu
       / Math.max(Math.abs(kirschHoopStress), 1e-12 * definition.farFieldStress);
     return {
       elementId: nearest.elementId, gaussPoint: nearest.gaussPoint, x: nearest.x, y: nearest.y, radius, angleRadians: sampleAngle,
+      targetX, targetY, samplingDistance: nearestDistance,
       finiteElementHoopStress, kirschHoopStress, relativeError
     };
   });
@@ -234,5 +238,78 @@ export function runQ4KirschConvergenceStudy(
   return {
     rows,
     note: "Each mesh is compared with the same infinite-domain Kirsch field at the same physical sampling ring. Finite outer-boundary effects, polygonal hole approximation and nearest Gauss-point sampling remain. Reported errors are diagnostic and are not required to decrease monotonically."
+  };
+}
+
+
+export type Q4KirschDomainSizeRow = {
+  halfWidth: number;
+  domainToHoleRatio: number;
+  circumferentialDivisions: number;
+  radialDivisions: number;
+  nodes: number;
+  elements: number;
+  dofs: number;
+  sampleRadius: number;
+  sampleCount: number;
+  rmsRelativeError: number;
+  maximumRelativeError: number;
+  maximumGaussSamplingOffset: number;
+  meanGaussSamplingOffset: number;
+  relativeResidual: number;
+  forceBalanceRelative: number;
+};
+export type Q4KirschDomainSizeStudy = {
+  rows: Q4KirschDomainSizeRow[];
+  note: string;
+};
+
+/**
+ * Varies only the outer square half-width. Mesh resolution and target sample
+ * coordinates stay fixed. Q4 stresses remain evaluated at the nearest Gauss
+ * point, so the per-sample spatial offset is reported rather than hidden.
+ */
+export function runQ4KirschDomainSizeStudy(
+  halfWidths: number[] = [4, 6, 8],
+  resolution: Q4KirschConvergenceResolution = {
+    circumferentialDivisions: 16, radialDivisions: 6
+  },
+  options: Omit<Q4KirschOptions,
+    "halfWidth" | "circumferentialDivisions" | "radialDivisions"> = {}
+): Q4KirschDomainSizeStudy {
+  const radius = options.radius ?? 1;
+  const sampleRadius = options.sampleRadius ?? 1.25;
+  if (halfWidths.length < 2 || halfWidths.some(width =>
+    !Number.isFinite(width) || width <= sampleRadius || width <= radius)) {
+    throw new Error("Q4 Kirsch domain-size study requires at least two domains larger than the fixed sampling ring.");
+  }
+  const rows = halfWidths.map(halfWidth => {
+    const study = runQ4KirschBenchmark({
+      ...options, halfWidth,
+      circumferentialDivisions: resolution.circumferentialDivisions,
+      radialDivisions: resolution.radialDivisions
+    });
+    const offsets = study.samples.map(sample => sample.samplingDistance);
+    return {
+      halfWidth,
+      domainToHoleRatio: halfWidth / study.definition.radius,
+      circumferentialDivisions: resolution.circumferentialDivisions,
+      radialDivisions: resolution.radialDivisions,
+      nodes: study.nodes,
+      elements: study.elements,
+      dofs: study.dofs,
+      sampleRadius: study.definition.sampleRadius,
+      sampleCount: study.definition.sampleCount,
+      rmsRelativeError: study.rmsRelativeError,
+      maximumRelativeError: study.maximumRelativeError,
+      maximumGaussSamplingOffset: Math.max(...offsets),
+      meanGaussSamplingOffset: offsets.reduce((sum, value) => sum + value, 0) / offsets.length,
+      relativeResidual: study.relativeResidual,
+      forceBalanceRelative: study.forceBalanceRelative
+    };
+  });
+  return {
+    rows,
+    note: "Only the outer square half-width changes. The target ring and mesh resolution are fixed; Q4 stress is evaluated at the nearest integration point and its distance from each target coordinate is reported. Do not interpret the Kirsch difference as pure boundary error without considering this sampling offset and the polygonal hole."
   };
 }

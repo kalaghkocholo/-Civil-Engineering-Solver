@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { generateQ4PlateWithCircularHole, runQ4KirschBenchmark, runQ4KirschConvergenceStudy } from "./q4-kirsch";
+import { generateQ4PlateWithCircularHole, runQ4KirschBenchmark, runQ4KirschConvergenceStudy, runQ4KirschDomainSizeStudy } from "./q4-kirsch";
 
 describe("Q4 circular-hole Kirsch benchmark", () => {
   it("builds a valid annular Q4 mesh and compares Gauss-point hoop stress with Kirsch", () => {
@@ -27,6 +27,9 @@ describe("Q4 circular-hole Kirsch benchmark", () => {
       expect(Number.isFinite(sample.relativeError)).toBe(true);
       expect(sample.gaussPoint).toBeGreaterThanOrEqual(1);
       expect(sample.gaussPoint).toBeLessThanOrEqual(4);
+      expect(Number.isFinite(sample.targetX) && Number.isFinite(sample.targetY)).toBe(true);
+      expect(Number.isFinite(sample.samplingDistance)).toBe(true);
+      expect(sample.samplingDistance).toBeGreaterThanOrEqual(0);
     }
     expect(study.limitations.length).toBeGreaterThanOrEqual(3);
   });
@@ -45,6 +48,25 @@ describe("Q4 circular-hole Kirsch benchmark", () => {
       expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
     }
     expect(study.note).toMatch(/not required to decrease monotonically/);
+  });
+
+  it("isolates finite-domain effects at fixed Q4 resolution and reports Gauss-point offsets", () => {
+    const study = runQ4KirschDomainSizeStudy(
+      [4, 6, 8],
+      { circumferentialDivisions: 16, radialDivisions: 5 },
+      { sampleRadius: 1.5, sampleCount: 12 }
+    );
+    expect(study.rows.map(row => row.halfWidth)).toEqual([4, 6, 8]);
+    expect(study.rows.map(row => row.nodes)).toEqual([96, 96, 96]);
+    expect(study.rows.map(row => row.elements)).toEqual([80, 80, 80]);
+    expect(study.rows.every(row => row.sampleRadius === 1.5 && row.sampleCount === 12)).toBe(true);
+    expect(study.rows.every(row => Number.isFinite(row.rmsRelativeError)
+      && Number.isFinite(row.maximumRelativeError))).toBe(true);
+    expect(study.rows.every(row => Number.isFinite(row.maximumGaussSamplingOffset)
+      && row.maximumGaussSamplingOffset >= row.meanGaussSamplingOffset)).toBe(true);
+    expect(study.rows.every(row => row.relativeResidual <= 1e-8
+      && row.forceBalanceRelative < 1e-7)).toBe(true);
+    expect(study.note).toMatch(/sampling offset/);
   });
 
   it("rejects invalid divisions, sampling radii and excessive mesh sizes", () => {

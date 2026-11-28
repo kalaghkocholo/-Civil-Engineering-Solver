@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { solvePlaneStressCST } from "../plane-stress-cst";
 import { solvePlaneStressCSTSparse } from "../plane-stress-cst-sparse";
 import {
-  evaluateKirschBenchmark, generatePlateWithCircularHole, kirschHoleBoundaryHoopStress, kirschPolarStress, runKirschConvergenceStudy
+  evaluateKirschBenchmark, generatePlateWithCircularHole, kirschHoleBoundaryHoopStress, kirschPolarStress, runKirschConvergenceStudy, runKirschDomainSizeStudy
 } from "./plate-hole";
 
 describe("Kirsch circular-hole benchmark", () => {
@@ -90,6 +90,20 @@ describe("Kirsch circular-hole benchmark", () => {
       && Number.isFinite(row.maximumRelativeError))).toBe(true);
     expect(rows.every(row => row.rmsRelativeError >= 0
       && row.maximumRelativeError >= row.rmsRelativeError)).toBe(true);
+  });
+
+  it("isolates finite-domain effects at fixed CST mesh resolution and identical physical sample points", () => {
+    const rows = runKirschDomainSizeStudy(
+      [4, 6, 8], { circumferentialDivisions: 8, radialDivisions: 3 }, 1.25, 12
+    );
+    expect(rows.map(row => row.halfWidth)).toEqual([4, 6, 8]);
+    expect(rows.map(row => row.nodes)).toEqual([32, 32, 32]);
+    expect(rows.map(row => row.elements)).toEqual([48, 48, 48]);
+    expect(rows.every(row => row.sampleRadius === 1.25 && row.sampleCount === 12)).toBe(true);
+    expect(rows.every(row => row.dofs === 64)).toBe(true);
+    expect(rows.every(row => Number.isFinite(row.rmsRelativeError)
+      && Number.isFinite(row.maximumNormalizedError))).toBe(true);
+    expect(rows.every(row => row.freeDofResidual < 1e-3 && row.forceBalance < 1e-3)).toBe(true);
   });
 
   it("rejects invalid angular resolution and meshes beyond the sparse safety limit", () => {
