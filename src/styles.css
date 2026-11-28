@@ -171,3 +171,92 @@
   width: 100%;
   max-height: 160px;
 }
+
+.multi-field-selection {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid rgba(128, 150, 165, 0.28);
+  border-radius: 10px;
+  background: rgba(20, 36, 48, 0.18);
+}
+.multi-field-selection > strong,
+.multi-field-panel-title > strong {
+  font-size: 11px;
+  letter-spacing: .07em;
+}
+.multi-field-selection > small,
+.multi-field-panel-title > span {
+  color: var(--muted, #91a4b2);
+  font-size: 11px;
+}
+.multi-field-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.multi-field-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.multi-field-options input {
+  accent-color: #36b7c8;
+}
+.multi-field-path-results {
+  display: grid;
+  gap: 12px;
+  margin: 18px 0;
+  padding: 14px;
+  border: 1px solid rgba(128, 150, 165, 0.3);
+  border-radius: 12px;
+}
+.multi-field-panel-title,
+.multi-field-chart-heading,
+.multi-field-chart-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.multi-field-chart {
+  min-width: 0;
+  padding: 12px;
+  border-radius: 9px;
+  background: rgba(20, 36, 48, 0.18);
+}
+.multi-field-chart-heading > div:first-child {
+  display: grid;
+  gap: 3px;
+}
+.multi-field-chart-heading strong {
+  font-size: 13px;
+}
+.multi-field-chart-heading small,
+.multi-field-chart-legend {
+  color: var(--muted, #91a4b2);
+  font-size: 10px;
+}
+.multi-field-chart-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.multi-field-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 6px;
+}
+.multi-field-chart-legend {
+  justify-content: flex-start;
+  gap: 14px;
+}
+.multi-field-chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
