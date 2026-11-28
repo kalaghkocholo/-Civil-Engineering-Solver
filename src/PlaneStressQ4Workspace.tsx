@@ -74,6 +74,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   const [pathEndX, setPathEndX] = useState(1);
   const [pathEndY, setPathEndY] = useState(0.5);
   const [pathSampleCount, setPathSampleCount] = useState(61);
+  const [pathWaypoints, setPathWaypoints] = useState<{ x: number; y: number }[]>([]);
   const [solverMode, setSolverMode] = useState<"auto" | "dense" | "sparse">("auto");
   const [bendingStudy, setBendingStudy] = useState<Q4CantileverStudy | null>(null);
   const [kirschStudy, setKirschStudy] = useState<Q4KirschConvergenceStudy | null>(null);
@@ -227,8 +228,9 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   const contourLimits = result ? contourRange(contourValues) : null;
   const contourDefinition = Q4_CONTOUR_FIELDS.find(field => field.value === contourField)!;
   const pathDefinition = Q4_PATH_FIELDS.find(field => field.value === pathField)!;
+  const pathPoints = [{ x: pathStartX, y: pathStartY }, ...pathWaypoints, { x: pathEndX, y: pathEndY }];
   const pathProbe = result ? extractQ4Path(model, result, {
-    start: { x: pathStartX, y: pathStartY }, end: { x: pathEndX, y: pathEndY }, samples: pathSampleCount
+    points: pathPoints, samples: pathSampleCount
   }, pathField) : null;
   const pathValues = pathProbe?.samples.filter(sample => sample.value !== null).map(sample => sample.value as number) ?? [];
   const pathLimits = pathValues.length ? contourRange(pathValues) : null;
@@ -242,7 +244,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
         analysis: "Q4", field: pathDefinition.label, recovery: pathProbe.recovery,
         displayUnit: pathUnit, displayScale: pathField === "ux" || pathField === "uy" || pathField === "displacement"
           ? 1000 : pathField === "ex" || pathField === "ey" || pathField === "gammaXY" ? 1e6 : 1e-6,
-        start: { x: pathStartX, y: pathStartY }, end: { x: pathEndX, y: pathEndY }
+        start: pathPoints[0], end: pathPoints[pathPoints.length - 1], vertices: pathPoints
       }, pathProbe.samples);
       const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
       const anchor = document.createElement("a");
@@ -332,7 +334,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
       </article>
       {result && <article className="panel results q4-path-probe">
         <div className="panel-title"><div><label>03 / RESULTS EXPLORER</label><h2>Path probe · {pathDefinition.label}</h2></div><small className="success">{pathSampleCount} SAMPLES</small></div>
-        <p className="hint">Define a straight path in model coordinates (m). Samples outside the mesh are retained as gaps; no extrapolation beyond the mesh is performed.</p>
+        <p className="hint">Define a polyline path in model coordinates (m). Samples outside the mesh are retained as gaps; no extrapolation beyond the mesh is performed.</p>
         <div className="mesh-generator-controls">
           <label>PATH RESULT FIELD<select value={pathField} onChange={event => setPathField(event.target.value as Q4PathField)}>{Q4_PATH_FIELDS.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}</select></label>
           <label>START X · m<input type="number" step="any" value={pathStartX} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setPathStartX(e.currentTarget.valueAsNumber)} /></label>
@@ -340,12 +342,19 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
           <label>END X · m<input type="number" step="any" value={pathEndX} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setPathEndX(e.currentTarget.valueAsNumber)} /></label>
           <label>END Y · m<input type="number" step="any" value={pathEndY} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setPathEndY(e.currentTarget.valueAsNumber)} /></label>
           <label>NUMBER OF SAMPLES<input aria-label="Q4 path sample count" type="number" min={2} max={1001} step={1} value={pathSampleCount} onChange={e => { const value = e.currentTarget.valueAsNumber; if (Number.isFinite(value)) setPathSampleCount(Math.max(2, Math.min(1001, Math.round(value)))); }} /></label>
+          {pathWaypoints.map((point, index) => <div className="path-waypoint-row" key={index}>
+            <strong>WAYPOINT {index + 1}</strong>
+            <label>X · m<input aria-label={`Path waypoint ${index + 1} X in metres`} type="number" step="any" value={point.x} onChange={event => { const value = event.currentTarget.valueAsNumber; if (Number.isFinite(value)) setPathWaypoints(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, x: value } : item)); }} /></label>
+            <label>Y · m<input aria-label={`Path waypoint ${index + 1} Y in metres`} type="number" step="any" value={point.y} onChange={event => { const value = event.currentTarget.valueAsNumber; if (Number.isFinite(value)) setPathWaypoints(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, y: value } : item)); }} /></label>
+            <button type="button" className="small-action" onClick={() => setPathWaypoints(current => current.filter((_, itemIndex) => itemIndex !== index))}>Remove</button>
+          </div>)}
+          <button type="button" className="small-action" onClick={() => setPathWaypoints(current => [...current, { x: current.length ? (current[current.length - 1].x + pathEndX) / 2 : (pathStartX + pathEndX) / 2, y: current.length ? (current[current.length - 1].y + pathEndY) / 2 : (pathStartY + pathEndY) / 2 }])} disabled={pathWaypoints.length >= 98}>Add waypoint</button>
         </div>
-        <p className="hint">Sample count: 2–1001, including both path endpoints. Current spacing is uniform in path distance.</p>
+        <p className="hint">Sample count: 2–1001, including both path endpoints. Points are spaced uniformly by cumulative polyline arc length.</p>
         <button className="small-action" onClick={exportPathProbeCsv} disabled={!pathProbe || pathProbe.insideCount === 0}><Download size={14} /> Export path data CSV</button>
         {pathProbe && pathLimits && <div className="path-probe-chart">
           <div className="legend"><span>{pathDefinition.label} · {pathUnit}</span><strong>{pathDisplay(pathLimits.min).toExponential(3)} {pathUnit}</strong><strong>{pathDisplay(pathLimits.max).toExponential(3)} {pathUnit}</strong></div>
-          <svg viewBox="0 0 640 190" role="img" aria-label={`Q4 ${pathDefinition.label} along a straight path`}>
+          <svg viewBox="0 0 640 190" role="img" aria-label={`Q4 ${pathDefinition.label} along a polyline path`}>
             <line x1="42" y1="12" x2="42" y2="158" stroke="currentColor" opacity=".45" />
             <line x1="42" y1="158" x2="620" y2="158" stroke="currentColor" opacity=".45" />
             {[0,1,2,3,4].map(tick => <line key={tick} x1="42" x2="620" y1={12+tick*36.5} y2={12+tick*36.5} stroke="currentColor" opacity=".12" />)}
