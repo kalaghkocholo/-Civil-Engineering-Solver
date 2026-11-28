@@ -109,7 +109,12 @@ export function extractQ4Path(
     if (nodes.some(node => !node)) throw new Error(`Q4 path element ${element.id} references a missing node.`);
     const state = result.elements[element.id];
     if (!state || state.integrationPoints.length !== 4) throw new Error(`Q4 path requires four Gauss-point results for element ${element.id}.`);
-    return { id: element.id, nodes: nodes as NonNullable<(typeof nodes)[number]>[], state };
+    const validNodes = nodes as NonNullable<(typeof nodes)[number]>[];
+    const xs = validNodes.map(node => node.x), ys = validNodes.map(node => node.y);
+    return {
+      id: element.id, nodes: validNodes, state,
+      bounds: { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) }
+    };
   });
   const length = Math.hypot(path.end.x - path.start.x, path.end.y - path.start.y);
   const samples: Q4PathSample[] = [];
@@ -120,6 +125,11 @@ export function extractQ4Path(
     let located: (typeof elements)[number] | undefined;
     let natural: { xi: number; eta: number } | null = null;
     for (const element of elements) {
+      const boxScale = Math.max(element.bounds.maxX - element.bounds.minX, element.bounds.maxY - element.bounds.minY, Number.MIN_VALUE);
+      const coordinateMagnitude = Math.max(Math.abs(element.bounds.minX), Math.abs(element.bounds.maxX), Math.abs(element.bounds.minY), Math.abs(element.bounds.maxY));
+      const boxTolerance = Math.max(boxScale * 1e-10, Number.EPSILON * coordinateMagnitude * 64);
+      if (x < element.bounds.minX - boxTolerance || x > element.bounds.maxX + boxTolerance
+        || y < element.bounds.minY - boxTolerance || y > element.bounds.maxY + boxTolerance) continue;
       const candidate = naturalCoordinates(element.nodes, x, y);
       if (candidate) { located = element; natural = candidate; break; }
     }
