@@ -1,5 +1,6 @@
 import type { PlaneStressCSTModel } from "../domain/model";
 import type { PlaneStressCSTResult } from "./plane-stress-cst";
+import type { StressRecoveryResult } from "./stress-recovery";
 import { samplePolylinePath, type PathPoint2D } from "./path-geometry";
 
 
@@ -125,6 +126,7 @@ export type CSTPathSample = {
   y: number;
   elementId: string | null;
   value: number | null;
+  regionIds?: string[];
 };
 
 export type CSTPathProbe = {
@@ -132,7 +134,7 @@ export type CSTPathProbe = {
   samples: CSTPathSample[];
   insideCount: number;
   outsideCount: number;
-  recovery: "nodal-linear" | "element-constant";
+  recovery: "nodal-linear" | "element-constant" | "material-region-nodal-average";
 };
 
 /** Extract a straight path using linear CST barycentric coordinates. */
@@ -140,11 +142,15 @@ export function extractCSTPath(
   model: PlaneStressCSTModel,
   result: PlaneStressCSTResult,
   path: { points?: PathPoint2D[]; start?: PathPoint2D; end?: PathPoint2D; samples?: number },
-  field: CSTContourField
+  field: CSTContourField,
+  options: { recoveryMethod?: "element" | "averaged"; recovery?: StressRecoveryResult } = {}
 ): CSTPathProbe {
   const vertices = path.points ?? (path.start && path.end ? [path.start, path.end] : []);
   const count = path.samples ?? 51;
   const pathSamples = samplePolylinePath(vertices, count);
+  const recoveryMethod=options.recoveryMethod??"element";
+  if(recoveryMethod==="averaged"&&!options.recovery)throw new Error("CST averaged path recovery requires a completed stress-recovery result.");
+  const recoveredByElementNode=new Map((options.recovery?.contributions??[]).map(item=>[item.elementId+"::"+item.nodeId,item]));
   const nodesById = new Map(model.nodes.map(node => [node.id, node]));
   const elements = model.elements.map(element => {
     const nodes = element.nodes.map(id => nodesById.get(id));
@@ -181,6 +187,29 @@ export function extractCSTPath(
         const ux = weights.reduce((sum, weight, i) => sum + weight*displacement[i].ux, 0);
         const uy = weights.reduce((sum, weight, i) => sum + weight*displacement[i].uy, 0);
         value = field === "ux" ? ux : field === "uy" ? uy : Math.hypot(ux,uy);
+      } else if(recoveryMethod==="averaged") {
+        const recovered=element.nodes.map(node=>recoveredByElementNode.get(element.id+"::"+node.id));
+        if(recovered.some(item=>!item))throw new Error("CST path is missing element-nodal stress recovery values.");
+        const states=recovered.map(item=>item!.averagedState);
+        const regionIds=[...new Set(recovered.map(item=>item!.regionId))];
+        const interpolate=(key:"sx"|"sy"|"sz"|"txy")=>weights.reduce((sum,weight,i)=>sum+weight*states[i].stress[key],0);
+        const interpolateStrain=(key:"ex"|"ey"|"gammaXY")=>weights.reduce((sum,weight,i)=>sum+weight*states[i].strain[key],0);
+        const sx=interpolate("sx"),sy=interpolate("sy"),sz=interpolate("sz"),txy=interpolate("txy");
+        if(field==="sx")value=sx;
+        else if(field==="sy")value=sy;
+        else if(field==="sz")value=sz;
+        else if(field==="txy")value=txy;
+        else if(field==="ex")value=interpolateStrain("ex");
+        else if(field==="ey")value=interpolateStrain("ey");
+        else if(field==="gammaXY")value=interpolateStrain("gammaXY");
+        else if(field==="vonMises")value=Math.sqrt(0.5*((sx-sy)**2+(sy-sz)**2+(sz-sx)**2)+3*txy*txy);
+        else if(field==="principal1"||field==="principal2"){
+          const center=(sx+sy)/2, radius=Math.hypot((sx-sy)/2,txy);
+          value=center+(field==="principal1"?radius:-radius);
+        } else throw new Error("Unsupported CST recovered path field.");
+        if(!Number.isFinite(value))throw new Error("CST recovered nodal path produced a non-finite value.");
+        sample={distance,x,y,elementId:element.id,value,regionIds};
+        break;
       } else {
         value = getElementContourValue(result, element.id, field as Exclude<CSTContourField, "ux" | "uy" | "displacement">);
       }
@@ -193,6 +222,6 @@ export function extractCSTPath(
   const insideCount = samples.filter(sample => sample.value !== null).length;
   return {
     field, samples, insideCount, outsideCount: count-insideCount,
-    recovery: nodalField ? "nodal-linear" : "element-constant"
+    recovery: nodalField ? "nodal-linear" : recoveryMethod==="averaged" ? "material-region-nodal-average" : "element-constant"
   };
 }

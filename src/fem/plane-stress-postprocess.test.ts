@@ -80,6 +80,26 @@ describe("CST straight path extraction", () => {
     expect(probe.insideCount).toBe(3);
   });
 
+  it("samples material-region averaged CST nodal tensors and derives von Mises from components", () => {
+    const contributions = ["A", "B", "C"].map((nodeId, index) => ({
+      nodeId, elementId: "T1", materialId: "steel", regionId: "steel:" + nodeId + ":0",
+      elementState: { stress: { sx: 0, sy: 0, txy: 0, sz: 0, vonMises: 0 },
+        strain: { ex: 0, ey: 0, gammaXY: 0 } },
+      averagedState: { stress: { sx: 10 + 10 * index, sy: 2, txy: 1, sz: 0, vonMises: 900 },
+        strain: { ex: 0.01 * index, ey: 0, gammaXY: 0 } }, smoothingDeltaNorm: 0
+    }));
+    const recovery = { method: "CST-area-weighted-material-region-average",
+      contributions, note: "test", maxSmoothingDeltaNorm: 0 } as any;
+    const path = { start: { x: 1 / 3, y: 1 / 3 }, end: { x: 1 / 3, y: 1 / 3 }, samples: 2 };
+    const probe = extractCSTPath(model, result, path, "sx", { recoveryMethod: "averaged", recovery });
+    expect(probe.recovery).toBe("material-region-nodal-average");
+    expect(probe.samples[0].value).toBeCloseTo(20, 10);
+    expect(probe.samples[0].regionIds).toHaveLength(3);
+    const vm = extractCSTPath(model, result, path, "vonMises", { recoveryMethod: "averaged", recovery });
+    expect(vm.samples[0].value).toBeCloseTo(Math.sqrt(0.5 * (20 ** 2 + 18 ** 2 + 2 ** 2) + 3), 10);
+    expect(vm.samples[0].value).not.toBeCloseTo(900, 6);
+  });
+
   it("samples a multi-segment path by cumulative arc length", () => {
     const probe = extractCSTPath(model, result, {
       points: [{ x: 0, y: 0 }, { x: 0.5, y: 0 }, { x: 0.5, y: 0.5 }], samples: 5
