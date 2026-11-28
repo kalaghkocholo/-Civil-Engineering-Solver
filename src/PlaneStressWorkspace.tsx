@@ -141,6 +141,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
     setNotice("");
     setBenchmarkReport(null);
     setBenchmarkStudy(null);
+    setRecoveryStudy(null);
     setSparseSolverInfo(null);
   }
 
