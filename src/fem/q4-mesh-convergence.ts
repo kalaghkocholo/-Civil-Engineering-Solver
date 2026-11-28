@@ -1,5 +1,5 @@
 import type { PlaneStressQ4Model } from "../domain/model";
-import { q4ShapeFunctions } from "./q4-element";
+import { q4ShapeFunctionDerivatives, q4ShapeFunctions, evaluateQ4ElementStateAtNaturalPoint } from "./q4-element";
 import { solveQ4_2DSparse } from "./plane-stress-q4-sparse";
 import type { CSTFormulation } from "./plane-stress-cst";
 
@@ -17,7 +17,9 @@ export type Q4ConvergenceRow = {
   area: number;
   maximumDisplacement: number;
   probeVonMises: number;
-  probeSamplingOffset: number;
+  probeElementId: string;
+  probeNaturalXi: number;
+  probeNaturalEta: number;
   reactionResultant: number;
   relativeResidual: number;
   relativeForceBalance: number;
@@ -145,25 +147,57 @@ function appliedResultant(model: PlaneStressQ4Model) {
   }
   return { x, y, moment, magnitude: Math.hypot(x, y) };
 }
-function sampleProbe(model: PlaneStressQ4Model, result: ReturnType<typeof solveQ4_2DSparse>, probe: {x:number;y:number}) {
+function sampleProbe(
+  model: PlaneStressQ4Model,
+  result: ReturnType<typeof solveQ4_2DSparse>,
+  probe: {x:number;y:number},
+  formulation: CSTFormulation
+) {
   const nodes = new Map(model.nodes.map(node => [node.id, node]));
-  let best: { distance: number; vonMises: number } | null = null;
+  const materials = new Map(model.materials.map(material => [material.id, material]));
+  const coordinateScale = Math.max(1, ...model.nodes.flatMap(node => [Math.abs(node.x), Math.abs(node.y)]));
+  const physicalTolerance = 1e-10 * coordinateScale;
+  const candidates: { elementId: string; xi: number; eta: number; vonMises: number }[] = [];
   for (const element of model.elements) {
     const corners = element.nodes.map(id => nodes.get(id));
     if (corners.some(node => !node)) throw new Error(`Convergence element ${element.id} references a missing node.`);
     const points = corners as NonNullable<typeof corners[number]>[];
-    const state = result.elements[element.id];
-    if (!state) throw new Error(`Convergence result is missing element ${element.id}.`);
-    for (const gauss of state.integrationPoints) {
-      const shape = q4ShapeFunctions(gauss.xi, gauss.eta);
+    const material = materials.get(element.material);
+    if (!material) throw new Error(`Convergence element ${element.id} references missing material ${element.material}.`);
+    let xi = 0, eta = 0, converged = false;
+    for (let iteration = 0; iteration < 30; iteration++) {
+      const shape = q4ShapeFunctions(xi, eta);
       const x = shape.reduce((sum, value, index) => sum + value * points[index].x, 0);
       const y = shape.reduce((sum, value, index) => sum + value * points[index].y, 0);
-      const distance = Math.hypot(x - probe.x, y - probe.y);
-      if (!best || distance < best.distance) best = { distance, vonMises: gauss.vonMises };
+      const rx = x - probe.x, ry = y - probe.y;
+      if (Math.hypot(rx, ry) <= physicalTolerance) { converged = true; break; }
+      const derivatives = q4ShapeFunctionDerivatives(xi, eta);
+      let j00=0,j01=0,j10=0,j11=0;
+      for(let i=0;i<4;i++){
+        j00+=derivatives.dXi[i]*points[i].x; j01+=derivatives.dEta[i]*points[i].x;
+        j10+=derivatives.dXi[i]*points[i].y; j11+=derivatives.dEta[i]*points[i].y;
+      }
+      const determinant=j00*j11-j01*j10;
+      if(!Number.isFinite(determinant)||Math.abs(determinant)<=Number.EPSILON*coordinateScale*coordinateScale) break;
+      const dXi=(j11*rx-j01*ry)/determinant;
+      const dEta=(-j10*rx+j00*ry)/determinant;
+      xi-=dXi; eta-=dEta;
+      if(!Number.isFinite(xi)||!Number.isFinite(eta)||Math.abs(xi)>1e6||Math.abs(eta)>1e6) break;
     }
+    if(!converged){
+      const shape=q4ShapeFunctions(xi,eta);
+      const x=shape.reduce((sum,value,index)=>sum+value*points[index].x,0);
+      const y=shape.reduce((sum,value,index)=>sum+value*points[index].y,0);
+      converged=Math.hypot(x-probe.x,y-probe.y)<=physicalTolerance;
+    }
+    if(!converged||xi < -1-1e-9||xi > 1+1e-9||eta < -1-1e-9||eta > 1+1e-9) continue;
+    const dofs=element.nodes.flatMap(id=>[result.displacement[id].ux,result.displacement[id].uy]) as [number,number,number,number,number,number,number,number];
+    const state=evaluateQ4ElementStateAtNaturalPoint(points,material,dofs,xi,eta,formulation);
+    candidates.push({elementId:element.id,xi:Math.max(-1,Math.min(1,xi)),eta:Math.max(-1,Math.min(1,eta)),vonMises:state.vonMises});
   }
-  if (!best) throw new Error("Q4 convergence study could not locate any integration points.");
-  return best;
+  if(!candidates.length) throw new Error("Q4 stress probe is not contained in any element; check for mesh gaps or an invalid probe coordinate.");
+  if(candidates.length>1) throw new Error("Q4 stress probe lies on a shared element boundary and has discontinuous element stress. Move the probe into one element or request an explicit averaging/recovery method.");
+  return candidates[0];
 }
 
 /**
@@ -228,14 +262,14 @@ export function runQ4MeshConvergenceStudy(
         throw new Error("Q4 convergence levels must increase both node and element counts.");
       }
     }
-    const probe = sampleProbe(model, result, options.probe);
+    const probe = sampleProbe(model, result, options.probe, formulation);
     const reactionX = Object.values(result.reactions).reduce((sum, reaction) => sum + reaction.rx, 0);
     const reactionY = Object.values(result.reactions).reduce((sum, reaction) => sum + reaction.ry, 0);
     const reactionResultant = Math.hypot(reactionX, reactionY);
     rows.push({
       label, nodes: model.nodes.length, elements: model.elements.length, dofs: model.nodes.length * 2,
       area, maximumDisplacement: result.maxDisplacement, probeVonMises: probe.vonMises,
-      probeSamplingOffset: probe.distance, reactionResultant,
+      probeElementId: probe.elementId, probeNaturalXi: probe.xi, probeNaturalEta: probe.eta, reactionResultant,
       relativeResidual: result.solver.relativeResidual,
       relativeForceBalance: result.forceBalance.resultant / Math.max(applied.magnitude, 1e-30),
       poorQualityElementCount: result.meshQuality.warningCount
@@ -251,6 +285,6 @@ export function runQ4MeshConvergenceStudy(
   }));
   return {
     probe: { ...options.probe }, formulation, rows, changes,
-    note: "Only caller-supplied mesh levels are compared. Geometry bounds, total area, material definitions, support-line locations/prescribed values and resultant applied force are checked. Equal resultants do not prove identical load distributions or topology. Probe stress is taken from the nearest Gauss point; its spatial offset is reported. Relative changes are diagnostics, not proof of convergence, and need not decrease monotonically. The automatic structured refinement helper extends supports only on complete outer edges with uniform prescribed values; partial/interior supports remain nodal and varying values are not interpolated."
+    note: "Only caller-supplied mesh levels are compared. Geometry bounds, total area, material definitions, support-line locations/prescribed values and resultant applied force are checked. Equal resultants do not prove identical load distributions or topology. Probe stress is evaluated directly at the requested physical coordinate by inverse isoparametric mapping. Points on shared element boundaries are rejected because Q4 element stresses are generally discontinuous there; no unrequested nodal averaging is applied. Relative changes are diagnostics, not proof of convergence, and need not decrease monotonically. The automatic structured refinement helper extends supports only on complete outer edges with uniform prescribed values; partial/interior supports remain nodal and varying values are not interpolated."
   };
 }

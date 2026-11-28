@@ -23,7 +23,7 @@ describe("general Q4 mesh convergence study", () => {
       { label: "coarse", model: cantilever(4, 2) },
       { label: "medium", model: cantilever(8, 4) },
       { label: "fine", model: cantilever(12, 6) }
-    ], { probe: { x: 1.5, y: 0.5 } });
+    ], { probe: { x: 1.37, y: 0.43 } });
     expect(study.rows).toHaveLength(3);
     expect(study.changes).toHaveLength(2);
     expect(study.rows[0].elements).toBe(8);
@@ -31,7 +31,11 @@ describe("general Q4 mesh convergence study", () => {
     for (const row of study.rows) {
       expect(Number.isFinite(row.maximumDisplacement)).toBe(true);
       expect(Number.isFinite(row.probeVonMises)).toBe(true);
-      expect(Number.isFinite(row.probeSamplingOffset)).toBe(true);
+      expect(row.probeElementId.length).toBeGreaterThan(0);
+      expect(row.probeNaturalXi).toBeGreaterThanOrEqual(-1);
+      expect(row.probeNaturalXi).toBeLessThanOrEqual(1);
+      expect(row.probeNaturalEta).toBeGreaterThanOrEqual(-1);
+      expect(row.probeNaturalEta).toBeLessThanOrEqual(1);
       expect(row.relativeResidual).toBeLessThanOrEqual(1e-9);
       expect(row.relativeForceBalance).toBeLessThan(1e-8);
     }
@@ -79,6 +83,13 @@ describe("general Q4 mesh convergence study", () => {
     ], { probe: { x: 0.5, y: 0.5 } })).toThrow(/support-line locations/);
   });
 
+
+  it("rejects a stress probe on a shared element boundary instead of choosing a nearest Gauss point", () => {
+    expect(() => runQ4MeshConvergenceStudy([
+      { label: "coarse", model: cantilever(4, 2) },
+      { label: "fine", model: cantilever(8, 4) }
+    ], { probe: { x: 1.5, y: 0.5 } })).toThrow(/shared element boundary/);
+  });
 
   it("rejects a stress probe outside the model geometry bounds", () => {
     expect(() => runQ4MeshConvergenceStudy([
