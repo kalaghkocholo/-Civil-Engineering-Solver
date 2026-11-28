@@ -758,7 +758,24 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
         {meshConvergenceStudy.rows.map(row=><div className="result-row" key={row.label}><strong>{row.label}</strong><span>{row.nodes}</span><span>{row.elements}</span><span>{(row.maximumDisplacement*1000).toExponential(4)}</span><span>{(row.probeVonMises/1e6).toExponential(4)}</span><span>{row.reactionResultant.toExponential(3)}</span><span>{row.relativeResidual.toExponential(2)}</span><span>{row.probeSamplingOffset.toExponential(3)}</span></div>)}</div>
         <h3>SUCCESSIVE-MESH RESPONSE CHANGE</h3><div className="result-table continuum-result-table"><div className="result-head"><span>LEVELS</span><span>MAX U CHANGE</span><span>PROBE VM CHANGE</span><span>REACTION CHANGE</span></div>
         {meshConvergenceStudy.changes.map(change=><div className="result-row" key={change.to}><strong>{change.from} → {change.to}</strong><span>{(change.maximumDisplacement*100).toFixed(3)}%</span><span>{(change.probeVonMises*100).toFixed(3)}%</span><span>{(change.reactionResultant*100).toFixed(3)}%</span></div>)}</div>
-        <p className="hint">{meshConvergenceStudy.note}</p><p className="disclaimer">DIAGNOSTIC ONLY · AUTOMATIC REFINEMENT IS LIMITED TO SUPPORTED STRUCTURED RECTANGULAR MODELS · NOT A CERTIFIED CONVERGENCE PROOF</p>
+        {(() => {
+          const rows=meshConvergenceStudy.rows, first=rows[0];
+          const series=[
+            {label:"Maximum displacement",color:"#36b7c8",values:rows.map(r=>(r.maximumDisplacement/Math.max(Math.abs(first.maximumDisplacement),1e-30)-1)*100)},
+            {label:"Probe von Mises",color:"#e0a34b",values:rows.map(r=>(r.probeVonMises/Math.max(Math.abs(first.probeVonMises),1e-30)-1)*100)},
+            {label:"Reaction resultant",color:"#9b83d5",values:rows.map(r=>(r.reactionResultant/Math.max(Math.abs(first.reactionResultant),1e-30)-1)*100)}
+          ];
+          const all=series.flatMap(s=>s.values),extent=Math.max(1,...all.map(v=>Math.abs(v))),y=(v:number)=>66-v/extent*48,x=(i:number)=>40+i/Math.max(1,rows.length-1)*560;
+          return <section className="mesh-convergence-chart"><h3>RESPONSE TREND · NORMALIZED TO THE FIRST MESH</h3>
+            <svg viewBox="0 0 620 112" role="img" aria-label="Normalized displacement, probe stress and reaction response across mesh refinements">
+              <line x1="40" x2="600" y1="66" y2="66" stroke="currentColor" opacity=".35" strokeDasharray="4 4"/><line x1="40" x2="40" y1="12" y2="92" stroke="currentColor" opacity=".35"/>
+              {series.map(s=><polyline key={s.label} points={s.values.map((v,i)=>x(i)+","+y(v)).join(" ")} fill="none" stroke={s.color} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round"/>)}
+              {series.map(s=>s.values.map((v,i)=><circle key={s.label+"-"+i} cx={x(i)} cy={y(v)} r="3.2" fill={s.color}/>))}
+              <text x="40" y="105" fontSize="9" fill="currentColor">Initial</text><text x="600" y="105" fontSize="9" textAnchor="end" fill="currentColor">Finest mesh</text><text x="40" y="10" fontSize="9" fill="currentColor">{extent.toFixed(2)}%</text><text x="40" y="78" fontSize="9" fill="currentColor">0%</text>
+            </svg><div className="mesh-convergence-legend">{series.map(s=><span key={s.label}><i style={{background:s.color}}/>{s.label}</span>)}</div>
+          </section>;
+        })()}
+        <p className="hint">{meshConvergenceStudy.note}</p><p className="disclaimer">DIAGNOSTIC ONLY · NESTED RECTILINEAR Q4 REFINEMENT PRESERVES NODAL LOADS, SUPPORTS, EDGE TRACTIONS, MATERIALS AND ELEMENT BODY FORCES · NOT A CERTIFIED CONVERGENCE PROOF</p>
       </article>}
       {bendingStudy && <article className="panel results">
         <div className="panel-title"><div><label>03 / NUMERICAL VERIFICATION</label><h2>Q4 cantilever bending study</h2></div><small className="success">COMPLETED</small></div>

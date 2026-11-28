@@ -288,3 +288,5 @@
 .stress-jump-summary { border-top: 1px solid var(--border, #344653); padding-top: 9px; font-size: 11px; }
 .stress-jump-summary strong { font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) { .stress-jump-layout { grid-template-columns: 1fr; } }
+
+.mesh-convergence-chart{margin:18px 0;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel-soft,transparent)}.mesh-convergence-chart h3{margin:0 0 10px;font-size:11px;letter-spacing:.08em}.mesh-convergence-chart svg{display:block;width:100%;height:auto;overflow:visible}.mesh-convergence-legend{display:flex;flex-wrap:wrap;gap:14px;font-size:11px;color:var(--muted)}.mesh-convergence-legend span{display:inline-flex;align-items:center;gap:6px}.mesh-convergence-legend i{display:inline-block;width:9px;height:9px;border-radius:50%}
