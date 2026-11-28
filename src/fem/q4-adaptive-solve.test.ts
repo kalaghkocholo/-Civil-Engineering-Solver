@@ -145,7 +145,7 @@ describe("multi-cycle adaptive Q4 solve", () => {
   it("runs a sparse MPC-constrained adaptive cycle above the dense 300-DOF limit", () => {
     const largeModel = structuredQ4Grid(12);
     expect(largeModel.nodes.length * 2).toBe(338);
-    expect(() => solveQ4Adaptive(largeModel, { maxCycles: 0 })).toThrow(/maximum is 300/);
+    expect(() => solveQ4Adaptive(largeModel, { maxCycles: 0 })).toThrow(/Initial Q4 mesh already exceeds/);
     const result = solveQ4Adaptive(largeModel, {
       solverBackend: "sparse",
       maxCycles: 1,
