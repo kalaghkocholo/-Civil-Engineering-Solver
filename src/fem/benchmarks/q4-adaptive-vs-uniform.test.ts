@@ -296,7 +296,8 @@ describe("three-level Q4 critical-zone, stress-recovery and marking diagnostics"
     expect(study.recoveryRows).toHaveLength(90);
     expect(study.referenceConvergenceRows).toHaveLength(12);
     expect(study.candidateReferenceErrorRows).toHaveLength(144);
-    expect(study.markingRows).toHaveLength(6);\n    expect(study.criticalZoneMarkingRows).toHaveLength(6);
+    expect(study.markingRows).toHaveLength(6);
+    expect(study.criticalZoneMarkingRows).toHaveLength(6);
     for (const row of study.recoveryRows) {
       expect(Number.isFinite(row.sprHoopRms) && row.sprHoopRms > 0).toBe(true);
       expect(Number.isFinite(row.extrapolatedHoopRms) && row.extrapolatedHoopRms > 0).toBe(true);
@@ -314,13 +315,13 @@ describe("three-level Q4 critical-zone, stress-recovery and marking diagnostics"
       expect(Number.isFinite(row.maximumDifferenceNormalizedByFineRms)
         && row.maximumDifferenceNormalizedByFineRms >= 0).toBe(true);
     }
-    for (const row of [...study.candidateReferenceErrorRows, ...study.criticalZoneMarkingRows]) {
+    for (const row of study.candidateReferenceErrorRows) {
       expect(Number.isFinite(row.rmsDifferenceNormalizedByReference)
         && row.rmsDifferenceNormalizedByReference >= 0).toBe(true);
       expect(Number.isFinite(row.maximumDifferenceNormalizedByReference)
         && row.maximumDifferenceNormalizedByReference >= 0).toBe(true);
     }
-    for (const row of study.markingRows) {
+    for (const row of [...study.markingRows, ...study.criticalZoneMarkingRows]) {
       expect(row.selectedElementCount).toBeGreaterThan(0);
       expect(row.selectedElementCount).toBeLessThanOrEqual(row.baseElementCount);
       expect(row.selectedIndicatorFraction).toBeGreaterThanOrEqual(0);
