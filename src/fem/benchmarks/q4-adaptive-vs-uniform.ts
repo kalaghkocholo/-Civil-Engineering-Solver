@@ -1199,7 +1199,8 @@ export function runQ4AdaptiveCriticalZoneStudy(options: {
   const recoveryRows: Q4AdaptiveCriticalZoneRow[] = [];
   const referenceConvergenceRows: Q4AdaptiveReferenceConvergenceRow[] = [];
   const candidateReferenceErrorRows: Q4AdaptiveCandidateReferenceErrorRow[] = [];
-  const markingRows: Q4AdaptiveMarkingDiagnosticRow[] = [];\n  const criticalZoneMarkingRows: Q4AdaptiveMarkingDiagnosticRow[] = [];
+  const markingRows: Q4AdaptiveMarkingDiagnosticRow[] = [];
+  const criticalZoneMarkingRows: Q4AdaptiveMarkingDiagnosticRow[] = [];
   for (const geometry of geometries) {
     const common = { radius: geometry.radius, halfWidth: geometry.halfWidth, sampleCount: angularSamples };
     const references = referenceMeshes.map(mesh => {
@@ -1371,7 +1372,9 @@ export function runQ4AdaptiveCriticalZoneStudy(options: {
       "Candidate-to-reference field errors use the 128x32 SPR field at the same points. The reference uses the same Q4 family, so it remains a mesh-convergence reference, not an independent exact solution.",
       "The marking diagnostic compares the base-mesh hybrid indicator ranking with a fine-reference discrepancy sampled at the base elements' Gauss points. Spearman correlation and selectedReferenceErrorFraction measure ranking relevance, not certified estimator efficiency.",
       "criticalRingCoverageAt1_05R reports the fraction of near-hole ring points whose host base element was selected by Dörfler marking. It is a geometric coverage metric.",
-      "The optional critical-zone candidate applies an annular priority from 1.0R to 1.6R with multiplier 8; this is a spatial-priority heuristic, not a goal-oriented estimator.",\n      "Critical-zone and global adaptive candidates use the same Dörfler target fraction but can produce different element counts and DOFs after 2:1 closure. Compare their reported actual DOFs; this is a near-budget diagnostic, not an exact equal-DOF experiment.",\n      "No adaptive superiority, guaranteed convergence, certified error bound, or commercial-solver equivalence is inferred from this study."
+      "The optional critical-zone candidate applies an annular priority from 1.0R to 1.6R with multiplier 8; this is a spatial-priority heuristic, not a goal-oriented estimator.",
+      "Critical-zone and global adaptive candidates use the same Dörfler target fraction but can produce different element counts and DOFs after 2:1 closure. Compare their reported actual DOFs; this is a near-budget diagnostic, not an exact equal-DOF experiment.",
+      "No adaptive superiority, guaranteed convergence, certified error bound, or commercial-solver equivalence is inferred from this study."
     ]
   };
 }
