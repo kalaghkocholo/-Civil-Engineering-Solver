@@ -26,7 +26,7 @@ const estimate: Q4StressErrorEstimate = {
   totalErrorEnergy: Math.sqrt(101),
   totalRecoveredEnergy: Math.sqrt(800),
   globalRelativeError: Math.sqrt(101 / 800),
-  recoveryMethod: "SPR",
+  recoveryMethod: "Q4-linear-polynomial-SPR",
   note: "synthetic test indicator"
 };
 
