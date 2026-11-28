@@ -23,6 +23,26 @@ describe("Q4 Dörfler adaptive marking plan",()=>{
   ]},.5);
   expect(plan.selectedElementIds).toEqual(["A"]);
  });
+ it("biases Dörfler ranking toward a user-defined annulus and reports raw indicator capture",()=>{
+  const data={...estimate([10,1]),elementCentroids:{E1:{x:5,y:0},E2:{x:0.5,y:0}}};
+  const global=createQ4AdaptiveRefinementPlan(data,.5);
+  const weighted=createQ4AdaptiveRefinementPlan(data,.5,[{
+   center:{x:0,y:0},innerRadius:0,outerRadius:1,multiplier:200
+  }]);
+  expect(global.selectedElementIds).toEqual(["E1"]);
+  expect(weighted.markingStrategy).toBe("critical-zone-weighted");
+  expect(weighted.selectedElementIds).toEqual(["E2"]);
+  expect(weighted.criticalZoneSelectedCount).toBe(1);
+  expect(weighted.selectedRawIndicatorFraction).toBeCloseTo(1/101,12);
+ });
+ it("rejects malformed critical zones and requires centroid data",()=>{
+  expect(()=>createQ4AdaptiveRefinementPlan(estimate([1]),.5,[{
+   center:{x:0,y:0},innerRadius:2,outerRadius:1,multiplier:2
+  }])).toThrow(/Critical zones/);
+  expect(()=>createQ4AdaptiveRefinementPlan(estimate([1]),.5,[{
+   center:{x:0,y:0},innerRadius:0,outerRadius:1,multiplier:2
+  }])).toThrow(/centroids/);
+ });
  it("returns an empty plan for a zero-error field",()=>{
   const plan=createQ4AdaptiveRefinementPlan(estimate([0,0]));
   expect(plan.selectedElementIds).toEqual([]);

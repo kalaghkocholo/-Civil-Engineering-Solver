@@ -54,7 +54,7 @@ const estimate: Q4StressErrorEstimate = {
     { elementId: "Q1", errorEnergy: 10, recoveredEnergy: 20, relativeError: 0.5 },
     { elementId: "Q2", errorEnergy: 1, recoveredEnergy: 20, relativeError: 0.05 }
   ],
-  totalErrorEnergy: Math.sqrt(101),
+  elementCentroids: { Q1: { x: 0.5, y: 0.5 }, Q2: { x: 1.5, y: 0.5 } },\n  totalErrorEnergy: Math.sqrt(101),
   totalRecoveredEnergy: Math.sqrt(800),
   globalRelativeError: Math.sqrt(101 / 800),
   recoveryMethod: "Q4-linear-polynomial-SPR",
@@ -75,6 +75,22 @@ describe("end-to-end adaptive Q4 solve step", () => {
     expect(Object.keys(step.refinementLevels)).toHaveLength(5);
     expect(step.refinementLevels["Q1/r0"]).toBe(1);
     expect(step.refinementLevels.Q2).toBe(0);
+  });
+
+  it("executes an optional critical-zone weighted marking cycle without changing equilibrium", () => {
+    const step = solveQ4AdaptiveRefinementStep(model, {
+      ...estimate,
+      elements: [
+        { elementId: "Q1", errorEnergy: 1, recoveredEnergy: 20, relativeError: 0.05 },
+        { elementId: "Q2", errorEnergy: 10, recoveredEnergy: 20, relativeError: 0.5 }
+      ]
+    }, 0.5, {}, "plane-stress", "dense", {}, [
+      { center: { x: 0.5, y: 0.5 }, innerRadius: 0, outerRadius: 0.8, multiplier: 200 }
+    ]);
+    expect(step.plan.marking.markingStrategy).toBe("critical-zone-weighted");
+    expect(step.plan.marking.selectedElementIds).toEqual(["Q1"]);
+    expect(step.solve.forceBalance.resultant).toBeLessThan(1e-8);
+    expect(step.solve.freeDofResidual).toBeLessThan(1e-8);
   });
 
   it("preserves and re-enforces prior hanging-node constraints in a second adaptive cycle", () => {
