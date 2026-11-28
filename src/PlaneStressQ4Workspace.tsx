@@ -12,6 +12,7 @@ import { listProjectsLocally, loadProjectLocally, saveProjectLocally } from "./p
 import EngineeringReport from "./EngineeringReport";
 import { contourColor, contourRange } from "./fem/plane-stress-postprocess";
 import { extractQ4Path, type Q4PathField } from "./fem/q4-path-probe";
+import { createPathProbeCsv } from "./fem/path-probe-export";
 import { assessQ4MeshQuality } from "./fem/q4-mesh-quality";
 
 type Q4ContourField = "vonMises" | "sx" | "sy" | "txy" | "ex" | "ey" | "gammaXY";
@@ -233,6 +234,25 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   const pathUnit = pathDefinition.unit;
   const pathDisplay = (value: number) => pathField === "ux" || pathField === "uy" || pathField === "displacement"
     ? value * 1000 : pathField === "ex" || pathField === "ey" || pathField === "gammaXY" ? value * 1e6 : value / 1e6;
+  function exportPathProbeCsv() {
+    if (!pathProbe || pathProbe.insideCount === 0) return;
+    try {
+      const csv = createPathProbeCsv({
+        analysis: "Q4", field: pathDefinition.label, recovery: pathProbe.recovery,
+        displayUnit: pathUnit, displayScale: pathField === "ux" || pathField === "uy" || pathField === "displacement"
+          ? 1000 : pathField === "ex" || pathField === "ey" || pathField === "gammaXY" ? 1e6 : 1e-6,
+        start: { x: pathStartX, y: pathStartY }, end: { x: pathEndX, y: pathEndY }
+      }, pathProbe.samples);
+      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `civil-q4-${pathField}-path.csv`;
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not export Q4 path data.");
+    }
+  }
   const meshQuality = (() => { try { return assessQ4MeshQuality(model); } catch { return null; } })();
   const xs = model.nodes.map(node => node.x), ys = model.nodes.map(node => node.y);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
@@ -319,6 +339,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
           <label>END X · m<input type="number" step="any" value={pathEndX} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setPathEndX(e.currentTarget.valueAsNumber)} /></label>
           <label>END Y · m<input type="number" step="any" value={pathEndY} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setPathEndY(e.currentTarget.valueAsNumber)} /></label>
         </div>
+        <button className="small-action" onClick={exportPathProbeCsv} disabled={!pathProbe || pathProbe.insideCount === 0}><Download size={14} /> Export path data CSV</button>
         {pathProbe && pathLimits && <div className="path-probe-chart">
           <div className="legend"><span>{pathDefinition.label} · {pathUnit}</span><strong>{pathDisplay(pathLimits.min).toExponential(3)} {pathUnit}</strong><strong>{pathDisplay(pathLimits.max).toExponential(3)} {pathUnit}</strong></div>
           <svg viewBox="0 0 640 190" role="img" aria-label={`Q4 ${pathDefinition.label} along a straight path`}>
