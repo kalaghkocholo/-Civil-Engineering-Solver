@@ -46,6 +46,21 @@ describe("end-to-end adaptive Q4 solve step", () => {
     expect(step.refinementLevels.Q2).toBe(0);
   });
 
+  it("preserves and re-enforces prior hanging-node constraints in a second adaptive cycle", () => {
+    const first = solveQ4AdaptiveRefinementStep(model, estimate, 0.5);
+    const second = solveQ4AdaptiveRefinementStep(
+      first.refinedModel,
+      first.nextErrorEstimate,
+      0.5,
+      first.refinementLevels
+    );
+    expect(second.solve.freeDofResidual).toBeLessThan(1e-7);
+    expect(second.solve.forceBalance.resultant).toBeLessThan(1e-7);
+    expect(second.transferAudit.difference.fx).toBeCloseTo(0, 8);
+    expect(second.transferAudit.difference.fy).toBeCloseTo(0, 8);
+    expect(second.note).toMatch(/One adaptive Q4 cycle completed/);
+  });
+
   it("rejects an error estimate that marks an unknown element", () => {
     const invalid = { ...estimate, elements: [{ ...estimate.elements[0], elementId: "absent" }] };
     expect(() => solveQ4AdaptiveRefinementStep(model, invalid)).toThrow(/unknown Q4 element/);

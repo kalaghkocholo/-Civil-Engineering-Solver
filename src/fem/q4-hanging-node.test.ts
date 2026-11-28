@@ -18,6 +18,20 @@ const model: PlaneStressQ4Model = {
   supports: []
 };
 
+const previouslyRefined: PlaneStressQ4Model = {
+  ...model,
+  nodes: [
+    ...model.nodes,
+    { id: "H", x: 1, y: 0.5 },
+    { id: "G", x: 2, y: 0.5 }
+  ],
+  elements: [
+    { id: "Q1", nodes: ["A", "B", "C", "D"], material: "M" },
+    { id: "Q2a", nodes: ["B", "E", "G", "H"], material: "M" },
+    { id: "Q2b", nodes: ["H", "G", "F", "C"], material: "M" }
+  ]
+};
+
 describe("Q4 hanging-node constraint planning", () => {
   it("creates one midpoint MPC when only one side of an interior edge is refined", () => {
     const topology = analyzeQ4AdaptiveTopology(model);
@@ -28,7 +42,7 @@ describe("Q4 hanging-node constraint planning", () => {
       dofs: ["ux", "uy"], refinedElementId: "Q1", coarseElementId: "Q2"
     });
     expect(plan.constraints[0].slaveNodeId).toContain("__q4_hanging__");
-    expect(plan.note).toMatch(/does not enforce/);
+    expect(plan.note).toMatch(/adaptive cycles/);
   });
 
   it("creates no hanging constraint when both neighboring elements are refined", () => {
@@ -41,6 +55,24 @@ describe("Q4 hanging-node constraint planning", () => {
     const topology = analyzeQ4AdaptiveTopology(model);
     const plan = createQ4HangingNodeConstraintPlan(model, topology, ["Q1"]);
     expect(plan.constraints.every(item => item.edgeKey !== topology.boundaryEdges[0].key)).toBe(true);
+  });
+
+  it("re-emits an existing hanging-node MPC on later adaptive cycles", () => {
+    const topology = analyzeQ4AdaptiveTopology(previouslyRefined);
+    const plan = createQ4HangingNodeConstraintPlan(previouslyRefined, topology, ["Q2a"]);
+    expect(plan.constraints).toHaveLength(1);
+    expect(plan.constraints[0]).toMatchObject({
+      slaveNodeId: "H",
+      masterNodeIds: ["B", "C"],
+      weights: [0.5, 0.5],
+      coarseElementId: "Q1"
+    });
+  });
+
+  it("drops an old hanging-node MPC when the coarse-side element is also refined", () => {
+    const topology = analyzeQ4AdaptiveTopology(previouslyRefined);
+    const plan = createQ4HangingNodeConstraintPlan(previouslyRefined, topology, ["Q1"]);
+    expect(plan.constraints).toHaveLength(0);
   });
 
   it("rejects unknown and duplicate selected elements", () => {
