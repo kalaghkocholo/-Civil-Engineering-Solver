@@ -1,4 +1,6 @@
 import type { PlaneStressQ4Model } from "../domain/model";
+import { createQ4AdaptiveRefinementPlan, type Q4AdaptiveRefinementPlan } from "./q4-adaptive-refinement";
+import type { Q4StressErrorEstimate } from "./q4-stress-error";
 
 export type Q4EdgeAdjacency = {
   key: string;
@@ -150,5 +152,31 @@ export function createQ4RefinementClosurePlan(
     resultingLevels: resulting,
     maximumLevelAfterRefinement,
     note: "One-level 2:1 closure plan only. No Q4 elements or nodes are split, no hanging-node constraints are generated, and loads/supports are not transferred. A conforming refinement template or validated hanging-node formulation is still required before mesh mutation."
+  };
+}
+
+
+export type Q4AdaptiveMeshRefinementPlan = {
+  marking: Q4AdaptiveRefinementPlan;
+  topology: Q4AdaptiveTopology;
+  closure: Q4RefinementClosurePlan;
+  note: string;
+};
+
+/** Connects recovery-based Dörfler marking to topology-aware 2:1 closure planning. */
+export function createQ4AdaptiveMeshRefinementPlan(
+  model: PlaneStressQ4Model,
+  estimate: Q4StressErrorEstimate,
+  targetFraction = 0.5,
+  refinementLevels: Record<string, number> = {}
+): Q4AdaptiveMeshRefinementPlan {
+  const marking = createQ4AdaptiveRefinementPlan(estimate, targetFraction);
+  const topology = analyzeQ4AdaptiveTopology(model);
+  const closure = createQ4RefinementClosurePlan(model, marking.selectedElementIds, refinementLevels);
+  return {
+    marking,
+    topology,
+    closure,
+    note: "Combined recovery-indicator marking and 2:1 neighbor closure. This is still a planning result: the Q4 mesh is not mutated, no transition elements or hanging-node constraints are generated, and no nodal/edge/body loads or supports are transferred."
   };
 }

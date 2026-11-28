@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createStructuredQ4Model } from "./mesh-generator";
-import { analyzeQ4AdaptiveTopology, createQ4RefinementClosurePlan } from "./q4-adaptive-topology";
+import { analyzeQ4AdaptiveTopology, createQ4AdaptiveMeshRefinementPlan, createQ4RefinementClosurePlan } from "./q4-adaptive-topology";
+import type { Q4StressErrorEstimate } from "./q4-stress-error";
 
 const material = { id: "Steel", E: 210e9, nu: 0.3, thickness: 0.01 };
 const mesh = (nx = 2, ny = 1) => createStructuredQ4Model(
@@ -65,4 +66,22 @@ describe("Q4 adaptive topology", () => {
     expect(() => createQ4RefinementClosurePlan(base, [], { Q1: 2, Q2: 0 })).toThrow(/not 2:1 balanced/);
     expect(() => createQ4RefinementClosurePlan(base, [], { other: 0 })).toThrow(/unknown Q4 element/);
   });
+  it("connects Dörfler marking to the 2:1 topology closure plan", () => {
+    const base = mesh(2, 1);
+    const estimate: Q4StressErrorEstimate = {
+      elements: [
+        { elementId: "Q1", errorEnergy: 3, recoveredEnergy: 1, relativeError: 3 },
+        { elementId: "Q2", errorEnergy: 1, recoveredEnergy: 1, relativeError: 1 }
+      ],
+      totalErrorEnergy: Math.sqrt(10), totalRecoveredEnergy: 1,
+      globalRelativeError: Math.sqrt(10), recoveryMethod: "Q4-linear-polynomial-SPR", note: "test"
+    };
+    const plan = createQ4AdaptiveMeshRefinementPlan(base, estimate, 0.5, { Q1: 1, Q2: 0 });
+    expect(plan.marking.selectedElementIds).toEqual(["Q1"]);
+    expect(plan.closure.selectedElementIds).toEqual(["Q1", "Q2"]);
+    expect(plan.closure.closureElementIds).toEqual(["Q2"]);
+    expect(plan.topology.interiorEdges).toHaveLength(1);
+    expect(plan.note).toMatch(/mesh is not mutated/);
+  });
+
 });
