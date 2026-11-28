@@ -1,7 +1,8 @@
 import type { PlaneStressQ4Model } from "../domain/model";
 import type { CSTFormulation } from "./plane-stress-cst";
 import { createQ4AdaptiveMeshRefinementPlan } from "./q4-adaptive-topology";
-import type { Q4StressErrorEstimate } from "./q4-stress-error";\nimport type { Q4CriticalZone } from "./q4-adaptive-refinement";
+import type { Q4StressErrorEstimate } from "./q4-stress-error";
+import type { Q4CriticalZone } from "./q4-adaptive-refinement";
 import { materializeQ4RedRefinement } from "./q4-red-refinement-transfer";
 import { MAX_Q4_DENSE_DOF, solveQ4_2D, type PlaneStressQ4Result } from "./plane-stress-q4";
 import { estimateQ4StressError } from "./q4-stress-error";
@@ -46,9 +47,10 @@ export function solveQ4AdaptiveRefinementStep(
   refinementLevels: Record<string, number> = {},
   formulation: CSTFormulation = "plane-stress",
   solverBackend: Q4AdaptiveSolverBackend = "dense",
-  sparseSolverOptions: SparseQ4Options = {}
+  sparseSolverOptions: SparseQ4Options = {},
+  criticalZones: Q4CriticalZone[] = []
 ): Q4AdaptiveSolveStepResult {
-  const plan = createQ4AdaptiveMeshRefinementPlan(model, currentErrorEstimate, targetFraction, refinementLevels);
+  const plan = createQ4AdaptiveMeshRefinementPlan(model, currentErrorEstimate, targetFraction, refinementLevels, criticalZones);
   const transfer = materializeQ4RedRefinement(model, plan.redRefinement);
   if (transfer.requiresHangingNodeMpc && plan.hangingNodes.constraints.length === 0) {
     throw new Error("Adaptive Q4 refinement produced a nonconforming interface without MPC constraints; solve was stopped.");
@@ -123,6 +125,8 @@ export type Q4AdaptiveSolveOptions = {
   /** Dense direct is the default; sparse PCG supports MPC and larger meshes. */
   solverBackend?: Q4AdaptiveSolverBackend;
   sparseSolverOptions?: SparseQ4Options;
+  /** Optional annular zones receive weighted Dörfler priority; omitted preserves global marking. */
+  criticalZones?: Q4CriticalZone[];
 };
 
 export type Q4AdaptiveSolveResult = {
@@ -243,7 +247,7 @@ export function solveQ4Adaptive(
 
     const step = solveQ4AdaptiveRefinementStep(
       model, errorEstimate, markingFraction, refinementLevels, formulation,
-      solverBackend, sparseSolverOptions
+      solverBackend, sparseSolverOptions, options.criticalZones ?? []
     );
     const previousIndicator = errorEstimate.globalRelativeError;
     model = step.refinedModel;

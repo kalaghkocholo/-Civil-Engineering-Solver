@@ -1,6 +1,7 @@
 import type { PlaneStressQ4Model } from "../domain/model";
 import { createQ4AdaptiveRefinementPlan, type Q4AdaptiveRefinementPlan } from "./q4-adaptive-refinement";
-import type { Q4StressErrorEstimate } from "./q4-stress-error";\nimport type { Q4CriticalZone } from "./q4-adaptive-refinement";
+import type { Q4StressErrorEstimate } from "./q4-stress-error";
+import type { Q4CriticalZone } from "./q4-adaptive-refinement";
 import { createQ4HangingNodeConstraintPlan, type Q4HangingNodeConstraintPlan } from "./q4-hanging-node";
 import { createQ4RedRefinementPlan, type Q4RedRefinementPlan } from "./q4-red-refinement";
 
@@ -172,9 +173,10 @@ export function createQ4AdaptiveMeshRefinementPlan(
   model: PlaneStressQ4Model,
   estimate: Q4StressErrorEstimate,
   targetFraction = 0.5,
-  refinementLevels: Record<string, number> = {}
+  refinementLevels: Record<string, number> = {},
+  criticalZones: Q4CriticalZone[] = []
 ): Q4AdaptiveMeshRefinementPlan {
-  const marking = createQ4AdaptiveRefinementPlan(estimate, targetFraction);
+  const marking = createQ4AdaptiveRefinementPlan(estimate, targetFraction, criticalZones);
   const topology = analyzeQ4AdaptiveTopology(model);
   const closure = createQ4RefinementClosurePlan(model, marking.selectedElementIds, refinementLevels);
   const hangingNodes = createQ4HangingNodeConstraintPlan(model, topology, closure.selectedElementIds);

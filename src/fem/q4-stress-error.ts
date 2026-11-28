@@ -16,7 +16,8 @@ export type Q4StressErrorElement = {
   relativeError: number;
 };
 export type Q4StressErrorEstimate = {
-  elements: Q4StressErrorElement[];\n  elementCentroids?: Record<string, { x: number; y: number }>;
+  elements: Q4StressErrorElement[];
+  elementCentroids?: Record<string, { x: number; y: number }>;
   totalErrorEnergy: number;
   totalRecoveredEnergy: number;
   globalRelativeError: number;
@@ -221,6 +222,10 @@ export function estimateQ4StressError(
   }
   return {
     elements: rows,
+    elementCentroids: Object.fromEntries(model.elements.map(element => {
+      const points = element.nodes.map(id => model.nodes.find(node => node.id === id)!);
+      return [element.id, { x: points.reduce((sum, point) => sum + point.x, 0) / 4, y: points.reduce((sum, point) => sum + point.y, 0) / 4 }];
+    })),
     totalErrorEnergy,
     totalRecoveredEnergy,
     globalRelativeError,
