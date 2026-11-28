@@ -66,6 +66,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const [activeProjectCreatedAt, setActiveProjectCreatedAt] = useState<string | null>(null);
   const [contourField, setContourField] = useState<CSTContourField>("vonMises");
   const [pathField, setPathField] = useState<CSTContourField>("vonMises");
+  const [multiFieldSelection, setMultiFieldSelection] = useState<CSTContourField[]>(["ux", "uy", "vonMises"]);
   const [pathStartX, setPathStartX] = useState(0);
   const [pathStartY, setPathStartY] = useState(0.5);
   const [pathEndX, setPathEndX] = useState(1);
@@ -544,6 +545,40 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const selectedPathSample = pathProbe?.samples[Math.min(selectedPathSampleIndex, Math.max(0, (pathProbe?.samples.length ?? 1) - 1))] ?? null;
   const pathDisplay = (value: number) => pathField === "ux" || pathField === "uy" || pathField === "displacement"
     ? value * 1000 : pathField === "ex" || pathField === "ey" || pathField === "gammaXY" ? value * 1e6 : value / 1e6;
+  const multiFieldPathData = result && !pathGeometryError
+    ? multiFieldSelection.map(field => {
+        const definition = CST_CONTOUR_FIELDS.find(item => item.value === field)!;
+        const primaryProbe = extractCSTPath(model, result, { points: pathPoints, samples: pathSampleCount }, field);
+        const comparisonProbe = pathComparisonEnabled
+          ? extractCSTPath(model, result, { points: comparisonPoints, samples: pathSampleCount }, field)
+          : null;
+        const displayScale = field === "ux" || field === "uy" || field === "displacement"
+          ? 1000 : field === "ex" || field === "ey" || field === "gammaXY" ? 1e6 : 1e-6;
+        return { field, label: definition.label, unit: definition.unit, primaryProbe, comparisonProbe, displayScale };
+      })
+    : [];
+  function exportMultiFieldPathCsv(field: CSTContourField, side: "A" | "B") {
+    const data = multiFieldPathData.find(item => item.field === field);
+    const probe = side === "A" ? data?.primaryProbe : data?.comparisonProbe;
+    if (!data || !probe || probe.insideCount === 0) return;
+    try {
+      const vertices = side === "A" ? pathPoints : comparisonPoints;
+      const csv = createPathProbeCsv({
+        analysis: "CST", field: data.label, recovery: probe.recovery,
+        displayUnit: data.unit, displayScale: data.displayScale,
+        start: vertices[0], end: vertices[vertices.length - 1], vertices,
+        ...(side === "A" ? { geometry: pathGeometryMetadata } : {})
+      }, probe.samples);
+      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `civil-${cfg.analysis.toLowerCase()}-${field.toLowerCase()}-path-${side.toLowerCase()}.csv`;
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not export multi-field path data.");
+    }
+  }
   function exportPathProbeCsv() {
     if (!pathProbe || pathProbe.insideCount === 0) return;
     try {
@@ -655,6 +690,19 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
               <label>CONTROL 2 Y · m<NumberInput ariaLabel="CST Bezier control 2 Y" value={bezierControl2Y} onChange={setBezierControl2Y} /></label>
             </>}
             <label>NUMBER OF SAMPLES<input aria-label="CST path sample count" type="number" min={2} max={1001} step={1} value={pathSampleCount} onChange={event => { const value = event.currentTarget.valueAsNumber; if (Number.isFinite(value)) setPathSampleCount(Math.max(2, Math.min(1001, Math.round(value)))); }} /></label>
+            <div className="multi-field-selection">
+              <strong>MULTI-FIELD COMPARISON · INDEPENDENT AXES</strong>
+              <div className="multi-field-options">
+                {CST_CONTOUR_FIELDS.map(field => <label key={field.value}>
+                  <input type="checkbox" checked={multiFieldSelection.includes(field.value)}
+                    onChange={event => setMultiFieldSelection(current => event.target.checked
+                      ? current.length < 4 ? [...current, field.value] : current
+                      : current.filter(value => value !== field.value))} />
+                  {field.label} · {field.unit}
+                </label>)}
+              </div>
+              <small>Select up to four fields. Each field receives its own value scale and unit; path distance remains in metres.</small>
+            </div>
             <label className="path-comparison-toggle"><input type="checkbox" checked={pathComparisonEnabled} onChange={event => setPathComparisonEnabled(event.currentTarget.checked)} /> COMPARE WITH PATH B</label>
             {pathComparisonEnabled && <>
               <label>PATH B START X · m<input aria-label="CST comparison path start X" type="number" step="any" value={comparisonStartX} onChange={event => Number.isFinite(event.currentTarget.valueAsNumber) && setComparisonStartX(event.currentTarget.valueAsNumber)} /></label>
@@ -750,6 +798,64 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
             </svg>
             <p className="hint">{pathProbe.insideCount} points inside mesh · {pathProbe.outsideCount} outside · {pathProbe.recovery === "nodal-linear" ? "Displacement: linear barycentric interpolation of nodal DOFs." : "Stress/strain: element-constant CST values; discontinuities across element boundaries are preserved, with no nodal averaging."}</p>
           </div>}
+          {multiFieldPathData.length > 0 && <section className="multi-field-path-results">
+            <div className="multi-field-panel-title">
+              <strong>MULTI-FIELD PATH COMPARISON</strong>
+              <span>Shared physical distance axis · independent value axes</span>
+            </div>
+            {multiFieldPathData.map(data => {
+              const values = [
+                ...data.primaryProbe.samples.filter(sample => sample.value !== null).map(sample => sample.value! * data.displayScale),
+                ...(data.comparisonProbe?.samples.filter(sample => sample.value !== null).map(sample => sample.value! * data.displayScale) ?? [])
+              ];
+              if (values.length === 0) return null;
+              const minimum = Math.min(...values), maximum = Math.max(...values);
+              const range = maximum === minimum ? Math.max(Math.abs(maximum) * 0.1, 1e-12) : maximum - minimum;
+              const low = minimum - (maximum === minimum ? range : 0);
+              const high = maximum + (maximum === minimum ? range : 0);
+              const project = (samples: typeof data.primaryProbe.samples) => {
+                const segments: string[] = [];
+                let active: string[] = [];
+                samples.forEach(sample => {
+                  if (sample.value === null) {
+                    if (active.length) segments.push(active.join(" "));
+                    active = [];
+                    return;
+                  }
+                  const x = 42 + sample.distance / chartDistanceMax * 578;
+                  const y = 112 - ((sample.value * data.displayScale - low) / (high - low)) * 92;
+                  active.push(`${x},${y}`);
+                });
+                if (active.length) segments.push(active.join(" "));
+                return segments;
+              };
+              const primarySegments = project(data.primaryProbe.samples);
+              const comparisonSegments = data.comparisonProbe ? project(data.comparisonProbe.samples) : [];
+              const selected = data.primaryProbe.samples[Math.min(selectedPathSampleIndex, data.primaryProbe.samples.length - 1)];
+              return <article className="multi-field-chart" key={data.field}>
+                <div className="multi-field-chart-heading">
+                  <div><strong>{data.label}</strong><small>{data.unit} · {data.primaryProbe.recovery}</small></div>
+                  <div className="multi-field-chart-actions">
+                    <button type="button" className="small-action" onClick={() => exportMultiFieldPathCsv(data.field, "A")} disabled={data.primaryProbe.insideCount === 0}>Export A CSV</button>
+                    {data.comparisonProbe && <button type="button" className="small-action" onClick={() => exportMultiFieldPathCsv(data.field, "B")} disabled={data.comparisonProbe.insideCount === 0}>Export B CSV</button>}
+                  </div>
+                </div>
+                <svg viewBox="0 0 640 142" role="img" aria-label={`${data.label} along path A${data.comparisonProbe ? " and path B" : ""}; unit ${data.unit}`}>
+                  {[0,1,2,3].map(tick => <line key={tick} x1="42" x2="620" y1={20+tick*30.6} y2={20+tick*30.6} stroke="currentColor" opacity=".13" />)}
+                  <line x1="42" y1="20" x2="42" y2="112" stroke="currentColor" opacity=".4" />
+                  <line x1="42" y1="112" x2="620" y2="112" stroke="currentColor" opacity=".4" />
+                  {primarySegments.map((points,index) => <polyline key={`a-${index}`} points={points} fill="none" stroke="#36b7c8" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />)}
+                  {comparisonSegments.map((points,index) => <polyline key={`b-${index}`} points={points} fill="none" stroke="#e0a34b" strokeWidth="2.2" strokeDasharray="6 4" strokeLinejoin="round" strokeLinecap="round" />)}
+                  {selected?.value !== null && selected && <circle cx={42 + selected.distance / chartDistanceMax * 578} cy={112 - ((selected.value * data.displayScale - low) / (high - low)) * 92} r="5" fill="white" stroke="#168b9b" strokeWidth="2" />}
+                  <text x="42" y="132" fill="currentColor" fontSize="9">{data.primaryProbe.samples[0].distance.toFixed(3)} m</text>
+                  <text x="620" y="132" fill="currentColor" fontSize="9" textAnchor="end">{chartDistanceMax.toFixed(3)} m</text>
+                  <text x="620" y="12" fill="currentColor" fontSize="9" textAnchor="end">{high.toExponential(2)} {data.unit}</text>
+                  <text x="42" y="12" fill="currentColor" fontSize="9">{low.toExponential(2)} {data.unit}</text>
+                </svg>
+                <div className="multi-field-chart-legend"><span><i className="path-legend-line path-a" /> Path A</span>{data.comparisonProbe && <span><i className="path-legend-line path-b" /> Path B</span>}<span>Selected sample: {selectedPathSampleIndex + 1}</span></div>
+              </article>;
+            })}
+          </section>}
           {pathProbe && selectedPathSample && <div className="path-sample-inspector">
             <div className="path-sample-inspector-head"><strong>SELECTED SAMPLE · {selectedPathSampleIndex + 1} / {pathProbe.samples.length}</strong><span>{selectedPathSample.value === null ? "OUTSIDE MESH" : "INSIDE MESH"}</span></div>
             <label>SELECT SAMPLE<input aria-label="Select CST path sample" type="range" min={0} max={Math.max(0, pathProbe.samples.length - 1)} step={1} value={Math.min(selectedPathSampleIndex, pathProbe.samples.length - 1)} onChange={event => setSelectedPathSampleIndex(Number(event.currentTarget.value))} /></label>
