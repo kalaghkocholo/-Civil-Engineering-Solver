@@ -20,7 +20,8 @@ import StressJumpPanel from "./StressJumpPanel";
 import StressRecoveryPanel from "./StressRecoveryPanel";
 import { recoverQ4NodalStress } from "./fem/stress-recovery";
 import { createStructuredQ4ConvergenceLevels } from "./fem/q4-mesh-refinement";
-import { runQ4MeshConvergenceStudyInWorker, type Q4MeshConvergenceStudy } from "./fem/solver-client";
+import { runQ4MeshConvergenceStudyInWorker } from "./fem/solver-client";
+import type { Q4MeshConvergenceStudy } from "./fem/q4-mesh-convergence";
 
 type Q4ContourField = "vonMises" | "sx" | "sy" | "txy" | "ex" | "ey" | "gammaXY";
 const Q4_PATH_FIELDS: { value: Q4PathField; label: string; unit: string }[] = [
