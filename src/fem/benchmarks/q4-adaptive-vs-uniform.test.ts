@@ -335,7 +335,7 @@ describe("three-level Q4 critical-zone, stress-recovery and marking diagnostics"
       expect(row.criticalRingCoverageAt1_05R).toBeLessThanOrEqual(1);
     }
     console.info("Q4_CRITICAL_ZONE_DATA=" + JSON.stringify(study));
-    expect(study.notes.join(" ")).toMatch(/not a certified estimator efficiency/);
+    expect(study.notes.join(" ")).toMatch(/not certified estimator efficiency/);
   }, 180_000);
 
   it("rejects invalid critical-zone sampling and mesh options", () => {
