@@ -211,9 +211,8 @@ export function runQ4MeshConvergenceStudy(
       }
       if (!close(area, reference.area)) throw new Error("Q4 convergence levels must preserve the same total element area.");
       if (materials !== reference.materials) throw new Error("Q4 convergence levels must preserve identical material definitions.");
-      if (!Object.keys(supports).every(key => JSON.stringify(supports[key as keyof typeof supports]) === JSON.stringify(reference!.supports[key as keyof typeof supports])
-        || (typeof supports[key as keyof typeof supports] === "number" && close(supports[key as keyof typeof supports] as number, reference!.supports[key as keyof typeof supports] as number)))) {
-        throw new Error("Q4 convergence levels must preserve the same support extents and prescribed displacement values.");
+      if (JSON.stringify(supports) !== JSON.stringify(reference.supports)) {
+        throw new Error("Q4 convergence levels must preserve the same support-line locations and prescribed displacement values.");
       }
       if (!close(applied.x, reference.applied.x) || !close(applied.y, reference.applied.y)
         || !close(applied.moment, reference.applied.moment)) {
