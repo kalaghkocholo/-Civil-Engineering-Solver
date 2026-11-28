@@ -469,7 +469,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
             })()}
           </svg>
         </div>
-        <p className="hint">Sample count: 2–1001. Curves use a 1e-5 m approximation tolerance and a bounded 100–1001 point representation; reported distances follow the approximated arc length.</p>
+        <p className="hint">Sample count: 2–1001. Curve flattening uses an internal 1e-5 m tolerance, then creates 100–1001 arc-length-spaced points; final polyline deviation also depends on sample count and local curvature.</p>
         {pathGeometryError && <p className="error">Path geometry: {pathGeometryError}</p>}
         <button className="small-action" onClick={exportPathProbeCsv} disabled={!pathProbe || pathProbe.insideCount === 0}><Download size={14} /> Export path data CSV</button>
         {pathComparisonEnabled && <button className="small-action" onClick={exportComparisonPathProbeCsv} disabled={!pathComparisonProbe || pathComparisonProbe.insideCount === 0}><Download size={14} /> Export path B CSV</button>}
