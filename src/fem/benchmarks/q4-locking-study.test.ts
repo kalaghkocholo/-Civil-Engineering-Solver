@@ -44,6 +44,12 @@ describe("Q4 locking evidence matrix", () => {
         expect(Math.abs(row.momentBalanceResidual)).toBeLessThan(1e-5);
         expect(row.solverIterations).toBeGreaterThan(0);
       }
+      for (let i = 1; i < rows.length; i++) {
+        expect(rows[i].innerRelativeError).toBeLessThan(rows[i - 1].innerRelativeError);
+        expect(rows[i].outerRelativeError).toBeLessThan(rows[i - 1].outerRelativeError);
+      }
+      expect(rows[rows.length - 1].innerRelativeError).toBeLessThan(1e-3);
+      expect(rows[rows.length - 1].outerRelativeError).toBeLessThan(1e-3);
     }
     expect(report.limitations.some(value => value.includes("not an EAS element"))).toBe(true);
   }, 180_000);
