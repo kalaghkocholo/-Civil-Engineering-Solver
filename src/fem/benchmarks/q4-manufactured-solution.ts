@@ -64,7 +64,7 @@ export function createQ4ManufacturedSolutionModel(divisions: number): PlaneStres
   };
 }
 
-function relativeL2DisplacementError(
+function computeRelativeL2DisplacementError(
   model: PlaneStressQ4Model,
   displacement: Record<string, { ux: number; uy: number }>,
   elementStates: Record<string, { integrationPoints: Array<{ xi: number; eta: number; determinantJ: number }> }>
@@ -110,7 +110,7 @@ export function runQ4ManufacturedSolutionStudy(
       linearSolver: "sparse-direct",
       ordering: "rcm"
     });
-    const relativeL2DisplacementError = relativeL2DisplacementError(
+    const relativeL2DisplacementError = computeRelativeL2DisplacementError(
       model, result.displacement, result.elements
     );
     const previous = rows[rows.length - 1];
