@@ -51,7 +51,7 @@ No second production FEM engine, Rust/WASM engine, C++ engine integration, gener
 
 ## 6. Product, data and deployment limitations
 
-- A versioned, engine-neutral canonical model/result schema and stable multi-engine adapter contract are not yet established.
+- A version-1 engine-neutral solver request/model contract and deep validation of 2D truss/CST/Q4 payloads are implemented and tested. A second independent conforming engine, long-term migration policy, and fully standardized result interchange across engines are not yet established.
 - The current application does not yet provide the complete promised CAD/BIM-to-analysis-model workflow.
 - General STEP/IGES, IFC, DXF, Abaqus INP and Nastran import support must be verified per format and supported feature; no broad interoperability claim is made.
 - A production Rust/WASM lightweight engine and a C++ heavy engine have not yet been selected or integrated.
@@ -140,3 +140,8 @@ The Q4 sparse-ordering benchmark now includes both an affine patch verification 
 ## Q4 plane-strain B-bar implementation status
 
 The shared Q4 element kernel now applies an element-averaged volumetric strain-displacement operator for plane-strain stiffness assembly and Gauss-point recovery. The same operator is used by dense and sparse Q4 solves and exact natural-coordinate stress evaluation, so reported states remain consistent with the assembled formulation. The current regression evidence checks a distorted-element volumetric B-bar identity and an affine patch at nu=0.4999. These tests establish algebraic consistency for those cases only; they do not quantify locking reduction against a reference solution or establish robustness for arbitrary distortion. Shear locking in bending-dominated problems remains unresolved and requires a separate benchmark/formulation decision.
+
+
+## Solver contract validation scope
+
+The version-1 solver boundary validates SI envelope metadata, analysis/formulation selection, node IDs and finite coordinates, material bounds, element connectivity and references, nodal loads/supports, and optional edge/body actions for the current 2D truss/CST/Q4 payloads. This is input-contract validation, not a proof that the model is physically well-posed, sufficiently constrained, dimensionally consistent beyond the declared SI convention, or suitable for a real structure. Engine-specific numerical checks and independent adapter conformance tests remain required.
