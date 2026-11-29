@@ -15,7 +15,8 @@ describe("production Q4 locking evidence", () => {
         "Cook membrane uses the canonical midpoint of the loaded edge; standard Q4, Pian-Sumihara Q1/PS and Simo-Rifai Q4E5 are compared on identical meshes.",
         "Cantilever studies compare to the 1D Timoshenko approximation and are diagnostic, not exact 2D elasticity solutions.",
         "Pian-Sumihara is a hybrid assumed-stress element; Q4E5 is a separate enhanced-assumed-strain formulation.",
-        "Q4E5 Gauss-point stress samples are not the variationally projected stress field; stress projection remains separate work.",
+        "Q4E5 stresses are constitutive values evaluated from the enhanced strain at the reporting Gauss points; no nodal extrapolation or stress smoothing is applied.",
+        "Q4E5 enhanced strains use the element-center inverse-transpose Jacobian mapping and 3x3 quadrature for the quadratic fifth mode.",
         "Mesh quality, equilibrium and solver residuals are reported. No hourglass-control claim is made."
       ]
     };
