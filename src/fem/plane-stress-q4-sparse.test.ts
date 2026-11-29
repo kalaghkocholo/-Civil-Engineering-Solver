@@ -137,6 +137,24 @@ describe("Sparse Q4 continuum solver", () => {
     expect(sparse.forceBalance.resultant).toBeLessThan(1e-10);
   });
 
+  it("matches dense and sparse B-bar plane-strain results near incompressibility", () => {
+    const base = rectangularPatch(2);
+    const model: PlaneStressQ4Model = {
+      ...base,
+      materials: [{ id: "mat", E, nu: 0.4999, thickness }]
+    };
+    const dense = solveQ4_2D(model, "plane-strain");
+    const sparse = solveQ4_2DSparse(model, "plane-strain", { tolerance: 1e-11 });
+    for (const node of model.nodes) {
+      expect(sparse.displacement[node.id].ux).toBeCloseTo(dense.displacement[node.id].ux, 9);
+      expect(sparse.displacement[node.id].uy).toBeCloseTo(dense.displacement[node.id].uy, 9);
+      expect(sparse.reactions[node.id].rx).toBeCloseTo(dense.reactions[node.id].rx, 1);
+      expect(sparse.reactions[node.id].ry).toBeCloseTo(dense.reactions[node.id].ry, 1);
+    }
+    expect(sparse.solver.relativeResidual).toBeLessThanOrEqual(1e-11);
+    expect(sparse.forceBalance.resultant).toBeLessThan(1e-3);
+  });
+
   it("checks rigid-body restraints with component-local length scales", () => {
     const model: PlaneStressQ4Model = {
       nodes: [
