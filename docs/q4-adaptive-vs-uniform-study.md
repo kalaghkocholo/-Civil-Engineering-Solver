@@ -235,4 +235,30 @@ Interpretation:
 
 The adaptive Q4 API now accepts an optional `criticalZones` array. Each zone is a circular annulus in model coordinates with `center`, `innerRadius`, `outerRadius`, and a `multiplier >= 1`. Element-centroid membership applies the largest multiplier among overlapping zones. The Dörfler ranking then uses the weighted squared indicator, while the plan separately reports the raw selected-indicator fraction and the number of selected elements inside prioritized zones. The weighting is carried through repeated adaptive cycles and does not change the existing global Dörfler default when `criticalZones` is omitted.
 
-This feature expresses user-defined spatial priority; it is **not** a goal-oriented estimator, does not guarantee that the true error is concentrated in the selected zone, and can select a set with a low fraction of the unweighted global indicator. The 2:1 closure can also add neighboring elements outside the specified annulus. It should therefore be used as an explicit engineering refinement preference and evaluated against independent finite-domain references before any claim of improved accuracy or efficiency. The automated tests verify deterministic weighted selection, invalid-zone rejection, end-to-end refinement, MPC equilibrium, and unchanged default behavior. A broad equal-DOF comparative benchmark of weighted versus unweighted marking remains a follow-up validation task.
+This feature expresses user-defined spatial priority; it is **not** a goal-oriented estimator, does not guarantee that the true error is concentrated in the selected zone, and can select a set with a low fraction of the unweighted global indicator. The 2:1 closure can also add neighboring elements outside the specified annulus. It should therefore be used as an explicit engineering refinement preference and evaluated against independent finite-domain references before any claim of improved accuracy or efficiency. The automated tests verify deterministic weighted selection, invalid-zone rejection, end-to-end refinement, MPC equilibrium, and unchanged default behavior. A first equal-DOF-budget comparison has now been executed for compact and wide Kirsch domains at three base resolutions. Results and limitations are documented in the next section.
+
+
+### Equal-DOF-budget comparison: global versus critical-zone marking
+
+The first controlled comparison was executed in CI using the same Q4 model, sparse IC(0)-PCG solver (relative tolerance (10^{-9})), stress recovery (SPR), 128×32 reference field, and 48 physical sampling points on the 1.05R ring. For each base mesh, a bounded binary search adjusted the Dörfler target fraction independently for the global and annularly weighted marking strategies. The target was the smaller of the two original one-cycle candidate DOF counts after refinement and 2:1 closure. Because refinement is discrete, exact matching is not always possible.
+
+| Geometry | Base mesh | Target DOFs | Global DOFs | Critical-zone DOFs | Global near-hole RMS error | Critical-zone near-hole RMS error |
+|---|---:|---:|---:|---:|---:|---:|
+| Compact | 8×2 | 84 | 84 | 84 | 31.96% | 31.96% |
+| Compact | 16×4 | 276 | 276 | 276 | 18.55% | 17.37% |
+| Compact | 24×6 | 544 | 544 | 544 | 10.04% | 10.17% |
+| Wide | 8×2 | 100 | 100 | 100 | 37.37% | 37.37% |
+| Wide | 16×4 | 254 | 256 | 254 | 17.09% | 13.66% |
+| Wide | 24×6 | 524 | 528 | 524 | 12.37% | 11.51% |
+
+Errors are relative RMS hoop-stress field differences against the 128×32 SPR reference at 1.05R. The wide 16×4 and 24×6 global candidates exceed the target budget by 0.79% and 0.76%, respectively; all other candidates match the target DOFs exactly.
+
+Observations:
+
+- Critical-zone marking reduces the near-hole RMS error in two of six cases: compact 16×4 (about 6.3% relative reduction from the global candidate error) and wide 16×4 (about 20.1% reduction).
+- It is marginally worse in compact 24×6 (about 1.3% relative increase) and ties in both 8×2 cases.
+- It improves the wide 24×6 result by about 7.0% relative to global marking.
+- Taken together, the result is mixed rather than a universal win. The coarse 8×2 models show no benefit, likely because the available refinement pattern is too coarse to express the annular preference effectively.
+- The comparison uses a single benchmark family and one near-hole response ring. The fine reference is still a same-family Q4 solution, not an independent exact solution. It cannot establish general superiority, certified accuracy, or transferability to other stress concentrations.
+
+**Engineering decision:** keep global Dörfler as the default and retain critical-zone weighting as an opt-in strategy. The next validation should extend to independent benchmarks (e.g. notched tension, L-shaped re-entrant corner, and layered/material-interface cases), multiple critical-zone definitions, and at least two adaptive cycles. Include force balance, reduced free-DOF residual, mesh quality and actual solve cost in those comparisons. Do not tune the multiplier from this six-case sample alone.
