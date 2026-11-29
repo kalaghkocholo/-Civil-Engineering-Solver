@@ -774,6 +774,24 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
         <p className="hint">Fixed physical stress probe: X = {meshConvergenceStudy.probe.x.toExponential(4)} m, Y = {meshConvergenceStudy.probe.y.toExponential(4)} m. Stress is evaluated at the exact physical point by inverse Q4 mapping; points on shared element boundaries are rejected because element stress is discontinuous.</p>
         <div className="result-table continuum-result-table"><div className="result-head"><span>MESH</span><span>NODES</span><span>ELEMENTS</span><span>MAX U · mm</span><span>PROBE VM · MPa</span><span>REACTION · N</span><span>PCG RESIDUAL</span><span>ELEMENT / NATURAL POINT</span></div>
         {meshConvergenceStudy.rows.map(row=><div className="result-row" key={row.label}><strong>{row.label}</strong><span>{row.nodes}</span><span>{row.elements}</span><span>{(row.maximumDisplacement*1000).toExponential(4)}</span><span>{(row.probeVonMises/1e6).toExponential(4)}</span><span>{row.reactionResultant.toExponential(3)}</span><span>{row.relativeResidual.toExponential(2)}</span><span>{row.probeElementId} · ({row.probeNaturalXi.toFixed(3)}, {row.probeNaturalEta.toFixed(3)})</span></div>)}</div>
+        {meshConvergenceStudy.convergenceIndex && <section className="mesh-convergence-gci">
+          <h3>RICHARDSON / GCI · CONDITIONAL NUMERICAL INDICATOR</h3>
+          <div className="result-table continuum-result-table">
+            <div className="result-head"><span>QUANTITY OF INTEREST</span><span>OBSERVED ORDER p</span><span>EXTRAPOLATED VALUE</span><span>FINE-GRID GCI</span><span>SCREEN</span></div>
+            {[
+              {label:"Maximum displacement",estimate:meshConvergenceStudy.convergenceIndex.maximumDisplacement,unit:"m"},
+              {label:"Probe von Mises stress",estimate:meshConvergenceStudy.convergenceIndex.probeVonMises,unit:"Pa"}
+            ].map(({label,estimate,unit})=><div className="result-row" key={label}>
+              <strong>{label}</strong>
+              <span>{estimate.observedOrder===null?"—":estimate.observedOrder.toFixed(3)}</span>
+              <span>{estimate.extrapolatedValue===null?"—":estimate.extrapolatedValue.toExponential(4)+" "+unit}</span>
+              <span>{estimate.fineGridConvergenceIndexPercent===null?"—":estimate.fineGridConvergenceIndexPercent.toFixed(3)+"%"}</span>
+              <span>{estimate.status.toUpperCase()}</span>
+            </div>)}
+          </div>
+          <p className="hint">Characteristic size h = √(total area / element count). GCI is withheld for unequal refinement ratios or non-monotonic response. Three levels provide a preliminary estimate, not a guaranteed error bound or physical validation.</p>
+          {[...meshConvergenceStudy.convergenceIndex.maximumDisplacement.warnings,...meshConvergenceStudy.convergenceIndex.probeVonMises.warnings].map((warning,index)=><p className="disclaimer" key={index}>{warning}</p>)}
+        </section>}
         <h3>SUCCESSIVE-MESH RESPONSE CHANGE</h3><div className="result-table continuum-result-table"><div className="result-head"><span>LEVELS</span><span>MAX U CHANGE</span><span>PROBE VM CHANGE</span><span>REACTION CHANGE</span></div>
         {meshConvergenceStudy.changes.map(change=><div className="result-row" key={change.to}><strong>{change.from} → {change.to}</strong><span>{(change.maximumDisplacement*100).toFixed(3)}%</span><span>{(change.probeVonMises*100).toFixed(3)}%</span><span>{(change.reactionResultant*100).toFixed(3)}%</span></div>)}</div>
         {(() => {
