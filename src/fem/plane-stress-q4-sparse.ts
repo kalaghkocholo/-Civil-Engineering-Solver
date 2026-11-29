@@ -74,15 +74,14 @@ function buildQ4MpcTransformation(
     const slaveNode = nodes[slaveIndex];
     const masterNodeA = nodes[masterA];
     const masterNodeB = nodes[masterB];
-    const [weightA] = constraint.weights;
+    const [weightA, weightB] = constraint.weights;
+    const expectedX = weightA * masterNodeA.x + weightB * masterNodeB.x;
+    const expectedY = weightA * masterNodeA.y + weightB * masterNodeB.y;
     const edgeLength = Math.hypot(masterNodeB.x - masterNodeA.x, masterNodeB.y - masterNodeA.y);
     const geometryTolerance = Math.max(1, edgeLength) * 1e-9;
     if (!(edgeLength > 0) || !Number.isFinite(edgeLength)
       || Math.hypot(slaveNode.x - constraint.x, slaveNode.y - constraint.y) > geometryTolerance
-      || Math.hypot(
-        (slaveNode.x - masterNodeA.x) - weightA * (masterNodeB.x - masterNodeA.x),
-        (slaveNode.y - masterNodeA.y) - weightA * (masterNodeB.y - masterNodeA.y)
-      ) > geometryTolerance) {
+      || Math.hypot(slaveNode.x - expectedX, slaveNode.y - expectedY) > geometryTolerance) {
       throw new Error("Sparse Q4 hanging-node MPC interpolation does not match the slave and master node geometry.");
     }
     for (let offsetIndex = 0; offsetIndex < 2; offsetIndex++) {
