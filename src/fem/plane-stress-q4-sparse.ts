@@ -55,8 +55,8 @@ function buildQ4MpcTransformation(
     if (slaveIndex === undefined || masterA === undefined || masterB === undefined) {
       throw new Error("Sparse Q4 hanging-node MPC references a missing slave or master node.");
     }
-    if (constraint.masterNodeIds.includes(constraint.slaveNodeId)) {
-      throw new Error("Sparse Q4 hanging-node MPC contains a self-reference.");
+    if (masterA === slaveIndex || masterB === slaveIndex) {
+      throw new Error("Sparse Q4 hanging-node MPC contains a self-reference or duplicate slave DOF.");
     }
     const slaveNode = nodes[slaveIndex];
     const masterNodeA = nodes[masterA];
