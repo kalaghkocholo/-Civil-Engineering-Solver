@@ -6,14 +6,15 @@
 import type { Node2D, PlaneStressQ4Model, PlaneStressMaterial2D } from "../domain/model";
 import { computePlanarMomentBalance } from "./equilibrium";
 import { computeQ4ElementMatrices, q4ShapeFunctions, recoverQ4ElementState, type Q4ElementMatrices } from "./q4-element";
+import { computeQ4PianSumiharaElementMatrices, recoverQ4PianSumiharaElementState, type Q4PianSumiharaElementMatrices } from "./q4-pian-sumihara";
 import { evaluateQ4ElementQuality, summarizeQ4MeshQuality, type Q4ElementQuality } from "./q4-mesh-quality";
 import type { CSTFormulation } from "./plane-stress-cst";
-import type { PlaneStressQ4Result } from "./plane-stress-q4";
+import type { PlaneStressQ4Result, Q4ElementFormulation } from "./plane-stress-q4";
 import type { Q4HangingNodeConstraint } from "./q4-hanging-node";
 import { solveSparseCholesky } from "./sparse-cholesky";
 
 export const MAX_SPARSE_Q4_DOF = 10_000;
-export type SparseQ4Options = { tolerance?: number; maxIterations?: number; preconditioner?: "auto" | "jacobi" | "ichol0"; linearSolver?: "pcg" | "sparse-direct"; ordering?: "natural" | "rcm" | "minimum-degree" };
+export type SparseQ4Options = { tolerance?: number; maxIterations?: number; preconditioner?: "auto" | "jacobi" | "ichol0"; linearSolver?: "pcg" | "sparse-direct"; ordering?: "natural" | "rcm" | "minimum-degree"; elementFormulation?: Q4ElementFormulation };
 export type SparsePlaneStressQ4Result = PlaneStressQ4Result & {
   solver: {
     method: "jacobi-preconditioned-conjugate-gradient" | "incomplete-cholesky-zero-fill-pcg" | "sparse-direct-cholesky";
@@ -375,6 +376,10 @@ export function solveQ4_2DSparse(
   hangingNodeConstraints: Q4HangingNodeConstraint[] = []
 ): SparsePlaneStressQ4Result {
   if (formulation !== "plane-stress" && formulation !== "plane-strain") throw new Error("Unsupported Q4 formulation.");
+  const elementFormulation = options.elementFormulation ?? "standard";
+  if (elementFormulation !== "standard" && elementFormulation !== "pian-sumihara") {
+    throw new Error("Unsupported Q4 element formulation.");
+  }
   if (!model.nodes.length || !model.elements.length) throw new Error("Sparse Q4 model requires nodes and elements.");
   const dofCount = 2 * model.nodes.length;
   if (dofCount > MAX_SPARSE_Q4_DOF) throw new Error(`Sparse Q4 solver limit exceeded: ${dofCount} DOFs supplied; maximum is ${MAX_SPARSE_Q4_DOF}.`);
@@ -402,7 +407,7 @@ export function solveQ4_2DSparse(
   const stiffness: SparseRows = Array.from({ length: dofCount }, () => new Map<number, number>());
   const force = Array(dofCount).fill(0) as number[];
   const elementData = new Map<string, {
-    dofs: number[]; matrices: Q4ElementMatrices; nodes: [Node2D, Node2D, Node2D, Node2D]; material: PlaneStressMaterial2D
+    dofs: number[]; matrices: Q4ElementMatrices | Q4PianSumiharaElementMatrices; nodes: [Node2D, Node2D, Node2D, Node2D]; material: PlaneStressMaterial2D
   }>();
   const elementById = new Map<string, PlaneStressQ4Model["elements"][number]>();
   const qualityRecords: Q4ElementQuality[] = [];
@@ -418,7 +423,9 @@ export function solveQ4_2DSparse(
     });
     const nodes = indices.map(index => model.nodes[index]) as [Node2D, Node2D, Node2D, Node2D];
     qualityRecords.push(evaluateQ4ElementQuality(element.id, nodes));
-    const matrices = computeQ4ElementMatrices(nodes, material, formulation);
+    const matrices = elementFormulation === "pian-sumihara"
+      ? computeQ4PianSumiharaElementMatrices(nodes, material, formulation)
+      : computeQ4ElementMatrices(nodes, material, formulation);
     const dofs = indices.flatMap(index => [2 * index, 2 * index + 1]);
     for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) addEntry(stiffness, dofs[i], dofs[j], matrices.stiffness[i][j]);
     elementData.set(element.id, { dofs, matrices, nodes, material });
@@ -615,7 +622,9 @@ export function solveQ4_2DSparse(
   for (const element of model.elements) {
     const data = elementData.get(element.id)!;
     const ue = data.dofs.map(dof => displacement[dof]) as [number, number, number, number, number, number, number, number];
-    elements[element.id] = recoverQ4ElementState(data.matrices, ue, data.material, formulation);
+    elements[element.id] = "assumedStress" in data.matrices
+      ? { area: data.matrices.area, integrationPoints: recoverQ4PianSumiharaElementState(data.matrices, ue, data.material, formulation) }
+      : recoverQ4ElementState(data.matrices, ue, data.material, formulation);
   }
   const appliedX = model.loads.reduce((sum, load) => sum + load.fx, 0) + tractionX + bodyX;
   const appliedY = model.loads.reduce((sum, load) => sum + load.fy, 0) + tractionY + bodyY;
