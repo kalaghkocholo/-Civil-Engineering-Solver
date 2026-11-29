@@ -17,7 +17,6 @@ export type Q4ConvergenceIndexResult = {
   extrapolatedValue: number | null;
   absoluteFineGridUncertainty: number | null;
   fineGridConvergenceIndexPercent: number | null;
-  asymptoticRangeIndicator: number | null;
   monotonic: boolean;
   targetTolerancePercent: number;
   warnings: string[];
@@ -80,7 +79,7 @@ export function assessQ4ConvergenceIndex(
   const base = {
     refinementRatios: ratios, observedOrder: null, extrapolatedValue: null,
     absoluteFineGridUncertainty: null, fineGridConvergenceIndexPercent: null,
-    asymptoticRangeIndicator: null, monotonic, targetTolerancePercent
+    monotonic, targetTolerancePercent
   };
   if (warnings.length) return { ...base, status: "insufficient-data", warnings };
 
@@ -106,7 +105,6 @@ export function assessQ4ConvergenceIndex(
   const scale = Math.max(Math.abs(levels[2].value),
     Number.EPSILON * Math.max(1, ...levels.map(level => Math.abs(level.value))));
   const fineGridConvergenceIndexPercent = 100 * absoluteFineGridUncertainty / scale;
-  const asymptoticRangeIndicator = (d01 / d12) / r ** p;
   warnings.push("Three levels provide only a preliminary observed-order estimate; add a fourth level to test order stability.");
   warnings.push("GCI is conditional on an asymptotic refinement regime, consistent QoI extraction and representative h; it is not a guaranteed error bound.");
   if (Math.abs(levels[2].value) <= Number.EPSILON * Math.max(1, ...levels.map(level => Math.abs(level.value)))) {
@@ -114,7 +112,7 @@ export function assessQ4ConvergenceIndex(
   }
   return {
     ...base, observedOrder: p, extrapolatedValue, absoluteFineGridUncertainty,
-    fineGridConvergenceIndexPercent, asymptoticRangeIndicator,
+    fineGridConvergenceIndexPercent,
     status: fineGridConvergenceIndexPercent <= targetTolerancePercent ? "converged" : "review",
     warnings
   };
