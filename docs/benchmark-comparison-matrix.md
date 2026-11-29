@@ -26,12 +26,10 @@ The registry records each benchmark's quantity of interest (QoI), independent re
 
 Global Dörfler remains the default and critical-zone weighting remains opt-in. Inglis now has a paired multi-level adaptive matrix; its next gate is to run larger controlled cases and examine the full numerical output before drawing conclusions. The L-shape follows only after singularity-aware finite-radius indicators and sampling are established. Keep the interface patch as a verification gate until an interface-aware estimator and nonuniform independent reference exist.
 
-
 ## Inglis adaptive comparison implementation
 
 The paired experiment is implemented in `src/fem/benchmarks/q4-inglis-adaptive.ts`. Both runs start from the same elliptical-hole Q4 mesh and execute the same number of requested adaptive cycles (subject to solver/DOF and stagnation stops). One uses global Dörfler marking; the other uses optional tip-centered circular priority zones at both ellipse tips.
 
-The QoI is `sigma_yy` at the same fixed physical major-axis targets `x=a+offset, y=0`, compared against the Oore & Oore (2024) infinite-plate analytical field. The actual nearest Gauss-point coordinates and sampling distance are reported for every target.
+The QoI is `sigma_yy` at the same fixed physical major-axis targets `x=a+offset, y=0`, compared against the Oore & Oore (2024) infinite-plate analytical field. Stress is now evaluated at the exact physical target through inverse isoparametric mapping and displacement-based Q4 recovery; each sample reports its containing element, natural coordinates and mapping residual.
 
-This is not an equal-DOF comparison: red refinement and 2:1 closure are discrete, and the two strategies may produce different final DOFs. Read DOF, residual, force balance and QoI error together. The estimator remains heuristic; the finite square domain, faceted ellipse and nearest-Gauss sampling prevent interpreting this as a certified accuracy result.
-\n\n## Inglis adaptive multi-level study\n\nSee [Inglis adaptive multi-level budget and domain study](./inglis-adaptive-budget-study.md). The reusable runner requires at least three increasing mesh levels and two increasing finite domain sizes. It reports a measured first-layer edge-length indicator, per-case paired DOF gap, fixed-target QoI errors and domain sensitivity against the largest finite domain at the same mesh level. This baseline is not an infinite-domain solution; no equal-budget or universal-superiority claim is made.\n
+This is not an equal-DOF comparison: red refinement and 2:1 closure are discrete, and the two strategies may produce different final DOFs. Read DOF, residual, force balance and QoI error together. The estimator remains heuristic; the finite square domain and faceted ellipse remain limitations. Exact-point recovery removes nearest-Gauss sampling-location bias, not discretization or geometry error.

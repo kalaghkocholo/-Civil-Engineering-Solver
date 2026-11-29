@@ -1,5 +1,5 @@
-import type { PlaneStressQ4Model } from "../../domain/model";
-import { q4ShapeFunctions } from "../q4-element";
+import type { PlaneStressQ4Model, Node2D } from "../../domain/model";
+import { evaluateQ4ElementStateAtNaturalPoint, q4ShapeFunctionDerivatives, q4ShapeFunctions } from "../q4-element";
 import { solveQ4Adaptive } from "../q4-adaptive-solve";
 import type { Q4CriticalZone } from "../q4-adaptive-refinement";
 import { inglIsSigmaYAlongMajorAxis, generateQ4PlateWithEllipticalHole, type Q4InglisOptions } from "./q4-inglis-ellipse";
@@ -27,9 +27,10 @@ export type Q4InglisAdaptiveRow = {
   samples: {
     targetX: number;
     targetY: 0;
-    gaussX: number;
-    gaussY: number;
-    samplingDistance: number;
+    elementId: string;
+    naturalXi: number;
+    naturalEta: number;
+    mappingResidual: number;
     finiteElementSigmaY: number;
     analyticalSigmaY: number;
     normalizedAbsoluteError: number;
@@ -52,47 +53,91 @@ export type Q4InglisAdaptiveComparison = {
   interpretation: string[];
 };
 
+function inverseMapQ4(
+  corners: [Node2D, Node2D, Node2D, Node2D],
+  targetX: number,
+  targetY: number
+): { xi: number; eta: number; residual: number } | null {
+  const scale = Math.max(1, ...corners.map(node => Math.hypot(node.x, node.y)), Math.hypot(targetX, targetY));
+  const tolerance = 1e-11 * scale;
+  let xi = 0;
+  let eta = 0;
+  for (let iteration = 0; iteration < 25; iteration++) {
+    const shape = q4ShapeFunctions(xi, eta);
+    const x = shape.reduce((sum, value, index) => sum + value * corners[index].x, 0);
+    const y = shape.reduce((sum, value, index) => sum + value * corners[index].y, 0);
+    const rx = x - targetX;
+    const ry = y - targetY;
+    const residual = Math.hypot(rx, ry);
+    if (residual <= tolerance) {
+      if (xi >= -1 - 1e-9 && xi <= 1 + 1e-9 && eta >= -1 - 1e-9 && eta <= 1 + 1e-9) {
+        return { xi: Math.max(-1, Math.min(1, xi)), eta: Math.max(-1, Math.min(1, eta)), residual };
+      }
+      return null;
+    }
+    const derivatives = q4ShapeFunctionDerivatives(xi, eta);
+    let j00 = 0, j01 = 0, j10 = 0, j11 = 0;
+    for (let index = 0; index < 4; index++) {
+      j00 += derivatives.dXi[index] * corners[index].x;
+      j01 += derivatives.dEta[index] * corners[index].x;
+      j10 += derivatives.dXi[index] * corners[index].y;
+      j11 += derivatives.dEta[index] * corners[index].y;
+    }
+    const determinant = j00 * j11 - j01 * j10;
+    if (!Number.isFinite(determinant) || Math.abs(determinant) <= 1e-15 * scale * scale) return null;
+    const deltaXi = (j11 * rx - j01 * ry) / determinant;
+    const deltaEta = (-j10 * rx + j00 * ry) / determinant;
+    xi -= deltaXi;
+    eta -= deltaEta;
+    if (!Number.isFinite(xi) || !Number.isFinite(eta) || Math.abs(xi) > 4 || Math.abs(eta) > 4) return null;
+  }
+  return null;
+}
+
 function evaluateFixedMajorAxisTargets(
   model: PlaneStressQ4Model,
   solve: ReturnType<typeof solveQ4Adaptive>["solve"],
   definition: ReturnType<typeof generateQ4PlateWithEllipticalHole>["definition"]
 ): Pick<Q4InglisAdaptiveRow, "samples" | "rmsNormalizedError" | "maximumNormalizedError"> {
   const nodeById = new Map(model.nodes.map(node => [node.id, node]));
-  const gaussPoints: { x: number; y: number; sigmaY: number }[] = [];
-  for (const element of model.elements) {
-    const corners = element.nodes.map(id => nodeById.get(id));
-    if (corners.length !== 4 || corners.some(node => !node)) {
-      throw new Error("Adaptive Inglis QoI evaluation found an invalid Q4 element.");
-    }
-    for (const point of solve.elements[element.id].integrationPoints) {
-      const shape = q4ShapeFunctions(point.xi, point.eta);
-      gaussPoints.push({
-        x: shape.reduce((sum, value, index) => sum + value * corners[index]!.x, 0),
-        y: shape.reduce((sum, value, index) => sum + value * corners[index]!.y, 0),
-        sigmaY: point.stress.sy
-      });
-    }
-  }
-  if (gaussPoints.length === 0) throw new Error("Adaptive Inglis QoI evaluation has no Gauss points.");
+  const materialById = new Map(model.materials.map(material => [material.id, material]));
   const samples = definition.sampleOffsets.map(offset => {
     const targetX = definition.semiMajorAxis + offset;
-    let nearest = gaussPoints[0];
-    let distance = Number.POSITIVE_INFINITY;
-    for (const point of gaussPoints) {
-      const candidateDistance = Math.hypot(point.x - targetX, point.y);
-      if (candidateDistance < distance) {
-        nearest = point;
-        distance = candidateDistance;
+    const targetY = 0 as const;
+    for (const element of model.elements) {
+      const corners = element.nodes.map(id => nodeById.get(id));
+      if (corners.length !== 4 || corners.some(node => !node)) {
+        throw new Error("Adaptive Inglis QoI evaluation found an invalid Q4 element.");
       }
+      const typedCorners = corners as [Node2D, Node2D, Node2D, Node2D];
+      const minX = Math.min(...typedCorners.map(node => node.x));
+      const maxX = Math.max(...typedCorners.map(node => node.x));
+      const minY = Math.min(...typedCorners.map(node => node.y));
+      const maxY = Math.max(...typedCorners.map(node => node.y));
+      if (targetX < minX - 1e-10 || targetX > maxX + 1e-10 || targetY < minY - 1e-10 || targetY > maxY + 1e-10) continue;
+      const mapped = inverseMapQ4(typedCorners, targetX, targetY);
+      if (!mapped) continue;
+      const material = materialById.get(element.material);
+      if (!material) throw new Error(`Adaptive Inglis QoI evaluation cannot find material ${element.material}.`);
+      const displacement = element.nodes.flatMap(id => {
+        const value = solve.displacement[id];
+        if (!value) throw new Error(`Adaptive Inglis QoI evaluation cannot find displacement for node ${id}.`);
+        return [value.ux, value.uy];
+      }) as [number, number, number, number, number, number, number, number];
+      const state = evaluateQ4ElementStateAtNaturalPoint(
+        typedCorners, material, displacement, mapped.xi, mapped.eta, "plane-stress"
+      );
+      const analyticalSigmaY = inglIsSigmaYAlongMajorAxis(
+        targetX, definition.semiMajorAxis, definition.semiMinorAxis, definition.farFieldStress
+      );
+      return {
+        targetX, targetY, elementId: element.id,
+        naturalXi: mapped.xi, naturalEta: mapped.eta, mappingResidual: mapped.residual,
+        finiteElementSigmaY: state.stress.sy, analyticalSigmaY,
+        normalizedAbsoluteError: Math.abs(state.stress.sy - analyticalSigmaY) / definition.farFieldStress
+      };
     }
-    const analyticalSigmaY = inglIsSigmaYAlongMajorAxis(
-      targetX, definition.semiMajorAxis, definition.semiMinorAxis, definition.farFieldStress
-    );
-    return {
-      targetX, targetY: 0 as const, gaussX: nearest.x, gaussY: nearest.y,
-      samplingDistance: distance, finiteElementSigmaY: nearest.sigmaY, analyticalSigmaY,
-      normalizedAbsoluteError: Math.abs(nearest.sigmaY - analyticalSigmaY) / definition.farFieldStress
-    };
+    throw new Error(`Adaptive Inglis QoI target (x=${targetX}, y=0) is not contained in the Q4 mesh.`);
   });
   const errors = samples.map(sample => sample.normalizedAbsoluteError);
   return {
@@ -105,7 +150,8 @@ function evaluateFixedMajorAxisTargets(
 /**
  * Paired multi-cycle adaptive study for the Inglis ellipse. Both strategies
  * start from the exact same generated mesh and use the same physical QoI
- * coordinates and infinite-plate analytical reference.
+ * coordinates and infinite-plate analytical reference. Stress is recovered
+ * from the Q4 displacement field at the exact target, not a nearby Gauss point.
  */
 export function runQ4InglisAdaptiveComparison(
   options: Q4InglisAdaptiveComparisonOptions = {}
@@ -172,7 +218,8 @@ export function runQ4InglisAdaptiveComparison(
     rows,
     interpretation: [
       "Both strategies start from the same mesh and compare sigma_yy at identical fixed physical major-axis targets against the Oore & Oore infinite-plate analytical field.",
-      "The finite square boundary, straight-sided Q4 ellipse approximation and nearest-Gauss-point sampling remain sources of discrepancy; each sample reports its actual sampling distance.",
+      "Stress is evaluated at the exact physical target by inverse isoparametric mapping and Q4 displacement-based recovery; the mapping residual is reported for audit.",
+      "The finite square boundary and straight-sided Q4 ellipse approximation remain sources of discrepancy; exact-point recovery does not remove discretization or geometry error.",
       "The circular critical zones centered at the two ellipse tips are spatial-priority heuristics, not goal-oriented error estimators.",
       "Report actual DOFs, force balance and PCG residual; discrete refinement may produce different DOF counts, so this is not an equal-budget or equal-runtime comparison.",
       "The SPR plus interior traction-jump estimator is heuristic and excludes material interfaces; no certified error bound or universal strategy superiority is implied."

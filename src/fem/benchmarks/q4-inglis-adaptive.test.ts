@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { runQ4InglisAdaptiveComparison } from "./q4-inglis-adaptive";
 
 describe("adaptive Q4 Inglis comparison", () => {
-  it("compares global and tip-prioritized refinement at fixed physical QoIs", () => {
+  it("compares global and tip-prioritized refinement at exact physical QoIs", () => {
     const result = runQ4InglisAdaptiveComparison({
       semiMajorAxis: 1, semiMinorAxis: 0.5, halfWidth: 4,
       circumferentialDivisions: 16, radialDivisions: 4,
@@ -21,12 +21,15 @@ describe("adaptive Q4 Inglis comparison", () => {
       expect(row.samples).toHaveLength(3);
       expect(row.samples.every(sample =>
         Number.isFinite(sample.normalizedAbsoluteError)
-        && Number.isFinite(sample.samplingDistance)
-        && sample.gaussX >= 1
+        && Number.isFinite(sample.mappingResidual)
+        && sample.mappingResidual <= 1e-9
+        && sample.naturalXi >= -1 && sample.naturalXi <= 1
+        && sample.naturalEta >= -1 && sample.naturalEta <= 1
+        && sample.elementId.length > 0
       )).toBe(true);
     }
     expect(result.rows[0].nodes).toBeGreaterThan(16 * 5);
-    expect(result.interpretation.join(" ")).toMatch(/not an equal-budget/);
+    expect(result.interpretation.join(" ")).toMatch(/exact physical target/);
   });
 
   it("rejects invalid adaptive comparison controls", () => {
