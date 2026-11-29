@@ -536,6 +536,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
        {stressErrorState.error && <p className="error">{stressErrorState.error}</p>}
       {stressRecoveryState.error && <p className="error">{stressRecoveryState.error}</p>}
 
+      </article>
       {result && <article className="panel results q4-path-probe">
         <div className="panel-title"><div><label>03 / RESULTS EXPLORER</label><h2>Path probe · {pathDefinition.label}</h2></div><small className="success">{pathSampleCount} SAMPLES</small></div>
         <p className="hint">Define a polyline, circular arc or cubic Bézier path in model coordinates (m). Curves are adaptively approximated and sampled along cumulative arc length. Samples outside the mesh are retained as gaps; no spatial extrapolation beyond the mesh is performed.</p>
