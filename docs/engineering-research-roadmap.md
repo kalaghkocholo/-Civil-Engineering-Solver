@@ -615,8 +615,8 @@ Implemented on `main` after the original homogeneous/chained hanging-node regres
 - [x] Added an independently assembled small-system reference for one affine Q4 hanging-node row. The reference assembles element stiffness and nodal loads, constructs its own transformation and affine vector, and solves the reduced free system with partial-pivot Gaussian elimination.
 - [x] Compared every nodal displacement with the production dense Q4 result at a declared (10^{-9}) decimal-place comparison precision; checked the reduced-system residual against (10^{-8}).
 - [x] Added an independent generalized-reaction comparison using (T^T(Ku-F)), including each prescribed support component.
-- [ ] Extended the independent fixture with nonzero vertical loading and an independent moment-equilibrium check. The associated CI run must pass before this item is accepted.
+- [x] Extended the independent fixture with nonzero vertical loading and independently computed global moment equilibrium from applied nodal loads and support reactions; the dedicated CI run passed.
+- [x] Compared both sparse-PCG and sparse-direct Q4 outputs against the independent Gaussian-elimination reference for every nodal displacement, reduced residual and generalized support reaction; this closes the sparse-backend comparison gap for this fixture.
 - [ ] Extend the independent reference to multiple independent affine constraint rows and mixed prescribed/free master configurations.
-- [ ] Add sparse-PCG and sparse-direct comparisons against this independent reference, not only against each other.
 
-**Evidence boundary:** the independent reference currently validates a single affine constraint row in a small linear plane-stress Q4 fixture. It does not validate arbitrary MPC graphs, arbitrary constraint matrices, nonlinear analysis, or general Lagrange-multiplier reaction decomposition.
+**Evidence boundary:** the independent reference validates one affine constraint row in a small linear plane-stress Q4 fixture across dense, sparse-PCG and sparse-direct backends. It does not validate arbitrary MPC graphs, multiple independent affine rows, arbitrary constraint matrices, nonlinear analysis, or general Lagrange-multiplier reaction decomposition.
