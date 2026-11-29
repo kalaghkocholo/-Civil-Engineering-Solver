@@ -94,6 +94,21 @@ describe("Global Q4 plane-stress/plane-strain solver", () => {
     expect(result.forceBalance.resultant).toBeLessThan(1e-3);
   });
 
+  it("retains the affine patch at near-incompressible plane strain with B-bar", () => {
+    const nearIncompressibleMaterial = { ...material, nu: 0.4999 };
+    const base = patchModel();
+    const model: PlaneStressQ4Model = { ...base, materials: [nearIncompressibleMaterial] };
+    const result = solveQ4_2D(model, "plane-strain");
+    for (const node of model.nodes) {
+      expect(Number.isFinite(result.displacement[node.id].ux)).toBe(true);
+      expect(Number.isFinite(result.displacement[node.id].uy)).toBe(true);
+      expect(result.displacement[node.id].ux).toBeCloseTo(affine(node.x, node.y).ux, 9);
+      expect(result.displacement[node.id].uy).toBeCloseTo(affine(node.x, node.y).uy, 9);
+    }
+    expect(result.forceBalance.resultant).toBeLessThan(1e-3);
+    expect(result.freeDofResidual).toBeLessThan(1e-3);
+  });
+
   it("integrates Q4 body-force density and reports balanced reactions", () => {
     const model: PlaneStressQ4Model = {
       nodes: [

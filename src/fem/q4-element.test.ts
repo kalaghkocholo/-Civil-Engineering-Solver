@@ -81,6 +81,22 @@ describe("Bilinear Q4 quadrilateral element", () => {
     }
   });
 
+  it("uses a constant element-averaged volumetric B operator for plane-strain Q4", () => {
+    const distorted: [Node2D, Node2D, Node2D, Node2D] = [
+      { id: "A", x: 0, y: 0 }, { id: "B", x: 2, y: 0.2 },
+      { id: "C", x: 2.5, y: 1.2 }, { id: "D", x: 0.5, y: 1 }
+    ];
+    const matrices = computeQ4ElementMatrices(distorted, material, "plane-strain");
+    const volumetricRows = matrices.integrationPoints.map(point =>
+      point.B[0].map((value, index) => value + point.B[1][index])
+    );
+    for (let point = 1; point < volumetricRows.length; point++) {
+      for (let dof = 0; dof < 8; dof++) {
+        expect(volumetricRows[point][dof]).toBeCloseTo(volumetricRows[0][dof], 12);
+      }
+    }
+  });
+
   it("recovers out-of-plane stress and three-dimensional von Mises for plane strain", () => {
     const displacement = nodes.flatMap(node => [
       1e-4 * node.x + 1.5e-4 * node.y,
