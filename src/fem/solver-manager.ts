@@ -4,9 +4,9 @@
  */
 import type { PlaneStressCSTModel, PlaneStressQ4Model } from "../domain/model";
 import { MAX_CST_DENSE_DOF, solveCST2D, type CSTFormulation, type PlaneStressCSTResult } from "./plane-stress-cst";
-import { solveCST2DSparse, type SparseCSTOptions, type SparsePlaneStressCSTResult } from "./plane-stress-cst-sparse";
+import { MAX_SPARSE_CST_DOF, solveCST2DSparse, type SparseCSTOptions, type SparsePlaneStressCSTResult } from "./plane-stress-cst-sparse";
 import { MAX_Q4_DENSE_DOF, solveQ4_2D, type PlaneStressQ4Result } from "./plane-stress-q4";
-import { solveQ4_2DSparse, type SparseQ4Options, type SparsePlaneStressQ4Result } from "./plane-stress-q4-sparse";
+import { MAX_SPARSE_Q4_DOF, solveQ4_2DSparse, type SparseQ4Options, type SparsePlaneStressQ4Result } from "./plane-stress-q4-sparse";
 import type { Q4HangingNodeConstraint } from "./q4-hanging-node";
 
 export type SolverBackend = "auto" | "dense" | "sparse";
@@ -57,6 +57,15 @@ export function chooseLinearSolverBackend(
   };
 }
 
+function assertBackendCapacity(selection: SolverSelection, denseLimit: number, sparseLimit: number): void {
+  const limit = selection.selectedBackend === "dense" ? denseLimit : sparseLimit;
+  if (selection.dofCount > limit) {
+    throw new Error(
+      `Selected ${selection.selectedBackend} backend supports at most ${limit} DOFs; model requires ${selection.dofCount}. Reduce the model or select a supported engine.`
+    );
+  }
+}
+
 function configuredThreshold(options: SolverManagerOptions, denseLimit: number): number {
   return options.denseThreshold ?? denseLimit;
 }
@@ -66,6 +75,7 @@ export function solveCSTWithManagedSolver(
 ): ManagedCSTResult {
   const selection = chooseLinearSolverBackend(2 * model.nodes.length, options.backend ?? "auto",
     configuredThreshold(options, MAX_CST_DENSE_DOF));
+  assertBackendCapacity(selection, MAX_CST_DENSE_DOF, MAX_SPARSE_CST_DOF);
   const result = selection.selectedBackend === "dense"
     ? solveCST2D(model, formulation)
     : solveCST2DSparse(model, formulation, {
@@ -91,6 +101,7 @@ export function solveQ4WithManagedSolver(
   const requestedBackend = options.backend ?? (sparseAlgorithmRequested ? "sparse" : "auto");
   const selection = chooseLinearSolverBackend(2 * model.nodes.length, requestedBackend,
     configuredThreshold(options, MAX_Q4_DENSE_DOF));
+  assertBackendCapacity(selection, MAX_Q4_DENSE_DOF, MAX_SPARSE_Q4_DOF);
   const result = selection.selectedBackend === "dense"
     ? solveQ4_2D(model, formulation, hangingNodeConstraints)
     : solveQ4_2DSparse(model, formulation, {

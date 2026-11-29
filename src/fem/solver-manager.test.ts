@@ -47,6 +47,21 @@ describe("linear FEM solver manager", () => {
     expect(chooseLinearSolverBackend(20, "sparse").reason).toMatch(/explicitly requested/);
     expect(chooseLinearSolverBackend(400, "dense").selectedBackend).toBe("dense");
   });
+  it("fails early when an explicitly selected backend exceeds its DOF capacity", () => {
+    const small = q4Patch(2);
+    expect(() => solveQ4WithManagedSolver(small, "plane-stress", { backend: "dense", denseThreshold: 300 }))
+      .not.toThrow();
+    const tooLargeForDense = q4Patch(12);
+    expect(() => solveQ4WithManagedSolver(tooLargeForDense, "plane-stress", { backend: "dense" }))
+      .toThrow(/dense backend supports at most 300 DOFs/);
+    const oversized = {
+      ...small,
+      nodes: Array.from({ length: 5001 }, (_, index) => ({ id: `X${index}`, x: index, y: 0 }))
+    };
+    expect(() => solveQ4WithManagedSolver(oversized, "plane-stress", { backend: "sparse" }))
+      .toThrow(/sparse backend supports at most 10000 DOFs/);
+  });
+
   it("rejects invalid DOF counts, backend names and thresholds", () => {
     expect(() => chooseLinearSolverBackend(0)).toThrow(/positive integer/);
     expect(() => chooseLinearSolverBackend(4, "invalid" as never)).toThrow(/backend/);
