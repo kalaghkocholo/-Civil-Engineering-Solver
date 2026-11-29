@@ -21,7 +21,6 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-          cache: npm
       - name: Resolve and validate dependency lock
         run: |
           npm install --package-lock-only --ignore-scripts
