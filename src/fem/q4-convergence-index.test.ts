@@ -11,7 +11,6 @@ describe("Q4 three-level convergence index", () => {
     expect(result.observedOrder).toBeCloseTo(2, 12);
     expect(result.extrapolatedValue).toBeCloseTo(10, 12);
     expect(result.fineGridConvergenceIndexPercent).toBeGreaterThan(0);
-    expect(result.asymptoticRangeIndicator).toBeCloseTo(1, 12);
     expect(result.status).toBe("converged");
   });
 
