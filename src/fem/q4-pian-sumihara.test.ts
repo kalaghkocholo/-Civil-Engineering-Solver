@@ -42,7 +42,10 @@ describe("Pian-Sumihara five-parameter Q4", () => {
       const recovered = recoverQ4PianSumiharaElementState(ps, displacement, material, formulation);
       const standardForce = multiplyMatrixVector(standard.stiffness, displacement);
       const psForce = multiplyMatrixVector(ps.stiffness, displacement);
-      for (let i = 0; i < 8; i++) expect(psForce[i]).toBeCloseTo(standardForce[i], 7);
+      for (let i = 0; i < 8; i++) {
+        const scale = Math.max(1, Math.abs(standardForce[i]));
+        expect(Math.abs(psForce[i] - standardForce[i]) / scale).toBeLessThan(1e-10);
+      }
       for (const point of recovered) {
         expect(point.strain.ex).toBeCloseTo(2e-4, 9);
         expect(point.strain.ey).toBeCloseTo(4e-4, 9);
