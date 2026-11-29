@@ -1,6 +1,6 @@
 import type { PlaneStressQ4Model } from "../../domain/model";
 import { generateStructuredQ4Rectangle } from "../mesh-generator";
-import { solveQ4_2D, MAX_Q4_DENSE_DOF } from "../plane-stress-q4";
+import { solveQ4_2D, MAX_Q4_DENSE_DOF, type Q4ElementFormulation } from "../plane-stress-q4";
 import { solveQ4_2DSparse } from "../plane-stress-q4-sparse";
 
 export type Q4CantileverOptions = {
@@ -11,6 +11,7 @@ export type Q4CantileverOptions = {
   poissonRatio?: number;
   tipLoad?: number;
   shearCorrection?: number;
+  elementFormulation?: Q4ElementFormulation;
 };
 
 export type Q4CantileverResolution = {
@@ -43,6 +44,7 @@ export type Q4CantileverStudy = {
   assumptions: {
     reference: "Timoshenko beam approximation";
     shearCorrection: number;
+    elementFormulation: Q4ElementFormulation;
     note: string;
   };
   rows: Q4CantileverStudyRow[];
@@ -125,7 +127,8 @@ export function runQ4CantileverStudy(
     youngsModulus: suppliedOptions.youngsModulus ?? 200e9,
     poissonRatio: suppliedOptions.poissonRatio ?? 0.3,
     tipLoad: suppliedOptions.tipLoad ?? 1_000,
-    shearCorrection: suppliedOptions.shearCorrection ?? 5 / 6
+    shearCorrection: suppliedOptions.shearCorrection ?? 5 / 6,
+    elementFormulation: suppliedOptions.elementFormulation ?? "standard"
   };
   validateOptions(options);
 
@@ -143,8 +146,12 @@ export function runQ4CantileverStudy(
     const model = createCantileverModel(resolution.divisionsX, resolution.divisionsY, options);
     const dofs = model.nodes.length * 2;
     const start = performance.now();
-    const dense = dofs <= MAX_Q4_DENSE_DOF ? solveQ4_2D(model, "plane-stress") : null;
-    const sparse = dense ? null : solveQ4_2DSparse(model, "plane-stress", { tolerance: 1e-8 });
+    const dense = dofs <= MAX_Q4_DENSE_DOF
+      ? solveQ4_2D(model, "plane-stress", [], { elementFormulation: options.elementFormulation })
+      : null;
+    const sparse = dense ? null : solveQ4_2DSparse(model, "plane-stress", {
+      tolerance: 1e-8, elementFormulation: options.elementFormulation
+    });
     const elapsedMs = performance.now() - start;
     const solved = dense ?? sparse!;
     const centerRow = resolution.divisionsY / 2;
@@ -185,6 +192,7 @@ export function runQ4CantileverStudy(
     assumptions: {
       reference: "Timoshenko beam approximation",
       shearCorrection: options.shearCorrection,
+      elementFormulation: options.elementFormulation,
       note: "Uniform end traction is compared with a 1D Timoshenko beam estimate. End effects, 2D elasticity, mesh locking and discretization error are not removed; this is a diagnostic trend study, not an exact-solution proof."
     },
     rows
