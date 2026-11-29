@@ -1,6 +1,6 @@
 import type { PlaneStressCSTModel, PlaneStressQ4Model } from "../domain/model";
 import type { PlaneStressCSTResult, CSTFormulation } from "./plane-stress-cst";
-import type { PlaneStressQ4Result } from "./plane-stress-q4";
+import type { PlaneStressQ4Result, Q4ElementFormulation } from "./plane-stress-q4";
 import type { SparsePlaneStressQ4Result } from "./plane-stress-q4-sparse";
 import type { SparsePlaneStressCSTResult } from "./plane-stress-cst-sparse";
 import type { KirschConvergenceRow, PlateHoleBenchmarkOptions, PlateHoleBenchmarkDefinition, PlateHoleBenchmarkEvaluation } from "./benchmarks/plate-hole";
@@ -27,7 +27,7 @@ export type KirschBenchmarkWorkerResult = {
 
 type WorkerTask =
   | { task: "solve"; model: PlaneStressCSTModel; method: SolverMethod; formulation: CSTFormulation }
-  | { task: "solve-q4"; model: PlaneStressQ4Model; method: Q4SolverMethod; formulation: CSTFormulation; ordering?: Q4SparseOrdering }
+  | { task: "solve-q4"; model: PlaneStressQ4Model; method: Q4SolverMethod; formulation: CSTFormulation; ordering?: Q4SparseOrdering; elementFormulation?: Q4ElementFormulation }
   | { task: "kirsch-study" }
   | { task: "kirsch-benchmark"; method: SolverMethod; options?: PlateHoleBenchmarkOptions }
   | { task: "q4-cantilever-study" }
@@ -88,8 +88,8 @@ export function solveCST2DInWorker(
   return requestWorker<WorkspaceSolveResult>({ task: "solve", model, formulation, method });
 }
 
-export function solveQ4_2DInWorker(model: PlaneStressQ4Model, formulation: CSTFormulation, method: Q4SolverMethod = "dense", ordering: Q4SparseOrdering = "rcm"): Promise<WorkspaceQ4SolveResult> {
-  return requestWorker<WorkspaceQ4SolveResult>({ task: "solve-q4", model, formulation, method, ordering });
+export function solveQ4_2DInWorker(model: PlaneStressQ4Model, formulation: CSTFormulation, method: Q4SolverMethod = "dense", ordering: Q4SparseOrdering = "rcm", elementFormulation: Q4ElementFormulation = "standard"): Promise<WorkspaceQ4SolveResult> {
+  return requestWorker<WorkspaceQ4SolveResult>({ task: "solve-q4", model, formulation, method, ordering, elementFormulation });
 }
 
 export function runKirschBenchmarkInWorker(
