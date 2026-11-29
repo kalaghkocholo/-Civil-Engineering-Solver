@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { PlaneStressQ4Model } from "../domain/model";
 import { createStructuredQ4Model } from "./mesh-generator";
 import { analyzeQ4AdaptiveTopology, createQ4AdaptiveMeshRefinementPlan, createQ4RefinementClosurePlan } from "./q4-adaptive-topology";
 import type { Q4StressErrorEstimate } from "./q4-stress-error";
@@ -25,6 +26,32 @@ describe("Q4 adaptive topology", () => {
     expect(() => analyzeQ4AdaptiveTopology(repeated)).toThrow(/four distinct/);
     const missing = { ...base, elements: [{ ...base.elements[0], nodes: ["N1", "N2", "missing", "N4"] as [string,string,string,string] }] };
     expect(() => analyzeQ4AdaptiveTopology(missing)).toThrow(/missing node/);
+  });
+
+  it("detects partial coarse-fine edge neighbors and closes 2:1 refinement", () => {
+    const nonconforming: PlaneStressQ4Model = {
+      nodes: [
+        { id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 },
+        { id: "C", x: 1, y: 1 }, { id: "D", x: 0, y: 1 },
+        { id: "E", x: 2, y: 0 }, { id: "F", x: 2, y: 0.5 },
+        { id: "G", x: 2, y: 1 }, { id: "H", x: 1, y: 0.5 }
+      ],
+      materials: [material],
+      elements: [
+        { id: "coarse", nodes: ["A", "B", "C", "D"], material: "Steel" },
+        { id: "fine-lower", nodes: ["B", "E", "F", "H"], material: "Steel" },
+        { id: "fine-upper", nodes: ["H", "F", "G", "C"], material: "Steel" }
+      ],
+      loads: [], supports: []
+    };
+    const topology = analyzeQ4AdaptiveTopology(nonconforming);
+    expect(topology.elementNeighbors.coarse).toEqual(["fine-lower", "fine-upper"]);
+    const plan = createQ4RefinementClosurePlan(nonconforming, ["coarse"], {
+      coarse: 1, "fine-lower": 0, "fine-upper": 0
+    });
+    expect(plan.selectedElementIds).toEqual(["coarse", "fine-lower", "fine-upper"]);
+    expect(plan.closureElementIds).toEqual(["fine-lower", "fine-upper"]);
+    expect(plan.resultingLevels).toEqual({ coarse: 2, "fine-lower": 1, "fine-upper": 1 });
   });
 
   it("rejects duplicate element connectivity and degenerate geometry", () => {
