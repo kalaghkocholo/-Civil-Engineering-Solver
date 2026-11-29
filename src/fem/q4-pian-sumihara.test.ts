@@ -303,8 +303,8 @@ describe("Pian-Sumihara five-parameter Q4", () => {
   it.each(["plane-stress", "plane-strain"] as const)(
     "passes an independent affine stress patch on a severely distorted convex Q4 in %s",
     formulation => {
-      // Convex but strongly skewed quadrilateral. Minimum scaled Jacobian
-      // at the 2x2 Gauss points is about 0.284; all determinants stay positive.
+      // Convex but strongly skewed quadrilateral. The minimum scaled
+      // Jacobian over Gauss points and parent corners is about 0.090.
       const nodes: [Node2D, Node2D, Node2D, Node2D] = [
         { id: "A", x: 0, y: 0 },
         { id: "B", x: 4, y: 0 },
