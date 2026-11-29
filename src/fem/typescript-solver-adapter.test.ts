@@ -62,10 +62,13 @@ describe("TypeScript continuum engine adapter", () => {
     expect(result.results).toBeUndefined();
   });
 
-  it("rejects a request whose actual DOFs exceed the declared resource budget", async () => {
+  it("returns an explicit failure envelope when actual DOFs exceed the declared resource budget", async () => {
     const adapter = new TypeScriptContinuumSolverAdapter();
-    await expect(adapter.solve({
+    const result = await adapter.solve({
       ...request, resourceLimits: { maxDof: 7 }
-    })).rejects.toThrow(/request-dof-budget/);
+    });
+    expect(result.status).toBe("failed");
+    expect(result.diagnostics[0].message).toContain("request-dof-budget");
+    expect(result.results).toBeUndefined();
   });
 });
