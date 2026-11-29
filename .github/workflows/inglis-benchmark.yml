@@ -1,0 +1,50 @@
+name: Inglis adaptive evidence run
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_cycles:
+        description: Adaptive cycles per strategy (1–2)
+        required: true
+        default: "1"
+        type: choice
+        options:
+          - "1"
+          - "2"
+      max_dof:
+        description: Maximum DOFs per adaptive solve
+        required: true
+        default: "3500"
+        type: choice
+        options:
+          - "2500"
+          - "3500"
+          - "5000"
+          - "8000"
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - name: Run paired Inglis mesh/domain study
+        env:
+          RUN_INGLIS_PRODUCTION: "1"
+          INGLIS_MAX_CYCLES: ${{ inputs.max_cycles }}
+          INGLIS_MAX_DOF: ${{ inputs.max_dof }}
+        run: npx vitest run src/fem/benchmarks/q4-inglis-production.test.ts --reporter=verbose
+      - name: Upload numerical evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: inglis-adaptive-production-${{ github.sha }}
+          path: artifacts/inglis-adaptive-production.json
+          if-no-files-found: error
+          retention-days: 90

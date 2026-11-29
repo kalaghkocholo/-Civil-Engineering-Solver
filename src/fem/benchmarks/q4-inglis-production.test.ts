@@ -1,0 +1,77 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { describe, expect, it } from "vitest";
+import { runQ4InglisAdaptiveBudgetStudy } from "./q4-inglis-adaptive-study";
+
+const enabled = process.env.RUN_INGLIS_PRODUCTION === "1";
+
+describe("production Inglis adaptive evidence run", () => {
+  it.skipIf(!enabled)("records the complete paired mesh/domain matrix as a JSON artifact", async () => {
+    const maxCycles = Number(process.env.INGLIS_MAX_CYCLES ?? "1");
+    const maxDegreesOfFreedom = Number(process.env.INGLIS_MAX_DOF ?? "3500");
+    if (!Number.isSafeInteger(maxCycles) || maxCycles < 1 || maxCycles > 2) {
+      throw new Error("INGLIS_MAX_CYCLES must be 1 or 2.");
+    }
+    if (!Number.isSafeInteger(maxDegreesOfFreedom) || maxDegreesOfFreedom < 1500 || maxDegreesOfFreedom > 8000) {
+      throw new Error("INGLIS_MAX_DOF must be between 1500 and 8000.");
+    }
+    const study = runQ4InglisAdaptiveBudgetStudy({
+      meshLevels: [
+        { circumferentialDivisions: 16, radialDivisions: 4 },
+        { circumferentialDivisions: 24, radialDivisions: 6 },
+        { circumferentialDivisions: 32, radialDivisions: 8 }
+      ],
+      halfWidths: [4, 6],
+      sampleOffsets: [0.1, 0.25, 0.5],
+      maxCycles,
+      maxDegreesOfFreedom
+    });
+    expect(study.cases).toHaveLength(6);
+    for (const item of study.cases) {
+      for (const row of item.comparison.rows) {
+        expect(Number.isFinite(row.rmsNormalizedError)).toBe(true);
+        expect(Number.isFinite(row.relativeResidual)).toBe(true);
+        expect(row.relativeResidual).toBeLessThanOrEqual(1e-9);
+        expect(row.forceBalanceRelative).toBeLessThan(1e-7);
+        expect(row.samples).toHaveLength(3);
+        expect(row.samples.every(sample => sample.mappingResidual <= 1e-9)).toBe(true);
+      }
+    }
+    const report = {
+      schemaVersion: 1,
+      gitCommit: process.env.GITHUB_SHA ?? "local",
+      configuration: {
+        meshLevels: study.cases.slice(0, 3).map(item => item.meshLevel),
+        halfWidths: [4, 6],
+        sampleOffsets: [0.1, 0.25, 0.5],
+        maxCycles,
+        maxDegreesOfFreedom,
+        solver: "sparse-IC0-PCG",
+        quantityOfInterest: "sigma_yy at exact physical points x=a+offset, y=0",
+        analyticalReference: "Oore & Oore (2024), Eq. 37, infinite-plate elliptical-hole field"
+      },
+      domainBaselineHalfWidth: study.domainBaselineHalfWidth,
+      cases: study.cases,
+      interpretation: study.interpretation,
+      limitations: [
+        "Finite square domain is not the infinite-plate analytical domain.",
+        "Ellipse boundary is represented by straight-sided Q4 elements.",
+        "Exact-point recovery removes nearest-Gauss location bias, not FE interpolation or geometry error.",
+        "Global Dörfler and critical-zone weighting are not constrained to equal DOF or runtime.",
+        "Adaptive estimator is heuristic; no certified error bound or universal winner is claimed."
+      ]
+    };
+    await mkdir("artifacts", { recursive: true });
+    await writeFile("artifacts/inglis-adaptive-production.json", JSON.stringify(report, null, 2), "utf8");
+    const rows = study.cases.flatMap(item => item.comparison.rows.map(row => ({
+      halfWidth: item.halfWidth,
+      mesh: `${item.meshLevel.circumferentialDivisions}x${item.meshLevel.radialDivisions}`,
+      strategy: row.strategy,
+      dofs: row.dofs,
+      cycles: row.cyclesCompleted,
+      rms: row.rmsNormalizedError,
+      residual: row.relativeResidual,
+      forceBalance: row.forceBalanceRelative
+    })));
+    console.log("INGLIS_PRODUCTION_RESULTS", JSON.stringify(rows));
+  });
+});

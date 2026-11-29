@@ -16,3 +16,8 @@ The study composes the paired adaptive experiment into a matrix of at least thre
 This is a controlled numerical experiment, not a certification exercise. The strategies are not forced to equal DOFs or runtime. The finite square, faceted ellipse and heuristic adaptive estimator remain sources of discrepancy. Exact-point recovery removes nearest-Gauss sampling-location bias, but it does not remove finite-element interpolation error, geometry approximation error or finite-domain effects. The measured local edge length and error trends do not establish asymptotic convergence or a certified error bound. No strategy is presumed superior.
 
 Automated coverage uses three mesh levels and two finite domains with a deliberately small problem size. Production-scale runs should record their full returned case matrix before any engineering conclusion is drawn.
+
+
+## Reproducible production evidence run
+
+A manually triggered GitHub Actions workflow, `.github/workflows/inglis-benchmark.yml`, runs the six-case 3-mesh-level x 2-domain matrix with exact-point QoI recovery and stores the complete numerical output as the `inglis-adaptive-production-<commit>` artifact. The workflow exposes one or two adaptive cycles and a per-solve DOF cap (2,500–8,000). The default run is deliberately bounded; increase its settings only after reviewing runtime and solver diagnostics. Automated assertions gate the artifact on finite QoI errors, PCG relative residual <= 1e-9, normalized force balance < 1e-7 and inverse-mapping residual <= 1e-9. The artifact preserves all case rows and sample-level coordinates for later analysis. This is reproducible numerical evidence, not independent validation or a certified error bound.

@@ -135,7 +135,7 @@ export function runQ4InglisAdaptiveBudgetStudy(
       "The first-layer maximum edge length is a measured local resolution indicator adjacent to the ellipse, not a global mesh-size theorem or an asymptotic convergence guarantee.",
       "Domain sensitivity is the absolute change in normalized RMS QoI error relative to the largest finite square supplied at the same mesh level and strategy; the baseline is not an infinite-domain solution.",
       "The two strategies are not forced to equal DOFs. The achieved fractional DOF gap, solver residual, force balance, sampling distances and QoI errors must be read together.",
-      "Nearest-Gauss sampling, polygonal ellipse geometry and the heuristic adaptive estimator remain limitations. This study does not certify an error bound or imply universal superiority."
+      "Exact-point stress recovery removes nearest-Gauss sampling-location bias, but polygonal ellipse geometry and the heuristic adaptive estimator remain limitations. This study does not certify an error bound or imply universal superiority."
     ]
   };
 }
