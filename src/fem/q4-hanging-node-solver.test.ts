@@ -111,6 +111,9 @@ describe("Q4 hanging-node MPC enforcement", () => {
       ...constraints[0], slaveNodeId: "absent"
     }])).toThrow(/missing slave or master/);
     expect(() => solveQ4_2D(refined, "plane-stress", [constraints[0], constraints[0]])).toThrow(/duplicate slave/);
+    const extrapolating = { ...constraints[0], weights: [1.5, -0.5] as [number, number] };
+    expect(() => solveQ4_2D(refined, "plane-stress", [extrapolating])).toThrow(/invalid interpolation data/);
+    expect(() => solveQ4_2DSparse(refined, "plane-stress", {}, [extrapolating])).toThrow(/invalid interpolation data/);
     expect(() => solveQ4_2D(refined, "plane-stress", [{
       ...constraints[0], masterNodeIds: [constraints[0].slaveNodeId, constraints[0].masterNodeIds[1]]
     }])).toThrow(/self-reference/);
