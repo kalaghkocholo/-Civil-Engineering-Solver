@@ -7,16 +7,19 @@ export type Q4LockingStudyReport = {
   cookMembrane: {
     standard: CookMembraneResult[];
     pianSumihara: CookMembraneResult[];
+    eas5: CookMembraneResult[];
   };
   cantilevers: Array<{
     slendernessRatio: number;
     reference: "Timoshenko beam approximation";
     standard: Q4CantileverStudyRow[];
     pianSumihara: Q4CantileverStudyRow[];
+    eas5: Q4CantileverStudyRow[];
   }>;
   nearIncompressibleCylinder: {
     standard: Q4LameCylinderRow[];
     pianSumihara: Q4LameCylinderRow[];
+    eas5: Q4LameCylinderRow[];
   };
   limitations: string[];
 };
@@ -25,11 +28,13 @@ export function runQ4LockingStudy(): Q4LockingStudyReport {
   const divisions = [2, 4, 8, 16, 24, 30];
   const cookMembrane = {
     standard: runQ4CookMembraneStudy(divisions, { elementFormulation: "standard" }),
-    pianSumihara: runQ4CookMembraneStudy(divisions, { elementFormulation: "pian-sumihara" })
+    pianSumihara: runQ4CookMembraneStudy(divisions, { elementFormulation: "pian-sumihara" }),
+    eas5: runQ4CookMembraneStudy(divisions, { elementFormulation: "eas5" })
   };
   const nearIncompressibleCylinder = {
     standard: runQ4LameCylinderStudy({ elementFormulation: "standard" }),
-    pianSumihara: runQ4LameCylinderStudy({ elementFormulation: "pian-sumihara" })
+    pianSumihara: runQ4LameCylinderStudy({ elementFormulation: "pian-sumihara" }),
+    eas5: runQ4LameCylinderStudy({ elementFormulation: "eas5" })
   };
   const cantilevers = [4, 10, 20, 40].map(slendernessRatio => {
     const resolutions = [
@@ -43,11 +48,13 @@ export function runQ4LockingStudy(): Q4LockingStudyReport {
     };
     const standard = runQ4CantileverStudy(resolutions, { ...options, elementFormulation: "standard" });
     const pianSumihara = runQ4CantileverStudy(resolutions, { ...options, elementFormulation: "pian-sumihara" });
+    const eas5 = runQ4CantileverStudy(resolutions, { ...options, elementFormulation: "eas5" });
     return {
       slendernessRatio,
       reference: standard.assumptions.reference,
       standard: standard.rows,
-      pianSumihara: pianSumihara.rows
+      pianSumihara: pianSumihara.rows,
+      eas5: eas5.rows
     };
   });
   return {
@@ -58,7 +65,8 @@ export function runQ4LockingStudy(): Q4LockingStudyReport {
     limitations: [
       "Cook membrane is a standard plane-stress Q4 shear-locking diagnostic; its reference is an accepted benchmark value, not experimental validation.",
       "Cantilever comparison uses a 1D Timoshenko beam approximation; end effects and 2D continuum differences remain.",
-      "Pian-Sumihara is a hybrid assumed-stress formulation and is not an EAS element; no EAS/incompatible-mode formulation is included yet.",
+      "Pian-Sumihara is a hybrid assumed-stress formulation; Q4E5 is the separate Simo-Rifai five-parameter enhanced-assumed-strain formulation.",
+      "Q4E5 Gauss-point stresses are constitutive samples from the enhanced strain field, not the variational stress projection described by Simo-Rifai (1990, Section 3.3).",
       "The Lamé cylinder is a near-incompressible plane-strain benchmark with polygonal quarter-annulus geometry; mesh-convergence and geometry-error interpretation remain necessary.",
       "No hourglass stabilization is implemented or evaluated by this study."
     ]
