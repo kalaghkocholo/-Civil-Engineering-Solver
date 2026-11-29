@@ -59,7 +59,7 @@ describe("Simo-Rifai five-parameter Q4 EAS5", () => {
     const displacement = affineDisplacement(nodes);
     for (const formulation of ["plane-stress", "plane-strain"] as const) {
       const eas = computeQ4EAS5ElementMatrices(nodes, material, formulation);
-      const compatible = computeQ4ElementMatrices(nodes, material, "plane-stress");
+      const compatible = computeQ4ElementMatrices(nodes, material, formulation);
       const forceEas = multiplyVector(eas.stiffness, displacement);
       const forceCompatible = multiplyVector(compatible.stiffness, displacement);
       for (let dof = 0; dof < 8; dof++) {
