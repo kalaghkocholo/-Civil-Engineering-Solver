@@ -32,6 +32,19 @@ describe("Q4 locking evidence matrix", () => {
         if (row.relativeResidual !== null) expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
       }
     }
+    for (const rows of [report.nearIncompressibleCylinder.standard, report.nearIncompressibleCylinder.pianSumihara]) {
+      expect(rows.map(row => row.radialDivisions)).toEqual([4, 8, 16, 24]);
+      for (const row of rows) {
+        expect(row.innerRadialDisplacement).toBeGreaterThan(0);
+        expect(row.outerRadialDisplacement).toBeGreaterThan(0);
+        expect(Number.isFinite(row.innerRelativeError)).toBe(true);
+        expect(Number.isFinite(row.outerRelativeError)).toBe(true);
+        expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
+        expect(row.forceBalance).toBeLessThan(1e-5);
+        expect(Math.abs(row.momentBalanceResidual)).toBeLessThan(1e-5);
+        expect(row.solverIterations).toBeGreaterThan(0);
+      }
+    }
     expect(report.limitations.some(value => value.includes("not an EAS element"))).toBe(true);
   }, 180_000);
 });
