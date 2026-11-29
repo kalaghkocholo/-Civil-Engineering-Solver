@@ -171,7 +171,7 @@ export function solveQ4_2D(
   }
   // Eliminate hanging-node slave DOFs through an exact linear transformation.
   // Slave components are recursively expanded to independent coarse-edge DOFs.
-  const slaveExpressions = new Map<number, { masterDofs: [number, number]; weights: [number, number] }>();
+  const slaveExpressions = new Map<number, { masterDofs: [number, number]; weights: [number, number]; offset: number }>();
   for (const constraint of hangingNodeConstraints) {
     if (!constraint.slaveNodeId || !Array.isArray(constraint.masterNodeIds) || constraint.masterNodeIds.length !== 2
       || constraint.masterNodeIds[0] === constraint.masterNodeIds[1]
@@ -206,38 +206,43 @@ export function solveQ4_2D(
       ) > geometryTolerance) {
       throw new Error("Q4 hanging-node MPC interpolation does not match the slave and master node geometry.");
     }
-    for (let offset = 0; offset < 2; offset++) {
-      const slaveDof = slaveStart + offset;
-      const masterDofs: [number, number] = [masterA + offset, masterB + offset];
+    for (let offsetIndex = 0; offsetIndex < 2; offsetIndex++) {
+      const slaveDof = slaveStart + offsetIndex;
+      const masterDofs: [number, number] = [masterA + offsetIndex, masterB + offsetIndex];
       if (masterDofs.includes(slaveDof) || slaveExpressions.has(slaveDof)) {
         throw new Error("Q4 hanging-node MPC contains a self-reference or duplicate slave DOF.");
       }
-      slaveExpressions.set(slaveDof, { masterDofs, weights: [...constraint.weights] });
+      const offset = constraint.offsets?.[offsetIndex];
+      if (offset !== undefined && !Number.isFinite(offset)) throw new Error("Q4 hanging-node MPC offsets must be finite.");
+      slaveExpressions.set(slaveDof, { masterDofs, weights: [...constraint.weights], offset: offset ?? 0 });
     }
   }
   const independentDofs = Array.from({ length: dofCount }, (_, i) => i).filter(i => !slaveExpressions.has(i));
   const independentIndex = new Map(independentDofs.map((dof, index) => [dof, index]));
   type TransformTerm = { index: number; weight: number };
-  const expansionCache = new Map<number, TransformTerm[]>();
+  const expansionCache = new Map<number, { terms: TransformTerm[]; offset: number }>();
   const resolving = new Set<number>();
-  const expandToIndependent = (dof: number): TransformTerm[] => {
+  const expandToIndependent = (dof: number): { terms: TransformTerm[]; offset: number } => {
     const cached = expansionCache.get(dof);
     if (cached) return cached;
     const expression = slaveExpressions.get(dof);
     if (!expression) {
       const index = independentIndex.get(dof);
       if (index === undefined) throw new Error("Q4 MPC expansion could not map a master DOF to the independent system.");
-      const term = [{ index, weight: 1 }];
-      expansionCache.set(dof, term);
-      return term;
+      const result = { terms: [{ index, weight: 1 }], offset: 0 };
+      expansionCache.set(dof, result);
+      return result;
     }
     if (resolving.has(dof)) {
       throw new Error("Cyclic Q4 hanging-node MPC constraints are invalid.");
     }
     resolving.add(dof);
     const combined = new Map<number, number>();
+    let affineOffset = expression.offset;
     for (let master = 0; master < 2; master++) {
-      for (const term of expandToIndependent(expression.masterDofs[master])) {
+      const expandedMaster = expandToIndependent(expression.masterDofs[master]);
+      affineOffset += expression.weights[master] * expandedMaster.offset;
+      for (const term of expandedMaster.terms) {
         combined.set(term.index, (combined.get(term.index) ?? 0) + expression.weights[master] * term.weight);
       }
     }
@@ -245,13 +250,16 @@ export function solveQ4_2D(
     const terms = [...combined]
       .filter(([, weight]) => Math.abs(weight) > 1e-15)
       .map(([index, weight]) => ({ index, weight }));
-    if (terms.length === 0 || terms.some(term => !Number.isFinite(term.weight))) {
+    if (terms.length === 0 || terms.some(term => !Number.isFinite(term.weight)) || !Number.isFinite(affineOffset)) {
       throw new Error("Q4 hanging-node MPC expansion produced invalid independent weights.");
     }
-    expansionCache.set(dof, terms);
-    return terms;
+    const result = { terms, offset: affineOffset };
+    expansionCache.set(dof, result);
+    return result;
   };
-  const transformation: TransformTerm[][] = Array.from({ length: dofCount }, (_, dof) => expandToIndependent(dof));
+  const expandedTransformation = Array.from({ length: dofCount }, (_, dof) => expandToIndependent(dof));
+  const transformation = expandedTransformation.map(entry => entry.terms);
+  const affineOffset = expandedTransformation.map(entry => entry.offset);
 
   // A prescribed slave is admissible only if every independent master in its
   // recursively expanded expression is prescribed and the value is consistent.
@@ -262,7 +270,7 @@ export function solveQ4_2D(
     if (masterValues.some(value => value === undefined)) {
       throw new Error("A prescribed hanging-node displacement requires all independent master DOFs to be prescribed consistently.");
     }
-    const expected = terms.reduce((sum, term, index) => sum + term.weight * masterValues[index]!, 0);
+    const expected = affineOffset[slaveDof] + terms.reduce((sum, term, index) => sum + term.weight * masterValues[index]!, 0);
     if (Math.abs(actual - expected) > 1e-10 * Math.max(1, Math.abs(actual), Math.abs(expected))) {
       throw new Error("Prescribed hanging-node displacement conflicts with its MPC interpolation.");
     }
@@ -271,9 +279,10 @@ export function solveQ4_2D(
   const reducedSize = independentDofs.length;
   const transformedK = Array.from({ length: reducedSize }, () => Array(reducedSize).fill(0) as number[]);
   const transformedF = Array(reducedSize).fill(0) as number[];
+  const effectiveForce = F.map((value, row) => value - K[row].reduce((sum, coefficient, column) => sum + coefficient * affineOffset[column], 0));
   for (let row = 0; row < dofCount; row++) {
     for (const rowTerm of transformation[row]) {
-      transformedF[rowTerm.index] += rowTerm.weight * F[row];
+      transformedF[rowTerm.index] += rowTerm.weight * effectiveForce[row];
       for (let col = 0; col < dofCount; col++) {
         const stiffness = K[row][col];
         if (stiffness === 0) continue;
@@ -298,7 +307,7 @@ export function solveQ4_2D(
   const independentU = Array(reducedSize).fill(0) as number[];
   fixedIndependent.forEach((value, index) => { independentU[index] = value; });
   freeIndependent.forEach((index, position) => { independentU[index] = freeU[position]; });
-  const displacement = transformation.map(terms => terms.reduce((sum, term) => sum + term.weight * independentU[term.index], 0));
+  const displacement = transformation.map((terms, dof) => affineOffset[dof] + terms.reduce((sum, term) => sum + term.weight * independentU[term.index], 0));
   const internal = K.map(row => row.reduce((sum, value, col) => sum + value * displacement[col], 0));
   const residual = internal.map((value, index) => value - F[index]);
   if (residual.some(value => !Number.isFinite(value))) throw new Error("Q4 equilibrium residual contains non-finite values.");
