@@ -11,9 +11,10 @@ import { runKirschStressRecoveryStudy } from "./benchmarks/plate-hole";
 
 type SolverMethod = "dense" | "sparse";
 type Q4SolverMethod = SolverMethod | "sparse-direct";
+type Q4SparseOrdering = "natural" | "rcm" | "minimum-degree";
 type WorkerTask =
   | { task: "solve"; model: PlaneStressCSTModel; method: SolverMethod; formulation: CSTFormulation }
-  | { task: "solve-q4"; model: PlaneStressQ4Model; method: Q4SolverMethod; formulation: CSTFormulation }
+  | { task: "solve-q4"; model: PlaneStressQ4Model; method: Q4SolverMethod; formulation: CSTFormulation; ordering?: Q4SparseOrdering }
   | { task: "kirsch-study" }
   | { task: "kirsch-benchmark"; method: SolverMethod; options?: PlateHoleBenchmarkOptions }
   | { task: "q4-cantilever-study" }
@@ -41,7 +42,7 @@ workerScope.onmessage = (event: MessageEvent<WorkerRequest>) => {
       data = request.method === "dense"
         ? solveQ4_2D(request.model, request.formulation)
         : request.method === "sparse-direct"
-          ? solveQ4_2DSparse(request.model, request.formulation, { linearSolver: "sparse-direct", ordering: "rcm" })
+          ? solveQ4_2DSparse(request.model, request.formulation, { linearSolver: "sparse-direct", ordering: request.ordering ?? "rcm" })
           : solveQ4_2DSparse(request.model, request.formulation);
     } else if (request.task === "kirsch-study") {
       data = runKirschConvergenceStudy();
