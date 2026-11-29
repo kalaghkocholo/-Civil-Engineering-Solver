@@ -89,6 +89,23 @@ describe("Simo-Rifai five-parameter Q4 EAS5", () => {
     expect(eigenvalues[7] / scale).toBeGreaterThan(1e-10);
   });
 
+  it("is invariant to cyclic local node numbering with orientation preserved", () => {
+    const nodes = geometries[1][1];
+    const cyclicNodes = [nodes[1], nodes[2], nodes[3], nodes[0]] as Quad;
+    const original = computeQ4EAS5ElementMatrices(nodes, material);
+    const cyclic = computeQ4EAS5ElementMatrices(cyclicNodes, material);
+    const oldDof = [2, 3, 4, 5, 6, 7, 0, 1];
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
+      expect(cyclic.stiffness[i][j]).toBeCloseTo(original.stiffness[oldDof[i]][oldDof[j]], 8);
+    }
+    const displacement = affineDisplacement(nodes);
+    const cyclicDisplacement = oldDof.map(index => displacement[index]);
+    const energy = (K: number[][], u: number[]) =>
+      u.reduce((sum, value, i) => sum + value * K[i].reduce((row, kij, j) => row + kij * u[j], 0), 0);
+    expect(energy(cyclic.stiffness, cyclicDisplacement))
+      .toBeCloseTo(energy(original.stiffness, displacement), 9);
+  });
+
   it("is objective under a rigid 90-degree rotation of the element and displacement field", () => {
     const nodes = geometries[1][1];
     const rotatedNodes = nodes.map(node => ({ ...node, x: -node.y, y: node.x })) as Quad;
