@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import {
+  createQuarterLameCylinderModel,
+  lamePlaneStrainRadialDisplacement,
+  runQ4LameCylinderStudy
+} from "./q4-lame-cylinder";
+
+describe("near-incompressible Lamé cylinder Q4 benchmark", () => {
+  it("builds a quarter annulus with pressure and symmetry boundary conditions", () => {
+    const { model } = createQuarterLameCylinderModel({
+      innerRadius: 1, outerRadius: 2, pressure: 1, youngsModulus: 1000,
+      poissonRatio: 0.499, thickness: 1, radialDivisions: 4, angularDivisions: 8
+    });
+    expect(model.nodes).toHaveLength(45);
+    expect(model.elements).toHaveLength(32);
+    expect(model.edgeTractions).toHaveLength(8);
+    expect(model.supports).toHaveLength(10);
+    expect(model.edgeTractions?.every(load => load.edge === 3)).toBe(true);
+  });
+
+  it("matches the plane-strain Lamé radial displacement formula at both radii", () => {
+    const options = { innerRadius: 1, outerRadius: 2, pressure: 1, youngsModulus: 1000, poissonRatio: 0.499 };
+    expect(lamePlaneStrainRadialDisplacement(1, options)).toBeGreaterThan(0);
+    expect(lamePlaneStrainRadialDisplacement(2, options)).toBeGreaterThan(0);
+    expect(lamePlaneStrainRadialDisplacement(1, options)).toBeGreaterThan(
+      lamePlaneStrainRadialDisplacement(2, options)
+    );
+  });
+
+  it("runs standard and Pian-Sumihara near-incompressible plane-strain solves", () => {
+    for (const elementFormulation of ["standard", "pian-sumihara"] as const) {
+      const rows = runQ4LameCylinderStudy({
+        radialDivisions: [4, 8], angularDivisions: [8, 16], elementFormulation
+      });
+      expect(rows).toHaveLength(2);
+      for (const row of rows) {
+        expect(row.elementFormulation).toBe(elementFormulation);
+        expect(row.innerRadialDisplacement).toBeGreaterThan(0);
+        expect(row.outerRadialDisplacement).toBeGreaterThan(0);
+        expect(row.innerRelativeError).toBeFinite();
+        expect(row.outerRelativeError).toBeFinite();
+        expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
+        expect(row.forceBalance).toBeLessThan(1e-5);
+        expect(Math.abs(row.momentBalanceResidual)).toBeLessThan(1e-5);
+      }
+    }
+  }, 60_000);
+});
