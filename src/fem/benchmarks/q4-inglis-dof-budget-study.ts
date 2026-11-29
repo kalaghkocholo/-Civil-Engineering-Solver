@@ -21,6 +21,14 @@ export type Q4InglisDofBudgetCandidate = {
   stopReason: string;
   relativeResidual: number;
   forceBalanceRelative: number;
+  iterations: number;
+  samples: {
+    targetX: number;
+    mappingResidual: number;
+    finiteElementSigmaY: number;
+    analyticalSigmaY: number;
+    normalizedAbsoluteError: number;
+  }[];
   rmsNormalizedError: number;
   maximumNormalizedError: number;
 };
@@ -55,6 +63,12 @@ function candidateFromRow(budgetCap: number, row: Q4InglisAdaptiveRow): Q4Inglis
     budgetCap, strategy: row.strategy, dofs: row.dofs,
     cyclesCompleted: row.cyclesCompleted, stopReason: row.stopReason,
     relativeResidual: row.relativeResidual, forceBalanceRelative: row.forceBalanceRelative,
+    iterations: row.iterations,
+    samples: row.samples.map(sample => ({
+      targetX: sample.targetX, mappingResidual: sample.mappingResidual,
+      finiteElementSigmaY: sample.finiteElementSigmaY, analyticalSigmaY: sample.analyticalSigmaY,
+      normalizedAbsoluteError: sample.normalizedAbsoluteError
+    })),
     rmsNormalizedError: row.rmsNormalizedError, maximumNormalizedError: row.maximumNormalizedError
   };
 }

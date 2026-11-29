@@ -21,6 +21,9 @@ describe("production Inglis achieved-DOF budget sweep", () => {
       expect(Number.isFinite(row.rmsNormalizedError)).toBe(true);
       expect(row.relativeResidual).toBeLessThanOrEqual(1e-9);
       expect(row.forceBalanceRelative).toBeLessThan(1e-7);
+      expect(row.iterations).toBeGreaterThan(0);
+      expect(row.samples).toHaveLength(3);
+      expect(row.samples.every(sample => sample.mappingResidual <= 1e-9 && Number.isFinite(sample.normalizedAbsoluteError))).toBe(true);
     }
     for (const pair of study.matchedPairs) expect(pair.dofGapFraction).toBeLessThanOrEqual(0.03);
     const report = {
