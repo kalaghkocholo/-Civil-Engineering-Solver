@@ -1,0 +1,53 @@
+name: Inglis achieved-DOF budget sweep
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_cycles:
+        description: Adaptive cycles per strategy (1–2)
+        required: true
+        default: "2"
+        type: choice
+        options:
+          - "1"
+          - "2"
+      max_dof:
+        description: Largest per-solve DOF ceiling in the sweep
+        required: true
+        default: "3500"
+        type: choice
+        options:
+          - "3500"
+          - "5000"
+          - "8000"
+
+permissions:
+  contents: read
+
+jobs:
+  budget-study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm install
+      - name: Run achieved-DOF budget sweep
+        env:
+          RUN_INGLIS_DOF_BUDGET_PRODUCTION: "1"
+          INGLIS_MAX_CYCLES: ${{ inputs.max_cycles }}
+          INGLIS_MAX_DOF: ${{ inputs.max_dof }}
+        run: |
+          set -o pipefail
+          mkdir -p artifacts
+          npx vitest run src/fem/benchmarks/q4-inglis-dof-budget-production.test.ts --reporter=verbose --no-color 2>&1 | tee artifacts/inglis-dof-budget.log | sed -n 's/^INGLIS_DOF_BUDGET_JSON //p' > artifacts/inglis-dof-budget.json
+          test -s artifacts/inglis-dof-budget.json
+      - name: Upload achieved-DOF evidence
+        uses: actions/upload-artifact@v6
+        with:
+          name: inglis-dof-budget-${{ github.sha }}
+          path: artifacts/inglis-dof-budget.json
+          if-no-files-found: error
+          retention-days: 90

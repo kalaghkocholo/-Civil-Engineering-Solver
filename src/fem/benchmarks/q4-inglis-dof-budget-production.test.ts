@@ -1,0 +1,38 @@
+declare const process: { env: Record<string, string | undefined> };
+import { describe, expect, it } from "vitest";
+import { runQ4InglisDofBudgetStudy } from "./q4-inglis-dof-budget-study";
+
+const enabled = process.env.RUN_INGLIS_DOF_BUDGET_PRODUCTION === "1";
+
+describe("production Inglis achieved-DOF budget sweep", () => {
+  it.skipIf(!enabled)("records a two-strategy achieved-DOF sweep as JSON", () => {
+    const maxCycles = Number(process.env.INGLIS_MAX_CYCLES ?? "2");
+    const maxDof = Number(process.env.INGLIS_MAX_DOF ?? "3500");
+    if (!Number.isSafeInteger(maxCycles) || maxCycles < 1 || maxCycles > 2) throw new Error("INGLIS_MAX_CYCLES must be 1 or 2.");
+    if (![3500, 5000, 8000].includes(maxDof)) throw new Error("INGLIS_MAX_DOF must be 3500, 5000 or 8000.");
+    const budgetCaps = [1500, 2000, 2500, 3000, 3500, 4000, 5000, 6000, 7000, 8000].filter(cap => cap <= maxDof);
+    const study = runQ4InglisDofBudgetStudy({
+      budgetCaps, halfWidth: 6, circumferentialDivisions: 32, radialDivisions: 8,
+      sampleOffsets: [0.1, 0.25, 0.5], maxCycles, maxBudgetGapFraction: 0.03
+    });
+    expect(study.globalCandidates.length).toBeGreaterThan(0);
+    expect(study.criticalZoneCandidates.length).toBeGreaterThan(0);
+    for (const row of [...study.globalCandidates, ...study.criticalZoneCandidates]) {
+      expect(Number.isFinite(row.rmsNormalizedError)).toBe(true);
+      expect(row.relativeResidual).toBeLessThanOrEqual(1e-9);
+      expect(row.forceBalanceRelative).toBeLessThan(1e-7);
+    }
+    for (const pair of study.matchedPairs) expect(pair.dofGapFraction).toBeLessThanOrEqual(0.03);
+    const report = {
+      schemaVersion: 1, gitCommit: process.env.GITHUB_SHA ?? "local", study,
+      limitations: [
+        "DOF ceilings generate candidate meshes; they are not prescribed exact DOF counts.",
+        "The matching algorithm pairs only actually solved meshes and does not interpolate between them.",
+        "The study uses one finite domain and one mesh family; domain and mesh sensitivity remain separate.",
+        "A 3% DOF gap tolerance is an operational matching rule, not mathematical equivalence of discretizations.",
+        "The heuristic adaptive estimator is not a certified error bound; no independent-software validation or safety certification is claimed."
+      ]
+    };
+    console.log("INGLIS_DOF_BUDGET_JSON", JSON.stringify(report));
+  });
+});
