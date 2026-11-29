@@ -53,7 +53,12 @@ describe("TypeScript continuum engine adapter", () => {
       model: {
         ...request.model,
         analysis: { type: "linear-static", elementFamily: "truss-2d" },
-        model: { nodes: [], members: [], loads: [], supports: [] }
+        model: {
+          nodes: [{ id: "T1", x: 0, y: 0 }, { id: "T2", x: 1, y: 0 }],
+          members: [{ id: "bar", a: "T1", b: "T2", E: 200e9, A: 0.01 }],
+          loads: [{ node: "T2", fx: 100, fy: 0 }],
+          supports: [{ node: "T1", ux: true, uy: true }]
+        }
       }
     } as unknown as SolverRequest;
     const result = await adapter.solve(trussRequest);
