@@ -8,6 +8,9 @@ on:
       - "src/fem/benchmarks/q4-cook-membrane*.ts"
       - "src/fem/benchmarks/q4-cantilever*.ts"
       - "src/fem/q4-element.ts"
+      - "src/fem/q4-pian-sumihara*.ts"
+      - "src/fem/plane-stress-q4.ts"
+      - "src/fem/plane-stress-q4-sparse.ts"
       - ".github/workflows/q4-locking-evidence.yml"
   workflow_dispatch:
 
