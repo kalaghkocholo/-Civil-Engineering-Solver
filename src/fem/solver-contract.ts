@@ -200,7 +200,7 @@ function validateContinuumPayload(model: Record<string, unknown>, family: "cst-2
     const coordinates = (element.nodes as string[]).map(id => nodeCoordinates.get(id)!);
     if (family === "cst-2d") {
       const [a, b, c] = coordinates;
-      const twiceArea = a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y);
+      const twiceArea = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
       if (!Number.isFinite(twiceArea) || twiceArea === 0) {
         throw new Error(`CST element ${element.id} has zero or invalid area.`);
       }

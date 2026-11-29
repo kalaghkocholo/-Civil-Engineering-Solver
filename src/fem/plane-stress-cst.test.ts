@@ -31,6 +31,20 @@ describe("CST plane-stress element formulation", () => {
     }
   });
 
+  it("computes CST area from local coordinate differences at large global offsets", () => {
+    const nodes = [
+      { id: "A", x: 1e9, y: 1e9 },
+      { id: "B", x: 1e9 + 1e-3, y: 1e9 },
+      { id: "C", x: 1e9, y: 1e9 + 1e-3 }
+    ] as const;
+    const expectedArea = Math.abs(
+      (nodes[1].x - nodes[0].x) * (nodes[2].y - nodes[0].y)
+      - (nodes[1].y - nodes[0].y) * (nodes[2].x - nodes[0].x)
+    ) / 2;
+    const result = computeCSTElementMatrices(nodes, material);
+    expect(result.area).toBeCloseTo(expectedArea, 18);
+  });
+
   it("rejects degenerate triangle geometry and invalid plane-stress material", () => {
     expect(() => computeCSTElementMatrices([
       { id: "A", x: 0, y: 0 },

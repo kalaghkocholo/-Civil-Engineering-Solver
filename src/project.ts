@@ -135,7 +135,7 @@ function validatePlaneStressModel(value: unknown): asserts value is PlaneStressC
     });
     if (!materials.has(raw.material)) throw new Error(`CST element ${raw.id} references a missing material.`);
     const [a, b, c] = coords;
-    const twiceArea = a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y);
+    const twiceArea = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
     if (!Number.isFinite(twiceArea) || twiceArea === 0) {
       throw new Error(`CST element ${raw.id} has zero or invalid area.`);
     }

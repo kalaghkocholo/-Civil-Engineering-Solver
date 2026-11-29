@@ -79,10 +79,10 @@ export function computeCSTElementMatrices(
   }
 
   const [n1, n2, n3] = nodes;
+  // Use a local-origin cross product to avoid cancellation from large global coordinates.
   const twiceSignedArea =
-    n1.x * (n2.y - n3.y) +
-    n2.x * (n3.y - n1.y) +
-    n3.x * (n1.y - n2.y);
+    (n2.x - n1.x) * (n3.y - n1.y) -
+    (n2.y - n1.y) * (n3.x - n1.x);
   const area = Math.abs(twiceSignedArea) / 2;
   if (!(area > 0) || !finite(area)) {
     throw new Error("CST element has zero or invalid area; check node coordinates.");
