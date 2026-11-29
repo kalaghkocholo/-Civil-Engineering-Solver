@@ -66,7 +66,7 @@ export function runQ4LockingStudy(): Q4LockingStudyReport {
       "Cook membrane is a standard plane-stress Q4 shear-locking diagnostic; its reference is an accepted benchmark value, not experimental validation.",
       "Cantilever comparison uses a 1D Timoshenko beam approximation; end effects and 2D continuum differences remain.",
       "Pian-Sumihara is a hybrid assumed-stress formulation; Q4E5 is the separate Simo-Rifai five-parameter enhanced-assumed-strain formulation.",
-      "Q4E5 Gauss-point stresses are constitutive samples from the enhanced strain field, not the variational stress projection described by Simo-Rifai (1990, Section 3.3).",
+      "Q4E5 Gauss-point stresses are constitutive samples evaluated from the enhanced strain field; nodal extrapolation and stress smoothing are separate post-processing operations and are not performed here.",
       "The Lamé cylinder is a near-incompressible plane-strain benchmark with polygonal quarter-annulus geometry; mesh-convergence and geometry-error interpretation remain necessary.",
       "No hourglass stabilization is implemented or evaluated by this study."
     ]
