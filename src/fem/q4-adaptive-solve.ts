@@ -98,7 +98,7 @@ export type Q4AdaptiveCycleRecord = {
   maximumDisplacement: number;
   maxElementErrorEnergy: number;
   forceBalanceResultant: number;
-  reactionResultant: number;
+  supportReactionMagnitudeSum: number;
   freeDofResidual: number;
   refinedParentCount: number;
   solverDiagnostics: {
@@ -115,7 +115,7 @@ export type Q4AdaptiveResponseStability = {
   status: "stable" | "unstable" | "insufficient-data";
   cycles: number[];
   maximumDisplacementRelativeChanges: number[];
-  reactionResultantRelativeChanges: number[];
+  supportReactionMagnitudeRelativeChanges: number[];
   tolerance: number;
   note: string;
 };
@@ -128,7 +128,7 @@ function assessAdaptiveResponseStability(
   if (levels.length < 4) {
     return {
       status: "insufficient-data", cycles: levels.map(row => row.cycle),
-      maximumDisplacementRelativeChanges: [], reactionResultantRelativeChanges: [],
+      maximumDisplacementRelativeChanges: [], supportReactionMagnitudeRelativeChanges: [],
       tolerance,
       note: "Four solved adaptive mesh levels are required to assess three consecutive response changes. This local-refinement diagnostic does not calculate Richardson order or GCI."
     };
@@ -138,18 +138,18 @@ function assessAdaptiveResponseStability(
   const maximumDisplacementRelativeChanges = levels.slice(1).map((row, index) =>
     relativeChange(levels[index].maximumDisplacement, row.maximumDisplacement)
   );
-  const reactionResultantRelativeChanges = levels.slice(1).map((row, index) =>
-    relativeChange(levels[index].reactionResultant, row.reactionResultant)
+  const supportReactionMagnitudeRelativeChanges = levels.slice(1).map((row, index) =>
+    relativeChange(levels[index].supportReactionMagnitudeSum, row.supportReactionMagnitudeSum)
   );
   const stable = maximumDisplacementRelativeChanges.every(value => value <= tolerance)
-    && reactionResultantRelativeChanges.every(value => value <= tolerance);
+    && supportReactionMagnitudeRelativeChanges.every(value => value <= tolerance);
   return {
     status: stable ? "stable" : "unstable",
     cycles: levels.map(row => row.cycle),
     maximumDisplacementRelativeChanges,
-    reactionResultantRelativeChanges,
+    supportReactionMagnitudeRelativeChanges,
     tolerance,
-    note: "Stability uses three consecutive relative changes in maximum displacement and support-reaction resultant across the four finest adaptive solves. Local refinement is generally nonuniform, so this is not a Richardson/GCI estimate, does not assess stress singularities, and is not a certified error bound."
+    note: "Stability uses three consecutive relative changes in maximum displacement and sum of support-reaction magnitudes across the four finest adaptive solves. Local refinement is generally nonuniform, so this is not a Richardson/GCI estimate, does not assess stress singularities, and is not a certified error bound."
   };
 }
 
@@ -209,10 +209,8 @@ function createCycleRecord(
     maximumDisplacement: solve.maxDisplacement,
     maxElementErrorEnergy: Math.max(0, ...estimate.elements.map(row => row.errorEnergy)),
     forceBalanceResultant: solve.forceBalance.resultant,
-    reactionResultant: Math.hypot(
-      Object.values(solve.reactions).reduce((sum, reaction) => sum + reaction.rx, 0),
-      Object.values(solve.reactions).reduce((sum, reaction) => sum + reaction.ry, 0)
-    ),
+    supportReactionMagnitudeSum: Object.values(solve.reactions)
+      .reduce((sum, reaction) => sum + Math.hypot(reaction.rx, reaction.ry), 0),
     freeDofResidual: solve.freeDofResidual,
     refinedParentCount,
     solverDiagnostics: {
