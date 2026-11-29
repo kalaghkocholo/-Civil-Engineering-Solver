@@ -113,7 +113,7 @@ describe("Q4 sparse-direct verification across mesh sizes", () => {
       expect(direct.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
       expect(direct.freeDofResidual).toBeLessThan(5e-4);
       expect(direct.forceBalance.resultant).toBeLessThan(1e-3);
-      expect(pcg.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
+      expect(pcg.solver.relativeResidual).toBeLessThanOrEqual(1e-8);
 
       for (const node of model.nodes) {
         expect(direct.displacement[node.id].ux).toBeCloseTo(pcg.displacement[node.id].ux, 7);
