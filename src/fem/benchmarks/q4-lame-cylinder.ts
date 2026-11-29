@@ -17,6 +17,9 @@ export type Q4LameCylinderRow = {
   forceBalance: number;
   momentBalanceResidual: number;
   solverIterations: number;
+  solverMethod: string;
+  requestedPreconditioner: "auto";
+  fallbackReason: string | null;
   elementFormulation: Q4ElementFormulation;
 };
 
@@ -131,7 +134,7 @@ export function runQ4LameCylinderStudy(
     });
     const solved = solveQ4_2DSparse(model, "plane-strain", {
       linearSolver: "pcg",
-      preconditioner: "jacobi",
+      preconditioner: "auto",
       tolerance: 1e-10,
       maxIterations: 100000,
       elementFormulation: options.elementFormulation
@@ -153,6 +156,9 @@ export function runQ4LameCylinderStudy(
       forceBalance: solved.forceBalance.resultant,
       momentBalanceResidual: solved.momentBalance.residual,
       solverIterations: solved.solver.iterations,
+      solverMethod: solved.solver.method,
+      requestedPreconditioner: solved.solver.requestedPreconditioner,
+      fallbackReason: solved.solver.fallbackReason,
       elementFormulation: options.elementFormulation
     };
   });
