@@ -70,7 +70,7 @@ export function createCookMembraneModel(divisions: number): {
       ty: totalTipLoad / (rightHeight * thickness)
     }))
   };
-  return { model, tipNodeId: id(divisions, divisions) };
+  return { model, tipNodeId: id(divisions, divisions / 2) };
 }
 
 export function runQ4CookMembraneStudy(
