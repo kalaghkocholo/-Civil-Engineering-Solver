@@ -110,6 +110,17 @@ describe("Simo-Rifai five-parameter Q4 EAS5", () => {
       .toBeLessThan(1e-12 * Math.max(1, Math.abs(originalEnergy)));
   });
 
+  it.each(geometries)("keeps the five-mode internal matrix positive definite on a %s", (_name, nodes) => {
+    const eas = computeQ4EAS5ElementMatrices(nodes, material);
+    const eigenvalues = symmetricEigenvalues(eas.internalH);
+    expect(eigenvalues).toHaveLength(5);
+    expect(eigenvalues.every(Number.isFinite)).toBe(true);
+    expect(eigenvalues[0]).toBeGreaterThan(0);
+    expect(eas.internalH.every((row, i) => row.every((value, j) =>
+      Math.abs(value - eas.internalH[j][i]) <= 1e-12 * Math.max(1, Math.abs(value))
+    ))).toBe(true);
+  });
+
   it("is objective under a rigid 90-degree rotation of the element and displacement field", () => {
     const nodes = geometries[1][1];
     const rotatedNodes = nodes.map(node => ({ ...node, x: -node.y, y: node.x })) as Quad;
