@@ -12,6 +12,7 @@ describe("Cook membrane Q4 shear-locking benchmark", () => {
       expect(Number.isFinite(row.relativeErrorToReference)).toBe(true);
       expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
       expect(row.forceBalance).toBeLessThan(1e-8);
+      expect(Math.abs(row.momentBalanceResidual)).toBeLessThan(1e-8);
       expect(row.factorNonzeros).toBeGreaterThan(0);
       expect(row.freeDofs).toBe(row.totalDofs - 2 * (row.divisions + 1));
     });

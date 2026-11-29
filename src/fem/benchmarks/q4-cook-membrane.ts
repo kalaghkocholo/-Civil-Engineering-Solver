@@ -13,6 +13,7 @@ export type CookMembraneResult = {
   relativeErrorToReference: number;
   relativeResidual: number;
   forceBalance: number;
+  momentBalanceResidual: number;
   factorNonzeros: number;
 };
 
@@ -97,6 +98,7 @@ export function runQ4CookMembraneStudy(
       relativeErrorToReference: Math.abs(tipUy - COOK_MEMBRANE_REFERENCE_TIP_UY) / COOK_MEMBRANE_REFERENCE_TIP_UY,
       relativeResidual: result.solver.relativeResidual,
       forceBalance: result.forceBalance.resultant,
+      momentBalanceResidual: result.momentBalance.residual,
       factorNonzeros: result.solver.factorNonzeros ?? 0
     };
   });

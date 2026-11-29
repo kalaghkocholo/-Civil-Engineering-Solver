@@ -12,6 +12,7 @@ export type CSTManufacturedSolutionRow = {
   observedL2Order: number | null;
   relativeResidual: number;
   forceBalance: number;
+  momentBalanceResidual: number;
   iterations: number;
 };
 
@@ -120,6 +121,7 @@ export function runCSTManufacturedSolutionStudy(
       observedL2Order,
       relativeResidual: result.solver.relativeResidual,
       forceBalance: result.forceBalance.resultant,
+      momentBalanceResidual: result.momentBalance.residual,
       iterations: result.solver.iterations
     });
   }

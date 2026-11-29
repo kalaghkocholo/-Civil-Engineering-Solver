@@ -13,6 +13,7 @@ export type Q4ManufacturedSolutionRow = {
   observedL2Order: number | null;
   relativeResidual: number;
   forceBalance: number;
+  momentBalanceResidual: number;
   factorNonzeros: number;
 };
 
@@ -158,6 +159,7 @@ export function runQ4ManufacturedSolutionStudy(
       observedL2Order,
       relativeResidual: result.solver.relativeResidual,
       forceBalance: result.forceBalance.resultant,
+      momentBalanceResidual: result.momentBalance.residual,
       factorNonzeros: result.solver.factorNonzeros ?? 0
     });
   }

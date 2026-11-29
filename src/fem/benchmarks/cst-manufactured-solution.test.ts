@@ -14,6 +14,7 @@ describe("CST manufactured-solution verification", () => {
       expect(row.relativeL2DisplacementError).toBeGreaterThan(0);
       expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
       expect(row.forceBalance).toBeLessThan(1e-8);
+      expect(Math.abs(row.momentBalanceResidual)).toBeLessThan(1e-8);
       expect(row.iterations).toBeGreaterThan(0);
       expect(row.freeDofs).toBe(2 * (row.divisions - 1) ** 2);
     }
@@ -45,6 +46,8 @@ describe("CST manufactured-solution verification", () => {
     }
     expect(sparse.solver.relativeResidual).toBeLessThanOrEqual(1e-8);
     expect(sparse.forceBalance.resultant).toBeLessThan(1e-8);
+    expect(Math.abs(dense.momentBalance.residual)).toBeLessThan(1e-8);
+    expect(Math.abs(sparse.momentBalance.residual)).toBeLessThan(1e-8);
     }
   });
 
