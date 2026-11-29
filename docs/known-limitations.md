@@ -14,8 +14,8 @@ No second production FEM engine, Rust/WASM engine, C++ engine integration, gener
 ## 2. Solver and algebra limitations
 
 - Sparse iterative CST/Q4 backends use PCG variants and are appropriate only for suitably constrained symmetric positive-definite reduced systems.
-- Q4 has an experimental sparse-direct Cholesky path selectable explicitly; CST does not yet have a corresponding sparse-direct path. The available ordering choices include Natural, RCM and a simple exact minimum-degree heuristic; the latter is not production AMD.
-- The central solver manager currently uses a size-threshold policy and explicit Q4 algorithm options. It does not yet classify assembled matrices, estimate conditioning or predict peak memory. It now rejects requests exceeding the selected dense/sparse kernel DOF cap before entering the numerical kernel.
+- Q4 has an experimental sparse-direct Cholesky path selectable explicitly in the Q4 workspace; CST does not yet have a corresponding sparse-direct path. The UI exposes Natural, RCM and a simple exact minimum-degree heuristic; the latter is explicitly experimental and is not production AMD.
+- The central solver manager currently uses a size-threshold policy and explicit Q4 algorithm options. Explicit Q4 sparse-direct requests select the sparse backend without requiring a second backend flag; incompatible ordering/preconditioner combinations are rejected. It does not yet classify assembled matrices, estimate conditioning or predict peak memory. It rejects requests exceeding the selected dense/sparse kernel DOF cap before entering the numerical kernel.
 - The dense direct path is a small-model/reference route, not a scalable sparse direct implementation.
 - General symmetric-indefinite/nonsymmetric methods, robust LDLᵀ, AMG and domain decomposition remain future work.
 - A diagonal shift or preconditioner adjustment must not be represented as a general cure for an indefinite or physically singular system.
@@ -52,12 +52,13 @@ No second production FEM engine, Rust/WASM engine, C++ engine integration, gener
 
 ## 6. Product, data and deployment limitations
 
-- A version-1 engine-neutral solver request/model contract and deep validation of 2D truss/CST/Q4 payloads are implemented and tested. A second independent conforming engine, long-term migration policy, and fully standardized result interchange across engines are not yet established.
+- A version-1 engine-neutral solver request/model contract and deep validation of 2D truss/CST/Q4 payloads are implemented and tested, including nonzero truss member length and basic CST/Q4 geometry admissibility checks. A second independent conforming engine, long-term migration policy, and fully standardized result interchange across engines are not yet established.
 - The current application does not yet provide the complete promised CAD/BIM-to-analysis-model workflow.
 - General STEP/IGES, IFC, DXF, Abaqus INP and Nastran import support must be verified per format and supported feature; no broad interoperability claim is made.
 - A production Rust/WASM lightweight engine and a C++ heavy engine have not yet been selected or integrated.
 - WebGPU rendering, GPU numerical solving, cloud execution and large-scale distributed computing are not established capabilities.
 - A complete end-to-end product workflow (model creation/import, mesh, solve, inspect, save/reopen, export and reproducible report) must be assessed separately from the numerical kernel.
+- The application includes a manifest and service worker that precaches the Vite build assets and uses IndexedDB for local projects. End-to-end offline startup/update, browser-version coverage, data migration, backup/restore and mobile acceptance still require dedicated browser/device tests.
 - Local browser storage requires explicit export/backup and migration safeguards; it must not be treated as permanent archival storage.
 
 ## 7. AI and engineering decision limitations
@@ -134,7 +135,7 @@ The central solver manager now exposes the existing Q4 sparse-direct Cholesky pa
 
 The current MPC implementation already handles nonzero prescribed support displacements in CST and Q4. Dense Q4, sparse PCG and sparse-direct Q4 now have a connected, loaded chained-hanging-node regression that compares displacements and generalized reactions and checks force balance. This evidence covers the tested two-link topology; it does not prove every possible constraint graph or arbitrary affine MPC system.
 
-Latest code checkpoint before this register update: commit `22dff6a26e1be62272b1c28979cb1811c41fc582`, CI workflow run `46288598605` completed successfully. It reports 52 test files passed, 3 skipped, and a successful production build.
+Latest code checkpoint before this register update: commit `22dff6a26e1be62272b1c28979cb1811c41fc582`, CI workflow run `46288598605` completed successfully. It reports 52 test files passed, 3 skipped, and a successful production build. The dependency-lock verification workflow also passed `npm ci` and `npm ls --depth=0`.
 
 
 ## Latest sparse-ordering benchmark scope
@@ -149,9 +150,14 @@ The shared Q4 element kernel now applies an element-averaged volumetric strain-d
 
 ## Solver contract validation scope
 
-The version-1 solver boundary validates SI envelope metadata, analysis/formulation selection, node IDs and finite coordinates, material bounds, element connectivity and references, nonzero truss member length, CST area, Q4 orientation/convexity, nodal loads/supports, and optional edge/body actions for the current 2D truss/CST/Q4 payloads. Capability declarations now include supported result quantities; requests for unsupported quantities and unguaranteed runtime/memory ceilings are rejected rather than silently ignored. The adapter checks relative residual, force imbalance and a requested absolute residual. This is input-contract validation, not a proof that the model is physically well-posed, sufficiently constrained, dimensionally consistent beyond the declared SI convention, or suitable for a real structure. Engine-specific numerical checks and independent adapter conformance tests remain required.
+The version-1 solver boundary validates SI envelope metadata, analysis/formulation selection, node IDs and finite coordinates, material bounds, element connectivity and references, nonzero truss member length, CST area, Q4 orientation/convexity, nodal loads/supports, and optional edge/body actions for the current 2D truss/CST/Q4 payloads. Capability declarations include supported result quantities; unsupported quantities and unguaranteed runtime/memory ceilings are rejected rather than silently ignored. The adapter passes requested relative tolerance to sparse kernels, reports relative and absolute residuals, checks force imbalance and returns explicit failed result envelopes for numerical execution errors. This is input-contract validation, not a proof that the model is physically well-posed, sufficiently constrained, dimensionally consistent beyond the declared SI convention, or suitable for a real structure. Engine-specific numerical checks and independent adapter conformance tests remain required.
 
 
 ## Solver-manager capacity guard
 
 The managed CST/Q4 entry points now reject an explicit or automatic backend selection when the model's full nodal DOF count exceeds that backend's declared kernel cap (dense: 300; sparse: 10,000). This is intentionally conservative because it counts all nodal DOFs before constraints are eliminated. It is a kernel-capacity guard, not a memory estimator or a claim that every model below the cap is solvable or well-conditioned.
+
+
+## Reproducible dependency installation
+
+The repository now commits `package-lock.json`, pins direct dependencies and the npm package-manager version, and uses `npm ci` in the main CI and benchmark workflows. The dependency-lock verification workflow runs `npm ci` and `npm ls --depth=0`. This fixes nondeterministic dependency resolution in CI; dependency upgrades still require deliberate package/lockfile changes and full regression verification.
