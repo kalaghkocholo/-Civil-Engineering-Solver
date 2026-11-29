@@ -107,8 +107,6 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
         }
       }
       data = normalizeResult(result, stresses, strains, request, startedAt);
-    }
-
     } else {
       throw new Error("The TypeScript continuum adapter received an unsupported element family.");
     }
