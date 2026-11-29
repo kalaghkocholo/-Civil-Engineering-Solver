@@ -135,7 +135,7 @@ The central solver manager now exposes the existing Q4 sparse-direct Cholesky pa
 
 The current MPC implementation already handles nonzero prescribed support displacements in CST and Q4. Dense Q4, sparse PCG and sparse-direct Q4 now have a connected, loaded chained-hanging-node regression that compares displacements and generalized reactions and checks force balance. This evidence covers the tested two-link topology; it does not prove every possible constraint graph or arbitrary affine MPC system.
 
-Latest verified code checkpoint: commit `1bc488253eba3e42de3bdb96b299a15d4b62c3f8`, CI workflow run `46294341973` completed successfully. It reports 55 test files passed, 336 tests passed and 3 intentionally gated production-evidence tests skipped, a successful production build, and zero npm audit vulnerabilities.
+Latest verified code checkpoint: commit `44ab02832183d2c6a05b89dc4e93258326053f0a`, CI workflow run `46294774650` completed successfully. It reports 55 test files passed, 336 tests passed and 3 intentionally gated production-evidence tests skipped, a successful production build, and zero npm audit vulnerabilities.
 
 
 ## Latest sparse-ordering benchmark scope
@@ -191,3 +191,8 @@ The versioned solver request now rejects relative residual and relative force-ba
 ## Plane-strain manufactured-solution verification
 
 The CST manufactured-solution study now runs for both plane stress and plane strain using the corresponding constitutive Lamé parameter and analytically derived constant body force. The Q4 study does the same for plane stress and plane strain with the currently implemented volumetric B-bar operator. Both formulations show the expected second-order L2 displacement trend over the tested structured mesh sequence, and dense/sparse results are cross-checked at a coarse mesh. This broadens analytical verification coverage beyond plane stress; it does not establish shear-locking resistance, arbitrary distorted-mesh behaviour, or independent-software/experimental validation.
+
+
+## User-facing formulation risk notices
+
+The Q4 workspace now explicitly warns that the current full-integration bilinear element can shear-lock in bending-dominated/slender cases and that EAS/incompatible-mode or hourglass-controlled selective reduced integration is not yet available. The CST workspace displays a near-incompressibility warning for plane-strain models when any material has `nu >= 0.45`; this threshold is a screening heuristic, and the report records that no mixed-pressure/B-bar CST formulation is implemented. These notices disclose known limitations; they do not mitigate the underlying numerical effects.
