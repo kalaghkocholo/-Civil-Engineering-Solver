@@ -12,7 +12,7 @@ export type Q4PianSumiharaElementMatrices = {
     G: number[][];
     pXi: number[];
     pEta: number[];
-    inverseD: number[][];
+    D: number[][];
   };
 };
 
@@ -97,7 +97,6 @@ export function computeQ4PianSumiharaElementMatrices(
   // Plane-strain B-bar is intentionally not used for the PS hybrid-stress formulation.
   const base = computeQ4ElementMatrices(nodes, material, "plane-stress");
   const D = getCSTConstitutiveMatrix(material, formulation);
-  const inverseD = solveSpd(D, [[1, 0, 0], [0, 1, 0], [0, 0, 1]]);
 
   const dXi = [-0.25, 0.25, 0.25, -0.25];
   const dEta = [-0.25, -0.25, 0.25, 0.25];
@@ -114,8 +113,8 @@ export function computeQ4PianSumiharaElementMatrices(
     const P = stressBasisAtPoint(point.xi, point.eta, pXi, pEta);
     const weight = point.determinantJ * material.thickness;
     const Ptranspose = transpose(P);
-    const weightedPDinv = multiply(Ptranspose, inverseD);
-    const localH = multiply(weightedPDinv, P);
+    const solvedDP = solveSpd(D, P);
+    const localH = multiply(Ptranspose, solvedDP);
     const localG = multiply(Ptranspose, point.B);
     for (let i = 0; i < 5; i++) {
       for (let j = 0; j < 5; j++) H[i][j] += localH[i][j] * weight;
@@ -134,7 +133,7 @@ export function computeQ4PianSumiharaElementMatrices(
   }
   return {
     area: base.area, D, stiffness, integrationPoints: base.integrationPoints,
-    assumedStress: { H, G, pXi, pEta, inverseD }
+    assumedStress: { H, G, pXi, pEta, D }
   };
 }
 
@@ -153,8 +152,7 @@ export function recoverQ4PianSumiharaElementState(
   return matrices.integrationPoints.map(point => {
     const P = stressBasisAtPoint(point.xi, point.eta, matrices.assumedStress.pXi, matrices.assumedStress.pEta);
     const stressVector = P.map(row => row.reduce((sum, value, index) => sum + value * alpha[index], 0));
-    const strainVector = matrices.assumedStress.inverseD.map(row =>
-      row.reduce((sum, value, index) => sum + value * stressVector[index], 0));
+    const strainVector = solveSpd(matrices.assumedStress.D, stressVector.map(value => [value])).map(row => row[0]);
     const [sx, sy, txy] = stressVector;
     const [ex, ey, gammaXY] = strainVector;
     const sz = formulation === "plane-strain" ? material.nu * (sx + sy) : 0;
