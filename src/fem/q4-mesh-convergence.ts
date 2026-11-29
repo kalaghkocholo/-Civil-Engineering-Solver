@@ -2,6 +2,7 @@ import type { Node2D, PlaneStressQ4Model } from "../domain/model";
 import { q4ShapeFunctionDerivatives, q4ShapeFunctions, evaluateQ4ElementStateAtNaturalPoint } from "./q4-element";
 import { solveQ4_2DSparse } from "./plane-stress-q4-sparse";
 import type { CSTFormulation } from "./plane-stress-cst";
+import { assessQ4ConvergenceIndex, type Q4ConvergenceIndexResult } from "./q4-convergence-index";
 
 export type Q4ConvergenceLevelInput = { label: string; model: PlaneStressQ4Model };
 export type Q4ConvergenceOptions = {
@@ -37,6 +38,11 @@ export type Q4MeshConvergenceStudy = {
   formulation: CSTFormulation;
   rows: Q4ConvergenceRow[];
   changes: Q4ConvergenceChange[];
+  convergenceIndex: {
+    characteristicSizes: number[];
+    maximumDisplacement: Q4ConvergenceIndexResult | null;
+    probeVonMises: Q4ConvergenceIndexResult | null;
+  } | null;
   note: string;
 };
 
@@ -283,8 +289,20 @@ export function runQ4MeshConvergenceStudy(
     probeVonMises: relative(rows[index].probeVonMises, row.probeVonMises),
     reactionResultant: relative(rows[index].reactionResultant, row.reactionResultant)
   }));
+  const characteristicSizes = rows.map(row => Math.sqrt(row.area / row.elements));
+  const convergenceIndex = rows.length === 3 ? {
+    characteristicSizes,
+    maximumDisplacement: assessQ4ConvergenceIndex(rows.map((row, index) => ({
+      h: characteristicSizes[index], value: row.maximumDisplacement,
+      dofCount: row.dofs, elementCount: row.elements
+    }))),
+    probeVonMises: assessQ4ConvergenceIndex(rows.map((row, index) => ({
+      h: characteristicSizes[index], value: row.probeVonMises,
+      dofCount: row.dofs, elementCount: row.elements
+    })))
+  } : null;
   return {
-    probe: { ...options.probe }, formulation, rows, changes,
-    note: "Only caller-supplied mesh levels are compared. Geometry bounds, total area, material definitions, support-line locations/prescribed values and resultant applied force are checked. Equal resultants do not prove identical load distributions or topology. Probe stress is evaluated directly at the requested physical coordinate by inverse isoparametric mapping. Points on shared element boundaries are rejected because Q4 element stresses are generally discontinuous there; no unrequested nodal averaging is applied. Relative changes are diagnostics, not proof of convergence, and need not decrease monotonically. The automatic structured refinement helper extends supports only on complete outer edges with uniform prescribed values; partial/interior supports remain nodal and varying values are not interpolated."
+    probe: { ...options.probe }, formulation, rows, changes, convergenceIndex,
+    note: "Only caller-supplied mesh levels are compared. Geometry bounds, total area, material definitions, support-line locations/prescribed values and resultant applied force are checked. Equal resultants do not prove identical load distributions or topology. Probe stress is evaluated directly at the requested physical coordinate by inverse isoparametric mapping. Points on shared element boundaries are rejected because Q4 element stresses are generally discontinuous there; no unrequested nodal averaging is applied. Relative changes are diagnostics, not proof of convergence, and need not decrease monotonically. GCI-style indices are calculated only for exactly three levels using h = sqrt(total area / element count), a global mean element-size proxy; they are withheld for nonuniform refinement ratios or non-monotonic responses. They are conditional indicators, not guaranteed error bounds, and do not establish physical validity. The automatic structured refinement helper extends supports only on complete outer edges with uniform prescribed values; partial/interior supports remain nodal and varying values are not interpolated."
   };
 }
