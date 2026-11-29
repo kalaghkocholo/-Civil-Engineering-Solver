@@ -187,6 +187,20 @@ export function solveQ4_2D(
     if (slaveStart === undefined || masterA === undefined || masterB === undefined) {
       throw new Error("Q4 hanging-node MPC references a missing slave or master node.");
     }
+    const slaveNode = model.nodes[slaveStart / 2];
+    const masterNodeA = model.nodes[masterA / 2];
+    const masterNodeB = model.nodes[masterB / 2];
+    const [weightA] = constraint.weights;
+    const edgeLength = Math.hypot(masterNodeB.x - masterNodeA.x, masterNodeB.y - masterNodeA.y);
+    const geometryTolerance = Math.max(1, edgeLength) * 1e-9;
+    if (!(edgeLength > 0) || !Number.isFinite(edgeLength)
+      || Math.hypot(slaveNode.x - constraint.x, slaveNode.y - constraint.y) > geometryTolerance
+      || Math.hypot(
+        (slaveNode.x - masterNodeA.x) - weightA * (masterNodeB.x - masterNodeA.x),
+        (slaveNode.y - masterNodeA.y) - weightA * (masterNodeB.y - masterNodeA.y)
+      ) > geometryTolerance) {
+      throw new Error("Q4 hanging-node MPC interpolation does not match the slave and master node geometry.");
+    }
     for (let offset = 0; offset < 2; offset++) {
       const slaveDof = slaveStart + offset;
       const masterDofs: [number, number] = [masterA + offset, masterB + offset];
