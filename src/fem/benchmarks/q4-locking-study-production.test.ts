@@ -54,6 +54,12 @@ describe("production Q4 locking evidence", () => {
         expect(Math.abs(row.momentBalanceResidual)).toBeLessThan(1e-5);
         expect(row.solverIterations).toBeGreaterThan(0);
       }
+      for (let i = 1; i < rows.length; i++) {
+        expect(rows[i].innerRelativeError).toBeLessThan(rows[i - 1].innerRelativeError);
+        expect(rows[i].outerRelativeError).toBeLessThan(rows[i - 1].outerRelativeError);
+      }
+      expect(rows[3].innerRelativeError).toBeLessThan(1e-3);
+      expect(rows[3].outerRelativeError).toBeLessThan(1e-3);
     }
   }, 180_000);
 });
