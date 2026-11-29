@@ -115,7 +115,8 @@ function centerCovariantToCartesian(nodes: [Node2D, Node2D, Node2D, Node2D]) {
     [xEta * xEta, yEta * yEta, xEta * yEta],
     [2 * xXi * xEta, 2 * yXi * yEta, xXi * yEta + xEta * yXi]
   ];
-  return { determinantJ0, transform: inverse3(covariantFromCartesian) };
+  // Tensor pull-back uses the inverse transpose of the center-Jacobian strain map.
+  return { determinantJ0, transform: transpose(inverse3(covariantFromCartesian)) };
 }
 
 /**
