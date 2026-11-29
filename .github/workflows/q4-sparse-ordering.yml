@@ -1,0 +1,47 @@
+name: Q4 sparse ordering evidence run
+
+on:
+  workflow_dispatch:
+    inputs:
+      repetitions:
+        description: Measured solves per ordering and model (3–20)
+        required: true
+        default: "5"
+        type: choice
+        options:
+          - "3"
+          - "5"
+          - "7"
+          - "10"
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm install
+      - name: Run Q4 sparse ordering benchmark
+        env:
+          RUN_Q4_ORDERING_PRODUCTION: "1"
+          Q4_ORDERING_REPETITIONS: ${{ inputs.repetitions }}
+        run: |
+          set -o pipefail
+          mkdir -p artifacts
+          npx vitest run src/fem/benchmarks/q4-sparse-ordering-production.test.ts --reporter=verbose --no-color 2>&1 | tee artifacts/q4-sparse-ordering.log | sed -n 's/^Q4_ORDERING_PRODUCTION_JSON //p' > artifacts/q4-sparse-ordering.json
+          test -s artifacts/q4-sparse-ordering.json
+      - name: Upload numerical evidence
+        uses: actions/upload-artifact@v6
+        with:
+          name: q4-sparse-ordering-${{ github.sha }}
+          path: |
+            artifacts/q4-sparse-ordering.json
+            artifacts/q4-sparse-ordering.log
+          if-no-files-found: error
+          retention-days: 90
