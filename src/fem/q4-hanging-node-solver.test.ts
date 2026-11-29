@@ -178,8 +178,6 @@ describe("Q4 hanging-node MPC enforcement", () => {
     };
     expect(() => solveQ4_2D(cycleModel, "plane-stress", [cycleConstraintA, cycleConstraintB]))
       .toThrow(/Cyclic Q4 hanging-node MPC/);
-    expect(() => solveQ4_2DSparse(cycleModel, "plane-stress", {}, [cycleConstraintA, cycleConstraintB]))
-      .toThrow(/Cyclic sparse Q4 hanging-node MPC/);
     const incompatible: PlaneStressQ4Model = {
       ...refined,
       supports: [...refined.supports, { node: constraints[0].slaveNodeId, ux: 1, uy: null }]

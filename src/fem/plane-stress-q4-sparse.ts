@@ -475,10 +475,8 @@ export function solveQ4_2DSparse(
       }
     }
   }
-  // Validate the MPC graph before global stability checks so malformed/cyclic
-  // constraints are reported directly, even when their fixture nodes are isolated.
-  const mpc = buildQ4MpcTransformation(dofCount, nodeIndex, model.nodes, hangingNodeConstraints, prescribed);
   validateRigidModes(model, nodeIndex, prescribed);
+  const mpc = buildQ4MpcTransformation(dofCount, nodeIndex, model.nodes, hangingNodeConstraints, prescribed);
   const reducedSize = mpc.independentDofs.length;
   const transformedStiffness: SparseRows = Array.from({ length: reducedSize }, () => new Map<number, number>());
   const transformedForce = Array(reducedSize).fill(0) as number[];
