@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { solveQ4_2D } from "../plane-stress-q4";
+import { solveQ4_2DSparse } from "../plane-stress-q4-sparse";
 import {
   createQ4ManufacturedSolutionModel,
   runQ4ManufacturedSolutionStudy
@@ -26,13 +27,17 @@ describe("Q4 manufactured-solution verification", () => {
   it("agrees between dense and sparse-direct solutions on a coarse manufactured model", () => {
     const model = createQ4ManufacturedSolutionModel(4);
     const dense = solveQ4_2D(model, "plane-stress");
-    const rows = runQ4ManufacturedSolutionStudy([4, 8]);
-    expect(rows[0].relativeResidual).toBeLessThanOrEqual(1e-8);
+    const sparse = solveQ4_2DSparse(model, "plane-stress", {
+      linearSolver: "sparse-direct", ordering: "rcm"
+    });
     for (const [nodeId, value] of Object.entries(dense.displacement)) {
-      expect(Number.isFinite(value.ux)).toBe(true);
-      expect(Number.isFinite(value.uy)).toBe(true);
-      expect(model.nodes.some(node => node.id === nodeId)).toBe(true);
+      expect(Math.abs(value.ux - sparse.displacement[nodeId].ux)).toBeLessThan(1e-8);
+      expect(Math.abs(value.uy - sparse.displacement[nodeId].uy)).toBeLessThan(1e-8);
+      expect(Math.abs(dense.reactions[nodeId].rx - sparse.reactions[nodeId].rx)).toBeLessThan(1e-8);
+      expect(Math.abs(dense.reactions[nodeId].ry - sparse.reactions[nodeId].ry)).toBeLessThan(1e-8);
     }
+    expect(sparse.solver.relativeResidual).toBeLessThanOrEqual(1e-8);
+    expect(sparse.forceBalance.resultant).toBeLessThan(1e-8);
   });
 
   it("rejects invalid refinement levels and an incomplete convergence sequence", () => {
