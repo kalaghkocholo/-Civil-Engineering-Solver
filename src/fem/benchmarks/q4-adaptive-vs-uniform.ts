@@ -4,6 +4,7 @@ import { MAX_SPARSE_Q4_DOF, solveQ4_2DSparse } from "../plane-stress-q4-sparse";
 import { MAX_Q4_DENSE_DOF } from "../plane-stress-q4";
 import type { PlaneStressQ4Result } from "../plane-stress-q4";
 import { solveQ4Adaptive, solveQ4AdaptiveRefinementStep } from "../q4-adaptive-solve";
+import { createQ4AdaptiveMeshRefinementPlan } from "../q4-adaptive-topology";
 import { estimateQ4StressError } from "../q4-stress-error";
 import { recoverQ4NodalStress, recoverQ4NodalStressSPR } from "../stress-recovery";
 import { kirschPolarStress } from "./plate-hole";
@@ -982,7 +983,16 @@ export type Q4AdaptiveCriticalZoneStudy = {
   candidateReferenceErrorRows: Q4AdaptiveCandidateReferenceErrorRow[];
   markingRows: Q4AdaptiveMarkingDiagnosticRow[];
   criticalZoneMarkingRows: Q4AdaptiveMarkingDiagnosticRow[];
+  budgetMatchedRows: Q4AdaptiveBudgetMatchedRow[];
   notes: string[];
+};
+
+export type Q4AdaptiveBudgetMatchedRow = {
+  geometryId: string; baseMesh: string; targetDofs: number; globalDofs: number; criticalZoneDofs: number;
+  globalBudgetDeltaFraction: number; criticalZoneBudgetDeltaFraction: number;
+  globalMarkingFraction: number; criticalZoneMarkingFraction: number;
+  globalSelectedParentCount: number; criticalZoneSelectedParentCount: number;
+  globalNearHoleRmsError: number; criticalZoneNearHoleRmsError: number;
 };
 
 type CriticalZoneStress = { sx: number; sy: number; txy: number };
@@ -1157,6 +1167,27 @@ function evaluateAdaptiveMarkingAgainstReference(
   };
 }
 
+function findBudgetMatchedMarkingFraction(
+  model: PlaneStressQ4Model,
+  estimate: ReturnType<typeof estimateQ4StressError>,
+  targetDofs: number,
+  zones: Parameters<typeof createQ4AdaptiveMeshRefinementPlan>[4]
+): { fraction: number; dofs: number; selectedParentCount: number } {
+  let low = 1e-6, high = 1;
+  let best = { fraction: low, dofs: Number.POSITIVE_INFINITY, selectedParentCount: 0 };
+  for (let iteration = 0; iteration < 22; iteration++) {
+    const fraction = iteration === 0 ? low : iteration === 1 ? high : (low + high) / 2;
+    const plan = createQ4AdaptiveMeshRefinementPlan(model, estimate, fraction, {}, zones);
+    const dofs = 2 * (model.nodes.length + plan.redRefinement.addedNodes.length);
+    if (Math.abs(dofs - targetDofs) < Math.abs(best.dofs - targetDofs)) {
+      best = { fraction, dofs, selectedParentCount: plan.closure.selectedElementIds.length };
+    }
+    if (dofs < targetDofs) low = fraction; else high = fraction;
+    if (high - low < 1e-7) break;
+  }
+  return best;
+}
+
 export function runQ4AdaptiveCriticalZoneStudy(options: {
   geometries?: Q4AdaptiveConvergenceGeometry[];
   resolutions?: Q4AdaptiveConvergenceResolution[];
@@ -1202,6 +1233,7 @@ export function runQ4AdaptiveCriticalZoneStudy(options: {
   const candidateReferenceErrorRows: Q4AdaptiveCandidateReferenceErrorRow[] = [];
   const markingRows: Q4AdaptiveMarkingDiagnosticRow[] = [];
   const criticalZoneMarkingRows: Q4AdaptiveMarkingDiagnosticRow[] = [];
+  const budgetMatchedRows: Q4AdaptiveBudgetMatchedRow[] = [];
   for (const geometry of geometries) {
     const common = { radius: geometry.radius, halfWidth: geometry.halfWidth, sampleCount: angularSamples };
     const references = referenceMeshes.map(mesh => {
@@ -1282,6 +1314,34 @@ export function runQ4AdaptiveCriticalZoneStudy(options: {
       }];
       const criticalAdaptive = solveQ4AdaptiveRefinementStep(baseGenerated.model, estimate, targetFraction, {},
         "plane-stress", "sparse", { tolerance: 1e-9, preconditioner: "ichol0" }, criticalZones);
+      const targetDofs = Math.min(2 * adaptive.refinedModel.nodes.length, 2 * criticalAdaptive.refinedModel.nodes.length);
+      const globalBudget = findBudgetMatchedMarkingFraction(baseGenerated.model, estimate, targetDofs, []);
+      const criticalBudget = findBudgetMatchedMarkingFraction(baseGenerated.model, estimate, targetDofs, criticalZones);
+      const globalBudgetStep = solveQ4AdaptiveRefinementStep(baseGenerated.model, estimate, globalBudget.fraction, {},
+        "plane-stress", "sparse", { tolerance: 1e-9, preconditioner: "ichol0" });
+      const criticalBudgetStep = solveQ4AdaptiveRefinementStep(baseGenerated.model, estimate, criticalBudget.fraction, {},
+        "plane-stress", "sparse", { tolerance: 1e-9, preconditioner: "ichol0" }, criticalZones);
+      const budgetReference = sampleCriticalZoneRing(ultimate.generated.model, ultimate.sprStressMap, geometry.radius * 1.05, angularSamples);
+      const budgetError = (candidateModel: PlaneStressQ4Model, candidateSolve: PlaneStressQ4Result) => {
+        const recoveredMap = buildCriticalZoneStressMap(candidateModel, candidateSolve, "SPR");
+        const samples = sampleCriticalZoneRing(candidateModel, recoveredMap, geometry.radius * 1.05, angularSamples);
+        const refRms = Math.sqrt(budgetReference.reduce((sum, item) => sum + item.hoop ** 2, 0) / angularSamples);
+        return Math.sqrt(samples.reduce((sum, item, index) => sum + (item.hoop - budgetReference[index].hoop) ** 2, 0)
+          / angularSamples) / Math.max(refRms, Number.MIN_VALUE);
+      };
+      const globalDofs = 2 * globalBudgetStep.refinedModel.nodes.length;
+      const criticalDofs = 2 * criticalBudgetStep.refinedModel.nodes.length;
+      budgetMatchedRows.push({
+        geometryId: geometry.id, baseMesh: resolution.circumferentialDivisions + "x" + resolution.radialDivisions,
+        targetDofs, globalDofs, criticalZoneDofs: criticalDofs,
+        globalBudgetDeltaFraction: (globalDofs - targetDofs) / targetDofs,
+        criticalZoneBudgetDeltaFraction: (criticalDofs - targetDofs) / targetDofs,
+        globalMarkingFraction: globalBudget.fraction, criticalZoneMarkingFraction: criticalBudget.fraction,
+        globalSelectedParentCount: globalBudgetStep.plan.closure.selectedElementIds.length,
+        criticalZoneSelectedParentCount: criticalBudgetStep.plan.closure.selectedElementIds.length,
+        globalNearHoleRmsError: budgetError(globalBudgetStep.refinedModel, globalBudgetStep.solve),
+        criticalZoneNearHoleRmsError: budgetError(criticalBudgetStep.refinedModel, criticalBudgetStep.solve)
+      });
       const uniformGenerated = generateQ4PlateWithCircularHole({
         ...common,
         circumferentialDivisions: resolution.circumferentialDivisions * 2,
@@ -1375,7 +1435,7 @@ export function runQ4AdaptiveCriticalZoneStudy(options: {
       "The marking diagnostic compares the base-mesh hybrid indicator ranking with a fine-reference discrepancy sampled at the base elements' Gauss points. Spearman correlation and selectedReferenceErrorFraction measure ranking relevance, not certified estimator efficiency.",
       "criticalRingCoverageAt1_05R reports the fraction of near-hole ring points whose host base element was selected by Dörfler marking. It is a geometric coverage metric.",
       "The optional critical-zone candidate applies an annular priority from 1.0R to 1.6R with multiplier 8; this is a spatial-priority heuristic, not a goal-oriented estimator.",
-      "Critical-zone and global adaptive candidates use the same Dörfler target fraction but can produce different element counts and DOFs after 2:1 closure. Compare their reported actual DOFs; this is a near-budget diagnostic, not an exact equal-DOF experiment.",
+      "Budget-matched candidates use a bounded binary search over the Dörfler fraction to approach a common post-closure DOF budget. Discrete refinement and 2:1 closure can prevent exact equality; actual DOFs and signed budget deltas are reported.",
       "No adaptive superiority, guaranteed convergence, certified error bound, or commercial-solver equivalence is inferred from this study."
     ]
   };
