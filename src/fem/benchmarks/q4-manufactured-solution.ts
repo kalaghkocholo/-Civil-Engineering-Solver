@@ -1,0 +1,134 @@
+import type { PlaneStressQ4Model } from "../../domain/model";
+import { createStructuredQ4Model } from "../mesh-generator";
+import { q4ShapeFunctions } from "../q4-element";
+import { solveQ4_2DSparse } from "../plane-stress-q4-sparse";
+
+export type Q4ManufacturedSolutionRow = {
+  divisions: number;
+  nodes: number;
+  elements: number;
+  freeDofs: number;
+  relativeL2DisplacementError: number;
+  observedL2Order: number | null;
+  relativeResidual: number;
+  forceBalance: number;
+  factorNonzeros: number;
+};
+
+type ManufacturedParameters = {
+  a: number;
+  b: number;
+  c: number;
+  d: number;
+};
+
+const PARAMETERS: ManufacturedParameters = {
+  a: 0.02,
+  b: -0.01,
+  c: 0.015,
+  d: 0.025
+};
+
+function exactDisplacement(x: number, y: number, p = PARAMETERS): { ux: number; uy: number } {
+  return { ux: p.a * x * x + p.b * y * y, uy: p.c * x * x + p.d * y * y };
+}
+
+/**
+ * Manufactured plane-stress field:
+ *   ux = a*x^2 + b*y^2, uy = c*x^2 + d*y^2.
+ * Its constant body force is -div(sigma), derived from the plane-stress
+ * Lamé parameters. Exact displacement is prescribed on the full boundary.
+ */
+export function createQ4ManufacturedSolutionModel(divisions: number): PlaneStressQ4Model {
+  if (!Number.isSafeInteger(divisions) || divisions < 2 || divisions > 32) {
+    throw new Error("Manufactured Q4 divisions must be an integer from 2 through 32.");
+  }
+  const material = { id: "mms-material", E: 1, nu: 0.3, thickness: 1 };
+  const model = createStructuredQ4Model({
+    width: 1, height: 1, divisionsX: divisions, divisionsY: divisions,
+    materialId: material.id
+  }, [material]);
+  const lambda = material.E * material.nu / (1 - material.nu * material.nu);
+  const mu = material.E / (2 * (1 + material.nu));
+  const bx = -2 * (PARAMETERS.a * (lambda + 2 * mu) + mu * PARAMETERS.b);
+  const by = -2 * (mu * PARAMETERS.c + PARAMETERS.d * (lambda + 2 * mu));
+  return {
+    ...model,
+    supports: model.nodes
+      .filter(node => node.x === 0 || node.x === 1 || node.y === 0 || node.y === 1)
+      .map(node => ({ node: node.id, ...exactDisplacement(node.x, node.y) })),
+    loads: [],
+    bodyForces: model.elements.map(element => ({
+      id: "mms-" + element.id, element: element.id, bx, by
+    }))
+  };
+}
+
+function relativeL2DisplacementError(
+  model: PlaneStressQ4Model,
+  displacement: Record<string, { ux: number; uy: number }>,
+  elementStates: Record<string, { integrationPoints: Array<{ xi: number; eta: number; determinantJ: number }> }>
+): number {
+  const nodeById = new Map(model.nodes.map(node => [node.id, node]));
+  let errorSquared = 0;
+  let exactSquared = 0;
+  for (const element of model.elements) {
+    const nodes = element.nodes.map(id => nodeById.get(id)!);
+    const state = elementStates[element.id];
+    for (const point of state.integrationPoints) {
+      const shape = q4ShapeFunctions(point.xi, point.eta);
+      const position = nodes.reduce((sum, node, index) => ({
+        x: sum.x + shape[index] * node.x,
+        y: sum.y + shape[index] * node.y
+      }), { x: 0, y: 0 });
+      const numerical = nodes.reduce((sum, node, index) => ({
+        ux: sum.ux + shape[index] * displacement[node.id].ux,
+        uy: sum.uy + shape[index] * displacement[node.id].uy
+      }), { ux: 0, uy: 0 });
+      const exact = exactDisplacement(position.x, position.y);
+      const weight = point.determinantJ * model.materials[0].thickness;
+      errorSquared += ((numerical.ux - exact.ux) ** 2 + (numerical.uy - exact.uy) ** 2) * weight;
+      exactSquared += (exact.ux ** 2 + exact.uy ** 2) * weight;
+    }
+  }
+  if (!(exactSquared > 0) || !Number.isFinite(errorSquared)) {
+    throw new Error("Manufactured Q4 L2 error integration produced an invalid norm.");
+  }
+  return Math.sqrt(errorSquared / exactSquared);
+}
+
+export function runQ4ManufacturedSolutionStudy(
+  meshDivisions: number[] = [2, 4, 8, 16]
+): Q4ManufacturedSolutionRow[] {
+  if (!Array.isArray(meshDivisions) || meshDivisions.length < 2) {
+    throw new Error("Manufactured Q4 convergence study requires at least two mesh levels.");
+  }
+  const rows: Q4ManufacturedSolutionRow[] = [];
+  for (const divisions of meshDivisions) {
+    const model = createQ4ManufacturedSolutionModel(divisions);
+    const result = solveQ4_2DSparse(model, "plane-stress", {
+      linearSolver: "sparse-direct",
+      ordering: "rcm"
+    });
+    const relativeL2DisplacementError = relativeL2DisplacementError(
+      model, result.displacement, result.elements
+    );
+    const previous = rows[rows.length - 1];
+    const observedL2Order = previous
+      ? Math.log(previous.relativeL2DisplacementError / relativeL2DisplacementError)
+        / Math.log(previous.divisions / divisions)
+      : null;
+    rows.push({
+      divisions,
+      nodes: model.nodes.length,
+      elements: model.elements.length,
+      freeDofs: 2 * (divisions - 1) * (divisions - 1),
+      relativeL2DisplacementError,
+      observedL2Order,
+      relativeResidual: result.solver.relativeResidual,
+      forceBalance: result.forceBalance.resultant,
+      factorNonzeros: result.solver.factorNonzeros ?? 0
+    });
+  }
+  return rows;
+}
