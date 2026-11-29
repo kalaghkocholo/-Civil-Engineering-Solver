@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { runQ4InglisAdaptiveComparison } from "./q4-inglis-adaptive";
+
+describe("adaptive Q4 Inglis comparison", () => {
+  it("compares global and tip-prioritized refinement at fixed physical QoIs", () => {
+    const result = runQ4InglisAdaptiveComparison({
+      semiMajorAxis: 1, semiMinorAxis: 0.5, halfWidth: 4,
+      circumferentialDivisions: 16, radialDivisions: 4,
+      sampleOffsets: [0.1, 0.25, 0.5], maxCycles: 1,
+      maxDegreesOfFreedom: 3000
+    });
+    expect(result.rows.map(row => row.strategy)).toEqual([
+      "global-dorfler", "critical-zone-weighted"
+    ]);
+    for (const row of result.rows) {
+      expect(row.cyclesCompleted).toBe(1);
+      expect(row.dofs).toBe(row.nodes * 2);
+      expect(row.iterations).toBeGreaterThan(0);
+      expect(row.relativeResidual).toBeLessThanOrEqual(1e-9);
+      expect(row.forceBalanceRelative).toBeLessThan(1e-7);
+      expect(row.samples).toHaveLength(3);
+      expect(row.samples.every(sample =>
+        Number.isFinite(sample.normalizedAbsoluteError)
+        && Number.isFinite(sample.samplingDistance)
+        && sample.gaussX >= 1
+      )).toBe(true);
+    }
+    expect(result.rows[0].nodes).toBeGreaterThan(16 * 5);
+    expect(result.interpretation.join(" ")).toMatch(/not an equal-budget/);
+  });
+
+  it("rejects invalid adaptive comparison controls", () => {
+    expect(() => runQ4InglisAdaptiveComparison({ maxCycles: 0 })).toThrow(/maxCycles/);
+    expect(() => runQ4InglisAdaptiveComparison({ criticalZoneRadiusFactor: 0 })).toThrow(/radius factor/);
+  });
+});

@@ -275,3 +275,12 @@ The observed-order utility is now exposed by the three-or-more-level Q4 Kirsch c
 - No aggregate cross-family score is defined: hoop-stress RMS error, a Williams asymptotic exponent and manufactured-patch traction/displacement errors are distinct verification quantities.
 - The current interface estimator excludes material interfaces; therefore no adaptive accuracy claim is made for that family. Tangential sigma_xx may jump.
 - Next sequence: investigate Inglis adaptive refinement with fixed major-axis physical QoIs; then design singularity-aware L-shape indicators; retain the interface patch as a verification gate until an interface-aware estimator and nonuniform reference are available.
+
+
+### Inglis adaptive comparison (2026-11-29)
+
+- Added paired multi-cycle Q4 adaptive runs from the same elliptical-hole base mesh: global Dörfler and tip-centered critical-zone weighted Dörfler.
+- Both runs use sparse IC(0)-PCG and the same fixed major-axis physical sample coordinates; sigma_yy is compared with the Oore & Oore infinite-plate analytical field.
+- The two annular priority regions are centered at (+a, 0) and (-a, 0), with radii scaled by the semi-minor axis. This is spatial prioritization, not a goal-oriented estimator.
+- Report actual DOFs, cycles, PCG residual, force balance, per-target Gauss-point offsets and normalized RMS/max QoI errors. No equal-budget or universal superiority claim.
+- The experiment does not resolve finite-domain effects, polygonal ellipse boundary error or nearest-Gauss sampling bias. These remain explicit limitations.
