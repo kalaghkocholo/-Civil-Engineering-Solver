@@ -1,1 +1,31 @@
-{"name":"civil-engineering-solver","private":true,"version":"0.1.0","type":"module","engines":{"node":">=20"},"scripts":{"dev":"vite --host 0.0.0.0","build":"tsc -b && vite build","typecheck":"tsc -b --pretty","test":"vitest run","check":"npm run typecheck && npm test && npm run build","preview":"vite preview --host 0.0.0.0"},"dependencies":{"@vitejs/plugin-react":"latest","lucide-react":"latest","react":"latest","react-dom":"latest","vite":"latest"},"devDependencies":{"@types/react":"latest","@types/react-dom":"latest","typescript":"latest","vitest":"latest"}}
+{
+  "name": "civil-engineering-solver",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "tsc -b && vite build",
+    "typecheck": "tsc -b --pretty",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm test && npm run build",
+    "preview": "vite preview --host 0.0.0.0"
+  },
+  "dependencies": {
+    "@vitejs/plugin-react": "6.3.0",
+    "lucide-react": "1.84.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vite": "8.4.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "packageManager": "npm@10.9.9"
+}

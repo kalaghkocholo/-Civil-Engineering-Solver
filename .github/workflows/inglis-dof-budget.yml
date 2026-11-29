@@ -33,7 +33,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - run: npm install
+      - run: npm ci
       - name: Run achieved-DOF budget sweep
         env:
           RUN_INGLIS_DOF_BUDGET_PRODUCTION: "1"

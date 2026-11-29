@@ -1,4 +1,4 @@
-name: Generate reproducible npm lockfile
+name: Verify reproducible npm dependency lock
 
 on:
   push:
@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - package.json
+      - package-lock.json
       - .github/workflows/generate-lockfile.yml
   workflow_dispatch:
 
@@ -13,7 +14,7 @@ permissions:
   contents: read
 
 jobs:
-  generate:
+  verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -21,14 +22,8 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - name: Resolve and validate dependency lock
-        run: |
-          npm install --package-lock-only --ignore-scripts
-          npm ci --ignore-scripts
-      - name: Upload generated lockfile
-        uses: actions/upload-artifact@v6
-        with:
-          name: npm-lockfile-${{ github.sha }}
-          path: package-lock.json
-          if-no-files-found: error
-          retention-days: 7
+          cache: npm
+      - name: Install exact locked dependencies
+        run: npm ci
+      - name: Verify top-level dependency tree
+        run: npm ls --depth=0
