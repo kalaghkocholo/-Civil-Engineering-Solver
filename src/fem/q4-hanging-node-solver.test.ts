@@ -150,17 +150,26 @@ describe("Q4 hanging-node MPC enforcement", () => {
       .toBeCloseTo(0.5 * (chainedResult.displacement[first.slaveNodeId].ux + chainedResult.displacement[masterB].ux), 12);
     expect(chainedResult.displacement[chainSlave].uy)
       .toBeCloseTo(0.5 * (chainedResult.displacement[first.slaveNodeId].uy + chainedResult.displacement[masterB].uy), 12);
-    const cycleAnchor = refined.nodes.find(node => node.id === masterA)!;
-    const cycleNodeA = { id: "__cycle_A__", x: cycleAnchor.x, y: cycleAnchor.y };
-    const cycleNodeB = { id: "__cycle_B__", x: cycleAnchor.x, y: cycleAnchor.y };
+    const cycleAnchorA = refined.nodes.find(node => node.id === masterA)!;
+    const cycleAnchorB = refined.nodes.find(node => node.id === masterB)!;
+    const cycleNodeA = {
+      id: "__cycle_A__",
+      x: (2 * cycleAnchorA.x + cycleAnchorB.x) / 3,
+      y: (2 * cycleAnchorA.y + cycleAnchorB.y) / 3
+    };
+    const cycleNodeB = {
+      id: "__cycle_B__",
+      x: (cycleAnchorA.x + 2 * cycleAnchorB.x) / 3,
+      y: (cycleAnchorA.y + 2 * cycleAnchorB.y) / 3
+    };
     const cycleModel = { ...refined, nodes: [...refined.nodes, cycleNodeA, cycleNodeB] };
     const cycleConstraintA = {
-      ...first, slaveNodeId: cycleNodeA.id, x: cycleAnchor.x, y: cycleAnchor.y,
+      ...first, slaveNodeId: cycleNodeA.id, x: cycleNodeA.x, y: cycleNodeA.y,
       masterNodeIds: [masterA, cycleNodeB.id] as [string, string]
     };
     const cycleConstraintB = {
-      ...first, slaveNodeId: cycleNodeB.id, x: cycleAnchor.x, y: cycleAnchor.y,
-      masterNodeIds: [masterA, cycleNodeA.id] as [string, string]
+      ...first, slaveNodeId: cycleNodeB.id, x: cycleNodeB.x, y: cycleNodeB.y,
+      masterNodeIds: [masterB, cycleNodeA.id] as [string, string]
     };
     expect(() => solveQ4_2D(cycleModel, "plane-stress", [cycleConstraintA, cycleConstraintB]))
       .toThrow(/Cyclic Q4 hanging-node MPC/);
