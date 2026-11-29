@@ -7,12 +7,13 @@ import type { Node2D, PlaneStressQ4Model, PlaneStressMaterial2D } from "../domai
 import { computePlanarMomentBalance } from "./equilibrium";
 import { computeQ4ElementMatrices, q4ShapeFunctions, recoverQ4ElementState, type Q4ElementMatrices, type Q4ElementState } from "./q4-element";
 import { computeQ4PianSumiharaElementMatrices, recoverQ4PianSumiharaElementState, type Q4PianSumiharaElementMatrices } from "./q4-pian-sumihara";
+import { computeQ4EAS5ElementMatrices, recoverQ4EAS5ElementState, type Q4EAS5ElementMatrices } from "./q4-eas5";
 import { evaluateQ4ElementQuality, summarizeQ4MeshQuality, type Q4ElementQuality, type Q4MeshQuality } from "./q4-mesh-quality";
 import type { CSTFormulation } from "./plane-stress-cst";
 import type { Q4HangingNodeConstraint } from "./q4-hanging-node";
 
 export const MAX_Q4_DENSE_DOF = 300;
-export type Q4ElementFormulation = "standard" | "pian-sumihara";
+export type Q4ElementFormulation = "standard" | "pian-sumihara" | "eas5";
 type Matrix = number[][];
 
 export type PlaneStressQ4Result = {
@@ -65,7 +66,7 @@ export function solveQ4_2D(
 ): PlaneStressQ4Result {
   if (formulation !== "plane-stress" && formulation !== "plane-strain") throw new Error("Unsupported Q4 formulation.");
   const elementFormulation = options.elementFormulation ?? "standard";
-  if (elementFormulation !== "standard" && elementFormulation !== "pian-sumihara") {
+  if (elementFormulation !== "standard" && elementFormulation !== "pian-sumihara" && elementFormulation !== "eas5") {
     throw new Error("Unsupported Q4 element formulation.");
   }
   if (!model.nodes.length || !model.elements.length) throw new Error("Q4 model requires at least one node and one element.");
@@ -90,7 +91,7 @@ export function solveQ4_2D(
 
   const K = Array.from({ length: dofCount }, () => Array(dofCount).fill(0) as number[]);
   const F = Array(dofCount).fill(0) as number[];
-  const elementData = new Map<string, { dofs: number[]; matrices: Q4ElementMatrices | Q4PianSumiharaElementMatrices; nodes: [Node2D, Node2D, Node2D, Node2D]; material: PlaneStressMaterial2D }>();
+  const elementData = new Map<string, { dofs: number[]; matrices: Q4ElementMatrices | Q4PianSumiharaElementMatrices | Q4EAS5ElementMatrices; nodes: [Node2D, Node2D, Node2D, Node2D]; material: PlaneStressMaterial2D }>();
   const elementById = new Map<string, PlaneStressQ4Model["elements"][number]>();
   const qualityRecords: Q4ElementQuality[] = [];
   for (const element of model.elements) {
@@ -107,7 +108,9 @@ export function solveQ4_2D(
     qualityRecords.push(evaluateQ4ElementQuality(element.id, nodes));
     const matrices = elementFormulation === "pian-sumihara"
       ? computeQ4PianSumiharaElementMatrices(nodes, material, formulation)
-      : computeQ4ElementMatrices(nodes, material, formulation);
+      : elementFormulation === "eas5"
+        ? computeQ4EAS5ElementMatrices(nodes, material, formulation)
+        : computeQ4ElementMatrices(nodes, material, formulation);
     for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
       K[dofs[i]][dofs[j]] += matrices.stiffness[i][j];
       if (!Number.isFinite(K[dofs[i]][dofs[j]])) throw new Error("Assembled Q4 stiffness matrix contains non-finite values.");
@@ -354,7 +357,9 @@ export function solveQ4_2D(
     const ue = data.dofs.map(dof => displacement[dof]) as [number, number, number, number, number, number, number, number];
     elements[element.id] = "assumedStress" in data.matrices
       ? { area: data.matrices.area, integrationPoints: recoverQ4PianSumiharaElementState(data.matrices, ue, data.material, formulation) }
-      : recoverQ4ElementState(data.matrices, ue, data.material, formulation);
+      : "internalH" in data.matrices
+        ? recoverQ4EAS5ElementState(data.matrices, ue, data.material, formulation)
+        : recoverQ4ElementState(data.matrices, ue, data.material, formulation);
   }
   const appliedX = model.loads.reduce((sum, load) => sum + load.fx, 0) + tractionX + bodyX;
   const appliedY = model.loads.reduce((sum, load) => sum + load.fy, 0) + tractionY + bodyY;
