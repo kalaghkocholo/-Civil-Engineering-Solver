@@ -57,6 +57,44 @@ describe("versioned solver contract", () => {
       .toThrow(/unique supported quantities/i);
   });
 
+  it("rejects invalid physical values, duplicate IDs and dangling continuum references", () => {
+    const invalidModels: unknown[] = [
+      { ...q4, nodes: [{ ...q4.nodes[0], x: Number.NaN }, ...q4.nodes.slice(1)] },
+      { ...q4, nodes: [...q4.nodes, { ...q4.nodes[0] }] },
+      { ...q4, materials: [{ ...q4.materials[0], E: -1 }] },
+      { ...q4, materials: [{ ...q4.materials[0], nu: 0.5 }] },
+      { ...q4, elements: [{ ...q4.elements[0], nodes: ["A", "B", "missing", "D"] }] },
+      { ...q4, elements: [{ ...q4.elements[0], material: "missing" }] },
+      { ...q4, loads: [{ node: "missing", fx: 1, fy: 0 }] },
+      { ...q4, supports: [{ node: "missing", ux: 0, uy: 0 }] },
+      { ...q4, supports: [...q4.supports, q4.supports[0]] },
+      { ...q4, edgeTractions: [{ id: "edge", element: "Q1", edge: 4, tx: 1, ty: 0 }] }
+    ];
+    for (const model of invalidModels) {
+      expect(() => validateSolverModelEnvelope({ ...request.model, model })).toThrow();
+    }
+  });
+
+  it("rejects malformed truss member, load and support data", () => {
+    const trussEnvelope = {
+      contractVersion: SOLVER_CONTRACT_VERSION, modelId: "truss-1", units: "SI",
+      analysis: { type: "linear-static", elementFamily: "truss-2d" },
+      model: {
+        nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 }],
+        members: [{ id: "M1", a: "A", b: "B", E: 200e9, A: 0.01 }],
+        loads: [{ node: "B", fx: 1, fy: 0 }],
+        supports: [{ node: "A", ux: true, uy: true }]
+      }
+    };
+    expect(() => validateSolverModelEnvelope(trussEnvelope)).not.toThrow();
+    expect(() => validateSolverModelEnvelope({
+      ...trussEnvelope, model: { ...trussEnvelope.model, members: [{ ...trussEnvelope.model.members[0], E: 0 }] }
+    })).toThrow(/member/);
+    expect(() => validateSolverModelEnvelope({
+      ...trussEnvelope, model: { ...trussEnvelope.model, loads: [{ node: "ghost", fx: 1, fy: 0 }] }
+    })).toThrow(/load/);
+  });
+
   it("reports capability mismatches explicitly instead of silently selecting an engine", () => {
     const limited = { ...capabilities, elementFamilies: ["cst-2d"] as SolverCapabilities["elementFamilies"], maxDof: 7 };
     const result = isSolverRequestSupported(request, limited);
