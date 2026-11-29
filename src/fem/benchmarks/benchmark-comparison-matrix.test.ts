@@ -15,7 +15,7 @@ describe("problem-specific benchmark comparison matrix", () => {
     expect(getBenchmarkComparisonDefinition("kirsch-circular-hole").adaptiveComparison)
       .toBe("multi-cycle-global-vs-critical-zone");
     expect(getBenchmarkComparisonDefinition("inglis-elliptical-hole").adaptiveComparison)
-      .toBe("not-yet-implemented");
+      .toBe("multi-cycle-global-vs-critical-zone");
     expect(getBenchmarkComparisonDefinition("l-shape-reentrant-corner").adaptiveComparison)
       .toBe("not-yet-implemented");
     expect(getBenchmarkComparisonDefinition("two-material-interface-patch").adaptiveComparison)
