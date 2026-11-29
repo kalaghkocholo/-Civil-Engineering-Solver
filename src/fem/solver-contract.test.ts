@@ -96,6 +96,19 @@ describe("versioned solver contract", () => {
     })).toThrow(/load/);
   });
 
+  it("rejects zero-length truss members even when their node IDs differ", () => {
+    const trussEnvelope = {
+      contractVersion: SOLVER_CONTRACT_VERSION, modelId: "zero-length", units: "SI",
+      analysis: { type: "linear-static", elementFamily: "truss-2d" },
+      model: {
+        nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 0, y: 0 }],
+        members: [{ id: "M1", a: "A", b: "B", E: 200e9, A: 0.01 }],
+        loads: [], supports: [{ node: "A", ux: true, uy: true }]
+      }
+    };
+    expect(() => validateSolverModelEnvelope(trussEnvelope)).toThrow(/zero length/);
+  });
+
   it("reports capability mismatches explicitly instead of silently selecting an engine", () => {
     const limited = { ...capabilities, elementFamilies: ["cst-2d"] as SolverCapabilities["elementFamilies"], maxDof: 7 };
     const result = isSolverRequestSupported(request, limited);

@@ -132,6 +132,7 @@ function validateNodes(nodes: unknown, family: string): Set<string> {
 
 function validateTrussPayload(model: Record<string, unknown>): void {
   const nodeIds = validateNodes(model.nodes, "Truss");
+  const nodeCoordinates = new Map((model.nodes as Array<{ id: string; x: number; y: number }>).map(node => [node.id, node]));
   if (!Array.isArray(model.members) || model.members.length === 0
     || !Array.isArray(model.loads) || !Array.isArray(model.supports)) {
     throw new Error("Truss model payload is incomplete.");
@@ -144,6 +145,9 @@ function validateTrussPayload(model: Record<string, unknown>): void {
     }
     if (memberIds.has(member.id)) throw new Error(`Truss model contains duplicate member ID ${member.id}.`);
     if (!nodeIds.has(member.a) || !nodeIds.has(member.b)) throw new Error(`Truss member ${member.id} references a missing node.`);
+    const a = nodeCoordinates.get(member.a)!;
+    const b = nodeCoordinates.get(member.b)!;
+    if (Math.hypot(b.x - a.x, b.y - a.y) === 0) throw new Error(`Truss member ${member.id} has zero length.`);
     memberIds.add(member.id);
   }
   const supportNodes = new Set<string>();
