@@ -72,7 +72,10 @@ describe("TypeScript continuum engine adapter", () => {
     const unstableRequest: SolverRequest = {
       ...request,
       model: {
-        ...request.model,
+        contractVersion: SOLVER_CONTRACT_VERSION,
+        modelId: "unstable-q4",
+        units: "SI",
+        analysis: { type: "linear-static", elementFamily: "q4-2d", formulation: "plane-stress" },
         model: { ...model, supports: [{ node: "A", ux: 0, uy: 0 }] }
       }
     };
