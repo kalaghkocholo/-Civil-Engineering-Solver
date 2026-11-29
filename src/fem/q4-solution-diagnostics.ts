@@ -2,6 +2,7 @@ import type { PlaneStressQ4Model } from "../domain/model";
 
 type Q4ResultForDiagnostics = {
   displacement: Record<string, { ux: number; uy: number }>;
+  reactions: Record<string, { rx: number; ry: number }>;
   freeDofResidual: number;
   forceBalance: { x: number; y: number; resultant: number };
   momentBalance: { appliedMoment: number; nodalResidualMoment: number; residual: number };
@@ -32,11 +33,12 @@ function assertTolerance(name: string, value: number): void {
   }
 }
 
-function externalForceScale(model: PlaneStressQ4Model): number {
+function externalForceScale(model: PlaneStressQ4Model, result: Q4ResultForDiagnostics): number {
   const nodeById = new Map(model.nodes.map(node => [node.id, node]));
   const materialById = new Map(model.materials.map(material => [material.id, material]));
   const elementById = new Map(model.elements.map(element => [element.id, element]));
-  let scale = model.loads.reduce((sum, load) => sum + Math.abs(load.fx) + Math.abs(load.fy), 0);
+  let scale = model.loads.reduce((sum, load) => sum + Math.abs(load.fx) + Math.abs(load.fy), 0)
+    + Object.values(result.reactions).reduce((sum, reaction) => sum + Math.abs(reaction.rx) + Math.abs(reaction.ry), 0);
 
   for (const traction of model.edgeTractions ?? []) {
     const element = elementById.get(traction.element);
@@ -101,7 +103,7 @@ export function assessQ4SolutionEquilibrium(
     throw new Error("Q4 equilibrium diagnostics require a finite, non-zero model extent.");
   }
 
-  const forceScale = externalForceScale(model);
+  const forceScale = externalForceScale(model, result);
   const safeForceScale = Math.max(forceScale, Number.MIN_VALUE);
   const relativeFreeDofResidual = result.freeDofResidual / safeForceScale;
   const relativeForceImbalance = result.forceBalance.resultant / safeForceScale;
