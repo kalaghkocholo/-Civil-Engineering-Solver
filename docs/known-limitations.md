@@ -185,4 +185,4 @@ A quadratic plane-stress manufactured solution now also verifies the CST path. T
 
 ## Constraint and tolerance input hardening
 
-The versioned solver request now rejects relative residual and relative force-balance tolerances outside the open interval (0, 1); absolute residual tolerances remain finite-positive. Q4 hanging-node interpolation weights are constrained to the convex interval [0, 1] (with a 1e-12 roundoff allowance) and must sum to one, so extrapolative MPC data cannot silently enter the reduced system. This guard applies to both dense and sparse Q4 solvers.
+The versioned solver request now rejects relative residual and relative force-balance tolerances outside the open interval (0, 1); absolute residual tolerances remain finite-positive. Q4 hanging-node interpolation weights must both lie strictly inside (0, 1) and sum to one, so extrapolative or endpoint-degenerate MPC data cannot silently enter the reduced system. This guard applies to both dense and sparse Q4 solvers.
