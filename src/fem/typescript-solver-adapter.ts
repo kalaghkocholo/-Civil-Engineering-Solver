@@ -26,6 +26,7 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
     analysisTypes: ["linear-static"],
     matrixClasses: ["spd"],
     maxDof: 10_000,
+    quantities: ["displacement", "reaction", "stress", "strain", "equilibrium"],
     experimental: true
   };
 
@@ -148,6 +149,7 @@ function normalizeResult(
   const relativeResidual = result.solver?.relativeResidual
     ?? result.freeDofResidual / reactionScale;
   const runtimeMs = Math.max(0, Date.now() - startedAt);
+  const absoluteResidual = result.freeDofResidual;
   return {
     displacements: displacementEntries.map(([entityId, value]) => ({ entityId, ux: value.ux, uy: value.uy })),
     reactions: reactionEntries.map(([entityId, value]) => ({ entityId, rx: value.rx, ry: value.ry })),
@@ -164,11 +166,14 @@ function normalizeResult(
       iterations: result.solver?.iterations ?? 0,
       runtimeMs,
       converged: relativeResidual <= request.tolerances.relativeResidual
-        && relativeForceImbalance <= request.tolerances.forceBalanceRelative,
+        && relativeForceImbalance <= request.tolerances.forceBalanceRelative
+        && (request.tolerances.absoluteResidual === undefined || absoluteResidual <= request.tolerances.absoluteResidual),
       stopReason: relativeResidual > request.tolerances.relativeResidual
         ? "relative-residual-tolerance"
         : relativeForceImbalance > request.tolerances.forceBalanceRelative
-          ? "force-balance-tolerance" : undefined
+          ? "force-balance-tolerance"
+          : request.tolerances.absoluteResidual !== undefined && absoluteResidual > request.tolerances.absoluteResidual
+            ? "absolute-residual-tolerance" : undefined
     }
   };
 }

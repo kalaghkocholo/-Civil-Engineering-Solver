@@ -57,6 +57,9 @@ export type SolverCapabilities = {
   analysisTypes: Array<"linear-static">;
   matrixClasses: SolverMatrixClass[];
   maxDof: number;
+  quantities: SolverQuantityOfInterest[];
+  maxRuntimeMs?: number;
+  maxMemoryBytes?: number;
   experimental?: boolean;
 };
 
@@ -296,5 +299,16 @@ export function isSolverRequestSupported(
   const actualDof = 2 * request.model.model.nodes.length;
   if (actualDof > request.resourceLimits.maxDof) reasons.push("request-dof-budget");
   if (actualDof > capabilities.maxDof) reasons.push("engine-dof-capability");
+  for (const quantity of request.quantities) {
+    if (!capabilities.quantities.includes(quantity)) reasons.push(`quantity:${quantity}`);
+  }
+  if (request.resourceLimits.maxRuntimeMs !== undefined
+    && (capabilities.maxRuntimeMs === undefined || request.resourceLimits.maxRuntimeMs > capabilities.maxRuntimeMs)) {
+    reasons.push("runtime-budget-unsupported");
+  }
+  if (request.resourceLimits.maxMemoryBytes !== undefined
+    && (capabilities.maxMemoryBytes === undefined || request.resourceLimits.maxMemoryBytes > capabilities.maxMemoryBytes)) {
+    reasons.push("memory-budget-unsupported");
+  }
   return { supported: reasons.length === 0, reasons };
 }

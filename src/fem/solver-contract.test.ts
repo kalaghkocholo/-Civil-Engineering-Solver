@@ -32,7 +32,8 @@ const capabilities: SolverCapabilities = {
   engineId: "reference-ts", engineVersion: "0.1.0", contractVersions: [1],
   dimensions: [2], elementFamilies: ["truss-2d", "cst-2d", "q4-2d"],
   formulations: ["plane-stress", "plane-strain"], analysisTypes: ["linear-static"],
-  matrixClasses: ["spd"], maxDof: 10000
+  matrixClasses: ["spd"], maxDof: 10000,
+  quantities: ["displacement", "reaction", "stress", "strain", "equilibrium"]
 };
 
 describe("versioned solver contract", () => {
@@ -110,6 +111,15 @@ describe("versioned solver contract", () => {
     const tooSmallBudget = { ...request, resourceLimits: { maxDof: 7 } };
     expect(isSolverRequestSupported(tooSmallBudget, capabilities).reasons)
       .toContain("request-dof-budget");
+  });
+
+  it("rejects requested quantities and resource ceilings the engine cannot guarantee", () => {
+    const energyRequest = { ...request, quantities: ["strain-energy"] as SolverRequest["quantities"] };
+    expect(isSolverRequestSupported(energyRequest, capabilities).reasons).toContain("quantity:strain-energy");
+    const runtimeRequest = { ...request, resourceLimits: { maxDof: 1000, maxRuntimeMs: 5000 } };
+    expect(isSolverRequestSupported(runtimeRequest, capabilities).reasons).toContain("runtime-budget-unsupported");
+    const memoryRequest = { ...request, resourceLimits: { maxDof: 1000, maxMemoryBytes: 1024 * 1024 } };
+    expect(isSolverRequestSupported(memoryRequest, capabilities).reasons).toContain("memory-budget-unsupported");
   });
 
   it("rejects non-positive tolerances and invalid resource limits", () => {
