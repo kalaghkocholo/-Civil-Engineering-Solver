@@ -173,6 +173,52 @@ describe("Global Q4 plane-stress/plane-strain solver", () => {
     expect(renamed.freeDofResidual).toBeLessThan(1e-3);
   });
 
+  it("passes the affine patch on a strongly distorted convex four-element mesh", () => {
+    const coordinates = [
+      [0, 0], [1, 0], [2, 0],
+      [0, 1], [1.55, 0.55], [2, 1],
+      [0, 2], [1, 2], [2, 2]
+    ];
+    const nodes: Node2D[] = coordinates.map(([x, y], index) => ({
+      id: `SD${index}`, x, y
+    }));
+    const id = (i: number, j: number) => `SD${j * 3 + i}`;
+    const elements = [];
+    for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
+      elements.push({
+        id: `SDQ${j * 2 + i}`,
+        nodes: [id(i, j), id(i + 1, j), id(i + 1, j + 1), id(i, j + 1)] as [string, string, string, string],
+        material: "steel"
+      });
+    }
+    const model: PlaneStressQ4Model = {
+      nodes, materials: [material], elements, loads: [],
+      supports: nodes.filter(node => node.x === 0 || node.x === 2 || node.y === 0 || node.y === 2)
+        .map(node => ({ node: node.id, ...affine(node.x, node.y) }))
+    };
+    const expected = [
+      material.E / (1 - material.nu ** 2) * (ex + material.nu * ey),
+      material.E / (1 - material.nu ** 2) * (ey + material.nu * ex),
+      material.E / (2 * (1 + material.nu)) * gamma
+    ];
+    const centre = nodes.find(node => node.id === "SD4")!;
+    for (const elementFormulation of ["standard", "eas5"] as const) {
+      const result = solveQ4_2D(model, "plane-stress", [], { elementFormulation });
+      expect(result.displacement[centre.id].ux).toBeCloseTo(affine(centre.x, centre.y).ux, 9);
+      expect(result.displacement[centre.id].uy).toBeCloseTo(affine(centre.x, centre.y).uy, 9);
+      for (const element of Object.values(result.elements)) for (const point of element.integrationPoints) {
+        expect(point.strain.ex).toBeCloseTo(ex, 9);
+        expect(point.strain.ey).toBeCloseTo(ey, 9);
+        expect(point.strain.gammaXY).toBeCloseTo(gamma, 9);
+        expect(point.stress.sx).toBeCloseTo(expected[0], 1);
+        expect(point.stress.sy).toBeCloseTo(expected[1], 1);
+        expect(point.stress.txy).toBeCloseTo(expected[2], 1);
+      }
+      expect(result.freeDofResidual).toBeLessThan(1e-3);
+      expect(result.forceBalance.resultant).toBeLessThan(1e-3);
+    }
+  });
+
   it("retains the affine patch at near-incompressible plane strain with B-bar", () => {
     const nearIncompressibleMaterial = { ...material, nu: 0.4999 };
     const base = patchModel();
