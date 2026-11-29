@@ -438,6 +438,31 @@ describe("Q4 hanging-node MPC enforcement", () => {
       - reducedK[row].reduce((sum, coefficient, column) => sum + coefficient * independentSolution[column], 0));
     expect(Math.hypot(...reducedResidual)).toBeLessThan(1e-8);
     expect(solved.freeDofResidual).toBeLessThan(1e-8);
+
+    // Independently recover generalized support reactions from T^T(Ku-F).
+    const fullResidual = globalK.map((row, index) =>
+      row.reduce((sum, coefficient, column) => sum + coefficient * referenceDisplacement[column], 0)
+      - globalF[index]
+    );
+    const generalizedResidual = Array(independentDofs.length).fill(0) as number[];
+    for (let dof = 0; dof < dofCount; dof++) {
+      for (const [index, coefficient] of transform[dof]) {
+        generalizedResidual[index] += coefficient * fullResidual[dof];
+      }
+    }
+    const supportDofs = [["A", 0], ["A", 1], ["A1", 0], ["A1", 1]] as const;
+    for (const [nodeId, component] of supportDofs) {
+      const dof = 2 * nodeIndex.get(nodeId)! + component;
+      const reducedDof = reducedIndex.get(dof)!;
+      const actual = component === 0 ? solved.reactions[nodeId].rx : solved.reactions[nodeId].ry;
+      expect(actual).toBeCloseTo(generalizedResidual[reducedDof], 8);
+    }
+    const supportReactionX = solved.reactions.A.rx + solved.reactions.A1.rx;
+    const supportReactionY = solved.reactions.A.ry + solved.reactions.A1.ry;
+    const appliedX = referenceModel.loads.reduce((sum, load) => sum + load.fx, 0);
+    const appliedY = referenceModel.loads.reduce((sum, load) => sum + load.fy, 0);
+    expect(supportReactionX + appliedX).toBeCloseTo(0, 8);
+    expect(supportReactionY + appliedY).toBeCloseTo(0, 8);
   });
 
 
