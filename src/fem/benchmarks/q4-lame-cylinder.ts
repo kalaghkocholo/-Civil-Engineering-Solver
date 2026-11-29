@@ -131,9 +131,9 @@ export function runQ4LameCylinderStudy(
     });
     const solved = solveQ4_2DSparse(model, "plane-strain", {
       linearSolver: "pcg",
-      preconditioner: "ichol0",
+      preconditioner: "jacobi",
       tolerance: 1e-10,
-      maxIterations: 30000,
+      maxIterations: 100000,
       elementFormulation: options.elementFormulation
     });
     const innerRadialDisplacement = 0.5 * (
