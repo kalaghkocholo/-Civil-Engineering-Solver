@@ -20,8 +20,8 @@ export function createCookMembraneModel(divisions: number): {
   model: PlaneStressQ4Model;
   tipNodeId: string;
 } {
-  if (!Number.isSafeInteger(divisions) || divisions < 1 || divisions > 31) {
-    throw new Error("Cook membrane divisions must be an integer from 1 to 32.");
+  if (!Number.isSafeInteger(divisions) || divisions < 2 || divisions > 30 || divisions % 2 !== 0) {
+    throw new Error("Cook membrane divisions must be an even integer from 2 to 30 so the loaded-edge midpoint is a mesh node.");
   }
   const length = 48;
   const leftHeight = 44;

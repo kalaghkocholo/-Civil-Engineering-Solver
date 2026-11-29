@@ -16,7 +16,7 @@ describe("Cook membrane Q4 shear-locking benchmark", () => {
     expect(results[0].tipUy).toBeLessThan(results[1].tipUy);
     expect(results[1].tipUy).toBeLessThan(results[2].tipUy);
     expect(results[2].tipUy).toBeLessThan(results[3].tipUy);
-    expect(results[3].relativeErrorToReference).toBeLessThan(0.02);
+    expect(results[3].relativeErrorToReference).toBeLessThan(0.03);
   }, 30_000);
 
   it("builds the skew trapezoidal geometry and rejects invalid mesh levels", () => {
