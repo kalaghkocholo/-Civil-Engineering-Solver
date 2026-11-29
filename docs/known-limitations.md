@@ -135,7 +135,7 @@ The central solver manager now exposes the existing Q4 sparse-direct Cholesky pa
 
 The current MPC implementation already handles nonzero prescribed support displacements in CST and Q4. Dense Q4, sparse PCG and sparse-direct Q4 now have a connected, loaded chained-hanging-node regression that compares displacements and generalized reactions and checks force balance. This evidence covers the tested two-link topology; it does not prove every possible constraint graph or arbitrary affine MPC system.
 
-Latest verified code checkpoint: commit `44ab02832183d2c6a05b89dc4e93258326053f0a`, CI workflow run `46294774650` completed successfully. It reports 55 test files passed, 336 tests passed and 3 intentionally gated production-evidence tests skipped, a successful production build, and zero npm audit vulnerabilities.
+Latest verified code checkpoint: commit `9ca95c4ed0ea9dda4ff98c682c425ab16cb7151a`, CI workflow run `46295545655` completed successfully. It reports 56 test files passed, 338 tests passed and 3 intentionally gated production-evidence tests skipped, a successful production build, and zero npm audit vulnerabilities.
 
 
 ## Latest sparse-ordering benchmark scope
