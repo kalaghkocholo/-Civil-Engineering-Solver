@@ -335,6 +335,10 @@ describe("Q4 hanging-node MPC enforcement", () => {
       refinedElementId: "Q3", coarseElementId: "Q1", edgeKey: "A|B"
     }];
     const solved = solveQ4_2D(referenceModel, "plane-stress", constraints);
+    const sparsePcg = solveQ4_2DSparse(referenceModel, "plane-stress", { tolerance: 1e-11, maxIterations: 5000 }, constraints);
+    const sparseDirect = solveQ4_2DSparse(referenceModel, "plane-stress", {
+      linearSolver: "sparse-direct", ordering: "rcm"
+    }, constraints);
 
     // Independent reference assembly: form K and F from element contributions,
     // then explicitly construct T and g for u = Tq + g (one affine MPC row
@@ -438,6 +442,15 @@ describe("Q4 hanging-node MPC enforcement", () => {
       - reducedK[row].reduce((sum, coefficient, column) => sum + coefficient * independentSolution[column], 0));
     expect(Math.hypot(...reducedResidual)).toBeLessThan(1e-8);
     expect(solved.freeDofResidual).toBeLessThan(1e-8);
+    for (const backend of [sparsePcg, sparseDirect]) {
+      expect(backend.freeDofResidual).toBeLessThan(1e-8);
+      expect(backend.solver.relativeResidual).toBeLessThanOrEqual(1e-8);
+      for (const node of referenceModel.nodes) {
+        const index = nodeIndex.get(node.id)!;
+        expect(backend.displacement[node.id].ux).toBeCloseTo(referenceDisplacement[2 * index], 8);
+        expect(backend.displacement[node.id].uy).toBeCloseTo(referenceDisplacement[2 * index + 1], 8);
+      }
+    }
 
     // Independently recover generalized support reactions from T^T(Ku-F).
     const fullResidual = globalK.map((row, index) =>
@@ -456,6 +469,10 @@ describe("Q4 hanging-node MPC enforcement", () => {
       const reducedDof = reducedIndex.get(dof)!;
       const actual = component === 0 ? solved.reactions[nodeId].rx : solved.reactions[nodeId].ry;
       expect(actual).toBeCloseTo(generalizedResidual[reducedDof], 8);
+      const sparsePcgReaction = component === 0 ? sparsePcg.reactions[nodeId].rx : sparsePcg.reactions[nodeId].ry;
+      const sparseDirectReaction = component === 0 ? sparseDirect.reactions[nodeId].rx : sparseDirect.reactions[nodeId].ry;
+      expect(sparsePcgReaction).toBeCloseTo(generalizedResidual[reducedDof], 7);
+      expect(sparseDirectReaction).toBeCloseTo(generalizedResidual[reducedDof], 7);
     }
     const supportReactionX = solved.reactions.A.rx + solved.reactions.A1.rx;
     const supportReactionY = solved.reactions.A.ry + solved.reactions.A1.ry;
