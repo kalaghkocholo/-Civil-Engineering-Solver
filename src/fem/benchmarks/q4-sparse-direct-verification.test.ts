@@ -40,7 +40,60 @@ function rectangularPatch(divisions: number): PlaneStressQ4Model {
   };
 }
 
+function loadedCantilever(): PlaneStressQ4Model {
+  const divisionsX = 12, divisionsY = 4, length = 4, height = 0.2, tipLoad = 1_000;
+  const nodes: PlaneStressQ4Model["nodes"] = [];
+  for (let j = 0; j <= divisionsY; j++) for (let i = 0; i <= divisionsX; i++) {
+    nodes.push({ id: `N${i}_${j}`, x: length * i / divisionsX, y: height * j / divisionsY });
+  }
+  const id = (i: number, j: number) => `N${i}_${j}`;
+  const elements: PlaneStressQ4Model["elements"] = [];
+  for (let j = 0; j < divisionsY; j++) for (let i = 0; i < divisionsX; i++) {
+    elements.push({
+      id: `Q${elements.length + 1}`,
+      nodes: [id(i,j), id(i+1,j), id(i+1,j+1), id(i,j+1)],
+      material: "mat"
+    });
+  }
+  const rightElements = elements.filter(element =>
+    element.nodes[1].startsWith(`N${divisionsX}_`)
+    && element.nodes[2].startsWith(`N${divisionsX}_`)
+  );
+  return {
+    nodes, elements, materials: [{ id: "mat", E, nu, thickness }],
+    loads: [],
+    supports: nodes.filter(node => node.x === 0).map(node => ({ node: node.id, ux: 0, uy: 0 })),
+    edgeTractions: rightElements.map(element => ({
+      id: `tip-${element.id}`, element: element.id, edge: 1, tx: 0,
+      ty: -tipLoad / (height * thickness)
+    }))
+  };
+}
+
 describe("Q4 sparse-direct verification across mesh sizes", () => {
+  it("compares sparse-direct and PCG on a loaded cantilever with active free DOFs", () => {
+    const model = loadedCantilever();
+    const pcg = solveQ4_2DSparse(model, "plane-stress", {
+      tolerance: 1e-10, maxIterations: 20_000, preconditioner: "ichol0"
+    });
+    const direct = solveQ4_2DSparse(model, "plane-stress", {
+      linearSolver: "sparse-direct", ordering: "rcm"
+    });
+    expect(direct.solver.method).toBe("sparse-direct-cholesky");
+    expect(direct.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
+    expect(pcg.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
+    expect(direct.freeDofResidual).toBeLessThan(1e-3);
+    expect(pcg.freeDofResidual).toBeLessThan(1e-3);
+    expect(direct.forceBalance.resultant).toBeLessThan(1e-5);
+    expect(pcg.forceBalance.resultant).toBeLessThan(1e-5);
+    for (const node of model.nodes) {
+      expect(direct.displacement[node.id].ux).toBeCloseTo(pcg.displacement[node.id].ux, 7);
+      expect(direct.displacement[node.id].uy).toBeCloseTo(pcg.displacement[node.id].uy, 7);
+      expect(direct.reactions[node.id].rx).toBeCloseTo(pcg.reactions[node.id].rx, 2);
+      expect(direct.reactions[node.id].ry).toBeCloseTo(pcg.reactions[node.id].ry, 2);
+    }
+  }, 30_000);
+
   it.each([16, 20])(
     "matches PCG for a %i-by-%i structured patch",
     divisions => {
