@@ -43,6 +43,7 @@ export function analyzeQ4AdaptiveTopology(model: PlaneStressQ4Model): Q4Adaptive
   const elementIds = new Set<string>();
   const canonicalElements = new Set<string>();
   const edgeMap = new Map<string, { nodeIds: [string, string]; elementIds: string[] }>();
+  const geometricEdges: { elementId: string; a: { x: number; y: number }; b: { x: number; y: number }; centroid: { x: number; y: number } }[] = [];
   const elementNeighbors = new Map<string, Set<string>>();
   for (const element of model.elements) {
     if (!element.id || elementIds.has(element.id)) throw new Error("Q4 topology requires unique, non-empty element IDs.");
@@ -66,6 +67,10 @@ export function analyzeQ4AdaptiveTopology(model: PlaneStressQ4Model): Q4Adaptive
       }
       twiceArea += a.x * b.y - b.x * a.y;
       const key = edgeKey(a.id, b.id);
+      geometricEdges.push({ elementId: element.id, a, b, centroid: {
+        x: points.reduce((sum, point) => sum + point.x, 0) / 4,
+        y: points.reduce((sum, point) => sum + point.y, 0) / 4
+      } });
       const entry = edgeMap.get(key) ?? { nodeIds: a.id < b.id ? [a.id, b.id] as [string, string] : [b.id, a.id] as [string, string], elementIds: [] };
       entry.elementIds.push(element.id);
       edgeMap.set(key, entry);
@@ -86,6 +91,33 @@ export function analyzeQ4AdaptiveTopology(model: PlaneStressQ4Model): Q4Adaptive
       elementNeighbors.get(b)!.add(a);
     }
     edges.push({ key, nodeIds: entry.nodeIds, elementIds: [...entry.elementIds], boundary: entry.elementIds.length === 1 });
+  }
+  // Recover adjacency across nonconforming interfaces whose endpoint IDs differ.
+  // Positive-length collinear overlap plus opposite-side centroids identifies
+  // a true shared interface, including a coarse edge adjacent to multiple fine edges.
+  const coordinateScale = Math.max(1, ...model.nodes.map(node => Math.max(Math.abs(node.x), Math.abs(node.y))));
+  const geometricTolerance = coordinateScale * 1e-9;
+  for (let i = 0; i < geometricEdges.length; i++) {
+    const first = geometricEdges[i];
+    const dx = first.b.x - first.a.x, dy = first.b.y - first.a.y;
+    const length = Math.hypot(dx, dy);
+    const ux = dx / length, uy = dy / length;
+    for (let j = i + 1; j < geometricEdges.length; j++) {
+      const second = geometricEdges[j];
+      if (first.elementId === second.elementId || elementNeighbors.get(first.elementId)!.has(second.elementId)) continue;
+      const cross = (x: number, y: number) => (x - first.a.x) * uy - (y - first.a.y) * ux;
+      if (Math.abs(cross(second.a.x, second.a.y)) > geometricTolerance
+        || Math.abs(cross(second.b.x, second.b.y)) > geometricTolerance) continue;
+      const project = (x: number, y: number) => (x - first.a.x) * ux + (y - first.a.y) * uy;
+      const projections = [project(second.a.x, second.a.y), project(second.b.x, second.b.y)];
+      const overlap = Math.min(length, Math.max(...projections)) - Math.max(0, Math.min(...projections));
+      if (overlap <= geometricTolerance) continue;
+      const firstSide = cross(first.centroid.x, first.centroid.y);
+      const secondSide = cross(second.centroid.x, second.centroid.y);
+      if (firstSide * secondSide >= -geometricTolerance * geometricTolerance) continue;
+      elementNeighbors.get(first.elementId)!.add(second.elementId);
+      elementNeighbors.get(second.elementId)!.add(first.elementId);
+    }
   }
   edges.sort((a, b) => a.key.localeCompare(b.key));
   const boundaryEdges = edges.filter(edge => edge.boundary);
