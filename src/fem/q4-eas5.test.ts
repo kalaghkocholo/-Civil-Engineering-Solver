@@ -104,8 +104,10 @@ describe("Simo-Rifai five-parameter Q4 EAS5", () => {
     const cyclicDisplacement = oldDof.map(index => displacement[index]);
     const energy = (K: number[][], u: number[]) =>
       u.reduce((sum, value, i) => sum + value * K[i].reduce((row, kij, j) => row + kij * u[j], 0), 0);
-    expect(energy(cyclic.stiffness, cyclicDisplacement))
-      .toBeCloseTo(energy(original.stiffness, displacement), 9);
+    const originalEnergy = energy(original.stiffness, displacement);
+    const cyclicEnergy = energy(cyclic.stiffness, cyclicDisplacement);
+    expect(Math.abs(cyclicEnergy - originalEnergy))
+      .toBeLessThan(1e-12 * Math.max(1, Math.abs(originalEnergy)));
   });
 
   it("is objective under a rigid 90-degree rotation of the element and displacement field", () => {
