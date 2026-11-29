@@ -10,6 +10,7 @@ import type { KirschRecoveryConvergenceRow } from "./benchmarks/plate-hole";
 import type { Q4ConvergenceLevelInput, Q4ConvergenceOptions, Q4MeshConvergenceStudy } from "./q4-mesh-convergence";
 
 export type SolverMethod = "dense" | "sparse";
+export type Q4SolverMethod = SolverMethod | "sparse-direct";
 export type WorkspaceQ4SolveResult = PlaneStressQ4Result & {
   solver?: SparsePlaneStressQ4Result["solver"];
 };
@@ -25,7 +26,7 @@ export type KirschBenchmarkWorkerResult = {
 
 type WorkerTask =
   | { task: "solve"; model: PlaneStressCSTModel; method: SolverMethod; formulation: CSTFormulation }
-  | { task: "solve-q4"; model: PlaneStressQ4Model; method: SolverMethod; formulation: CSTFormulation }
+  | { task: "solve-q4"; model: PlaneStressQ4Model; method: Q4SolverMethod; formulation: CSTFormulation }
   | { task: "kirsch-study" }
   | { task: "kirsch-benchmark"; method: SolverMethod; options?: PlateHoleBenchmarkOptions }
   | { task: "q4-cantilever-study" }
@@ -86,7 +87,7 @@ export function solveCST2DInWorker(
   return requestWorker<WorkspaceSolveResult>({ task: "solve", model, formulation, method });
 }
 
-export function solveQ4_2DInWorker(model: PlaneStressQ4Model, formulation: CSTFormulation, method: SolverMethod = "dense"): Promise<WorkspaceQ4SolveResult> {
+export function solveQ4_2DInWorker(model: PlaneStressQ4Model, formulation: CSTFormulation, method: Q4SolverMethod = "dense"): Promise<WorkspaceQ4SolveResult> {
   return requestWorker<WorkspaceQ4SolveResult>({ task: "solve-q4", model, formulation, method });
 }
 
