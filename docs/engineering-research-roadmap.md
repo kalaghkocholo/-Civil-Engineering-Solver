@@ -594,3 +594,18 @@ The following work is now present in the codebase and passed the repository CI r
 4. [ ] Evaluate/implement a sparse-direct option for CST only if representative benchmark evidence supports it.
 5. [ ] Add a second independent adapter only after common contract conformance fixtures are stable.
 6. [ ] Continue Q4 shear/volumetric locking studies and the end-to-end product workflow in parallel.
+
+## 14.11 Implementation checkpoint — affine Q4 hanging-node MPC offsets (2026-11-29)
+
+Implemented on `main` after the original homogeneous/chained hanging-node regressions:
+
+- `Q4HangingNodeConstraint` accepts optional finite `offsets: [ux, uy]` in metres. Omitted offsets preserve the existing homogeneous constraint as the exact `g = 0` case.
+- Dense Q4, sparse-PCG Q4 and sparse-direct Q4 now recursively expand chained constraints as an affine map `u = T q + g`, carrying both independent-DOF weights and accumulated offsets.
+- The reduced right-hand side is assembled consistently as `Tᵀ(F − K g)`; the reduced stiffness remains `Tᵀ K T`.
+- Full displacement recovery uses `u = T q + g`. A prescribed slave value is accepted only when all independent masters are prescribed and the value agrees with the affine interpolation including the accumulated offset.
+- Offset values are checked for finite values and a two-component shape. The existing geometry check still validates that the slave lies at the stated weighted master-edge position; displacement offsets do not alter mesh geometry.
+- Added a loaded two-link chained regression with nonzero offsets on both links. It checks constraint satisfaction, dense/sparse-PCG/sparse-direct displacement and generalized reaction agreement, reduced residual, force balance and moment balance. Invalid non-finite offsets are rejected.
+
+**Scope and evidence limits:** this is affine-offset support for the existing two-master Q4 edge/hanging-node MPC type. It is not yet a general arbitrary-row MPC interface (arbitrary numbers of masters/DOFs or general coefficient matrices). Reactions remain reported as generalized reactions at prescribed independent DOFs; per-constraint Lagrange multipliers and a general constraint-force decomposition are not provided. The new regression is a numerical cross-backend consistency test, not yet the independent small-system reference required by the full Stage 14.3 acceptance gate. Do not label general MPC as validated.
+
+**Next MPC acceptance work:** add an independently assembled small affine reference system; test compatible and incompatible prescribed slave offsets; cover multiple independent constraint rows and mixed fixed/free DOFs; quantify displacement and reduced residual against the predeclared tolerances; verify reaction recovery and global force/moment balance independently.
