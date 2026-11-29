@@ -300,4 +300,61 @@ describe("Pian-Sumihara five-parameter Q4", () => {
     }
   );
 
+  it.each(["plane-stress", "plane-strain"] as const)(
+    "passes an independent affine stress patch on a severely distorted convex Q4 in %s",
+    formulation => {
+      // Convex but strongly skewed quadrilateral. Minimum scaled Jacobian
+      // at the 2x2 Gauss points is about 0.284; all determinants stay positive.
+      const nodes: [Node2D, Node2D, Node2D, Node2D] = [
+        { id: "A", x: 0, y: 0 },
+        { id: "B", x: 4, y: 0 },
+        { id: "C", x: 2.5, y: 0.45 },
+        { id: "D", x: -0.2, y: 1 }
+      ];
+      const matrices = computeQ4PianSumiharaElementMatrices(nodes, material, formulation);
+      const displacement = affineDisplacement(nodes);
+      const states = recoverQ4PianSumiharaElementState(
+        matrices, displacement, material, formulation
+      );
+      const expectedStrain: [number, number, number] = [2e-4, 4e-4, 2e-4];
+      const expectedStress = expectedStressForPatch(expectedStrain, formulation);
+      const scaledJacobians = matrices.integrationPoints.map(point => {
+        const { xi, eta } = point;
+        const dXi = [
+          -0.25 * (1 - eta), 0.25 * (1 - eta),
+          0.25 * (1 + eta), -0.25 * (1 + eta)
+        ];
+        const dEta = [
+          -0.25 * (1 - xi), -0.25 * (1 + xi),
+          0.25 * (1 + xi), 0.25 * (1 - xi)
+        ];
+        const xXi = dXi.reduce((sum, value, index) => sum + value * nodes[index].x, 0);
+        const yXi = dXi.reduce((sum, value, index) => sum + value * nodes[index].y, 0);
+        const xEta = dEta.reduce((sum, value, index) => sum + value * nodes[index].x, 0);
+        const yEta = dEta.reduce((sum, value, index) => sum + value * nodes[index].y, 0);
+        const determinant = xXi * yEta - xEta * yXi;
+        return determinant / (Math.hypot(xXi, yXi) * Math.hypot(xEta, yEta));
+      });
+      expect(scaledJacobians.every(Number.isFinite)).toBe(true);
+      expect(Math.min(...scaledJacobians)).toBeGreaterThan(0);
+      expect(Math.min(...scaledJacobians)).toBeLessThan(0.35);
+      expect(matrices.integrationPoints.every(point => point.determinantJ > 0)).toBe(true);
+      expect(states).toHaveLength(4);
+      for (const state of states) {
+        expect(state.strain.ex).toBeCloseTo(expectedStrain[0], 9);
+        expect(state.strain.ey).toBeCloseTo(expectedStrain[1], 9);
+        expect(state.strain.gammaXY).toBeCloseTo(expectedStrain[2], 9);
+        expect(state.stress.sx).toBeCloseTo(expectedStress[0], 5);
+        expect(state.stress.sy).toBeCloseTo(expectedStress[1], 5);
+        expect(state.stress.txy).toBeCloseTo(expectedStress[2], 5);
+      }
+
+      // The affine solution must also retain exactly three rigid modes.
+      const eigenvalues = symmetricEigenvalues(matrices.stiffness);
+      expect(eigenvalues.slice(0, 3).every(value => Math.abs(value) < 1e-9)).toBe(true);
+      expect(eigenvalues[3]).toBeGreaterThan(1e-9);
+      expect(eigenvalues[7]).toBeGreaterThan(1e-9);
+    }
+  );
+
 });
