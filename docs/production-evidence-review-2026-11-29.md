@@ -83,3 +83,36 @@ The first production Q4 ordering attempt (run 46296856094) completed the numeric
 6. Continue Q4 shear-locking and distorted-mesh evidence independently from the existing plane-strain volumetric B-bar consistency tests.
 
 **Claim boundary:** these runs are reproducible verification/performance fixtures for the implemented TypeScript Q4 and adaptive paths. They are not independent software validation, experimental validation, code compliance, safety certification or evidence of equivalence to a commercial FEM package.
+
+
+## 7. Q4 sparse IC(0)-PCG versus direct Cholesky comparison
+
+**Workflow run:** [46310192608](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46310192608) — success  
+**Commit:** `abd333e42ea54e10f5cc90565a04740580248f90`  
+**Artifact:** `15329647024` (JSON report and raw log; retained 90 days)
+
+**Configuration:** identical Q4 SPD models for both methods; affine patch and loaded cantilever; structured mesh divisions 12, 16, 20, 24 and 28; 338–1,682 total DOFs and 242–1,624 free DOFs; one warm-up and five measured repetitions per method/model; PCG with explicit IC(0), tolerance (10^{-11}), and direct sparse Cholesky with RCM ordering. The production assertions include relative solver residual, free-DOF residual, absolute and normalized force/moment equilibrium, displacement/reaction agreement and a predeclared QoI comparison.
+
+| Scenario | Divisions | Total / free DOF | IC(0)-PCG median ms | Direct Cholesky median ms | PCG iterations | Cholesky fill-in | Relative QoI difference |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Affine patch | 12 | 338 / 242 | 51.42 | 35.29 | 13 | 4,412 | 0 |
+| Cantilever | 12 | 338 / 312 | 21.21 | 45.53 | 24 | 6,416 | 4.32e-14 |
+| Affine patch | 16 | 578 / 450 | 65.74 | 59.61 | 15 | 12,797 | 0 |
+| Cantilever | 16 | 578 / 544 | 37.43 | 58.09 | 30 | 16,718 | 1.53e-14 |
+| Affine patch | 20 | 882 / 722 | 29.88 | 54.03 | 18 | 28,007 | 0 |
+| Cantilever | 20 | 882 / 840 | 27.08 | 59.75 | 36 | 35,866 | 8.87e-15 |
+| Affine patch | 24 | 1,250 / 1,058 | 34.28 | 108.72 | 21 | 52,180 | 0 |
+| Cantilever | 24 | 1,250 / 1,200 | 42.45 | 122.95 | 41 | 61,868 | 5.97e-15 |
+| Affine patch | 28 | 1,682 / 1,458 | 63.11 | 186.42 | 23 | 87,136 | 0 |
+| Cantilever | 28 | 1,682 / 1,624 | 60.53 | 216.17 | 47 | 100,658 | 7.48e-14 |
+
+**Observed evidence:**
+- IC(0)-PCG had a lower median time in 8 of 10 cases; direct Cholesky was faster in the two smaller affine-patch cases. This is runner-specific and does not justify a universal automatic solver threshold.
+- Maximum PCG relative residual was approximately (8.99\times10^{-12}); maximum direct residual was approximately (1.26\times10^{-13}).
+- Maximum normalized force imbalance was approximately (1.21\times10^{-11}) for PCG and (2.16\times10^{-14}) for direct Cholesky. Maximum normalized moment imbalance was below (1.7\times10^{-14}) for both methods.
+- Maximum relative QoI difference was approximately (7.5\times10^{-14}); displacement and reaction comparisons also passed the declared tolerances.
+- Direct Cholesky factor fill-in increased to 100,658 entries in the largest cantilever fixture. PCG iteration count increased from 24 to 47 over the cantilever sequence.
+- Peak memory was not instrumented; PCG preconditioner storage was not recorded. No memory-efficiency claim is made.
+- Direct Cholesky was tested with RCM only in this comparison. The minimum-degree heuristic is not AMD; AMD evaluation remains separate.
+
+**Interpretation and limitations:** this is an initial matched benchmark for two 2D Q4 SPD topologies and five structured mesh sizes on one hosted runner. It supports keeping IC(0)-PCG as the practical baseline for the tested range while retaining sparse-direct Cholesky as an available experimental path. It does not establish a universal crossover point, memory crossover, performance on irregular/unstructured meshes, or industrial validation. The failed preceding run (46310085172) exposed a cancellation-sensitive moment normalization denominator; the denominator was corrected to use sums of absolute moment contributions, and this successful run passed the unchanged (10^{-8}) normalized equilibrium limit.
