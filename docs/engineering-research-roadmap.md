@@ -413,7 +413,9 @@ The following order supersedes any interpretation that the broad future feature 
 - Extend MPC tests for nonzero prescribed offsets, chained constraints, reactions and equilibrium.
 - Improve matrix classification and singularity diagnostics; retain PCG only for suitable SPD systems.
 - Evaluate sparse direct SPD solving and robust iterative/preconditioned paths against current results.
-- Investigate Q4 volumetric/shear locking and distortion with formulation-appropriate benchmarks.
+- [x] Establish a Cook membrane midpoint convergence matrix and Timoshenko-reference cantilever matrix for standard Q4; preserve raw evidence and mesh-quality/equilibrium diagnostics (workflow 46310851590).
+- [ ] Compare EAS/incompatible-mode/assumed-strain Q4 candidates against the standard element on Cook, slender bending and distorted meshes; include stability/hourglass checks for any reduced-integration candidate.
+- [ ] Expand volumetric-locking coverage beyond the existing plane-strain B-bar consistency checks and quantify near-incompressible response.
 - Report estimator effectivity only where a defensible reference error is available.
 
 **Exit gate:** accepted benchmark evidence and documented limitations for each supported 2D formulation and solver path.
@@ -630,3 +632,12 @@ Implemented on `main` after the original homogeneous/chained hanging-node regres
 - The independent fixture now has two nonzero-offset constraints: `M = 0.5 A + 0.5 B + g_M`, then `N = 0.5 A + 0.5 M + g_N`. Its independently constructed map explicitly expands the chain to `N = 0.75 A + 0.25 B + 0.5 g_M + g_N`.
 - Both sparse backends are checked against the independent reference, including generalized reactions at the prescribed supports.
 - This closes the small-fixture chained-row acceptance gap; it does not establish a general-purpose arbitrary MPC implementation.
+
+
+## 14.14 Standard Q4 shear-locking diagnostic evidence (2026-11-29)
+
+- Commit: `47023b442a2de61e7b3e70e7767911a6ee823109`.
+- Production workflow: [46310851590](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46310851590) — success; artifact ID `15329538441`.
+- Corrected the Cook benchmark quantity of interest: the canonical vertical displacement is measured at the midpoint of the loaded right edge, not the upper-right corner. Both are now recorded separately. Midpoint results converge from 11.8452 (2×2) to 23.7989 (30×30), reaching 0.69% relative error to 23.9642.
+- Added Timoshenko-reference cantilever diagnostics for L/H = 4, 10, 20, 40, with three aspect-ratio-2 mesh levels per slenderness. Finest relative errors are 3.31%, 2.78%, 2.63%, and 2.56%, respectively. All meshes report positive Jacobians, aspect ratio 2 and zero quality warnings.
+- This evidence characterizes the current fully integrated Q4 only. It does not remove shear locking or validate an alternative formulation. EAS/incompatible-mode/assumed-strain comparison, hourglass stability for any Q4R candidate, wider distortion tests and stronger volumetric-locking benchmarks remain open.
