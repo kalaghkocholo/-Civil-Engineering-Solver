@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { runQ4LockingStudy } from "./q4-locking-study";
 
 describe("Q4 locking evidence matrix", () => {
-  it("compares standard and Pian-Sumihara Q4 on Cook and slender cantilever matrices", () => {
+  it("compares standard, Pian-Sumihara and EAS5 Q4 on Cook, cantilever and cylinder matrices", () => {
     const report = runQ4LockingStudy();
     expect(report.schemaVersion).toBe(1);
-    for (const formulation of [report.cookMembrane.standard, report.cookMembrane.pianSumihara]) {
+    for (const formulation of [report.cookMembrane.standard, report.cookMembrane.pianSumihara, report.cookMembrane.eas5]) {
       expect(formulation.map(row => row.divisions)).toEqual([2, 4, 8, 16, 24, 30]);
       for (const row of formulation) {
         expect(row.tipUy).toBeGreaterThan(0);
@@ -21,7 +21,8 @@ describe("Q4 locking evidence matrix", () => {
       expect(study.reference).toBe("Timoshenko beam approximation");
       expect(study.standard).toHaveLength(3);
       expect(study.pianSumihara).toHaveLength(3);
-      for (const rows of [study.standard, study.pianSumihara]) for (const row of rows) {
+      expect(study.eas5).toHaveLength(3);
+      for (const rows of [study.standard, study.pianSumihara, study.eas5]) for (const row of rows) {
         expect(row.tipDeflection).toBeGreaterThan(0);
         expect(Number.isFinite(row.relativeDeflectionError)).toBe(true);
         expect(row.forceBalance).toBeLessThan(1e-5);
@@ -32,7 +33,7 @@ describe("Q4 locking evidence matrix", () => {
         if (row.relativeResidual !== null) expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
       }
     }
-    for (const rows of [report.nearIncompressibleCylinder.standard, report.nearIncompressibleCylinder.pianSumihara]) {
+    for (const rows of [report.nearIncompressibleCylinder.standard, report.nearIncompressibleCylinder.pianSumihara, report.nearIncompressibleCylinder.eas5]) {
       expect(rows.map(row => row.radialDivisions)).toEqual([4, 8, 16, 24]);
       for (const row of rows) {
         expect(row.innerRadialDisplacement).toBeGreaterThan(0);
@@ -56,6 +57,6 @@ describe("Q4 locking evidence matrix", () => {
       expect(rows.some(row => row.solverMethod === "jacobi-preconditioned-conjugate-gradient")).toBe(true);
       expect(rows.some(row => row.fallbackReason !== null)).toBe(true);
     }
-    expect(report.limitations.some(value => value.includes("not an EAS element"))).toBe(true);
+    expect(report.limitations.some(value => value.includes("separate enhanced-assumed-strain"))).toBe(true);
   }, 180_000);
 });
