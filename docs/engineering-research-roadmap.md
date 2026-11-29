@@ -609,3 +609,14 @@ Implemented on `main` after the original homogeneous/chained hanging-node regres
 **Scope and evidence limits:** this is affine-offset support for the existing two-master Q4 edge/hanging-node MPC type. It is not yet a general arbitrary-row MPC interface (arbitrary numbers of masters/DOFs or general coefficient matrices). Reactions remain reported as generalized reactions at prescribed independent DOFs; per-constraint Lagrange multipliers and a general constraint-force decomposition are not provided. The new regression is a numerical cross-backend consistency test, not yet the independent small-system reference required by the full Stage 14.3 acceptance gate. Do not label general MPC as validated.
 
 **Next MPC acceptance work:** add an independently assembled small affine reference system; test compatible and incompatible prescribed slave offsets; cover multiple independent constraint rows and mixed fixed/free DOFs; quantify displacement and reduced residual against the predeclared tolerances; verify reaction recovery and global force/moment balance independently.
+
+## 14.12 Independent affine MPC reference — reaction and equilibrium extension (2026-11-29)
+
+- [x] Added an independently assembled small-system reference for one affine Q4 hanging-node row. The reference assembles element stiffness and nodal loads, constructs its own transformation and affine vector, and solves the reduced free system with partial-pivot Gaussian elimination.
+- [x] Compared every nodal displacement with the production dense Q4 result at a declared (10^{-9}) decimal-place comparison precision; checked the reduced-system residual against (10^{-8}).
+- [x] Added an independent generalized-reaction comparison using (T^T(Ku-F)), including each prescribed support component.
+- [ ] Extended the independent fixture with nonzero vertical loading and an independent moment-equilibrium check. The associated CI run must pass before this item is accepted.
+- [ ] Extend the independent reference to multiple independent affine constraint rows and mixed prescribed/free master configurations.
+- [ ] Add sparse-PCG and sparse-direct comparisons against this independent reference, not only against each other.
+
+**Evidence boundary:** the independent reference currently validates a single affine constraint row in a small linear plane-stress Q4 fixture. It does not validate arbitrary MPC graphs, arbitrary constraint matrices, nonlinear analysis, or general Lagrange-multiplier reaction decomposition.
