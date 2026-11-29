@@ -10,6 +10,8 @@ describe("Cook membrane Q4 shear-locking benchmark", () => {
     const publishedStandardQ4 = [11.80, 18.29, 22.08, 23.43];
     results.forEach((row, index) => {
       expect(row.tipUy).toBeGreaterThan(0);
+      expect(Number.isFinite(row.upperRightUy)).toBe(true);
+      expect(row.probeNodeId).toBe("N" + row.divisions + "_" + (row.divisions / 2));
       expect(Math.abs(row.tipUy - publishedStandardQ4[index])).toBeLessThan(1.0);
       expect(Number.isFinite(row.relativeErrorToReference)).toBe(true);
       expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
@@ -48,13 +50,14 @@ describe("Cook membrane Q4 shear-locking benchmark", () => {
     }
   }, 30_000);
   it("builds the skew trapezoidal geometry and rejects invalid mesh levels", () => {
-    const { model, tipNodeId } = createCookMembraneModel(4);
+    const { model, tipNodeId, midEdgeNodeId } = createCookMembraneModel(4);
     const byId = new Map(model.nodes.map(node => [node.id, node]));
     expect(byId.get("N0_0")).toMatchObject({ x: 0, y: 0 });
     expect(byId.get("N4_0")).toMatchObject({ x: 48, y: 44 });
     expect(byId.get("N4_4")).toMatchObject({ x: 48, y: 60 });
     expect(byId.get("N0_4")).toMatchObject({ x: 0, y: 44 });
     expect(tipNodeId).toBe("N4_4");
+    expect(midEdgeNodeId).toBe("N4_2");
     expect(() => createCookMembraneModel(0)).toThrow(/even integer/);
     expect(() => createCookMembraneModel(31)).toThrow(/even integer/);
   });
