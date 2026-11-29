@@ -414,7 +414,9 @@ The following order supersedes any interpretation that the broad future feature 
 - Improve matrix classification and singularity diagnostics; retain PCG only for suitable SPD systems.
 - Evaluate sparse direct SPD solving and robust iterative/preconditioned paths against current results.
 - [x] Establish a Cook membrane midpoint convergence matrix and Timoshenko-reference cantilever matrix for standard Q4; preserve raw evidence and mesh-quality/equilibrium diagnostics (workflow 46310851590).
-- [ ] Prototype Pian–Sumihara Q1/PS as the first separate linear Q4 alternative, then compare Q1/E4T/EAS against the standard element on Cook, slender bending and distorted meshes. Design and acceptance gates are in docs/q4-locking-alternative-formulations.md; include stability/hourglass checks for any reduced-integration candidate.
+- [x] Implement Pian–Sumihara five-parameter assumed-stress Q1/PS as a separate element formulation and integrate it into dense and sparse Q4 solvers. Compare it with standard Q4 on identical Cook and slender-cantilever matrices (workflow 46311804882); evidence is in docs/production-evidence-review-2026-11-29.md.
+- [ ] Expand Q1/PS near-incompressible plane-strain, severe-distortion and rank/robustness coverage beyond the initial affine patch checks.
+- [ ] Prototype Q1/E4T/EAS as a separate formulation after Q1/PS; include compression-instability and hourglass checks for any reduced-integration candidate. Design details are in docs/q4-locking-alternative-formulations.md.
 - [ ] Expand volumetric-locking coverage beyond the existing plane-strain B-bar consistency checks and quantify near-incompressible response.
 - Report estimator effectivity only where a defensible reference error is available.
 
