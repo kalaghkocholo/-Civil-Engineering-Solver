@@ -108,7 +108,9 @@ function minimumDegreeOrdering(matrix: SparseSymmetricRows): number[] {
 
 function permuteLowerMatrix(matrix: SparseSymmetricRows, rhs: number[], ordering: "natural" | "rcm" | "minimum-degree") {
   const n = matrix.length;
-  const order = ordering === "rcm" ? reverseCuthillMcKee(matrix)\n    : ordering === "minimum-degree" ? minimumDegreeOrdering(matrix)\n    : Array.from({ length: n }, (_, i) => i);
+  const order = ordering === "rcm" ? reverseCuthillMcKee(matrix)
+    : ordering === "minimum-degree" ? minimumDegreeOrdering(matrix)
+    : Array.from({ length: n }, (_, i) => i);
   const inverse = Array(n).fill(0) as number[];
   order.forEach((original, permuted) => { inverse[original] = permuted; });
   const rows: SparseSymmetricRows = Array.from({ length: n }, () => new Map<number, number>());
