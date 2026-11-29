@@ -18,7 +18,7 @@ describe("Q4 Inglis convergence and domain sensitivity study",()=>{
     }
     expect(study.referenceDomainHalfWidth).toBe(7);
     expect(study.domainSensitivity).toHaveLength(3);
-    expect(study.domainSensitivity.every(row=>row.comparisons).every(Boolean)).toBe(true);
+    expect(study.domainSensitivity.every(row=>row.comparisons.length===2 && row.comparisons.every(item=>Number.isFinite(item.absoluteDifferenceFromLargestDomain)))).toBe(true);
     expect(study.interpretation.join(" ")).toMatch(/not an exact infinite-domain solution/);
   });
   it("rejects insufficient, non-refining or invalid study designs",()=>{
