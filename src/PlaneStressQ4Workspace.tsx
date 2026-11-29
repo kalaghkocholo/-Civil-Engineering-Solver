@@ -792,6 +792,24 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
           <p className="hint">Characteristic size h = √(total area / element count). GCI is withheld for unequal refinement ratios or non-monotonic response. Three levels provide a preliminary estimate, not a guaranteed error bound or physical validation.</p>
           {[...meshConvergenceStudy.convergenceIndex!.maximumDisplacement.warnings,...meshConvergenceStudy.convergenceIndex!.probeVonMises.warnings].map((warning,index)=><p className="disclaimer" key={index}>{warning}</p>)}
         </section>}
+        {meshConvergenceStudy.orderStability && <section className="mesh-convergence-gci">
+          <h3>FOUR-LEVEL OBSERVED-ORDER STABILITY · TWO OVERLAPPING WINDOWS</h3>
+          <div className="result-table continuum-result-table">
+            <div className="result-head"><span>QUANTITY OF INTEREST</span><span>COARSER p</span><span>FINER p</span><span>RELATIVE ORDER CHANGE</span><span>SCREEN</span></div>
+            {[
+              {label:"Maximum displacement",estimate:meshConvergenceStudy.orderStability.maximumDisplacement},
+              {label:"Probe von Mises stress",estimate:meshConvergenceStudy.orderStability.probeVonMises}
+            ].map(({label,estimate})=><div className="result-row" key={label}>
+              <strong>{label}</strong>
+              <span>{estimate.coarseObservedOrder===null?"—":estimate.coarseObservedOrder.toFixed(3)}</span>
+              <span>{estimate.fineObservedOrder===null?"—":estimate.fineObservedOrder.toFixed(3)}</span>
+              <span>{estimate.relativeOrderChange===null?"—":(estimate.relativeOrderChange*100).toFixed(2)+"%"}</span>
+              <span>{estimate.status.toUpperCase()}</span>
+            </div>)}
+          </div>
+          <p className="hint">The two estimates use the four finest supplied meshes. Stable order is a diagnostic, not proof of the asymptotic regime or a certified error bound.</p>
+          {[...meshConvergenceStudy.orderStability.maximumDisplacement.warnings,...meshConvergenceStudy.orderStability.probeVonMises.warnings].map((warning,index)=><p className="disclaimer" key={index}>{warning}</p>)}
+        </section>}
         <h3>SUCCESSIVE-MESH RESPONSE CHANGE</h3><div className="result-table continuum-result-table"><div className="result-head"><span>LEVELS</span><span>MAX U CHANGE</span><span>PROBE VM CHANGE</span><span>REACTION CHANGE</span></div>
         {meshConvergenceStudy.changes.map(change=><div className="result-row" key={change.to}><strong>{change.from} → {change.to}</strong><span>{(change.maximumDisplacement*100).toFixed(3)}%</span><span>{(change.probeVonMises*100).toFixed(3)}%</span><span>{(change.reactionResultant*100).toFixed(3)}%</span></div>)}</div>
         {(() => {
