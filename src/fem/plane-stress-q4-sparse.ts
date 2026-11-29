@@ -509,8 +509,8 @@ export function solveQ4_2DSparse(
   if (options.linearSolver !== undefined && options.linearSolver !== "pcg" && options.linearSolver !== "sparse-direct") {
     throw new Error("Sparse Q4 linearSolver must be pcg or sparse-direct.");
   }
-  if (options.ordering !== undefined && options.ordering !== "natural" && options.ordering !== "rcm") {
-    throw new Error("Sparse Q4 ordering must be natural or rcm.");
+  if (options.ordering !== undefined && options.ordering !== "natural" && options.ordering !== "rcm" && options.ordering !== "minimum-degree") {
+    throw new Error("Sparse Q4 ordering must be natural, rcm or minimum-degree.");
   }
   if (options.linearSolver === "sparse-direct") {
     // Cholesky consumes one lower-triangular copy of the free, MPC-reduced SPD matrix.

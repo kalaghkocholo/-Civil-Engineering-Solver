@@ -11,18 +11,25 @@ describe("Q4 sparse direct ordering benchmark", () => {
       expect(row.elements).toBe(row.divisions ** 2);
       expect(row.natural.factorNonzeros).toBeGreaterThan(0);
       expect(row.rcm.factorNonzeros).toBeGreaterThan(0);
+      expect(row.minimumDegree.factorNonzeros).toBeGreaterThan(0);
       expect(row.natural.fillInNonzeros).toBeGreaterThanOrEqual(0);
       expect(row.rcm.fillInNonzeros).toBeGreaterThanOrEqual(0);
+      expect(row.minimumDegree.fillInNonzeros).toBeGreaterThanOrEqual(0);
       expect(Number.isFinite(row.natural.elapsedMs)).toBe(true);
       expect(Number.isFinite(row.rcm.elapsedMs)).toBe(true);
+      expect(Number.isFinite(row.minimumDegree.elapsedMs)).toBe(true);
       expect(row.natural.elapsedMs).toBeGreaterThanOrEqual(0);
       expect(row.rcm.elapsedMs).toBeGreaterThanOrEqual(0);
+      expect(row.minimumDegree.elapsedMs).toBeGreaterThanOrEqual(0);
       expect(row.natural.relativeResidual).toBeLessThanOrEqual(1e-10);
       expect(row.rcm.relativeResidual).toBeLessThanOrEqual(1e-10);
+      expect(row.minimumDegree.relativeResidual).toBeLessThanOrEqual(1e-10);
       expect(row.natural.freeDofResidual).toBeLessThan(1e-3);
       expect(row.rcm.freeDofResidual).toBeLessThan(1e-3);
+      expect(row.minimumDegree.freeDofResidual).toBeLessThan(1e-3);
       expect(row.natural.forceBalance).toBeLessThan(1e-3);
       expect(row.rcm.forceBalance).toBeLessThan(1e-3);
+      expect(row.minimumDegree.forceBalance).toBeLessThan(1e-3);
       expect(row.maximumDisplacementDifference).toBeLessThan(1e-10);
       expect(row.maximumReactionDifference).toBeLessThan(1e-3);
     }

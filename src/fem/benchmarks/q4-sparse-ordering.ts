@@ -23,14 +23,8 @@ export type Q4OrderingBenchmarkRow = {
     freeDofResidual: number;
     forceBalance: number;
   };
-  rcm: {
-    elapsedMs: number;
-    factorNonzeros: number;
-    fillInNonzeros: number;
-    relativeResidual: number;
-    freeDofResidual: number;
-    forceBalance: number;
-  };
+  rcm: Q4OrderingBenchmarkRow["natural"];
+  minimumDegree: Q4OrderingBenchmarkRow["natural"];
   maximumDisplacementDifference: number;
   maximumReactionDifference: number;
 };
@@ -68,7 +62,7 @@ function createAffinePatch(divisions: number): PlaneStressQ4Model {
   };
 }
 
-function elapsedSolve(model: PlaneStressQ4Model, ordering: "natural" | "rcm") {
+function elapsedSolve(model: PlaneStressQ4Model, ordering: "natural" | "rcm" | "minimum-degree") {
   const started = Date.now();
   const result = solveQ4_2DSparse(model, "plane-stress", {
     linearSolver: "sparse-direct",
@@ -105,15 +99,18 @@ export function runQ4SparseOrderingBenchmark(
     const model = createAffinePatch(count);
     const natural = elapsedSolve(model, "natural");
     const rcm = elapsedSolve(model, "rcm");
+    const minimumDegree = elapsedSolve(model, "minimum-degree");
     let maximumDisplacementDifference = 0;
     let maximumReactionDifference = 0;
     for (const node of model.nodes) {
-      maximumDisplacementDifference = Math.max(maximumDisplacementDifference,
-        Math.abs(natural.result.displacement[node.id].ux - rcm.result.displacement[node.id].ux),
-        Math.abs(natural.result.displacement[node.id].uy - rcm.result.displacement[node.id].uy));
-      maximumReactionDifference = Math.max(maximumReactionDifference,
-        Math.abs(natural.result.reactions[node.id].rx - rcm.result.reactions[node.id].rx),
-        Math.abs(natural.result.reactions[node.id].ry - rcm.result.reactions[node.id].ry));
+      for (const candidate of [rcm, minimumDegree]) {
+        maximumDisplacementDifference = Math.max(maximumDisplacementDifference,
+          Math.abs(natural.result.displacement[node.id].ux - candidate.result.displacement[node.id].ux),
+          Math.abs(natural.result.displacement[node.id].uy - candidate.result.displacement[node.id].uy));
+        maximumReactionDifference = Math.max(maximumReactionDifference,
+          Math.abs(natural.result.reactions[node.id].rx - candidate.result.reactions[node.id].rx),
+          Math.abs(natural.result.reactions[node.id].ry - candidate.result.reactions[node.id].ry));
+      }
     }
     return {
       divisions: count,
@@ -125,6 +122,7 @@ export function runQ4SparseOrderingBenchmark(
         : model.nodes.length * 2 - model.supports.length * 2,
       natural: natural.metrics,
       rcm: rcm.metrics,
+      minimumDegree: minimumDegree.metrics,
       maximumDisplacementDifference,
       maximumReactionDifference
     };
