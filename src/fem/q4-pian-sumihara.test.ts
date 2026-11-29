@@ -6,7 +6,7 @@ import {
 } from "./q4-pian-sumihara";
 import type { Node2D, PlaneStressMaterial2D } from "../domain/model";
 
-const material: PlaneStressMaterial2D = { E: 210e9, nu: 0.3, thickness: 0.2 };
+const material: PlaneStressMaterial2D = { id: "PS-M", E: 210e9, nu: 0.3, thickness: 0.2 };
 
 function affineDisplacement(nodes: Node2D[]): [number, number, number, number, number, number, number, number] {
   return nodes.flatMap(node => [
