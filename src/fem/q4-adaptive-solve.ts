@@ -85,7 +85,8 @@ export type Q4AdaptiveStopReason =
   | "max-dofs"
   | "solver-limit"
   | "stagnation"
-  | "no-refinement";
+  | "no-refinement"
+  | "response-not-stable";
 
 export type Q4AdaptiveCycleRecord = {
   cycle: number;
@@ -94,6 +95,7 @@ export type Q4AdaptiveCycleRecord = {
   degreesOfFreedom: number;
   totalErrorEnergy: number;
   globalRelativeError: number;
+  maximumDisplacement: number;
   maxElementErrorEnergy: number;
   forceBalanceResultant: number;
   freeDofResidual: number;
@@ -108,6 +110,48 @@ export type Q4AdaptiveCycleRecord = {
   };
 };
 
+export type Q4AdaptiveResponseStability = {
+  status: "stable" | "unstable" | "insufficient-data";
+  cycles: number[];
+  maximumDisplacementRelativeChanges: number[];
+  reactionResultantRelativeChanges: number[];
+  tolerance: number;
+  note: string;
+};
+
+function assessAdaptiveResponseStability(
+  history: Q4AdaptiveCycleRecord[],
+  tolerance: number
+): Q4AdaptiveResponseStability {
+  const levels = history.slice(-4);
+  if (levels.length < 4) {
+    return {
+      status: "insufficient-data", cycles: levels.map(row => row.cycle),
+      maximumDisplacementRelativeChanges: [], reactionResultantRelativeChanges: [],
+      tolerance,
+      note: "Four solved adaptive mesh levels are required to assess three consecutive response changes. This local-refinement diagnostic does not calculate Richardson order or GCI."
+    };
+  }
+  const relativeChange = (a: number, b: number) =>
+    Math.abs(b - a) / Math.max(Math.abs(a), Math.abs(b), 1e-30);
+  const maximumDisplacementRelativeChanges = levels.slice(1).map((row, index) =>
+    relativeChange(levels[index].maximumDisplacement, row.maximumDisplacement)
+  );
+  const reactionResultantRelativeChanges = levels.slice(1).map((row, index) =>
+    relativeChange(levels[index].forceBalanceResultant, row.forceBalanceResultant)
+  );
+  const stable = maximumDisplacementRelativeChanges.every(value => value <= tolerance)
+    && reactionResultantRelativeChanges.every(value => value <= tolerance);
+  return {
+    status: stable ? "stable" : "unstable",
+    cycles: levels.map(row => row.cycle),
+    maximumDisplacementRelativeChanges,
+    reactionResultantRelativeChanges,
+    tolerance,
+    note: "Stability uses three consecutive relative changes in maximum displacement and force-balance resultant across the four finest adaptive solves. Local refinement is generally nonuniform, so this is not a Richardson/GCI estimate, does not assess stress singularities, and is not a certified error bound."
+  };
+}
+
 export type Q4AdaptiveSolveOptions = {
   /** Maximum completed refinement cycles; the initial solve is cycle zero. */
   maxCycles?: number;
@@ -119,6 +163,10 @@ export type Q4AdaptiveSolveOptions = {
   minRelativeIndicatorReduction?: number;
   /** Number of consecutive stagnant cycles required to stop. */
   stagnationWindow?: number;
+  /** Require three consecutive response changes below this tolerance before accepting the indicator target. */
+  targetResponseChange?: number;
+  /** When true, the indicator target is necessary but not sufficient; four solved meshes must also show response stability. */
+  requireResponseStability?: boolean;
   /** Dörfler marking fraction used for every cycle. */
   markingFraction?: number;
   formulation?: CSTFormulation;
@@ -137,6 +185,7 @@ export type Q4AdaptiveSolveResult = {
   history: Q4AdaptiveCycleRecord[];
   cyclesCompleted: number;
   stopReason: Q4AdaptiveStopReason;
+  responseStability: Q4AdaptiveResponseStability;
   solverBackend: Q4AdaptiveSolverBackend;
   note: string;
 };
@@ -156,6 +205,7 @@ function createCycleRecord(
     degreesOfFreedom: 2 * model.nodes.length,
     totalErrorEnergy: estimate.totalErrorEnergy,
     globalRelativeError: estimate.globalRelativeError,
+    maximumDisplacement: solve.maxDisplacement,
     maxElementErrorEnergy: Math.max(0, ...estimate.elements.map(row => row.errorEnergy)),
     forceBalanceResultant: solve.forceBalance.resultant,
     freeDofResidual: solve.freeDofResidual,
@@ -185,6 +235,8 @@ export function solveQ4Adaptive(
   const target = options.targetGlobalRelativeIndicator ?? 0.05;
   const minReduction = options.minRelativeIndicatorReduction ?? 0.01;
   const stagnationWindow = options.stagnationWindow ?? 2;
+  const targetResponseChange = options.targetResponseChange ?? 0.01;
+  const requireResponseStability = options.requireResponseStability ?? false;
   const markingFraction = options.markingFraction ?? 0.5;
   const formulation = options.formulation ?? "plane-stress";
   const solverBackend = options.solverBackend ?? "dense";
@@ -206,6 +258,9 @@ export function solveQ4Adaptive(
   if (!Number.isSafeInteger(stagnationWindow) || stagnationWindow < 1) {
     throw new Error("Adaptive Q4 stagnation window must be a positive integer.");
   }
+  if (!Number.isFinite(targetResponseChange) || targetResponseChange <= 0 || targetResponseChange >= 1) {
+    throw new Error("Adaptive Q4 target response change must be between zero and one.");
+  }
 
   const initialDofs = 2 * initialModel.nodes.length;
   const effectiveMaxDofs = Math.min(requestedMaxDofs, solverLimit);
@@ -225,12 +280,15 @@ export function solveQ4Adaptive(
   let stopReason: Q4AdaptiveStopReason = "max-cycles";
 
   while (true) {
-    if (errorEstimate.globalRelativeError <= target) {
+    const responseStability = assessAdaptiveResponseStability(history, targetResponseChange);
+    const indicatorReached = errorEstimate.globalRelativeError <= target;
+    if (indicatorReached && (!requireResponseStability || responseStability.status === "stable")) {
       stopReason = "target-indicator";
       break;
     }
     if (cyclesCompleted >= maxCycles) {
-      stopReason = "max-cycles";
+      stopReason = indicatorReached && requireResponseStability && responseStability.status !== "stable"
+        ? "response-not-stable" : "max-cycles";
       break;
     }
 
@@ -263,18 +321,20 @@ export function solveQ4Adaptive(
       ? (previousIndicator - errorEstimate.globalRelativeError) / previousIndicator
       : 0;
     stagnantCycles = relativeReduction < minReduction ? stagnantCycles + 1 : 0;
-    if (errorEstimate.globalRelativeError <= target) {
+    if (errorEstimate.globalRelativeError <= target && !requireResponseStability) {
       stopReason = "target-indicator";
       break;
     }
-    if (stagnantCycles >= stagnationWindow) {
+    if (stagnantCycles >= stagnationWindow
+      && !(errorEstimate.globalRelativeError <= target && requireResponseStability)) {
       stopReason = "stagnation";
       break;
     }
   }
 
+  const responseStability = assessAdaptiveResponseStability(history, targetResponseChange);
   return {
-    model, solve, errorEstimate, refinementLevels, history, cyclesCompleted, stopReason, solverBackend,
-    note: "Multi-cycle adaptive Q4 linear-static solve completed using the " + solverBackend + " backend. History records the initial mesh (cycle 0) and every solved refined mesh. Stopping is based on a heuristic SPR-plus-interior-traction-jump indicator, stagnation, user limits, or the selected solver's DOF ceiling; it is not a certified error bound or proof of convergence."
+    model, solve, errorEstimate, refinementLevels, history, cyclesCompleted, stopReason, responseStability, solverBackend,
+    note: "Multi-cycle adaptive Q4 linear-static solve completed using the " + solverBackend + " backend. History records the initial mesh (cycle 0) and every solved refined mesh. Stopping uses a heuristic SPR-plus-interior-traction-jump indicator, optional four-level response stability, stagnation, user limits, or the selected solver's DOF ceiling. Local refinement is nonuniform, so response stability is not a Richardson/GCI estimate and neither indicator is a certified error bound or proof of physical validity."
   };
 }
