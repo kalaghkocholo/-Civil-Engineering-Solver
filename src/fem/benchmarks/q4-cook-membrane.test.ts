@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createCookMembraneModel, runQ4CookMembraneStudy } from "./q4-cook-membrane";
+import { solveQ4_2D } from "../plane-stress-q4";
+import { solveQ4_2DSparse } from "../plane-stress-q4-sparse";
 
 describe("Cook membrane Q4 shear-locking benchmark", () => {
   it("reproduces the published standard-Q4 tip-displacement convergence trend", () => {
@@ -22,6 +24,29 @@ describe("Cook membrane Q4 shear-locking benchmark", () => {
     expect(results[3].relativeErrorToReference).toBeLessThan(0.015);
   }, 30_000);
 
+  it("cross-checks dense, PCG, natural and RCM solvers on the same distorted Cook meshes", () => {
+    for (const divisions of [8, 16]) {
+      const { model, tipNodeId } = createCookMembraneModel(divisions);
+      const dense = solveQ4_2D(model, "plane-stress");
+      const pcg = solveQ4_2DSparse(model, "plane-stress", {
+        linearSolver: "pcg", preconditioner: "ichol0", tolerance: 1e-11, maxIterations: 50000
+      });
+      const natural = solveQ4_2DSparse(model, "plane-stress", {
+        linearSolver: "sparse-direct", ordering: "natural"
+      });
+      const rcm = solveQ4_2DSparse(model, "plane-stress", {
+        linearSolver: "sparse-direct", ordering: "rcm"
+      });
+      for (const backend of [pcg, natural, rcm]) {
+        expect(backend.displacement[tipNodeId].uy).toBeCloseTo(dense.displacement[tipNodeId].uy, 8);
+        expect(backend.solver.relativeResidual).toBeLessThanOrEqual(1e-8);
+        for (const node of model.nodes) {
+          expect(backend.displacement[node.id].ux).toBeCloseTo(dense.displacement[node.id].ux, 8);
+          expect(backend.displacement[node.id].uy).toBeCloseTo(dense.displacement[node.id].uy, 8);
+        }
+      }
+    }
+  }, 30_000);
   it("builds the skew trapezoidal geometry and rejects invalid mesh levels", () => {
     const { model, tipNodeId } = createCookMembraneModel(4);
     const byId = new Map(model.nodes.map(node => [node.id, node]));
