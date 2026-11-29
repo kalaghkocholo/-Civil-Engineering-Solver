@@ -1,6 +1,6 @@
 # Q4 locking alternatives: formulation qualification
 
-**Status:** research and implementation design; no alternative formulation is implemented yet.  
+**Status:** Pian–Sumihara Q1/PS has been implemented as a separate element formulation and integrated into dense and sparse Q4 solvers; EAS Q1/E4T remains research/design only.  
 **Scope:** small-strain, isotropic 2D linear elasticity; four-node quadrilateral geometry.
 
 ## 1. Baseline evidence
@@ -63,7 +63,7 @@ The condensed displacement stiffness is:
 K_e^{PS}=G^T H_\sigma^{-1}G.
 \]
 
-Use pivoted small-matrix factorization for the 5×5 local matrix; do not form an explicit inverse in production. Reject singular/ill-conditioned local stress systems with element ID and diagnostic. The local condensation must preserve symmetry and return an 8×8 matrix compatible with the existing global assembler.
+Use scaled Cholesky solves for the 3×3 constitutive matrix and 5×5 local matrix; do not form explicit inverses in production. The implementation solves (D X=P) at each integration point and (H_\sigma X=G) for static condensation. Reject singular/ill-conditioned local stress systems with element ID and diagnostic. The local condensation must preserve symmetry and return an 8×8 matrix compatible with the existing global assembler.
 
 A public Pian–Sumihara implementation in suanPan independently documents the same local \(H_\sigma\), \(G\), and condensed \(G^T H_\sigma^{-1}G\) construction. It is GPL-3.0 licensed and is to be used only as an independent numerical reference; do not copy its source into Civil. The original formulation reference is Pian & Sumihara (1984), DOI 10.1002/nme.1620200911.
 
