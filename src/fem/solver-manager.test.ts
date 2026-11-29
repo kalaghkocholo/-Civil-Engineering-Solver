@@ -98,6 +98,24 @@ describe("linear FEM solver manager", () => {
   });
 
 
+  it("honors an explicitly selected sparse Q4 algorithm without requiring a second backend flag", () => {
+    const result = solveQ4WithManagedSolver(q4Patch(12), "plane-stress", {
+      q4LinearSolver: "sparse-direct", q4Ordering: "rcm"
+    });
+    expect(result.solverSelection).toMatchObject({
+      requestedBackend: "sparse", selectedBackend: "sparse", dofCount: 338
+    });
+    if (!( "solver" in result)) throw new Error("Expected sparse Q4 diagnostics.");
+    expect(result.solver.method).toBe("sparse-direct-cholesky");
+    expect(result.solver.ordering).toBe("rcm");
+  });
+
+  it("rejects contradictory dense backend and sparse Q4 algorithm options", () => {
+    expect(() => solveQ4WithManagedSolver(q4Patch(12), "plane-stress", {
+      backend: "dense", q4LinearSolver: "sparse-direct"
+    })).toThrow(/conflict/);
+  });
+
   it("routes minimum-degree ordering through the managed sparse Q4 direct path", () => {
     const result = solveQ4WithManagedSolver(q4Patch(12), "plane-stress", {
       backend: "sparse", q4LinearSolver: "sparse-direct", q4Ordering: "minimum-degree"

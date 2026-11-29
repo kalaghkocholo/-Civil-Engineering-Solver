@@ -78,7 +78,13 @@ export function solveQ4WithManagedSolver(
   model: PlaneStressQ4Model, formulation: CSTFormulation = "plane-stress",
   options: SolverManagerOptions = {}, hangingNodeConstraints: Q4HangingNodeConstraint[] = []
 ): ManagedQ4Result {
-  const selection = chooseLinearSolverBackend(2 * model.nodes.length, options.backend ?? "auto",
+  const sparseAlgorithmRequested = options.q4Preconditioner !== undefined
+    || options.q4LinearSolver !== undefined || options.q4Ordering !== undefined;
+  if (options.backend === "dense" && sparseAlgorithmRequested) {
+    throw new Error("Q4 sparse algorithm options conflict with an explicitly requested dense backend.");
+  }
+  const requestedBackend = options.backend ?? (sparseAlgorithmRequested ? "sparse" : "auto");
+  const selection = chooseLinearSolverBackend(2 * model.nodes.length, requestedBackend,
     configuredThreshold(options, MAX_Q4_DENSE_DOF));
   const result = selection.selectedBackend === "dense"
     ? solveQ4_2D(model, formulation, hangingNodeConstraints)
