@@ -172,6 +172,12 @@ export function computeQ4EAS5ElementMatrices(
   return { area: base.area, D, stiffness, enhancedStrainMatrices, internalH: H, couplingR: R, integrationPoints: base.integrationPoints };
 }
 
+/**
+ * Returns constitutive stress samples at the 2x2 reporting points from
+ * epsilon = B*u + G*alpha. This is not the separate variational stress
+ * projection discussed by Simo-Rifai (1990, Section 3.3); do not treat these
+ * samples as that projected assumed-stress field.
+ */
 export function recoverQ4EAS5ElementState(
   matrices: Q4EAS5ElementMatrices,
   displacement: [number, number, number, number, number, number, number, number],
