@@ -25,7 +25,7 @@ No second production FEM engine, Rust/WASM engine, C++ engine integration, gener
 
 - The implemented continuum scope is 2D linear elasticity; it does not imply support for general 3D solids, beams, shells, modal analysis, buckling, transient dynamics, plasticity, geometric nonlinearity, contact or fracture.
 - Plane-strain Q4 now uses an element-averaged volumetric B-bar operator in the shared element stiffness and stress-recovery path; affine patch and near-incompressible affine tests cover consistency. This is a targeted volumetric-locking treatment, not a blanket locking cure.
-- Shear locking in bending-dominated Q4 models, distorted-mesh performance, and broader Cook membrane/cantilever convergence evidence remain open. EAS/incompatible modes, B-bar/F-bar variants for other formulations, MITC, Taylor–Hood, higher-order 3D elements and hourglass-controlled reduced integration are not assumed implemented merely because they appear in the long-term roadmap.
+- Standard fully integrated Q4 now has a Cook membrane midpoint convergence matrix (2×2 through 30×30) and Timoshenko-reference cantilever diagnostics for slenderness ratios 4–40 with three mesh levels each. The finest L/H=40 cantilever still differs from the 1D reference by about 2.56%; this is evidence of remaining bending/shear-locking sensitivity, not a cure. Distorted meshes beyond the Cook trapezoid remain open. EAS/incompatible modes, assumed-strain alternatives, B-bar/F-bar variants for other formulations, MITC, Taylor–Hood, higher-order 3D elements and hourglass-controlled reduced integration are not implemented.
 - Plane stress and plane strain are distinct physical idealizations; selection requires engineering assumptions and user confirmation.
 - A converged linear-elastic result does not establish that the chosen physical model represents the real structure.
 
@@ -100,7 +100,7 @@ The following are explicit gaps or future work, not implemented features. The en
 
 ### Q4 locking and formulation robustness
 - Plane-strain Q4 has an element-averaged volumetric B-bar operator in stiffness assembly and stress recovery, with affine patch and near-incompressible algebraic-consistency tests. This is targeted volumetric-locking treatment, not a general proof of locking reduction.
-- A Timoshenko-reference cantilever diagnostic exists, but broad slenderness, mesh-distortion and convergence evidence is not sufficient to establish shear-locking robustness.
+- A Timoshenko-reference cantilever matrix now covers L/H=4, 10, 20 and 40 with three aspect-ratio-controlled mesh levels each, alongside a Cook midpoint convergence study. These diagnostics expose the standard Q4's remaining bending sensitivity; they do not establish a locking-free formulation or substitute for an EAS/incompatible-mode comparison.
 - Shear-locking treatment (for example, an independently verified assumed-strain/EAS formulation) remains open. EAS/incompatible modes and hourglass-controlled reduced integration are not advertised as implemented.
 - Plane-stress and plane-strain near-incompressible behaviour require separate evidence.
 
