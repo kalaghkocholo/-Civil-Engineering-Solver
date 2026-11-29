@@ -135,7 +135,7 @@ The central solver manager now exposes the existing Q4 sparse-direct Cholesky pa
 
 The current MPC implementation already handles nonzero prescribed support displacements in CST and Q4. Dense Q4, sparse PCG and sparse-direct Q4 now have a connected, loaded chained-hanging-node regression that compares displacements and generalized reactions and checks force balance. This evidence covers the tested two-link topology; it does not prove every possible constraint graph or arbitrary affine MPC system.
 
-Latest verified code checkpoint: commit `c8b7c7f8a5961ee205395ae8d0869e0e8bb2a58c`, CI workflow run `46292944538` completed successfully. It reports 55 test files passed and 3 intentionally gated production-evidence tests skipped, a successful production build, and zero npm audit vulnerabilities.
+Latest verified code checkpoint: commit `e4865a75be16605d72d45e6a5f23764b03ed7203`, CI workflow run `46293855143` completed successfully. It reports 55 test files passed and 3 intentionally gated production-evidence tests skipped, a successful production build, and zero npm audit vulnerabilities.
 
 
 ## Latest sparse-ordering benchmark scope
@@ -185,4 +185,4 @@ A quadratic plane-stress manufactured solution now also verifies the CST path. T
 
 ## Constraint and tolerance input hardening
 
-The versioned solver request now rejects relative residual and relative force-balance tolerances outside the open interval (0, 1); absolute residual tolerances remain finite-positive. Q4 hanging-node interpolation weights must both lie strictly inside (0, 1) and sum to one, so extrapolative or endpoint-degenerate MPC data cannot silently enter the reduced system. This guard applies to both dense and sparse Q4 solvers.
+The versioned solver request now rejects relative residual and relative force-balance tolerances outside the open interval (0, 1); absolute residual tolerances remain finite-positive. Q4 hanging-node interpolation weights must both lie strictly inside (0, 1) and sum to one, so extrapolative or endpoint-degenerate MPC data cannot silently enter the reduced system. Both dense and sparse Q4 solvers also verify that the constraint's stored slave coordinate and weighted master-edge interpolation match the actual mesh node coordinates within a scale-aware geometric tolerance; self-reference and degenerate master edges are rejected before reduction.

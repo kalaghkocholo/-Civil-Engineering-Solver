@@ -123,9 +123,11 @@ describe("Q4 hanging-node MPC enforcement", () => {
     const endpointOnly = { ...constraints[0], weights: [1, 0] as [number, number] };
     expect(() => solveQ4_2D(refined, "plane-stress", [endpointOnly])).toThrow(/invalid interpolation data/);
     expect(() => solveQ4_2DSparse(refined, "plane-stress", {}, [endpointOnly])).toThrow(/invalid interpolation data/);
-    expect(() => solveQ4_2D(refined, "plane-stress", [{
-      ...constraints[0], masterNodeIds: [constraints[0].slaveNodeId, constraints[0].masterNodeIds[1]]
-    }])).toThrow(/self-reference/);
+    const selfReferencing = {
+      ...constraints[0], masterNodeIds: [constraints[0].slaveNodeId, constraints[0].masterNodeIds[1]] as [string, string]
+    };
+    expect(() => solveQ4_2D(refined, "plane-stress", [selfReferencing])).toThrow(/self-reference/);
+    expect(() => solveQ4_2DSparse(refined, "plane-stress", {}, [selfReferencing])).toThrow(/self-reference/);
 
     const first = constraints[0];
     const chainSlave = "__test_chained_slave__";
