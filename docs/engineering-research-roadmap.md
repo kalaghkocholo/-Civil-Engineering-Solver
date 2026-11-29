@@ -213,3 +213,13 @@ The observed-order utility is now exposed by the three-or-more-level Q4 Kirsch c
 - The finite numerical domain is a square with affine remote displacements. Comparisons use fixed physical targets x=a+offset; nearest 2x2 Gauss point and its spatial offset are both reported.
 - This first implementation is not a completed validation study: polygonal boundary approximation, finite outer boundary and Gauss-point sampling remain limitations. Next: quantify domain-size sensitivity, use at least three mesh levels, and cross-check with an independent formulation or published finite-geometry reference.
 - Literature: Oore & Oore, “Explicit solutions in Cartesian coordinates for an elliptic hole in an infinite elastic plate”, Mathematics and Mechanics of Solids 30(3), first published 2024, DOI: https://doi.org/10.1177/10812865241249751. MIT 2.002 Laboratory Module 4 (2004) defines gross/net stress concentration factors and discusses the infinite-plate elliptical-hole relation.
+
+
+### Inglis benchmark convergence and finite-domain study (2026-11-29)
+
+- Added a reproducible multi-level Q4 study that runs at least three strictly increasing circumferential/radial mesh resolutions for at least two increasing square-domain half-widths.
+- The local characteristic size is measured from the maximum radial/circumferential edge length in the first annular element layer adjacent to the ellipse. It is not inferred from total element count.
+- For each finite domain, the study reports per-level DOFs, iterations, residual, force balance, fixed-target stress errors, and nearest-Gauss sampling distances through the underlying benchmark result.
+- An observed-order fit is reported only when the measured local h strictly decreases and all RMS errors are positive. The fit remains diagnostic and may be affected by polygonal geometry, finite-domain effects and nearest-Gauss sampling.
+- Domain sensitivity is reported as the absolute change in RMS normalized stress error relative to the largest *finite* domain supplied. That largest domain is a comparison baseline, not an infinite-domain solution.
+- Automated tests exercise three mesh levels and two domain sizes. This remains a Q4-only numerical verification study; it does not constitute experimental validation or a safety certification.
