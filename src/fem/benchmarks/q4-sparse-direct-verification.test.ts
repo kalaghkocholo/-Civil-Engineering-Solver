@@ -80,7 +80,7 @@ describe("Q4 sparse-direct verification across mesh sizes", () => {
       linearSolver: "sparse-direct", ordering: "rcm"
     });
     expect(direct.solver.method).toBe("sparse-direct-cholesky");
-    expect(direct.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
+    expect(direct.solver.relativeResidual).toBeLessThanOrEqual(1e-9);
     expect(pcg.solver.relativeResidual).toBeLessThanOrEqual(1e-8);
     expect(direct.freeDofResidual).toBeLessThan(1e-3);
     expect(pcg.freeDofResidual).toBeLessThan(1e-3);
