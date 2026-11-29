@@ -213,4 +213,77 @@ describe("Q4 hanging-node MPC enforcement", () => {
     expect(sparse.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
     expect(sparse.forceBalance.resultant).toBeLessThan(1e-6);
   });
+  it("enforces affine MPC offsets through chained constraints in dense, sparse-PCG and sparse-direct Q4", () => {
+    const chainedMesh: PlaneStressQ4Model = {
+      nodes: [
+        { id: "A", x: 0, y: 0 }, { id: "N", x: 0.5, y: 0 },
+        { id: "M", x: 1, y: 0 }, { id: "B", x: 2, y: 0 },
+        { id: "A1", x: 0, y: 1 }, { id: "N1", x: 0.5, y: 1 },
+        { id: "M1", x: 1, y: 1 }, { id: "B1", x: 2, y: 1 }
+      ],
+      materials: [{ id: "m", E: 1000, nu: 0.25, thickness: 1 }],
+      elements: [
+        { id: "Q1", nodes: ["A", "N", "N1", "A1"], material: "m" },
+        { id: "Q2", nodes: ["N", "M", "M1", "N1"], material: "m" },
+        { id: "Q3", nodes: ["M", "B", "B1", "M1"], material: "m" }
+      ],
+      loads: [{ node: "B", fx: 10, fy: 0 }, { node: "B1", fx: 10, fy: 0 }],
+      supports: [{ node: "A", ux: 0, uy: 0 }, { node: "A1", ux: 0, uy: 0 }]
+    };
+    const constraints = [
+      {
+        slaveNodeId: "M", x: 1, y: 0,
+        masterNodeIds: ["A", "B"] as [string, string],
+        weights: [0.5, 0.5] as [number, number],
+        offsets: [0.02, -0.01] as [number, number],
+        dofs: ["ux", "uy"] as ["ux", "uy"],
+        refinedElementId: "Q3", coarseElementId: "Q1", edgeKey: "A|B"
+      },
+      {
+        slaveNodeId: "N", x: 0.5, y: 0,
+        masterNodeIds: ["A", "M"] as [string, string],
+        weights: [0.5, 0.5] as [number, number],
+        offsets: [0.01, 0.03] as [number, number],
+        dofs: ["ux", "uy"] as ["ux", "uy"],
+        refinedElementId: "Q1", coarseElementId: "Q2", edgeKey: "A|M"
+      }
+    ];
+    const dense = solveQ4_2D(chainedMesh, "plane-stress", constraints);
+    const sparse = solveQ4_2DSparse(chainedMesh, "plane-stress", { tolerance: 1e-10 }, constraints);
+    const direct = solveQ4_2DSparse(chainedMesh, "plane-stress", {
+      linearSolver: "sparse-direct", ordering: "rcm"
+    }, constraints);
+    const assertClose = (actual: number, expected: number) => expect(actual).toBeCloseTo(expected, 9);
+    for (const result of [dense, sparse, direct]) {
+      assertClose(result.displacement.M.ux, 0.5 * (result.displacement.A.ux + result.displacement.B.ux) + 0.02);
+      assertClose(result.displacement.M.uy, 0.5 * (result.displacement.A.uy + result.displacement.B.uy) - 0.01);
+      assertClose(result.displacement.N.ux, 0.5 * (result.displacement.A.ux + result.displacement.M.ux) + 0.01);
+      assertClose(result.displacement.N.uy, 0.5 * (result.displacement.A.uy + result.displacement.M.uy) + 0.03);
+      expect(result.freeDofResidual).toBeLessThan(1e-7);
+      expect(result.forceBalance.resultant).toBeLessThan(1e-7);
+      expect(Math.abs(result.momentBalance.residual)).toBeLessThan(1e-7);
+    }
+    for (const node of chainedMesh.nodes) {
+      assertClose(sparse.displacement[node.id].ux, dense.displacement[node.id].ux);
+      assertClose(sparse.displacement[node.id].uy, dense.displacement[node.id].uy);
+      assertClose(direct.displacement[node.id].ux, dense.displacement[node.id].ux);
+      assertClose(direct.displacement[node.id].uy, dense.displacement[node.id].uy);
+      expect(sparse.reactions[node.id].rx).toBeCloseTo(dense.reactions[node.id].rx, 7);
+      expect(sparse.reactions[node.id].ry).toBeCloseTo(dense.reactions[node.id].ry, 7);
+      expect(direct.reactions[node.id].rx).toBeCloseTo(dense.reactions[node.id].rx, 7);
+      expect(direct.reactions[node.id].ry).toBeCloseTo(dense.reactions[node.id].ry, 7);
+    }
+    expect(sparse.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
+    expect(direct.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
+  });
+
+  it("rejects non-finite affine MPC offsets in both Q4 solver paths", () => {
+    const topology = analyzeQ4AdaptiveTopology(model);
+    const constraints = createQ4HangingNodeConstraintPlan(model, topology, ["Q1"]).constraints;
+    const refined = materializeQ4RedRefinement(model, createQ4RedRefinementPlan(model, ["Q1"])).model;
+    const invalid = { ...constraints[0], offsets: [Number.NaN, 0] as [number, number] };
+    expect(() => solveQ4_2D(refined, "plane-stress", [invalid])).toThrow(/offsets must be finite/);
+    expect(() => solveQ4_2DSparse(refined, "plane-stress", {}, [invalid])).toThrow(/offsets must be finite/);
+  });
+
 });
