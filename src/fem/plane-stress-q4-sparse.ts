@@ -33,6 +33,7 @@ type Q4MpcTransformation = {
 function buildQ4MpcTransformation(
   dofCount: number,
   nodeIndex: Map<string, number>,
+  nodes: Node2D[],
   constraints: Q4HangingNodeConstraint[],
   prescribed: Map<number, number>
 ): Q4MpcTransformation {
@@ -53,6 +54,20 @@ function buildQ4MpcTransformation(
     const masterB = nodeIndex.get(constraint.masterNodeIds[1]);
     if (slaveIndex === undefined || masterA === undefined || masterB === undefined) {
       throw new Error("Sparse Q4 hanging-node MPC references a missing slave or master node.");
+    }
+    const slaveNode = nodes[slaveIndex];
+    const masterNodeA = nodes[masterA];
+    const masterNodeB = nodes[masterB];
+    const [weightA] = constraint.weights;
+    const edgeLength = Math.hypot(masterNodeB.x - masterNodeA.x, masterNodeB.y - masterNodeA.y);
+    const geometryTolerance = Math.max(1, edgeLength) * 1e-9;
+    if (!(edgeLength > 0) || !Number.isFinite(edgeLength)
+      || Math.hypot(slaveNode.x - constraint.x, slaveNode.y - constraint.y) > geometryTolerance
+      || Math.hypot(
+        (slaveNode.x - masterNodeA.x) - weightA * (masterNodeB.x - masterNodeA.x),
+        (slaveNode.y - masterNodeA.y) - weightA * (masterNodeB.y - masterNodeA.y)
+      ) > geometryTolerance) {
+      throw new Error("Sparse Q4 hanging-node MPC interpolation does not match the slave and master node geometry.");
     }
     for (let offset = 0; offset < 2; offset++) {
       const slaveDof = 2 * slaveIndex + offset;
@@ -458,7 +473,7 @@ export function solveQ4_2DSparse(
     }
   }
   validateRigidModes(model, nodeIndex, prescribed);
-  const mpc = buildQ4MpcTransformation(dofCount, nodeIndex, hangingNodeConstraints, prescribed);
+  const mpc = buildQ4MpcTransformation(dofCount, nodeIndex, model.nodes, hangingNodeConstraints, prescribed);
   const reducedSize = mpc.independentDofs.length;
   const transformedStiffness: SparseRows = Array.from({ length: reducedSize }, () => new Map<number, number>());
   const transformedForce = Array(reducedSize).fill(0) as number[];
