@@ -8,7 +8,7 @@ describe("production Q4 locking evidence", () => {
   it.skipIf(!enabled)("records Cook membrane and slender cantilever convergence evidence", () => {
     const report = runQ4LockingStudy();
     const evidence = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       gitCommit: process.env.GITHUB_SHA ?? "local",
       report,
       interpretation: [
@@ -43,6 +43,17 @@ describe("production Q4 locking evidence", () => {
         expect(row.freeDofResidual).toBeLessThan(1e-3);
         expect(row.meshQuality.minScaledJacobian).toBeGreaterThan(0);
         if (row.relativeResidual !== null) expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
+      }
+    }
+    for (const sweep of report.nearIncompressibleCylinderPoissonSweep) {
+      for (const rows of [sweep.standard, sweep.pianSumihara, sweep.eas5]) {
+        expect(rows).toHaveLength(2);
+        for (const row of rows) {
+          expect(row.poissonRatio).toBe(sweep.poissonRatio);
+          expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
+          expect(row.forceBalance).toBeLessThan(1e-5);
+          expect(Math.abs(row.momentBalanceResidual)).toBeLessThan(1e-5);
+        }
       }
     }
     for (const rows of [report.nearIncompressibleCylinder.standard, report.nearIncompressibleCylinder.pianSumihara, report.nearIncompressibleCylinder.eas5]) {
