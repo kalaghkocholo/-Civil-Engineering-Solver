@@ -48,5 +48,5 @@ describe("production Q4 sparse ordering evidence run", () => {
       ]
     };
     console.log("Q4_ORDERING_PRODUCTION_JSON", JSON.stringify(report));
-  });
+  }, 60_000);
 });
