@@ -74,6 +74,22 @@ describe("Cook membrane Q4 shear-locking benchmark", () => {
       }
     }
   }, 30_000);
+  it("supports Pian-Sumihara in sparse-direct and improves the 16x16 Cook midpoint", () => {
+    const { model, midEdgeNodeId } = createCookMembraneModel(16);
+    const standard = solveQ4_2DSparse(model, "plane-stress", { linearSolver: "sparse-direct", ordering: "rcm" });
+    const assumedStress = solveQ4_2DSparse(model, "plane-stress", {
+      linearSolver: "sparse-direct", ordering: "rcm", elementFormulation: "pian-sumihara"
+    });
+    const reference = 23.9642;
+    const standardError = Math.abs(standard.displacement[midEdgeNodeId].uy - reference) / reference;
+    const assumedStressError = Math.abs(assumedStress.displacement[midEdgeNodeId].uy - reference) / reference;
+    expect(assumedStressError).toBeLessThan(standardError);
+    expect(assumedStressError).toBeLessThan(0.02);
+    expect(assumedStress.solver.relativeResidual).toBeLessThanOrEqual(1e-8);
+    expect(assumedStress.freeDofResidual).toBeLessThan(1e-6);
+    expect(assumedStress.forceBalance.resultant).toBeLessThan(1e-8);
+    expect(Math.abs(assumedStress.momentBalance.residual)).toBeLessThan(1e-8);
+  }, 30_000);
   it("builds the skew trapezoidal geometry and rejects invalid mesh levels", () => {
     const { model, tipNodeId, midEdgeNodeId } = createCookMembraneModel(4);
     const byId = new Map(model.nodes.map(node => [node.id, node]));
