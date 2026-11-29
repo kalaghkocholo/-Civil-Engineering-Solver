@@ -108,6 +108,7 @@ describe("linear FEM solver manager", () => {
     if (!( "solver" in result)) throw new Error("Expected sparse Q4 diagnostics.");
     expect(result.solver.method).toBe("sparse-direct-cholesky");
     expect(result.solver.ordering).toBe("rcm");
+    expect(result.solverSelection.reason).not.toMatch(/iterative/);
   });
 
   it("rejects sparse ordering or preconditioner options that do not match the selected algorithm", () => {

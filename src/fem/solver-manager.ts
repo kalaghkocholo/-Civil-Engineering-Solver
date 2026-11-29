@@ -45,7 +45,7 @@ export function chooseLinearSolverBackend(
   };
   if (requestedBackend === "sparse") return {
     requestedBackend, selectedBackend: "sparse", dofCount, denseThreshold,
-    reason: "Sparse iterative solving was explicitly requested; the sparse kernel enforces its own 10,000-DOF limit."
+    reason: "The sparse backend was explicitly requested; the selected sparse kernel enforces its own 10,000-DOF limit."
   };
   if (dofCount <= denseThreshold) return {
     requestedBackend, selectedBackend: "dense", dofCount, denseThreshold,
