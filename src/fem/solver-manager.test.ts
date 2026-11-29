@@ -53,13 +53,13 @@ describe("linear FEM solver manager", () => {
       .not.toThrow();
     const tooLargeForDense = q4Patch(12);
     expect(() => solveQ4WithManagedSolver(tooLargeForDense, "plane-stress", { backend: "dense" }))
-      .toThrow(/dense backend supports at most 300 DOFs/);
+      .toThrow(/Dense Q4 solver limit exceeded: maximum 300 DOFs/);
     const oversized = {
       ...small,
       nodes: Array.from({ length: 5001 }, (_, index) => ({ id: `X${index}`, x: index, y: 0 }))
     };
     expect(() => solveQ4WithManagedSolver(oversized, "plane-stress", { backend: "sparse" }))
-      .toThrow(/sparse backend supports at most 10000 DOFs/);
+      .toThrow(/Sparse Q4 solver limit exceeded: maximum 10000 DOFs/);
   });
 
   it("rejects invalid DOF counts, backend names and thresholds", () => {
