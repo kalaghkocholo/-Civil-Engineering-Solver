@@ -223,3 +223,12 @@ The observed-order utility is now exposed by the three-or-more-level Q4 Kirsch c
 - An observed-order fit is reported only when the measured local h strictly decreases and all RMS errors are positive. The fit remains diagnostic and may be affected by polygonal geometry, finite-domain effects and nearest-Gauss sampling.
 - Domain sensitivity is reported as the absolute change in RMS normalized stress error relative to the largest *finite* domain supplied. That largest domain is a comparison baseline, not an infinite-domain solution.
 - Automated tests exercise three mesh levels and two domain sizes. This remains a Q4-only numerical verification study; it does not constitute experimental validation or a safety certification.
+
+
+### Inglis independent element-formulation cross-check (2026-11-29)
+
+- Added a CST counterpart by splitting each annular Q4 cell into two consistently oriented three-node triangles, alternating the diagonal across cells. The same nodal coordinates, material, thickness and affine outer-boundary displacements are retained.
+- Both Q4 and CST sparse solvers run on the same finite geometry. Their major-axis stress samples are compared with the Inglis analytical field at the same physical target coordinates.
+- Q4 stress is sampled at the nearest 2x2 Gauss point; CST stress is constant within each triangle and sampled at the nearest triangle centroid. Both distances are reported, since the sampling points are not collocated.
+- The cross-check reports residuals, force balance, RMS analytical errors and formulation difference. CST is an independent element formulation but shares the sparse linear-algebra family and mesh nodes; it is not an independent software implementation.
+- Agreement is diagnostic only. Mesh convergence, domain sensitivity and experimental validation remain separate requirements.
