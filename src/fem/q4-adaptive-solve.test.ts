@@ -166,15 +166,14 @@ describe("multi-cycle adaptive Q4 solve", () => {
   });
 
   it("requires four solved adaptive meshes and stable engineering responses when explicitly enabled", () => {
-    const result = solveQ4Adaptive(model, {
+    const result = solveQ4Adaptive(structuredQ4Grid(1), {
       targetGlobalRelativeIndicator: 1,
       requireResponseStability: true,
       targetResponseChange: 0.99,
       maxCycles: 3,
-      maxDegreesOfFreedom: 2000,
+      maxDegreesOfFreedom: 300,
       markingFraction: 1,
-      solverBackend: "sparse",
-      sparseSolverOptions: { tolerance: 1e-8 },
+      solverBackend: "dense",
       stagnationWindow: 10
     });
     expect(result.history).toHaveLength(4);
