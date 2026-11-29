@@ -1,6 +1,13 @@
 name: Q4 sparse ordering evidence run
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "src/fem/benchmarks/q4-sparse-ordering*.ts"
+      - "src/fem/sparse-cholesky.ts"
+      - "src/fem/plane-stress-q4-sparse.ts"
+      - ".github/workflows/q4-sparse-ordering.yml"
   workflow_dispatch:
     inputs:
       repetitions:
@@ -30,7 +37,7 @@ jobs:
       - name: Run Q4 sparse ordering benchmark
         env:
           RUN_Q4_ORDERING_PRODUCTION: "1"
-          Q4_ORDERING_REPETITIONS: ${{ inputs.repetitions }}
+          Q4_ORDERING_REPETITIONS: ${{ inputs.repetitions || '5' }}
         run: |
           set -o pipefail
           mkdir -p artifacts

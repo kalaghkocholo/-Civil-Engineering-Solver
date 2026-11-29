@@ -1,6 +1,14 @@
 name: Inglis achieved-DOF budget sweep
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "src/fem/benchmarks/q4-inglis-*.ts"
+      - "src/fem/q4-adaptive-*.ts"
+      - "src/fem/q4-red-refinement*.ts"
+      - "src/fem/plane-stress-q4-sparse.ts"
+      - ".github/workflows/inglis-dof-budget.yml"
   workflow_dispatch:
     inputs:
       max_cycles:
@@ -37,8 +45,8 @@ jobs:
       - name: Run achieved-DOF budget sweep
         env:
           RUN_INGLIS_DOF_BUDGET_PRODUCTION: "1"
-          INGLIS_MAX_CYCLES: ${{ inputs.max_cycles }}
-          INGLIS_MAX_DOF: ${{ inputs.max_dof }}
+          INGLIS_MAX_CYCLES: ${{ inputs.max_cycles || '1' }}
+          INGLIS_MAX_DOF: ${{ inputs.max_dof || '3500' }}
         run: |
           set -o pipefail
           mkdir -p artifacts

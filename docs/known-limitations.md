@@ -201,3 +201,13 @@ The Q4 workspace now explicitly warns that the current full-integration bilinear
 ## Global moment equilibrium diagnostic
 
 Dense and sparse CST/Q4 results now include a global planar moment balance about the global origin, computed from the consistently assembled external nodal force vector and the full nodal residual (including support and MPC constraint forces). The versioned TypeScript adapter exposes the absolute residual in N·m when equilibrium is requested. Unit tests cover the moment sign/resultant, and the Cook plus CST/Q4 manufactured-solution regressions check force and moment residuals. This is a global equilibrium diagnostic; it does not replace local equilibrium checks, reaction interpretation, or independent verification.
+
+
+## Production evidence workflow automation
+
+Three dedicated GitHub Actions workflows are configured for the production-only tests:
+- `inglis-benchmark.yml`: paired adaptive mesh/domain evidence for the Inglis ellipse;
+- `inglis-dof-budget.yml`: achieved-DOF candidate sweep and one-to-one matching;
+- `q4-sparse-ordering.yml`: repeated Natural/RCM/minimum-degree sparse-Cholesky measurements on affine-patch and loaded-cantilever fixtures.
+
+They support manual dispatch and now also run on relevant pushes to `main`. Their JSON evidence artifacts are retained for 90 days (the ordering workflow also retains its log). The ordinary CI run at checkpoint commit `51a536924c2d6a94b706e526fd4c32a33259196f` did not set the production opt-in environment variables; it therefore still reported these three tests as skipped. This documentation change enables the workflows to run, but does not pre-judge their outcomes. Review each completed run and artifact before treating the corresponding production evidence as complete. The sparse-ordering benchmark does not currently measure peak memory.

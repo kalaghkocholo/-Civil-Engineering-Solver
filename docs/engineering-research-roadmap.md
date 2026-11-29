@@ -583,13 +583,14 @@ The following work is now present in the codebase and passed the repository CI r
 - Added `src/fem/typescript-solver-adapter.ts`: an experimental reference adapter for 2D linear-elastic CST and Q4. It emits normalized displacement/reaction arrays, strain/stress records with Gauss-point location metadata, solver method/residual/iteration/runtime diagnostics, and equilibrium data.
 - Added tests for contract validation, capability mismatch, resource budgets, normalized Q4 output, and explicit unsupported-family responses.
 - Exposed the existing Q4 sparse-direct Cholesky backend through `SolverManagerOptions.q4LinearSolver` and `q4Ordering`; an integration test exercises it through the manager.
-- Expanded Q4 hanging-node tests to compare nonzero prescribed slave interpolation in the sparse path. The chained-constraint test remains on the dense path; sparse chained MPC is not yet claimed as independently tested.
+- Expanded Q4 hanging-node tests to compare nonzero prescribed slave interpolation in the sparse path. The chained-constraint evidence has since been extended: a connected, loaded two-link hanging-node regression now runs through dense Q4, sparse-PCG Q4 and sparse-direct Q4. It compares displacements and generalized reactions and checks force balance. This supersedes the earlier dense-only checkpoint statement. The evidence remains limited to the tested two-link topology; it does not establish correctness for arbitrary constraint graphs or every possible reaction-recovery configuration.
 
 **Scope and evidence limits:** the TypeScript adapter is experimental and covers only 2D linear-static CST/Q4 with SPD systems. It is not a second independent engine. The current sparse direct Q4 implementation uses RCM ordering, not AMD; it has not been declared the automatic default. CST still uses its sparse iterative path. No cross-engine equivalence, 3D, nonlinear, or industrial validation claim is made.
 
 ### Updated immediate execution order
-1. Add a connected-mesh sparse chained-MPC verification fixture and independently audit reactions/equilibrium.
-2. Benchmark sparse Q4 direct Cholesky/RCM against IC(0)-PCG across mesh sizes, fill-in, runtime, memory and QoI; separately evaluate AMD rather than assuming it wins.
-3. Evaluate/implement a sparse-direct option for CST if the same benchmark evidence supports it.
-4. Add a second independent adapter only after the common contract conformance fixtures are stable.
-5. Continue Q4 locking studies and the end-to-end product workflow in parallel.
+1. [x] Add a connected, loaded two-link chained-hanging-node regression for dense Q4, sparse-PCG Q4 and sparse-direct Q4; compare displacement/generalized reactions and check force balance. Arbitrary constraint graphs remain outside the evidence.
+2. [~] Execute and inspect the three dedicated production-evidence workflows: Inglis adaptive mesh/domain matrix, achieved-DOF matching sweep, and repeated Q4 sparse-ordering benchmark. Their push triggers are now enabled for relevant source/workflow changes; results remain pending until the workflow runs and JSON artifacts are reviewed.
+3. [ ] Benchmark sparse Q4 direct Cholesky against IC(0)-PCG across representative sizes/topologies, including achieved DOFs, fill-in, runtime, memory where measurable, residual, equilibrium and QoI. Evaluate AMD separately; the current minimum-degree heuristic is not AMD.
+4. [ ] Evaluate/implement a sparse-direct option for CST only if representative benchmark evidence supports it.
+5. [ ] Add a second independent adapter only after common contract conformance fixtures are stable.
+6. [ ] Continue Q4 shear/volumetric locking studies and the end-to-end product workflow in parallel.
