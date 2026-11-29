@@ -12,7 +12,9 @@ export type Q4SolverComparisonMetric = {
   relativeResidual: number;
   freeDofResidual: number;
   forceBalance: number;
+  normalizedForceBalance: number;
   momentBalance: number;
+  normalizedMomentBalance: number;
   maximumDisplacement: number;
   factorNonzeros: number | null;
   fillInNonzeros: number | null;
@@ -80,7 +82,7 @@ function measure(
 ) {
   const solve = () => mode === "pcg"
     ? solveQ4_2DSparse(model, "plane-stress", {
-      linearSolver: "pcg", preconditioner: "ichol0", tolerance: 1e-10, maxIterations: 50000
+      linearSolver: "pcg", preconditioner: "ichol0", tolerance: 1e-11, maxIterations: 50000
     })
     : solveQ4_2DSparse(model, "plane-stress", { linearSolver: "sparse-direct", ordering: "rcm" });
   let result = solve(); // warm-up
@@ -99,6 +101,25 @@ function measure(
   if (mode === "sparse-direct" && result.solver.method !== "sparse-direct-cholesky") {
     throw new Error("Sparse-direct comparison did not use Cholesky.");
   }
+  const reactionScale = Object.values(result.reactions).reduce((sum, reaction) =>
+    sum + Math.abs(reaction.rx) + Math.abs(reaction.ry), 0);
+  const appliedNodalScale = (model.loads ?? []).reduce((sum, load) =>
+    sum + Math.abs(load.fx) + Math.abs(load.fy), 0);
+  const edgePairs = [[0, 1], [1, 2], [2, 3], [3, 0]] as const;
+  const materialById = new Map(model.materials.map(value => [value.id, value]));
+  const elementById = new Map(model.elements.map(value => [value.id, value]));
+  const appliedTractionScale = (model.edgeTractions ?? []).reduce((sum, traction) => {
+    const element = elementById.get(traction.element);
+    if (!element) return sum;
+    const [aLocal, bLocal] = edgePairs[traction.edge];
+    const a = model.nodes.find(node => node.id === element.nodes[aLocal])!;
+    const b = model.nodes.find(node => node.id === element.nodes[bLocal])!;
+    const thickness = materialById.get(element.material)!.thickness;
+    return sum + Math.hypot(traction.tx, traction.ty) * Math.hypot(b.x - a.x, b.y - a.y) * thickness;
+  }, 0);
+  const forceScale = Math.max(1, reactionScale + appliedNodalScale + appliedTractionScale);
+  const momentScale = Math.max(1, Math.abs(result.momentBalance.appliedMoment),
+    Math.abs(result.momentBalance.nodalResidualMoment));
   return {
     result,
     metric: {
@@ -110,7 +131,9 @@ function measure(
       relativeResidual: result.solver.relativeResidual,
       freeDofResidual: result.freeDofResidual,
       forceBalance: result.forceBalance.resultant,
+      normalizedForceBalance: result.forceBalance.resultant / forceScale,
       momentBalance: Math.abs(result.momentBalance.residual),
+      normalizedMomentBalance: Math.abs(result.momentBalance.residual) / momentScale,
       maximumDisplacement: result.maxDisplacement,
       factorNonzeros: result.solver.factorNonzeros ?? null,
       fillInNonzeros: result.solver.fillInNonzeros ?? null,
@@ -121,7 +144,7 @@ function measure(
 }
 
 export function runQ4SparseSolverComparison(
-  divisions: number[] = [12, 16, 20],
+  divisions: number[] = [12, 16, 20, 24, 28],
   options: { repetitions?: number } = {}
 ): Q4SparseSolverComparisonRow[] {
   const repetitions = options.repetitions ?? 5;
