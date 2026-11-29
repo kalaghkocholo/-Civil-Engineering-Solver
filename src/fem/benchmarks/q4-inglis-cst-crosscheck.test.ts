@@ -20,6 +20,6 @@ describe("Inglis Q4/CST formulation cross-check",()=>{
     expect(result.samples).toHaveLength(2);
     expect(result.samples.every(sample=>Number.isFinite(sample.q4.sigmaY)&&Number.isFinite(sample.cst.sigmaY)
       &&sample.q4.samplingDistance>=0&&sample.cst.samplingDistance>=0&&sample.absoluteFormulationDifference>=0)).toBe(true);
-    expect(result.limitations.join(" ")).toMatch(/sampling locations therefore differ/);
+    expect(result.limitations.join(" ")).toMatch(/sampling locations therefore differ/i);
   });
 });
