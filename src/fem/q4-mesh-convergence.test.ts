@@ -61,6 +61,26 @@ describe("general Q4 mesh convergence study", () => {
     expect(study.convergenceIndex!.probeVonMises).toBeDefined();
   });
 
+  it("checks observed-order stability on four equal-ratio meshes and uses the finest three for GCI", () => {
+    const study = runQ4MeshConvergenceStudy([
+      { label: "level-1", model: cantilever(2, 1) },
+      { label: "level-2", model: cantilever(4, 2) },
+      { label: "level-3", model: cantilever(8, 4) },
+      { label: "level-4", model: cantilever(16, 8) }
+    ], { probe: { x: 1.37, y: 0.43 } });
+    expect(study.rows).toHaveLength(4);
+    expect(study.orderStability).not.toBeNull();
+    expect(study.orderStability!.maximumDisplacement.levels).toEqual([
+      "level-1", "level-2", "level-3", "level-4"
+    ]);
+    expect(study.orderStability!.maximumDisplacement.refinementRatios.every(ratio => Math.abs(ratio - 2) < 1e-10)).toBe(true);
+    expect(["stable", "unstable", "insufficient-data"]).toContain(study.orderStability!.maximumDisplacement.status);
+    expect(study.convergenceIndex).not.toBeNull();
+    expect(study.convergenceIndex!.characteristicSizes).toHaveLength(4);
+    expect(study.convergenceIndex!.maximumDisplacement.refinementRatios[0]).toBeCloseTo(2, 10);
+    expect(study.note).toMatch(/two finest overlapping three-level windows/);
+  });
+
   it("withholds GCI when the supplied three-level refinement ratios are unequal", () => {
     const study = runQ4MeshConvergenceStudy([
       { label: "coarse", model: cantilever(4, 2) },
