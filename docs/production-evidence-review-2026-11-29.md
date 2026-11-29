@@ -159,9 +159,9 @@ All cantilever meshes had max aspect ratio 2 and zero Q4 mesh-quality warnings. 
 
 ## 9. Standard Q4 versus Pian–Sumihara Q1/PS locking comparison
 
-**Latest production workflow run:** [46312035664](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46312035664) — success  
-**Validated commit:** `3a6b8d3960c00bb34699f75c07a64b4fcfe64ef8`  
-**Artifact:** `15330421965` (JSON report and raw log; retained 90 days). The original comparison run is [46311804882](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46311804882).
+**Latest production workflow run:** [46312166876](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46312166876) — success  
+**Validated commit:** `8f393f771d869c9698714b120a0d255bf3cce460`  
+**Artifact:** `15329598806` (JSON report and raw log; retained 90 days). This run includes the Pian–Sumihara formulation and the current Q4 comparison matrix.
 
 Pian–Sumihara Q1/PS was integrated as a separate element formulation in both dense and sparse Q4 solvers. The local five-parameter stress system is condensed to the same eight nodal displacement DOFs. The existing standard Q4 remains unchanged and remains the default.
 
