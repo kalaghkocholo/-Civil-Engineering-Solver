@@ -1,0 +1,173 @@
+/**
+ * Reference TypeScript adapter for the current 2D continuum FEM kernels.
+ * Results are normalized into the language-neutral solver contract.
+ */
+import type { PlaneStressCSTModel, PlaneStressQ4Model } from "../domain/model";
+import { solveCSTWithManagedSolver } from "./solver-manager";
+import { solveQ4WithManagedSolver } from "./solver-manager";
+import { q4ShapeFunctions } from "./q4-element";
+import {
+  isSolverRequestSupported, validateSolverRequest,
+  type SolverCapabilities, type SolverEngineAdapter, type SolverRequest,
+  type SolverResultEnvelope, type SolverResultData, type SolverStressValue
+} from "./solver-contract";
+
+const ENGINE_ID = "typescript-fem-continuum";
+const ENGINE_VERSION = "0.1.0";
+
+export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
+  readonly capabilities: SolverCapabilities = {
+    engineId: ENGINE_ID,
+    engineVersion: ENGINE_VERSION,
+    contractVersions: [1],
+    dimensions: [2],
+    elementFamilies: ["cst-2d", "q4-2d"],
+    formulations: ["plane-stress", "plane-strain"],
+    analysisTypes: ["linear-static"],
+    matrixClasses: ["spd"],
+    maxDof: 10_000,
+    experimental: true
+  };
+
+  async solve(request: SolverRequest): Promise<SolverResultEnvelope> {
+    validateSolverRequest(request);
+    const compatibility = isSolverRequestSupported(request, this.capabilities);
+    if (!compatibility.supported) {
+      return {
+        contractVersion: 1,
+        requestId: request.requestId,
+        modelId: request.model.modelId,
+        engine: { engineId: ENGINE_ID, engineVersion: ENGINE_VERSION },
+        status: "failed",
+        diagnostics: compatibility.reasons.map(reason => ({
+          code: "unsupported-capability",
+          severity: "error" as const,
+          message: `TypeScript continuum engine does not support request requirement: ${reason}.`
+        }))
+      };
+    }
+
+    const startedAt = Date.now();
+    const analysis = request.model.analysis;
+    let data: SolverResultData;
+    if (analysis.elementFamily === "cst-2d") {
+      const model = request.model.model as PlaneStressCSTModel;
+      const result = solveCSTWithManagedSolver(model, analysis.formulation);
+      const stresses: SolverStressValue[] = Object.entries(result.elements).map(([elementId, state]) => {
+        const element = model.elements.find(item => item.id === elementId)!;
+        const nodes = element.nodes.map(id => model.nodes.find(node => node.id === id)!);
+        return {
+          entityId: elementId,
+          location: "gauss-point",
+          position: {
+            x: nodes.reduce((sum, node) => sum + node.x, 0) / 3,
+            y: nodes.reduce((sum, node) => sum + node.y, 0) / 3
+          },
+          components: {
+            xx: state.stress.sx, yy: state.stress.sy, zz: state.stress.sz ?? 0,
+            xy: state.stress.txy
+          }
+        };
+      });
+      const strains = Object.entries(result.elements).map(([entityId, state]) => ({
+        entityId, location: "gauss-point" as const,
+        components: { xx: state.strain.ex, yy: state.strain.ey, xy: state.strain.gammaXY }
+      }));
+      data = normalizeResult(result, stresses, strains, request, startedAt);
+    } else {
+      const model = request.model.model as PlaneStressQ4Model;
+      const result = solveQ4WithManagedSolver(model, analysis.formulation);
+      const stresses: SolverStressValue[] = [];
+      const strains: SolverResultData["strains"] = [];
+      for (const [elementId, state] of Object.entries(result.elements)) {
+        const element = model.elements.find(item => item.id === elementId)!;
+        const nodes = element.nodes.map(id => model.nodes.find(node => node.id === id)!);
+        for (const point of state.integrationPoints) {
+          const shape = q4ShapeFunctions(point.xi, point.eta);
+          const position = nodes.reduce((sum, node, index) => ({
+            x: sum.x + shape[index] * node.x,
+            y: sum.y + shape[index] * node.y
+          }), { x: 0, y: 0 });
+          stresses.push({
+            entityId: elementId,
+            location: "gauss-point",
+            position,
+            components: {
+              xx: point.stress.sx, yy: point.stress.sy, zz: point.stress.sz,
+              xy: point.stress.txy
+            }
+          });
+          strains.push({
+            entityId: elementId,
+            location: "gauss-point",
+            components: {
+              xx: point.strain.ex, yy: point.strain.ey, xy: point.strain.gammaXY
+            }
+          });
+        }
+      }
+      data = normalizeResult(result, stresses, strains, request, startedAt);
+    }
+
+    const converged = data.solverDiagnostics.converged;
+    return {
+      contractVersion: 1,
+      requestId: request.requestId,
+      modelId: request.model.modelId,
+      engine: { engineId: ENGINE_ID, engineVersion: ENGINE_VERSION },
+      status: converged ? "completed" : "failed",
+      results: data,
+      diagnostics: converged ? [] : [{
+        code: "acceptance-tolerance-not-met",
+        severity: "error",
+        message: "The computed result did not meet the requested residual or force-balance tolerance."
+      }]
+    };
+  }
+}
+
+function normalizeResult(
+  result: {
+    displacement: Record<string, { ux: number; uy: number }>;
+    reactions: Record<string, { rx: number; ry: number }>;
+    freeDofResidual: number;
+    forceBalance: { x: number; y: number; resultant: number };
+    solverSelection: { selectedBackend: string };
+    solver?: { method: string; iterations: number; relativeResidual: number };
+  },
+  stresses: SolverStressValue[],
+  strains: NonNullable<SolverResultData["strains"]>,
+  request: SolverRequest,
+  startedAt: number
+): SolverResultData {
+  const displacementEntries = Object.entries(result.displacement);
+  const reactionEntries = Object.entries(result.reactions);
+  const reactionScale = Math.max(1, reactionEntries.reduce((sum, [, value]) => sum + Math.hypot(value.rx, value.ry), 0));
+  const relativeForceImbalance = result.forceBalance.resultant / reactionScale;
+  const relativeResidual = result.solver?.relativeResidual
+    ?? result.freeDofResidual / reactionScale;
+  const runtimeMs = Math.max(0, Date.now() - startedAt);
+  return {
+    displacements: displacementEntries.map(([entityId, value]) => ({ entityId, ux: value.ux, uy: value.uy })),
+    reactions: reactionEntries.map(([entityId, value]) => ({ entityId, rx: value.rx, ry: value.ry })),
+    stresses: request.quantities.includes("stress") ? stresses : undefined,
+    strains: request.quantities.includes("strain") ? strains : undefined,
+    equilibrium: request.quantities.includes("equilibrium") ? {
+      forceResidualN: result.forceBalance.resultant,
+      relativeForceImbalance
+    } : undefined,
+    solverDiagnostics: {
+      matrixClass: "spd",
+      method: result.solver?.method ?? "dense-scaled-pivoting",
+      relativeResidual,
+      iterations: result.solver?.iterations ?? 0,
+      runtimeMs,
+      converged: relativeResidual <= request.tolerances.relativeResidual
+        && relativeForceImbalance <= request.tolerances.forceBalanceRelative,
+      stopReason: relativeResidual > request.tolerances.relativeResidual
+        ? "relative-residual-tolerance"
+        : relativeForceImbalance > request.tolerances.forceBalanceRelative
+          ? "force-balance-tolerance" : undefined
+    }
+  };
+}
