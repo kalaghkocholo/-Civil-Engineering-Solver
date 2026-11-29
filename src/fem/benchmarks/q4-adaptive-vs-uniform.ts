@@ -1427,6 +1427,7 @@ export function runQ4AdaptiveCriticalZoneStudy(options: {
     candidateReferenceErrorRows,
     markingRows,
     criticalZoneMarkingRows,
+    budgetMatchedRows,
     notes: [
       "Reference levels 64x16, 96x24 and 128x32 use the same finite square, polygonal hole, material, affine boundary conditions, Q4 formulation and sparse IC(0)-PCG solver.",
       "Stress is sampled at 1.05R, 1.25R and 1.5R using 48 identical physical angular points. The 1.05R ring probes the near-hole gradient; it is not a stress value on the ideal circular boundary.",
