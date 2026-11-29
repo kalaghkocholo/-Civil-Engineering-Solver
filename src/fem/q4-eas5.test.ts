@@ -93,7 +93,7 @@ describe("Simo-Rifai five-parameter Q4 EAS5", () => {
     const nodes = geometries[1][1];
     const rotatedNodes = nodes.map(node => ({ ...node, x: -node.y, y: node.x })) as Quad;
     const displacement = affineDisplacement(nodes);
-    const rotatedDisplacement = displacement.flatMap((value, index) =>
+    const rotatedDisplacement = displacement.flatMap((_, index) =>
       index % 2 === 0 ? [-displacement[index + 1]] : [displacement[index - 1]]);
     for (const formulation of ["plane-stress", "plane-strain"] as const) {
       const original = computeQ4EAS5ElementMatrices(nodes, material, formulation);
