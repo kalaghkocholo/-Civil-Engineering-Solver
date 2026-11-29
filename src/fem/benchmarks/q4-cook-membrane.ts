@@ -82,7 +82,8 @@ export function createCookMembraneModel(divisions: number): {
 }
 
 export function runQ4CookMembraneStudy(
-  meshDivisions: number[] = [2, 4, 8, 16]
+  meshDivisions: number[] = [2, 4, 8, 16],
+  options: { elementFormulation?: Q4ElementFormulation } = {}
 ): CookMembraneResult[] {
   if (!Array.isArray(meshDivisions) || meshDivisions.length === 0) {
     throw new Error("Cook membrane study requires at least one mesh level.");
