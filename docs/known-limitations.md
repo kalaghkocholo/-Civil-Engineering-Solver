@@ -118,3 +118,15 @@ The following are explicit gaps or future work, not implemented features. The en
 - Near-term target remains verified 2D linear elasticity and a usable end-to-end workflow.
 - 3D, nonlinear material/geometric response, contact, fracture, dynamics, multiphysics, GPU solving and distributed computation are future extensions with separate acceptance evidence.
 - Passing numerical verification tests does not establish experimental validation, regulatory compliance, or safety-critical certification.
+
+## Implementation checkpoint — solver contract and adapter
+
+CI-verified implementation now includes a version-1 language-neutral solver contract and an experimental TypeScript continuum adapter for 2D linear-static CST/Q4. Runtime validation, SI declaration, capability checks, resource-budget checks and normalized result/diagnostic structures are present. This does **not** establish multi-engine integration: no second independent backend has passed conformance yet.
+
+The TypeScript adapter currently declares SPD matrix support and a 10,000-DOF capability ceiling for the supported continuum kernels. It does not support truss through this adapter, 3D, nonlinear analysis, or indefinite/nonsymmetric matrix classes. The adapter's runtime and memory diagnostics are limited by what the browser kernels expose; peak memory is not currently measured.
+
+The central solver manager now exposes the existing Q4 sparse-direct Cholesky path through explicit configuration. That implementation uses RCM ordering (not AMD), is capped by its kernel limit, and is not the automatic default. CST remains on its current sparse iterative path. Comparative runtime/memory evidence is still required before changing default selection.
+
+The current MPC implementation already handles nonzero prescribed support displacements in CST and Q4; Q4 also has hanging-node transformation and dense chained-constraint tests. Sparse Q4 has tests for prescribed slave interpolation, but sparse chained constraints still need a connected-mesh independent test. Do not treat the mathematical formula in documentation as evidence for every MPC topology.
+
+Latest checkpoint CI: workflow run 46282176335 completed successfully for the implementation commit. Subsequent documentation-only changes must still pass their own CI.

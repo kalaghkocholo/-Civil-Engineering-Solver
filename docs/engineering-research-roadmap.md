@@ -574,3 +574,22 @@ Do not merge all future physics into one broad "multiphysics" milestone. Explici
 ### 14.9 Evidence and status discipline
 
 Every capability is labelled **planned**, **implemented**, **tested**, or **validated**. "Validated" is restricted to the exact physical model, formulation, parameter range, benchmark and intended use supported by independent evidence. A stage is not complete because documentation or an interface exists. Keep failed and unmatched cases visible, retain raw benchmark artifacts, and never loosen tolerances after a failure without a documented engineering rationale and reviewed baseline change.
+
+## 14.10 Implementation checkpoint — solver contract and reference adapter (2026-11-29)
+
+The following work is now present in the codebase and passed the repository CI run associated with commit `8fe9c02faf10e6117f6b590d89d0f932314637a1` (workflow run 46282176335):
+- Added `src/fem/solver-contract.ts`: version-1 language-neutral model envelope, SI-unit declaration, analysis/formulation discriminants, solve request, resource/tolerance declarations, capability manifest, normalized result types, and adapter interface.
+- Added runtime validation for model envelopes and solve requests, plus deterministic capability compatibility diagnostics. Actual model DOFs are checked against both the request budget and engine capability; the requested maximum budget is not confused with actual model size.
+- Added `src/fem/typescript-solver-adapter.ts`: an experimental reference adapter for 2D linear-elastic CST and Q4. It emits normalized displacement/reaction arrays, strain/stress records with Gauss-point location metadata, solver method/residual/iteration/runtime diagnostics, and equilibrium data.
+- Added tests for contract validation, capability mismatch, resource budgets, normalized Q4 output, and explicit unsupported-family responses.
+- Exposed the existing Q4 sparse-direct Cholesky backend through `SolverManagerOptions.q4LinearSolver` and `q4Ordering`; an integration test exercises it through the manager.
+- Expanded Q4 hanging-node tests to compare nonzero prescribed slave interpolation in the sparse path. The chained-constraint test remains on the dense path; sparse chained MPC is not yet claimed as independently tested.
+
+**Scope and evidence limits:** the TypeScript adapter is experimental and covers only 2D linear-static CST/Q4 with SPD systems. It is not a second independent engine. The current sparse direct Q4 implementation uses RCM ordering, not AMD; it has not been declared the automatic default. CST still uses its sparse iterative path. No cross-engine equivalence, 3D, nonlinear, or industrial validation claim is made.
+
+### Updated immediate execution order
+1. Add a connected-mesh sparse chained-MPC verification fixture and independently audit reactions/equilibrium.
+2. Benchmark sparse Q4 direct Cholesky/RCM against IC(0)-PCG across mesh sizes, fill-in, runtime, memory and QoI; separately evaluate AMD rather than assuming it wins.
+3. Evaluate/implement a sparse-direct option for CST if the same benchmark evidence supports it.
+4. Add a second independent adapter only after the common contract conformance fixtures are stable.
+5. Continue Q4 locking studies and the end-to-end product workflow in parallel.
