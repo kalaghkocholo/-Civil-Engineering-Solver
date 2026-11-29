@@ -38,7 +38,7 @@ describe("production Q4 sparse solver comparison", () => {
         scenarios: ["affine-patch", "loaded-cantilever"],
         methods: ["IC(0)-PCG", "sparse-direct-Cholesky"],
         directOrdering: "rcm",
-        tolerance: 1e-10,
+        tolerance: 1e-11,
         units: "SI",
         memory: "Not measured by this runner; no peak-memory claim is made."
       },
