@@ -40,6 +40,7 @@ describe("near-incompressible Lamé cylinder Q4 benchmark", () => {
         expect(rows).toHaveLength(2);
         for (const row of rows) {
           expect(row.elementFormulation).toBe(elementFormulation);
+          expect(row.poissonRatio).toBe(poissonRatio);
           expect(row.innerRelativeError).toBeGreaterThanOrEqual(0);
           expect(row.outerRelativeError).toBeGreaterThanOrEqual(0);
           expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
