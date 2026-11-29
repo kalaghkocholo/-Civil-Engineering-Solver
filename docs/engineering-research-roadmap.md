@@ -194,8 +194,8 @@ Before adding a new reference as a normative implementation requirement, verify 
 
 1. [x] Add and test a reusable observed-order calculation utility with explicit validity checks.
 2. [x] Audit current convergence harnesses against the reporting requirements above; connect the observed-order diagnostic to the Q4 Kirsch study using an explicitly labelled dimensionless resolution proxy.
-3. [~] Implement first independent notched-geometry benchmark: finite square plate with an elliptical hole, compared along its major axis against the infinite-domain Inglis/Oore analytical field. Extend with finite-domain sensitivity, multi-level convergence and an independent formulation before treating it as validated.
-4. Add L-shaped and material-interface benchmarks.
+3. [~] First finite elliptical-hole benchmark is implemented with multi-level convergence, finite-domain sensitivity and a Q4/CST formulation cross-check. Still required: an independent software implementation or trusted finite-geometry reference before validation claims.
+4. [~] First L-shaped re-entrant-corner (Williams exponent diagnostic) and two-material interface patch benchmarks are implemented. The interface case checks Q4 and CST; the L-shaped case currently uses Q4. Broader loading modes, independent formulation/reference checks and refinement studies remain.
 5. Compare all three with global Dörfler and opt-in Critical-Zone at matched DOF budgets.
 6. Publish measured outcomes and revise priorities only when independent evidence supports the change.
 
@@ -249,3 +249,11 @@ The observed-order utility is now exposed by the three-or-more-level Q4 Kirsch c
 - The study reports maximum-principal-stress samples at fixed nonzero radii on the 225-degree bisector, nearest-Gauss offsets, at least three mesh levels, finite-radius differences relative to the finest supplied mesh, and a diagnostic radial stress-slope fit.
 - The singular corner peak is explicitly excluded as a convergence quantity. The fitted slope is not a pass/fail certificate because the imposed finite-domain loading may mix eigenmodes and the fitted range/sampling offsets affect the result.
 - Literature anchor: M. L. Williams (1952), “Stress singularities resulting from various boundary conditions in angular corners of plates in extension,” Journal of Applied Mechanics, 19, 526; see also the university FEA teaching reference https://mechanics.ju.se/SolidMechanics/FiniteElementAnalysis.html and the 270-degree wedge discussion https://onesimulation.onrender.com/blog/reentrant_corner_singular_stress/.
+
+
+### Verification status snapshot (2026-11-29)
+
+- Inglis ellipse and convergence/domain-sensitivity suite: CI passed with 44 test files / 275 tests on the corrected study commit.
+- Inglis Q4/CST formulation cross-check: CI passed with 45 test files / 278 tests. One initial test failed only because the limitation-text assertion was case-sensitive; the assertion was corrected and the full pipeline passed.
+- Two-material interface patch and L-shaped singularity study: CI passed with 46 test files / 281 tests, including typecheck, all tests and production build.
+- These counts are snapshots for the listed commits, not a guarantee that future commits remain green. The L-shaped exponent fit and finite-radius comparisons remain diagnostic, not validation certificates.
