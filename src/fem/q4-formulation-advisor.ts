@@ -103,9 +103,12 @@ export function assessQ4Formulation(
     reasons.push("Standard Q4 is retained as the baseline because the available inputs do not establish a sufficiently specific, validated reason to switch formulations.");
   }
 
-  const candidateOrder: Q4ElementFormulation[] = behavior === "bending-dominant"
-    ? ["eas5", "pian-sumihara", "standard"]
-    : ["standard", "eas5", "pian-sumihara"];
+  const candidateOrder: Q4ElementFormulation[] =
+    hasMeshWarnings || (behavior === "bending-dominant" && nearIncompressibleScreen)
+      ? ["standard", "eas5", "pian-sumihara"]
+      : behavior === "bending-dominant"
+        ? ["eas5", "pian-sumihara", "standard"]
+        : ["standard", "eas5", "pian-sumihara"];
 
   if (nearIncompressibleScreen) {
     warnings.push(`At least one active material has nu=${maxPoissonRatio}; the nu >= 0.475 screen flags possible volumetric-locking sensitivity, especially in plane strain. This is a review trigger, not an automatic formulation rule.`);

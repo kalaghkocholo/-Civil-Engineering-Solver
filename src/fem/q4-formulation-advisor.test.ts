@@ -45,6 +45,7 @@ describe("Q4 formulation advisor", () => {
     const result = assessQ4Formulation(model(0.499), "plane-strain", { behavior: "bending-dominant" });
     expect(result.selectedFormulation).toBe("standard");
     expect(result.warnings.join(" ")).toMatch(/both flagged/);
+    expect(result.candidateOrder[0]).toBe("standard");
   });
 
   it("retains the baseline and warns rather than treating poor mesh quality with a different formulation", () => {
@@ -59,6 +60,7 @@ describe("Q4 formulation advisor", () => {
     expect(result.selectedFormulation).toBe("standard");
     expect(result.meshQuality.warningCount).toBe(1);
     expect(result.warnings.join(" ")).toMatch(/not a substitute for repairing/);
+    expect(result.candidateOrder[0]).toBe("standard");
   });
 
   it("rejects missing material references and invalid advisor modes", () => {
