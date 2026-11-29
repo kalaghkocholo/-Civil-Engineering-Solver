@@ -118,8 +118,28 @@ function measure(
     return sum + Math.hypot(traction.tx, traction.ty) * Math.hypot(b.x - a.x, b.y - a.y) * thickness;
   }, 0);
   const forceScale = Math.max(1, reactionScale + appliedNodalScale + appliedTractionScale);
-  const momentScale = Math.max(1, Math.abs(result.momentBalance.appliedMoment),
-    Math.abs(result.momentBalance.nodalResidualMoment));
+  const appliedNodalMomentScale = (model.loads ?? []).reduce((sum, load) => {
+    const node = model.nodes.find(value => value.id === load.node)!;
+    return sum + Math.abs(node.x * load.fy - node.y * load.fx);
+  }, 0);
+  const appliedTractionMomentScale = (model.edgeTractions ?? []).reduce((sum, traction) => {
+    const element = elementById.get(traction.element);
+    if (!element) return sum;
+    const [aLocal, bLocal] = edgePairs[traction.edge];
+    const a = model.nodes.find(node => node.id === element.nodes[aLocal])!;
+    const b = model.nodes.find(node => node.id === element.nodes[bLocal])!;
+    const thickness = materialById.get(element.material)!.thickness;
+    const halfLengthThickness = Math.hypot(b.x - a.x, b.y - a.y) * thickness / 2;
+    const fx = traction.tx * halfLengthThickness, fy = traction.ty * halfLengthThickness;
+    return sum + Math.abs(a.x * fy - a.y * fx) + Math.abs(b.x * fy - b.y * fx);
+  }, 0);
+  const reactionMomentScale = model.nodes.reduce((sum, node) => {
+    const reaction = result.reactions[node.id];
+    return sum + Math.abs(node.x * reaction.ry - node.y * reaction.rx);
+  }, 0);
+  // Normalize by the sum of absolute moment contributions, not the signed
+  // resultant, which can be close to zero because large terms cancel.
+  const momentScale = Math.max(1, appliedNodalMomentScale + appliedTractionMomentScale + reactionMomentScale);
   return {
     result,
     metric: {
