@@ -94,6 +94,7 @@ describe("Q4 solution diagnostics", () => {
     expect(comparison.coarseNodesContainedInFine).toBe(true);
     expect(comparison.commonNodeCount).toBe(4);
     expect(comparison.isMeshConvergenceProof).toBe(false);
+    expect(comparison.problemDefinitionVerified).toBe(false);
   });
 
   it("warns for non-nested meshes and rejects mismatched shared-node coordinates", () => {
