@@ -45,6 +45,8 @@ describe("Sparse Q4 continuum solver", () => {
     expect(sparse.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
     expect(sparse.freeDofResidual).toBeLessThan(1e-4);
     expect(sparse.forceBalance.resultant).toBeLessThan(1e-4);
+    expect(sparse.solutionDiagnostics.status).toBe("pass");
+    expect(dense.solutionDiagnostics.status).toBe("pass");
   });
 
   it("matches dense and sparse Q4 EAS5 on an affine patch", () => {
