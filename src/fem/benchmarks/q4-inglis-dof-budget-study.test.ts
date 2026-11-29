@@ -8,8 +8,8 @@ import {
 function candidate(strategy: Q4InglisDofBudgetCandidate["strategy"], dofs: number, budgetCap = dofs): Q4InglisDofBudgetCandidate {
   return {
     budgetCap, strategy, dofs, cyclesCompleted: 2, stopReason: "max-cycles",
-    relativeResidual: 1e-10, forceBalanceRelative: 1e-10,
-    rmsNormalizedError: 0.01, maximumNormalizedError: 0.02
+    relativeResidual: 1e-10, forceBalanceRelative: 1e-10, iterations: 1,
+    samples: [], rmsNormalizedError: 0.01, maximumNormalizedError: 0.02
   };
 }
 
