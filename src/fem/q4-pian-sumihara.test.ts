@@ -82,10 +82,10 @@ describe("Pian-Sumihara five-parameter Q4", () => {
     expect(matrices.stiffness.flat().every(Number.isFinite)).toBe(true);
     expect(recovered).toHaveLength(4);
     for (const point of recovered) {
-      expect(point.stress.sx).toBeFinite();
-      expect(point.stress.sy).toBeFinite();
-      expect(point.stress.sz).toBeFinite();
-      expect(point.vonMises).toBeFinite();
+      expect(Number.isFinite(point.stress.sx)).toBe(true);
+      expect(Number.isFinite(point.stress.sy)).toBe(true);
+      expect(Number.isFinite(point.stress.sz)).toBe(true);
+      expect(Number.isFinite(point.vonMises)).toBe(true);
     }
   });
   it("rejects inverted geometry and non-finite recovery input", () => {
