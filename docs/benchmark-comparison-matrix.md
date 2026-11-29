@@ -8,7 +8,7 @@ The registry records each benchmark's quantity of interest (QoI), independent re
 | Family | Current evidence | QoI / reference | Adaptive comparison |
 |---|---|---|---|
 | Circular hole (Kirsch) | Q4, multi-cycle paired study | Fixed physical ring hoop stress / infinite-plate Kirsch field | Implemented; nearest-DOF pairing reports its gap |
-| Elliptical hole (Inglis/Oore) | Q4, CST cross-check, mesh and domain sensitivity | Major-axis sigma_yy at fixed targets / Oore & Oore (2024), Eq. 37 | Not yet implemented |
+| Elliptical hole (Inglis/Oore) | Q4, CST cross-check, mesh/domain sensitivity, paired multi-level adaptive study | Major-axis sigma_yy at fixed targets / Oore & Oore (2024), Eq. 37 | Implemented; paired by mesh level and finite-domain size, with achieved DOF gap reported |
 | L-shaped re-entrant corner | Q4, finite-radius mesh study | Principal stress at nonzero radii / Williams asymptotic exponent | Not yet implemented |
 | Two-material interface patch | Q4 and CST patch verification | Displacement compatibility and traction continuity / exact affine field | Not applicable to this patch test |
 
@@ -24,7 +24,7 @@ The registry records each benchmark's quantity of interest (QoI), independent re
 
 ## Implementation decision
 
-Global Dörfler remains the default and critical-zone weighting remains opt-in. The next adaptive expansion should be Inglis, after checking refinement transfer of the curved-boundary approximation and preserving fixed major-axis QoIs. The L-shape follows only after singularity-aware finite-radius indicators and sampling are established. Keep the interface patch as a verification gate until an interface-aware estimator and nonuniform independent reference exist.
+Global Dörfler remains the default and critical-zone weighting remains opt-in. Inglis now has a paired multi-level adaptive matrix; its next gate is to run larger controlled cases and examine the full numerical output before drawing conclusions. The L-shape follows only after singularity-aware finite-radius indicators and sampling are established. Keep the interface patch as a verification gate until an interface-aware estimator and nonuniform independent reference exist.
 
 
 ## Inglis adaptive comparison implementation
@@ -34,3 +34,4 @@ The paired experiment is implemented in `src/fem/benchmarks/q4-inglis-adaptive.t
 The QoI is `sigma_yy` at the same fixed physical major-axis targets `x=a+offset, y=0`, compared against the Oore & Oore (2024) infinite-plate analytical field. The actual nearest Gauss-point coordinates and sampling distance are reported for every target.
 
 This is not an equal-DOF comparison: red refinement and 2:1 closure are discrete, and the two strategies may produce different final DOFs. Read DOF, residual, force balance and QoI error together. The estimator remains heuristic; the finite square domain, faceted ellipse and nearest-Gauss sampling prevent interpreting this as a certified accuracy result.
+\n\n## Inglis adaptive multi-level study\n\nSee [Inglis adaptive multi-level budget and domain study](./inglis-adaptive-budget-study.md). The reusable runner requires at least three increasing mesh levels and two increasing finite domain sizes. It reports a measured first-layer edge-length indicator, per-case paired DOF gap, fixed-target QoI errors and domain sensitivity against the largest finite domain at the same mesh level. This baseline is not an infinite-domain solution; no equal-budget or universal-superiority claim is made.\n

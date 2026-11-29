@@ -45,14 +45,15 @@ export const BENCHMARK_COMPARISON_MATRIX: readonly BenchmarkComparisonDefinition
     formulationEvidence: ["Q4 plane stress", "CST formulation cross-check", "multi-level mesh and domain sensitivity"],
     quantityOfInterest: "Major-axis sigma_yy at fixed x=a+offset targets; RMS normalized error and sampling distance.",
     independentReference: "Oore & Oore (2024), Eq. 37 major-axis analytical field for an infinite plate under remote y-tension.",
-    adaptiveComparison: "not-yet-implemented",
+    adaptiveComparison: "multi-cycle-global-vs-critical-zone",
     fairComparisonRequirements: [
-      "Preserve identical ellipse geometry, remote loading, material and physical target coordinates.",
-      "Compare multiple mesh levels and at least two outer-domain sizes.",
-      "Use a common physical QoI and report Gauss-point sampling offsets."
+      "Pair global Dörfler and critical-zone strategies from the same base mesh at each mesh level and finite-domain size.",
+      "Compare at least three increasing mesh resolutions and two increasing outer-domain sizes.",
+      "Report measured first-layer edge length, achieved DOFs and their fractional gap, fixed physical QoI errors, solver diagnostics and Gauss-point sampling offsets.",
+      "Measure domain sensitivity against the largest finite domain at the same mesh level; do not label it an infinite-domain solution."
     ],
     exclusions: [
-      "No multi-cycle global-Dörfler versus critical-zone experiment exists yet for this family.",
+      "The paired strategy comparison does not enforce equal DOF budgets or equal runtime.",
       "Finite square boundary, polygonal ellipse approximation and nearest-Gauss sampling remain discrepancy sources.",
       "Q4/CST agreement is a formulation cross-check, not independent-software validation."
     ],
