@@ -97,6 +97,19 @@ describe("linear FEM solver manager", () => {
     expect(result.forceBalance.resultant).toBeLessThan(1e-3);
   });
 
+
+  it("routes minimum-degree ordering through the managed sparse Q4 direct path", () => {
+    const result = solveQ4WithManagedSolver(q4Patch(12), "plane-stress", {
+      backend: "sparse", q4LinearSolver: "sparse-direct", q4Ordering: "minimum-degree"
+    });
+    expect(result.solverSelection.selectedBackend).toBe("sparse");
+    if (!("solver" in result)) throw new Error("Expected sparse Q4 solver diagnostics.");
+    expect(result.solver.method).toBe("sparse-direct-cholesky");
+    expect(result.solver.ordering).toBe("minimum-degree");
+    expect(result.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
+    expect(result.forceBalance.resultant).toBeLessThan(1e-3);
+  });
+
   it("rejects explicit dense selection above the dense kernel limit", () => {
     expect(() => solveQ4WithManagedSolver(q4Patch(12), "plane-stress", { backend: "dense" }))
       .toThrow(/Dense Q4 solver limit/);
