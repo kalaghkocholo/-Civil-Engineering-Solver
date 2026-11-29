@@ -12,6 +12,7 @@ import { evaluateQ4ElementQuality, summarizeQ4MeshQuality, type Q4ElementQuality
 import type { CSTFormulation } from "./plane-stress-cst";
 import type { Q4HangingNodeConstraint } from "./q4-hanging-node";
 import { assessQ4Formulation, type Q4FormulationBehavior, type Q4FormulationSelection } from "./q4-formulation-advisor";
+import { assessQ4SolutionEquilibrium, type Q4EquilibriumDiagnostics } from "./q4-solution-diagnostics";
 
 export const MAX_Q4_DENSE_DOF = 300;
 export type Q4ElementFormulation = "standard" | "pian-sumihara" | "eas5";
@@ -28,6 +29,7 @@ export type PlaneStressQ4Result = {
   momentBalance: { appliedMoment: number; nodalResidualMoment: number; residual: number };
   meshQuality: Q4MeshQuality;
   formulationSelection?: Q4FormulationSelection;
+  solutionDiagnostics: Q4EquilibriumDiagnostics;
 };
 
 function solveDense(matrix: Matrix, rhs: number[]): number[] {
@@ -374,7 +376,7 @@ export function solveQ4_2D(
   const reactionY = Object.values(reactions).reduce((sum, value) => sum + value.ry, 0);
   const balanceX = reactionX + appliedX, balanceY = reactionY + appliedY;
   const momentBalance = computePlanarMomentBalance(model.nodes, F, residual);
-  return {
+  const result = {
     elementFormulation,
     displacement: displacementByNode, reactions, elements,
     maxDisplacement: Math.max(0, ...Object.values(displacementByNode).map(value => Math.hypot(value.ux, value.uy))),
@@ -384,6 +386,7 @@ export function solveQ4_2D(
     meshQuality: summarizeQ4MeshQuality(qualityRecords),
     ...(formulationSelection ? { formulationSelection } : {})
   };
+  return { ...result, solutionDiagnostics: assessQ4SolutionEquilibrium(model, result) };
 }
 
 export const solvePlaneStressQ4 = (model: PlaneStressQ4Model) => solveQ4_2D(model, "plane-stress");
