@@ -505,7 +505,7 @@ export function solveQ4_2DSparse(
   let preconditioner: Preconditioner;
   let solved: ReturnType<typeof pcg>;
   let fallbackReason: string | null = null;
-  let directDiagnostics: { factorNonzeros: number; fillInNonzeros: number; ordering: "natural" | "rcm" } | null = null;
+  let directDiagnostics: { factorNonzeros: number; fillInNonzeros: number; ordering: "natural" | "rcm" | "minimum-degree" } | null = null;
   if (options.linearSolver !== undefined && options.linearSolver !== "pcg" && options.linearSolver !== "sparse-direct") {
     throw new Error("Sparse Q4 linearSolver must be pcg or sparse-direct.");
   }
