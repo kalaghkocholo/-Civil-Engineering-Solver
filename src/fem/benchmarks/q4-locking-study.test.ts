@@ -4,7 +4,7 @@ import { runQ4LockingStudy } from "./q4-locking-study";
 describe("Q4 locking evidence matrix", () => {
   it("compares standard, Pian-Sumihara and EAS5 Q4 on Cook, cantilever and cylinder matrices", () => {
     const report = runQ4LockingStudy();
-    expect(report.schemaVersion).toBe(1);
+    expect(report.schemaVersion).toBe(2);
     for (const formulation of [report.cookMembrane.standard, report.cookMembrane.pianSumihara, report.cookMembrane.eas5]) {
       expect(formulation.map(row => row.divisions)).toEqual([2, 4, 8, 16, 24, 30]);
       for (const row of formulation) {
@@ -57,6 +57,19 @@ describe("Q4 locking evidence matrix", () => {
       expect(rows.some(row => row.solverMethod === "jacobi-preconditioned-conjugate-gradient")).toBe(true);
       expect(rows.some(row => row.fallbackReason !== null)).toBe(true);
     }
+    expect(report.nearIncompressibleCylinderPoissonSweep.map(row => row.poissonRatio)).toEqual([0.45, 0.49, 0.499]);
+    for (const sweep of report.nearIncompressibleCylinderPoissonSweep) {
+      for (const rows of [sweep.standard, sweep.pianSumihara, sweep.eas5]) {
+        expect(rows).toHaveLength(2);
+        for (const row of rows) {
+          expect(row.poissonRatio).toBe(sweep.poissonRatio);
+          expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
+          expect(row.forceBalance).toBeLessThan(1e-5);
+          expect(Math.abs(row.momentBalanceResidual)).toBeLessThan(1e-5);
+        }
+      }
+    }
     expect(report.limitations.some(value => value.includes("five-parameter enhanced-assumed-strain"))).toBe(true);
+    expect(report.limitations.some(value => value.includes("EAS3 is not implemented"))).toBe(true);
   }, 180_000);
 });
