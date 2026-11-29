@@ -1,5 +1,6 @@
 import { runQ4CantileverStudy, type Q4CantileverStudyRow } from "./q4-cantilever";
 import { runQ4CookMembraneStudy, type CookMembraneResult } from "./q4-cook-membrane";
+import { runQ4LameCylinderStudy, type Q4LameCylinderRow } from "./q4-lame-cylinder";
 
 export type Q4LockingStudyReport = {
   schemaVersion: 1;
@@ -13,6 +14,10 @@ export type Q4LockingStudyReport = {
     standard: Q4CantileverStudyRow[];
     pianSumihara: Q4CantileverStudyRow[];
   }>;
+  nearIncompressibleCylinder: {
+    standard: Q4LameCylinderRow[];
+    pianSumihara: Q4LameCylinderRow[];
+  };
   limitations: string[];
 };
 
@@ -21,6 +26,10 @@ export function runQ4LockingStudy(): Q4LockingStudyReport {
   const cookMembrane = {
     standard: runQ4CookMembraneStudy(divisions, { elementFormulation: "standard" }),
     pianSumihara: runQ4CookMembraneStudy(divisions, { elementFormulation: "pian-sumihara" })
+  };
+  const nearIncompressibleCylinder = {
+    standard: runQ4LameCylinderStudy({ elementFormulation: "standard" }),
+    pianSumihara: runQ4LameCylinderStudy({ elementFormulation: "pian-sumihara" })
   };
   const cantilevers = [4, 10, 20, 40].map(slendernessRatio => {
     const resolutions = [
@@ -45,10 +54,12 @@ export function runQ4LockingStudy(): Q4LockingStudyReport {
     schemaVersion: 1,
     cookMembrane,
     cantilevers,
+    nearIncompressibleCylinder,
     limitations: [
       "Cook membrane is a standard plane-stress Q4 shear-locking diagnostic; its reference is an accepted benchmark value, not experimental validation.",
       "Cantilever comparison uses a 1D Timoshenko beam approximation; end effects and 2D continuum differences remain.",
       "Pian-Sumihara is a hybrid assumed-stress formulation and is not an EAS element; no EAS/incompatible-mode formulation is included yet.",
+      "The Lamé cylinder is a near-incompressible plane-strain benchmark with polygonal quarter-annulus geometry; mesh-convergence and geometry-error interpretation remain necessary.",
       "No hourglass stabilization is implemented or evaluated by this study."
     ]
   };
