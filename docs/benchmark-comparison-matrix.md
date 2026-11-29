@@ -1,0 +1,27 @@
+# Cross-family benchmark comparison matrix
+
+**Reviewed:** 2026-11-29  
+**Implementation:** `src/fem/benchmarks/benchmark-comparison-matrix.ts`
+
+The registry records each benchmark's quantity of interest (QoI), independent reference, formulation evidence, adaptive-comparison status, fair-comparison requirements and limitations. It is not a universal scorecard: these problems answer different verification questions.
+
+| Family | Current evidence | QoI / reference | Adaptive comparison |
+|---|---|---|---|
+| Circular hole (Kirsch) | Q4, multi-cycle paired study | Fixed physical ring hoop stress / infinite-plate Kirsch field | Implemented; nearest-DOF pairing reports its gap |
+| Elliptical hole (Inglis/Oore) | Q4, CST cross-check, mesh and domain sensitivity | Major-axis sigma_yy at fixed targets / Oore & Oore (2024), Eq. 37 | Not yet implemented |
+| L-shaped re-entrant corner | Q4, finite-radius mesh study | Principal stress at nonzero radii / Williams asymptotic exponent | Not yet implemented |
+| Two-material interface patch | Q4 and CST patch verification | Displacement compatibility and traction continuity / exact affine field | Not applicable to this patch test |
+
+## Rules for defensible comparison
+
+1. Do not combine hoop-stress RMS error, an asymptotic stress exponent and patch-test traction/displacement errors into one weighted score.
+2. Keep geometry, material, thickness, loads, supports and physical QoI coordinates identical across compared strategies.
+3. Report achieved DOFs and mismatch. Nearest-DOF pairing is not exact budget matching; runtime and memory are separate outcomes.
+4. Identify reference type explicitly: analytical infinite-domain field, asymptotic eigen-exponent, or exact manufactured solution.
+5. For the L-shape, never use the singular corner peak as a finite convergence target; use fixed nonzero radii.
+6. At a material interface, tangential sigma_xx may jump. The current recovery/jump estimator excludes interfaces, so this patch test is not evidence of interface-aware adaptivity.
+7. Q4/CST agreement is a formulation cross-check, not independent-software validation. None of these numerical studies is experimental validation or safety certification.
+
+## Implementation decision
+
+Global Dörfler remains the default and critical-zone weighting remains opt-in. The next adaptive expansion should be Inglis, after checking refinement transfer of the curved-boundary approximation and preserving fixed major-axis QoIs. The L-shape follows only after singularity-aware finite-radius indicators and sampling are established. Keep the interface patch as a verification gate until an interface-aware estimator and nonuniform independent reference exist.

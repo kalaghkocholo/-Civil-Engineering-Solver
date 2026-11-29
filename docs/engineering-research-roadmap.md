@@ -265,3 +265,13 @@ The observed-order utility is now exposed by the three-or-more-level Q4 Kirsch c
 - Both methods share the same base mesh, model, marking fraction and selected solver backend. The paired output uses a one-to-one nearest-DOF match and reports the fractional DOF gap; it does not claim exact budget equality or equal runtime/memory.
 - Independent fixed-location Kirsch stress error, force balance, reduced residual, solver diagnostics and SPR-only effectivity remain visible for every cycle.
 - This is a stronger within-family comparison, not cross-family validation. Critical-zone weighting remains opt-in and no winner is presumed.
+
+
+### Cross-family benchmark comparison matrix (2026-11-29)
+
+- Added a typed registry covering Kirsch circular hole, Inglis elliptical hole, L-shaped re-entrant corner and the two-material interface patch.
+- Each family declares its own quantity of interest, independent reference, formulation evidence, fair-comparison requirements and explicit exclusions.
+- Only Kirsch is marked as having a completed multi-cycle global-Dörfler versus critical-zone comparison. Inglis and L-shape are explicitly not-yet-implemented for that comparison; the current material-interface affine patch is not applicable as an adaptive-efficiency benchmark.
+- No aggregate cross-family score is defined: hoop-stress RMS error, a Williams asymptotic exponent and manufactured-patch traction/displacement errors are distinct verification quantities.
+- The current interface estimator excludes material interfaces; therefore no adaptive accuracy claim is made for that family. Tangential sigma_xx may jump.
+- Next sequence: investigate Inglis adaptive refinement with fixed major-axis physical QoIs; then design singularity-aware L-shape indicators; retain the interface patch as a verification gate until an interface-aware estimator and nonuniform reference are available.
