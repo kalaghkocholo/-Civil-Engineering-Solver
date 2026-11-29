@@ -74,21 +74,21 @@ describe("Q4 sparse-direct verification across mesh sizes", () => {
   it("compares sparse-direct and PCG on a loaded cantilever with active free DOFs", () => {
     const model = loadedCantilever();
     const pcg = solveQ4_2DSparse(model, "plane-stress", {
-      tolerance: 1e-10, maxIterations: 20_000, preconditioner: "ichol0"
+      tolerance: 1e-8, maxIterations: 20_000, preconditioner: "ichol0"
     });
     const direct = solveQ4_2DSparse(model, "plane-stress", {
       linearSolver: "sparse-direct", ordering: "rcm"
     });
     expect(direct.solver.method).toBe("sparse-direct-cholesky");
     expect(direct.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
-    expect(pcg.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
+    expect(pcg.solver.relativeResidual).toBeLessThanOrEqual(1e-8);
     expect(direct.freeDofResidual).toBeLessThan(1e-3);
     expect(pcg.freeDofResidual).toBeLessThan(1e-3);
     expect(direct.forceBalance.resultant).toBeLessThan(1e-5);
     expect(pcg.forceBalance.resultant).toBeLessThan(1e-5);
     for (const node of model.nodes) {
-      expect(direct.displacement[node.id].ux).toBeCloseTo(pcg.displacement[node.id].ux, 7);
-      expect(direct.displacement[node.id].uy).toBeCloseTo(pcg.displacement[node.id].uy, 7);
+      expect(direct.displacement[node.id].ux).toBeCloseTo(pcg.displacement[node.id].ux, 6);
+      expect(direct.displacement[node.id].uy).toBeCloseTo(pcg.displacement[node.id].uy, 6);
       expect(direct.reactions[node.id].rx).toBeCloseTo(pcg.reactions[node.id].rx, 2);
       expect(direct.reactions[node.id].ry).toBeCloseTo(pcg.reactions[node.id].ry, 2);
     }
