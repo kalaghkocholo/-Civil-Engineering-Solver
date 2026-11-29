@@ -5,7 +5,7 @@
 
 ## 1. Current implemented scope
 
-The current executable FEM core is a TypeScript implementation focused on 2D, small-strain, linear-elastic continuum analysis using CST and Q4 elements. It includes dense reference solving for small models and experimental sparse iterative paths, with Q4 adaptive refinement and related verification studies.
+The current executable FEM core is a TypeScript implementation focused on 2D, small-strain, linear-elastic truss and continuum analysis using CST and Q4 elements. It includes dense reference solving, sparse iterative CST/Q4 paths, and an experimental Q4 sparse-direct Cholesky option, with Q4 adaptive refinement and related verification studies.
 
 Implemented benchmark families include circular-hole/Kirsch, elliptical-hole/Inglis, L-shaped re-entrant-corner singularity diagnostics and a two-material interface patch. Their evidence and limitations are recorded in the corresponding benchmark documents and tests.
 
@@ -13,10 +13,11 @@ No second production FEM engine, Rust/WASM engine, C++ engine integration, gener
 
 ## 2. Solver and algebra limitations
 
-- Current sparse iterative backends use PCG variants and are appropriate only for suitably constrained symmetric positive-definite reduced systems.
-- The existing solver-selection policy is primarily size-threshold based. It does not yet perform comprehensive matrix-class, definiteness, conditioning or memory-budget analysis.
+- Sparse iterative CST/Q4 backends use PCG variants and are appropriate only for suitably constrained symmetric positive-definite reduced systems.
+- Q4 has an experimental sparse-direct Cholesky path selectable explicitly; CST does not yet have a corresponding sparse-direct path. The available ordering choices include Natural, RCM and a simple exact minimum-degree heuristic; the latter is not production AMD.
+- The central solver manager currently uses a size-threshold policy and explicit Q4 algorithm options. It does not yet classify assembled matrices, estimate conditioning or predict peak memory. It now rejects requests exceeding the selected dense/sparse kernel DOF cap before entering the numerical kernel.
 - The dense direct path is a small-model/reference route, not a scalable sparse direct implementation.
-- Sparse direct Cholesky/LDLᵀ, general indefinite/nonsymmetric methods, AMG and domain decomposition are future work unless a specific implementation is separately documented.
+- General symmetric-indefinite/nonsymmetric methods, robust LDLᵀ, AMG and domain decomposition remain future work.
 - A diagonal shift or preconditioner adjustment must not be represented as a general cure for an indefinite or physically singular system.
 - Singularity diagnostics are not yet a comprehensive combination of topology/constraint analysis, connected-component checks, rank/factorization evidence and near-zero mode analysis.
 
@@ -129,7 +130,7 @@ The central solver manager now exposes the existing Q4 sparse-direct Cholesky pa
 
 The current MPC implementation already handles nonzero prescribed support displacements in CST and Q4. Dense Q4, sparse PCG and sparse-direct Q4 now have a connected, loaded chained-hanging-node regression that compares displacements and generalized reactions and checks force balance. This evidence covers the tested two-link topology; it does not prove every possible constraint graph or arbitrary affine MPC system.
 
-Latest solver-contract and B-bar checkpoint CI: workflow run 46286266759 completed successfully for commit `b62dda49783043dc1c6bf6d57cbe7b49d4bdff8d`. The next documentation update and later commits require their own CI verification.
+Solver-contract, B-bar, Q4 sparse-ordering and solver-manager capacity changes have separate successful CI checkpoints; the current latest commit must be checked against its own workflow before this register is marked current.
 
 
 ## Latest sparse-ordering benchmark scope
@@ -145,3 +146,8 @@ The shared Q4 element kernel now applies an element-averaged volumetric strain-d
 ## Solver contract validation scope
 
 The version-1 solver boundary validates SI envelope metadata, analysis/formulation selection, node IDs and finite coordinates, material bounds, element connectivity and references, nodal loads/supports, and optional edge/body actions for the current 2D truss/CST/Q4 payloads. Capability declarations now include supported result quantities; requests for unsupported quantities and unguaranteed runtime/memory ceilings are rejected rather than silently ignored. The adapter checks relative residual, force imbalance and a requested absolute residual. This is input-contract validation, not a proof that the model is physically well-posed, sufficiently constrained, dimensionally consistent beyond the declared SI convention, or suitable for a real structure. Engine-specific numerical checks and independent adapter conformance tests remain required.
+
+
+## Solver-manager capacity guard
+
+The managed CST/Q4 entry points now reject an explicit or automatic backend selection when the model's full nodal DOF count exceeds that backend's declared kernel cap (dense: 300; sparse: 10,000). This is intentionally conservative because it counts all nodal DOFs before constraints are eliminated. It is a kernel-capacity guard, not a memory estimator or a claim that every model below the cap is solvable or well-conditioned.
