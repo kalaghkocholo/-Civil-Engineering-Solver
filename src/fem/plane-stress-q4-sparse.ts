@@ -13,10 +13,13 @@ import type { CSTFormulation } from "./plane-stress-cst";
 import type { PlaneStressQ4Result, Q4ElementFormulation } from "./plane-stress-q4";
 import type { Q4HangingNodeConstraint } from "./q4-hanging-node";
 import { solveSparseCholesky } from "./sparse-cholesky";
+import { assessQ4Formulation, type Q4FormulationBehavior } from "./q4-formulation-advisor";
+import type { Q4FormulationSelection } from "./q4-formulation-advisor";
 
 export const MAX_SPARSE_Q4_DOF = 10_000;
-export type SparseQ4Options = { tolerance?: number; maxIterations?: number; preconditioner?: "auto" | "jacobi" | "ichol0"; linearSolver?: "pcg" | "sparse-direct"; ordering?: "natural" | "rcm" | "minimum-degree"; elementFormulation?: Q4ElementFormulation };
+export type SparseQ4Options = { tolerance?: number; maxIterations?: number; preconditioner?: "auto" | "jacobi" | "ichol0"; linearSolver?: "pcg" | "sparse-direct"; ordering?: "natural" | "rcm" | "minimum-degree"; elementFormulation?: Q4ElementFormulation | "auto"; formulationBehavior?: Q4FormulationBehavior };
 export type SparsePlaneStressQ4Result = PlaneStressQ4Result & {
+  formulationSelection?: Q4FormulationSelection;
   solver: {
     method: "jacobi-preconditioned-conjugate-gradient" | "incomplete-cholesky-zero-fill-pcg" | "sparse-direct-cholesky";
     iterations: number; relativeResidual: number; preconditionerShift: number;
@@ -377,10 +380,15 @@ export function solveQ4_2DSparse(
   hangingNodeConstraints: Q4HangingNodeConstraint[] = []
 ): SparsePlaneStressQ4Result {
   if (formulation !== "plane-stress" && formulation !== "plane-strain") throw new Error("Unsupported Q4 formulation.");
-  const elementFormulation = options.elementFormulation ?? "standard";
-  if (elementFormulation !== "standard" && elementFormulation !== "pian-sumihara" && elementFormulation !== "eas5") {
+  const requestedFormulation = options.elementFormulation ?? "standard";
+  if (requestedFormulation !== "standard" && requestedFormulation !== "pian-sumihara"
+    && requestedFormulation !== "eas5" && requestedFormulation !== "auto") {
     throw new Error("Unsupported Q4 element formulation.");
   }
+  const formulationSelection = requestedFormulation === "auto"
+    ? assessQ4Formulation(model, formulation, { behavior: options.formulationBehavior })
+    : undefined;
+  const elementFormulation = formulationSelection?.selectedFormulation ?? requestedFormulation as Q4ElementFormulation;
   if (!model.nodes.length || !model.elements.length) throw new Error("Sparse Q4 model requires nodes and elements.");
   const dofCount = 2 * model.nodes.length;
   if (dofCount > MAX_SPARSE_Q4_DOF) throw new Error(`Sparse Q4 solver limit exceeded: ${dofCount} DOFs supplied; maximum is ${MAX_SPARSE_Q4_DOF}.`);
@@ -645,6 +653,7 @@ export function solveQ4_2DSparse(
     forceBalance: { x: balanceX, y: balanceY, resultant: Math.hypot(balanceX, balanceY) },
     momentBalance,
     meshQuality: summarizeQ4MeshQuality(qualityRecords),
+    ...(formulationSelection ? { formulationSelection } : {}),
     solver: {
       method: preconditioner.method, iterations: solved.iterations,
       relativeResidual: solved.relativeResidual, preconditionerShift: preconditioner.diagonalShift,

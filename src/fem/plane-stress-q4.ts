@@ -11,6 +11,7 @@ import { computeQ4EAS5ElementMatrices, recoverQ4EAS5ElementState, type Q4EAS5Ele
 import { evaluateQ4ElementQuality, summarizeQ4MeshQuality, type Q4ElementQuality, type Q4MeshQuality } from "./q4-mesh-quality";
 import type { CSTFormulation } from "./plane-stress-cst";
 import type { Q4HangingNodeConstraint } from "./q4-hanging-node";
+import { assessQ4Formulation, type Q4FormulationBehavior, type Q4FormulationSelection } from "./q4-formulation-advisor";
 
 export const MAX_Q4_DENSE_DOF = 300;
 export type Q4ElementFormulation = "standard" | "pian-sumihara" | "eas5";
@@ -26,6 +27,7 @@ export type PlaneStressQ4Result = {
   forceBalance: { x: number; y: number; resultant: number };
   momentBalance: { appliedMoment: number; nodalResidualMoment: number; residual: number };
   meshQuality: Q4MeshQuality;
+  formulationSelection?: Q4FormulationSelection;
 };
 
 function solveDense(matrix: Matrix, rhs: number[]): number[] {
@@ -62,13 +64,18 @@ export function solveQ4_2D(
   model: PlaneStressQ4Model,
   formulation: CSTFormulation = "plane-stress",
   hangingNodeConstraints: Q4HangingNodeConstraint[] = [],
-  options: { elementFormulation?: Q4ElementFormulation } = {}
+  options: { elementFormulation?: Q4ElementFormulation | "auto"; formulationBehavior?: Q4FormulationBehavior } = {}
 ): PlaneStressQ4Result {
   if (formulation !== "plane-stress" && formulation !== "plane-strain") throw new Error("Unsupported Q4 formulation.");
-  const elementFormulation = options.elementFormulation ?? "standard";
-  if (elementFormulation !== "standard" && elementFormulation !== "pian-sumihara" && elementFormulation !== "eas5") {
+  const requestedFormulation = options.elementFormulation ?? "standard";
+  if (requestedFormulation !== "standard" && requestedFormulation !== "pian-sumihara"
+    && requestedFormulation !== "eas5" && requestedFormulation !== "auto") {
     throw new Error("Unsupported Q4 element formulation.");
   }
+  const formulationSelection = requestedFormulation === "auto"
+    ? assessQ4Formulation(model, formulation, { behavior: options.formulationBehavior })
+    : undefined;
+  const elementFormulation = formulationSelection?.selectedFormulation ?? requestedFormulation as Q4ElementFormulation;
   if (!model.nodes.length || !model.elements.length) throw new Error("Q4 model requires at least one node and one element.");
   const dofCount = 2 * model.nodes.length;
   if (dofCount > MAX_Q4_DENSE_DOF) throw new Error(`Dense Q4 solver limit exceeded: ${dofCount} DOFs supplied; maximum is ${MAX_Q4_DENSE_DOF}. A sparse solver is required for larger models.`);
@@ -374,7 +381,8 @@ export function solveQ4_2D(
     freeDofResidual: Math.hypot(...freeIndependent.map(index => projectedResidual[index])),
     forceBalance: { x: balanceX, y: balanceY, resultant: Math.hypot(balanceX, balanceY) },
     momentBalance,
-    meshQuality: summarizeQ4MeshQuality(qualityRecords)
+    meshQuality: summarizeQ4MeshQuality(qualityRecords),
+    ...(formulationSelection ? { formulationSelection } : {})
   };
 }
 

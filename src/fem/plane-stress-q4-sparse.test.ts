@@ -178,6 +178,16 @@ describe("Sparse Q4 continuum solver", () => {
     expect(sparse.forceBalance.resultant).toBeLessThan(1e-3);
   });
 
+  it("uses the same automatic Q4 formulation policy in the sparse backend", () => {
+    const model = rectangularPatch(1);
+    const result = solveQ4_2DSparse(model, "plane-stress", {
+      elementFormulation: "auto", formulationBehavior: "bending-dominant"
+    });
+    expect(result.elementFormulation).toBe("eas5");
+    expect(result.formulationSelection?.selectedFormulation).toBe("eas5");
+    expect(result.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
+  });
+
   it("checks rigid-body restraints with component-local length scales", () => {
     const model: PlaneStressQ4Model = {
       nodes: [
