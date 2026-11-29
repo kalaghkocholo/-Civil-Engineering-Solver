@@ -52,6 +52,9 @@ describe("Q4 locking evidence matrix", () => {
       }
       expect(rows[rows.length - 1].innerRelativeError).toBeLessThan(1e-3);
       expect(rows[rows.length - 1].outerRelativeError).toBeLessThan(1e-3);
+      expect(rows.some(row => row.solverMethod === "incomplete-cholesky-zero-fill-pcg")).toBe(true);
+      expect(rows.some(row => row.solverMethod === "jacobi-preconditioned-conjugate-gradient")).toBe(true);
+      expect(rows.some(row => row.fallbackReason !== null)).toBe(true);
     }
     expect(report.limitations.some(value => value.includes("not an EAS element"))).toBe(true);
   }, 180_000);
