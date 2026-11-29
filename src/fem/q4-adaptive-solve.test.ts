@@ -171,7 +171,10 @@ describe("multi-cycle adaptive Q4 solve", () => {
       requireResponseStability: true,
       targetResponseChange: 0.99,
       maxCycles: 3,
-      maxDegreesOfFreedom: 300,
+      maxDegreesOfFreedom: 2000,
+      markingFraction: 1,
+      solverBackend: "sparse",
+      sparseSolverOptions: { tolerance: 1e-8 },
       stagnationWindow: 10
     });
     expect(result.history).toHaveLength(4);
