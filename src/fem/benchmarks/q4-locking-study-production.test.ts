@@ -12,7 +12,7 @@ describe("production Q4 locking evidence", () => {
       gitCommit: process.env.GITHUB_SHA ?? "local",
       report,
       interpretation: [
-        "Cook membrane uses the standard fully integrated plane-stress Q4 and a canonical reference tip displacement.",
+        "Cook membrane uses the standard fully integrated plane-stress Q4 and measures the canonical vertical displacement at the midpoint of the loaded edge.",
         "Cantilever studies compare to the 1D Timoshenko approximation and are diagnostic, not exact 2D elasticity solutions.",
         "These studies characterize the existing formulation only; they do not validate an EAS, incompatible-mode or reduced-integration alternative.",
         "Mesh quality, equilibrium and solver residuals are reported. No hourglass-control claim is made."
