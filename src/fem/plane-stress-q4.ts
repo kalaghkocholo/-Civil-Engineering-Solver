@@ -175,6 +175,7 @@ export function solveQ4_2D(
       || constraint.masterNodeIds[0] === constraint.masterNodeIds[1]
       || !Array.isArray(constraint.weights) || constraint.weights.length !== 2
       || constraint.weights.some(weight => !Number.isFinite(weight) || weight <= 0 || weight >= 1)
+      || !Number.isFinite(constraint.x) || !Number.isFinite(constraint.y)
       || Math.abs(constraint.weights[0] + constraint.weights[1] - 1) > 1e-12
       || !Array.isArray(constraint.dofs) || constraint.dofs.length !== 2
       || constraint.dofs[0] !== "ux" || constraint.dofs[1] !== "uy") {
