@@ -54,7 +54,7 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
     let data: SolverResultData;
     if (analysis.elementFamily === "cst-2d") {
       const model = request.model.model as PlaneStressCSTModel;
-      const result = solveCSTWithManagedSolver(model, analysis.formulation);
+      const result = solveCSTWithManagedSolver(model, analysis.formulation, { sparseTolerance: request.tolerances.relativeResidual });
       const stresses: SolverStressValue[] = Object.entries(result.elements).map(([elementId, state]) => {
         const element = model.elements.find(item => item.id === elementId)!;
         const nodes = element.nodes.map(id => model.nodes.find(node => node.id === id)!);
@@ -78,7 +78,7 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
       data = normalizeResult(result, stresses, strains, request, startedAt);
     } else if (analysis.elementFamily === "q4-2d") {
       const model = request.model.model as PlaneStressQ4Model;
-      const result = solveQ4WithManagedSolver(model, analysis.formulation);
+      const result = solveQ4WithManagedSolver(model, analysis.formulation, { sparseTolerance: request.tolerances.relativeResidual });
       const stresses: SolverStressValue[] = [];
       const strains: SolverResultData["strains"] = [];
       for (const [elementId, state] of Object.entries(result.elements)) {

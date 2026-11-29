@@ -31,6 +31,24 @@ const request: SolverRequest = {
   resourceLimits: { maxDof: 8 }
 };
 
+function largeAffineQ4(divisions: number): PlaneStressQ4Model {
+  const nodes: PlaneStressQ4Model["nodes"] = [];
+  const elements: PlaneStressQ4Model["elements"] = [];
+  const id = (i: number, j: number) => `N${i}_${j}`;
+  for (let j = 0; j <= divisions; j++) for (let i = 0; i <= divisions; i++) {
+    nodes.push({ id: id(i, j), x: i / divisions, y: j / divisions });
+  }
+  for (let j = 0; j < divisions; j++) for (let i = 0; i < divisions; i++) {
+    elements.push({ id: `Q${elements.length + 1}`, nodes: [id(i,j), id(i+1,j), id(i+1,j+1), id(i,j+1)], material: "steel" });
+  }
+  const affine = (x: number, y: number) => ({ ux: 1e-4 * x + 5e-5 * y, uy: -1e-4 * y + 5e-5 * x });
+  return {
+    nodes, elements, materials: [{ id: "steel", E: 210e9, nu: 0.3, thickness: 0.01 }], loads: [],
+    supports: nodes.filter(node => node.x === 0 || node.x === 1 || node.y === 0 || node.y === 1)
+      .map(node => ({ node: node.id, ...affine(node.x, node.y) }))
+  };
+}
+
 describe("TypeScript continuum engine adapter", () => {
   it("solves a Q4 patch and emits normalized contract results with Gauss-point metadata", async () => {
     const adapter = new TypeScriptContinuumSolverAdapter();
@@ -66,6 +84,26 @@ describe("TypeScript continuum engine adapter", () => {
     expect(result.status).toBe("failed");
     expect(result.diagnostics[0].code).toBe("unsupported-capability");
     expect(result.results).toBeUndefined();
+  });
+
+  it("passes the requested relative residual tolerance to the sparse backend", async () => {
+    const adapter = new TypeScriptContinuumSolverAdapter();
+    const tolerance = 1e-12;
+    const largeRequest: SolverRequest = {
+      ...request,
+      model: {
+        contractVersion: SOLVER_CONTRACT_VERSION,
+        modelId: "large-affine-q4",
+        units: "SI",
+        analysis: { type: "linear-static", elementFamily: "q4-2d", formulation: "plane-stress" },
+        model: largeAffineQ4(12)
+      },
+      tolerances: { ...request.tolerances, relativeResidual: tolerance },
+      resourceLimits: { maxDof: 400 }
+    };
+    const result = await adapter.solve(largeRequest);
+    expect(result.status).toBe("completed");
+    expect(result.results?.solverDiagnostics.relativeResidual).toBeLessThanOrEqual(tolerance);
   });
 
   it("returns a failed result envelope for a physically unstable model instead of rejecting the promise", async () => {
