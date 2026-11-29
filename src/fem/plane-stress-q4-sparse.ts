@@ -14,7 +14,7 @@ import type { PlaneStressQ4Result, Q4ElementFormulation } from "./plane-stress-q
 import type { Q4HangingNodeConstraint } from "./q4-hanging-node";
 import { solveSparseCholesky } from "./sparse-cholesky";
 import { assessQ4Formulation, type Q4FormulationBehavior } from "./q4-formulation-advisor";
-import { assessQ4SolutionEquilibrium, type Q4EquilibriumDiagnostics } from "./q4-solution-diagnostics";
+import { assessQ4SolutionEquilibrium } from "./q4-solution-diagnostics";
 import type { Q4FormulationSelection } from "./q4-formulation-advisor";
 
 export const MAX_SPARSE_Q4_DOF = 10_000;
