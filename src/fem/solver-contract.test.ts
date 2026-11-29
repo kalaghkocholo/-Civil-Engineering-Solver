@@ -135,7 +135,7 @@ describe("versioned solver contract", () => {
         loads: [], supports: [{ node: "A", ux: true, uy: true }]
       }
     };
-    expect(() => validateSolverModelEnvelope(trussEnvelope)).toThrow(/zero length/);
+    expect(() => validateSolverModelEnvelope(trussEnvelope)).toThrow(/zero or non-finite length/);
   });
 
   it("reports capability mismatches explicitly instead of silently selecting an engine", () => {
