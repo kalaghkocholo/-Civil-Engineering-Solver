@@ -63,7 +63,7 @@ describe("Q4 hanging-node MPC enforcement", () => {
         { id: "Q2", nodes: ["N", "M", "M1", "N1"], material: "m" },
         { id: "Q3", nodes: ["M", "B", "B1", "M1"], material: "m" }
       ],
-      loads: [{ node: "B", fx: 10, fy: 0 }, { node: "B1", fx: 10, fy: 0 }],
+      loads: [{ node: "B", fx: 10, fy: 3 }, { node: "B1", fx: 10, fy: 4 }],
       supports: [{ node: "A", ux: 0, uy: 0 }, { node: "A1", ux: 0, uy: 0 }]
     };
     const constraints = [
@@ -463,6 +463,16 @@ describe("Q4 hanging-node MPC enforcement", () => {
     const appliedY = referenceModel.loads.reduce((sum, load) => sum + load.fy, 0);
     expect(supportReactionX + appliedX).toBeCloseTo(0, 8);
     expect(supportReactionY + appliedY).toBeCloseTo(0, 8);
+    const appliedMoment = referenceModel.loads.reduce((sum, load) => {
+      const node = referenceModel.nodes[nodeIndex.get(load.node)!];
+      return sum + node.x * load.fy - node.y * load.fx;
+    }, 0);
+    const supportMoment = (["A", "A1"] as const).reduce((sum, nodeId) => {
+      const node = referenceModel.nodes[nodeIndex.get(nodeId)!];
+      const reaction = solved.reactions[nodeId];
+      return sum + node.x * reaction.ry - node.y * reaction.rx;
+    }, 0);
+    expect(supportMoment + appliedMoment).toBeCloseTo(0, 8);
   });
 
 
