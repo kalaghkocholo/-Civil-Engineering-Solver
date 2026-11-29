@@ -194,9 +194,9 @@ Across the tested Cook and cantilever meshes, Q1/PS materially reduced the displ
 
 ## 10. Near-incompressible plane-strain Lamé cylinder
 
-**Latest auto-preconditioner workflow run:** [46312758114](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46312758114) — success  
-**Commit:** 5064f4b7fed93801720a27c5033b231a7b8ddb61  
-**Artifact:** 15329958852 (JSON report and raw log; retained 90 days). An earlier explicit-Jacobi run is [46312574949](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46312574949).
+**Latest auto-preconditioner workflow run:** [46313018383](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46313018383) — success  
+**Commit:** cfb9db3e3b3d31f3848a8a0b4f2f6787cd28809e  
+**Artifact:** 15330742350 (JSON report and raw log; retained 90 days). This run also asserts that automatic selection uses IC(0) on smaller cases and falls back to Jacobi-PCG on larger near-incompressible cases.
 
 A quarter-annulus Q4 model with internal pressure, symmetry restraints and plane-strain material \(\nu=0.499\) was compared with the Lamé radial-displacement solution. Four radial/angular mesh pairs were run: 4×8, 8×16, 16×32 and 24×48. The pressure traction on each inner chord was oriented at its mid-angle; the resultant is consistent with the corresponding circular-arc pressure segment.
 
