@@ -38,6 +38,7 @@ export type Q4MeshConvergenceStudy = {
   formulation: CSTFormulation;
   rows: Q4ConvergenceRow[];
   changes: Q4ConvergenceChange[];
+  orderStability: { maximumDisplacement: Q4ObservedOrderStabilityResult; probeVonMises: Q4ObservedOrderStabilityResult } | null;
   convergenceIndex: {
     characteristicSizes: number[];
     maximumDisplacement: Q4ConvergenceIndexResult;
