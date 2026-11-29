@@ -15,6 +15,28 @@ function affineDisplacement(nodes: Node2D[]): [number, number, number, number, n
   ]) as [number, number, number, number, number, number, number, number];
 }
 
+function expectedStressForPatch(
+  strain: [number, number, number],
+  formulation: "plane-stress" | "plane-strain"
+): [number, number, number] {
+  const { E, nu } = material;
+  if (formulation === "plane-stress") {
+    const factor = E / (1 - nu * nu);
+    return [
+      factor * (strain[0] + nu * strain[1]),
+      factor * (nu * strain[0] + strain[1]),
+      E / (2 * (1 + nu)) * strain[2]
+    ];
+  }
+  const lambda = E * nu / ((1 + nu) * (1 - 2 * nu));
+  const mu = E / (2 * (1 + nu));
+  return [
+    2 * mu * strain[0] + lambda * (strain[0] + strain[1]),
+    2 * mu * strain[1] + lambda * (strain[0] + strain[1]),
+    mu * strain[2]
+  ];
+}
+
 function multiplyMatrixVector(matrix: number[][], vector: number[]) {
   return matrix.map(row => row.reduce((sum, value, index) => sum + value * vector[index], 0));
 }
@@ -206,7 +228,7 @@ describe("Pian-Sumihara five-parameter Q4", () => {
       const dofs = affineDisplacement(nodes);
       const globalForce = Array(nodes.length * 2).fill(0) as number[];
       const expectedStrain = [2e-4, 4e-4, 2e-4];
-      const expectedStress = getExpectedStress(expectedStrain, formulation);
+      const expectedStress = expectedStressForPatch(expectedStrain, formulation);
 
       for (const elementNodes of [left, right]) {
         const local = computeQ4PianSumiharaElementMatrices(elementNodes, material, formulation);
