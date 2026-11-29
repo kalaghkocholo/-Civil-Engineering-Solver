@@ -1,5 +1,6 @@
 import type { PlaneStressCSTModel } from "../../domain/model";
 import { createStructuredCSTModel } from "../mesh-generator";
+import type { CSTFormulation } from "../plane-stress-cst";
 import { solveCST2DSparse } from "../plane-stress-cst-sparse";
 
 export type CSTManufacturedSolutionRow = {
@@ -24,7 +25,7 @@ function exactDisplacement(x: number, y: number): { ux: number; uy: number } {
 }
 
 /** Quadratic plane-stress manufactured field with analytically derived constant body force. */
-export function createCSTManufacturedSolutionModel(divisions: number): PlaneStressCSTModel {
+export function createCSTManufacturedSolutionModel(divisions: number, formulation: CSTFormulation = "plane-stress"): PlaneStressCSTModel {
   if (!Number.isSafeInteger(divisions) || divisions < 2 || divisions > 64) {
     throw new Error("Manufactured CST divisions must be an integer from 2 through 64.");
   }
@@ -33,7 +34,9 @@ export function createCSTManufacturedSolutionModel(divisions: number): PlaneStre
     width: 1, height: 1, divisionsX: divisions, divisionsY: divisions,
     materialId: material.id
   }, [material]);
-  const lambda = material.E * material.nu / (1 - material.nu * material.nu);
+  const lambda = formulation === "plane-stress"
+    ? material.E * material.nu / (1 - material.nu * material.nu)
+    : material.E * material.nu / ((1 + material.nu) * (1 - 2 * material.nu));
   const mu = material.E / (2 * (1 + material.nu));
   const bx = -2 * (PARAMETERS.a * (lambda + 2 * mu) + mu * PARAMETERS.b);
   const by = -2 * (mu * PARAMETERS.c + PARAMETERS.d * (lambda + 2 * mu));
@@ -90,15 +93,16 @@ function computeRelativeL2DisplacementError(
 }
 
 export function runCSTManufacturedSolutionStudy(
-  meshDivisions: number[] = [2, 4, 8, 16]
+  meshDivisions: number[] = [2, 4, 8, 16],
+  formulation: CSTFormulation = "plane-stress"
 ): CSTManufacturedSolutionRow[] {
   if (!Array.isArray(meshDivisions) || meshDivisions.length < 2) {
     throw new Error("Manufactured CST convergence study requires at least two mesh levels.");
   }
   const rows: CSTManufacturedSolutionRow[] = [];
   for (const divisions of meshDivisions) {
-    const model = createCSTManufacturedSolutionModel(divisions);
-    const result = solveCST2DSparse(model, "plane-stress", { tolerance: 1e-10 });
+    const model = createCSTManufacturedSolutionModel(divisions, formulation);
+    const result = solveCST2DSparse(model, formulation, { tolerance: 1e-10 });
     const relativeL2DisplacementError = computeRelativeL2DisplacementError(model, result.displacement);
     const previous = rows[rows.length - 1];
     const observedL2Order = previous

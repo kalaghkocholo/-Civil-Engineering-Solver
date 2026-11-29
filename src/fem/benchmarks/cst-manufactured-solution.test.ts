@@ -24,10 +24,19 @@ describe("CST manufactured-solution verification", () => {
     expect(rows[3].observedL2Order).toBeLessThan(2.3);
   }, 30_000);
 
-  it("cross-checks dense and sparse CST displacements and reactions", () => {
-    const model = createCSTManufacturedSolutionModel(4);
-    const dense = solveCST2D(model, "plane-stress");
-    const sparse = solveCST2DSparse(model, "plane-stress", { tolerance: 1e-10 });
+  it("shows second-order L2 convergence in plane strain", () => {
+    const rows = runCSTManufacturedSolutionStudy([2, 4, 8, 16], "plane-strain");
+    expect(rows[3].observedL2Order).toBeGreaterThan(1.7);
+    expect(rows[3].observedL2Order).toBeLessThan(2.3);
+    expect(rows[3].relativeL2DisplacementError).toBeLessThan(rows[0].relativeL2DisplacementError / 50);
+    expect(rows.every(row => row.relativeResidual <= 1e-8 && row.forceBalance < 1e-8)).toBe(true);
+  }, 30_000);
+
+  it("cross-checks dense and sparse CST displacements and reactions in both formulations", () => {
+    for (const formulation of ["plane-stress", "plane-strain"] as const) {
+    const model = createCSTManufacturedSolutionModel(4, formulation);
+    const dense = solveCST2D(model, formulation);
+    const sparse = solveCST2DSparse(model, formulation, { tolerance: 1e-10 });
     for (const [nodeId, value] of Object.entries(dense.displacement)) {
       expect(Math.abs(value.ux - sparse.displacement[nodeId].ux)).toBeLessThan(1e-8);
       expect(Math.abs(value.uy - sparse.displacement[nodeId].uy)).toBeLessThan(1e-8);
@@ -36,6 +45,7 @@ describe("CST manufactured-solution verification", () => {
     }
     expect(sparse.solver.relativeResidual).toBeLessThanOrEqual(1e-8);
     expect(sparse.forceBalance.resultant).toBeLessThan(1e-8);
+    }
   });
 
   it("rejects invalid refinement levels and an incomplete convergence sequence", () => {

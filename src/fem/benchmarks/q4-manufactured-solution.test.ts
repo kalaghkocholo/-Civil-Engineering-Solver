@@ -24,10 +24,19 @@ describe("Q4 manufactured-solution verification", () => {
     expect(rows[3].observedL2Order).toBeLessThan(2.3);
   }, 30_000);
 
-  it("agrees between dense and sparse-direct solutions on a coarse manufactured model", () => {
-    const model = createQ4ManufacturedSolutionModel(4);
-    const dense = solveQ4_2D(model, "plane-stress");
-    const sparse = solveQ4_2DSparse(model, "plane-stress", {
+  it("shows second-order L2 convergence for plane strain with the Q4 B-bar formulation", () => {
+    const rows = runQ4ManufacturedSolutionStudy([2, 4, 8, 16], "plane-strain");
+    expect(rows[3].observedL2Order).toBeGreaterThan(1.7);
+    expect(rows[3].observedL2Order).toBeLessThan(2.3);
+    expect(rows[3].relativeL2DisplacementError).toBeLessThan(rows[0].relativeL2DisplacementError / 50);
+    expect(rows.every(row => row.relativeResidual <= 1e-8 && row.forceBalance < 1e-8)).toBe(true);
+  }, 30_000);
+
+  it("agrees between dense and sparse-direct solutions in both plane formulations", () => {
+    for (const formulation of ["plane-stress", "plane-strain"] as const) {
+    const model = createQ4ManufacturedSolutionModel(4, formulation);
+    const dense = solveQ4_2D(model, formulation);
+    const sparse = solveQ4_2DSparse(model, formulation, {
       linearSolver: "sparse-direct", ordering: "rcm"
     });
     for (const [nodeId, value] of Object.entries(dense.displacement)) {
@@ -38,6 +47,7 @@ describe("Q4 manufactured-solution verification", () => {
     }
     expect(sparse.solver.relativeResidual).toBeLessThanOrEqual(1e-8);
     expect(sparse.forceBalance.resultant).toBeLessThan(1e-8);
+    }
   });
 
   it("rejects invalid refinement levels and an incomplete convergence sequence", () => {

@@ -1,6 +1,7 @@
 import type { PlaneStressQ4Model } from "../../domain/model";
 import { createStructuredQ4Model } from "../mesh-generator";
 import { q4ShapeFunctions } from "../q4-element";
+import type { CSTFormulation } from "../plane-stress-cst";
 import { solveQ4_2DSparse } from "../plane-stress-q4-sparse";
 
 export type Q4ManufacturedSolutionRow = {
@@ -39,7 +40,7 @@ function exactDisplacement(x: number, y: number, p = PARAMETERS): { ux: number; 
  * Its constant body force is -div(sigma), derived from the plane-stress
  * Lamé parameters. Exact displacement is prescribed on the full boundary.
  */
-export function createQ4ManufacturedSolutionModel(divisions: number): PlaneStressQ4Model {
+export function createQ4ManufacturedSolutionModel(divisions: number, formulation: CSTFormulation = "plane-stress"): PlaneStressQ4Model {
   if (!Number.isSafeInteger(divisions) || divisions < 2 || divisions > 32) {
     throw new Error("Manufactured Q4 divisions must be an integer from 2 through 32.");
   }
@@ -48,7 +49,9 @@ export function createQ4ManufacturedSolutionModel(divisions: number): PlaneStres
     width: 1, height: 1, divisionsX: divisions, divisionsY: divisions,
     materialId: material.id
   }, [material]);
-  const lambda = material.E * material.nu / (1 - material.nu * material.nu);
+  const lambda = formulation === "plane-stress"
+    ? material.E * material.nu / (1 - material.nu * material.nu)
+    : material.E * material.nu / ((1 + material.nu) * (1 - 2 * material.nu));
   const mu = material.E / (2 * (1 + material.nu));
   const bx = -2 * (PARAMETERS.a * (lambda + 2 * mu) + mu * PARAMETERS.b);
   const by = -2 * (mu * PARAMETERS.c + PARAMETERS.d * (lambda + 2 * mu));
@@ -122,15 +125,16 @@ function computeRelativeL2DisplacementError(
 }
 
 export function runQ4ManufacturedSolutionStudy(
-  meshDivisions: number[] = [2, 4, 8, 16]
+  meshDivisions: number[] = [2, 4, 8, 16],
+  formulation: CSTFormulation = "plane-stress"
 ): Q4ManufacturedSolutionRow[] {
   if (!Array.isArray(meshDivisions) || meshDivisions.length < 2) {
     throw new Error("Manufactured Q4 convergence study requires at least two mesh levels.");
   }
   const rows: Q4ManufacturedSolutionRow[] = [];
   for (const divisions of meshDivisions) {
-    const model = createQ4ManufacturedSolutionModel(divisions);
-    const result = solveQ4_2DSparse(model, "plane-stress", {
+    const model = createQ4ManufacturedSolutionModel(divisions, formulation);
+    const result = solveQ4_2DSparse(model, formulation, {
       linearSolver: "sparse-direct",
       ordering: "rcm"
     });
