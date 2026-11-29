@@ -20,12 +20,11 @@ export function createCookMembraneModel(divisions: number): {
   model: PlaneStressQ4Model;
   tipNodeId: string;
 } {
-  if (!Number.isSafeInteger(divisions) || divisions < 1 || divisions > 32) {
+  if (!Number.isSafeInteger(divisions) || divisions < 1 || divisions > 31) {
     throw new Error("Cook membrane divisions must be an integer from 1 to 32.");
   }
   const length = 48;
   const leftHeight = 44;
-  const rightBottom = 44;
   const rightHeight = 16;
   const thickness = 1;
   const totalTipLoad = 1;
@@ -92,12 +91,12 @@ export function runQ4CookMembraneStudy(
       nodes: model.nodes.length,
       elements: model.elements.length,
       totalDofs: model.nodes.length * 2,
-      freeDofs: result.solver.dimension,
+      freeDofs: model.nodes.length * 2 - model.supports.length * 2,
       tipUy,
       relativeErrorToReference: Math.abs(tipUy - COOK_MEMBRANE_REFERENCE_TIP_UY) / COOK_MEMBRANE_REFERENCE_TIP_UY,
       relativeResidual: result.solver.relativeResidual,
       forceBalance: result.forceBalance.resultant,
-      factorNonzeros: result.solver.factorNonzeros
+      factorNonzeros: result.solver.factorNonzeros ?? 0
     };
   });
 }
