@@ -16,6 +16,7 @@ export type Q4ElementFormulation = "standard" | "pian-sumihara";
 type Matrix = number[][];
 
 export type PlaneStressQ4Result = {
+  elementFormulation: Q4ElementFormulation;
   displacement: Record<string, { ux: number; uy: number }>;
   reactions: Record<string, { rx: number; ry: number }>;
   elements: Record<string, Q4ElementState>;
@@ -362,6 +363,7 @@ export function solveQ4_2D(
   const balanceX = reactionX + appliedX, balanceY = reactionY + appliedY;
   const momentBalance = computePlanarMomentBalance(model.nodes, F, residual);
   return {
+    elementFormulation,
     displacement: displacementByNode, reactions, elements,
     maxDisplacement: Math.max(0, ...Object.values(displacementByNode).map(value => Math.hypot(value.ux, value.uy))),
     freeDofResidual: Math.hypot(...freeIndependent.map(index => projectedResidual[index])),
