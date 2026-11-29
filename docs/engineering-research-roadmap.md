@@ -475,3 +475,102 @@ IGA, DG, VEM, XFEM, Phase-Field, hp/anisotropic adaptivity, goal-oriented estima
 7. Expand element families and physical models only through their independent acceptance gates.
 
 The strategic objective is not the largest feature list. It is a dependable, reproducible and explainable engineering workflow whose supported scope grows only when evidence supports that growth.
+
+## 14. Decisions from the engineering architecture review (2026-11-29)
+
+This section converts the eight-point architecture review into binding implementation priorities and measurable stage gates. These are engineering acceptance targets, not claims that the capabilities already exist.
+
+### 14.1 Language-independent solver boundary — implement before adding another engine
+
+Define a versioned, language-neutral solver contract before introducing Rust/WASM, C++, Python, or an external solver. The contract must separate:
+- canonical model input (SI units, explicit unit metadata, geometry/mesh, materials, loads, constraints, formulation request);
+- solver capability/admissibility declaration (supported dimensions, element families, constitutive assumptions, matrix classes, nonlinear/eigen capabilities, limits);
+- solve request (requested quantity of interest, tolerances, resource limits, deterministic options);
+- result package (displacements, reactions, stresses with location/type metadata, energy, residuals, equilibrium, convergence history, mesh and solver provenance);
+- structured diagnostics/errors and reproducibility metadata.
+
+Use explicit schema versions and migration rules. Reject unknown required fields and unsupported schema versions; do not silently reinterpret old project files. Engine adapters must not leak backend-specific types into the common UI or project format. The existing TypeScript FEM kernel remains the reference baseline until a replacement passes the same conformance suite.
+
+**Acceptance gate:** schema validation and round-trip tests cover every required field; golden fixtures are consumed by the TypeScript engine and a second independent adapter; unsupported capabilities fail explicitly; equivalent supported cases agree within predeclared QoI and residual tolerances. No second engine is considered integrated merely because it compiles.
+
+### 14.2 Sparse solver policy — matrix-class-aware, benchmark-led
+
+Prioritize evaluation and implementation of sparse Cholesky with AMD ordering for suitable small/medium SPD systems. Retain PCG for larger SPD systems where memory and conditioning justify it. Cholesky is not a universal replacement: it can incur substantial fill-in and memory cost, and it is inadmissible for indefinite systems. Use an appropriate symmetric-indefinite factorization (e.g. pivoted LDLᵀ) or iterative method only when that matrix class is actually supported and verified. GMRES is for nonsymmetric systems; MINRES is a candidate for symmetric-indefinite systems. Neither is an immediate requirement for the current 2D linear-elastic SPD scope.
+
+Every solve records matrix classification evidence, ordering, factorization/preconditioner, iterations, relative and absolute residual, force/moment imbalance, runtime, peak memory where measurable, and failure reason. No silent diagonal shift may convert an inadmissible problem into an apparently valid solve.
+
+**Acceptance gate:** on a fixed representative suite spanning at least 3 matrix sizes and 2 mesh topologies per supported formulation, compare sparse direct and PCG from identical assembled systems. For successful cases require normalized residual <= 1e-8 (or a stricter case-specific justified tolerance), QoI difference <= 1e-6 relative to the designated reference where well-conditioned, and force/moment imbalance <= 1e-8 of the corresponding applied resultant (with an absolute floor documented for near-zero resultants). Report runtime and memory; do not impose a universal speed winner. Any failed factorization, stagnation, or budget exhaustion must return a typed diagnostic and must not report a converged result.
+
+### 14.3 Inhomogeneous multipoint constraints
+
+For an affine constraint map u = T q + g, implement the consistent reduced system:
+K_r = T^T K T
+F_r = T^T (F - K g)
+and recover full displacements and reactions from the original system. Preserve the existing homogeneous path as the g = 0 special case. Avoid double-applying prescribed displacements or loads during reduction.
+
+**Acceptance gate:** tests include nonzero prescribed displacement, multiple/chained constraints, mixed fixed and free DOFs, and at least one independently solved small system. Require displacement agreement <= 1e-10 relative for the well-conditioned reference case, reduced residual <= 1e-10, and force/moment balance <= 1e-8 of applied resultants. Verify reaction recovery and constraint satisfaction independently. These tight values apply to deterministic small reference fixtures; production tolerances must account for conditioning.
+
+### 14.4 Q4 formulation robustness and locking
+
+Before expanding the element catalogue, investigate Q4 shear and volumetric locking as separate failure mechanisms. Evaluate incompatible modes/EAS for bending-dominated cases and B-bar or mixed formulations for near-incompressibility, with explicit plane-stress versus plane-strain behaviour. Reduced integration is not accepted without hourglass detection/control and distorted-mesh tests.
+
+**Acceptance gate:** establish reproducible Cook's membrane, slender cantilever bending, and near-incompressible patch/benchmark suites. Compare against a documented reference and at least three mesh levels. For each case define the QoI before testing (e.g. tip displacement, compliance, energy, or pressure/displacement response); require monotonic improvement where theory/reference supports it and final QoI error <= 2% on the designated acceptance mesh. Report locking indicators and mesh distortion. This 2% is a project target for these named benchmarks, not a universal guarantee. Do not mark the formulation validated from a single benchmark.
+
+### 14.5 Three distinct deterministic selectors
+
+Keep three separate decision layers:
+1. **Physical Model Selector:** continuum/beam/shell/truss and plane stress/plane strain/3D assumptions, based on explicit user-confirmed physical assumptions.
+2. **Formulation/Element Selector:** element family, interpolation order, integration and stabilization, based on geometry, expected deformation modes, material regime and mesh quality.
+3. **Linear/Nonlinear Solver Selector:** matrix class, symmetry/definiteness, constraints, problem size, memory budget and convergence requirements.
+
+Each recommendation must show its assumptions, admissibility checks, alternatives and reasons. The user can override it, but unsupported combinations must be blocked or explicitly marked experimental. Geometry alone must never silently determine the physical model.
+
+**Acceptance gate:** a decision-table test suite covers every supported formulation and solver combination, including unsupported combinations. The same inputs produce deterministic recommendations; every recommendation includes a human-readable rationale and the user-confirmed physical assumptions.
+
+### 14.6 Meshing strategy — integrate and qualify, do not build a universal mesher
+
+Do not start a general-purpose mesh generator from scratch. Create a mesher adapter boundary and evaluate existing tools by geometry support, element quality, boundary/physical-group preservation, deterministic repeatability, import/export, browser/server deployment feasibility, and license compatibility. Candidate roles:
+- Gmsh: general geometry-to-FEM meshing and physical groups;
+- Netgen: independent tetrahedral/volume meshing candidate;
+- MMG: adaptation/remeshing where compatible;
+- CGAL: geometry and mesh algorithms, not an assumed turnkey FEM mesher.
+
+Perform a license and distribution review for the exact versions, components, build options and linking model before bundling or distributing any dependency. Keep the current deterministic internal test meshes for regression fixtures.
+
+**Acceptance gate:** evaluate at least two viable meshing candidates on the same 2D and 3D geometry fixtures when 3D support is in scope. Check boundary tags, material regions, element orientation/Jacobians, quality metrics, mesh reproducibility and round-trip preservation. No dependency is selected until license review is documented.
+
+### 14.7 Product workflow and numerical core proceed in parallel
+
+The usable 2D workflow is a first-class track, not a task deferred until after nonlinear physics. Prioritize:
+1. create/open/save project with explicit schema version and recoverable autosave;
+2. geometry and material editing;
+3. loads, supports and constraint visualization;
+4. mesh generation/import and quality diagnostics;
+5. run configuration with visible model/formulation/solver choices;
+6. result contours, probes and distinction between Gauss-point, extrapolated and recovered stresses;
+7. reproducible report/export and project backup;
+8. installable/offline PWA behaviour and mobile-responsive interaction.
+
+Use Web Workers for CPU-heavy browser work where practical; keep visualization acceleration (e.g. WebGPU) separate from solver acceleration. Apply input validation, file-size limits, safe import parsing, CSP and explicit project migrations. Image-derived geometry or loading information requires user confirmation before becoming model input. A MATLAB-like command console, code-check automation and broad UQ are later tracks, not prerequisites for a dependable first workflow.
+
+**Acceptance gate:** a user can complete one documented 2D benchmark end-to-end without developer tools: create/import, assign material, apply supports/loads, mesh, solve, inspect/probe, save, reopen and export a report. A round-trip project test preserves model and result metadata; offline reopen works for a previously saved project; failed imports and interrupted solves are recoverable and visibly diagnosed. Accessibility and mobile interaction are tested on the supported browser matrix.
+
+### 14.8 Quantitative stage gates and scope control
+
+All gates below are minimum project targets. They must be tailored to the mathematical problem and documented before implementation; passing a software test is not experimental validation.
+
+| Track | Minimum exit evidence |
+|---|---|
+| A. Solver contract | Versioned schema; 100% required-field validation; round-trip/golden fixtures; explicit unsupported-feature errors; two adapters pass common conformance fixtures before claiming multi-engine integration |
+| B. Sparse linear algebra | At least 3 matrix sizes and 2 topologies per supported formulation; residual <= 1e-8; equilibrium <= 1e-8 normalized; QoI comparison <= 1e-6 on well-conditioned reference fixtures; runtime/memory recorded |
+| C. Affine MPC | Nonzero g, chained constraints, reactions and independent reference; displacement <= 1e-10 and reduced residual <= 1e-10 on small well-conditioned fixtures; equilibrium <= 1e-8 |
+| D. Q4 robustness | Cook's membrane, slender bending and near-incompressibility; >= 3 mesh levels; predeclared QoI; <= 2% error on designated acceptance mesh; hourglass and distortion checks where relevant |
+| E. Selectors | Deterministic decision tables for all supported and rejected combinations; every result includes assumptions, admissibility and rationale |
+| F. Mesher adapter | Two candidate tools evaluated for relevant scope; tag/quality/orientation/reproducibility/round-trip tests; documented license decision |
+| G. Product 2D workflow | End-to-end benchmark task; save/reopen/export; offline reopen; visible errors; mobile/browser and safe-import tests |
+
+Do not merge all future physics into one broad "multiphysics" milestone. Explicitly defer multiphysics, GPU solving, distributed domain decomposition, broad UQ, PINNs/ML surrogate solving and full digital-twin scope until the 2D linear foundation, solver contract, verification catalogue and product workflow pass their gates. The next implementation sequence is A (contract and capability model), C (audit and complete affine MPC), B (sparse Cholesky/AMD evaluation against PCG), D (Q4 locking studies), E (selectors), F (mesher qualification), and G (parallel product workflow). Reorder only when dependency analysis or measured evidence justifies it.
+
+### 14.9 Evidence and status discipline
+
+Every capability is labelled **planned**, **implemented**, **tested**, or **validated**. "Validated" is restricted to the exact physical model, formulation, parameter range, benchmark and intended use supported by independent evidence. A stage is not complete because documentation or an interface exists. Keep failed and unmatched cases visible, retain raw benchmark artifacts, and never loosen tolerances after a failure without a documented engineering rationale and reviewed baseline change.

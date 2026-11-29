@@ -75,3 +75,46 @@ No second production FEM engine, Rust/WASM engine, C++ engine integration, gener
 ## 9. Claim discipline
 
 Every public capability claim must state its supported formulation and scope. Use the status labels **planned**, **implemented**, **tested** and **validated** precisely. “Validated” must identify the external/experimental evidence and exact use case. Do not use “industrial-grade”, “certified”, “ANSYS/Abaqus equivalent” or safety claims without a separate, defensible body of evidence.
+
+## Architecture and capability gaps identified in the 2026-11-29 review
+
+The following are explicit gaps or future work, not implemented features. The engineering roadmap Sections 14.1–14.9 define the corresponding acceptance gates.
+
+### Solver boundary and multi-engine execution
+- The current FEM implementation is TypeScript-centric; there is not yet a demonstrated language-neutral, versioned solver contract with two conforming engines.
+- Rust/WASM and native C++/external engines are candidates, not selected or integrated backends.
+- The common project/result schema, adapter capability negotiation, migrations, provenance and cross-engine conformance suite remain to be implemented.
+
+### Sparse linear algebra
+- Current PCG/IC(0)/Jacobi paths are restricted to admissible SPD systems and have finite size/robustness limits.
+- A sparse Cholesky + AMD path has not yet been established as a measured, production-supported option.
+- No universal sparse direct solver is available for arbitrary matrix classes. Indefinite and nonsymmetric systems need separate factorization/iterative policies and independent tests.
+- Solver performance comparisons must include fill-in, peak memory, runtime, residual, equilibrium and QoI error; no method is assumed universally superior.
+
+### Affine multipoint constraints
+- The general inhomogeneous constraint form u = Tq + g and reduced right-hand side F_r = T^T(F - Kg) is the required mathematical target.
+- The presence of homogeneous MPC support does not prove that nonzero offsets, chained constraints, reaction recovery and all load paths are implemented correctly. These require code audit and dedicated independent tests.
+
+### Q4 locking and formulation robustness
+- Existing Q4 support does not establish robustness against shear locking or volumetric locking.
+- EAS/incompatible modes, B-bar/mixed approaches and hourglass-controlled reduced integration are not to be advertised as supported until implemented and verified.
+- Plane stress and plane strain near-incompressible behaviour require separate evidence.
+
+### Physical model and formulation decisions
+- Physical model selection, element/formulation selection and solver selection must remain separate.
+- A complete deterministic, explainable and overrideable selector with admissibility tests is not yet established. Geometry alone is insufficient to infer physical assumptions.
+
+### Meshing and interoperability
+- The current mesh/refinement implementation is not a general-purpose CAD/volume mesher.
+- Gmsh, Netgen, MMG and CGAL are evaluation candidates with different roles; none is declared integrated or licensed for redistribution until technical and license reviews are complete.
+
+### Product workflow, offline use and security
+- A complete user-facing 2D workflow, robust project save/reopen/export, installable PWA/offline workflow, mobile acceptance, safe import pipeline and comprehensive security controls remain staged product work.
+- WebGPU visualization is distinct from GPU solving. Neither is implied by current browser rendering.
+- Image interpretation must not silently create or modify engineering inputs; user confirmation is required.
+- Code checks, MATLAB-like console, broad uncertainty quantification and digital-twin features are later capabilities, not current claims.
+
+### Scope boundary
+- Near-term target remains verified 2D linear elasticity and a usable end-to-end workflow.
+- 3D, nonlinear material/geometric response, contact, fracture, dynamics, multiphysics, GPU solving and distributed computation are future extensions with separate acceptance evidence.
+- Passing numerical verification tests does not establish experimental validation, regulatory compliance, or safety-critical certification.
