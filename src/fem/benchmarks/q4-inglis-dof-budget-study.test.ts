@@ -41,4 +41,27 @@ describe("Inglis achieved-DOF budget matching", () => {
     expect(() => matchQ4InglisCandidatesByDof([], [], 0.3)).toThrow(/gap fraction/);
     expect(() => runQ4InglisDofBudgetStudy({ budgetCaps: [1000] })).toThrow(/at least two/);
   });
+
+  it("runs a small paired budget sweep and preserves exact-point sample diagnostics", () => {
+    const study = runQ4InglisDofBudgetStudy({
+      budgetCaps: [1500, 2000],
+      halfWidth: 4,
+      circumferentialDivisions: 16,
+      radialDivisions: 4,
+      sampleOffsets: [0.1, 0.25],
+      maxCycles: 1,
+      maxBudgetGapFraction: 0.1
+    });
+    expect(study.configuration.budgetCaps).toEqual([1500, 2000]);
+    expect(study.globalCandidates.length).toBeGreaterThan(0);
+    expect(study.criticalZoneCandidates.length).toBeGreaterThan(0);
+    for (const row of [...study.globalCandidates, ...study.criticalZoneCandidates]) {
+      expect(row.samples).toHaveLength(2);
+      expect(row.samples.every(sample =>
+        Number.isFinite(sample.normalizedAbsoluteError) && sample.mappingResidual <= 1e-9
+      )).toBe(true);
+    }
+    expect(study.matchedPairs.every(pair => pair.dofGapFraction <= 0.1)).toBe(true);
+  });
+
 });
