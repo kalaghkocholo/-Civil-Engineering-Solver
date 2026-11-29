@@ -325,8 +325,15 @@ describe("Pian-Sumihara five-parameter Q4", () => {
       );
       const expectedStrain: [number, number, number] = [2e-4, 4e-4, 2e-4];
       const expectedStress = expectedStressForPatch(expectedStrain, formulation);
-      const scaledJacobians = matrices.integrationPoints.map(point => {
-        const { xi, eta } = point;
+      // Include all four parent-domain corners as well as the 2x2 Gauss
+      // points. A positive determinant only at integration points can miss
+      // a folded bilinear map near a corner.
+      const qualityPoints = [
+        ...matrices.integrationPoints.map(({ xi, eta }) => ({ xi, eta })),
+        { xi: -1, eta: -1 }, { xi: 1, eta: -1 },
+        { xi: 1, eta: 1 }, { xi: -1, eta: 1 }
+      ];
+      const scaledJacobians = qualityPoints.map(({ xi, eta }) => {
         const dXi = [
           -0.25 * (1 - eta), 0.25 * (1 - eta),
           0.25 * (1 + eta), -0.25 * (1 + eta)
@@ -342,9 +349,10 @@ describe("Pian-Sumihara five-parameter Q4", () => {
         const determinant = xXi * yEta - xEta * yXi;
         return determinant / (Math.hypot(xXi, yXi) * Math.hypot(xEta, yEta));
       });
+      expect(qualityPoints).toHaveLength(8);
       expect(scaledJacobians.every(Number.isFinite)).toBe(true);
       expect(Math.min(...scaledJacobians)).toBeGreaterThan(0);
-      expect(Math.min(...scaledJacobians)).toBeLessThan(0.35);
+      expect(Math.min(...scaledJacobians)).toBeLessThan(0.1);
       expect(matrices.integrationPoints.every(point => point.determinantJ > 0)).toBe(true);
       expect(states).toHaveLength(4);
       for (let index = 0; index < states.length; index++) {
