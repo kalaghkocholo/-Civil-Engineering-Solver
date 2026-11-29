@@ -17,6 +17,9 @@ export type Q4OrderingBenchmarkRow = {
   freeDofs: number;
   natural: {
     elapsedMs: number;
+    minElapsedMs: number;
+    maxElapsedMs: number;
+    timingSamples: number;
     factorNonzeros: number;
     fillInNonzeros: number;
     relativeResidual: number;
@@ -62,23 +65,39 @@ function createAffinePatch(divisions: number): PlaneStressQ4Model {
   };
 }
 
-function elapsedSolve(model: PlaneStressQ4Model, ordering: "natural" | "rcm" | "minimum-degree") {
-  const started = Date.now();
-  const result = solveQ4_2DSparse(model, "plane-stress", {
-    linearSolver: "sparse-direct",
-    ordering
-  });
-  const elapsedMs = Date.now() - started;
-  if (result.solver.method !== "sparse-direct-cholesky"
+function elapsedSolve(
+  model: PlaneStressQ4Model,
+  ordering: "natural" | "rcm" | "minimum-degree",
+  repetitions: number
+) {
+  const elapsed: number[] = [];
+  let result: ReturnType<typeof solveQ4_2DSparse> | undefined;
+  for (let sample = 0; sample < repetitions; sample++) {
+    const started = Date.now();
+    result = solveQ4_2DSparse(model, "plane-stress", {
+      linearSolver: "sparse-direct",
+      ordering
+    });
+    elapsed.push(Date.now() - started);
+  }
+  if (!result || result.solver.method !== "sparse-direct-cholesky"
     || result.solver.ordering !== ordering
     || result.solver.factorNonzeros === undefined
     || result.solver.fillInNonzeros === undefined) {
     throw new Error("Q4 ordering benchmark did not receive complete sparse-direct diagnostics.");
   }
+  const sorted = [...elapsed].sort((left, right) => left - right);
+  const middle = Math.floor(sorted.length / 2);
+  const medianElapsedMs = sorted.length % 2 === 0
+    ? (sorted[middle - 1] + sorted[middle]) / 2
+    : sorted[middle];
   return {
     result,
     metrics: {
-      elapsedMs,
+      elapsedMs: medianElapsedMs,
+      minElapsedMs: sorted[0],
+      maxElapsedMs: sorted[sorted.length - 1],
+      timingSamples: repetitions,
       factorNonzeros: result.solver.factorNonzeros,
       fillInNonzeros: result.solver.fillInNonzeros,
       relativeResidual: result.solver.relativeResidual,
@@ -89,17 +108,22 @@ function elapsedSolve(model: PlaneStressQ4Model, ordering: "natural" | "rcm" | "
 }
 
 export function runQ4SparseOrderingBenchmark(
-  divisions: number[] = [12, 16, 20]
+  divisions: number[] = [12, 16, 20],
+  options: { repetitions?: number } = {}
 ): Q4OrderingBenchmarkRow[] {
+  const repetitions = options.repetitions ?? 5;
+  if (!Number.isSafeInteger(repetitions) || repetitions < 1 || repetitions > 20) {
+    throw new Error("Q4 ordering benchmark repetitions must be an integer from 1 to 20.");
+  }
   if (!divisions.length || divisions.some(value => !Number.isSafeInteger(value) || value < 2)
     || new Set(divisions).size !== divisions.length) {
     throw new Error("Q4 ordering benchmark requires unique integer mesh divisions of at least 2.");
   }
   return divisions.map(count => {
     const model = createAffinePatch(count);
-    const natural = elapsedSolve(model, "natural");
-    const rcm = elapsedSolve(model, "rcm");
-    const minimumDegree = elapsedSolve(model, "minimum-degree");
+    const natural = elapsedSolve(model, "natural", repetitions);
+    const rcm = elapsedSolve(model, "rcm", repetitions);
+    const minimumDegree = elapsedSolve(model, "minimum-degree", repetitions);
     let maximumDisplacementDifference = 0;
     let maximumReactionDifference = 0;
     for (const node of model.nodes) {
