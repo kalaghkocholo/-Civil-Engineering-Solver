@@ -135,7 +135,7 @@ The central solver manager now exposes the existing Q4 sparse-direct Cholesky pa
 
 The current MPC implementation already handles nonzero prescribed support displacements in CST and Q4. Dense Q4, sparse PCG and sparse-direct Q4 now have a connected, loaded chained-hanging-node regression that compares displacements and generalized reactions and checks force balance. This evidence covers the tested two-link topology; it does not prove every possible constraint graph or arbitrary affine MPC system.
 
-Latest verified code checkpoint: commit `a13263930c5a03876ccfd2926b4fcff1aa443e4c`, CI workflow run `46292692636` completed successfully. It reports 55 test files passed and 3 intentionally gated production-evidence tests skipped, a successful production build, and zero npm audit vulnerabilities.
+Latest verified code checkpoint: commit `c8b7c7f8a5961ee205395ae8d0869e0e8bb2a58c`, CI workflow run `46292944538` completed successfully. It reports 55 test files passed and 3 intentionally gated production-evidence tests skipped, a successful production build, and zero npm audit vulnerabilities.
 
 
 ## Latest sparse-ordering benchmark scope
@@ -181,3 +181,8 @@ A quadratic plane-stress manufactured solution is now included for Q4: the exact
 ## CST manufactured-solution verification
 
 A quadratic plane-stress manufactured solution now also verifies the CST path. The exact displacement is prescribed on the full boundary, and its analytically derived constant body force is applied element-wise. Relative L2 displacement error is integrated with a degree-four six-point triangle quadrature rule, then observed convergence is checked across 2×2 through 16×16 structured meshes. The expected second-order L2 displacement trend is verified, and the 4×4 case cross-checks dense and sparse CST displacements and reactions. Together with the Q4 manufactured-solution test, this provides analytic verification evidence for both implemented continuum element families in one plane-stress case each. It does not establish plane-strain, distorted-mesh, arbitrary-material-interface, experimental or independent-software validation.
+
+
+## Constraint and tolerance input hardening
+
+The versioned solver request now rejects relative residual and relative force-balance tolerances outside the open interval (0, 1); absolute residual tolerances remain finite-positive. Q4 hanging-node interpolation weights are constrained to the convex interval [0, 1] (with a 1e-12 roundoff allowance) and must sum to one, so extrapolative MPC data cannot silently enter the reduced system. This guard applies to both dense and sparse Q4 solvers.
