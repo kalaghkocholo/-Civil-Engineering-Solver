@@ -10,6 +10,8 @@ export type CookMembraneResult = {
   totalDofs: number;
   freeDofs: number;
   tipUy: number;
+  upperRightUy: number;
+  probeNodeId: string;
   relativeErrorToReference: number;
   relativeResidual: number;
   forceBalance: number;
@@ -20,6 +22,7 @@ export type CookMembraneResult = {
 export function createCookMembraneModel(divisions: number): {
   model: PlaneStressQ4Model;
   tipNodeId: string;
+  midEdgeNodeId: string;
 } {
   if (!Number.isSafeInteger(divisions) || divisions < 2 || divisions > 30 || divisions % 2 !== 0) {
     throw new Error("Cook membrane divisions must be an even integer from 2 to 30 so the loaded-edge midpoint is a mesh node.");
@@ -71,8 +74,9 @@ export function createCookMembraneModel(divisions: number): {
       ty: totalTipLoad / (rightHeight * thickness)
     }))
   };
-  // The canonical Cook benchmark monitors vertical displacement at the upper-right corner C.
-  return { model, tipNodeId: id(divisions, divisions) };
+  // The canonical Cook benchmark QoI is vertical displacement at the midpoint of the loaded edge.
+  // Retain the upper-right corner ID separately for diagnostics and backend cross-checks.
+  return { model, tipNodeId: id(divisions, divisions), midEdgeNodeId: id(divisions, divisions / 2) };
 }
 
 export function runQ4CookMembraneStudy(
@@ -82,19 +86,20 @@ export function runQ4CookMembraneStudy(
     throw new Error("Cook membrane study requires at least one mesh level.");
   }
   return meshDivisions.map(divisions => {
-    const { model, tipNodeId } = createCookMembraneModel(divisions);
+    const { model, tipNodeId, midEdgeNodeId } = createCookMembraneModel(divisions);
     const result = solveQ4_2DSparse(model, "plane-stress", {
       linearSolver: "sparse-direct",
       ordering: "rcm"
     });
-    const tipUy = result.displacement[tipNodeId].uy;
+    const tipUy = result.displacement[midEdgeNodeId].uy;
+    const upperRightUy = result.displacement[tipNodeId].uy;
     return {
       divisions,
       nodes: model.nodes.length,
       elements: model.elements.length,
       totalDofs: model.nodes.length * 2,
       freeDofs: model.nodes.length * 2 - model.supports.length * 2,
-      tipUy,
+      tipUy, upperRightUy, probeNodeId: midEdgeNodeId,
       relativeErrorToReference: Math.abs(tipUy - COOK_MEMBRANE_REFERENCE_TIP_UY) / COOK_MEMBRANE_REFERENCE_TIP_UY,
       relativeResidual: result.solver.relativeResidual,
       forceBalance: result.forceBalance.resultant,
