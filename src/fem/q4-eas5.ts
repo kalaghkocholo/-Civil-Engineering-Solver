@@ -46,26 +46,6 @@ function multiply(a: number[][], b: number[][]): number[][] {
   return a.map(row => Array.from({ length: b[0].length }, (_, j) => row.reduce((sum, value, k) => sum + value * b[k][j], 0)));
 }
 function transpose(a: number[][]): number[][] { return a[0].map((_, j) => a.map(row => row[j])); }
-function inverse3(matrix: number[][]): number[][] {
-  if (matrix.length !== 3 || matrix.some(row => row.length !== 3)) throw new Error("Q4 EAS5 center transformation must be 3x3.");
-  const a = matrix.map((row, i) => [...row, ...[0, 1, 2].map(j => Number(i === j))]);
-  const scale = Math.max(Number.MIN_VALUE, ...matrix.flat().map(Math.abs));
-  for (let col = 0; col < 3; col++) {
-    let pivot = col;
-    for (let row = col + 1; row < 3; row++) if (Math.abs(a[row][col]) > Math.abs(a[pivot][col])) pivot = row;
-    if (Math.abs(a[pivot][col]) <= 1e-13 * scale) throw new Error("Q4 EAS5 center Jacobian is singular.");
-    [a[col], a[pivot]] = [a[pivot], a[col]];
-    const diagonal = a[col][col];
-    for (let j = 0; j < 6; j++) a[col][j] /= diagonal;
-    for (let row = 0; row < 3; row++) if (row !== col) {
-      const factor = a[row][col];
-      for (let j = 0; j < 6; j++) a[row][j] -= factor * a[col][j];
-    }
-  }
-  const result = a.map(row => row.slice(3));
-  if (result.some(row => row.some(value => !Number.isFinite(value)))) throw new Error("Q4 EAS5 center transformation is non-finite.");
-  return result;
-}
 function compatiblePoint(
   nodes: [Node2D, Node2D, Node2D, Node2D], xi: number, eta: number
 ): Q4IntegrationPoint {
@@ -181,10 +161,10 @@ export function computeQ4EAS5ElementMatrices(
 }
 
 /**
- * Returns constitutive stress samples at the 2x2 reporting points from
- * epsilon = B*u + G*alpha. This is not the separate variational stress
- * projection discussed by Simo-Rifai (1990, Section 3.3); do not treat these
- * samples as that projected assumed-stress field.
+ * Returns constitutive stress samples at the 2x2 reporting points using
+ * epsilon = B*u + G*alpha. In the linear-elastic EAS formulation the stress
+ * is obtained from the constitutive law at the enhanced strain; this routine
+ * does not perform extrapolation or stress smoothing.
  */
 export function recoverQ4EAS5ElementState(
   matrices: Q4EAS5ElementMatrices,
