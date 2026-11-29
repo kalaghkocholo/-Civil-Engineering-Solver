@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest";
+import { solveCST2D } from "../plane-stress-cst";
+import { solveCST2DSparse } from "../plane-stress-cst-sparse";
+import {
+  createCSTManufacturedSolutionModel,
+  runCSTManufacturedSolutionStudy
+} from "./cst-manufactured-solution";
+
+describe("CST manufactured-solution verification", () => {
+  it("shows second-order L2 displacement convergence for a quadratic plane-stress field", () => {
+    const rows = runCSTManufacturedSolutionStudy([2, 4, 8, 16]);
+    expect(rows.map(row => row.divisions)).toEqual([2, 4, 8, 16]);
+    for (const row of rows) {
+      expect(row.relativeL2DisplacementError).toBeGreaterThan(0);
+      expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
+      expect(row.forceBalance).toBeLessThan(1e-8);
+      expect(row.iterations).toBeGreaterThan(0);
+      expect(row.freeDofs).toBe(2 * (row.divisions - 1) ** 2);
+    }
+    expect(rows[1].relativeL2DisplacementError).toBeLessThan(rows[0].relativeL2DisplacementError);
+    expect(rows[2].relativeL2DisplacementError).toBeLessThan(rows[1].relativeL2DisplacementError);
+    expect(rows[3].relativeL2DisplacementError).toBeLessThan(rows[2].relativeL2DisplacementError);
+    expect(rows[3].observedL2Order).toBeGreaterThan(1.7);
+    expect(rows[3].observedL2Order).toBeLessThan(2.3);
+  }, 30_000);
+
+  it("cross-checks dense and sparse CST displacements and reactions", () => {
+    const model = createCSTManufacturedSolutionModel(4);
+    const dense = solveCST2D(model, "plane-stress");
+    const sparse = solveCST2DSparse(model, "plane-stress", { tolerance: 1e-10 });
+    for (const [nodeId, value] of Object.entries(dense.displacement)) {
+      expect(Math.abs(value.ux - sparse.displacement[nodeId].ux)).toBeLessThan(1e-8);
+      expect(Math.abs(value.uy - sparse.displacement[nodeId].uy)).toBeLessThan(1e-8);
+      expect(Math.abs(dense.reactions[nodeId].rx - sparse.reactions[nodeId].rx)).toBeLessThan(1e-8);
+      expect(Math.abs(dense.reactions[nodeId].ry - sparse.reactions[nodeId].ry)).toBeLessThan(1e-8);
+    }
+    expect(sparse.solver.relativeResidual).toBeLessThanOrEqual(1e-8);
+    expect(sparse.forceBalance.resultant).toBeLessThan(1e-8);
+  });
+
+  it("rejects invalid refinement levels and an incomplete convergence sequence", () => {
+    expect(() => createCSTManufacturedSolutionModel(1)).toThrow(/integer/);
+    expect(() => runCSTManufacturedSolutionStudy([4])).toThrow(/at least two/);
+  });
+});
