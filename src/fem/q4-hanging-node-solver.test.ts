@@ -150,12 +150,6 @@ describe("Q4 hanging-node MPC enforcement", () => {
       .toBeCloseTo(0.5 * (chainedResult.displacement[first.slaveNodeId].ux + chainedResult.displacement[masterB].ux), 12);
     expect(chainedResult.displacement[chainSlave].uy)
       .toBeCloseTo(0.5 * (chainedResult.displacement[first.slaveNodeId].uy + chainedResult.displacement[masterB].uy), 12);
-    const cyclicConstraint = {
-      ...first,
-      slaveNodeId: masterA,
-      masterNodeIds: [chainSlave, masterB] as [string, string],
-      weights: [0.5, 0.5] as [number, number]
-    };
     const cycleAnchor = refined.nodes.find(node => node.id === masterA)!;
     const cycleNodeA = { id: "__cycle_A__", x: cycleAnchor.x, y: cycleAnchor.y };
     const cycleNodeB = { id: "__cycle_B__", x: cycleAnchor.x, y: cycleAnchor.y };
