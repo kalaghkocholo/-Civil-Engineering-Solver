@@ -98,6 +98,20 @@ describe("versioned solver contract", () => {
     })).toThrow(/load/);
   });
 
+  it("rejects zero-area CST geometry before dispatching to a numerical engine", () => {
+    const cstEnvelope = {
+      contractVersion: SOLVER_CONTRACT_VERSION, modelId: "degenerate-cst", units: "SI",
+      analysis: { type: "linear-static", elementFamily: "cst-2d", formulation: "plane-stress" },
+      model: {
+        nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 }, { id: "C", x: 2, y: 0 }],
+        materials: [{ id: "steel", E: 200e9, nu: 0.3, thickness: 0.01 }],
+        elements: [{ id: "T1", nodes: ["A", "B", "C"], material: "steel" }],
+        loads: [], supports: [{ node: "A", ux: 0, uy: 0 }]
+      }
+    };
+    expect(() => validateSolverModelEnvelope(cstEnvelope)).toThrow(/zero or invalid area/);
+  });
+
   it("rejects zero-length truss members even when their node IDs differ", () => {
     const trussEnvelope = {
       contractVersion: SOLVER_CONTRACT_VERSION, modelId: "zero-length", units: "SI",
