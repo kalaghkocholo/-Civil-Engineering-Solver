@@ -89,6 +89,22 @@ describe("Simo-Rifai five-parameter Q4 EAS5", () => {
     expect(eigenvalues[7] / scale).toBeGreaterThan(1e-10);
   });
 
+  it("is objective under a rigid 90-degree rotation of the element and displacement field", () => {
+    const nodes = geometries[1][1];
+    const rotatedNodes = nodes.map(node => ({ ...node, x: -node.y, y: node.x })) as Quad;
+    const displacement = affineDisplacement(nodes);
+    const rotatedDisplacement = displacement.flatMap((value, index) =>
+      index % 2 === 0 ? [-displacement[index + 1]] : [displacement[index - 1]]);
+    for (const formulation of ["plane-stress", "plane-strain"] as const) {
+      const original = computeQ4EAS5ElementMatrices(nodes, material, formulation);
+      const rotated = computeQ4EAS5ElementMatrices(rotatedNodes, material, formulation);
+      const energy = (K: number[][], u: number[]) =>
+        u.reduce((sum, value, i) => sum + value * K[i].reduce((row, kij, j) => row + kij * u[j], 0), 0);
+      expect(energy(rotated.stiffness, rotatedDisplacement))
+        .toBeCloseTo(energy(original.stiffness, displacement), 8);
+    }
+  });
+
   it("condenses internal modes into a symmetric positive-semidefinite stiffness", () => {
     const nodes = geometries[1][1];
     const eas = computeQ4EAS5ElementMatrices(nodes, material);
