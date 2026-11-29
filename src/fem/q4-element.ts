@@ -76,6 +76,55 @@ function strainDisplacementMatrix(nodes: [Node2D, Node2D, Node2D, Node2D], xi: n
   return { determinantJ, B };
 }
 
+/**
+ * Element-averaged volumetric B operator for the 2x2 Q4 rule.
+ * Used by the plane-strain B-bar formulation to replace pointwise
+ * volumetric strain while retaining the pointwise deviatoric strain.
+ */
+function q4BbarIntegrationData(
+  nodes: [Node2D, Node2D, Node2D, Node2D]
+): { area: number; points: Q4IntegrationPoint[]; averageVolumetricB: number[] } {
+  const raw: Q4IntegrationPoint[] = [];
+  let area = 0;
+  const averageVolumetricB = Array(8).fill(0) as number[];
+  for (const xi of GAUSS) for (const eta of GAUSS) {
+    const { determinantJ, B } = strainDisplacementMatrix(nodes, xi, eta);
+    raw.push({ xi, eta, determinantJ, B });
+    area += determinantJ;
+    for (let dof = 0; dof < 8; dof++) {
+      averageVolumetricB[dof] += (B[0][dof] + B[1][dof]) * determinantJ;
+    }
+  }
+  if (!(area > 0) || !Number.isFinite(area)) throw new Error("Q4 B-bar integration requires a positive finite element area.");
+  for (let dof = 0; dof < 8; dof++) averageVolumetricB[dof] /= area;
+  const points = raw.map(point => {
+    const B = point.B.map(row => [...row]);
+    for (let dof = 0; dof < 8; dof++) {
+      const correction = 0.5 * (averageVolumetricB[dof] - B[0][dof] - B[1][dof]);
+      B[0][dof] += correction;
+      B[1][dof] += correction;
+    }
+    return { ...point, B };
+  });
+  return { area, points, averageVolumetricB };
+}
+
+function q4BbarAtNaturalPoint(
+  nodes: [Node2D, Node2D, Node2D, Node2D],
+  xi: number,
+  eta: number
+): { determinantJ: number; B: number[][] } {
+  const average = q4BbarIntegrationData(nodes);
+  const { determinantJ, B: rawB } = strainDisplacementMatrix(nodes, xi, eta);
+  const B = rawB.map(row => [...row]);
+  for (let dof = 0; dof < 8; dof++) {
+    const correction = 0.5 * (average.averageVolumetricB[dof] - B[0][dof] - B[1][dof]);
+    B[0][dof] += correction;
+    B[1][dof] += correction;
+  }
+  return { determinantJ, B };
+}
+
 export type Q4PointState = {
   determinantJ: number;
   strain: { ex: number; ey: number; gammaXY: number };
@@ -106,7 +155,10 @@ export function evaluateQ4ElementStateAtNaturalPoint(
     throw new Error("Q4 material requires E > 0, thickness > 0 and -1 < nu < 0.5.");
   }
   if (formulation !== "plane-stress" && formulation !== "plane-strain") throw new Error("Unsupported Q4 formulation.");
-  const { determinantJ, B } = strainDisplacementMatrix(nodes, Math.max(-1, Math.min(1, xi)), Math.max(-1, Math.min(1, eta)));
+  const pointXi = Math.max(-1, Math.min(1, xi)), pointEta = Math.max(-1, Math.min(1, eta));
+  const { determinantJ, B } = formulation === "plane-strain"
+    ? q4BbarAtNaturalPoint(nodes, pointXi, pointEta)
+    : strainDisplacementMatrix(nodes, pointXi, pointEta);
   const D = getCSTConstitutiveMatrix(material, formulation);
   const strain = [0, 0, 0];
   for (let i = 0; i < 3; i++) for (let j = 0; j < 8; j++) strain[i] += B[i][j] * displacement[j];
@@ -142,23 +194,29 @@ export function computeQ4ElementMatrices(
     strainDisplacementMatrix(nodes, xi, eta);
   }
   const stiffness = Array.from({ length: 8 }, () => Array(8).fill(0) as number[]);
-  const integrationPoints: Q4IntegrationPoint[] = [];
-  let area = 0;
-  for (const xi of GAUSS) {
-    for (const eta of GAUSS) {
-      const { determinantJ, B } = strainDisplacementMatrix(nodes, xi, eta);
-      if (B.some(row => row.some(value => !Number.isFinite(value)))) throw new Error("Q4 strain-displacement matrix contains non-finite values.");
-      area += determinantJ;
-      integrationPoints.push({ xi, eta, determinantJ, B });
-      for (let i = 0; i < 8; i++) {
-        for (let j = 0; j < 8; j++) {
-          let value = 0;
-          for (let a = 0; a < 3; a++) {
-            for (let b = 0; b < 3; b++) value += B[a][i] * D[a][b] * B[b][j];
-          }
-          stiffness[i][j] += value * determinantJ * material.thickness;
-          if (!Number.isFinite(stiffness[i][j])) throw new Error("Q4 element stiffness contains non-finite values; check units and material magnitudes.");
-        }
+  const integrationData = formulation === "plane-strain"
+    ? q4BbarIntegrationData(nodes)
+    : (() => {
+      const points: Q4IntegrationPoint[] = [];
+      let area = 0;
+      for (const xi of GAUSS) for (const eta of GAUSS) {
+        const point = strainDisplacementMatrix(nodes, xi, eta);
+        points.push({ xi, eta, ...point });
+        area += point.determinantJ;
+      }
+      return { area, points };
+    })();
+  const integrationPoints = integrationData.points;
+  const area = integrationData.area;
+  for (const point of integrationPoints) {
+    const { determinantJ, B } = point;
+    if (B.some(row => row.some(value => !Number.isFinite(value)))) throw new Error("Q4 strain-displacement matrix contains non-finite values.");
+    for (let i = 0; i < 8; i++) {
+      for (let j = 0; j < 8; j++) {
+        let value = 0;
+        for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) value += B[a][i] * D[a][b] * B[b][j];
+        stiffness[i][j] += value * determinantJ * material.thickness;
+        if (!Number.isFinite(stiffness[i][j])) throw new Error("Q4 element stiffness contains non-finite values; check units and material magnitudes.");
       }
     }
   }
