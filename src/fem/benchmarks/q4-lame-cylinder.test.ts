@@ -37,8 +37,8 @@ describe("near-incompressible Lamé cylinder Q4 benchmark", () => {
         expect(row.elementFormulation).toBe(elementFormulation);
         expect(row.innerRadialDisplacement).toBeGreaterThan(0);
         expect(row.outerRadialDisplacement).toBeGreaterThan(0);
-        expect(row.innerRelativeError).toBeFinite();
-        expect(row.outerRelativeError).toBeFinite();
+        expect(Number.isFinite(row.innerRelativeError)).toBe(true);
+        expect(Number.isFinite(row.outerRelativeError)).toBe(true);
         expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
         expect(row.forceBalance).toBeLessThan(1e-5);
         expect(Math.abs(row.momentBalanceResidual)).toBeLessThan(1e-5);
