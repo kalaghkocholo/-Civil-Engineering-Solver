@@ -194,7 +194,7 @@ Before adding a new reference as a normative implementation requirement, verify 
 
 1. [x] Add and test a reusable observed-order calculation utility with explicit validity checks.
 2. [x] Audit current convergence harnesses against the reporting requirements above; connect the observed-order diagnostic to the Q4 Kirsch study using an explicitly labelled dimensionless resolution proxy.
-3. Add independent Notched Tension benchmark model and reference definition.
+3. [~] Implement first independent notched-geometry benchmark: finite square plate with an elliptical hole, compared along its major axis against the infinite-domain Inglis/Oore analytical field. Extend with finite-domain sensitivity, multi-level convergence and an independent formulation before treating it as validated.
 4. Add L-shaped and material-interface benchmarks.
 5. Compare all three with global Dörfler and opt-in Critical-Zone at matched DOF budgets.
 6. Publish measured outcomes and revise priorities only when independent evidence supports the change.
@@ -204,3 +204,12 @@ Before adding a new reference as a normative implementation requirement, verify 
 Existing Kirsch harnesses retain fixed physical sampling coordinates, report finite-domain effects, nearest-Gauss-point offsets, solver residuals and force balance. The Q4 convergence harness additionally reports displacement/reaction changes and stress-field error against the infinite-plate analytical field. The cantilever harness explicitly labels its Timoshenko reference as a 1D approximation rather than an exact 2D elasticity solution. These are useful diagnostics, but they do not all represent independent validation cases.
 
 The observed-order utility is now exposed by the three-or-more-level Q4 Kirsch convergence study. Its abscissa is the dimensionless proxy 1/sqrt(n_theta*n_radial), not a measured element diameter. The resulting slope is therefore a trend diagnostic for this fixed, geometrically graded mesh family and sampling procedure. It must not be compared uncritically with theoretical polynomial rates or reported as proof of asymptotic convergence. Two-level studies intentionally return no observed-order fit.
+
+
+### Inglis elliptical-hole benchmark — first implementation (2026-11-29)
+
+- Added a structured annular Q4 mesh for an ellipse with semi-major axis a along x and semi-minor axis b along y, under remote uniaxial tension in y.
+- Analytical reference: Inglis peak factor Kt = 1 + 2a/b and root radius rho = b^2/a. The major-axis sigma_yy field for x >= a uses the explicit Cartesian expression in Oore & Oore (2024), Eq. (37); the exact tip limit is evaluated separately.
+- The finite numerical domain is a square with affine remote displacements. Comparisons use fixed physical targets x=a+offset; nearest 2x2 Gauss point and its spatial offset are both reported.
+- This first implementation is not a completed validation study: polygonal boundary approximation, finite outer boundary and Gauss-point sampling remain limitations. Next: quantify domain-size sensitivity, use at least three mesh levels, and cross-check with an independent formulation or published finite-geometry reference.
+- Literature: Oore & Oore, “Explicit solutions in Cartesian coordinates for an elliptic hole in an infinite elastic plate”, Mathematics and Mechanics of Solids 30(3), first published 2024, DOI: https://doi.org/10.1177/10812865241249751. MIT 2.002 Laboratory Module 4 (2004) defines gross/net stress concentration factors and discusses the infinite-plate elliptical-hole relation.
