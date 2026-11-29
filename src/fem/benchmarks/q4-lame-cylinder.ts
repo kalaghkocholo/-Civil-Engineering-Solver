@@ -5,6 +5,7 @@ import type { Q4ElementFormulation } from "../plane-stress-q4";
 export type Q4LameCylinderRow = {
   radialDivisions: number;
   angularDivisions: number;
+  poissonRatio: number;
   totalDofs: number;
   innerRadialDisplacement: number;
   outerRadialDisplacement: number;
@@ -146,7 +147,7 @@ export function runQ4LameCylinderStudy(
       solved.displacement[outerXNodeId].ux + solved.displacement[outerYNodeId].uy
     );
     return {
-      radialDivisions, angularDivisions, totalDofs: model.nodes.length * 2,
+      radialDivisions, angularDivisions, poissonRatio: options.poissonRatio, totalDofs: model.nodes.length * 2,
       innerRadialDisplacement, outerRadialDisplacement,
       exactInnerRadialDisplacement: exactInner, exactOuterRadialDisplacement: exactOuter,
       innerRelativeError: Math.abs(innerRadialDisplacement - exactInner) / Math.abs(exactInner),
