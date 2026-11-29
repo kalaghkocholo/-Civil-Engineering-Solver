@@ -260,12 +260,32 @@ describe("Pian-Sumihara five-parameter Q4", () => {
         }
       }
 
-      // The two shared nodes are interior to the patch: their assembled
-      // internal forces cancel for a constant-stress affine solution.
-      const interfaceDofs = [2, 3, 4, 5];
-      const forceScale = Math.max(1, ...globalForce.map(Math.abs));
-      for (const dof of interfaceDofs) {
-        expect(Math.abs(globalForce[dof]) / forceScale).toBeLessThan(1e-9);
+      // The shared nodes are also on the patch's external boundary, so
+      // their assembled forces are not zero. Compare the complete assembled
+      // internal-force vector with the exact consistent nodal loads obtained
+      // by integrating the constant analytical traction on the outer polygon.
+      const boundary = [0, 1, 4, 5, 2, 3, 0];
+      const expectedBoundaryForce = Array(nodes.length * 2).fill(0) as number[];
+      for (let edge = 0; edge < boundary.length - 1; edge++) {
+        const start = boundary[edge];
+        const end = boundary[edge + 1];
+        const dx = nodes[end].x - nodes[start].x;
+        const dy = nodes[end].y - nodes[start].y;
+        const length = Math.hypot(dx, dy);
+        const normalX = dy / length;
+        const normalY = -dx / length;
+        const tractionX = expectedStress[0] * normalX + expectedStress[2] * normalY;
+        const tractionY = expectedStress[2] * normalX + expectedStress[1] * normalY;
+        const nodalScale = 0.5 * length * material.thickness;
+        for (const nodeIndex of [start, end]) {
+          expectedBoundaryForce[2 * nodeIndex] += tractionX * nodalScale;
+          expectedBoundaryForce[2 * nodeIndex + 1] += tractionY * nodalScale;
+        }
+      }
+      const forceScale = Math.max(1, ...expectedBoundaryForce.map(Math.abs));
+      for (let dof = 0; dof < globalForce.length; dof++) {
+        expect(Math.abs(globalForce[dof] - expectedBoundaryForce[dof]) / forceScale)
+          .toBeLessThan(1e-9);
       }
       expect(globalForce.every(Number.isFinite)).toBe(true);
     }
