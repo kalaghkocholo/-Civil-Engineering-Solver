@@ -7,6 +7,7 @@ on:
       - "src/fem/benchmarks/q4-locking-study*.ts"
       - "src/fem/benchmarks/q4-cook-membrane*.ts"
       - "src/fem/benchmarks/q4-cantilever*.ts"
+      - "src/fem/benchmarks/q4-lame-cylinder*.ts"
       - "src/fem/q4-element.ts"
       - "src/fem/q4-pian-sumihara*.ts"
       - "src/fem/plane-stress-q4.ts"
