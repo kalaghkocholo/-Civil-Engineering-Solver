@@ -28,7 +28,9 @@ export type Q4CantileverStudyRow = {
   analyticalTimoshenkoDeflection: number;
   relativeDeflectionError: number;
   forceBalance: number;
+  momentBalanceResidual: number;
   freeDofResidual: number;
+  meshQuality: { minScaledJacobian: number; maxAspectRatio: number; maxSkewness: number; warningCount: number };
   solver: "dense-direct" | "sparse-ic0-pcg";
   iterations: number;
   relativeResidual: number | null;
@@ -161,7 +163,14 @@ export function runQ4CantileverStudy(
       analyticalTimoshenkoDeflection: analyticalDeflection,
       relativeDeflectionError,
       forceBalance: solved.forceBalance.resultant,
+      momentBalanceResidual: solved.momentBalance.residual,
       freeDofResidual: solved.freeDofResidual,
+      meshQuality: {
+        minScaledJacobian: solved.meshQuality.minScaledJacobian,
+        maxAspectRatio: solved.meshQuality.maxAspectRatio,
+        maxSkewness: solved.meshQuality.maxSkewness,
+        warningCount: solved.meshQuality.warningCount
+      },
       solver: dense ? "dense-direct" as const : "sparse-ic0-pcg" as const,
       iterations: sparse?.solver.iterations ?? 0,
       relativeResidual: sparse?.solver.relativeResidual ?? null,
