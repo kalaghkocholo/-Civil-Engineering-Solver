@@ -349,6 +349,7 @@ export function solveCST2D(model: PlaneStressCSTModel, formulation: CSTFormulati
   const reactionY = Object.values(reactions).reduce((sum, value) => sum + value.ry, 0);
   const balanceX = reactionX + appliedX;
   const balanceY = reactionY + appliedY;
+  const momentBalance = computePlanarMomentBalance(model.nodes, F, residual);
 
   return {
     displacement: displacementByNode,

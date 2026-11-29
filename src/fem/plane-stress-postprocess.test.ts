@@ -25,7 +25,8 @@ const result: PlaneStressCSTResult = {
     }
   },
   maxDisplacement: 0.003, freeDofResidual: 0,
-  forceBalance: { x: 0, y: 0, resultant: 0 }
+  forceBalance: { x: 0, y: 0, resultant: 0 },
+  momentBalance: { appliedMoment: 0, nodalResidualMoment: 0, residual: 0 }
 };
 
 describe("CST post-processing fields", () => {
