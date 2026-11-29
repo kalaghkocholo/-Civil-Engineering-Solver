@@ -46,6 +46,8 @@ function buildQ4MpcTransformation(
       || !Array.isArray(constraint.weights) || constraint.weights.length !== 2
       || constraint.weights.some(weight => !Number.isFinite(weight) || weight <= 0 || weight >= 1)
       || !Number.isFinite(constraint.x) || !Number.isFinite(constraint.y)
+      || (constraint.offsets !== undefined && (!Array.isArray(constraint.offsets) || constraint.offsets.length !== 2
+        || constraint.offsets.some(value => !Number.isFinite(value))))
       || Math.abs(constraint.weights[0] + constraint.weights[1] - 1) > 1e-12
       || !Array.isArray(constraint.dofs) || constraint.dofs.length !== 2
       || constraint.dofs[0] !== "ux" || constraint.dofs[1] !== "uy") {
