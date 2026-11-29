@@ -62,6 +62,9 @@ describe("production Q4 locking evidence", () => {
       }
       expect(rows[3].innerRelativeError).toBeLessThan(1e-3);
       expect(rows[3].outerRelativeError).toBeLessThan(1e-3);
+      expect(rows.some(row => row.solverMethod === "incomplete-cholesky-zero-fill-pcg")).toBe(true);
+      expect(rows.some(row => row.solverMethod === "jacobi-preconditioned-conjugate-gradient")).toBe(true);
+      expect(rows.some(row => row.fallbackReason !== null)).toBe(true);
     }
   }, 180_000);
 });
