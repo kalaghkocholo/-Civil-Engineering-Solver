@@ -326,14 +326,24 @@ describe("Q4 hanging-node MPC enforcement", () => {
       supports: [{ node: "A", ux: 0, uy: 0 }, { node: "A1", ux: 0, uy: 0 }]
     };
     const offset: [number, number] = [0.02, -0.01];
-    const constraints = [{
-      slaveNodeId: "M", x: 1, y: 0,
-      masterNodeIds: ["A", "B"] as [string, string],
-      weights: [0.5, 0.5] as [number, number],
-      offsets: offset,
-      dofs: ["ux", "uy"] as ["ux", "uy"],
-      refinedElementId: "Q3", coarseElementId: "Q1", edgeKey: "A|B"
-    }];
+    const constraints = [
+      {
+        slaveNodeId: "M", x: 1, y: 0,
+        masterNodeIds: ["A", "B"] as [string, string],
+        weights: [0.5, 0.5] as [number, number],
+        offsets: offset,
+        dofs: ["ux", "uy"] as ["ux", "uy"],
+        refinedElementId: "Q3", coarseElementId: "Q1", edgeKey: "A|B"
+      },
+      {
+        slaveNodeId: "N", x: 0.5, y: 0,
+        masterNodeIds: ["A", "M"] as [string, string],
+        weights: [0.5, 0.5] as [number, number],
+        offsets: [0.01, 0.03] as [number, number],
+        dofs: ["ux", "uy"] as ["ux", "uy"],
+        refinedElementId: "Q1", coarseElementId: "Q2", edgeKey: "A|M"
+      }
+    ];
     const solved = solveQ4_2D(referenceModel, "plane-stress", constraints);
     const sparsePcg = solveQ4_2DSparse(referenceModel, "plane-stress", { tolerance: 1e-11, maxIterations: 5000 }, constraints);
     const sparseDirect = solveQ4_2DSparse(referenceModel, "plane-stress", {
@@ -367,21 +377,30 @@ describe("Q4 hanging-node MPC enforcement", () => {
       globalF[2 * index + 1] += load.fy;
     }
 
-    const slave = nodeIndex.get("M")!;
+    const slaveM = nodeIndex.get("M")!;
+    const slaveN = nodeIndex.get("N")!;
     const masterA = nodeIndex.get("A")!;
     const masterB = nodeIndex.get("B")!;
     const independentDofs = Array.from({ length: dofCount }, (_, dof) => dof)
-      .filter(dof => dof !== 2 * slave && dof !== 2 * slave + 1);
+      .filter(dof => ![2 * slaveM, 2 * slaveM + 1, 2 * slaveN, 2 * slaveN + 1].includes(dof));
     const reducedIndex = new Map(independentDofs.map((dof, index) => [dof, index]));
     const transform = Array.from({ length: dofCount }, () => new Map<number, number>());
     for (const dof of independentDofs) transform[dof].set(reducedIndex.get(dof)!, 1);
-    transform[2 * slave].set(reducedIndex.get(2 * masterA)!, 0.5);
-    transform[2 * slave].set(reducedIndex.get(2 * masterB)!, 0.5);
-    transform[2 * slave + 1].set(reducedIndex.get(2 * masterA + 1)!, 0.5);
-    transform[2 * slave + 1].set(reducedIndex.get(2 * masterB + 1)!, 0.5);
+    // Explicitly expand M = 0.5 A + 0.5 B + g_M.
+    transform[2 * slaveM].set(reducedIndex.get(2 * masterA)!, 0.5);
+    transform[2 * slaveM].set(reducedIndex.get(2 * masterB)!, 0.5);
+    transform[2 * slaveM + 1].set(reducedIndex.get(2 * masterA + 1)!, 0.5);
+    transform[2 * slaveM + 1].set(reducedIndex.get(2 * masterB + 1)!, 0.5);
+    // Independently substitute M into N = 0.5 A + 0.5 M + g_N.
+    transform[2 * slaveN].set(reducedIndex.get(2 * masterA)!, 0.75);
+    transform[2 * slaveN].set(reducedIndex.get(2 * masterB)!, 0.25);
+    transform[2 * slaveN + 1].set(reducedIndex.get(2 * masterA + 1)!, 0.75);
+    transform[2 * slaveN + 1].set(reducedIndex.get(2 * masterB + 1)!, 0.25);
     const affine = Array(dofCount).fill(0) as number[];
-    affine[2 * slave] = offset[0];
-    affine[2 * slave + 1] = offset[1];
+    affine[2 * slaveM] = offset[0];
+    affine[2 * slaveM + 1] = offset[1];
+    affine[2 * slaveN] = 0.5 * offset[0] + 0.01;
+    affine[2 * slaveN + 1] = 0.5 * offset[1] + 0.03;
 
     const effectiveForce = globalF.map((value, row) =>
       value - globalK[row].reduce((sum, coefficient, column) => sum + coefficient * affine[column], 0)
