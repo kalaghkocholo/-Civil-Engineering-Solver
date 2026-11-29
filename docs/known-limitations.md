@@ -135,7 +135,7 @@ The central solver manager now exposes the existing Q4 sparse-direct Cholesky pa
 
 The current MPC implementation already handles nonzero prescribed support displacements in CST and Q4. Dense Q4, sparse PCG and sparse-direct Q4 now have a connected, loaded chained-hanging-node regression that compares displacements and generalized reactions and checks force balance. This evidence covers the tested two-link topology; it does not prove every possible constraint graph or arbitrary affine MPC system.
 
-Latest verified code checkpoint: commit `bf94baa5755e3b07c045460178ab93fc265d6772`, CI workflow run `46291730812` completed successfully. It reports 53 test files passed, 3 intentionally gated production-evidence tests skipped, 328 tests passed and 3 skipped, and a successful production build. `npm ci` completed and the audit reported zero vulnerabilities.
+Latest verified code checkpoint: commit `89ddc51ffec8b7f125f3694170618d9c81ed421a`, CI workflow run `46292377137` completed successfully. It reports 54 test files passed and 3 intentionally gated production-evidence tests skipped, a successful production build, and zero npm audit vulnerabilities.
 
 
 ## Latest sparse-ordering benchmark scope
@@ -171,3 +171,8 @@ A separate regression now compares sparse-direct Cholesky against PCG on a loade
 ## Cook membrane benchmark probe correction
 
 The Cook membrane regression monitors the vertical displacement at the **upper-right corner C** of the loaded edge, consistent with the canonical benchmark description. It no longer substitutes the loaded-edge midpoint for that corner. The Q4 convergence regression compares the 2×2, 4×4, 8×8 and 16×16 results against a published standard-Q4 sequence (11.80, 18.29, 22.08, 23.43) with a 1.0 displacement-unit absolute band, checks monotonic convergence, and requires the finest result to be within 1.5% of the 23.9642 reference. The comparison sequence is from Kherfi, Guerraiche & Zouggar, “Assessment of an Assumed Strain-based Quadrilateral Membrane Element,” Engineering, Technology & Applied Science Research, 12(5), 2022, Table V (pp. 9302–9309); that table reports standard-Q4 tip deflections 11.80, 18.29, 22.08 and 23.43 for 2×2 through 16×16 meshes and a reference 23.9652. The code also checks against the widely reported 23.9642 benchmark value. This remains a verification regression for one mesh family and one material/BC configuration, not proof of general shear-locking immunity.
+
+
+## Q4 manufactured-solution verification
+
+A quadratic plane-stress manufactured solution is now included for Q4: the exact displacement field is prescribed on the full boundary and its analytically derived constant body force is applied element-wise. Relative L2 displacement error is integrated independently with a 3×3 Gauss rule (not the element's 2×2 stiffness rule), and the observed order is checked over 2×2, 4×4, 8×8 and 16×16 structured meshes. The expected second-order L2 displacement convergence is verified; the coarse case also cross-checks dense and sparse-direct displacements and reactions. This is an analytical manufactured-solution verification of the implemented plane-stress Q4 path, not an independent-code comparison, experimental validation or proof for distorted meshes/other formulations.
