@@ -75,7 +75,7 @@ function transpose(a: number[][]): number[][] {
   return a[0].map((_, j) => a.map(row => row[j]));
 }
 
-function stressBasisAtPoint(xi: number, eta: number, pXi: number[], pEta: number): number[][] {
+function stressBasisAtPoint(xi: number, eta: number, pXi: number[], pEta: number[]): number[][] {
   return [
     [1, 0, 0, eta * pXi[0], xi * pEta[0]],
     [0, 1, 0, eta * pXi[1], xi * pEta[1]],
