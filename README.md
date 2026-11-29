@@ -9,7 +9,7 @@ A standalone, browser-first engineering analysis application. The Civil reposito
 - Separate 2D continuum workspace with manual CST triangular connectivity and structured rectangular and simple concave-polygon mesh generators, isotropic material properties, prescribed displacements, nodal loads, constant edge tractions and constant element body-force densities.
 - Linear isotropic CST formulations for plane stress and plane strain, with dense direct and experimental sparse Jacobi-PCG solver paths.
 - Deterministic linear FEM solver manager for existing CST/Q4 kernels: dense direct up to a configurable threshold (300 DOFs by default), experimental sparse PCG above it, explicit backend override and visible selection diagnostics.
-- Separate Q4 continuum workspace with global bilinear quadrilateral assembly, 2×2 Gauss integration, integration-point stress recovery, structured rectangular meshing and background-worker solution using dense direct or sparse PCG with shifted IC(0) preconditioning by default and optional Jacobi comparison.
+- Separate Q4 continuum workspace with global bilinear quadrilateral assembly, 2×2 Gauss integration, integration-point stress recovery, structured rectangular meshing and background-worker solution using dense direct or sparse PCG with shifted IC(0) preconditioning by default and optional experimental sparse-direct Cholesky (Natural, RCM or simple minimum-degree heuristic; 2,000 MPC-reduced free-DOF cap).
 - FEM calculations and the plate-hole benchmark dispatched to a dedicated Web Worker.
 - Continuum result contours for nodal displacement and element-constant strain/stress; in-plane principal stresses and von Mises stress.
 - Plane-strain out-of-plane normal stress recovery and its contribution to 3D von Mises stress.
@@ -19,7 +19,7 @@ A standalone, browser-first engineering analysis application. The Civil reposito
 - Versioned CESPROJ project files: truss schema v1, CST plane-stress schema v2, CST plane-strain schema v3 and Q4 schema v4 (plane stress or plane strain).
 - Local IndexedDB persistence, saved-project reopening, validated import/export and explicit 20 MB import limit.
 - Printable engineering reports for solved truss and continuum models; browser print dialog can produce a PDF.
-- Analytical/unit tests for truss, CST patch behavior, plane strain, body-force/edge-traction integration, sparse/dense agreement, mesh quality, distorted multi-element Q4 analytical patch verification, Q4 body/edge load integration, Q4 cantilever and Kirsch benchmarks, concave polygon triangulation/refinement and project validation.
+- Analytical/unit tests for truss, CST patch behavior, plane strain, body-force/edge-traction integration, sparse/dense agreement, mesh quality, distorted multi-element Q4 analytical patch verification, CST and Q4 quadratic manufactured-solution L2 convergence, Cook membrane Q4 convergence, Q4 body/edge load integration, Q4 cantilever and Kirsch benchmarks, concave polygon triangulation/refinement and project validation.
 
 ## Current engineering scope and limitations
 
