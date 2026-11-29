@@ -1,10 +1,12 @@
 import type { PlaneStressQ4Model } from "../../domain/model";
 import { solveQ4_2DSparse } from "../plane-stress-q4-sparse";
+import type { Q4ElementFormulation } from "../plane-stress-q4";
 
 export const COOK_MEMBRANE_REFERENCE_TIP_UY = 23.9642;
 
 export type CookMembraneResult = {
   divisions: number;
+  elementFormulation: Q4ElementFormulation;
   nodes: number;
   elements: number;
   totalDofs: number;
@@ -89,12 +91,14 @@ export function runQ4CookMembraneStudy(
     const { model, tipNodeId, midEdgeNodeId } = createCookMembraneModel(divisions);
     const result = solveQ4_2DSparse(model, "plane-stress", {
       linearSolver: "sparse-direct",
-      ordering: "rcm"
+      ordering: "rcm",
+      elementFormulation: options.elementFormulation ?? "standard"
     });
     const tipUy = result.displacement[midEdgeNodeId].uy;
     const upperRightUy = result.displacement[tipNodeId].uy;
     return {
       divisions,
+      elementFormulation: options.elementFormulation ?? "standard",
       nodes: model.nodes.length,
       elements: model.elements.length,
       totalDofs: model.nodes.length * 2,
