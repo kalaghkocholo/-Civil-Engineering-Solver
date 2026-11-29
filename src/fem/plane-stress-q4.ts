@@ -187,9 +187,6 @@ export function solveQ4_2D(
     if (slaveStart === undefined || masterA === undefined || masterB === undefined) {
       throw new Error("Q4 hanging-node MPC references a missing slave or master node.");
     }
-    if (masterA === slaveStart || masterB === slaveStart) {
-      throw new Error("Q4 hanging-node MPC contains a self-reference or duplicate slave DOF.");
-    }
     const slaveNode = model.nodes[slaveStart / 2];
     const masterNodeA = model.nodes[masterA / 2];
     const masterNodeB = model.nodes[masterB / 2];
