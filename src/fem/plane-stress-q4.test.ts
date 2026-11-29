@@ -176,7 +176,7 @@ describe("Global Q4 plane-stress/plane-strain solver", () => {
   it("passes the affine patch on a strongly distorted convex four-element mesh", () => {
     const coordinates = [
       [0, 0], [1, 0], [2, 0],
-      [0, 1], [1.55, 0.55], [2, 1],
+      [0, 1], [1.35, 0.8], [2, 1],
       [0, 2], [1, 2], [2, 2]
     ];
     const nodes: Node2D[] = coordinates.map(([x, y], index) => ({
