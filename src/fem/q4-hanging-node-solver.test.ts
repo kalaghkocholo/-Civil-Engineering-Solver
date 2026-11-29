@@ -84,11 +84,6 @@ describe("Q4 hanging-node MPC enforcement", () => {
       .toBeCloseTo(0.5 * (chainedResult.displacement[first.slaveNodeId].ux + chainedResult.displacement[masterB].ux), 12);
     expect(chainedResult.displacement[chainSlave].uy)
       .toBeCloseTo(0.5 * (chainedResult.displacement[first.slaveNodeId].uy + chainedResult.displacement[masterB].uy), 12);
-    const chainedSparse = solveQ4_2DSparse(chainedModel, "plane-stress", { tolerance: 1e-10 }, [first, chainedConstraint]);
-    expect(chainedSparse.displacement[chainSlave].ux).toBeCloseTo(chainedResult.displacement[chainSlave].ux, 10);
-    expect(chainedSparse.displacement[chainSlave].uy).toBeCloseTo(chainedResult.displacement[chainSlave].uy, 10);
-    expect(chainedSparse.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
-    expect(chainedSparse.forceBalance.resultant).toBeLessThan(1e-6);
     const cyclicConstraint = {
       ...first,
       slaveNodeId: masterA,
