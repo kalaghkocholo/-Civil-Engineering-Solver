@@ -135,7 +135,7 @@ The central solver manager now exposes the existing Q4 sparse-direct Cholesky pa
 
 The current MPC implementation already handles nonzero prescribed support displacements in CST and Q4. Dense Q4, sparse PCG and sparse-direct Q4 now have a connected, loaded chained-hanging-node regression that compares displacements and generalized reactions and checks force balance. This evidence covers the tested two-link topology; it does not prove every possible constraint graph or arbitrary affine MPC system.
 
-Latest code checkpoint before this register update: commit `22dff6a26e1be62272b1c28979cb1811c41fc582`, CI workflow run `46288598605` completed successfully. It reports 52 test files passed, 3 skipped, and a successful production build. The dependency-lock verification workflow also passed `npm ci` and `npm ls --depth=0`.
+Latest verified code checkpoint: commit `60234afa97a34781aacb18046417f0ce72a3e5f4`, CI workflow run `46289509676` completed successfully. It reports 52 test files passed, 3 skipped, and a successful production build. The dependency-lock verification workflow also passed `npm ci` and `npm ls --depth=0`.
 
 
 ## Latest sparse-ordering benchmark scope
@@ -145,7 +145,7 @@ The Q4 sparse-ordering benchmark now includes both an affine patch verification 
 
 ## Q4 plane-strain B-bar implementation status
 
-The shared Q4 element kernel now applies an element-averaged volumetric strain-displacement operator for plane-strain stiffness assembly and Gauss-point recovery. The same operator is used by dense and sparse Q4 solves and exact natural-coordinate stress evaluation, so reported states remain consistent with the assembled formulation. The current regression evidence checks a distorted-element volumetric B-bar identity and an affine patch at nu=0.4999. These tests establish algebraic consistency for those cases only; they do not quantify locking reduction against a reference solution or establish robustness for arbitrary distortion. Shear locking in bending-dominated problems remains unresolved and requires a separate benchmark/formulation decision.
+The shared Q4 element kernel now applies an element-averaged volumetric strain-displacement operator for plane-strain stiffness assembly and Gauss-point recovery. The same operator is used by dense and sparse Q4 solves and exact natural-coordinate stress evaluation, so reported states remain consistent with the assembled formulation. The current regression evidence checks a distorted-element volumetric B-bar identity, an affine patch at nu=0.4999, dense/sparse agreement near incompressibility, and consistency between Gauss-point and exact natural-point stress recovery. These tests establish algebraic consistency for those cases only; they do not quantify locking reduction against an independent reference solution or establish robustness for arbitrary distortion. Shear locking in bending-dominated problems remains unresolved and requires a separate benchmark/formulation decision.
 
 
 ## Solver contract validation scope
@@ -161,3 +161,8 @@ The managed CST/Q4 entry points now reject an explicit or automatic backend sele
 ## Reproducible dependency installation
 
 The repository now commits `package-lock.json`, pins direct dependencies and the npm package-manager version, and uses `npm ci` in the main CI and benchmark workflows. The dependency-lock verification workflow runs `npm ci` and `npm ls --depth=0`. This fixes nondeterministic dependency resolution in CI; dependency upgrades still require deliberate package/lockfile changes and full regression verification.
+
+
+## Sparse-direct versus PCG verification
+
+A separate regression now compares sparse-direct Cholesky against PCG on a loaded Q4 cantilever with active free DOFs, plus affine structured patches at multiple mesh sizes. The loaded cantilever comparison uses a 1e-9 direct residual acceptance and 1e-8 PCG residual acceptance because the observed floating-point residuals differ by solver and conditioning; both solutions are checked for equilibrium and agreement in displacements/reactions. This is a numerical cross-check within the same codebase, not independent solver validation or a performance winner claim.
