@@ -165,11 +165,29 @@ describe("multi-cycle adaptive Q4 solve", () => {
     expect(result.stopReason).toBe("max-cycles");
   });
 
+  it("requires four solved adaptive meshes and stable engineering responses when explicitly enabled", () => {
+    const result = solveQ4Adaptive(model, {
+      targetGlobalRelativeIndicator: 1,
+      requireResponseStability: true,
+      targetResponseChange: 0.99,
+      maxCycles: 3,
+      maxDegreesOfFreedom: 300,
+      stagnationWindow: 10
+    });
+    expect(result.history).toHaveLength(4);
+    expect(result.responseStability.status).toBe("stable");
+    expect(result.responseStability.cycles).toEqual([0, 1, 2, 3]);
+    expect(result.responseStability.maximumDisplacementRelativeChanges).toHaveLength(3);
+    expect(result.responseStability.reactionResultantRelativeChanges).toHaveLength(3);
+    expect(result.stopReason).toBe("target-indicator");
+    expect(result.responseStability.note).toMatch(/not a Richardson\/GCI estimate/);
+  });
+
   it("validates user stopping options", () => {
     expect(() => solveQ4Adaptive(model, { maxCycles: -1 })).toThrow(/maxCycles/);
     expect(() => solveQ4Adaptive(model, { maxDegreesOfFreedom: 11 })).toThrow(/maximum DOFs/);
     expect(() => solveQ4Adaptive(model, { maxDegreesOfFreedom: 10 })).toThrow(/Initial Q4 mesh already exceeds/);
-    expect(() => solveQ4Adaptive(model, { stagnationWindow: 0 })).toThrow(/stagnation window/);
+    expect(() => solveQ4Adaptive(model, { stagnationWindow: 0 })).toThrow(/stagnation window/);\n    expect(() => solveQ4Adaptive(model, { targetResponseChange: 1 })).toThrow(/target response change/);
     expect(() => solveQ4Adaptive(model, { solverBackend: "gpu" as never })).toThrow(/backend must be dense or sparse/);
   });
 
