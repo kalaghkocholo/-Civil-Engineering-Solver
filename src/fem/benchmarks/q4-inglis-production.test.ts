@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+declare const process: { env: Record<string, string | undefined> };
 import { describe, expect, it } from "vitest";
 import { runQ4InglisAdaptiveBudgetStudy } from "./q4-inglis-adaptive-study";
 
@@ -60,8 +60,6 @@ describe("production Inglis adaptive evidence run", () => {
         "Adaptive estimator is heuristic; no certified error bound or universal winner is claimed."
       ]
     };
-    await mkdir("artifacts", { recursive: true });
-    await writeFile("artifacts/inglis-adaptive-production.json", JSON.stringify(report, null, 2), "utf8");
     const rows = study.cases.flatMap(item => item.comparison.rows.map(row => ({
       halfWidth: item.halfWidth,
       mesh: `${item.meshLevel.circumferentialDivisions}x${item.meshLevel.radialDivisions}`,
@@ -72,6 +70,7 @@ describe("production Inglis adaptive evidence run", () => {
       residual: row.relativeResidual,
       forceBalance: row.forceBalanceRelative
     })));
+    console.log("INGLIS_PRODUCTION_JSON", JSON.stringify(report));
     console.log("INGLIS_PRODUCTION_RESULTS", JSON.stringify(rows));
   });
 });
