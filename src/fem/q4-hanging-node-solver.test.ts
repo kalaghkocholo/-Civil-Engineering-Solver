@@ -4,6 +4,7 @@ import { analyzeQ4AdaptiveTopology } from "./q4-adaptive-topology";
 import { createQ4HangingNodeConstraintPlan } from "./q4-hanging-node";
 import { createQ4RedRefinementPlan } from "./q4-red-refinement";
 import { materializeQ4RedRefinement } from "./q4-red-refinement-transfer";
+import { computeQ4ElementMatrices } from "./q4-element";
 import { solveQ4_2D } from "./plane-stress-q4";
 import { solveQ4_2DSparse } from "./plane-stress-q4-sparse";
 
@@ -305,5 +306,139 @@ describe("Q4 hanging-node MPC enforcement", () => {
     expect(() => solveQ4_2D(refined, "plane-stress", [invalid])).toThrow(/offsets must be a finite/);
     expect(() => solveQ4_2DSparse(refined, "plane-stress", {}, [invalid])).toThrow(/offsets must be a finite/);
   });
+
+
+  it("matches an independently assembled affine MPC reduced-system reference", () => {
+    const referenceModel: PlaneStressQ4Model = {
+      nodes: [
+        { id: "A", x: 0, y: 0 }, { id: "N", x: 0.5, y: 0 },
+        { id: "M", x: 1, y: 0 }, { id: "B", x: 2, y: 0 },
+        { id: "A1", x: 0, y: 1 }, { id: "N1", x: 0.5, y: 1 },
+        { id: "M1", x: 1, y: 1 }, { id: "B1", x: 2, y: 1 }
+      ],
+      materials: [{ id: "m", E: 1000, nu: 0.25, thickness: 1 }],
+      elements: [
+        { id: "Q1", nodes: ["A", "N", "N1", "A1"], material: "m" },
+        { id: "Q2", nodes: ["N", "M", "M1", "N1"], material: "m" },
+        { id: "Q3", nodes: ["M", "B", "B1", "M1"], material: "m" }
+      ],
+      loads: [{ node: "B", fx: 10, fy: 0 }, { node: "B1", fx: 10, fy: 0 }],
+      supports: [{ node: "A", ux: 0, uy: 0 }, { node: "A1", ux: 0, uy: 0 }]
+    };
+    const offset: [number, number] = [0.02, -0.01];
+    const constraints = [{
+      slaveNodeId: "M", x: 1, y: 0,
+      masterNodeIds: ["A", "B"] as [string, string],
+      weights: [0.5, 0.5] as [number, number],
+      offsets: offset,
+      dofs: ["ux", "uy"] as ["ux", "uy"],
+      refinedElementId: "Q3", coarseElementId: "Q1", edgeKey: "A|B"
+    }];
+    const solved = solveQ4_2D(referenceModel, "plane-stress", constraints);
+
+    // Independent reference assembly: form K and F from element contributions,
+    // then explicitly construct T and g for u = Tq + g (one affine MPC row
+    // per displacement component). This deliberately does not call the
+    // production MPC transformation or reduction helpers.
+    const nodeIndex = new Map(referenceModel.nodes.map((node, index) => [node.id, index]));
+    const dofCount = 2 * referenceModel.nodes.length;
+    const globalK = Array.from({ length: dofCount }, () => Array(dofCount).fill(0) as number[]);
+    const globalF = Array(dofCount).fill(0) as number[];
+    const material = referenceModel.materials[0];
+    for (const element of referenceModel.elements) {
+      const elementNodes = element.nodes.map(id => referenceModel.nodes[nodeIndex.get(id)!]) as
+        [typeof referenceModel.nodes[number], typeof referenceModel.nodes[number], typeof referenceModel.nodes[number], typeof referenceModel.nodes[number]];
+      const ke = computeQ4ElementMatrices(elementNodes, material, "plane-stress").stiffness;
+      const elementDofs = element.nodes.flatMap(id => {
+        const index = nodeIndex.get(id)!;
+        return [2 * index, 2 * index + 1];
+      });
+      for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
+        globalK[elementDofs[i]][elementDofs[j]] += ke[i][j];
+      }
+    }
+    for (const load of referenceModel.loads) {
+      const index = nodeIndex.get(load.node)!;
+      globalF[2 * index] += load.fx;
+      globalF[2 * index + 1] += load.fy;
+    }
+
+    const slave = nodeIndex.get("M")!;
+    const masterA = nodeIndex.get("A")!;
+    const masterB = nodeIndex.get("B")!;
+    const independentDofs = Array.from({ length: dofCount }, (_, dof) => dof)
+      .filter(dof => dof !== 2 * slave && dof !== 2 * slave + 1);
+    const reducedIndex = new Map(independentDofs.map((dof, index) => [dof, index]));
+    const transform = Array.from({ length: dofCount }, () => new Map<number, number>());
+    for (const dof of independentDofs) transform[dof].set(reducedIndex.get(dof)!, 1);
+    transform[2 * slave].set(reducedIndex.get(2 * masterA)!, 0.5);
+    transform[2 * slave].set(reducedIndex.get(2 * masterB)!, 0.5);
+    transform[2 * slave + 1].set(reducedIndex.get(2 * masterA + 1)!, 0.5);
+    transform[2 * slave + 1].set(reducedIndex.get(2 * masterB + 1)!, 0.5);
+    const affine = Array(dofCount).fill(0) as number[];
+    affine[2 * slave] = offset[0];
+    affine[2 * slave + 1] = offset[1];
+
+    const effectiveForce = globalF.map((value, row) =>
+      value - globalK[row].reduce((sum, coefficient, column) => sum + coefficient * affine[column], 0)
+    );
+    const reducedK = Array.from({ length: independentDofs.length }, () =>
+      Array(independentDofs.length).fill(0) as number[]);
+    const reducedF = Array(independentDofs.length).fill(0) as number[];
+    for (let row = 0; row < dofCount; row++) {
+      for (const [i, wi] of transform[row]) {
+        reducedF[i] += wi * effectiveForce[row];
+        for (let column = 0; column < dofCount; column++) {
+          for (const [j, wj] of transform[column]) {
+            reducedK[i][j] += wi * globalK[row][column] * wj;
+          }
+        }
+      }
+    }
+
+    const fixed = new Set([
+      reducedIndex.get(2 * nodeIndex.get("A")!)!,
+      reducedIndex.get(2 * nodeIndex.get("A")! + 1)!,
+      reducedIndex.get(2 * nodeIndex.get("A1")!)!,
+      reducedIndex.get(2 * nodeIndex.get("A1")! + 1)!
+    ]);
+    const free = independentDofs.map((_, index) => index).filter(index => !fixed.has(index));
+    const matrix = free.map(row => free.map(column => reducedK[row][column]));
+    const rhs = free.map(row => reducedF[row]);
+
+    // Small-system partial-pivot Gaussian elimination, independent of either
+    // production solver implementation.
+    const augmented = matrix.map((row, index) => [...row, rhs[index]]);
+    for (let column = 0; column < free.length; column++) {
+      let pivot = column;
+      for (let row = column + 1; row < free.length; row++) {
+        if (Math.abs(augmented[row][column]) > Math.abs(augmented[pivot][column])) pivot = row;
+      }
+      if (Math.abs(augmented[pivot][column]) < 1e-12) throw new Error("Independent affine reference system is singular.");
+      [augmented[column], augmented[pivot]] = [augmented[pivot], augmented[column]];
+      const diagonal = augmented[column][column];
+      for (let j = column; j <= free.length; j++) augmented[column][j] /= diagonal;
+      for (let row = 0; row < free.length; row++) {
+        if (row === column) continue;
+        const factor = augmented[row][column];
+        for (let j = column; j <= free.length; j++) augmented[row][j] -= factor * augmented[column][j];
+      }
+    }
+    const independentSolution = Array(independentDofs.length).fill(0) as number[];
+    free.forEach((index, position) => { independentSolution[index] = augmented[position][free.length]; });
+    const referenceDisplacement = affine.map((value, dof) => value
+      + [...transform[dof]].reduce((sum, [index, coefficient]) => sum + coefficient * independentSolution[index], 0));
+
+    for (const node of referenceModel.nodes) {
+      const index = nodeIndex.get(node.id)!;
+      expect(solved.displacement[node.id].ux).toBeCloseTo(referenceDisplacement[2 * index], 9);
+      expect(solved.displacement[node.id].uy).toBeCloseTo(referenceDisplacement[2 * index + 1], 9);
+    }
+    const reducedResidual = free.map(row => reducedF[row]
+      - reducedK[row].reduce((sum, coefficient, column) => sum + coefficient * independentSolution[column], 0));
+    expect(Math.hypot(...reducedResidual)).toBeLessThan(1e-8);
+    expect(solved.freeDofResidual).toBeLessThan(1e-8);
+  });
+
 
 });
