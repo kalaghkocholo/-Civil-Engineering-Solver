@@ -169,6 +169,7 @@ function validateTrussPayload(model: Record<string, unknown>): void {
 
 function validateContinuumPayload(model: Record<string, unknown>, family: "cst-2d" | "q4-2d"): void {
   const nodeIds = validateNodes(model.nodes, family);
+  const nodeCoordinates = new Map((model.nodes as Array<{ id: string; x: number; y: number }>).map(node => [node.id, node]));
   if (!Array.isArray(model.materials) || model.materials.length === 0
     || !Array.isArray(model.elements) || model.elements.length === 0
     || !Array.isArray(model.loads) || !Array.isArray(model.supports)) {
@@ -195,7 +196,7 @@ function validateContinuumPayload(model: Record<string, unknown>, family: "cst-2
     if (elementIds.has(element.id)) throw new Error(`Continuum model contains duplicate element ID ${element.id}.`);
     if (element.nodes.some(id => !nodeIds.has(id as string))) throw new Error(`Element ${element.id} references a missing node.`);
     if (!materialIds.has(element.material)) throw new Error(`Element ${element.id} references a missing material.`);
-    const coordinates = (element.nodes as string[]).map(id => nodes.get(id)!);
+    const coordinates = (element.nodes as string[]).map(id => nodeCoordinates.get(id)!);
     if (family === "cst-2d") {
       const [a, b, c] = coordinates;
       const twiceArea = a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y);
