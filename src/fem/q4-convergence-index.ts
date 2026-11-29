@@ -117,3 +117,91 @@ export function assessQ4ConvergenceIndex(
     warnings
   };
 }
+
+
+export type Q4ObservedOrderStabilityResult = {
+  status: "stable" | "unstable" | "insufficient-data";
+  coarseObservedOrder: number | null;
+  fineObservedOrder: number | null;
+  relativeOrderChange: number | null;
+  refinementRatios: [number, number, number];
+  monotonic: boolean;
+  tolerance: number;
+  levels: [string, string, string, string];
+  warnings: string[];
+};
+
+/**
+ * Compares observed order on two overlapping three-level windows.
+ * Four geometrically comparable, coarse-to-fine meshes are required.
+ * This is a stability diagnostic, not proof of the asymptotic regime.
+ */
+export function assessQ4ObservedOrderStability(
+  levels: [Q4ConvergenceIndexLevel, Q4ConvergenceIndexLevel, Q4ConvergenceIndexLevel, Q4ConvergenceIndexLevel],
+  options: { orderStabilityTolerance?: number; refinementRatioTolerance?: number; labels?: [string, string, string, string] } = {}
+): Q4ObservedOrderStabilityResult {
+  const tolerance = options.orderStabilityTolerance ?? 0.15;
+  const ratioTolerance = options.refinementRatioTolerance ?? 0.05;
+  if (!Number.isFinite(tolerance) || tolerance <= 0 || tolerance >= 1) {
+    throw new Error("Q4 observed-order stability tolerance must be between zero and one.");
+  }
+  if (!Number.isFinite(ratioTolerance) || ratioTolerance <= 0 || ratioTolerance >= 1) {
+    throw new Error("Q4 observed-order refinement-ratio tolerance must be between zero and one.");
+  }
+  for (let index = 0; index < 4; index++) {
+    if (!Number.isFinite(levels[index].h) || levels[index].h <= 0 || !Number.isFinite(levels[index].value)) {
+      throw new Error(`Q4 observed-order stability level ${index + 1} requires positive h and finite QoI.`);
+    }
+    if (index > 0 && !(levels[index - 1].h > levels[index].h)) {
+      throw new Error("Q4 observed-order stability levels must be ordered coarse-to-fine.");
+    }
+  }
+  const ratios: [number, number, number] = [
+    levels[0].h / levels[1].h,
+    levels[1].h / levels[2].h,
+    levels[2].h / levels[3].h
+  ];
+  const warnings: string[] = [];
+  const monotonic = [0, 1, 2].every(index =>
+    (levels[index].value - levels[index + 1].value)
+      * (levels[1].value - levels[2].value) > 0
+  );
+  const referenceRatio = ratios.reduce((sum, ratio) => sum + ratio, 0) / ratios.length;
+  if (ratios.some(ratio => Math.abs(ratio - referenceRatio) / referenceRatio > ratioTolerance)) {
+    warnings.push("The four mesh levels do not have approximately equal refinement ratios; observed-order stability is withheld.");
+  }
+  if (!monotonic) warnings.push("The QoI is not strictly monotonic over four levels; oscillatory convergence is possible.");
+  const base = {
+    refinementRatios: ratios, monotonic, tolerance,
+    levels: options.labels ?? ["level-1", "level-2", "level-3", "level-4"] as [string, string, string, string],
+    coarseObservedOrder: null, fineObservedOrder: null, relativeOrderChange: null
+  };
+  if (warnings.length) return { ...base, status: "insufficient-data", warnings };
+
+  const observedOrder = (a: number, b: number, c: number, r0: number, r1: number) => {
+    const firstDifference = Math.abs(a - b);
+    const secondDifference = Math.abs(b - c);
+    if (firstDifference === 0 || secondDifference === 0) return null;
+    const ratio = Math.sqrt(r0 * r1);
+    const order = Math.log(firstDifference / secondDifference) / Math.log(ratio);
+    return Number.isFinite(order) && order > 0 ? order : null;
+  };
+  const coarseObservedOrder = observedOrder(
+    levels[0].value, levels[1].value, levels[2].value, ratios[0], ratios[1]
+  );
+  const fineObservedOrder = observedOrder(
+    levels[1].value, levels[2].value, levels[3].value, ratios[1], ratios[2]
+  );
+  if (coarseObservedOrder === null || fineObservedOrder === null) {
+    warnings.push("A three-level window has zero successive difference or a non-positive/non-finite observed order.");
+    return { ...base, status: "insufficient-data", warnings };
+  }
+  const relativeOrderChange = Math.abs(fineObservedOrder - coarseObservedOrder)
+    / Math.max(Math.abs(coarseObservedOrder), Math.abs(fineObservedOrder), Number.EPSILON);
+  warnings.push("Four levels compare two overlapping observed-order estimates; this is a diagnostic only and does not prove asymptotic convergence or provide an error bound.");
+  return {
+    ...base, coarseObservedOrder, fineObservedOrder, relativeOrderChange,
+    status: relativeOrderChange <= tolerance ? "stable" : "unstable",
+    warnings
+  };
+}
