@@ -14,6 +14,7 @@ import type { PlaneStressQ4Result, Q4ElementFormulation } from "./plane-stress-q
 import type { Q4HangingNodeConstraint } from "./q4-hanging-node";
 import { solveSparseCholesky } from "./sparse-cholesky";
 import { assessQ4Formulation, type Q4FormulationBehavior } from "./q4-formulation-advisor";
+import { assessQ4SolutionEquilibrium, type Q4EquilibriumDiagnostics } from "./q4-solution-diagnostics";
 import type { Q4FormulationSelection } from "./q4-formulation-advisor";
 
 export const MAX_SPARSE_Q4_DOF = 10_000;
@@ -645,7 +646,7 @@ export function solveQ4_2DSparse(
   const reactionY = Object.values(reactions).reduce((sum, value) => sum + value.ry, 0);
   const balanceX = reactionX + appliedX, balanceY = reactionY + appliedY;
   const momentBalance = computePlanarMomentBalance(model.nodes, force, residual);
-  return {
+  const result = {
     elementFormulation,
     displacement: displacementByNode, reactions, elements,
     maxDisplacement: Math.max(0, ...Object.values(displacementByNode).map(value => Math.hypot(value.ux, value.uy))),
@@ -660,4 +661,5 @@ export function solveQ4_2DSparse(
       ...(directDiagnostics ?? {}), requestedPreconditioner, fallbackReason
     }
   };
+  return { ...result, solutionDiagnostics: assessQ4SolutionEquilibrium(model, result) };
 }
