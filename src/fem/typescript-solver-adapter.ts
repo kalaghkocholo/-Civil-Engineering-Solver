@@ -74,7 +74,7 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
         components: { xx: state.strain.ex, yy: state.strain.ey, xy: state.strain.gammaXY }
       }));
       data = normalizeResult(result, stresses, strains, request, startedAt);
-    } else {
+    } else if (analysis.elementFamily === "q4-2d") {
       const model = request.model.model as PlaneStressQ4Model;
       const result = solveQ4WithManagedSolver(model, analysis.formulation);
       const stresses: SolverStressValue[] = [];
@@ -109,6 +109,9 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
       data = normalizeResult(result, stresses, strains, request, startedAt);
     }
 
+    } else {
+      throw new Error("The TypeScript continuum adapter received an unsupported element family.");
+    }
     const converged = data.solverDiagnostics.converged;
     return {
       contractVersion: 1,
