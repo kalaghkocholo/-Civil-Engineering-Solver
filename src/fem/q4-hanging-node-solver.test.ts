@@ -277,6 +277,26 @@ describe("Q4 hanging-node MPC enforcement", () => {
     expect(direct.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
   });
 
+
+  it("includes affine offsets when validating prescribed slave displacements", () => {
+    const topology = analyzeQ4AdaptiveTopology(model);
+    const baseConstraints = createQ4HangingNodeConstraintPlan(model, topology, ["Q1"]).constraints;
+    const refined = materializeQ4RedRefinement(model, createQ4RedRefinementPlan(model, ["Q1"])).model;
+    const [a, b] = baseConstraints[0].masterNodeIds;
+    const prescribed: PlaneStressQ4Model = {
+      ...refined,
+      supports: [
+        ...refined.supports,
+        { node: a, ux: 0, uy: 0 },
+        { node: b, ux: 2, uy: 4 },
+        { node: baseConstraints[0].slaveNodeId, ux: 1, uy: 2 }
+      ]
+    };
+    const incompatible = [{ ...baseConstraints[0], offsets: [0.5, 0] as [number, number] }];
+    expect(() => solveQ4_2D(prescribed, "plane-stress", incompatible)).toThrow(/conflicts with its MPC interpolation/);
+    expect(() => solveQ4_2DSparse(prescribed, "plane-stress", {}, incompatible)).toThrow(/conflicts with its MPC interpolation/);
+  });
+
   it("rejects non-finite affine MPC offsets in both Q4 solver paths", () => {
     const topology = analyzeQ4AdaptiveTopology(model);
     const constraints = createQ4HangingNodeConstraintPlan(model, topology, ["Q1"]).constraints;
