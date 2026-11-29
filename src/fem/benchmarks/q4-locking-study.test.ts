@@ -44,7 +44,7 @@ describe("Q4 locking evidence matrix", () => {
         expect(Math.abs(row.momentBalanceResidual)).toBeLessThan(1e-5);
         expect(row.solverIterations).toBeGreaterThan(0);
         expect(row.requestedPreconditioner).toBe("auto");
-        expect(row.solverMethod).toMatch(/conjugate-gradient/);
+        expect(["incomplete-cholesky-zero-fill-pcg", "jacobi-preconditioned-conjugate-gradient"]).toContain(row.solverMethod);
       }
       for (let i = 1; i < rows.length; i++) {
         expect(rows[i].innerRelativeError).toBeLessThan(rows[i - 1].innerRelativeError);
