@@ -116,7 +116,7 @@ export function runQ4ManufacturedSolutionStudy(
     const previous = rows[rows.length - 1];
     const observedL2Order = previous
       ? Math.log(previous.relativeL2DisplacementError / relativeL2DisplacementError)
-        / Math.log(previous.divisions / divisions)
+        / Math.log(divisions / previous.divisions)
       : null;
     rows.push({
       divisions,
