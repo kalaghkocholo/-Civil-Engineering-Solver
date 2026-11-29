@@ -475,8 +475,10 @@ export function solveQ4_2DSparse(
       }
     }
   }
-  validateRigidModes(model, nodeIndex, prescribed);
+  // Resolve the MPC graph before global stability checks so cyclic constraints
+  // are reported as constraint errors rather than secondary topology failures.
   const mpc = buildQ4MpcTransformation(dofCount, nodeIndex, model.nodes, hangingNodeConstraints, prescribed);
+  validateRigidModes(model, nodeIndex, prescribed);
   const reducedSize = mpc.independentDofs.length;
   const transformedStiffness: SparseRows = Array.from({ length: reducedSize }, () => new Map<number, number>());
   const transformedForce = Array(reducedSize).fill(0) as number[];
