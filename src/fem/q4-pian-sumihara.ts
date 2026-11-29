@@ -32,7 +32,7 @@ function solveSpd(matrix: number[][], rhs: number[][]): number[][] {
     throw new Error("Q4 Pian-Sumihara local SPD solve received inconsistent matrix dimensions.");
   }
   const columns = rhs[0].length;
-  const scale = Math.max(1, ...matrix.map((row, i) => Math.abs(row[i])));
+  const scale = Math.max(Number.MIN_VALUE, ...matrix.flat().map(value => Math.abs(value)));
   const lower = Array.from({ length: n }, () => Array(n).fill(0) as number[]);
   for (let i = 0; i < n; i++) {
     for (let j = 0; j <= i; j++) {
