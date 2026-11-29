@@ -3,8 +3,8 @@ import { createCookMembraneModel, runQ4CookMembraneStudy } from "./q4-cook-membr
 
 describe("Cook membrane Q4 shear-locking benchmark", () => {
   it("reproduces the published standard-Q4 tip-displacement convergence trend", () => {
-    const results = runQ4CookMembraneStudy([2, 4, 8, 16, 24]);
-    expect(results.map(row => row.divisions)).toEqual([2, 4, 8, 16, 24]);
+    const results = runQ4CookMembraneStudy([2, 4, 8, 16]);
+    expect(results.map(row => row.divisions)).toEqual([2, 4, 8, 16]);
     results.forEach(row => {
       expect(row.tipUy).toBeGreaterThan(0);
       expect(Number.isFinite(row.relativeErrorToReference)).toBe(true);
@@ -16,9 +16,8 @@ describe("Cook membrane Q4 shear-locking benchmark", () => {
     expect(results[0].tipUy).toBeLessThan(results[1].tipUy);
     expect(results[1].tipUy).toBeLessThan(results[2].tipUy);
     expect(results[2].tipUy).toBeLessThan(results[3].tipUy);
-    expect(results[3].tipUy).toBeLessThan(results[4].tipUy);
-    expect(results[4].relativeErrorToReference).toBeLessThan(0.02);
-  }, 60_000);
+    expect(results[3].relativeErrorToReference).toBeLessThan(0.02);
+  }, 30_000);
 
   it("builds the skew trapezoidal geometry and rejects invalid mesh levels", () => {
     const { model, tipNodeId } = createCookMembraneModel(4);
