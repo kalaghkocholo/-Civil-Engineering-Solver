@@ -54,17 +54,24 @@ describe("Q4 hanging-node MPC enforcement", () => {
     const midpointConstraint = createQ4HangingNodeConstraintPlan(model, topology, ["Q1"]).constraints[0];
     const refined = materializeQ4RedRefinement(model, createQ4RedRefinementPlan(model, ["Q1"])).model;
     const quarterNode = { id: "quarter-edge-slave", x: 1, y: 0.25 };
-    const quarterModel = { ...refined, nodes: [...refined.nodes, quarterNode] };
+    const threeQuarterNode = { id: "three-quarter-edge-slave", x: 1, y: 0.75 };
+    const quarterModel = { ...refined, nodes: [...refined.nodes, quarterNode, threeQuarterNode] };
     const quarterConstraint = {
       ...midpointConstraint, slaveNodeId: quarterNode.id, x: quarterNode.x, y: quarterNode.y,
       weights: [0.75, 0.25] as [number, number]
     };
-    const dense = solveQ4_2D(quarterModel, "plane-stress", [quarterConstraint]);
-    const sparse = solveQ4_2DSparse(quarterModel, "plane-stress", { tolerance: 1e-10 }, [quarterConstraint]);
+    const threeQuarterConstraint = {
+      ...midpointConstraint, slaveNodeId: threeQuarterNode.id, x: threeQuarterNode.x, y: threeQuarterNode.y,
+      weights: [0.25, 0.75] as [number, number]
+    };
+    const dense = solveQ4_2D(quarterModel, "plane-stress", [quarterConstraint, threeQuarterConstraint]);
+    const sparse = solveQ4_2DSparse(quarterModel, "plane-stress", { tolerance: 1e-10 }, [quarterConstraint, threeQuarterConstraint]);
     const [a, b] = quarterConstraint.masterNodeIds;
     for (const result of [dense, sparse]) {
       expect(result.displacement[quarterNode.id].ux).toBeCloseTo(0.75 * result.displacement[a].ux + 0.25 * result.displacement[b].ux, 12);
       expect(result.displacement[quarterNode.id].uy).toBeCloseTo(0.75 * result.displacement[a].uy + 0.25 * result.displacement[b].uy, 12);
+      expect(result.displacement[threeQuarterNode.id].ux).toBeCloseTo(0.25 * result.displacement[a].ux + 0.75 * result.displacement[b].ux, 12);
+      expect(result.displacement[threeQuarterNode.id].uy).toBeCloseTo(0.25 * result.displacement[a].uy + 0.75 * result.displacement[b].uy, 12);
     }
     expect(sparse.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
   });
