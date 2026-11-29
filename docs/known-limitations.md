@@ -93,13 +93,15 @@ The following are explicit gaps or future work, not implemented features. The en
 - Solver performance comparisons must include fill-in, peak memory, runtime, residual, equilibrium and QoI error; no method is assumed universally superior.
 
 ### Affine multipoint constraints
-- Nonzero prescribed support displacements and affine hanging-node interpolation are implemented in the CST/Q4 paths. Dense Q4 includes chained hanging-node constraint tests; sparse Q4 has nonzero prescribed slave interpolation coverage.
-- Sparse Q4 chained constraints on a connected, loaded mesh, plus independent reaction/equilibrium recovery, still require dedicated tests. The full affine MPC expression u = Tq + g must not be treated as proven for every topology merely from the basic tests.
+- Nonzero prescribed support displacements and affine hanging-node interpolation are implemented in the CST/Q4 paths.
+- Dense Q4, sparse PCG Q4 and sparse-direct Q4 now have a connected, loaded chained-hanging-node regression that compares displacements and generalized reactions and checks force balance.
+- Evidence covers the tested two-link hanging-node topology only. It does not prove every possible constraint graph, arbitrary affine MPC system, or every reaction-recovery configuration.
 
 ### Q4 locking and formulation robustness
-- Existing Q4 support does not establish robustness against shear locking or volumetric locking.
-- EAS/incompatible modes, B-bar/mixed approaches and hourglass-controlled reduced integration are not to be advertised as supported until implemented and verified.
-- Plane stress and plane strain near-incompressible behaviour require separate evidence.
+- Plane-strain Q4 has an element-averaged volumetric B-bar operator in stiffness assembly and stress recovery, with affine patch and near-incompressible algebraic-consistency tests. This is targeted volumetric-locking treatment, not a general proof of locking reduction.
+- A Timoshenko-reference cantilever diagnostic exists, but broad slenderness, mesh-distortion and convergence evidence is not sufficient to establish shear-locking robustness.
+- Shear-locking treatment (for example, an independently verified assumed-strain/EAS formulation) remains open. EAS/incompatible modes and hourglass-controlled reduced integration are not advertised as implemented.
+- Plane-stress and plane-strain near-incompressible behaviour require separate evidence.
 
 ### Physical model and formulation decisions
 - Physical model selection, element/formulation selection and solver selection must remain separate.
@@ -110,7 +112,9 @@ The following are explicit gaps or future work, not implemented features. The en
 - Gmsh, Netgen, MMG and CGAL are evaluation candidates with different roles; none is declared integrated or licensed for redistribution until technical and license reviews are complete.
 
 ### Product workflow, offline use and security
-- A complete user-facing 2D workflow, robust project save/reopen/export, installable PWA/offline workflow, mobile acceptance, safe import pipeline and comprehensive security controls remain staged product work.
+- Truss, CST and Q4 workspaces provide model editing, supported meshing, solving, contour/probe inspection, local IndexedDB save/reopen, project import/export and engineering reports. This is a meaningful 2D workflow, but not a complete CAD/BIM-to-analysis workflow or a general-purpose model editor.
+- A PWA manifest, service worker and app-shell caching are present. Full offline acceptance across browser/device combinations, cache migration and storage-quota failure recovery still require dedicated testing; local browser storage is not an archive.
+- Project imports have a 20 MB limit and schema/geometry validation. Comprehensive security hardening (including deployment headers/CSP, dependency monitoring and adversarial file testing) is not yet established.
 - WebGPU visualization is distinct from GPU solving. Neither is implied by current browser rendering.
 - Image interpretation must not silently create or modify engineering inputs; user confirmation is required.
 - Code checks, MATLAB-like console, broad uncertainty quantification and digital-twin features are later capabilities, not current claims.
@@ -130,7 +134,7 @@ The central solver manager now exposes the existing Q4 sparse-direct Cholesky pa
 
 The current MPC implementation already handles nonzero prescribed support displacements in CST and Q4. Dense Q4, sparse PCG and sparse-direct Q4 now have a connected, loaded chained-hanging-node regression that compares displacements and generalized reactions and checks force balance. This evidence covers the tested two-link topology; it does not prove every possible constraint graph or arbitrary affine MPC system.
 
-Solver-contract, B-bar, Q4 sparse-ordering and solver-manager capacity changes have separate successful CI checkpoints; the current latest commit must be checked against its own workflow before this register is marked current.
+Latest code checkpoint before this register update: commit `22dff6a26e1be62272b1c28979cb1811c41fc582`, CI workflow run `46288598605` completed successfully. It reports 52 test files passed, 3 skipped, and a successful production build.
 
 
 ## Latest sparse-ordering benchmark scope
@@ -145,7 +149,7 @@ The shared Q4 element kernel now applies an element-averaged volumetric strain-d
 
 ## Solver contract validation scope
 
-The version-1 solver boundary validates SI envelope metadata, analysis/formulation selection, node IDs and finite coordinates, material bounds, element connectivity and references, nodal loads/supports, and optional edge/body actions for the current 2D truss/CST/Q4 payloads. Capability declarations now include supported result quantities; requests for unsupported quantities and unguaranteed runtime/memory ceilings are rejected rather than silently ignored. The adapter checks relative residual, force imbalance and a requested absolute residual. This is input-contract validation, not a proof that the model is physically well-posed, sufficiently constrained, dimensionally consistent beyond the declared SI convention, or suitable for a real structure. Engine-specific numerical checks and independent adapter conformance tests remain required.
+The version-1 solver boundary validates SI envelope metadata, analysis/formulation selection, node IDs and finite coordinates, material bounds, element connectivity and references, nonzero truss member length, CST area, Q4 orientation/convexity, nodal loads/supports, and optional edge/body actions for the current 2D truss/CST/Q4 payloads. Capability declarations now include supported result quantities; requests for unsupported quantities and unguaranteed runtime/memory ceilings are rejected rather than silently ignored. The adapter checks relative residual, force imbalance and a requested absolute residual. This is input-contract validation, not a proof that the model is physically well-posed, sufficiently constrained, dimensionally consistent beyond the declared SI convention, or suitable for a real structure. Engine-specific numerical checks and independent adapter conformance tests remain required.
 
 
 ## Solver-manager capacity guard
