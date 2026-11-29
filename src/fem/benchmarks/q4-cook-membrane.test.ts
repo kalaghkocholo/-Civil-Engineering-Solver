@@ -5,7 +5,7 @@ describe("Cook membrane Q4 shear-locking benchmark", () => {
   it("reproduces the published standard-Q4 tip-displacement convergence trend", () => {
     const results = runQ4CookMembraneStudy([2, 4, 8, 16, 24, 31]);
     expect(results.map(row => row.divisions)).toEqual([2, 4, 8, 16, 24, 31]);
-    results.forEach((row, index) => {
+    results.forEach(row => {
       expect(row.tipUy).toBeGreaterThan(0);
       expect(Number.isFinite(row.relativeErrorToReference)).toBe(true);
       expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
