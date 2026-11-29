@@ -65,6 +65,17 @@ describe("TypeScript continuum engine adapter", () => {
     expect(result.results?.equilibrium?.relativeForceImbalance).toBeLessThanOrEqual(1e-8);
   });
 
+  it("returns only the quantities of interest requested by the caller", async () => {
+    const adapter = new TypeScriptContinuumSolverAdapter();
+    const result = await adapter.solve({ ...request, quantities: ["stress"] });
+    expect(result.status).toBe("completed");
+    expect(result.results?.stresses).toHaveLength(4);
+    expect(result.results?.displacements).toBeUndefined();
+    expect(result.results?.reactions).toBeUndefined();
+    expect(result.results?.strains).toBeUndefined();
+    expect(result.results?.equilibrium).toBeUndefined();
+  });
+
   it("returns explicit diagnostics for unsupported model families", async () => {
     const adapter = new TypeScriptContinuumSolverAdapter();
     const trussRequest = {

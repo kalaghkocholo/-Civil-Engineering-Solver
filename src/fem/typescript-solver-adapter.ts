@@ -171,8 +171,10 @@ function normalizeResult(
   const runtimeMs = Math.max(0, Date.now() - startedAt);
   const absoluteResidual = result.freeDofResidual;
   return {
-    displacements: displacementEntries.map(([entityId, value]) => ({ entityId, ux: value.ux, uy: value.uy })),
-    reactions: reactionEntries.map(([entityId, value]) => ({ entityId, rx: value.rx, ry: value.ry })),
+    displacements: request.quantities.includes("displacement")
+      ? displacementEntries.map(([entityId, value]) => ({ entityId, ux: value.ux, uy: value.uy })) : undefined,
+    reactions: request.quantities.includes("reaction")
+      ? reactionEntries.map(([entityId, value]) => ({ entityId, rx: value.rx, ry: value.ry })) : undefined,
     stresses: request.quantities.includes("stress") ? stresses : undefined,
     strains: request.quantities.includes("strain") ? strains : undefined,
     equilibrium: request.quantities.includes("equilibrium") ? {
