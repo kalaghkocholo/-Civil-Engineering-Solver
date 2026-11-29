@@ -18,8 +18,12 @@ describe("Q4 sparse PCG versus direct Cholesky benchmark", () => {
       expect(row.sparseDirect.freeDofResidual).toBeLessThan(1e-3);
       expect(row.pcg.forceBalance).toBeLessThan(1e-3);
       expect(row.sparseDirect.forceBalance).toBeLessThan(1e-3);
+      expect(row.pcg.normalizedForceBalance).toBeLessThanOrEqual(1e-8);
+      expect(row.sparseDirect.normalizedForceBalance).toBeLessThanOrEqual(1e-8);
       expect(row.pcg.momentBalance).toBeLessThan(1e-3);
       expect(row.sparseDirect.momentBalance).toBeLessThan(1e-3);
+      expect(row.pcg.normalizedMomentBalance).toBeLessThanOrEqual(1e-8);
+      expect(row.sparseDirect.normalizedMomentBalance).toBeLessThanOrEqual(1e-8);
       expect(row.pcg.factorNonzeros).toBeNull();
       expect(row.sparseDirect.factorNonzeros).toBeGreaterThan(0);
       expect(row.sparseDirect.fillInNonzeros).toBeGreaterThanOrEqual(0);
