@@ -41,14 +41,16 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p artifacts
-          npx vitest run src/fem/benchmarks/q4-sparse-ordering-production.test.ts --reporter=verbose --no-color 2>&1 | tee artifacts/q4-sparse-ordering.log | sed -n 's/^Q4_ORDERING_PRODUCTION_JSON //p' > artifacts/q4-sparse-ordering.json
+          npx vitest run src/fem/benchmarks/q4-sparse-ordering-production.test.ts --reporter=verbose --no-color 2>&1 | tee artifacts/q4-sparse-ordering.log
+          sed -n 's/^Q4_ORDERING_PRODUCTION_JSON //p' artifacts/q4-sparse-ordering.log > artifacts/q4-sparse-ordering.json
           test -s artifacts/q4-sparse-ordering.json
-      - name: Upload numerical evidence
+      - name: Upload numerical evidence and failure log
+        if: always()
         uses: actions/upload-artifact@v6
         with:
           name: q4-sparse-ordering-${{ github.sha }}
           path: |
             artifacts/q4-sparse-ordering.json
             artifacts/q4-sparse-ordering.log
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 90
