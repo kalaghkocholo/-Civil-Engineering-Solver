@@ -2,12 +2,15 @@ import { describe, expect, it } from "vitest";
 import { runQ4SparseOrderingBenchmark } from "./q4-sparse-ordering";
 
 describe("Q4 sparse direct ordering benchmark", () => {
-  it("compares all three orderings on increasing structured Q4 meshes without assuming a winner", () => {
+  it("compares all three orderings on affine patch and loaded cantilever cases without assuming a winner", () => {
     const rows = runQ4SparseOrderingBenchmark([12, 16, 20], { repetitions: 1 });
-    expect(rows.map(row => row.divisions)).toEqual([12, 16, 20]);
-    expect(rows.map(row => row.freeDofs)).toEqual([242, 450, 722]);
+    expect(rows.map(row => row.scenario)).toEqual(["affine-patch", "cantilever", "affine-patch", "cantilever", "affine-patch", "cantilever"]);
+    expect(rows.map(row => row.divisions)).toEqual([12, 12, 16, 16, 20, 20]);
+    expect(rows.filter(row => row.scenario === "affine-patch").map(row => row.freeDofs)).toEqual([242, 450, 722]);
+    expect(rows.filter(row => row.scenario === "cantilever").map(row => row.freeDofs)).toEqual([312, 544, 840]);
     for (const row of rows) {
       expect(row.totalDofs).toBe(row.nodes * 2);
+      expect(row.timingSamples).toBeUndefined();
       expect(row.elements).toBe(row.divisions ** 2);
       expect(row.natural.timingSamples).toBe(1);
       expect(row.rcm.timingSamples).toBe(1);

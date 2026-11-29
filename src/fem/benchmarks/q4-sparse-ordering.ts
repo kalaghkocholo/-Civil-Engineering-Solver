@@ -10,6 +10,7 @@ const affine = (x: number, y: number) => ({
 });
 
 export type Q4OrderingBenchmarkRow = {
+  scenario: "affine-patch" | "cantilever";
   divisions: number;
   nodes: number;
   elements: number;
@@ -32,7 +33,7 @@ export type Q4OrderingBenchmarkRow = {
   maximumReactionDifference: number;
 };
 
-function createAffinePatch(divisions: number): PlaneStressQ4Model {
+function createStructuredMesh(divisions: number): Pick<PlaneStressQ4Model, "nodes" | "elements" | "materials"> {
   if (!Number.isSafeInteger(divisions) || divisions < 2) {
     throw new Error("Q4 ordering benchmark divisions must be an integer of at least 2.");
   }
@@ -53,15 +54,41 @@ function createAffinePatch(divisions: number): PlaneStressQ4Model {
       });
     }
   }
-  const boundary = nodes.filter(node =>
-    node.x === 0 || node.x === 2 || node.y === 0 || node.y === 1
+  return { nodes, elements, materials: [{ id: "benchmark-material", E, nu, thickness }] };
+}
+
+function createBenchmarkModel(
+  divisions: number,
+  scenario: Q4OrderingBenchmarkRow["scenario"]
+): PlaneStressQ4Model {
+  const mesh = createStructuredMesh(divisions);
+  if (scenario === "affine-patch") {
+    const boundary = mesh.nodes.filter(node =>
+      node.x === 0 || node.x === 2 || node.y === 0 || node.y === 1
+    );
+    return {
+      ...mesh,
+      loads: [],
+      supports: boundary.map(node => ({ node: node.id, ...affine(node.x, node.y) }))
+    };
+  }
+
+  const leftBoundary = mesh.nodes.filter(node => node.x === 0);
+  const rightElements = mesh.elements.filter(element =>
+    element.nodes[1].startsWith(`N${divisions}_`)
+    && element.nodes[2].startsWith(`N${divisions}_`)
   );
   return {
-    nodes,
-    elements,
-    materials: [{ id: "benchmark-material", E, nu, thickness }],
+    ...mesh,
     loads: [],
-    supports: boundary.map(node => ({ node: node.id, ...affine(node.x, node.y) }))
+    supports: leftBoundary.map(node => ({ node: node.id, ux: 0, uy: 0 })),
+    edgeTractions: rightElements.map(element => ({
+      id: `right-traction-${element.id}`,
+      element: element.id,
+      edge: 1,
+      tx: 1e6,
+      ty: 0
+    }))
   };
 }
 
@@ -72,13 +99,13 @@ function elapsedSolve(
 ) {
   const elapsed: number[] = [];
   let result: ReturnType<typeof solveQ4_2DSparse> | undefined;
+  const solve = () => solveQ4_2DSparse(model, "plane-stress", { linearSolver: "sparse-direct", ordering });
+  // Warm up the code path once; exclude this run from the reported samples.
+  result = solve();
   for (let sample = 0; sample < repetitions; sample++) {
-    const started = Date.now();
-    result = solveQ4_2DSparse(model, "plane-stress", {
-      linearSolver: "sparse-direct",
-      ordering
-    });
-    elapsed.push(Date.now() - started);
+    const started = typeof performance !== "undefined" ? performance.now() : Date.now();
+    result = solve();
+    elapsed.push((typeof performance !== "undefined" ? performance.now() : Date.now()) - started);
   }
   if (!result || result.solver.method !== "sparse-direct-cholesky"
     || result.solver.ordering !== ordering
@@ -119,8 +146,8 @@ export function runQ4SparseOrderingBenchmark(
     || new Set(divisions).size !== divisions.length) {
     throw new Error("Q4 ordering benchmark requires unique integer mesh divisions of at least 2.");
   }
-  return divisions.map(count => {
-    const model = createAffinePatch(count);
+  return divisions.flatMap(count => (["affine-patch", "cantilever"] as const).map(scenario => {
+    const model = createBenchmarkModel(count, scenario);
     const natural = elapsedSolve(model, "natural", repetitions);
     const rcm = elapsedSolve(model, "rcm", repetitions);
     const minimumDegree = elapsedSolve(model, "minimum-degree", repetitions);
@@ -137,18 +164,17 @@ export function runQ4SparseOrderingBenchmark(
       }
     }
     return {
+      scenario,
       divisions: count,
       nodes: model.nodes.length,
       elements: model.elements.length,
       totalDofs: model.nodes.length * 2,
-      freeDofs: natural.result.solver.factorNonzeros === undefined
-        ? 0
-        : model.nodes.length * 2 - model.supports.length * 2,
+      freeDofs: model.nodes.length * 2 - model.supports.length * 2,
       natural: natural.metrics,
       rcm: rcm.metrics,
       minimumDegree: minimumDegree.metrics,
       maximumDisplacementDifference,
       maximumReactionDifference
     };
-  });
+  }));
 }
