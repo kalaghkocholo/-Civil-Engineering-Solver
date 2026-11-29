@@ -110,13 +110,20 @@ function centerCovariantToCartesian(nodes: [Node2D, Node2D, Node2D, Node2D]) {
   const yEta = (-nodes[0].y - nodes[1].y + nodes[2].y + nodes[3].y) / 4;
   const determinantJ0 = xXi * yEta - xEta * yXi;
   if (!(determinantJ0 > 0) || !Number.isFinite(determinantJ0)) throw new Error("Q4 EAS5 requires a positive center Jacobian.");
-  const covariantFromCartesian = [
-    [xXi * xXi, yXi * yXi, xXi * yXi],
-    [xEta * xEta, yEta * yEta, xEta * yEta],
-    [2 * xXi * xEta, 2 * yXi * yEta, xXi * yEta + xEta * yXi]
+  // DIANA Theory Manual, Assumed Strain Concepts, Eq. (22):
+  // eps_phys = (J0/J) J0^{-T} eps_iso J0^{-1}.
+  // Therefore the engineering-strain map is F0(T) with T = J0^{-T}.
+  const inverseDeterminant = 1 / determinantJ0;
+  const t11 = yEta * inverseDeterminant;
+  const t12 = -xEta * inverseDeterminant;
+  const t21 = -yXi * inverseDeterminant;
+  const t22 = xXi * inverseDeterminant;
+  const transform = [
+    [t11 * t11, t21 * t21, 2 * t11 * t21],
+    [t12 * t12, t22 * t22, 2 * t12 * t22],
+    [t11 * t12, t21 * t22, t11 * t22 + t12 * t21]
   ];
-  // Tensor pull-back uses the inverse transpose of the center-Jacobian strain map.
-  return { determinantJ0, transform: transpose(inverse3(covariantFromCartesian)) };
+  return { determinantJ0, transform };
 }
 
 /**
