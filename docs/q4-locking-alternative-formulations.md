@@ -118,3 +118,12 @@ Literature reports that Q1/E4 can remove shear and volumetric locking for undist
 - Simo & Rifai, enhanced assumed strain formulation (Hu–Washizu basis), cited in the thesis and subsequent EAS literature.
 - *Artificial instabilities of finite elements for nonlinear elasticity: Analysis and remedies* (2023), Q1/E4, Q1/E4T and locking/hourglass discussion: https://doi.org/10.1002/nme.7224
 - *Extension of the enhanced assumed strain method based on the structure of polyconvex strain-energy functions* (2019), Q1/E4T and alternative EAS formulations: https://doi.org/10.1002/nme.6284
+
+
+## 6. Evidence update
+
+- On Cook midpoint and slender cantilever shear-locking diagnostics, Pian–Sumihara Q1/PS materially improved the standard Q4 displacement error.
+- On the near-incompressible plane-strain Lamé cylinder, both standard Q4 with B-bar and Q1/PS converged monotonically below 0.1% displacement error on the finest tested mesh; standard Q4 B-bar was about twice as accurate in that case.
+- The automatic sparse preconditioner selected IC(0) on smaller cylinder meshes and fell back to Jacobi-PCG on larger near-incompressible systems. The fallback is observable through the solver result metadata.
+- These results support an explicit formulation choice informed by model characteristics, not a universal Q1/PS default or an unvalidated automatic selector.
+- Production data and limitations are recorded in docs/production-evidence-review-2026-11-29.md.
