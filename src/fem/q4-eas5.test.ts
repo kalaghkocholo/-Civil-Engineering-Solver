@@ -6,7 +6,6 @@ import { computeQ4EAS5ElementMatrices, recoverQ4EAS5ElementState } from "./q4-ea
 
 const material: PlaneStressMaterial2D = { id: "EAS5-M", E: 210e9, nu: 0.3, thickness: 0.2 };
 type Quad = [Node2D, Node2D, Node2D, Node2D];
-type Formulation = "plane-stress" | "plane-strain";
 
 function affineDisplacement(nodes: Node2D[]): [number, number, number, number, number, number, number, number] {
   return nodes.flatMap(node => [
