@@ -64,19 +64,39 @@ export function createQ4ManufacturedSolutionModel(divisions: number): PlaneStres
   };
 }
 
+const ERROR_GAUSS = [
+  { point: -Math.sqrt(3 / 5), weight: 5 / 9 },
+  { point: 0, weight: 8 / 9 },
+  { point: Math.sqrt(3 / 5), weight: 5 / 9 }
+] as const;
+
+function q4JacobianDeterminant(
+  nodes: Array<{ x: number; y: number }>, xi: number, eta: number
+): number {
+  const dXi = [
+    -(1 - eta) / 4, (1 - eta) / 4, (1 + eta) / 4, -(1 + eta) / 4
+  ];
+  const dEta = [
+    -(1 - xi) / 4, -(1 + xi) / 4, (1 + xi) / 4, (1 - xi) / 4
+  ];
+  const dxDxi = nodes.reduce((sum, node, i) => sum + dXi[i] * node.x, 0);
+  const dyDxi = nodes.reduce((sum, node, i) => sum + dXi[i] * node.y, 0);
+  const dxDeta = nodes.reduce((sum, node, i) => sum + dEta[i] * node.x, 0);
+  const dyDeta = nodes.reduce((sum, node, i) => sum + dEta[i] * node.y, 0);
+  return dxDxi * dyDeta - dxDeta * dyDxi;
+}
+
 function computeRelativeL2DisplacementError(
   model: PlaneStressQ4Model,
-  displacement: Record<string, { ux: number; uy: number }>,
-  elementStates: Record<string, { integrationPoints: Array<{ xi: number; eta: number; determinantJ: number }> }>
+  displacement: Record<string, { ux: number; uy: number }>
 ): number {
   const nodeById = new Map(model.nodes.map(node => [node.id, node]));
   let errorSquared = 0;
   let exactSquared = 0;
   for (const element of model.elements) {
     const nodes = element.nodes.map(id => nodeById.get(id)!);
-    const state = elementStates[element.id];
-    for (const point of state.integrationPoints) {
-      const shape = q4ShapeFunctions(point.xi, point.eta);
+    for (const xi of ERROR_GAUSS) for (const eta of ERROR_GAUSS) {
+      const shape = q4ShapeFunctions(xi.point, eta.point);
       const position = nodes.reduce((sum, node, index) => ({
         x: sum.x + shape[index] * node.x,
         y: sum.y + shape[index] * node.y
@@ -86,7 +106,11 @@ function computeRelativeL2DisplacementError(
         uy: sum.uy + shape[index] * displacement[node.id].uy
       }), { ux: 0, uy: 0 });
       const exact = exactDisplacement(position.x, position.y);
-      const weight = point.determinantJ * model.materials[0].thickness;
+      const determinantJ = q4JacobianDeterminant(nodes, xi.point, eta.point);
+      if (!(determinantJ > 0) || !Number.isFinite(determinantJ)) {
+        throw new Error(`Manufactured Q4 element ${element.id} has an invalid Jacobian during L2 error integration.`);
+      }
+      const weight = xi.weight * eta.weight * determinantJ * model.materials[0].thickness;
       errorSquared += ((numerical.ux - exact.ux) ** 2 + (numerical.uy - exact.uy) ** 2) * weight;
       exactSquared += (exact.ux ** 2 + exact.uy ** 2) * weight;
     }
@@ -111,7 +135,7 @@ export function runQ4ManufacturedSolutionStudy(
       ordering: "rcm"
     });
     const relativeL2DisplacementError = computeRelativeL2DisplacementError(
-      model, result.displacement, result.elements
+      model, result.displacement
     );
     const previous = rows[rows.length - 1];
     const observedL2Order = previous
