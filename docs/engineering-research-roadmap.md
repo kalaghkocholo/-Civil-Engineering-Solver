@@ -232,3 +232,11 @@ The observed-order utility is now exposed by the three-or-more-level Q4 Kirsch c
 - Q4 stress is sampled at the nearest 2x2 Gauss point; CST stress is constant within each triangle and sampled at the nearest triangle centroid. Both distances are reported, since the sampling points are not collocated.
 - The cross-check reports residuals, force balance, RMS analytical errors and formulation difference. CST is an independent element formulation but shares the sparse linear-algebra family and mesh nodes; it is not an independent software implementation.
 - Agreement is diagnostic only. Mesh convergence, domain sensitivity and experimental validation remain separate requirements.
+
+
+### Two-material interface patch benchmark (2026-11-29)
+
+- Added a conforming rectangular Q4 mesh with a horizontal perfectly bonded interface aligned to element edges; the same mesh is split into CST triangles for a second element-formulation check.
+- Both materials have distinct Young's moduli and a common Poisson ratio. An exact affine plane-stress field is prescribed: epsilon_x = constant, epsilon_y = -nu*epsilon_x, sigma_yy = tau_xy = 0, and sigma_xx = E*epsilon_x.
+- The benchmark checks displacement error at shared interface nodes, interface traction continuity (sigma_yy and tau_xy on the horizontal interface), piecewise sigma_xx values and their expected E ratio, solver residual and global force balance.
+- The tangential stress sigma_xx is expected to jump across this interface; requiring it to be continuous would be physically incorrect. This is a manufactured/patch verification case, not experimental validation or a model for debonding/imperfect interfaces.
