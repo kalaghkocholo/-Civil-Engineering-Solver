@@ -138,8 +138,9 @@ export function computeQ4EAS5ElementMatrices(
   const R = Array.from({ length: 5 }, () => Array(8).fill(0) as number[]);
   const enhancedStrainMatrices = base.integrationPoints.map(point =>
     eas5Modes(point.xi, point.eta, point.determinantJ, determinantJ0, transform));
-  // The fifth Simo-Rifai mode contains (xi^2 - eta^2), which vanishes at
-  // every 2x2 Gauss point. A 3x3 rule is therefore required to keep H full-rank.
+  // The fifth Simo-Rifai mode has a (xi^2 - eta^2) shear component.
+  // At 2x2 Gauss points that component vanishes; 3x3 quadrature samples it
+  // and integrates the higher-order enhanced-strain interpolation more faithfully.
   const gauss = [-Math.sqrt(3 / 5), 0, Math.sqrt(3 / 5)];
   const gaussWeights = [5 / 9, 8 / 9, 5 / 9];
   for (let iXi = 0; iXi < 3; iXi++) for (let iEta = 0; iEta < 3; iEta++) {
