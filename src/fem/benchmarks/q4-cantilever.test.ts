@@ -16,7 +16,12 @@ describe("Q4 cantilever bending benchmark", () => {
       expect(row.analyticalTimoshenkoDeflection).toBeGreaterThan(0);
       expect(Number.isFinite(row.relativeDeflectionError)).toBe(true);
       expect(row.forceBalance).toBeLessThan(1e-5);
+      expect(Math.abs(row.momentBalanceResidual)).toBeLessThan(1e-5);
       expect(Number.isFinite(row.freeDofResidual)).toBe(true);
+      expect(row.meshQuality.minScaledJacobian).toBeGreaterThan(0);
+      expect(row.meshQuality.maxAspectRatio).toBeGreaterThanOrEqual(1);
+      expect(row.meshQuality.maxSkewness).toBeGreaterThanOrEqual(0);
+      expect(row.meshQuality.warningCount).toBeGreaterThanOrEqual(0);
       expect(Number.isFinite(row.elapsedMs)).toBe(true);
       expect(row.elapsedMs).toBeGreaterThanOrEqual(0);
       expect(row.structuralStiffnessNnzUpperBound).toBeGreaterThan(0);
