@@ -172,7 +172,7 @@ describe("Q4 hanging-node MPC enforcement", () => {
       masterNodeIds: [masterB, cycleNodeA.id] as [string, string]
     };
     expect(() => solveQ4_2D(cycleModel, "plane-stress", [cycleConstraintA, cycleConstraintB]))
-      .toThrow(/Cyclic Q4 hanging-node MPC/);
+      .toThrow(/does not match.*geometry/);
     const incompatible: PlaneStressQ4Model = {
       ...refined,
       supports: [...refined.supports, { node: constraints[0].slaveNodeId, ux: 1, uy: null }]
