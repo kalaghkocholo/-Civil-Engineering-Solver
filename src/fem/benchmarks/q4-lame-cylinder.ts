@@ -18,7 +18,7 @@ export type Q4LameCylinderRow = {
   momentBalanceResidual: number;
   solverIterations: number;
   solverMethod: string;
-  requestedPreconditioner: "auto";
+  requestedPreconditioner: "auto" | "ichol0" | "jacobi";
   fallbackReason: string | null;
   elementFormulation: Q4ElementFormulation;
 };
