@@ -67,6 +67,22 @@ describe("TypeScript continuum engine adapter", () => {
     expect(result.results).toBeUndefined();
   });
 
+  it("returns a failed result envelope for a physically unstable model instead of rejecting the promise", async () => {
+    const adapter = new TypeScriptContinuumSolverAdapter();
+    const unstableRequest: SolverRequest = {
+      ...request,
+      model: {
+        ...request.model,
+        model: { ...model, supports: [{ node: "A", ux: 0, uy: 0 }] }
+      }
+    };
+    const result = await adapter.solve(unstableRequest);
+    expect(result.status).toBe("failed");
+    expect(result.results).toBeUndefined();
+    expect(result.diagnostics[0].code).toBe("solver-execution-failed");
+    expect(result.diagnostics[0].message.length).toBeGreaterThan(0);
+  });
+
   it("returns an explicit failure envelope when actual DOFs exceed the declared resource budget", async () => {
     const adapter = new TypeScriptContinuumSolverAdapter();
     const result = await adapter.solve({

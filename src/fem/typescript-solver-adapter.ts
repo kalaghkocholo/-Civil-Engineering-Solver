@@ -48,6 +48,7 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
       };
     }
 
+    try {
     const startedAt = Date.now();
     const analysis = request.model.analysis;
     let data: SolverResultData;
@@ -125,6 +126,21 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
         message: "The computed result did not meet the requested residual or force-balance tolerance."
       }]
     };
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "Unknown numerical solver failure.";
+      return {
+        contractVersion: 1,
+        requestId: request.requestId,
+        modelId: request.model.modelId,
+        engine: { engineId: ENGINE_ID, engineVersion: ENGINE_VERSION },
+        status: "failed",
+        diagnostics: [{
+          code: "solver-execution-failed",
+          severity: "error",
+          message
+        }]
+      };
+    }
   }
 }
 
