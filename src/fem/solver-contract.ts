@@ -294,11 +294,11 @@ export function validateSolverRequest(value: unknown): asserts value is SolverRe
     || new Set(value.quantities).size !== value.quantities.length) {
     throw new Error("Solver request quantities must be unique supported quantities of interest.");
   }
-  if (!finitePositive(value.tolerances.relativeResidual)
+  if (!finitePositive(value.tolerances.relativeResidual) || value.tolerances.relativeResidual >= 1
     || (value.tolerances.absoluteResidual !== undefined && !finitePositive(value.tolerances.absoluteResidual))
-    || !finitePositive(value.tolerances.forceBalanceRelative)
+    || !finitePositive(value.tolerances.forceBalanceRelative) || value.tolerances.forceBalanceRelative >= 1
     || !Number.isInteger(value.resourceLimits.maxDof) || (value.resourceLimits.maxDof as number) < 1) {
-    throw new Error("Solver request tolerances and resource limits must be finite and positive.");
+    throw new Error("Solver request relative residual and force-balance tolerances must be finite and in (0, 1); absolute tolerance and resource limits must be finite and positive.");
   }
   for (const key of ["maxRuntimeMs", "maxMemoryBytes"] as const) {
     const limit = value.resourceLimits[key];

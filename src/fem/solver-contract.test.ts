@@ -164,10 +164,22 @@ describe("versioned solver contract", () => {
     expect(isSolverRequestSupported(memoryRequest, capabilities).reasons).toContain("memory-budget-unsupported");
   });
 
-  it("rejects non-positive tolerances and invalid resource limits", () => {
+  it("rejects non-positive or non-relative tolerances and invalid resource limits", () => {
     expect(() => validateSolverRequest({
       ...request, tolerances: { ...request.tolerances, relativeResidual: 0 }
     })).toThrow(/finite and positive/i);
+    expect(() => validateSolverRequest({
+      ...request, tolerances: { ...request.tolerances, relativeResidual: 1 }
+    })).toThrow(/in \(0, 1\)/i);
+    expect(() => validateSolverRequest({
+      ...request, tolerances: { ...request.tolerances, relativeResidual: 2 }
+    })).toThrow(/in \(0, 1\)/i);
+    expect(() => validateSolverRequest({
+      ...request, tolerances: { ...request.tolerances, forceBalanceRelative: 1.5 }
+    })).toThrow(/in \(0, 1\)/i);
+    expect(() => validateSolverRequest({
+      ...request, tolerances: { ...request.tolerances, absoluteResidual: 1e-12 }
+    })).not.toThrow();
     expect(() => validateSolverRequest({
       ...request, resourceLimits: { maxDof: 0 }
     })).toThrow(/finite and positive/i);
