@@ -40,8 +40,8 @@ export type Q4MeshConvergenceStudy = {
   changes: Q4ConvergenceChange[];
   convergenceIndex: {
     characteristicSizes: number[];
-    maximumDisplacement: Q4ConvergenceIndexResult | null;
-    probeVonMises: Q4ConvergenceIndexResult | null;
+    maximumDisplacement: Q4ConvergenceIndexResult;
+    probeVonMises: Q4ConvergenceIndexResult;
   } | null;
   note: string;
 };
