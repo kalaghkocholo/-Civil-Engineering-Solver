@@ -147,7 +147,8 @@ function validateTrussPayload(model: Record<string, unknown>): void {
     if (!nodeIds.has(member.a) || !nodeIds.has(member.b)) throw new Error(`Truss member ${member.id} references a missing node.`);
     const a = nodeCoordinates.get(member.a)!;
     const b = nodeCoordinates.get(member.b)!;
-    if (Math.hypot(b.x - a.x, b.y - a.y) === 0) throw new Error(`Truss member ${member.id} has zero length.`);
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    if (!Number.isFinite(length) || length <= 0) throw new Error(`Truss member ${member.id} has zero or non-finite length.`);
     memberIds.add(member.id);
   }
   const supportNodes = new Set<string>();

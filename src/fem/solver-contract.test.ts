@@ -98,6 +98,19 @@ describe("versioned solver contract", () => {
     })).toThrow(/load/);
   });
 
+  it("rejects truss member lengths that overflow despite finite node coordinates", () => {
+    const trussEnvelope = {
+      contractVersion: SOLVER_CONTRACT_VERSION, modelId: "overflow-length", units: "SI",
+      analysis: { type: "linear-static", elementFamily: "truss-2d" },
+      model: {
+        nodes: [{ id: "A", x: -1e308, y: 0 }, { id: "B", x: 1e308, y: 0 }],
+        members: [{ id: "M1", a: "A", b: "B", E: 200e9, A: 0.01 }],
+        loads: [], supports: [{ node: "A", ux: true, uy: true }]
+      }
+    };
+    expect(() => validateSolverModelEnvelope(trussEnvelope)).toThrow(/non-finite length/);
+  });
+
   it("rejects zero-area CST geometry before dispatching to a numerical engine", () => {
     const cstEnvelope = {
       contractVersion: SOLVER_CONTRACT_VERSION, modelId: "degenerate-cst", units: "SI",
