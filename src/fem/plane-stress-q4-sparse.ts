@@ -7,6 +7,7 @@ import type { Node2D, PlaneStressQ4Model, PlaneStressMaterial2D } from "../domai
 import { computePlanarMomentBalance } from "./equilibrium";
 import { computeQ4ElementMatrices, q4ShapeFunctions, recoverQ4ElementState, type Q4ElementMatrices } from "./q4-element";
 import { computeQ4PianSumiharaElementMatrices, recoverQ4PianSumiharaElementState, type Q4PianSumiharaElementMatrices } from "./q4-pian-sumihara";
+import { computeQ4EAS5ElementMatrices, recoverQ4EAS5ElementState, type Q4EAS5ElementMatrices } from "./q4-eas5";
 import { evaluateQ4ElementQuality, summarizeQ4MeshQuality, type Q4ElementQuality } from "./q4-mesh-quality";
 import type { CSTFormulation } from "./plane-stress-cst";
 import type { PlaneStressQ4Result, Q4ElementFormulation } from "./plane-stress-q4";
@@ -377,7 +378,7 @@ export function solveQ4_2DSparse(
 ): SparsePlaneStressQ4Result {
   if (formulation !== "plane-stress" && formulation !== "plane-strain") throw new Error("Unsupported Q4 formulation.");
   const elementFormulation = options.elementFormulation ?? "standard";
-  if (elementFormulation !== "standard" && elementFormulation !== "pian-sumihara") {
+  if (elementFormulation !== "standard" && elementFormulation !== "pian-sumihara" && elementFormulation !== "eas5") {
     throw new Error("Unsupported Q4 element formulation.");
   }
   if (!model.nodes.length || !model.elements.length) throw new Error("Sparse Q4 model requires nodes and elements.");
@@ -407,7 +408,7 @@ export function solveQ4_2DSparse(
   const stiffness: SparseRows = Array.from({ length: dofCount }, () => new Map<number, number>());
   const force = Array(dofCount).fill(0) as number[];
   const elementData = new Map<string, {
-    dofs: number[]; matrices: Q4ElementMatrices | Q4PianSumiharaElementMatrices; nodes: [Node2D, Node2D, Node2D, Node2D]; material: PlaneStressMaterial2D
+    dofs: number[]; matrices: Q4ElementMatrices | Q4PianSumiharaElementMatrices | Q4EAS5ElementMatrices; nodes: [Node2D, Node2D, Node2D, Node2D]; material: PlaneStressMaterial2D
   }>();
   const elementById = new Map<string, PlaneStressQ4Model["elements"][number]>();
   const qualityRecords: Q4ElementQuality[] = [];
@@ -425,7 +426,9 @@ export function solveQ4_2DSparse(
     qualityRecords.push(evaluateQ4ElementQuality(element.id, nodes));
     const matrices = elementFormulation === "pian-sumihara"
       ? computeQ4PianSumiharaElementMatrices(nodes, material, formulation)
-      : computeQ4ElementMatrices(nodes, material, formulation);
+      : elementFormulation === "eas5"
+        ? computeQ4EAS5ElementMatrices(nodes, material, formulation)
+        : computeQ4ElementMatrices(nodes, material, formulation);
     const dofs = indices.flatMap(index => [2 * index, 2 * index + 1]);
     for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) addEntry(stiffness, dofs[i], dofs[j], matrices.stiffness[i][j]);
     elementData.set(element.id, { dofs, matrices, nodes, material });
@@ -624,7 +627,9 @@ export function solveQ4_2DSparse(
     const ue = data.dofs.map(dof => displacement[dof]) as [number, number, number, number, number, number, number, number];
     elements[element.id] = "assumedStress" in data.matrices
       ? { area: data.matrices.area, integrationPoints: recoverQ4PianSumiharaElementState(data.matrices, ue, data.material, formulation) }
-      : recoverQ4ElementState(data.matrices, ue, data.material, formulation);
+      : "internalH" in data.matrices
+        ? recoverQ4EAS5ElementState(data.matrices, ue, data.material, formulation)
+        : recoverQ4ElementState(data.matrices, ue, data.material, formulation);
   }
   const appliedX = model.loads.reduce((sum, load) => sum + load.fx, 0) + tractionX + bodyX;
   const appliedY = model.loads.reduce((sum, load) => sum + load.fy, 0) + tractionY + bodyY;
