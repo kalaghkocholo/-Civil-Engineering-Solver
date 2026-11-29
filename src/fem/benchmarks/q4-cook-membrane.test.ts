@@ -55,6 +55,8 @@ describe("Cook membrane Q4 shear-locking benchmark", () => {
     const { model, midEdgeNodeId } = createCookMembraneModel(8);
     const standard = solveQ4_2D(model, "plane-stress");
     const assumedStress = solveQ4_2D(model, "plane-stress", [], { elementFormulation: "pian-sumihara" });
+    expect(standard.elementFormulation).toBe("standard");
+    expect(assumedStress.elementFormulation).toBe("pian-sumihara");
     const standardUy = standard.displacement[midEdgeNodeId].uy;
     const assumedStressUy = assumedStress.displacement[midEdgeNodeId].uy;
     const standardError = Math.abs(standardUy - 23.9642) / 23.9642;
@@ -80,6 +82,8 @@ describe("Cook membrane Q4 shear-locking benchmark", () => {
     const assumedStress = solveQ4_2DSparse(model, "plane-stress", {
       linearSolver: "sparse-direct", ordering: "rcm", elementFormulation: "pian-sumihara"
     });
+    expect(standard.elementFormulation).toBe("standard");
+    expect(assumedStress.elementFormulation).toBe("pian-sumihara");
     const reference = 23.9642;
     const standardError = Math.abs(standard.displacement[midEdgeNodeId].uy - reference) / reference;
     const assumedStressError = Math.abs(assumedStress.displacement[midEdgeNodeId].uy - reference) / reference;
