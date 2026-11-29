@@ -51,6 +51,29 @@ describe("Cook membrane Q4 shear-locking benchmark", () => {
       }
     }
   }, 30_000);
+  it("integrates the Pian-Sumihara Q4 and improves the Cook midpoint quantity of interest", () => {
+    const { model, midEdgeNodeId } = createCookMembraneModel(8);
+    const standard = solveQ4_2D(model, "plane-stress");
+    const assumedStress = solveQ4_2D(model, "plane-stress", [], { elementFormulation: "pian-sumihara" });
+    const standardUy = standard.displacement[midEdgeNodeId].uy;
+    const assumedStressUy = assumedStress.displacement[midEdgeNodeId].uy;
+    const standardError = Math.abs(standardUy - 23.9642) / 23.9642;
+    const assumedStressError = Math.abs(assumedStressUy - 23.9642) / 23.9642;
+    expect(assumedStressUy).toBeGreaterThan(standardUy);
+    expect(assumedStressError).toBeLessThan(standardError);
+    expect(assumedStressError).toBeLessThan(0.03);
+    expect(assumedStress.freeDofResidual).toBeLessThan(1e-6);
+    expect(assumedStress.forceBalance.resultant).toBeLessThan(1e-8);
+    expect(Math.abs(assumedStress.momentBalance.residual)).toBeLessThan(1e-8);
+    expect(Object.keys(assumedStress.elements)).toHaveLength(model.elements.length);
+    for (const state of Object.values(assumedStress.elements)) {
+      expect(state.integrationPoints).toHaveLength(4);
+      for (const point of state.integrationPoints) {
+        expect(Number.isFinite(point.stress.sx)).toBe(true);
+        expect(Number.isFinite(point.strain.gammaXY)).toBe(true);
+      }
+    }
+  }, 30_000);
   it("builds the skew trapezoidal geometry and rejects invalid mesh levels", () => {
     const { model, tipNodeId, midEdgeNodeId } = createCookMembraneModel(4);
     const byId = new Map(model.nodes.map(node => [node.id, node]));
