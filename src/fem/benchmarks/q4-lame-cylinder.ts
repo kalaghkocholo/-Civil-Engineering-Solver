@@ -79,8 +79,8 @@ export function createQuarterLameCylinderModel(options: Required<Pick<Q4LameCyli
   }
   const supports = [];
   for (let i = 0; i <= nr; i++) {
-    supports.push({ node: id(i, 0), ux: false, uy: true });
-    supports.push({ node: id(i, nt), ux: true, uy: false });
+    supports.push({ node: id(i, 0), ux: null, uy: 0 });
+    supports.push({ node: id(i, nt), ux: 0, uy: null });
   }
   const model: PlaneStressQ4Model = {
     nodes, materials: [material], elements, loads: [], supports,
