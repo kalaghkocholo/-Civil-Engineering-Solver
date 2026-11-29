@@ -111,23 +111,25 @@ describe("Global Q4 plane-stress/plane-strain solver", () => {
         return i === 0 || i === 2 || j === 0 || j === 2;
       }).map(node => ({ node: node.id, ...affine(node.x, node.y) }))
     };
-    const result = solveQ4_2D(model, "plane-stress");
     const expectedSx = material.E / (1 - material.nu ** 2) * (ex + material.nu * ey);
     const expectedSy = material.E / (1 - material.nu ** 2) * (ey + material.nu * ex);
     const expectedTxy = material.E / (2 * (1 + material.nu)) * gamma;
     const centre = nodes.find(node => node.id === "W1_1")!;
-    expect(result.displacement[centre.id].ux).toBeCloseTo(affine(centre.x, centre.y).ux, 10);
-    expect(result.displacement[centre.id].uy).toBeCloseTo(affine(centre.x, centre.y).uy, 10);
-    for (const element of Object.values(result.elements)) for (const point of element.integrationPoints) {
-      expect(point.strain.ex).toBeCloseTo(ex, 10);
-      expect(point.strain.ey).toBeCloseTo(ey, 10);
-      expect(point.strain.gammaXY).toBeCloseTo(gamma, 10);
-      expect(point.stress.sx).toBeCloseTo(expectedSx, 2);
-      expect(point.stress.sy).toBeCloseTo(expectedSy, 2);
-      expect(point.stress.txy).toBeCloseTo(expectedTxy, 2);
+    for (const elementFormulation of ["standard", "eas5"] as const) {
+      const result = solveQ4_2D(model, "plane-stress", [], { elementFormulation });
+      expect(result.displacement[centre.id].ux).toBeCloseTo(affine(centre.x, centre.y).ux, 10);
+      expect(result.displacement[centre.id].uy).toBeCloseTo(affine(centre.x, centre.y).uy, 10);
+      for (const element of Object.values(result.elements)) for (const point of element.integrationPoints) {
+        expect(point.strain.ex).toBeCloseTo(ex, 10);
+        expect(point.strain.ey).toBeCloseTo(ey, 10);
+        expect(point.strain.gammaXY).toBeCloseTo(gamma, 10);
+        expect(point.stress.sx).toBeCloseTo(expectedSx, 2);
+        expect(point.stress.sy).toBeCloseTo(expectedSy, 2);
+        expect(point.stress.txy).toBeCloseTo(expectedTxy, 2);
+      }
+      expect(result.freeDofResidual).toBeLessThan(1e-3);
+      expect(result.forceBalance.resultant).toBeLessThan(1e-3);
     }
-    expect(result.freeDofResidual).toBeLessThan(1e-3);
-    expect(result.forceBalance.resultant).toBeLessThan(1e-3);
   });
 
   it("retains the affine patch at near-incompressible plane strain with B-bar", () => {
