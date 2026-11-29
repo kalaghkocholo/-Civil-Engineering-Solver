@@ -291,7 +291,7 @@ The observed-order utility is now exposed by the three-or-more-level Q4 Kirsch c
 - The production workflow accepts `max_cycles=1` or `2`; the artifacts reviewed so far were dispatched with `maxCycles=1`. A successful workflow is therefore evidence of a successful one-cycle paired matrix, not a completed multi-cycle production experiment.
 - The current matrix contains three mesh levels and two finite square-domain half-widths. Each global-Dörfler/critical-zone pair shares its base model and exact physical `sigma_yy` target coordinates, but achieved DOFs differ; the reviewed artifact showed approximately 2–10% pairwise gaps.
 - Adaptive QoI stress is evaluated at the exact physical target by inverse Q4 mapping. This removes nearest-Gauss sampling-location bias, not finite-element interpolation, faceted geometry or finite-domain error.
-- The immediate evidence gates are a two-cycle production artifact and a budget-matched strategy analysis. Because refinement is discrete, report achieved DOFs and a declared matching tolerance; do not describe nearest-DOF pairs as exactly equal budgets.
+- The immediate evidence gates are a two-cycle artifact from the six-case mesh/domain workflow and a production artifact from the separate achieved-DOF sweep. The matcher uses only actually solved meshes within a declared 3% gap tolerance; it does not assert exact budget equality.
 - These studies remain analytical-reference numerical diagnostics. They are not independent-software validation, experimental validation, certified error bounds or design certification.
 
 

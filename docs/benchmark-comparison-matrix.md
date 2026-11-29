@@ -24,7 +24,7 @@ The registry records each benchmark's quantity of interest (QoI), independent re
 
 ## Implementation decision
 
-Global Dörfler remains the default and critical-zone weighting remains opt-in. Inglis has a paired multi-level adaptive matrix and multi-cycle capability, but the production evidence reviewed to date is one-cycle and not budget-matched. Its next gates are a two-cycle production run and a controlled comparison at matched achieved DOFs (or an explicitly reported budget tolerance). The L-shape follows only after singularity-aware finite-radius indicators and sampling are established. Keep the interface patch as a verification gate until an interface-aware estimator and nonuniform independent reference exist.
+Global Dörfler remains the default and critical-zone weighting remains opt-in. Inglis has a paired multi-level adaptive matrix and multi-cycle capability, but the production evidence reviewed to date is one-cycle and not budget-matched. Its next gates are to dispatch the two-cycle six-case production workflow and the separate achieved-DOF sweep, then review both complete JSON artifacts. The L-shape follows only after singularity-aware finite-radius indicators and sampling are established. Keep the interface patch as a verification gate until an interface-aware estimator and nonuniform independent reference exist.
 
 ## Inglis adaptive comparison implementation
 
