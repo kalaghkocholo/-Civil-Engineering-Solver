@@ -19,6 +19,40 @@ function multiplyMatrixVector(matrix: number[][], vector: number[]) {
   return matrix.map(row => row.reduce((sum, value, index) => sum + value * vector[index], 0));
 }
 
+function symmetricEigenvalues(matrix: number[][]): number[] {
+  const scale = Math.max(...matrix.flat().map(value => Math.abs(value)));
+  const a = matrix.map(row => row.map(value => value / scale));
+  for (let iteration = 0; iteration < 2000; iteration++) {
+    let p = 0, q = 1, largest = 0;
+    for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) {
+      if (Math.abs(a[i][j]) > largest) {
+        largest = Math.abs(a[i][j]);
+        p = i;
+        q = j;
+      }
+    }
+    if (largest < 1e-14) break;
+    const tau = (a[q][q] - a[p][p]) / (2 * a[p][q]);
+    const t = Math.sign(tau || 1) / (Math.abs(tau) + Math.sqrt(1 + tau * tau));
+    const c = 1 / Math.sqrt(1 + t * t);
+    const s = t * c;
+    const app = a[p][p], aqq = a[q][q], apq = a[p][q];
+    a[p][p] = app - t * apq;
+    a[q][q] = aqq + t * apq;
+    a[p][q] = 0;
+    a[q][p] = 0;
+    for (let k = 0; k < a.length; k++) {
+      if (k === p || k === q) continue;
+      const akp = a[k][p], akq = a[k][q];
+      a[k][p] = c * akp - s * akq;
+      a[p][k] = a[k][p];
+      a[k][q] = s * akp + c * akq;
+      a[q][k] = a[k][q];
+    }
+  }
+  return a.map((row, index) => row[index]).sort((left, right) => left - right);
+}
+
 describe("Pian-Sumihara five-parameter Q4", () => {
   it.each([
     ["rectangle", [
@@ -58,6 +92,46 @@ describe("Pian-Sumihara five-parameter Q4", () => {
         expect(point.stress.sy).toBeCloseTo(expectedStress[1], 5);
         expect(point.stress.txy).toBeCloseTo(expectedStress[2], 5);
       }
+    }
+  });
+
+  it.each([
+    ["rectangle", [
+      { id: "A", x: 0, y: 0 }, { id: "B", x: 2, y: 0 },
+      { id: "C", x: 2, y: 1 }, { id: "D", x: 0, y: 1 }
+    ]],
+    ["skew quadrilateral", [
+      { id: "A", x: 0, y: 0 }, { id: "B", x: 2, y: 0.3 },
+      { id: "C", x: 2.2, y: 1.4 }, { id: "D", x: 0.1, y: 1 }
+    ]],
+    ["distorted convex quadrilateral", [
+      { id: "A", x: 0, y: 0 }, { id: "B", x: 2, y: 0 },
+      { id: "C", x: 2.6, y: 1.2 }, { id: "D", x: 0.2, y: 0.8 }
+    ]]
+  ])("has exactly three rigid-body modes and five positive deformational modes on a %s", (_name, nodes) => {
+    const quad = nodes as [Node2D, Node2D, Node2D, Node2D];
+    const stiffness = computeQ4PianSumiharaElementMatrices(quad, material).stiffness;
+    const eigenvalues = symmetricEigenvalues(stiffness);
+    expect(eigenvalues.slice(0, 3).every(value => Math.abs(value) < 1e-9)).toBe(true);
+    expect(eigenvalues[3]).toBeGreaterThan(1e-9);
+    expect(eigenvalues[7]).toBeGreaterThan(1e-9);
+
+    const centerX = quad.reduce((sum, node) => sum + node.x, 0) / 4;
+    const centerY = quad.reduce((sum, node) => sum + node.y, 0) / 4;
+    const length = Math.max(
+      Math.hypot(Math.max(...quad.map(node => node.x)) - Math.min(...quad.map(node => node.x)),
+        Math.max(...quad.map(node => node.y)) - Math.min(...quad.map(node => node.y))),
+      Number.MIN_VALUE
+    );
+    const rigidModes = [
+      quad.flatMap(() => [1, 0]),
+      quad.flatMap(() => [0, 1]),
+      quad.flatMap(node => [-(node.y - centerY) / length, (node.x - centerX) / length])
+    ];
+    const stiffnessScale = Math.max(...stiffness.flat().map(value => Math.abs(value)));
+    for (const mode of rigidModes) {
+      const residual = multiplyMatrixVector(stiffness, mode);
+      expect(Math.max(...residual.map(value => Math.abs(value))) / stiffnessScale).toBeLessThan(1e-10);
     }
   });
 
