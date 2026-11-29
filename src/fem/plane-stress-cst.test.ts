@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { PlaneStressCSTModel } from "../domain/model";
+import type { Node2D, PlaneStressCSTModel } from "../domain/model";
 import { computeCSTElementMatrices, solvePlaneStressCST } from "./plane-stress-cst";
 
 const material = { id: "steel", E: 210e9, nu: 0.3, thickness: 0.01 };
@@ -32,11 +32,11 @@ describe("CST plane-stress element formulation", () => {
   });
 
   it("computes CST area from local coordinate differences at large global offsets", () => {
-    const nodes = [
+    const nodes: [Node2D, Node2D, Node2D] = [
       { id: "A", x: 1e9, y: 1e9 },
       { id: "B", x: 1e9 + 1e-3, y: 1e9 },
       { id: "C", x: 1e9, y: 1e9 + 1e-3 }
-    ] as const;
+    ];
     const expectedArea = Math.abs(
       (nodes[1].x - nodes[0].x) * (nodes[2].y - nodes[0].y)
       - (nodes[1].y - nodes[0].y) * (nodes[2].x - nodes[0].x)
