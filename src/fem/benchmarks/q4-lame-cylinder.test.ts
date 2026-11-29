@@ -27,6 +27,30 @@ describe("near-incompressible Lamé cylinder Q4 benchmark", () => {
     );
   });
 
+  it.each([0.45, 0.49, 0.499])(
+    "compares available formulations over a near-incompressible Poisson-ratio sweep (nu=%s)",
+    poissonRatio => {
+      for (const elementFormulation of ["standard", "pian-sumihara", "eas5"] as const) {
+        const rows = runQ4LameCylinderStudy({
+          poissonRatio,
+          radialDivisions: [4, 8],
+          angularDivisions: [8, 16],
+          elementFormulation
+        });
+        expect(rows).toHaveLength(2);
+        for (const row of rows) {
+          expect(row.elementFormulation).toBe(elementFormulation);
+          expect(row.innerRelativeError).toBeGreaterThanOrEqual(0);
+          expect(row.outerRelativeError).toBeGreaterThanOrEqual(0);
+          expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
+          expect(row.forceBalance).toBeLessThan(1e-5);
+          expect(Math.abs(row.momentBalanceResidual)).toBeLessThan(1e-5);
+          expect(Number.isFinite(row.solverIterations)).toBe(true);
+        }
+      }
+    }, 60_000
+  );
+
   it("runs standard and Pian-Sumihara near-incompressible plane-strain solves", () => {
     for (const elementFormulation of ["standard", "pian-sumihara"] as const) {
       const rows = runQ4LameCylinderStudy({
