@@ -415,9 +415,11 @@ The following order supersedes any interpretation that the broad future feature 
 - Evaluate sparse direct SPD solving and robust iterative/preconditioned paths against current results.
 - [x] Establish a Cook membrane midpoint convergence matrix and Timoshenko-reference cantilever matrix for standard Q4; preserve raw evidence and mesh-quality/equilibrium diagnostics (workflow 46310851590).
 - [x] Implement Pian–Sumihara five-parameter assumed-stress Q1/PS as a separate element formulation and integrate it into dense and sparse Q4 solvers. Compare it with standard Q4 on identical Cook and slender-cantilever matrices (workflow 46311804882); evidence is in docs/production-evidence-review-2026-11-29.md.
-- [ ] Expand Q1/PS near-incompressible plane-strain, severe-distortion and rank/robustness coverage beyond the initial affine patch checks.
+- [x] Add a near-incompressible plane-strain Lamé cylinder comparison for standard Q4 B-bar and Q1/PS; both converge below 0.1% displacement error at the finest tested mesh (workflow 46312574949).
+- [ ] Expand Q1/PS severe-distortion, rank/robustness and additional near-incompressible geometries beyond this first Lamé benchmark.
 - [ ] Prototype Q1/E4T/EAS as a separate formulation after Q1/PS; include compression-instability and hourglass checks for any reduced-integration candidate. Design details are in docs/q4-locking-alternative-formulations.md.
-- [ ] Expand volumetric-locking coverage beyond the existing plane-strain B-bar consistency checks and quantify near-incompressible response.
+- [x] Quantify near-incompressible plane-strain response with a Lamé cylinder benchmark and mesh-convergence study (workflow 46312574949).
+- [ ] Extend volumetric-locking coverage to additional bending-dominated and distorted geometries; assess B-bar versus Q1/PS beyond the first cylinder case.
 - Report estimator effectivity only where a defensible reference error is available.
 
 **Exit gate:** accepted benchmark evidence and documented limitations for each supported 2D formulation and solver path.
