@@ -8,6 +8,8 @@ export type Q4HangingNodeConstraint = {
   y: number;
   masterNodeIds: [string, string];
   weights: [number, number];
+  /** Affine displacement offset [ux, uy] in metres; omitted means homogeneous MPC. */
+  offsets?: [number, number];
   dofs: ["ux", "uy"];
   refinedElementId: string;
   coarseElementId: string;
