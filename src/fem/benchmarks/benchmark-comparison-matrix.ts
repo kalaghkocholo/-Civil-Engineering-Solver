@@ -43,18 +43,18 @@ export const BENCHMARK_COMPARISON_MATRIX: readonly BenchmarkComparisonDefinition
     id: "inglis-elliptical-hole",
     title: "Finite plate with elliptical hole (Inglis/Oore)",
     formulationEvidence: ["Q4 plane stress", "CST formulation cross-check", "multi-level mesh and domain sensitivity"],
-    quantityOfInterest: "Major-axis sigma_yy at fixed x=a+offset targets; RMS normalized error and sampling distance.",
+    quantityOfInterest: "Major-axis sigma_yy recovered at exact fixed physical x=a+offset targets by inverse Q4 mapping; RMS normalized error and mapping residual.",
     independentReference: "Oore & Oore (2024), Eq. 37 major-axis analytical field for an infinite plate under remote y-tension.",
     adaptiveComparison: "multi-cycle-global-vs-critical-zone",
     fairComparisonRequirements: [
       "Pair global Dörfler and critical-zone strategies from the same base mesh at each mesh level and finite-domain size.",
       "Compare at least three increasing mesh resolutions and two increasing outer-domain sizes.",
-      "Report measured first-layer edge length, achieved DOFs and their fractional gap, fixed physical QoI errors, solver diagnostics and Gauss-point sampling offsets.",
+      "Report measured first-layer edge length, achieved DOFs and their fractional gap, fixed physical QoI errors, inverse-mapping residuals and solver diagnostics.",
       "Measure domain sensitivity against the largest finite domain at the same mesh level; do not label it an infinite-domain solution."
     ],
     exclusions: [
       "The paired strategy comparison does not enforce equal DOF budgets or equal runtime.",
-      "Finite square boundary, polygonal ellipse approximation and nearest-Gauss sampling remain discrepancy sources.",
+      "Finite square boundary, polygonal ellipse approximation and finite-element interpolation remain discrepancy sources; exact-point recovery removes nearest-Gauss location bias only.",
       "Q4/CST agreement is a formulation cross-check, not independent-software validation."
     ],
     validationClass: "analytical-reference-diagnostic"

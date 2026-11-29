@@ -28,6 +28,10 @@ describe("problem-specific benchmark comparison matrix", () => {
       expect(item.fairComparisonRequirements.length).toBeGreaterThan(0);
       expect(item.exclusions.length).toBeGreaterThan(0);
     }
+    expect(getBenchmarkComparisonDefinition("inglis-elliptical-hole").quantityOfInterest)
+      .toMatch(/exact fixed physical/);
+    expect(getBenchmarkComparisonDefinition("inglis-elliptical-hole").exclusions.join(" "))
+      .toMatch(/nearest-Gauss location bias/);
     expect(getBenchmarkComparisonDefinition("l-shape-reentrant-corner").quantityOfInterest)
       .toMatch(/nonzero radii/);
     expect(getBenchmarkComparisonDefinition("two-material-interface-patch").exclusions.join(" "))
