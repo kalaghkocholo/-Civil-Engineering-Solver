@@ -48,6 +48,7 @@ describe("Global Q4 plane-stress/plane-strain solver", () => {
     }
     expect(result.freeDofResidual).toBeLessThan(1e-4);
     expect(result.forceBalance.resultant).toBeLessThan(1e-4);
+    expect(result.solutionDiagnostics.status).toBe("pass");
   });
 
   it.each(["plane-stress", "plane-strain"] as const)(
