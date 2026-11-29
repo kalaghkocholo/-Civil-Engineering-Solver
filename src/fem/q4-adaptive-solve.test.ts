@@ -178,7 +178,7 @@ describe("multi-cycle adaptive Q4 solve", () => {
     expect(result.responseStability.status).toBe("stable");
     expect(result.responseStability.cycles).toEqual([0, 1, 2, 3]);
     expect(result.responseStability.maximumDisplacementRelativeChanges).toHaveLength(3);
-    expect(result.responseStability.reactionResultantRelativeChanges).toHaveLength(3);
+    expect(result.responseStability.supportReactionMagnitudeRelativeChanges).toHaveLength(3);
     expect(result.stopReason).toBe("target-indicator");
     expect(result.responseStability.note).toMatch(/not a Richardson\/GCI estimate/);
   });
