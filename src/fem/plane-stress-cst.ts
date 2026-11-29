@@ -37,6 +37,7 @@ export type PlaneStressCSTResult = {
   maxDisplacement: number;
   freeDofResidual: number;
   forceBalance: { x: number; y: number; resultant: number };
+  momentBalance: { appliedMoment: number; nodalResidualMoment: number; residual: number };
 };
 
 const finite = (value: number) => Number.isFinite(value);
@@ -355,7 +356,8 @@ export function solveCST2D(model: PlaneStressCSTModel, formulation: CSTFormulati
     elements,
     maxDisplacement: Math.max(0, ...Object.values(displacementByNode).map(value => Math.hypot(value.ux, value.uy))),
     freeDofResidual: Math.hypot(...free.map(dof => residual[dof])),
-    forceBalance: { x: balanceX, y: balanceY, resultant: Math.hypot(balanceX, balanceY) }
+    forceBalance: { x: balanceX, y: balanceY, resultant: Math.hypot(balanceX, balanceY) },
+    momentBalance
   };
 }
 

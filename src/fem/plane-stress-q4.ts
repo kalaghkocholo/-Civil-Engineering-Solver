@@ -4,6 +4,7 @@
  * Element stresses and strains are retained at the four 2x2 Gauss integration points.
  */
 import type { Node2D, PlaneStressQ4Model, PlaneStressMaterial2D } from "../domain/model";
+import { computePlanarMomentBalance } from "./equilibrium";
 import { computeQ4ElementMatrices, q4ShapeFunctions, recoverQ4ElementState, type Q4ElementMatrices, type Q4ElementState } from "./q4-element";
 import { evaluateQ4ElementQuality, summarizeQ4MeshQuality, type Q4ElementQuality, type Q4MeshQuality } from "./q4-mesh-quality";
 import type { CSTFormulation } from "./plane-stress-cst";
@@ -19,6 +20,7 @@ export type PlaneStressQ4Result = {
   maxDisplacement: number;
   freeDofResidual: number;
   forceBalance: { x: number; y: number; resultant: number };
+  momentBalance: { appliedMoment: number; nodalResidualMoment: number; residual: number };
   meshQuality: Q4MeshQuality;
 };
 
@@ -333,11 +335,13 @@ export function solveQ4_2D(
   const reactionX = Object.values(reactions).reduce((sum, value) => sum + value.rx, 0);
   const reactionY = Object.values(reactions).reduce((sum, value) => sum + value.ry, 0);
   const balanceX = reactionX + appliedX, balanceY = reactionY + appliedY;
+  const momentBalance = computePlanarMomentBalance(model.nodes, F, residual);
   return {
     displacement: displacementByNode, reactions, elements,
     maxDisplacement: Math.max(0, ...Object.values(displacementByNode).map(value => Math.hypot(value.ux, value.uy))),
     freeDofResidual: Math.hypot(...freeIndependent.map(index => projectedResidual[index])),
     forceBalance: { x: balanceX, y: balanceY, resultant: Math.hypot(balanceX, balanceY) },
+    momentBalance,
     meshQuality: summarizeQ4MeshQuality(qualityRecords)
   };
 }

@@ -154,6 +154,7 @@ function normalizeResult(
     reactions: Record<string, { rx: number; ry: number }>;
     freeDofResidual: number;
     forceBalance: { x: number; y: number; resultant: number };
+    momentBalance: { appliedMoment: number; nodalResidualMoment: number; residual: number };
     solverSelection: { selectedBackend: string };
     solver?: { method: string; iterations: number; relativeResidual: number };
   },
@@ -179,6 +180,7 @@ function normalizeResult(
     strains: request.quantities.includes("strain") ? strains : undefined,
     equilibrium: request.quantities.includes("equilibrium") ? {
       forceResidualN: result.forceBalance.resultant,
+      momentResidualNm: result.momentBalance.residual,
       relativeForceImbalance
     } : undefined,
     solverDiagnostics: {

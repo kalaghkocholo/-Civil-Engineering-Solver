@@ -4,6 +4,7 @@
  * This SPD iterative method is experimental and is not a general indefinite solver.
  */
 import type { Node2D, PlaneStressQ4Model, PlaneStressMaterial2D } from "../domain/model";
+import { computePlanarMomentBalance } from "./equilibrium";
 import { computeQ4ElementMatrices, q4ShapeFunctions, recoverQ4ElementState, type Q4ElementMatrices } from "./q4-element";
 import { evaluateQ4ElementQuality, summarizeQ4MeshQuality, type Q4ElementQuality } from "./q4-mesh-quality";
 import type { CSTFormulation } from "./plane-stress-cst";
@@ -602,11 +603,13 @@ export function solveQ4_2DSparse(
   const reactionX = Object.values(reactions).reduce((sum, value) => sum + value.rx, 0);
   const reactionY = Object.values(reactions).reduce((sum, value) => sum + value.ry, 0);
   const balanceX = reactionX + appliedX, balanceY = reactionY + appliedY;
+  const momentBalance = computePlanarMomentBalance(model.nodes, force, residual);
   return {
     displacement: displacementByNode, reactions, elements,
     maxDisplacement: Math.max(0, ...Object.values(displacementByNode).map(value => Math.hypot(value.ux, value.uy))),
     freeDofResidual: norm(freeIndependent.map(index => projectedResidual[index])),
     forceBalance: { x: balanceX, y: balanceY, resultant: Math.hypot(balanceX, balanceY) },
+    momentBalance,
     meshQuality: summarizeQ4MeshQuality(qualityRecords),
     solver: {
       method: preconditioner.method, iterations: solved.iterations,

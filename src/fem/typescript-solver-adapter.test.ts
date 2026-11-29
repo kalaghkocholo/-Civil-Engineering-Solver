@@ -63,6 +63,7 @@ describe("TypeScript continuum engine adapter", () => {
     expect(result.results?.solverDiagnostics.converged).toBe(true);
     expect(Number.isFinite(result.results?.solverDiagnostics.absoluteResidual)).toBe(true);
     expect(result.results?.equilibrium?.relativeForceImbalance).toBeLessThanOrEqual(1e-8);
+    expect(Math.abs(result.results?.equilibrium?.momentResidualNm ?? Infinity)).toBeLessThan(1e-8);
   });
 
   it("returns only the quantities of interest requested by the caller", async () => {

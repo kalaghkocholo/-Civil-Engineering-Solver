@@ -7,6 +7,7 @@
  * per connected component before iteration.
  */
 import type { Node2D, PlaneStressCSTModel, PlaneStressMaterial2D } from "../domain/model";
+import { computePlanarMomentBalance } from "./equilibrium";
 import { computeCSTElementMatrices, type CSTFormulation, type PlaneStressCSTResult } from "./plane-stress-cst";
 
 export const MAX_SPARSE_CST_DOF = 10_000;
@@ -405,6 +406,7 @@ export function solveCST2DSparse(
   const reactionY = Object.values(reactions).reduce((sum, value) => sum + value.ry, 0);
   const balanceX = reactionX + appliedX;
   const balanceY = reactionY + appliedY;
+  const momentBalance = computePlanarMomentBalance(model.nodes, force, residual);
   return {
     displacement: displacementByNode,
     reactions,
@@ -412,6 +414,7 @@ export function solveCST2DSparse(
     maxDisplacement: Math.max(0, ...Object.values(displacementByNode).map(value => Math.hypot(value.ux, value.uy))),
     freeDofResidual: vectorNorm(free.map(dof => residual[dof])),
     forceBalance: { x: balanceX, y: balanceY, resultant: Math.hypot(balanceX, balanceY) },
+    momentBalance,
     solver: { method: "jacobi-preconditioned-conjugate-gradient", iterations: solved.iterations, relativeResidual: solved.relativeResidual }
   };
 }
