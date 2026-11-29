@@ -184,4 +184,95 @@ describe("Pian-Sumihara five-parameter Q4", () => {
       matrices, [0, 0, 0, 0, 0, 0, Number.NaN, 0], material
     )).toThrow(/finite/);
   });
+
+  it.each(["plane-stress", "plane-strain"] as const)(
+    "passes a distorted two-element affine patch with stress transfer in %s",
+    formulation => {
+      // Two convex, conforming quadrilaterals share the B-C edge. The single
+      // global displacement vector enforces exact interface compatibility.
+      const coordinates = [
+        [0, 0], [1.1, 0.1], [1.0, 1.2], [-0.1, 0.9],
+        [2.4, -0.05], [2.1, 1.5]
+      ] as const;
+      const nodes: Node2D[] = coordinates.map(([x, y], index) => ({
+        id: String.fromCharCode(65 + index), x, y
+      }));
+      const left: [Node2D, Node2D, Node2D, Node2D] = [
+        nodes[0], nodes[1], nodes[2], nodes[3]
+      ];
+      const right: [Node2D, Node2D, Node2D, Node2D] = [
+        nodes[1], nodes[4], nodes[5], nodes[2]
+      ];
+      const dofs = affineDisplacement(nodes);
+      const globalForce = Array(nodes.length * 2).fill(0) as number[];
+      const expectedStrain = [2e-4, 4e-4, 2e-4];
+      const expectedStress = getExpectedStress(expectedStrain, formulation);
+
+      for (const elementNodes of [left, right]) {
+        const local = computeQ4PianSumiharaElementMatrices(elementNodes, material, formulation);
+        const localDisplacement = elementNodes.flatMap(node => {
+          const index = nodes.findIndex(candidate => candidate.id === node.id);
+          return [dofs[2 * index], dofs[2 * index + 1]];
+        }) as [number, number, number, number, number, number, number, number];
+        const localForce = multiplyMatrixVector(local.stiffness, localDisplacement);
+        elementNodes.forEach((node, localIndex) => {
+          const globalIndex = nodes.findIndex(candidate => candidate.id === node.id);
+          globalForce[2 * globalIndex] += localForce[2 * localIndex];
+          globalForce[2 * globalIndex + 1] += localForce[2 * localIndex + 1];
+        });
+
+        const states = recoverQ4PianSumiharaElementState(
+          local, localDisplacement, material, formulation
+        );
+        expect(states).toHaveLength(4);
+        for (const state of states) {
+          expect(state.strain.ex).toBeCloseTo(expectedStrain[0], 9);
+          expect(state.strain.ey).toBeCloseTo(expectedStrain[1], 9);
+          expect(state.strain.gammaXY).toBeCloseTo(expectedStrain[2], 9);
+          expect(state.stress.sx).toBeCloseTo(expectedStress[0], 5);
+          expect(state.stress.sy).toBeCloseTo(expectedStress[1], 5);
+          expect(state.stress.txy).toBeCloseTo(expectedStress[2], 5);
+        }
+      }
+
+      // The two shared nodes are interior to the patch: their assembled
+      // internal forces cancel for a constant-stress affine solution.
+      const interfaceDofs = [2, 3, 4, 5];
+      const forceScale = Math.max(1, ...globalForce.map(Math.abs));
+      for (const dof of interfaceDofs) {
+        expect(Math.abs(globalForce[dof]) / forceScale).toBeLessThan(1e-9);
+      }
+      expect(globalForce.every(Number.isFinite)).toBe(true);
+    }
+  );
+
+  it.each([
+    ["plane-stress", 0.0],
+    ["plane-stress", 0.3],
+    ["plane-stress", 0.49],
+    ["plane-strain", 0.0],
+    ["plane-strain", 0.3],
+    ["plane-strain", 0.45],
+    ["plane-strain", 0.499]
+  ] as const)(
+    "keeps stiffness and recovered stress finite for %s with nu=%s",
+    (formulation, nu) => {
+      const nodes: [Node2D, Node2D, Node2D, Node2D] = [
+        { id: "A", x: 0, y: 0 }, { id: "B", x: 2, y: 0.3 },
+        { id: "C", x: 2.2, y: 1.4 }, { id: "D", x: 0.1, y: 1 }
+      ];
+      const testMaterial = { ...material, E: 70e9, nu };
+      const matrices = computeQ4PianSumiharaElementMatrices(nodes, testMaterial, formulation);
+      const states = recoverQ4PianSumiharaElementState(
+        matrices, affineDisplacement(nodes), testMaterial, formulation
+      );
+      expect(matrices.stiffness.flat().every(Number.isFinite)).toBe(true);
+      expect(states.every(state => [
+        state.strain.ex, state.strain.ey, state.strain.gammaXY,
+        state.stress.sx, state.stress.sy, state.stress.txy,
+        state.stress.sz, state.vonMises
+      ].every(Number.isFinite))).toBe(true);
+    }
+  );
+
 });
