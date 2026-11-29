@@ -6,14 +6,14 @@ describe("adaptive Q4 Inglis comparison", () => {
     const result = runQ4InglisAdaptiveComparison({
       semiMajorAxis: 1, semiMinorAxis: 0.5, halfWidth: 4,
       circumferentialDivisions: 16, radialDivisions: 4,
-      sampleOffsets: [0.1, 0.25, 0.5], maxCycles: 1,
-      maxDegreesOfFreedom: 3000
+      sampleOffsets: [0.1, 0.25, 0.5], maxCycles: 2,
+      maxDegreesOfFreedom: 8000
     });
     expect(result.rows.map(row => row.strategy)).toEqual([
       "global-dorfler", "critical-zone-weighted"
     ]);
     for (const row of result.rows) {
-      expect(row.cyclesCompleted).toBe(1);
+      expect(row.cyclesCompleted).toBe(2);
       expect(row.dofs).toBe(row.nodes * 2);
       expect(row.iterations).toBeGreaterThan(0);
       expect(row.relativeResidual).toBeLessThanOrEqual(1e-9);
@@ -28,6 +28,7 @@ describe("adaptive Q4 Inglis comparison", () => {
         && sample.elementId.length > 0
       )).toBe(true);
     }
+    expect(result.definition.maxCycles).toBe(2);
     expect(result.rows[0].nodes).toBeGreaterThan(16 * 5);
     expect(result.interpretation.join(" ")).toMatch(/exact physical target/);
   });
