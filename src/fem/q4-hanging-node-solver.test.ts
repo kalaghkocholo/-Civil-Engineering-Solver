@@ -156,15 +156,16 @@ describe("Q4 hanging-node MPC enforcement", () => {
       masterNodeIds: [chainSlave, masterB] as [string, string],
       weights: [0.5, 0.5] as [number, number]
     };
-    const cycleNodeA = { id: "__cycle_A__", x: 0, y: 0 };
-    const cycleNodeB = { id: "__cycle_B__", x: 0, y: 0 };
+    const cycleAnchor = refined.nodes.find(node => node.id === masterA)!;
+    const cycleNodeA = { id: "__cycle_A__", x: cycleAnchor.x, y: cycleAnchor.y };
+    const cycleNodeB = { id: "__cycle_B__", x: cycleAnchor.x, y: cycleAnchor.y };
     const cycleModel = { ...refined, nodes: [...refined.nodes, cycleNodeA, cycleNodeB] };
     const cycleConstraintA = {
-      ...first, slaveNodeId: cycleNodeA.id, x: 0, y: 0,
+      ...first, slaveNodeId: cycleNodeA.id, x: cycleAnchor.x, y: cycleAnchor.y,
       masterNodeIds: [masterA, cycleNodeB.id] as [string, string]
     };
     const cycleConstraintB = {
-      ...first, slaveNodeId: cycleNodeB.id, x: 0, y: 0,
+      ...first, slaveNodeId: cycleNodeB.id, x: cycleAnchor.x, y: cycleAnchor.y,
       masterNodeIds: [masterA, cycleNodeA.id] as [string, string]
     };
     expect(() => solveQ4_2D(cycleModel, "plane-stress", [cycleConstraintA, cycleConstraintB]))
