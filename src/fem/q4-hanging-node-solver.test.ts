@@ -49,6 +49,26 @@ describe("Q4 hanging-node MPC enforcement", () => {
     expect(sparse.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
   });
 
+  it("validates quarter-edge MPC geometry with the stored [1-t, t] weights", () => {
+    const topology = analyzeQ4AdaptiveTopology(model);
+    const midpointConstraint = createQ4HangingNodeConstraintPlan(model, topology, ["Q1"]).constraints[0];
+    const refined = materializeQ4RedRefinement(model, createQ4RedRefinementPlan(model, ["Q1"])).model;
+    const quarterNode = { id: "quarter-edge-slave", x: 1, y: 0.25 };
+    const quarterModel = { ...refined, nodes: [...refined.nodes, quarterNode] };
+    const quarterConstraint = {
+      ...midpointConstraint, slaveNodeId: quarterNode.id, x: quarterNode.x, y: quarterNode.y,
+      weights: [0.75, 0.25] as [number, number]
+    };
+    const dense = solveQ4_2D(quarterModel, "plane-stress", [quarterConstraint]);
+    const sparse = solveQ4_2DSparse(quarterModel, "plane-stress", { tolerance: 1e-10 }, [quarterConstraint]);
+    const [a, b] = quarterConstraint.masterNodeIds;
+    for (const result of [dense, sparse]) {
+      expect(result.displacement[quarterNode.id].ux).toBeCloseTo(0.75 * result.displacement[a].ux + 0.25 * result.displacement[b].ux, 12);
+      expect(result.displacement[quarterNode.id].uy).toBeCloseTo(0.75 * result.displacement[a].uy + 0.25 * result.displacement[b].uy, 12);
+    }
+    expect(sparse.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
+  });
+
   it("solves a connected loaded mesh with chained hanging-node MPCs in dense and sparse paths", () => {
     const chainedMesh: PlaneStressQ4Model = {
       nodes: [
