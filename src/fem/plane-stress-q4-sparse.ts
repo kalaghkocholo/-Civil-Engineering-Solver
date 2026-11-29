@@ -12,12 +12,12 @@ import type { Q4HangingNodeConstraint } from "./q4-hanging-node";
 import { solveSparseCholesky } from "./sparse-cholesky";
 
 export const MAX_SPARSE_Q4_DOF = 10_000;
-export type SparseQ4Options = { tolerance?: number; maxIterations?: number; preconditioner?: "auto" | "jacobi" | "ichol0"; linearSolver?: "pcg" | "sparse-direct"; ordering?: "natural" | "rcm" };
+export type SparseQ4Options = { tolerance?: number; maxIterations?: number; preconditioner?: "auto" | "jacobi" | "ichol0"; linearSolver?: "pcg" | "sparse-direct"; ordering?: "natural" | "rcm" | "minimum-degree" };
 export type SparsePlaneStressQ4Result = PlaneStressQ4Result & {
   solver: {
     method: "jacobi-preconditioned-conjugate-gradient" | "incomplete-cholesky-zero-fill-pcg" | "sparse-direct-cholesky";
     iterations: number; relativeResidual: number; preconditionerShift: number;
-    factorNonzeros?: number; fillInNonzeros?: number; ordering?: "natural" | "rcm";
+    factorNonzeros?: number; fillInNonzeros?: number; ordering?: "natural" | "rcm" | "minimum-degree";
     requestedPreconditioner: "auto" | "jacobi" | "ichol0"; fallbackReason: string | null;
   };
 };

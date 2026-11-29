@@ -11,7 +11,7 @@ export type SparseSymmetricRows = Map<number, number>[];
 export type SparseCholeskyOptions = {
   pivotTolerance?: number;
   maxDimension?: number;
-  ordering?: "natural" | "rcm";
+  ordering?: "natural" | "rcm" | "minimum-degree";
 };
 
 export type SparseCholeskyResult = {
@@ -20,7 +20,7 @@ export type SparseCholeskyResult = {
   factorNonzeros: number;
   fillInNonzeros: number;
   relativeResidual: number;
-  ordering: "natural" | "rcm";
+  ordering: "natural" | "rcm" | "minimum-degree";
 };
 
 function vectorNorm(values: number[]): number {
@@ -64,9 +64,51 @@ function reverseCuthillMcKee(matrix: SparseSymmetricRows): number[] {
   return order;
 }
 
-function permuteLowerMatrix(matrix: SparseSymmetricRows, rhs: number[], ordering: "natural" | "rcm") {
+
+/**
+ * Deterministic exact minimum-degree ordering for small/medium sparse graphs.
+ * This is a transparent reference heuristic, not the production AMD algorithm.
+ * Elimination explicitly adds clique fill, so ordering cost can be cubic; keep
+ * the Cholesky dimension cap in force and benchmark before enabling by default.
+ */
+function minimumDegreeOrdering(matrix: SparseSymmetricRows): number[] {
   const n = matrix.length;
-  const order = ordering === "rcm" ? reverseCuthillMcKee(matrix) : Array.from({ length: n }, (_, i) => i);
+  const adjacency: Set<number>[] = Array.from({ length: n }, () => new Set<number>());
+  for (let row = 0; row < n; row++) for (const [column, value] of matrix[row]) {
+    if (value !== 0 && column !== row) {
+      adjacency[row].add(column);
+      adjacency[column].add(row);
+    }
+  }
+  const active = new Set(Array.from({ length: n }, (_, index) => index));
+  const order: number[] = [];
+  while (active.size > 0) {
+    let pivot = -1;
+    let minDegree = Number.POSITIVE_INFINITY;
+    for (const node of active) {
+      let degree = 0;
+      for (const neighbor of adjacency[node]) if (active.has(neighbor)) degree++;
+      if (degree < minDegree || (degree === minDegree && node < pivot)) {
+        pivot = node;
+        minDegree = degree;
+      }
+    }
+    const neighbors = [...adjacency[pivot]].filter(node => active.has(node) && node !== pivot);
+    for (let i = 0; i < neighbors.length; i++) {
+      for (let j = i + 1; j < neighbors.length; j++) {
+        adjacency[neighbors[i]].add(neighbors[j]);
+        adjacency[neighbors[j]].add(neighbors[i]);
+      }
+    }
+    active.delete(pivot);
+    order.push(pivot);
+  }
+  return order;
+}
+
+function permuteLowerMatrix(matrix: SparseSymmetricRows, rhs: number[], ordering: "natural" | "rcm" | "minimum-degree") {
+  const n = matrix.length;
+  const order = ordering === "rcm" ? reverseCuthillMcKee(matrix)\n    : ordering === "minimum-degree" ? minimumDegreeOrdering(matrix)\n    : Array.from({ length: n }, (_, i) => i);
   const inverse = Array(n).fill(0) as number[];
   order.forEach((original, permuted) => { inverse[original] = permuted; });
   const rows: SparseSymmetricRows = Array.from({ length: n }, () => new Map<number, number>());
@@ -86,7 +128,7 @@ export function solveSparseCholesky(
   const maxDimension = options.maxDimension ?? 2_000;
   const pivotTolerance = options.pivotTolerance ?? 1e-12;
   const ordering = options.ordering ?? "natural";
-  if (ordering !== "natural" && ordering !== "rcm") throw new Error("Sparse Cholesky ordering must be natural or rcm.");
+  if (ordering !== "natural" && ordering !== "rcm" && ordering !== "minimum-degree") throw new Error("Sparse Cholesky ordering must be natural, rcm or minimum-degree.");
   if (!Number.isInteger(maxDimension) || maxDimension < 1
     || !Number.isInteger(n) || n < 1 || n > maxDimension) {
     throw new Error(`Sparse Cholesky dimension must be from 1 through ${maxDimension}.`);

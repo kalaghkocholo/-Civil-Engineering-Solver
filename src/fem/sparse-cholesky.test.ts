@@ -46,6 +46,23 @@ describe("natural-order sparse Cholesky kernel", () => {
     }
   });
 
+
+  it("minimum-degree ordering reduces star-graph fill and preserves the solution", () => {
+    const leaves = 8;
+    const entries: [number, number, number][] = [[0, 0, leaves + 1]];
+    for (let leaf = 1; leaf <= leaves; leaf++) entries.push([leaf, 0, -1], [leaf, leaf, 2]);
+    const A = matrix(entries, leaves + 1);
+    const rhs = Array.from({ length: leaves + 1 }, (_, index) => index + 1);
+    const natural = solveSparseCholesky(A, rhs);
+    const minimumDegree = solveSparseCholesky(A, rhs, { ordering: "minimum-degree" });
+    expect(minimumDegree.ordering).toBe("minimum-degree");
+    expect(minimumDegree.fillInNonzeros).toBeLessThan(natural.fillInNonzeros);
+    expect(minimumDegree.relativeResidual).toBeLessThan(1e-12);
+    for (let i = 0; i < rhs.length; i++) {
+      expect(minimumDegree.solution[i]).toBeCloseTo(natural.solution[i], 12);
+    }
+  });
+
   it("rejects invalid ordering and malformed upper-triangular input", () => {
     expect(() => solveSparseCholesky(matrix([[0,0,1]], 1), [1], { ordering: "bad" as "natural" })).toThrow(/ordering/);
     expect(() => solveSparseCholesky([new Map([[0, 1]])], [1], { ordering: "rcm" })).not.toThrow();
