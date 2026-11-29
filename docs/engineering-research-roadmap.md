@@ -1,0 +1,200 @@
+# Engineering research roadmap and verification goals
+
+**Status:** Approved engineering direction; implementation is staged and evidence-gated.  
+**Baseline commit:** `1c407aed82ab08273184b1b0c27305db93951e0a`  
+**Last reviewed:** 2026-11-29  
+**Repository rule:** Work on `main` only. Do not create parallel development branches.
+
+## 1. Product and engineering objective
+
+Develop Civil Engineering Solver as a dependable computational mechanics application whose results are traceable to documented formulations, reproducible verification cases, controlled numerical error, and (where possible) experimental validation. The product must distinguish implemented capabilities from experimental capabilities and must never imply that a converged numerical solution is automatically a physically validated or code-certified design.
+
+The near-term scope is a verified 2D linear-elastic continuum foundation. The long-term scope may include higher-order and 3D elements, nonlinear materials and geometry, contact, fracture, dynamics, structural model updating, and digital-twin workflows. Each extension is gated by independent verification and validation.
+
+## 2. Decisions that are fixed unless new evidence changes them
+
+### 2.1 Adaptive mesh policy
+
+- **Global Dörfler marking remains the default.**
+- **Critical-zone weighting remains opt-in.** It is a spatial priority mechanism, not a goal-oriented estimator and not a guarantee that the true error is concentrated in the selected region.
+- The equal-DOF Kirsch comparison already committed in `docs/q4-adaptive-vs-uniform-study.md` is mixed: critical-zone weighting improves some cases, ties some, and is marginally worse in another. It does not establish universal superiority.
+- Do not tune or promote the critical-zone multiplier based on this single benchmark family.
+- Future comparisons must use comparable DOF budgets, identical physical problems and quantities of interest, multiple adaptive cycles, and independent benchmark families.
+
+### 2.2 Error estimation policy
+
+Keep the current SPR/recovery plus equilibrium-jump estimator as a practical heuristic. Label it as an estimator, not a certified error bound. The research roadmap is to add:
+1. residual-based estimators with explicit assumptions;
+2. equilibrated-flux/stress estimators where a mathematically defensible bound is available;
+3. goal-oriented (dual/adjoint) error estimation for explicitly defined quantities of interest.
+
+Do not conflate spatial weighting with goal-oriented adaptivity. A dual-weighted indicator must be derived from the primal/adjoint problem and the selected output.
+
+### 2.3 Solver policy
+
+- Dense direct solving is a small-model/reference path only.
+- PCG with IC(0) or Jacobi is for suitably restrained symmetric positive-definite systems only.
+- Do not route indefinite, saddle-point, contact, or general mixed systems into PCG without a mathematically suitable reformulation/preconditioner.
+- Develop sparse direct and multilevel/block-preconditioned paths with explicit matrix-class selection and diagnostics.
+- GPU and domain decomposition are later performance tracks, not substitutes for verification.
+
+### 2.4 Model credibility
+
+Verification and validation are separate:
+- **Verification:** are the equations and algorithms implemented and solved correctly?
+- **Validation:** does the mathematical model represent observed physical behaviour for its intended use?
+
+Residual balance, mesh convergence, and agreement with another implementation are useful evidence but are not interchangeable and none alone proves design safety.
+
+## 3. Staged roadmap and acceptance gates
+
+### Stage 0 — Preserve and document current baseline
+
+- Keep the existing Q4/CST patch tests, Kirsch studies, mesh-quality tests, adaptive topology/refinement tests, sparse-vs-dense comparisons, and equilibrium checks.
+- Preserve the equal-budget Critical-Zone study and its mixed-result interpretation.
+- Do not weaken or delete existing assertions to make new benchmarks pass.
+
+**Exit gate:** baseline CI passes and the existing benchmark assumptions/limitations remain documented.
+
+### Stage 1 — Verification framework (current priority)
+
+Build a reusable, auditable verification layer around existing tests rather than duplicating solvers or benchmark code.
+
+Required evidence:
+- analytical/manufactured-solution tests for each formulation;
+- rigid-body modes and element-matrix symmetry where applicable;
+- patch tests and load/reaction equilibrium;
+- mesh convergence using identical geometry, materials, support definitions and applied resultants;
+- observed order of convergence (OOC) only when at least three valid refinement levels and a meaningful positive error measure are available;
+- solver residual, force and moment balance;
+- mesh quality and element-distortion diagnostics;
+- clear test metadata: benchmark, formulation, expected behaviour, tolerance rationale, limitations.
+
+OOC is diagnostic, not a pass/fail certificate. It should not be reported for zero error, non-positive error, non-refining meshes, or incomparable models. A fitted order can be misleading outside an asymptotic regime; report fit quality and preserve raw data.
+
+**Exit gate:** a reusable OOC utility is tested; existing convergence harnesses are audited; the benchmark catalogue identifies which claims are verified, validated, diagnostic, or not yet covered.
+
+### Stage 2 — Independent continuum benchmark families
+
+Implement and verify in this order:
+1. **Notched tension:** finite geometry, documented loading, compare stress at fixed physical points away from singular corners and compare global response/energy. Do not use an ideal sharp-notch peak as a mesh-independent finite target.
+2. **L-shaped re-entrant corner:** recognize the corner singularity; compare displacement/energy norms and stress at finite offsets. Do not demand convergence of the mathematical corner peak.
+3. **Material interface:** use piecewise materials and check displacement compatibility and traction continuity. Do not incorrectly require all stress components to be continuous across the interface.
+
+For each: multiple mesh levels, mesh-independent physical sampling, equilibrium checks, sensitivity to domain and boundary conditions, and an independent analytical, semi-analytical, or trusted reference where available.
+
+**Exit gate:** each benchmark has a reproducible generator, independent reference/expected behaviour, documented limitations, and passing automated tests. A benchmark without a defensible reference remains explicitly diagnostic.
+
+### Stage 3 — Improve adaptive error control
+
+- Compare global Dörfler and opt-in critical-zone weighting over multiple cycles at matched DOF budgets.
+- Add a residual-based estimator with documented element and interface terms.
+- Investigate equilibrated stress reconstruction and guaranteed bounds under stated assumptions.
+- Implement single-quantity goal-oriented adaptivity first; multi-goal strategies follow only after single-goal verification.
+- Include estimator effectivity, effectivity index, convergence histories, cost, and quantity-of-interest error.
+
+**Exit gate:** independent benchmarks show reproducible behaviour and all estimators are accurately labelled by their mathematical guarantees.
+
+### Stage 4 — Mesh and interpolation capabilities
+
+- Higher-order continuum elements (e.g. T6/Q8/Q9, Tet10/Hex20) with independent patch and convergence tests.
+- Curved-boundary representation and geometry fidelity.
+- Anisotropic metric-based refinement where directional error warrants it.
+- HP adaptivity only after reliable p-enrichment and transfer operators exist.
+- Preserve load, support, material, interface and history-variable transfer invariants.
+
+**Exit gate:** element quality, mapping validity, conservation/transfer and convergence are tested independently.
+
+### Stage 5 — General sparse linear algebra
+
+- Explicit matrix classification (SPD, symmetric-indefinite, nonsymmetric).
+- Sparse direct solver path and robust failure reporting.
+- AMG/multigrid and block preconditioners for appropriate formulations.
+- Scaling tests for memory, iteration count, residual and runtime.
+- Keep solver selection explicit and explain why a method is admissible.
+
+**Exit gate:** numerical equivalence and scalability tests across representative matrix classes; no silent fallback that changes the mathematical problem.
+
+### Stage 6 — Nonlinear and advanced physics
+
+Progressively introduce:
+1. material plasticity with return mapping and tangent consistency;
+2. geometric nonlinearity and robust load stepping;
+3. contact and friction with suitable indefinite-system strategies;
+4. cohesive-zone fracture;
+5. Phase-Field and/or XFEM after energy, mesh and benchmark validation;
+6. dynamics, modal analysis and buckling with suitable eigensolvers and verification.
+
+Each physics module requires its own constitutive/algorithmic tests and benchmark suite. Do not combine several unverified nonlinear capabilities in one release.
+
+### Stage 7 — Experimental validation and structural digital workflows
+
+Use traceable experimental datasets for:
+- shake-table buildings and cyclic component tests;
+- prestressed concrete bridge behaviour and modal data;
+- masonry and soil-structure experiments;
+- sensor-informed model updating and uncertainty quantification.
+
+Keep measured data, model parameters, calibration and validation datasets distinct. Do not validate on the same data used to calibrate without clearly labelling that limitation.
+
+## 4. Benchmark interpretation rules
+
+- **Kirsch circular-hole plate:** analytical infinite-plate solution; finite plate boundary, discretization and sampling location must be reported. Existing Q4 same-family reference studies are comparative diagnostics, not independent truth.
+- **Notched tension:** avoid singular peak stress at an ideal sharp corner; use finite-offset stresses, compliance, energy or fracture parameters with a valid reference.
+- **L-shaped corner:** singular stress is expected; use energy/displacement convergence and finite-distance stress.
+- **Material interface:** enforce displacement compatibility and traction continuity; stress components can jump according to material properties.
+- **Cantilever bending:** Euler-Bernoulli/Timoshenko references have assumptions and shear/locking/end-effect limits; do not treat every discrepancy as solver error.
+- **Experimental structures:** account for boundary conditions, damping, imperfections, material variability, measurement uncertainty and model discrepancy.
+
+## 5. Reporting requirements for every study
+
+Every benchmark report should state:
+- physical idealization, geometry, units, materials, thickness and assumptions;
+- element type, formulation, integration rule, mesh statistics and quality;
+- loads, supports, interfaces and how they are transferred between meshes;
+- solver/backend, matrix class, preconditioner, tolerance and convergence status;
+- DOFs, iterations, runtime and (where available) memory;
+- residual, force balance and moment balance;
+- quantity of interest and its exact sampling/averaging definition;
+- reference source and whether it is analytical, experimental, independent numerical, or same-family;
+- convergence history, observed order (if valid), estimator effectivity (if available);
+- limitations and explicit statement of what the test does not establish.
+
+## 6. Research references and technical anchors
+
+These references are a starting bibliography, not an assertion that every method is implemented:
+
+- ASME, **V&V 10**, Standard for Verification and Validation in Computational Solid Mechanics: https://www.asme.org/codes-standards/find-codes-standards/v-v-10-standard-verification-validation-computational-solid-mechanics
+- NAFEMS, verification and validation resources: https://www.nafems.org/
+- Bathe, **Finite Element Procedures**, foundational reference for formulations, solution procedures and dynamics.
+- Hughes, **The Finite Element Method: Linear Static and Dynamic Finite Element Analysis**, foundational reference for variational formulation and numerical methods.
+- Belytschko, Liu, Moran and Elkhodary, **Nonlinear Finite Elements for Continua and Structures**, nonlinear and advanced formulations.
+- Wriggers, **Computational Contact Mechanics**, contact and friction formulations.
+- Simo and Hughes, **Computational Inelasticity**, constitutive integration and inelastic algorithms.
+- Kim, **Introduction to Nonlinear Finite Element Analysis**, 2nd ed. (2026), Springer: https://doi.org/10.1007/978-3-032-09708-8
+- Liu and Liu, **Introduction to Linear and Nonlinear Finite Element Analysis** (2026), Springer: https://doi.org/10.1007/978-981-95-9670-6
+- **Advances in Applied Mechanics**, Vol. 61, *Error Control, Adaptive Discretizations, and Applications* (2025), Elsevier: https://www.sciencedirect.com/book/edited-volume/9780443343890/advances-in-applied-mechanics
+- Stanford computational mechanics / Linder group: https://linderlab.stanford.edu/
+- Imperial College computational fracture mechanics research: https://www.imperial.ac.uk/
+
+Before adding a new reference as a normative implementation requirement, verify its bibliographic details, publication date, assumptions and applicability to the exact formulation being implemented.
+
+## 7. Non-goals and guardrails
+
+- No claim of equivalence with ANSYS, Abaqus or other commercial solvers without broad independent verification and validation.
+- No safety-critical design certification claim.
+- No automatic use of heuristic estimators as certified error bounds.
+- No universal claim that adaptive refinement beats uniform refinement.
+- No promotion of Critical-Zone weighting based on one benchmark family.
+- No use of PCG for arbitrary indefinite systems.
+- No singular-point stress convergence requirement where the continuum solution is singular.
+- No AI-generated result may silently override deterministic solver outputs or engineering assumptions.
+
+## 8. Immediate execution queue
+
+1. Add and test a reusable observed-order calculation utility with explicit validity checks.
+2. Audit current convergence harnesses against the reporting requirements above.
+3. Add independent Notched Tension benchmark model and reference definition.
+4. Add L-shaped and material-interface benchmarks.
+5. Compare all three with global Dörfler and opt-in Critical-Zone at matched DOF budgets.
+6. Publish measured outcomes and revise priorities only when independent evidence supports the change.
