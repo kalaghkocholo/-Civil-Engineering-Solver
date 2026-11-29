@@ -1,0 +1,103 @@
+import type { PlaneStressQ4Model } from "../../domain/model";
+import { solveQ4_2DSparse } from "../plane-stress-q4-sparse";
+
+export const COOK_MEMBRANE_REFERENCE_TIP_UY = 23.9642;
+
+export type CookMembraneResult = {
+  divisions: number;
+  nodes: number;
+  elements: number;
+  totalDofs: number;
+  freeDofs: number;
+  tipUy: number;
+  relativeErrorToReference: number;
+  relativeResidual: number;
+  forceBalance: number;
+  factorNonzeros: number;
+};
+
+export function createCookMembraneModel(divisions: number): {
+  model: PlaneStressQ4Model;
+  tipNodeId: string;
+} {
+  if (!Number.isSafeInteger(divisions) || divisions < 1 || divisions > 32) {
+    throw new Error("Cook membrane divisions must be an integer from 1 to 32.");
+  }
+  const length = 48;
+  const leftHeight = 44;
+  const rightBottom = 44;
+  const rightHeight = 16;
+  const thickness = 1;
+  const totalTipLoad = 1;
+  const id = (i: number, j: number) => `N${i}_${j}`;
+  const nodes: PlaneStressQ4Model["nodes"] = [];
+  for (let j = 0; j <= divisions; j++) {
+    for (let i = 0; i <= divisions; i++) {
+      const xi = i / divisions;
+      const eta = j / divisions;
+      nodes.push({
+        id: id(i, j),
+        x: length * xi,
+        y: leftHeight * xi + leftHeight * eta - (leftHeight - rightHeight) * xi * eta
+      });
+    }
+  }
+  const elements: PlaneStressQ4Model["elements"] = [];
+  for (let j = 0; j < divisions; j++) {
+    for (let i = 0; i < divisions; i++) {
+      elements.push({
+        id: `Q${elements.length + 1}`,
+        nodes: [id(i, j), id(i + 1, j), id(i + 1, j + 1), id(i, j + 1)],
+        material: "cook-material"
+      });
+    }
+  }
+  const rightBoundaryElements = elements.filter(element =>
+    element.nodes[1].startsWith(`N${divisions}_`)
+    && element.nodes[2].startsWith(`N${divisions}_`)
+  );
+  const model: PlaneStressQ4Model = {
+    nodes,
+    elements,
+    materials: [{ id: "cook-material", E: 1, nu: 1 / 3, thickness }],
+    loads: [],
+    supports: nodes.filter(node => node.id.startsWith("N0_"))
+      .map(node => ({ node: node.id, ux: 0, uy: 0 })),
+    edgeTractions: rightBoundaryElements.map(element => ({
+      id: `cook-right-${element.id}`,
+      element: element.id,
+      edge: 1,
+      tx: 0,
+      ty: totalTipLoad / (rightHeight * thickness)
+    }))
+  };
+  return { model, tipNodeId: id(divisions, divisions) };
+}
+
+export function runQ4CookMembraneStudy(
+  meshDivisions: number[] = [2, 4, 8, 16]
+): CookMembraneResult[] {
+  if (!Array.isArray(meshDivisions) || meshDivisions.length === 0) {
+    throw new Error("Cook membrane study requires at least one mesh level.");
+  }
+  return meshDivisions.map(divisions => {
+    const { model, tipNodeId } = createCookMembraneModel(divisions);
+    const result = solveQ4_2DSparse(model, "plane-stress", {
+      linearSolver: "sparse-direct",
+      ordering: "rcm"
+    });
+    const tipUy = result.displacement[tipNodeId].uy;
+    return {
+      divisions,
+      nodes: model.nodes.length,
+      elements: model.elements.length,
+      totalDofs: model.nodes.length * 2,
+      freeDofs: result.solver.dimension,
+      tipUy,
+      relativeErrorToReference: Math.abs(tipUy - COOK_MEMBRANE_REFERENCE_TIP_UY) / COOK_MEMBRANE_REFERENCE_TIP_UY,
+      relativeResidual: result.solver.relativeResidual,
+      forceBalance: result.forceBalance.resultant,
+      factorNonzeros: result.solver.factorNonzeros
+    };
+  });
+}
