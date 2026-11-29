@@ -1,6 +1,6 @@
 import type { Node2D, PlaneStressMaterial2D } from "../domain/model";
 import { getCSTConstitutiveMatrix, type CSTFormulation } from "./plane-stress-cst";
-import { computeQ4ElementMatrices, type Q4ElementState, type Q4IntegrationPoint } from "./q4-element";
+import { computeQ4ElementMatrices, q4ShapeFunctionDerivatives, type Q4ElementState, type Q4IntegrationPoint } from "./q4-element";
 
 export type Q4EAS5ElementMatrices = {
   area: number;
@@ -66,6 +66,43 @@ function inverse3(matrix: number[][]): number[][] {
   if (result.some(row => row.some(value => !Number.isFinite(value)))) throw new Error("Q4 EAS5 center transformation is non-finite.");
   return result;
 }
+function compatiblePoint(
+  nodes: [Node2D, Node2D, Node2D, Node2D], xi: number, eta: number
+): Q4IntegrationPoint {
+  const derivatives = q4ShapeFunctionDerivatives(xi, eta);
+  let xXi = 0, yXi = 0, xEta = 0, yEta = 0;
+  for (let i = 0; i < 4; i++) {
+    xXi += derivatives.dXi[i] * nodes[i].x;
+    yXi += derivatives.dXi[i] * nodes[i].y;
+    xEta += derivatives.dEta[i] * nodes[i].x;
+    yEta += derivatives.dEta[i] * nodes[i].y;
+  }
+  const determinantJ = xXi * yEta - xEta * yXi;
+  if (!(determinantJ > 0) || !Number.isFinite(determinantJ)) {
+    throw new Error("Q4 EAS5 has a non-positive or invalid Jacobian determinant.");
+  }
+  const dX = derivatives.dXi.map((value, i) =>
+    (yEta * value - yXi * derivatives.dEta[i]) / determinantJ);
+  const dY = derivatives.dXi.map((value, i) =>
+    (-xEta * value + xXi * derivatives.dEta[i]) / determinantJ);
+  const B = Array.from({ length: 3 }, () => Array(8).fill(0) as number[]);
+  for (let i = 0; i < 4; i++) {
+    B[0][2 * i] = dX[i];
+    B[1][2 * i + 1] = dY[i];
+    B[2][2 * i] = dY[i];
+    B[2][2 * i + 1] = dX[i];
+  }
+  return { xi, eta, determinantJ, B };
+}
+function eas5Modes(xi: number, eta: number, determinantJ: number, determinantJ0: number, transform: number[][]): number[][] {
+  const covariantModes = [
+    [xi, 0, 0, 0, xi * eta],
+    [0, eta, 0, 0, -xi * eta],
+    [0, 0, xi, eta, xi * xi - eta * eta]
+  ];
+  return multiply(transform, covariantModes).map(row => row.map(value => value * determinantJ0 / determinantJ));
+}
+
 function centerCovariantToCartesian(nodes: [Node2D, Node2D, Node2D, Node2D]) {
   const xXi = (-nodes[0].x + nodes[1].x + nodes[2].x - nodes[3].x) / 4;
   const yXi = (-nodes[0].y + nodes[1].y + nodes[2].y - nodes[3].y) / 4;
@@ -99,24 +136,26 @@ export function computeQ4EAS5ElementMatrices(
   const Kuu = Array.from({ length: 8 }, () => Array(8).fill(0) as number[]);
   const H = Array.from({ length: 5 }, () => Array(5).fill(0) as number[]);
   const R = Array.from({ length: 5 }, () => Array(8).fill(0) as number[]);
-  const enhancedStrainMatrices: number[][][] = [];
-  for (const point of base.integrationPoints) {
-    const { xi, eta, determinantJ, B } = point;
-    const covariantModes = [
-      [xi, 0, 0, 0, xi * eta],
-      [0, eta, 0, 0, -xi * eta],
-      [0, 0, xi, eta, xi * xi - eta * eta]
-    ];
-    const G = multiply(transform, covariantModes).map(row => row.map(value => value * determinantJ0 / determinantJ));
-    enhancedStrainMatrices.push(G);
-    const weight = determinantJ * material.thickness;
+  const enhancedStrainMatrices = base.integrationPoints.map(point =>
+    eas5Modes(point.xi, point.eta, point.determinantJ, determinantJ0, transform));
+  // The fifth Simo-Rifai mode contains (xi^2 - eta^2), which vanishes at
+  // every 2x2 Gauss point. A 3x3 rule is therefore required to keep H full-rank.
+  const gauss = [-Math.sqrt(3 / 5), 0, Math.sqrt(3 / 5)];
+  const gaussWeights = [5 / 9, 8 / 9, 5 / 9];
+  for (let iXi = 0; iXi < 3; iXi++) for (let iEta = 0; iEta < 3; iEta++) {
+    const point = compatiblePoint(nodes, gauss[iXi], gauss[iEta]);
+    const G = eas5Modes(point.xi, point.eta, point.determinantJ, determinantJ0, transform);
+    const B = point.B;
+    const weight = point.determinantJ * material.thickness * gaussWeights[iXi] * gaussWeights[iEta];
     const BtDB = multiply(transpose(B), multiply(D, B));
     const GtDG = multiply(transpose(G), multiply(D, G));
     const GtDB = multiply(transpose(G), multiply(D, B));
-    for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) Kuu[i][j] += BtDB[i][j] * weight;
-    for (let i = 0; i < 5; i++) {
-      for (let j = 0; j < 5; j++) H[i][j] += GtDG[i][j] * weight;
-      for (let j = 0; j < 8; j++) R[i][j] += GtDB[i][j] * weight;
+    for (let row = 0; row < 8; row++) for (let column = 0; column < 8; column++) {
+      Kuu[row][column] += BtDB[row][column] * weight;
+    }
+    for (let row = 0; row < 5; row++) {
+      for (let column = 0; column < 5; column++) H[row][column] += GtDG[row][column] * weight;
+      for (let column = 0; column < 8; column++) R[row][column] += GtDB[row][column] * weight;
     }
     if ([...G.flat(), ...BtDB.flat(), ...GtDG.flat(), ...GtDB.flat()].some(value => !Number.isFinite(value))) {
       throw new Error("Q4 EAS5 integration produced non-finite coefficients.");
