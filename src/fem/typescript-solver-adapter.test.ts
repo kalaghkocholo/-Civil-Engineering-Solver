@@ -43,6 +43,7 @@ describe("TypeScript continuum engine adapter", () => {
     expect(result.results?.stresses?.[0].location).toBe("gauss-point");
     expect(result.results?.solverDiagnostics.matrixClass).toBe("spd");
     expect(result.results?.solverDiagnostics.converged).toBe(true);
+    expect(Number.isFinite(result.results?.solverDiagnostics.absoluteResidual)).toBe(true);
     expect(result.results?.equilibrium?.relativeForceImbalance).toBeLessThanOrEqual(1e-8);
   });
 

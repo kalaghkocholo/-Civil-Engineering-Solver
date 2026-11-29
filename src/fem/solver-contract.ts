@@ -82,6 +82,7 @@ export type SolverResultData = {
     matrixClass: SolverMatrixClass;
     method: string;
     relativeResidual: number;
+    absoluteResidual: number;
     iterations?: number;
     runtimeMs: number;
     peakMemoryBytes?: number;

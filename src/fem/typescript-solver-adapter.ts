@@ -179,6 +179,7 @@ function normalizeResult(
       matrixClass: "spd",
       method: result.solver?.method ?? "dense-scaled-pivoting",
       relativeResidual,
+      absoluteResidual,
       iterations: result.solver?.iterations ?? 0,
       runtimeMs,
       converged: relativeResidual <= request.tolerances.relativeResidual
