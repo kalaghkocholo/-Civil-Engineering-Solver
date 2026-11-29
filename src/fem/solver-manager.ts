@@ -23,6 +23,8 @@ export type SolverManagerOptions = {
   sparseTolerance?: number;
   sparseMaxIterations?: number;
   q4Preconditioner?: SparseQ4Options["preconditioner"];
+  q4LinearSolver?: SparseQ4Options["linearSolver"];
+  q4Ordering?: SparseQ4Options["ordering"];
 };
 export type ManagedCSTResult = (PlaneStressCSTResult | SparsePlaneStressCSTResult) & { solverSelection: SolverSelection };
 export type ManagedQ4Result = (PlaneStressQ4Result | SparsePlaneStressQ4Result) & { solverSelection: SolverSelection };
@@ -82,7 +84,9 @@ export function solveQ4WithManagedSolver(
     ? solveQ4_2D(model, formulation, hangingNodeConstraints)
     : solveQ4_2DSparse(model, formulation, {
       tolerance: options.sparseTolerance, maxIterations: options.sparseMaxIterations,
-      preconditioner: options.q4Preconditioner
+      preconditioner: options.q4Preconditioner,
+      linearSolver: options.q4LinearSolver,
+      ordering: options.q4Ordering
     } satisfies SparseQ4Options, hangingNodeConstraints);
   return { ...result, solverSelection: selection };
 }

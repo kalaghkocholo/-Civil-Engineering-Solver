@@ -80,6 +80,23 @@ describe("linear FEM solver manager", () => {
     expect(result.solverSelection.dofCount).toBe(8);
     expect(result.forceBalance.resultant).toBeLessThan(1e-5);
   });
+
+  it("exposes sparse direct Cholesky through the central Q4 solver manager", () => {
+    const model = q4Patch(12);
+    const result = solveQ4WithManagedSolver(model, "plane-stress", {
+      backend: "sparse", q4LinearSolver: "sparse-direct", q4Ordering: "rcm"
+    });
+    expect(result.solverSelection.selectedBackend).toBe("sparse");
+    if ("solver" in result) {
+      expect(result.solver.method).toBe("sparse-direct-cholesky");
+      expect(result.solver.ordering).toBe("rcm");
+      expect(result.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
+    } else {
+      throw new Error("Expected sparse Q4 solver diagnostics.");
+    }
+    expect(result.forceBalance.resultant).toBeLessThan(1e-3);
+  });
+
   it("rejects explicit dense selection above the dense kernel limit", () => {
     expect(() => solveQ4WithManagedSolver(q4Patch(12), "plane-stress", { backend: "dense" }))
       .toThrow(/Dense Q4 solver limit/);
