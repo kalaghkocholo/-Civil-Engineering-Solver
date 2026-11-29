@@ -23,8 +23,8 @@ No second production FEM engine, Rust/WASM engine, C++ engine integration, gener
 ## 3. Formulation and physics limitations
 
 - The implemented continuum scope is 2D linear elasticity; it does not imply support for general 3D solids, beams, shells, modal analysis, buckling, transient dynamics, plasticity, geometric nonlinearity, contact or fracture.
-- Q4 locking behaviour, especially volumetric/shear locking and distorted-mesh sensitivity, requires dedicated formulation-specific assessment before broad performance claims.
-- Mixed formulations, EAS, B-bar/F-bar, MITC, Taylor–Hood, higher-order 3D elements and hourglass-controlled reduced integration are not assumed implemented merely because they appear in the long-term roadmap.
+- Plane-strain Q4 now uses an element-averaged volumetric B-bar operator in the shared element stiffness and stress-recovery path; affine patch and near-incompressible affine tests cover consistency. This is a targeted volumetric-locking treatment, not a blanket locking cure.
+- Shear locking in bending-dominated Q4 models, distorted-mesh performance, and broader Cook membrane/cantilever convergence evidence remain open. EAS/incompatible modes, B-bar/F-bar variants for other formulations, MITC, Taylor–Hood, higher-order 3D elements and hourglass-controlled reduced integration are not assumed implemented merely because they appear in the long-term roadmap.
 - Plane stress and plane strain are distinct physical idealizations; selection requires engineering assumptions and user confirmation.
 - A converged linear-elastic result does not establish that the chosen physical model represents the real structure.
 
@@ -135,3 +135,8 @@ Latest checkpoint CI: workflow run 46282176335 completed successfully for the im
 ## Latest sparse-ordering benchmark scope
 
 The Q4 sparse-ordering benchmark now includes both an affine patch verification model and a loaded cantilever model with a clamped left edge and distributed right-edge traction. It compares Natural, RCM and the current minimum-degree heuristic on identical meshes, performs one warm-up solve per ordering, and reports repeated-sample median/minimum/maximum elapsed time, factor nonzeros, fill-in, residuals, force balance and solution differences. The CI test uses one measured repetition for runtime control; production performance conclusions require multiple repetitions and retained raw results. The benchmark remains an ordering comparison, not evidence that Cholesky is superior to PCG or that the minimum-degree heuristic is AMD.
+
+
+## Q4 plane-strain B-bar implementation status
+
+The shared Q4 element kernel now applies an element-averaged volumetric strain-displacement operator for plane-strain stiffness assembly and Gauss-point recovery. The same operator is used by dense and sparse Q4 solves and exact natural-coordinate stress evaluation, so reported states remain consistent with the assembled formulation. The current regression evidence checks a distorted-element volumetric B-bar identity and an affine patch at nu=0.4999. These tests establish algebraic consistency for those cases only; they do not quantify locking reduction against a reference solution or establish robustness for arbitrary distortion. Shear locking in bending-dominated problems remains unresolved and requires a separate benchmark/formulation decision.
