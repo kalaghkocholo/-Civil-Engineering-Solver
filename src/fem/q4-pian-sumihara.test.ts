@@ -225,7 +225,10 @@ describe("Pian-Sumihara five-parameter Q4", () => {
       const right: [Node2D, Node2D, Node2D, Node2D] = [
         nodes[1], nodes[4], nodes[5], nodes[2]
       ];
-      const dofs = affineDisplacement(nodes);
+      const dofs = nodes.flatMap(node => [
+        1e-3 + 2e-4 * node.x + 3e-4 * node.y,
+        -2e-3 - 1e-4 * node.x + 4e-4 * node.y
+      ]);
       const globalForce = Array(nodes.length * 2).fill(0) as number[];
       const expectedStrain: [number, number, number] = [2e-4, 4e-4, 2e-4];
       const expectedStress = expectedStressForPatch(expectedStrain, formulation);
