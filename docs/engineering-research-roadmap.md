@@ -2,7 +2,8 @@
 
 **Status:** Approved engineering direction; implementation is staged and evidence-gated.  
 **Baseline commit:** `1c407aed82ab08273184b1b0c27305db93951e0a`  
-**Last reviewed:** 2026-11-29  
+**Last reviewed:** 2026-11-29
+**Architecture integration:** See Sections 9–13 below; the current TypeScript FEM kernel remains preserved as the baseline/reference engine.  
 **Repository rule:** Work on `main` only. Do not create parallel development branches.
 
 ## 1. Product and engineering objective
@@ -302,3 +303,175 @@ The observed-order utility is now exposed by the three-or-more-level Q4 Kirsch c
 - The JSON candidate records retain achieved DOFs, budget ceiling, cycle count, stop reason, solver residual, force balance, iteration count and exact-point sample stress/mapping diagnostics. Unmatched candidates remain visible.
 - A dedicated manual GitHub Actions workflow runs the sweep with one or two cycles and maximum ceilings of 3,500, 5,000 or 8,000 DOFs. The workflow is implemented but has not yet been dispatched; no production matched-budget outcome is claimed.
 - This is an achieved-DOF matching diagnostic, not equal-runtime/memory matching, a certified estimator, independent-software validation, experimental validation or design certification.
+
+
+## 9. Integrated product architecture: preserve the verified core, add engines behind a contract
+
+The product roadmap is expanded from a single-kernel FEM application into a staged, multi-engine computational mechanics platform. This is an architectural direction, not a claim that multiple production engines already exist.
+
+### 9.1 Non-negotiable preservation rule
+
+- Preserve the existing TypeScript Q4/CST implementation, tests, benchmark generators, adaptive studies and regression evidence.
+- Do not replace or rewrite the current kernel merely to adopt a larger external library.
+- Treat the existing kernel as the current executable baseline and a useful independent comparison implementation for future engines, while explicitly documenting shared algorithms/dependencies that limit independence.
+- A new engine is accepted only after it passes the common model/benchmark contract and its differences are explained. Faster execution alone is not sufficient.
+- No existing test, benchmark assertion or limitation may be weakened simply to make a new engine pass.
+
+### 9.2 Canonical versioned model and result contracts
+
+Design a versioned, documented project/model schema before integrating a second production engine. The schema must represent, at minimum:
+
+- geometry and coordinate systems, mesh topology and stable entity identifiers;
+- physical idealization and formulation (plane stress, plane strain, axisymmetric, beam, shell, solid, etc.);
+- materials, sections, thicknesses and typed physical quantities;
+- loads, supports, prescribed displacements, multipoint constraints and interfaces;
+- analysis step, solver request and tolerances;
+- provenance, schema version, application version and migration metadata.
+
+The result contract must distinguish nodal values, element values, raw Gauss-point quantities, extrapolated values and recovered/smoothed fields. It must preserve units, coordinate frames, tensor conventions, DOF ordering, convergence status, residuals, reactions, force/moment balance, warnings and solver provenance.
+
+A shared file format does not imply identical physics or identical capabilities. Unsupported formulations, loads or result fields must fail explicitly or be marked unsupported; they must never be silently dropped or reinterpreted. Schema migration must be versioned, tested and reversible where practical.
+
+**Exit gate:** schema specification, validation rules, migration tests, round-trip tests and a minimal end-to-end model/result fixture are reviewed before a second engine is integrated.
+
+### 9.3 Engine adapter and two-engine strategy
+
+Separate the UI and project model from numerical kernels through a stable engine interface. The first adapter may wrap the existing TypeScript implementation. Future candidates are:
+
+- **Lightweight/offline engine:** evaluate Rust compiled to WebAssembly for deterministic, compact client-side analyses. Pyodide may be used for scientific prototyping or Python interoperability, not assumed to be the default production runtime.
+- **Heavy engine:** evaluate MFEM, DOLFINx/FEniCSx and deal.II through small, equivalent benchmark prototypes. Do not preselect one based on feature lists alone.
+
+Evaluate candidate engines using the same physical model, mesh where supported, boundary conditions, quantity of interest and reference data. Record formulation coverage, solver support, memory, runtime, packaging, browser/server integration, maintainability, dependency health and licensing obligations. Review the exact version, modules, transitive dependencies, linking and distribution model with qualified legal review before commercial distribution; project-level license labels alone are insufficient.
+
+PETSc, hypre, MUMPS, CHOLMOD, PARDISO, SLEPc, GPU backends and domain-decomposition libraries are candidate dependencies, not assumed requirements. Each must be justified by a measured workload and matrix/physics class.
+
+**Exit gate:** at least one documented candidate evaluation, license/dependency inventory, reproducible prototype and cross-engine verification report. Until then, the current TypeScript kernel remains the only implemented production FEM engine.
+
+### 9.4 Deterministic model/formulation/solver advisory
+
+Keep three distinct decisions:
+
+1. **Physical model selection:** continuum idealization such as plane stress, plane strain, axisymmetric, beam, shell or solid.
+2. **Element/formulation selection:** interpolation, integration and stabilization choices, including mixed, EAS, B-bar/F-bar or MITC formulations where applicable.
+3. **Linear/nonlinear solver selection:** method admissibility based on matrix symmetry, definiteness, sparsity, size, constraints, conditioning diagnostics, memory budget and analysis type.
+
+Rules must be deterministic, inspectable, versioned and testable. The advisory must show inputs/evidence, recommendation, reasons, assumptions, limitations and confidence/uncertainty where meaningful. The engineer can accept or override it, with the override recorded. Geometry alone or a single slenderness ratio must not silently determine the physical model. A language model may explain the result and identify missing information; it must not invent solver values, change model assumptions or override deterministic calculations.
+
+**Exit gate:** rule catalogue, unit tests, counterexamples, explanation records and user override/provenance behaviour for each supported decision family.
+
+### 9.5 Input, meshing and visualization adapters
+
+Add input formats incrementally, not as a single broad import promise:
+
+1. existing parametric model and mesh input;
+2. validated Gmsh mesh and Abaqus INP adapters;
+3. CAD geometry through a separately evaluated Open CASCADE integration (STEP/IGES);
+4. IFC/BIM as an information source requiring an explicit, reviewable conversion into an analysis model;
+5. DXF and other formats only when a defined use case and reliable mapping exist.
+
+Evaluate Gmsh, Netgen and MMG for their distinct roles; CGAL is a geometry/algorithm toolkit, not automatically the default FEM mesher. Preserve curved geometry where the selected formulation supports it. Mesh quality checks must be element-specific and include mapping/Jacobian validity, orientation and suitable distortion metrics.
+
+For visualization, use a capability-detected rendering path: WebGPU where supported and tested, with WebGL or a simpler fallback. Do not infer universal device/browser reliability from support announcements. Test representative real devices. Keep GPU visualization separate from GPU numerical solving.
+
+**Exit gate:** import/export round trips, geometry/mesh fidelity checks, explicit unsupported-feature handling, license review and browser/device fallback tests.
+
+## 10. Product work proceeds in parallel with numerical-core work
+
+Do not defer the usable engineering product until every solver feature is complete. In parallel with core verification, incrementally deliver:
+
+- parametric 2D drawing and geometry editing;
+- materials, sections, units, loads and supports;
+- mesh generation/import and quality diagnostics;
+- solve controls with transparent formulation and solver explanations;
+- contour, probe, path, section and result inspection;
+- PDF/report export and structured result export;
+- project save/open/import/export, schema migrations and recovery;
+- offline-first PWA behaviour with explicit storage/export safeguards.
+
+Use Web Workers or equivalent isolation for browser-side computation so numerical work does not freeze the UI. Treat IndexedDB/OPFS as local storage mechanisms, not as a substitute for user-controlled export and backup. Apply input validation, file-size limits, safe parsing, CSP and robust error handling before accepting untrusted project files.
+
+**Exit gate:** a complete, repeatable 2D workflow from model creation/import through mesh, solve, result inspection, save/reopen and report export, with user-visible warnings and reproducible provenance.
+
+## 11. Integrated stage order and dependencies
+
+The following order supersedes any interpretation that the broad future feature list is an immediate implementation queue. Existing numerical work continues; product work runs in parallel where stated.
+
+### Track A — Baseline trust and architecture (immediate)
+
+- Audit the current main branch, tests, benchmarks, solver policies and known limitations.
+- Complete the capability status register: planned, implemented, tested, and validated (with validation scope).
+- Create and maintain `docs/known-limitations.md`.
+- Specify canonical units, coordinate/tensor conventions, versioned model/result schema and engine adapter.
+- Complete targeted solver/MPC/singularity/locking verification on the current kernel.
+- Keep CI and benchmark regression gates active.
+
+**Exit gate:** documented baseline, green CI, schema/adapter design reviewed, and no unresolved regression against accepted baseline evidence.
+
+### Track B — Numerical credibility of the current 2D core (immediate, alongside Track A)
+
+- Finish the existing Inglis two-cycle and achieved-DOF production evidence workflows; inspect complete artifacts before efficiency claims.
+- Extend MPC tests for nonzero prescribed offsets, chained constraints, reactions and equilibrium.
+- Improve matrix classification and singularity diagnostics; retain PCG only for suitable SPD systems.
+- Evaluate sparse direct SPD solving and robust iterative/preconditioned paths against current results.
+- Investigate Q4 volumetric/shear locking and distortion with formulation-appropriate benchmarks.
+- Report estimator effectivity only where a defensible reference error is available.
+
+**Exit gate:** accepted benchmark evidence and documented limitations for each supported 2D formulation and solver path.
+
+### Track C — Engine prototypes and selection (after the schema/adapter contract)
+
+- Prototype Rust/WASM for a small offline workload.
+- Benchmark MFEM, DOLFINx and deal.II on a narrowly defined common workload.
+- Compare outputs against the existing TypeScript baseline and independent references.
+- Select no library until technical, operational and licensing evidence is reviewed.
+
+**Exit gate:** a documented decision record and passing cross-engine tests for the selected supported scope. If no candidate is clearly superior, retain the existing engine and defer selection.
+
+### Track D — Usable engineering product (parallel, incremental)
+
+- Deliver the complete 2D model-to-report vertical workflow.
+- Implement project persistence, export/import and migrations.
+- Add Gmsh/Abaqus mesh adapters, then CAD/IFC integrations only after fidelity and licensing review.
+- Add WebGPU progressively with fallback and device tests.
+
+**Exit gate:** reproducible user workflow and tested project portability, not merely a visual prototype.
+
+### Track E — Expanded formulations and physics (strictly sequential)
+
+1. Higher-order 2D elements and curved boundaries.
+2. 3D linear continuum with independently verified tetrahedral/hexahedral elements.
+3. Beam and shell formulations.
+4. Modal analysis, linear buckling and time integration.
+5. Material and geometric nonlinearity.
+6. Contact, fracture and other advanced physics.
+
+Each family has a separate formulation specification, verification suite, solver admissibility policy and documented scope. No stage is considered complete because a library nominally supports the feature.
+
+### Track F — Research and scale (deferred)
+
+IGA, DG, VEM, XFEM, Phase-Field, hp/anisotropic adaptivity, goal-oriented estimation, uncertainty quantification, topology optimization, differentiable FEM, ROM/operator learning/PINNs, GPU numerical kernels, domain decomposition, cloud scale and digital twins remain research or later-scale tracks. They enter implementation only when a defined user need, reference problem, measurable acceptance gate and maintenance owner exist.
+
+## 12. Cross-cutting engineering policies
+
+- **Status vocabulary:** planned, implemented, tested, validated. Validation claims must name the exact formulation, benchmark, physical regime and evidence. A passing unit test is not validation.
+- **Definition of done:** implementation, focused tests, benchmark evidence, documentation, known limitations and CI verification. Research prototypes must be labelled as such.
+- **No false parity:** do not claim equivalence with ANSYS/Abaqus or industrial readiness from isolated benchmark agreement.
+- **Independent evidence:** cross-solver agreement is useful but is not experimental validation; shared formulations, meshes or algebra libraries must be disclosed.
+- **Numerical integrity:** never hide nonconvergence, silently switch mathematical methods, modify the problem to force convergence, or treat residual convergence as proof of physical correctness.
+- **Fair performance comparisons:** report achieved DOFs, memory, runtime, iterations, residuals and exact QoI definition. Distinguish matched DOF from matched runtime/memory.
+- **Uncertainty separation:** distinguish discretization error, model-form error, input uncertainty and measurement uncertainty.
+- **Licensing:** maintain a dependency/license inventory for every proposed external engine and bundled library, including transitive dependencies and distribution/linking model.
+- **AI boundary:** AI may explain, guide and summarize deterministic results; all numerical values, engineering checks and model transformations must be traceable to deterministic code and user-approved assumptions.
+- **Security and portability:** validate imported files, version project schemas, test migrations and provide user-controlled export/backup.
+
+## 13. Immediate next actions (ordered)
+
+1. Refresh and audit the current repository/CI state before implementation claims.
+2. Add the capability status register and keep `docs/known-limitations.md` current.
+3. Design and review the canonical versioned model/result schema and engine adapter; do not implement a speculative schema without fixtures and migration tests.
+4. Complete outstanding Inglis production evidence and current-core solver/MPC/locking verification.
+5. Deliver the 2D product vertical workflow in parallel.
+6. Prototype Rust/WASM and compare heavy-engine candidates only after the adapter contract is stable.
+7. Expand element families and physical models only through their independent acceptance gates.
+
+The strategic objective is not the largest feature list. It is a dependable, reproducible and explainable engineering workflow whose supported scope grows only when evidence supports that growth.
