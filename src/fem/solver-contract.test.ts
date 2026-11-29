@@ -58,11 +58,20 @@ describe("versioned solver contract", () => {
   });
 
   it("reports capability mismatches explicitly instead of silently selecting an engine", () => {
-    const limited = { ...capabilities, elementFamilies: ["cst-2d"] as SolverCapabilities["elementFamilies"], maxDof: 8 };
+    const limited = { ...capabilities, elementFamilies: ["cst-2d"] as SolverCapabilities["elementFamilies"], maxDof: 7 };
     const result = isSolverRequestSupported(request, limited);
     expect(result.supported).toBe(false);
     expect(result.reasons).toContain("element-family");
-    expect(result.reasons).toContain("dof-budget");
+    expect(result.reasons).toContain("engine-dof-capability");
+  });
+
+
+  it("compares actual model DOFs, not the requested maximum budget, with engine capacity", () => {
+    const withinCapacity = { ...capabilities, maxDof: 8 };
+    expect(isSolverRequestSupported(request, withinCapacity).supported).toBe(true);
+    const tooSmallBudget = { ...request, resourceLimits: { maxDof: 7 } };
+    expect(isSolverRequestSupported(tooSmallBudget, capabilities).reasons)
+      .toContain("request-dof-budget");
   });
 
   it("rejects non-positive tolerances and invalid resource limits", () => {

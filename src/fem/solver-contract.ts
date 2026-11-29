@@ -185,6 +185,8 @@ export function isSolverRequestSupported(
     && !capabilities.formulations.includes(analysis.formulation)) reasons.push("formulation");
   const dimension = 2;
   if (!capabilities.dimensions.includes(dimension)) reasons.push("dimension");
-  if (request.resourceLimits.maxDof > capabilities.maxDof) reasons.push("dof-budget");
+  const actualDof = 2 * request.model.model.nodes.length;
+  if (actualDof > request.resourceLimits.maxDof) reasons.push("request-dof-budget");
+  if (actualDof > capabilities.maxDof) reasons.push("engine-dof-capability");
   return { supported: reasons.length === 0, reasons };
 }
