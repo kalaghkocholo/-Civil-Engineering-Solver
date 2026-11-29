@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeQ4ElementMatrices } from "./q4-element";
+import { computeQ4ElementMatrices, evaluateQ4ElementStateAtNaturalPoint } from "./q4-element";
 import {
   computeQ4PianSumiharaElementMatrices,
   recoverQ4PianSumiharaElementState
@@ -316,6 +316,13 @@ describe("Pian-Sumihara five-parameter Q4", () => {
       const states = recoverQ4PianSumiharaElementState(
         matrices, displacement, material, formulation
       );
+      // Compare against the displacement Q4 path too: plane stress uses
+      // standard Q4, while plane strain uses the project's B-bar Q4 path.
+      const q4States = matrices.integrationPoints.map(point =>
+        evaluateQ4ElementStateAtNaturalPoint(
+          nodes, material, displacement, point.xi, point.eta, formulation
+        )
+      );
       const expectedStrain: [number, number, number] = [2e-4, 4e-4, 2e-4];
       const expectedStress = expectedStressForPatch(expectedStrain, formulation);
       const scaledJacobians = matrices.integrationPoints.map(point => {
@@ -340,13 +347,17 @@ describe("Pian-Sumihara five-parameter Q4", () => {
       expect(Math.min(...scaledJacobians)).toBeLessThan(0.35);
       expect(matrices.integrationPoints.every(point => point.determinantJ > 0)).toBe(true);
       expect(states).toHaveLength(4);
-      for (const state of states) {
-        expect(state.strain.ex).toBeCloseTo(expectedStrain[0], 9);
-        expect(state.strain.ey).toBeCloseTo(expectedStrain[1], 9);
-        expect(state.strain.gammaXY).toBeCloseTo(expectedStrain[2], 9);
-        expect(state.stress.sx).toBeCloseTo(expectedStress[0], 5);
-        expect(state.stress.sy).toBeCloseTo(expectedStress[1], 5);
-        expect(state.stress.txy).toBeCloseTo(expectedStress[2], 5);
+      for (let index = 0; index < states.length; index++) {
+        const state = states[index];
+        const q4State = q4States[index];
+        for (const recovered of [state, q4State]) {
+          expect(recovered.strain.ex).toBeCloseTo(expectedStrain[0], 9);
+          expect(recovered.strain.ey).toBeCloseTo(expectedStrain[1], 9);
+          expect(recovered.strain.gammaXY).toBeCloseTo(expectedStrain[2], 9);
+          expect(recovered.stress.sx).toBeCloseTo(expectedStress[0], 5);
+          expect(recovered.stress.sy).toBeCloseTo(expectedStress[1], 5);
+          expect(recovered.stress.txy).toBeCloseTo(expectedStress[2], 5);
+        }
       }
 
       // The affine solution must also retain exactly three rigid modes.
