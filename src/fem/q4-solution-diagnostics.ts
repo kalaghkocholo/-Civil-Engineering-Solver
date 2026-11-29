@@ -142,6 +142,7 @@ export type Q4DisplacementComparison = {
   coarseNodeCount: number;
   fineNodeCount: number;
   coarseNodesContainedInFine: boolean;
+  problemDefinitionVerified: false;
   relativeL2Difference: number;
   maximumNodalDifference: number;
   tolerance: number;
@@ -199,11 +200,12 @@ export function compareQ4DisplacementsAcrossMeshes(
   if (!coarseNodesContainedInFine) {
     warnings.push("The meshes are not nested by node ID; the comparison covers only shared nodes.");
   }
+  warnings.push("Node containment does not verify element-level mesh nesting; identical material, loading, support and analysis definitions must be confirmed by the caller.");
   warnings.push("Agreement at shared nodes is a refinement indicator only; stress convergence, energy norms and additional refinement levels are still required.");
   return {
     status, commonNodeCount: commonIds.length, coarseNodeCount: coarseModel.nodes.length,
     fineNodeCount: fineModel.nodes.length, coarseNodesContainedInFine,
-    relativeL2Difference, maximumNodalDifference, tolerance,
+    problemDefinitionVerified: false, relativeL2Difference, maximumNodalDifference, tolerance,
     isMeshConvergenceProof: false, warnings
   };
 }
