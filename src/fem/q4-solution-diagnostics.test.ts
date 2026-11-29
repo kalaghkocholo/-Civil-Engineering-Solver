@@ -24,6 +24,7 @@ function result(overrides: Record<string, unknown> = {}) {
       A: { ux: 0, uy: 0 }, B: { ux: 1e-6, uy: 0 },
       C: { ux: 1e-6, uy: -2e-6 }, D: { ux: 0, uy: -2e-6 }
     },
+    reactions: { A: { rx: 100, ry: 100 }, B: { rx: 0, ry: 0 }, C: { rx: 0, ry: 0 }, D: { rx: 0, ry: 0 } },
     freeDofResidual: 1e-10,
     forceBalance: { x: 0, y: 0, resultant: 1e-10 },
     momentBalance: { appliedMoment: -200, nodalResidualMoment: 200, residual: 1e-10 },
