@@ -46,6 +46,63 @@ describe("Q4 hanging-node MPC enforcement", () => {
     expect(sparse.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
   });
 
+  it("solves a connected loaded mesh with chained hanging-node MPCs in dense and sparse paths", () => {
+    const chainedMesh: PlaneStressQ4Model = {
+      nodes: [
+        { id: "A", x: 0, y: 0 }, { id: "N", x: 0.5, y: 0 },
+        { id: "M", x: 1, y: 0 }, { id: "B", x: 2, y: 0 },
+        { id: "A1", x: 0, y: 1 }, { id: "N1", x: 0.5, y: 1 },
+        { id: "M1", x: 1, y: 1 }, { id: "B1", x: 2, y: 1 }
+      ],
+      materials: [{ id: "m", E: 1000, nu: 0.25, thickness: 1 }],
+      elements: [
+        { id: "Q1", nodes: ["A", "N", "N1", "A1"], material: "m" },
+        { id: "Q2", nodes: ["N", "M", "M1", "N1"], material: "m" },
+        { id: "Q3", nodes: ["M", "B", "B1", "M1"], material: "m" }
+      ],
+      loads: [{ node: "B", fx: 10, fy: 0 }, { node: "B1", fx: 10, fy: 0 }],
+      supports: [{ node: "A", ux: 0, uy: 0 }, { node: "A1", ux: 0, uy: 0 }]
+    };
+    const constraints = [
+      {
+        slaveNodeId: "M", x: 1, y: 0,
+        masterNodeIds: ["A", "B"] as [string, string],
+        weights: [0.5, 0.5] as [number, number],
+        dofs: ["ux", "uy"] as ["ux", "uy"],
+        refinedElementId: "Q3", coarseElementId: "Q1", edgeKey: "A|B"
+      },
+      {
+        slaveNodeId: "N", x: 0.5, y: 0,
+        masterNodeIds: ["A", "M"] as [string, string],
+        weights: [0.5, 0.5] as [number, number],
+        dofs: ["ux", "uy"] as ["ux", "uy"],
+        refinedElementId: "Q1", coarseElementId: "Q2", edgeKey: "A|M"
+      }
+    ];
+    const dense = solveQ4_2D(chainedMesh, "plane-stress", constraints);
+    const sparse = solveQ4_2DSparse(chainedMesh, "plane-stress", { tolerance: 1e-10 }, constraints);
+    const direct = solveQ4_2DSparse(chainedMesh, "plane-stress", {
+      linearSolver: "sparse-direct", ordering: "rcm"
+    }, constraints);
+    for (const node of chainedMesh.nodes) {
+      expect(sparse.displacement[node.id].ux).toBeCloseTo(dense.displacement[node.id].ux, 9);
+      expect(sparse.displacement[node.id].uy).toBeCloseTo(dense.displacement[node.id].uy, 9);
+      expect(direct.displacement[node.id].ux).toBeCloseTo(dense.displacement[node.id].ux, 9);
+      expect(direct.displacement[node.id].uy).toBeCloseTo(dense.displacement[node.id].uy, 9);
+      expect(sparse.reactions[node.id].rx).toBeCloseTo(dense.reactions[node.id].rx, 7);
+      expect(sparse.reactions[node.id].ry).toBeCloseTo(dense.reactions[node.id].ry, 7);
+      expect(direct.reactions[node.id].rx).toBeCloseTo(dense.reactions[node.id].rx, 7);
+      expect(direct.reactions[node.id].ry).toBeCloseTo(dense.reactions[node.id].ry, 7);
+    }
+    expect(dense.displacement.M.ux).toBeCloseTo(0.5 * (dense.displacement.A.ux + dense.displacement.B.ux), 12);
+    expect(dense.displacement.N.ux).toBeCloseTo(0.5 * (dense.displacement.A.ux + dense.displacement.M.ux), 12);
+    expect(sparse.freeDofResidual).toBeLessThan(1e-8);
+    expect(direct.freeDofResidual).toBeLessThan(1e-8);
+    expect(sparse.forceBalance.resultant).toBeLessThan(1e-8);
+    expect(direct.forceBalance.resultant).toBeLessThan(1e-8);
+    expect(direct.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
+  });
+
   it("rejects missing nodes, duplicate slaves, self references and incompatible prescribed slave values", () => {
     const topology = analyzeQ4AdaptiveTopology(model);
     const constraints = createQ4HangingNodeConstraintPlan(model, topology, ["Q1"]).constraints;
