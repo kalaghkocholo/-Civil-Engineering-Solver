@@ -240,3 +240,12 @@ The observed-order utility is now exposed by the three-or-more-level Q4 Kirsch c
 - Both materials have distinct Young's moduli and a common Poisson ratio. An exact affine plane-stress field is prescribed: epsilon_x = constant, epsilon_y = -nu*epsilon_x, sigma_yy = tau_xy = 0, and sigma_xx = E*epsilon_x.
 - The benchmark checks displacement error at shared interface nodes, interface traction continuity (sigma_yy and tau_xy on the horizontal interface), piecewise sigma_xx values and their expected E ratio, solver residual and global force balance.
 - The tangential stress sigma_xx is expected to jump across this interface; requiring it to be continuous would be physically incorrect. This is a manufactured/patch verification case, not experimental validation or a model for debonding/imperfect interfaces.
+
+
+### L-shaped re-entrant-corner singularity benchmark (2026-11-29)
+
+- Added a three-quadrant structured Q4 domain with a sharp 270-degree re-entrant corner, traction-free notch faces and affine prescribed displacements on the outer boundary.
+- The Williams leading symmetric eigenvalue for a traction-free 270-degree isotropic wedge is lambda = 0.5444837368; the corresponding leading stress exponent is lambda - 1 = -0.4555162632. This is an asymptotic exponent, not a finite stress value at the corner.
+- The study reports maximum-principal-stress samples at fixed nonzero radii on the 225-degree bisector, nearest-Gauss offsets, at least three mesh levels, finite-radius differences relative to the finest supplied mesh, and a diagnostic radial stress-slope fit.
+- The singular corner peak is explicitly excluded as a convergence quantity. The fitted slope is not a pass/fail certificate because the imposed finite-domain loading may mix eigenmodes and the fitted range/sampling offsets affect the result.
+- Literature anchor: M. L. Williams (1952), “Stress singularities resulting from various boundary conditions in angular corners of plates in extension,” Journal of Applied Mechanics, 19, 526; see also the university FEA teaching reference https://mechanics.ju.se/SolidMechanics/FiniteElementAnalysis.html and the 270-degree wedge discussion https://onesimulation.onrender.com/blog/reentrant_corner_singular_stress/.
