@@ -36,6 +36,7 @@ describe("Q4 hanging-node MPC enforcement", () => {
     expect(result.displacement[slave].uy).toBeCloseTo((result.displacement[a].uy + result.displacement[b].uy) / 2, 12);
     expect(result.freeDofResidual).toBeLessThan(1e-8);
     expect(result.forceBalance.resultant).toBeLessThan(1e-8);
+    expect(Math.abs(result.momentBalance.residual)).toBeLessThan(1e-8);
     const sparse = solveQ4_2DSparse(refined.model, "plane-stress", { tolerance: 1e-10 }, constraints.constraints);
     for (const node of refined.model.nodes) {
       expect(sparse.displacement[node.id].ux).toBeCloseTo(result.displacement[node.id].ux, 8);
@@ -43,6 +44,7 @@ describe("Q4 hanging-node MPC enforcement", () => {
     }
     expect(sparse.freeDofResidual).toBeLessThan(1e-6);
     expect(sparse.forceBalance.resultant).toBeLessThan(1e-6);
+    expect(Math.abs(sparse.momentBalance.residual)).toBeLessThan(1e-6);
     expect(sparse.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
   });
 
@@ -100,6 +102,7 @@ describe("Q4 hanging-node MPC enforcement", () => {
     expect(direct.freeDofResidual).toBeLessThan(1e-8);
     expect(sparse.forceBalance.resultant).toBeLessThan(1e-8);
     expect(direct.forceBalance.resultant).toBeLessThan(1e-8);
+    expect(Math.abs(direct.momentBalance.residual)).toBeLessThan(1e-8);
     expect(direct.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
   });
 

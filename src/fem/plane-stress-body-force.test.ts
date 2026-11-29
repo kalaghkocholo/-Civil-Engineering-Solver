@@ -22,6 +22,7 @@ describe("CST constant element body forces", () => {
       expect(result.reactions[node.id].ry).toBeCloseTo(expectedYReaction, 8);
     }
     expect(result.forceBalance.resultant).toBeLessThan(1e-8);
+    expect(Math.abs(result.momentBalance.residual)).toBeLessThan(1e-8);
   });
 
   it("matches dense and sparse body-force reactions", () => {
@@ -32,6 +33,7 @@ describe("CST constant element body forces", () => {
       expect(sparse.reactions[node.id].ry).toBeCloseTo(dense.reactions[node.id].ry, 8);
     }
     expect(sparse.forceBalance.resultant).toBeLessThan(1e-8);
+    expect(Math.abs(sparse.momentBalance.residual)).toBeLessThan(1e-8);
   });
 
   it("rejects body forces referencing missing elements", () => {

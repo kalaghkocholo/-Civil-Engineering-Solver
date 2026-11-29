@@ -1085,6 +1085,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
               <Metric label="MAX ELEMENT VON MISES" value={(maxVonMises / 1e6).toFixed(4)} unit="MPa" />
               <Metric label="FREE-DOF RESIDUAL" value={result.freeDofResidual.toExponential(2)} unit="N" />
               <Metric label="FORCE BALANCE" value={result.forceBalance.resultant.toExponential(2)} unit="N" />
+              <Metric label="MOMENT BALANCE" value={Math.abs(result.momentBalance.residual).toExponential(2)} unit="N·m" />
             </div>
             <div className="result-table continuum-result-table">
               <div className="result-head"><span>NODE</span><span>UX · mm</span><span>UY · mm</span><span>RX · N</span><span>RY · N</span></div>
@@ -1114,6 +1115,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
             "Maximum element von Mises stress: " + (maxVonMises / 1e6).toFixed(4) + " MPa",
             "Free-DOF residual: " + result.freeDofResidual.toExponential(3) + " N",
             "Global force-balance residual: " + result.forceBalance.resultant.toExponential(3) + " N",
+            "Global moment-balance residual: " + Math.abs(result.momentBalance.residual).toExponential(3) + " N·m",
             meshQuality ? "Minimum mesh quality q: " + meshQuality.minimumQuality.toFixed(4) + " · maximum aspect ratio: " + meshQuality.maximumAspectRatio.toFixed(3) + " · flagged elements: " + meshQuality.poorElementCount : "Mesh quality: unavailable",
             ...(benchmarkReport ? ["Kirsch centroid comparison: FEM " + (benchmarkReport.evaluation.finiteElementHoopStress / 1e6).toFixed(4) + " MPa vs analytical " + (benchmarkReport.evaluation.kirschHoopStress / 1e6).toFixed(4) + " MPa"] : [])
           ]}

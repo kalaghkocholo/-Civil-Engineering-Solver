@@ -23,12 +23,14 @@ describe("CST constant edge traction loads", () => {
     expect(result.reactions.C.ry).toBeCloseTo(0, 8);
     expect(result.forceBalance.x).toBeCloseTo(0, 8);
     expect(result.forceBalance.y).toBeCloseTo(0, 8);
+    expect(Math.abs(result.momentBalance.residual)).toBeLessThan(1e-8);
   });
 
   it("produces the same edge-load equilibrium in the sparse solver", () => {
     const dense = solvePlaneStressCST(model);
     const sparse = solvePlaneStressCSTSparse(model);
     expect(sparse.forceBalance.resultant).toBeLessThan(1e-8);
+    expect(Math.abs(sparse.momentBalance.residual)).toBeLessThan(1e-8);
     for (const node of model.nodes) {
       expect(sparse.reactions[node.id].rx).toBeCloseTo(dense.reactions[node.id].rx, 7);
       expect(sparse.reactions[node.id].ry).toBeCloseTo(dense.reactions[node.id].ry, 7);
