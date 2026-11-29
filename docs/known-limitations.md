@@ -166,3 +166,8 @@ The repository now commits `package-lock.json`, pins direct dependencies and the
 ## Sparse-direct versus PCG verification
 
 A separate regression now compares sparse-direct Cholesky against PCG on a loaded Q4 cantilever with active free DOFs, plus affine structured patches at multiple mesh sizes. The loaded cantilever comparison uses a 1e-9 direct residual acceptance and 1e-8 PCG residual acceptance because the observed floating-point residuals differ by solver and conditioning; both solutions are checked for equilibrium and agreement in displacements/reactions. This is a numerical cross-check within the same codebase, not independent solver validation or a performance winner claim.
+
+
+## Cook membrane benchmark probe correction
+
+The Cook membrane regression monitors the vertical displacement at the **upper-right corner C** of the loaded edge, consistent with the canonical benchmark description. It no longer substitutes the loaded-edge midpoint for that corner. The Q4 convergence regression compares the 2×2, 4×4, 8×8 and 16×16 results against a published standard-Q4 sequence (11.80, 18.29, 22.08, 23.43) with a 1.0 displacement-unit absolute band, checks monotonic convergence, and requires the finest result to be within 1.5% of the 23.9642 reference. This remains a verification regression for one mesh family and one material/BC configuration, not proof of general shear-locking immunity.

@@ -70,7 +70,8 @@ export function createCookMembraneModel(divisions: number): {
       ty: totalTipLoad / (rightHeight * thickness)
     }))
   };
-  return { model, tipNodeId: id(divisions, divisions / 2) };
+  // The canonical Cook benchmark monitors vertical displacement at the upper-right corner C.
+  return { model, tipNodeId: id(divisions, divisions) };
 }
 
 export function runQ4CookMembraneStudy(
