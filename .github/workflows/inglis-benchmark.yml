@@ -30,8 +30,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - run: npm install
@@ -46,7 +46,7 @@ jobs:
           npx vitest run src/fem/benchmarks/q4-inglis-production.test.ts --reporter=verbose --no-color 2>&1 | tee artifacts/inglis-adaptive-production.log | sed -n 's/^INGLIS_PRODUCTION_JSON //p' > artifacts/inglis-adaptive-production.json
           test -s artifacts/inglis-adaptive-production.json
       - name: Upload numerical evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: inglis-adaptive-production-${{ github.sha }}
           path: artifacts/inglis-adaptive-production.json
