@@ -155,3 +155,38 @@ All cantilever meshes had max aspect ratio 2 and zero Q4 mesh-quality warnings. 
 **Interpretation:** the existing fully integrated Q4 shows strong coarse-mesh underprediction in bending-dominated cantilevers; refinement reduces the Timoshenko-reference error, but the finest (L/H=40) case still differs by about 2.56%. This is consistent with a remaining shear-locking sensitivity, not evidence that locking has been removed. The Cook midpoint convergence is satisfactory at 24×24 and 30×30, but it does not replace the slender-beam diagnostic.
 
 **Limitations:** this study characterizes only the current standard Q4 formulation. It does not compare EAS, incompatible modes, assumed-strain, selective reduced-integration or stabilized Q4R formulations. No hourglass-control claim is made. Mesh distortion beyond the Cook trapezoid and broader aspect-ratio variation remain to be tested.
+
+
+## 9. Standard Q4 versus Pian–Sumihara Q1/PS locking comparison
+
+**Workflow run:** [46311804882](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46311804882) — success  
+**Commit:** `4dd0550f0087b634be2ccf28358a3dffe8df97fe`  
+**Artifact:** `15330153264` (JSON report and raw log; retained 90 days)
+
+Pian–Sumihara Q1/PS was integrated as a separate element formulation in both dense and sparse Q4 solvers. The local five-parameter stress system is condensed to the same eight nodal displacement DOFs. The existing standard Q4 remains unchanged and remains the default.
+
+### Cook membrane midpoint relative error
+
+| Mesh | Standard Q4 | Pian–Sumihara Q1/PS |
+|---:|---:|---:|
+| 2×2 | 50.571% | 11.831% |
+| 4×4 | 23.640% | 3.932% |
+| 8×8 | 7.866% | 1.148% |
+| 16×16 | 2.227% | 0.338% |
+| 24×24 | 1.046% | 0.168% |
+| 30×30 | 0.690% | 0.114% |
+
+### Slender cantilever finest-mesh relative error to Timoshenko reference
+
+| (L/H) | Standard Q4 | Pian–Sumihara Q1/PS |
+|---:|---:|---:|
+| 4 | 3.310% | 0.890% |
+| 10 | 2.781% | 0.297% |
+| 20 | 2.632% | 0.139% |
+| 40 | 2.562% | 0.067% |
+
+Across the tested Cook and cantilever meshes, Q1/PS materially reduced the displacement error relative to standard Q4. The largest contrast is the coarse (L/H=40), 40×2 cantilever: 29.131% standard-Q4 error versus 0.170% Q1/PS error. The Timoshenko reference remains a 1D diagnostic approximation, not an exact 2D elasticity solution.
+
+**Implementation checks:** the local Q1/PS matrix is 8×8 after condensation; its local five-parameter matrix is solved as an SPD system. Tests cover constant-strain patches on rectangular and skew quadrilaterals, plane stress and plane strain, stress recovery at Gauss points, stiffness symmetry and positive strain energy. A near-incompressible plane-strain finite-value test was added after this production run and requires its own final CI confirmation.
+
+**Limitations:** this is one linear isotropic Q4 study on the specified Cook trapezoid and aspect-ratio-2 cantilevers. It does not establish nonlinear robustness, severe-distortion robustness, a near-incompressible volumetric-locking benchmark, EAS Q1/E4T behavior, hourglass stability, or universal performance. No timing superiority is claimed. Keep standard Q4 as the default until broader validation is complete; expose Q1/PS as an explicit user-selected formulation.
