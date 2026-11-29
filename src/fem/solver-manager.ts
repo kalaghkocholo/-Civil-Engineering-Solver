@@ -53,7 +53,7 @@ export function chooseLinearSolverBackend(
   };
   return {
     requestedBackend, selectedBackend: "sparse", dofCount, denseThreshold,
-    reason: "Automatic policy selects the current experimental sparse iterative backend above the small-model threshold."
+    reason: "Automatic policy selects the current experimental sparse backend above the small-model threshold."
   };
 }
 
@@ -100,8 +100,13 @@ export function solveQ4WithManagedSolver(
     throw new Error("Q4 sparse algorithm options conflict with an explicitly requested dense backend.");
   }
   const requestedBackend = options.backend ?? (sparseAlgorithmRequested ? "sparse" : "auto");
-  const selection = chooseLinearSolverBackend(2 * model.nodes.length, requestedBackend,
+  const baseSelection = chooseLinearSolverBackend(2 * model.nodes.length, requestedBackend,
     configuredThreshold(options, MAX_Q4_DENSE_DOF));
+  const selection = baseSelection.selectedBackend === "sparse" && options.q4LinearSolver === "sparse-direct"
+    ? { ...baseSelection, reason: "Q4 sparse-direct Cholesky was explicitly selected; the experimental sparse-direct kernel enforces its own DOF cap." }
+    : baseSelection.selectedBackend === "sparse" && options.q4LinearSolver === "pcg"
+      ? { ...baseSelection, reason: "Q4 PCG was explicitly selected; PCG requires a suitably constrained SPD reduced system." }
+      : baseSelection;
   assertBackendCapacity(selection, MAX_Q4_DENSE_DOF, MAX_SPARSE_Q4_DOF, "Q4");
   const result = selection.selectedBackend === "dense"
     ? solveQ4_2D(model, formulation, hangingNodeConstraints)

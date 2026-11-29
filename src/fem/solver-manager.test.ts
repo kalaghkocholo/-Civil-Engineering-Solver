@@ -148,6 +148,7 @@ describe("linear FEM solver manager", () => {
     expect(result.solverSelection.selectedBackend).toBe("sparse");
     if (!("solver" in result)) throw new Error("Expected sparse Q4 solver diagnostics.");
     expect(result.solver.method).toBe("sparse-direct-cholesky");
+    expect(result.solverSelection.reason).toMatch(/sparse-direct Cholesky was explicitly selected/);
     expect(result.solver.ordering).toBe("minimum-degree");
     expect(result.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
     expect(result.forceBalance.resultant).toBeLessThan(1e-3);
