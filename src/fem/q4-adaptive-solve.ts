@@ -98,6 +98,7 @@ export type Q4AdaptiveCycleRecord = {
   maximumDisplacement: number;
   maxElementErrorEnergy: number;
   forceBalanceResultant: number;
+  reactionResultant: number;
   freeDofResidual: number;
   refinedParentCount: number;
   solverDiagnostics: {
@@ -138,7 +139,7 @@ function assessAdaptiveResponseStability(
     relativeChange(levels[index].maximumDisplacement, row.maximumDisplacement)
   );
   const reactionResultantRelativeChanges = levels.slice(1).map((row, index) =>
-    relativeChange(levels[index].forceBalanceResultant, row.forceBalanceResultant)
+    relativeChange(levels[index].reactionResultant, row.reactionResultant)
   );
   const stable = maximumDisplacementRelativeChanges.every(value => value <= tolerance)
     && reactionResultantRelativeChanges.every(value => value <= tolerance);
@@ -208,6 +209,10 @@ function createCycleRecord(
     maximumDisplacement: solve.maxDisplacement,
     maxElementErrorEnergy: Math.max(0, ...estimate.elements.map(row => row.errorEnergy)),
     forceBalanceResultant: solve.forceBalance.resultant,
+    reactionResultant: Math.hypot(
+      Object.values(solve.reactions).reduce((sum, reaction) => sum + reaction.rx, 0),
+      Object.values(solve.reactions).reduce((sum, reaction) => sum + reaction.ry, 0)
+    ),
     freeDofResidual: solve.freeDofResidual,
     refinedParentCount,
     solverDiagnostics: {
