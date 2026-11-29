@@ -7,7 +7,19 @@ const enabled = process.env.RUN_Q4_LOCKING_STUDY === "1";
 describe("production Q4 locking evidence", () => {
   it.skipIf(!enabled)("records Cook membrane and slender cantilever convergence evidence", () => {
     const report = runQ4LockingStudy();
-    console.log("Q4_LOCKING_EVIDENCE_JSON", JSON.stringify({ schemaVersion: 1, gitCommit: process.env.GITHUB_SHA ?? "local", report }));
+    const evidence = {
+      schemaVersion: 1,
+      gitCommit: process.env.GITHUB_SHA ?? "local",
+      report,
+      interpretation: [
+        "Cook membrane uses the standard fully integrated plane-stress Q4 and a canonical reference tip displacement.",
+        "Cantilever studies compare to the 1D Timoshenko approximation and are diagnostic, not exact 2D elasticity solutions.",
+        "These studies characterize the existing formulation only; they do not validate an EAS, incompatible-mode or reduced-integration alternative.",
+        "Mesh quality, equilibrium and solver residuals are reported. No hourglass-control claim is made."
+      ]
+    };
+    // Emit raw numerical evidence before assertions so failed gates remain diagnosable.
+    console.log("Q4_LOCKING_EVIDENCE_JSON", JSON.stringify(evidence));
     expect(report.cookMembrane).toHaveLength(6);
     expect(report.cookMembrane[5].relativeErrorToReference).toBeLessThanOrEqual(0.02);
     for (const row of report.cookMembrane) {
@@ -28,17 +40,6 @@ describe("production Q4 locking evidence", () => {
         if (row.relativeResidual !== null) expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
       }
     }
-    const evidence = {
-      schemaVersion: 1,
-      gitCommit: process.env.GITHUB_SHA ?? "local",
-      report,
-      interpretation: [
-        "Cook membrane uses the standard fully integrated plane-stress Q4 and a canonical reference tip displacement.",
-        "Cantilever studies compare to the 1D Timoshenko approximation and are diagnostic, not exact 2D elasticity solutions.",
-        "These studies characterize the existing formulation only; they do not validate an EAS, incompatible-mode or reduced-integration alternative.",
-        "Mesh quality, equilibrium and solver residuals are reported. No hourglass-control claim is made."
-      ]
-    };
-    console.log("Q4_LOCKING_EVIDENCE_JSON", JSON.stringify(evidence));
+
   }, 180_000);
 });
