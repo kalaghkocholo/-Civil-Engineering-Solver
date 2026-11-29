@@ -12,15 +12,16 @@ describe("production Q4 locking evidence", () => {
       gitCommit: process.env.GITHUB_SHA ?? "local",
       report,
       interpretation: [
-        "Cook membrane uses the canonical midpoint of the loaded edge; standard Q4 and Pian-Sumihara Q1/PS are compared on identical meshes.",
+        "Cook membrane uses the canonical midpoint of the loaded edge; standard Q4, Pian-Sumihara Q1/PS and Simo-Rifai Q4E5 are compared on identical meshes.",
         "Cantilever studies compare to the 1D Timoshenko approximation and are diagnostic, not exact 2D elasticity solutions.",
-        "Pian-Sumihara is a hybrid assumed-stress element, not an EAS or reduced-integration element.",
+        "Pian-Sumihara is a hybrid assumed-stress element; Q4E5 is a separate enhanced-assumed-strain formulation.",
+        "Q4E5 Gauss-point stress samples are not the variationally projected stress field; stress projection remains separate work.",
         "Mesh quality, equilibrium and solver residuals are reported. No hourglass-control claim is made."
       ]
     };
     // Emit raw numerical evidence before assertions so failed gates remain diagnosable.
     console.log("Q4_LOCKING_EVIDENCE_JSON", JSON.stringify(evidence));
-    for (const formulation of [report.cookMembrane.standard, report.cookMembrane.pianSumihara]) {
+    for (const formulation of [report.cookMembrane.standard, report.cookMembrane.pianSumihara, report.cookMembrane.eas5]) {
       expect(formulation).toHaveLength(6);
       for (const row of formulation) {
         expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
@@ -33,7 +34,8 @@ describe("production Q4 locking evidence", () => {
     for (const study of report.cantilevers) {
       expect(study.standard).toHaveLength(3);
       expect(study.pianSumihara).toHaveLength(3);
-      for (const rows of [study.standard, study.pianSumihara]) for (const row of rows) {
+      expect(study.eas5).toHaveLength(3);
+      for (const rows of [study.standard, study.pianSumihara, study.eas5]) for (const row of rows) {
         expect(row.tipDeflection).toBeGreaterThan(0);
         expect(row.forceBalance).toBeLessThan(1e-5);
         expect(Math.abs(row.momentBalanceResidual)).toBeLessThan(1e-5);
@@ -42,7 +44,7 @@ describe("production Q4 locking evidence", () => {
         if (row.relativeResidual !== null) expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
       }
     }
-    for (const rows of [report.nearIncompressibleCylinder.standard, report.nearIncompressibleCylinder.pianSumihara]) {
+    for (const rows of [report.nearIncompressibleCylinder.standard, report.nearIncompressibleCylinder.pianSumihara, report.nearIncompressibleCylinder.eas5]) {
       expect(rows).toHaveLength(4);
       for (const row of rows) {
         expect(row.innerRadialDisplacement).toBeGreaterThan(0);
