@@ -10,16 +10,18 @@ describe("production Q4 sparse solver comparison", () => {
     if (!Number.isSafeInteger(repetitions) || repetitions < 3 || repetitions > 20) {
       throw new Error("Q4_SOLVER_COMPARISON_REPETITIONS must be an integer from 3 to 20.");
     }
-    const divisions = [12, 16, 20];
+    const divisions = [12, 16, 20, 24, 28];
     const rows = runQ4SparseSolverComparison(divisions, { repetitions });
-    expect(rows).toHaveLength(6);
+    expect(rows).toHaveLength(10);
     for (const row of rows) {
       for (const metric of [row.pcg, row.sparseDirect]) {
         expect(metric.timingSamples).toBe(repetitions);
         expect(metric.relativeResidual).toBeLessThanOrEqual(1e-8);
         expect(metric.freeDofResidual).toBeLessThan(1e-3);
         expect(metric.forceBalance).toBeLessThan(1e-3);
+        expect(metric.normalizedForceBalance).toBeLessThanOrEqual(1e-8);
         expect(metric.momentBalance).toBeLessThan(1e-3);
+        expect(metric.normalizedMomentBalance).toBeLessThanOrEqual(1e-8);
         expect(Number.isFinite(metric.elapsedMs)).toBe(true);
       }
       expect(row.pcg.preconditioner).toBe("incomplete-cholesky-zero-fill-pcg");
