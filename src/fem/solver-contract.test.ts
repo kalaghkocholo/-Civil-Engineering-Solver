@@ -65,6 +65,8 @@ describe("versioned solver contract", () => {
       { ...q4, materials: [{ ...q4.materials[0], E: -1 }] },
       { ...q4, materials: [{ ...q4.materials[0], nu: 0.5 }] },
       { ...q4, elements: [{ ...q4.elements[0], nodes: ["A", "B", "missing", "D"] }] },
+      { ...q4, nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 }, { id: "C", x: 0, y: 1 }, { id: "D", x: 1, y: 1 }] },
+      { ...q4, nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 }, { id: "C", x: 2, y: 0 }, { id: "D", x: 0, y: 1 }] },
       { ...q4, elements: [{ ...q4.elements[0], material: "missing" }] },
       { ...q4, loads: [{ node: "missing", fx: 1, fy: 0 }] },
       { ...q4, supports: [{ node: "missing", ux: 0, uy: 0 }] },

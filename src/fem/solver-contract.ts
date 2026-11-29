@@ -195,6 +195,23 @@ function validateContinuumPayload(model: Record<string, unknown>, family: "cst-2
     if (elementIds.has(element.id)) throw new Error(`Continuum model contains duplicate element ID ${element.id}.`);
     if (element.nodes.some(id => !nodeIds.has(id as string))) throw new Error(`Element ${element.id} references a missing node.`);
     if (!materialIds.has(element.material)) throw new Error(`Element ${element.id} references a missing material.`);
+    const coordinates = (element.nodes as string[]).map(id => nodes.get(id)!);
+    if (family === "cst-2d") {
+      const [a, b, c] = coordinates;
+      const twiceArea = a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y);
+      if (!Number.isFinite(twiceArea) || twiceArea === 0) {
+        throw new Error(`CST element ${element.id} has zero or invalid area.`);
+      }
+    } else {
+      const turns = coordinates.map((point, index) => {
+        const next = coordinates[(index + 1) % 4];
+        const after = coordinates[(index + 2) % 4];
+        return (next.x - point.x) * (after.y - next.y) - (next.y - point.y) * (after.x - next.x);
+      });
+      if (turns.some(turn => !Number.isFinite(turn) || turn <= 0)) {
+        throw new Error(`Q4 element ${element.id} must be a non-degenerate counter-clockwise quadrilateral.`);
+      }
+    }
     elementIds.add(element.id);
   }
   const supportNodes = new Set<string>();
