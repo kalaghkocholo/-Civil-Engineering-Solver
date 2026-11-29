@@ -95,7 +95,9 @@ export function analyzeQ4AdaptiveTopology(model: PlaneStressQ4Model): Q4Adaptive
   // Recover adjacency across nonconforming interfaces whose endpoint IDs differ.
   // Positive-length collinear overlap plus opposite-side centroids identifies
   // a true shared interface, including a coarse edge adjacent to multiple fine edges.
-  const coordinateScale = Math.max(1, ...model.nodes.map(node => Math.max(Math.abs(node.x), Math.abs(node.y))));
+  const xCoordinates = model.nodes.map(node => node.x), yCoordinates = model.nodes.map(node => node.y);
+  const coordinateScale = Math.max(1, Math.max(...xCoordinates) - Math.min(...xCoordinates),
+    Math.max(...yCoordinates) - Math.min(...yCoordinates));
   const geometricTolerance = coordinateScale * 1e-9;
   for (let i = 0; i < geometricEdges.length; i++) {
     const first = geometricEdges[i];
@@ -106,14 +108,14 @@ export function analyzeQ4AdaptiveTopology(model: PlaneStressQ4Model): Q4Adaptive
       const second = geometricEdges[j];
       if (first.elementId === second.elementId || elementNeighbors.get(first.elementId)!.has(second.elementId)) continue;
       const cross = (x: number, y: number) => (x - first.a.x) * uy - (y - first.a.y) * ux;
-      if (Math.abs(cross(second.a.x, second.a.y)) > geometricTolerance
-        || Math.abs(cross(second.b.x, second.b.y)) > geometricTolerance) continue;
+      if (Math.abs(cross(second.a.x, second.a.y)) / length > geometricTolerance
+        || Math.abs(cross(second.b.x, second.b.y)) / length > geometricTolerance) continue;
       const project = (x: number, y: number) => (x - first.a.x) * ux + (y - first.a.y) * uy;
       const projections = [project(second.a.x, second.a.y), project(second.b.x, second.b.y)];
       const overlap = Math.min(length, Math.max(...projections)) - Math.max(0, Math.min(...projections));
       if (overlap <= geometricTolerance) continue;
-      const firstSide = cross(first.centroid.x, first.centroid.y);
-      const secondSide = cross(second.centroid.x, second.centroid.y);
+      const firstSide = cross(first.centroid.x, first.centroid.y) / length;
+      const secondSide = cross(second.centroid.x, second.centroid.y) / length;
       if (firstSide * secondSide >= -geometricTolerance * geometricTolerance) continue;
       elementNeighbors.get(first.elementId)!.add(second.elementId);
       elementNeighbors.get(second.elementId)!.add(first.elementId);
