@@ -197,7 +197,7 @@ Before adding a new reference as a normative implementation requirement, verify 
 3. [~] First finite elliptical-hole benchmark is implemented with multi-level convergence, finite-domain sensitivity and a Q4/CST formulation cross-check. Still required: an independent software implementation or trusted finite-geometry reference before validation claims.
 4. [~] First L-shaped re-entrant-corner (Williams exponent diagnostic) and two-material interface patch benchmarks are implemented. The interface case checks Q4 and CST; the L-shaped case currently uses Q4. Broader loading modes, independent formulation/reference checks and refinement studies remain.
 5. [~] Inglis global-Dörfler versus critical-zone paired matrix is implemented across three mesh levels and two finite domains; reviewed production evidence is one cycle and achieved DOF gaps were about 2–10%, so the matched-budget gate remains open.
-6. [ ] Run the production workflow with `max_cycles=2`, review the complete JSON artifact, then add an achieved-DOF matching protocol and report interpolation/bracketing tolerance rather than claiming exact equality where discrete refinement cannot provide it.
+6. [~] Implemented a separate achieved-DOF sweep with one-to-one monotone matching within a declared 3% tolerance; candidates are actual solved meshes, duplicates are removed, and unmatched candidates are retained. Still required: run its production workflow and review the JSON artifact.
 7. [ ] Extend adaptive comparisons to L-shape only after singularity-aware finite-radius QoIs and estimator terms are verified. The interface patch remains a verification gate, not an adaptive benchmark, until interface-aware estimation and a nonuniform independent reference exist.
 8. [ ] Publish measured outcomes and revise priorities only when independent evidence supports the change.
 
@@ -276,7 +276,7 @@ The observed-order utility is now exposed by the three-or-more-level Q4 Kirsch c
 - Kirsch has a committed multi-cycle comparison and nearest-DOF pairing. Inglis has multi-cycle capability in the paired runner and a production workflow that accepts one or two cycles; the production artifacts reviewed to date were run with `maxCycles=1`. Its current six-case matrix pairs by mesh level and finite-domain size but does not enforce equal DOFs. L-shape adaptive comparison remains unimplemented; the material-interface affine patch is not an adaptive-efficiency benchmark.
 - No aggregate cross-family score is defined: hoop-stress RMS error, an Inglis fixed-point stress error, a Williams asymptotic exponent and manufactured-patch traction/displacement errors are distinct verification quantities.
 - The current interface estimator excludes material interfaces; therefore no adaptive accuracy claim is made for that family. Tangential sigma_xx may jump.
-- Next sequence: run Inglis with two adaptive cycles, then implement an achieved-DOF budget matching protocol for global Dörfler versus critical-zone comparisons. Design singularity-aware L-shape indicators only after finite-radius QoIs and a defensible reference are specified; retain the interface patch as a verification gate until an interface-aware estimator and nonuniform reference are available.
+- Next sequence: run the two-cycle Inglis adaptive production workflow and the separate achieved-DOF budget sweep; inspect both complete JSON artifacts before making efficiency claims. Design singularity-aware L-shape indicators only after finite-radius QoIs and a defensible reference are specified; retain the interface patch as a verification gate until an interface-aware estimator and nonuniform reference are available.
 
 
 ### Inglis adaptive comparison (2026-11-29)
@@ -293,3 +293,12 @@ The observed-order utility is now exposed by the three-or-more-level Q4 Kirsch c
 - Adaptive QoI stress is evaluated at the exact physical target by inverse Q4 mapping. This removes nearest-Gauss sampling-location bias, not finite-element interpolation, faceted geometry or finite-domain error.
 - The immediate evidence gates are a two-cycle production artifact and a budget-matched strategy analysis. Because refinement is discrete, report achieved DOFs and a declared matching tolerance; do not describe nearest-DOF pairs as exactly equal budgets.
 - These studies remain analytical-reference numerical diagnostics. They are not independent-software validation, experimental validation, certified error bounds or design certification.
+
+
+### Inglis achieved-DOF matching implementation (2026-11-29)
+
+- Added a separate single-model budget sweep over increasing per-solve DOF ceilings. Each ceiling produces an actual global-Dörfler and critical-zone-weighted solve from the same base mesh, finite domain, loading, supports and fixed physical QoI targets.
+- Repeated achieved meshes are deduplicated. A monotone one-to-one dynamic-programming matcher maximizes the number of pairs within a declared fractional DOF-gap tolerance (default 3%), then minimizes the total gap. It does not interpolate between meshes or invent equal-DOF solutions.
+- The JSON candidate records retain achieved DOFs, budget ceiling, cycle count, stop reason, solver residual, force balance, iteration count and exact-point sample stress/mapping diagnostics. Unmatched candidates remain visible.
+- A dedicated manual GitHub Actions workflow runs the sweep with one or two cycles and maximum ceilings of 3,500, 5,000 or 8,000 DOFs. The workflow is implemented but has not yet been dispatched; no production matched-budget outcome is claimed.
+- This is an achieved-DOF matching diagnostic, not equal-runtime/memory matching, a certified estimator, independent-software validation, experimental validation or design certification.
