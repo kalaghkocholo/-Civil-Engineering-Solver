@@ -121,7 +121,7 @@ describe("TypeScript continuum engine adapter", () => {
     const result = await adapter.solve(unstableRequest);
     expect(result.status).toBe("failed");
     expect(result.results).toBeUndefined();
-    expect(result.diagnostics[0].code).toBe("solver-execution-failed");
+    expect(result.diagnostics[0].code).toBe("singular-or-underconstrained-model");
     expect(result.diagnostics[0].message.length).toBeGreaterThan(0);
   });
 

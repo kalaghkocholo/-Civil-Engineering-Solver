@@ -128,6 +128,10 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
     };
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "Unknown numerical solver failure.";
+      const normalizedMessage = message.toLowerCase();
+      const code = /singular|ill.conditioned|rigid.body|underconstrained|unconstrained|insufficient restraint/.test(normalizedMessage)
+        ? "singular-or-underconstrained-model"
+        : "solver-execution-failed";
       return {
         contractVersion: 1,
         requestId: request.requestId,
@@ -135,7 +139,7 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
         engine: { engineId: ENGINE_ID, engineVersion: ENGINE_VERSION },
         status: "failed",
         diagnostics: [{
-          code: "solver-execution-failed",
+          code,
           severity: "error",
           message
         }]
