@@ -1,0 +1,56 @@
+name: Q4 sparse PCG versus Cholesky evidence
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/fem/benchmarks/q4-sparse-solver-comparison*.ts"
+      - "src/fem/plane-stress-q4-sparse.ts"
+      - "src/fem/sparse-cholesky.ts"
+      - ".github/workflows/q4-sparse-solver-comparison.yml"
+  workflow_dispatch:
+    inputs:
+      repetitions:
+        description: Measured solves per method and model (3–20)
+        required: true
+        default: "5"
+        type: choice
+        options:
+          - "3"
+          - "5"
+          - "7"
+          - "10"
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Run Q4 sparse solver comparison
+        env:
+          RUN_Q4_SOLVER_COMPARISON: "1"
+          Q4_SOLVER_COMPARISON_REPETITIONS: ${{ inputs.repetitions || '5' }}
+        run: |
+          set -o pipefail
+          mkdir -p artifacts
+          npx vitest run src/fem/benchmarks/q4-sparse-solver-comparison-production.test.ts --reporter=verbose --no-color 2>&1 | tee artifacts/q4-sparse-solver-comparison.log
+          sed -n 's/^Q4_SPARSE_SOLVER_COMPARISON_JSON //p' artifacts/q4-sparse-solver-comparison.log > artifacts/q4-sparse-solver-comparison.json
+          test -s artifacts/q4-sparse-solver-comparison.json
+      - name: Upload numerical evidence and failure log
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: q4-sparse-solver-comparison-${{ github.sha }}
+          path: |
+            artifacts/q4-sparse-solver-comparison.json
+            artifacts/q4-sparse-solver-comparison.log
+          if-no-files-found: warn
+          retention-days: 90
