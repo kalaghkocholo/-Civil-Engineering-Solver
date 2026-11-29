@@ -35,10 +35,11 @@ function exactDisplacement(x: number, y: number, p = PARAMETERS): { ux: number; 
 }
 
 /**
- * Manufactured plane-stress field:
+ * Quadratic manufactured displacement field:
  *   ux = a*x^2 + b*y^2, uy = c*x^2 + d*y^2.
- * Its constant body force is -div(sigma), derived from the plane-stress
- * Lamé parameters. Exact displacement is prescribed on the full boundary.
+ * Its constant body force is -div(sigma), derived from the selected
+ * plane-stress or plane-strain constitutive parameters. Exact displacement
+ * is prescribed on the full boundary.
  */
 export function createQ4ManufacturedSolutionModel(divisions: number, formulation: CSTFormulation = "plane-stress"): PlaneStressQ4Model {
   if (!Number.isSafeInteger(divisions) || divisions < 2 || divisions > 32) {

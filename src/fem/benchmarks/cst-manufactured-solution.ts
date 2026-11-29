@@ -24,7 +24,7 @@ function exactDisplacement(x: number, y: number): { ux: number; uy: number } {
   };
 }
 
-/** Quadratic plane-stress manufactured field with analytically derived constant body force. */
+/** Quadratic manufactured field with formulation-specific analytically derived constant body force. */
 export function createCSTManufacturedSolutionModel(divisions: number, formulation: CSTFormulation = "plane-stress"): PlaneStressCSTModel {
   if (!Number.isSafeInteger(divisions) || divisions < 2 || divisions > 64) {
     throw new Error("Manufactured CST divisions must be an integer from 2 through 64.");
