@@ -2,6 +2,7 @@ import type { Node2D, PlaneStressQ4Model } from "../../domain/model";
 import { q4ShapeFunctions } from "../q4-element";
 import { solveQ4_2DSparse } from "../plane-stress-q4-sparse";
 import { recoverQ4NodalStress } from "../stress-recovery";
+import { computeObservedOrder, type ObservedOrderResult } from "../observed-order";
 import { kirschPolarStress } from "./plate-hole";
 
 export type Q4KirschOptions = {
@@ -229,6 +230,11 @@ export type Q4KirschConvergenceChange = {
 export type Q4KirschConvergenceStudy = {
   rows: Q4KirschStudy[];
   changes: Q4KirschConvergenceChange[];
+  /** Dimensionless resolution proxy 1/sqrt(n_theta * n_radial), not a measured element diameter. */
+  resolutionProxy: number[];
+  /** Least-squares log(error)-log(h) fit; null unless at least three valid levels are available. */
+  observedOrder: ObservedOrderResult | null;
+  observedOrderNote: string;
   note: string;
 };
 
@@ -286,9 +292,23 @@ export function runQ4KirschConvergenceStudy(
       supportReactionRelativeChange: relativeChange(previous.reactionResultant, current.reactionResultant)
     };
   });
+  const resolutionProxy = resolutions.map(item =>
+    1 / Math.sqrt(item.circumferentialDivisions * item.radialDivisions)
+  );
+  const canFitObservedOrder = rows.length >= 3
+    && rows.every(row => Number.isFinite(row.rmsRelativeError) && row.rmsRelativeError > 0)
+    && resolutionProxy.every((value, index) => index === 0 || value < resolutionProxy[index - 1]);
+  const observedOrder = canFitObservedOrder
+    ? computeObservedOrder(resolutionProxy, rows.map(row => row.rmsRelativeError))
+    : null;
   return {
     rows,
     changes,
+    resolutionProxy,
+    observedOrder,
+    observedOrderNote: observedOrder
+      ? "Diagnostic least-squares slope of log(RMS relative stress error) against log(1/sqrt(n_theta*n_radial)). This dimensionless resolution proxy is not a measured element diameter; the mesh is geometrically graded and the two refinement directions need not scale identically. Interpret the fitted order only as a trend for this fixed benchmark, sampling rule and tested range; it is not a convergence certificate."
+      : "Observed order omitted: at least three strictly refining levels and finite positive RMS errors are required.",
     note: "Each mesh is compared with the same infinite-domain Kirsch field at the same physical sampling ring. Pairwise changes compare samples at matching angular target indices, but each stress value is taken from its nearest Gauss point; reported sampling offsets, finite outer-boundary effects and polygonal-hole approximation remain. Relative changes are observed diagnostics, not proof of convergence, and are not required to decrease monotonically."
   };
 }

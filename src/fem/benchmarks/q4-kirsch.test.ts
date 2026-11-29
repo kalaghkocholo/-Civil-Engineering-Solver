@@ -48,6 +48,14 @@ describe("Q4 circular-hole Kirsch benchmark", () => {
       expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
     }
     expect(study.changes).toHaveLength(2);
+    expect(study.resolutionProxy).toHaveLength(3);
+    expect(study.resolutionProxy[0]).toBeGreaterThan(study.resolutionProxy[1]);
+    expect(study.resolutionProxy[1]).toBeGreaterThan(study.resolutionProxy[2]);
+    expect(study.observedOrder).not.toBeNull();
+    expect(Number.isFinite(study.observedOrder!.order)).toBe(true);
+    expect(Number.isFinite(study.observedOrder!.rSquared)).toBe(true);
+    expect(study.observedOrder!.levels).toBe(3);
+    expect(study.observedOrderNote).toMatch(/not a measured element diameter/);
     for (const change of study.changes) {
       expect(change.fromMesh).not.toBe(change.toMesh);
       expect(Number.isFinite(change.sampledHoopStressRelativeChange)).toBe(true);
@@ -65,6 +73,10 @@ describe("Q4 circular-hole Kirsch benchmark", () => {
       { circumferentialDivisions: 16, radialDivisions: 5 },
       { circumferentialDivisions: 16, radialDivisions: 4 }
     ])).toThrow(/without coarsening/);
+    expect(runQ4KirschConvergenceStudy([
+      { circumferentialDivisions: 8, radialDivisions: 2 },
+      { circumferentialDivisions: 16, radialDivisions: 4 }
+    ]).observedOrder).toBeNull();
     expect(() => runQ4KirschConvergenceStudy([
       { circumferentialDivisions: 10, radialDivisions: 3 },
       { circumferentialDivisions: 16, radialDivisions: 4 }
