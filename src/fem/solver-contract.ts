@@ -109,6 +109,128 @@ const nonEmpty = (value: unknown): value is string =>
 const finitePositive = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value) && value > 0;
 
+const finiteNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value);
+const validId = (value: unknown): value is string => nonEmpty(value);
+
+function validateNodes(nodes: unknown, family: string): Set<string> {
+  if (!Array.isArray(nodes) || nodes.length === 0) throw new Error(`${family} model requires at least one node.`);
+  const ids = new Set<string>();
+  for (const node of nodes) {
+    if (!isRecord(node) || !validId(node.id) || !finiteNumber(node.x) || !finiteNumber(node.y)) {
+      throw new Error(`${family} model contains a node with invalid ID or non-finite coordinates.`);
+    }
+    if (ids.has(node.id)) throw new Error(`${family} model contains duplicate node ID ${node.id}.`);
+    ids.add(node.id);
+  }
+  return ids;
+}
+
+function validateTrussPayload(model: Record<string, unknown>): void {
+  const nodeIds = validateNodes(model.nodes, "Truss");
+  if (!Array.isArray(model.members) || model.members.length === 0
+    || !Array.isArray(model.loads) || !Array.isArray(model.supports)) {
+    throw new Error("Truss model payload is incomplete.");
+  }
+  const memberIds = new Set<string>();
+  for (const member of model.members) {
+    if (!isRecord(member) || !validId(member.id) || !validId(member.a) || !validId(member.b)
+      || member.a === member.b || !finitePositive(member.E) || !finitePositive(member.A)) {
+      throw new Error("Truss member contains invalid connectivity or non-positive material/section properties.");
+    }
+    if (memberIds.has(member.id)) throw new Error(`Truss model contains duplicate member ID ${member.id}.`);
+    if (!nodeIds.has(member.a) || !nodeIds.has(member.b)) throw new Error(`Truss member ${member.id} references a missing node.`);
+    memberIds.add(member.id);
+  }
+  const supportNodes = new Set<string>();
+  for (const support of model.supports) {
+    if (!isRecord(support) || !validId(support.node) || !nodeIds.has(support.node)
+      || typeof support.ux !== "boolean" || typeof support.uy !== "boolean") {
+      throw new Error("Truss support contains an invalid node reference or restraint flag.");
+    }
+    if (supportNodes.has(support.node)) throw new Error(`Truss model contains duplicate support for node ${support.node}.`);
+    supportNodes.add(support.node);
+  }
+  for (const load of model.loads) {
+    if (!isRecord(load) || !validId(load.node) || !nodeIds.has(load.node)
+      || !finiteNumber(load.fx) || !finiteNumber(load.fy)) {
+      throw new Error("Truss load contains an invalid node reference or non-finite force.");
+    }
+  }
+}
+
+function validateContinuumPayload(model: Record<string, unknown>, family: "cst-2d" | "q4-2d"): void {
+  const nodeIds = validateNodes(model.nodes, family);
+  if (!Array.isArray(model.materials) || model.materials.length === 0
+    || !Array.isArray(model.elements) || model.elements.length === 0
+    || !Array.isArray(model.loads) || !Array.isArray(model.supports)) {
+    throw new Error("Continuum model payload is incomplete.");
+  }
+  const materialIds = new Set<string>();
+  for (const material of model.materials) {
+    if (!isRecord(material) || !validId(material.id) || !finitePositive(material.E)
+      || !finiteNumber(material.nu) || material.nu <= -1 || material.nu >= 0.5
+      || !finitePositive(material.thickness)) {
+      throw new Error("Continuum material requires a unique ID, E > 0, thickness > 0 and -1 < nu < 0.5.");
+    }
+    if (materialIds.has(material.id)) throw new Error(`Continuum model contains duplicate material ID ${material.id}.`);
+    materialIds.add(material.id);
+  }
+  const expectedNodes = family === "cst-2d" ? 3 : 4;
+  const elementIds = new Set<string>();
+  for (const element of model.elements) {
+    if (!isRecord(element) || !validId(element.id) || !Array.isArray(element.nodes)
+      || element.nodes.length !== expectedNodes || element.nodes.some(id => !validId(id))
+      || new Set(element.nodes).size !== expectedNodes || !validId(element.material)) {
+      throw new Error(`${family} payload contains an element with invalid connectivity.`);
+    }
+    if (elementIds.has(element.id)) throw new Error(`Continuum model contains duplicate element ID ${element.id}.`);
+    if (element.nodes.some(id => !nodeIds.has(id as string))) throw new Error(`Element ${element.id} references a missing node.`);
+    if (!materialIds.has(element.material)) throw new Error(`Element ${element.id} references a missing material.`);
+    elementIds.add(element.id);
+  }
+  const supportNodes = new Set<string>();
+  for (const support of model.supports) {
+    if (!isRecord(support) || !validId(support.node) || !nodeIds.has(support.node)
+      || ![support.ux, support.uy].every(component => component === null || finiteNumber(component))) {
+      throw new Error("Continuum support contains an invalid node reference or prescribed displacement.");
+    }
+    if (supportNodes.has(support.node)) throw new Error(`Continuum model contains duplicate support for node ${support.node}.`);
+    supportNodes.add(support.node);
+  }
+  for (const load of model.loads) {
+    if (!isRecord(load) || !validId(load.node) || !nodeIds.has(load.node)
+      || !finiteNumber(load.fx) || !finiteNumber(load.fy)) {
+      throw new Error("Continuum load contains an invalid node reference or non-finite force.");
+    }
+  }
+  const validateElementActions = (
+    key: "edgeTractions" | "bodyForces",
+    fields: readonly string[],
+    edgeMaximum?: number
+  ) => {
+    const actions = model[key];
+    if (actions === undefined) return;
+    if (!Array.isArray(actions)) throw new Error(`Continuum ${key} must be an array when supplied.`);
+    const ids = new Set<string>();
+    for (const action of actions) {
+      if (!isRecord(action) || !validId(action.id) || !validId(action.element)
+        || !elementIds.has(action.element)
+        || fields.some(field => !finiteNumber(action[field]))) {
+        throw new Error(`Continuum ${key} contains an invalid element reference or non-finite value.`);
+      }
+      if (ids.has(action.id)) throw new Error(`Continuum ${key} contains duplicate ID ${action.id}.`);
+      if (edgeMaximum !== undefined
+        && (!Number.isInteger(action.edge) || (action.edge as number) < 0 || (action.edge as number) > edgeMaximum)) {
+        throw new Error(`Continuum edge traction contains an invalid edge index.`);
+      }
+      ids.add(action.id);
+    }
+  };
+  validateElementActions("edgeTractions", ["tx", "ty"], family === "cst-2d" ? 2 : 3);
+  validateElementActions("bodyForces", ["bx", "by"]);
+}
+
 export function validateSolverModelEnvelope(value: unknown): asserts value is SolverModelEnvelope {
   if (!isRecord(value) || value.contractVersion !== SOLVER_CONTRACT_VERSION
     || !nonEmpty(value.modelId) || value.units !== "SI" || !isRecord(value.analysis)
@@ -118,28 +240,14 @@ export function validateSolverModelEnvelope(value: unknown): asserts value is So
   const analysis = value.analysis;
   if (analysis.type !== "linear-static") throw new Error("Unsupported solver analysis type.");
   if (analysis.elementFamily === "truss-2d") {
-    const model = value.model;
-    if (!Array.isArray(model.nodes) || !Array.isArray(model.members)
-      || !Array.isArray(model.loads) || !Array.isArray(model.supports)) {
-      throw new Error("Truss model payload is incomplete.");
-    }
+    validateTrussPayload(value.model);
     return;
   }
   if (analysis.elementFamily === "cst-2d" || analysis.elementFamily === "q4-2d") {
     if (analysis.formulation !== "plane-stress" && analysis.formulation !== "plane-strain") {
       throw new Error("Continuum solver model requires an explicit plane-stress or plane-strain formulation.");
     }
-    const model = value.model;
-    if (!Array.isArray(model.nodes) || !Array.isArray(model.materials)
-      || !Array.isArray(model.elements) || !Array.isArray(model.loads)
-      || !Array.isArray(model.supports)) {
-      throw new Error("Continuum model payload is incomplete.");
-    }
-    const expectedNodes = analysis.elementFamily === "cst-2d" ? 3 : 4;
-    if (model.elements.some(element => !isRecord(element) || !Array.isArray(element.nodes)
-      || element.nodes.length !== expectedNodes)) {
-      throw new Error(`${analysis.elementFamily} payload contains an element with invalid connectivity.`);
-    }
+    validateContinuumPayload(value.model, analysis.elementFamily);
     return;
   }
   throw new Error("Unsupported element family in solver model envelope.");
