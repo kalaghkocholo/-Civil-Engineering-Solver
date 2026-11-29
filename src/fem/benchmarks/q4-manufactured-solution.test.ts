@@ -52,6 +52,8 @@ describe("Q4 manufactured-solution verification", () => {
 
   it("rejects invalid refinement levels and an incomplete convergence sequence", () => {
     expect(() => createQ4ManufacturedSolutionModel(1)).toThrow(/integer/);
-    expect(() => runQ4ManufacturedSolutionStudy([4])).toThrow(/at least two/);
+    expect(() => runQ4ManufacturedSolutionStudy([4])).toThrow(/strictly increasing/);
+    expect(() => runQ4ManufacturedSolutionStudy([4, 2])).toThrow(/strictly increasing/);
+    expect(() => runQ4ManufacturedSolutionStudy([4, 4])).toThrow(/strictly increasing/);
   });
 });

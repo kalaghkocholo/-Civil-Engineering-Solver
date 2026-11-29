@@ -50,6 +50,8 @@ describe("CST manufactured-solution verification", () => {
 
   it("rejects invalid refinement levels and an incomplete convergence sequence", () => {
     expect(() => createCSTManufacturedSolutionModel(1)).toThrow(/integer/);
-    expect(() => runCSTManufacturedSolutionStudy([4])).toThrow(/at least two/);
+    expect(() => runCSTManufacturedSolutionStudy([4])).toThrow(/strictly increasing/);
+    expect(() => runCSTManufacturedSolutionStudy([4, 2])).toThrow(/strictly increasing/);
+    expect(() => runCSTManufacturedSolutionStudy([4, 4])).toThrow(/strictly increasing/);
   });
 });

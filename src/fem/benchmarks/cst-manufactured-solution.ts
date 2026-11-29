@@ -96,8 +96,10 @@ export function runCSTManufacturedSolutionStudy(
   meshDivisions: number[] = [2, 4, 8, 16],
   formulation: CSTFormulation = "plane-stress"
 ): CSTManufacturedSolutionRow[] {
-  if (!Array.isArray(meshDivisions) || meshDivisions.length < 2) {
-    throw new Error("Manufactured CST convergence study requires at least two mesh levels.");
+  if (!Array.isArray(meshDivisions) || meshDivisions.length < 2
+    || meshDivisions.some((value, index) => !Number.isSafeInteger(value) || value < 2 || value > 64
+      || (index > 0 && value <= meshDivisions[index - 1]))) {
+    throw new Error("Manufactured CST convergence study requires strictly increasing integer mesh levels from 2 through 64.");
   }
   const rows: CSTManufacturedSolutionRow[] = [];
   for (const divisions of meshDivisions) {

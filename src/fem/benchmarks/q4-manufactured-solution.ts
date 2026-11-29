@@ -129,8 +129,10 @@ export function runQ4ManufacturedSolutionStudy(
   meshDivisions: number[] = [2, 4, 8, 16],
   formulation: CSTFormulation = "plane-stress"
 ): Q4ManufacturedSolutionRow[] {
-  if (!Array.isArray(meshDivisions) || meshDivisions.length < 2) {
-    throw new Error("Manufactured Q4 convergence study requires at least two mesh levels.");
+  if (!Array.isArray(meshDivisions) || meshDivisions.length < 2
+    || meshDivisions.some((value, index) => !Number.isSafeInteger(value) || value < 2 || value > 32
+      || (index > 0 && value <= meshDivisions[index - 1]))) {
+    throw new Error("Manufactured Q4 convergence study requires strictly increasing integer mesh levels from 2 through 32.");
   }
   const rows: Q4ManufacturedSolutionRow[] = [];
   for (const divisions of meshDivisions) {
