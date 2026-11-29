@@ -16,34 +16,45 @@ The finest \(L/H=40\) cantilever remains about 2.56% away from the 1D Timoshenko
 
 For a linear-elastic Q4, use the standard compatible displacement interpolation and a five-parameter assumed stress field. The local stress parameters are eliminated at element level, leaving an 8×8 nodal stiffness matrix.
 
-A commonly used stress interpolation is:
+The implementation should use the parent-stress transformation form, with a five-parameter local stress vector. At the element centroid, let the isoparametric tangents be:
 
 \[
-N_\sigma^*(\xi,\eta)=
+g_\xi=(x_{,\xi},y_{,\xi}),\qquad g_\eta=(x_{,\eta},y_{,\eta}).
+\]
+
+Define the transformed parametric stress basis vectors in Cartesian Voigt order \((\sigma_{xx},\sigma_{yy},\tau_{xy})\):
+
+\[
+p_\xi=
 \begin{bmatrix}
-1&0&0&a_1^2\eta&a_3^2\xi\\
-0&1&0&b_1^2\eta&b_3^2\xi\\
-0&0&1&a_1b_1\eta&a_3b_3\xi
-\end{bmatrix}
+x_{,\xi}^2\\ y_{,\xi}^2\\ x_{,\xi}y_{,\xi}
+\end{bmatrix},
+\qquad
+p_\eta=
+\begin{bmatrix}
+x_{,\eta}^2\\ y_{,\eta}^2\\ x_{,\eta}y_{,\eta}
+\end{bmatrix}.
 \]
 
-with geometry coefficients:
+Then use:
 
 \[
-a_1=\frac14\sum_i x_i\xi_i,\quad
-a_3=\frac14\sum_i x_i\eta_i,\quad
-b_1=\frac14\sum_i y_i\xi_i,\quad
-b_3=\frac14\sum_i y_i\eta_i.
+P(\xi,\eta)=
+\begin{bmatrix}
+1&0&0&\eta p_{\xi,1}&\xi p_{\eta,1}\\
+0&1&0&\eta p_{\xi,2}&\xi p_{\eta,2}\\
+0&0&1&\eta p_{\xi,3}&\xi p_{\eta,3}
+\end{bmatrix}.
 \]
 
-**Source caution:** one digitized thesis copy duplicates the expression for \(b_1\) when printing \(b_3\); do not copy that apparent typo. Derive and independently verify the coefficient definitions against Pian–Sumihara's original formulation before coding.
+This is the transformed five-parameter Pian–Sumihara stress interpolation. The centroid Jacobian convention and Voigt shear convention must be fixed in code and tested with a constant-stress patch. This avoids relying on the inconsistent coefficient transcription found in one digitized secondary source.
 
 Define:
 
 \[
-H_\sigma=\int_{\Omega_e}(N_\sigma^*)^T D^{-1}N_\sigma^*\,d\Omega,
+H_\sigma=\int_{\Omega_e}P^T D^{-1}P\,d\Omega,
 \qquad
-G=\int_{\Omega_e}(N_\sigma^*)^T B\,d\Omega.
+G=\int_{\Omega_e}P^T B\,d\Omega.
 \]
 
 The condensed displacement stiffness is:
@@ -53,6 +64,8 @@ K_e^{PS}=G^T H_\sigma^{-1}G.
 \]
 
 Use pivoted small-matrix factorization for the 5×5 local matrix; do not form an explicit inverse in production. Reject singular/ill-conditioned local stress systems with element ID and diagnostic. The local condensation must preserve symmetry and return an 8×8 matrix compatible with the existing global assembler.
+
+A public Pian–Sumihara implementation in suanPan independently documents the same local \(H_\sigma\), \(G\), and condensed \(G^T H_\sigma^{-1}G\) construction. It is GPL-3.0 licensed and is to be used only as an independent numerical reference; do not copy its source into Civil. The original formulation reference is Pian & Sumihara (1984), DOI 10.1002/nme.1620200911.
 
 **Why this is the first linear prototype candidate:** it has an explicit small local condensation, retains the same global displacement DOFs, and is a well-established hybrid-stress alternative. It is a separate formulation, not a patch to the standard Q4 B-matrix.
 
@@ -99,7 +112,9 @@ Literature reports that Q1/E4 can remove shear and volumetric locking for undist
 
 ## Sources
 
+- Pian & Sumihara (1984), original five-parameter hybrid-stress quadrilateral formulation: https://doi.org/10.1002/nme.1620200911
 - Sineri, *Finite Element Formulations for Isotropic and Anisotropic Materials* (2015), Q1/PS and Q1-E4 derivation and numerical tests: https://compmech.unipv.it/wp-content/uploads/2020/10/sineri-lm.pdf
+- Independent GPL-3.0 reference implementation (reference only; do not copy): https://github.com/TLCFEM/suanPan/blob/master/Element/Membrane/Mixed/PS.cpp
 - Simo & Rifai, enhanced assumed strain formulation (Hu–Washizu basis), cited in the thesis and subsequent EAS literature.
 - *Artificial instabilities of finite elements for nonlinear elasticity: Analysis and remedies* (2023), Q1/E4, Q1/E4T and locking/hourglass discussion: https://doi.org/10.1002/nme.7224
 - *Extension of the enhanced assumed strain method based on the structure of polyconvex strain-energy functions* (2019), Q1/E4T and alternative EAS formulations: https://doi.org/10.1002/nme.6284
