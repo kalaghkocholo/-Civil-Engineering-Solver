@@ -27,7 +27,7 @@ describe("Cook membrane Q4 shear-locking benchmark", () => {
     expect(byId.get("N4_0")).toMatchObject({ x: 48, y: 44 });
     expect(byId.get("N4_4")).toMatchObject({ x: 48, y: 60 });
     expect(byId.get("N0_4")).toMatchObject({ x: 0, y: 44 });
-    expect(tipNodeId).toBe("N4_4");
+    expect(tipNodeId).toBe("N4_2");
     expect(() => createCookMembraneModel(0)).toThrow(/even integer/);
     expect(() => createCookMembraneModel(31)).toThrow(/even integer/);
   });
