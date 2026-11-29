@@ -57,6 +57,6 @@ describe("Q4 locking evidence matrix", () => {
       expect(rows.some(row => row.solverMethod === "jacobi-preconditioned-conjugate-gradient")).toBe(true);
       expect(rows.some(row => row.fallbackReason !== null)).toBe(true);
     }
-    expect(report.limitations.some(value => value.includes("separate enhanced-assumed-strain"))).toBe(true);
+    expect(report.limitations.some(value => value.includes("five-parameter enhanced-assumed-strain"))).toBe(true);
   }, 180_000);
 });
