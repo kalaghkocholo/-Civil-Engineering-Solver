@@ -47,6 +47,29 @@ describe("Sparse Q4 continuum solver", () => {
     expect(sparse.forceBalance.resultant).toBeLessThan(1e-4);
   });
 
+  it("matches dense and sparse Q4 EAS5 on an affine patch", () => {
+    const model = rectangularPatch(2);
+    const dense = solveQ4_2D(model, "plane-stress", [], { elementFormulation: "eas5" });
+    const sparse = solveQ4_2DSparse(model, "plane-stress", { elementFormulation: "eas5" });
+    expect(dense.elementFormulation).toBe("eas5");
+    expect(sparse.elementFormulation).toBe("eas5");
+    for (const node of model.nodes) {
+      expect(sparse.displacement[node.id].ux).toBeCloseTo(dense.displacement[node.id].ux, 9);
+      expect(sparse.displacement[node.id].uy).toBeCloseTo(dense.displacement[node.id].uy, 9);
+      expect(sparse.reactions[node.id].rx).toBeCloseTo(dense.reactions[node.id].rx, 2);
+      expect(sparse.reactions[node.id].ry).toBeCloseTo(dense.reactions[node.id].ry, 2);
+    }
+    for (const element of model.elements) for (let i = 0; i < 4; i++) {
+      expect(sparse.elements[element.id].integrationPoints[i].stress.sx)
+        .toBeCloseTo(dense.elements[element.id].integrationPoints[i].stress.sx, 2);
+      expect(sparse.elements[element.id].integrationPoints[i].stress.sy)
+        .toBeCloseTo(dense.elements[element.id].integrationPoints[i].stress.sy, 2);
+    }
+    expect(sparse.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
+    expect(sparse.freeDofResidual).toBeLessThan(1e-4);
+    expect(sparse.forceBalance.resultant).toBeLessThan(1e-4);
+  });
+
   it("solves a Q4 model above the dense 300-DOF cap using sparse storage", () => {
     const model = rectangularPatch(12);
     expect(model.nodes.length * 2).toBe(338);
