@@ -302,8 +302,8 @@ describe("Q4 hanging-node MPC enforcement", () => {
     const constraints = createQ4HangingNodeConstraintPlan(model, topology, ["Q1"]).constraints;
     const refined = materializeQ4RedRefinement(model, createQ4RedRefinementPlan(model, ["Q1"])).model;
     const invalid = { ...constraints[0], offsets: [Number.NaN, 0] as [number, number] };
-    expect(() => solveQ4_2D(refined, "plane-stress", [invalid])).toThrow(/offsets must be finite/);
-    expect(() => solveQ4_2DSparse(refined, "plane-stress", {}, [invalid])).toThrow(/offsets must be finite/);
+    expect(() => solveQ4_2D(refined, "plane-stress", [invalid])).toThrow(/offsets must be a finite/);
+    expect(() => solveQ4_2DSparse(refined, "plane-stress", {}, [invalid])).toThrow(/offsets must be a finite/);
   });
 
 });
