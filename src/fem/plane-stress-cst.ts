@@ -13,6 +13,7 @@ import type {
   PlaneStressCSTModel,
   PlaneStressMaterial2D
 } from "../domain/model";
+import { computePlanarMomentBalance } from "./equilibrium";
 
 export const MAX_CST_DENSE_DOF = 300;
 type Matrix = number[][];
