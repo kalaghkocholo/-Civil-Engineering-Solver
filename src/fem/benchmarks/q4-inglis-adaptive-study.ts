@@ -39,12 +39,13 @@ const DEFAULT_LEVELS: Q4InglisAdaptiveMeshLevel[] = [
 
 function firstLayerMaximumEdgeLength(
   options: Q4InglisAdaptiveBudgetStudyOptions,
-  level: Q4InglisAdaptiveMeshLevel
+  level: Q4InglisAdaptiveMeshLevel,
+  halfWidth: number
 ): number {
   const { model } = generateQ4PlateWithEllipticalHole({
     semiMajorAxis: options.semiMajorAxis,
     semiMinorAxis: options.semiMinorAxis,
-    halfWidth: 6,
+    halfWidth,
     circumferentialDivisions: level.circumferentialDivisions,
     radialDivisions: level.radialDivisions
   });
@@ -107,7 +108,7 @@ export function runQ4InglisAdaptiveBudgetStudy(
       cases.push({
         halfWidth,
         meshLevel,
-        firstLayerMaximumEdgeLength: firstLayerMaximumEdgeLength(options, meshLevel),
+        firstLayerMaximumEdgeLength: firstLayerMaximumEdgeLength(options, meshLevel, halfWidth),
         comparison,
         pairedDofGapFraction: Math.abs(global.dofs - critical.dofs) / Math.max(global.dofs, critical.dofs),
         domainSensitivityDeltaRms: { globalDorfler: 0, criticalZoneWeighted: 0 }

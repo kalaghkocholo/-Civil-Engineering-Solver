@@ -24,6 +24,14 @@ describe("adaptive Inglis multi-level budget and domain study", () => {
       expect(item.domainSensitivityDeltaRms.globalDorfler).toBeGreaterThanOrEqual(0);
       expect(item.domainSensitivityDeltaRms.criticalZoneWeighted).toBeGreaterThanOrEqual(0);
     }
+    for (const level of study.cases.filter(item => item.halfWidth === 3)) {
+      const sameMeshLargerDomain = study.cases.find(item =>
+        item.halfWidth === 4
+        && item.meshLevel.circumferentialDivisions === level.meshLevel.circumferentialDivisions
+        && item.meshLevel.radialDivisions === level.meshLevel.radialDivisions
+      )!;
+      expect(level.firstLayerMaximumEdgeLength).not.toBe(sameMeshLargerDomain.firstLayerMaximumEdgeLength);
+    }
     expect(study.cases.filter(item => item.halfWidth === 4)
       .every(item => item.domainSensitivityDeltaRms.globalDorfler === 0
         && item.domainSensitivityDeltaRms.criticalZoneWeighted === 0)).toBe(true);
