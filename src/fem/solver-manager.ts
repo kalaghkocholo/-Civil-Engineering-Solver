@@ -78,8 +78,13 @@ export function solveQ4WithManagedSolver(
   model: PlaneStressQ4Model, formulation: CSTFormulation = "plane-stress",
   options: SolverManagerOptions = {}, hangingNodeConstraints: Q4HangingNodeConstraint[] = []
 ): ManagedQ4Result {
-  const sparseAlgorithmRequested = options.q4Preconditioner !== undefined
-    || options.q4LinearSolver !== undefined || options.q4Ordering !== undefined;
+  if (options.q4Ordering !== undefined && options.q4LinearSolver !== "sparse-direct") {
+    throw new Error("Q4 ordering can only be specified with the sparse-direct solver.");
+  }
+  if (options.q4Preconditioner !== undefined && options.q4LinearSolver === "sparse-direct") {
+    throw new Error("Q4 preconditioner selection applies only to the PCG solver, not sparse-direct.");
+  }
+  const sparseAlgorithmRequested = options.q4Preconditioner !== undefined || options.q4LinearSolver !== undefined;
   if (options.backend === "dense" && sparseAlgorithmRequested) {
     throw new Error("Q4 sparse algorithm options conflict with an explicitly requested dense backend.");
   }

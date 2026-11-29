@@ -110,6 +110,15 @@ describe("linear FEM solver manager", () => {
     expect(result.solver.ordering).toBe("rcm");
   });
 
+  it("rejects sparse ordering or preconditioner options that do not match the selected algorithm", () => {
+    expect(() => solveQ4WithManagedSolver(q4Patch(12), "plane-stress", {
+      q4Ordering: "rcm"
+    })).toThrow(/only be specified with the sparse-direct/);
+    expect(() => solveQ4WithManagedSolver(q4Patch(12), "plane-stress", {
+      q4LinearSolver: "sparse-direct", q4Preconditioner: "ichol0"
+    })).toThrow(/applies only to the PCG/);
+  });
+
   it("rejects contradictory dense backend and sparse Q4 algorithm options", () => {
     expect(() => solveQ4WithManagedSolver(q4Patch(12), "plane-stress", {
       backend: "dense", q4LinearSolver: "sparse-direct"
