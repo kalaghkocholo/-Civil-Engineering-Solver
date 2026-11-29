@@ -69,6 +69,25 @@ describe("Pian-Sumihara five-parameter Q4", () => {
     expect(energy).toBeGreaterThan(0);
   });
 
+  it("remains finite for a near-incompressible plane-strain patch", () => {
+    const nearIncompressible = { ...material, nu: 0.499 };
+    const nodes: [Node2D, Node2D, Node2D, Node2D] = [
+      { id: "A", x: 0, y: 0 }, { id: "B", x: 2, y: 0.3 },
+      { id: "C", x: 2.2, y: 1.4 }, { id: "D", x: 0.1, y: 1 }
+    ];
+    const matrices = computeQ4PianSumiharaElementMatrices(nodes, nearIncompressible, "plane-strain");
+    const recovered = recoverQ4PianSumiharaElementState(
+      matrices, affineDisplacement(nodes), nearIncompressible, "plane-strain"
+    );
+    expect(matrices.stiffness.flat().every(Number.isFinite)).toBe(true);
+    expect(recovered).toHaveLength(4);
+    for (const point of recovered) {
+      expect(point.stress.sx).toBeFinite();
+      expect(point.stress.sy).toBeFinite();
+      expect(point.stress.sz).toBeFinite();
+      expect(point.vonMises).toBeFinite();
+    }
+  });
   it("rejects inverted geometry and non-finite recovery input", () => {
     const inverted: [Node2D, Node2D, Node2D, Node2D] = [
       { id: "A", x: 0, y: 0 }, { id: "B", x: 0, y: 1 },
