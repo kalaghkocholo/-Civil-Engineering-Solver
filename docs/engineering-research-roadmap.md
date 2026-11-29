@@ -617,6 +617,15 @@ Implemented on `main` after the original homogeneous/chained hanging-node regres
 - [x] Added an independent generalized-reaction comparison using (T^T(Ku-F)), including each prescribed support component.
 - [x] Extended the independent fixture with nonzero vertical loading and independently computed global moment equilibrium from applied nodal loads and support reactions; the dedicated CI run passed.
 - [x] Compared both sparse-PCG and sparse-direct Q4 outputs against the independent Gaussian-elimination reference for every nodal displacement, reduced residual and generalized support reaction; this closes the sparse-backend comparison gap for this fixture.
-- [ ] Extend the independent reference to multiple independent affine constraint rows and mixed prescribed/free master configurations.
+- [x] Extended the independent reference to two chained affine constraint rows with a mixed prescribed/free master configuration. The test independently substitutes the chained row into its explicit transformation and affine vector, rather than calling production MPC helpers.
+- [x] Dense Q4, sparse-PCG and sparse-direct results are compared against that same independent reduced-system solution for all nodal displacement components, reduced residuals and generalized support reactions. Force and moment equilibrium are checked independently.
 
-**Evidence boundary:** the independent reference validates one affine constraint row in a small linear plane-stress Q4 fixture across dense, sparse-PCG and sparse-direct backends. It does not validate arbitrary MPC graphs, multiple independent affine rows, arbitrary constraint matrices, nonlinear analysis, or general Lagrange-multiplier reaction decomposition.
+**Evidence boundary:** the independent reference validates this two-row chained affine topology in a small linear plane-stress Q4 fixture across dense, sparse-PCG and sparse-direct backends. It does not validate arbitrary MPC graphs, arbitrary constraint matrices, cycles/dependency resolution beyond the tested chain, nonlinear analysis, or general Lagrange-multiplier reaction decomposition.
+
+## 14.13 Independent affine MPC chained-row acceptance (2026-11-29)
+
+- Commit: `898511cce7fec1280ecfb57b3973d178bc3fbae1`.
+- CI: [run 46309600730](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46309600730) — success.
+- The independent fixture now has two nonzero-offset constraints: `M = 0.5 A + 0.5 B + g_M`, then `N = 0.5 A + 0.5 M + g_N`. Its independently constructed map explicitly expands the chain to `N = 0.75 A + 0.25 B + 0.5 g_M + g_N`.
+- Both sparse backends are checked against the independent reference, including generalized reactions at the prescribed supports.
+- This closes the small-fixture chained-row acceptance gap; it does not establish a general-purpose arbitrary MPC implementation.
