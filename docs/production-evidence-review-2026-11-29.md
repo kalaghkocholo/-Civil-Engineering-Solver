@@ -116,3 +116,42 @@ The first production Q4 ordering attempt (run 46296856094) completed the numeric
 - Direct Cholesky was tested with RCM only in this comparison. The minimum-degree heuristic is not AMD; AMD evaluation remains separate.
 
 **Interpretation and limitations:** this is an initial matched benchmark for two 2D Q4 SPD topologies and five structured mesh sizes on one hosted runner. It supports keeping IC(0)-PCG as the practical baseline for the tested range while retaining sparse-direct Cholesky as an available experimental path. It does not establish a universal crossover point, memory crossover, performance on irregular/unstructured meshes, or industrial validation. The failed preceding run (46310085172) exposed a cancellation-sensitive moment normalization denominator; the denominator was corrected to use sums of absolute moment contributions, and this successful run passed the unchanged (10^{-8}) normalized equilibrium limit.
+
+
+## 8. Q4 shear-locking diagnostic matrix
+
+**Workflow run:** [46310851590](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46310851590) — success  
+**Commit:** `47023b442a2de61e7b3e70e7767911a6ee823109`  
+**Artifact:** `15329538441` (JSON report and raw log; retained 90 days)
+
+### Cook membrane
+
+The canonical quantity of interest is the vertical displacement at the **midpoint of the loaded right edge**, not the upper-right corner. The earlier study mistakenly used the corner while comparing against a mid-edge reference; this mismatch caused the apparent non-monotonic discrepancy. The report now records both probes and uses the midpoint for the reference comparison.
+
+| Mesh | Mid-edge (u_y) | Relative error to 23.9642 |
+|---:|---:|---:|
+| 2×2 | 11.84518 | 50.57% |
+| 4×4 | 18.29917 | 23.64% |
+| 8×8 | 22.07918 | 7.87% |
+| 16×16 | 23.43041 | 2.23% |
+| 24×24 | 23.71360 | 1.05% |
+| 30×30 | 23.79889 | 0.69% |
+
+The sequence is monotonic toward the literature reference and meets the 2% diagnostic gate at 24×24 and 30×30. The upper-right corner displacement is also recorded separately; it is not the reference QoI used in this table.
+
+### Slender cantilever
+
+Four slenderness ratios (L/H=4,10,20,40) were studied. Each ratio uses three meshes with element aspect ratio 2: ((L/H)\times2), (2(L/H)\times4), and (4(L/H)\times8). The reference is a 1D Timoshenko beam approximation, so the error includes 2D end effects and should be interpreted diagnostically rather than as an exact continuum error.
+
+| (L/H) | Mesh sequence | Finest relative error | Finest solver |
+|---:|---|---:|---|
+| 4 | 4×2, 8×4, 16×8 | 3.31% | IC(0)-PCG |
+| 10 | 10×2, 20×4, 40×8 | 2.78% | IC(0)-PCG |
+| 20 | 20×2, 40×4, 80×8 | 2.63% | IC(0)-PCG |
+| 40 | 40×2, 80×4, 160×8 | 2.56% | IC(0)-PCG |
+
+All cantilever meshes had max aspect ratio 2 and zero Q4 mesh-quality warnings. The largest cantilever had 2,898 total DOFs and used 271 PCG iterations; its relative solver residual was approximately (8.37\times10^{-9}). Across the matrix, force and moment equilibrium remained within the test's absolute limits.
+
+**Interpretation:** the existing fully integrated Q4 shows strong coarse-mesh underprediction in bending-dominated cantilevers; refinement reduces the Timoshenko-reference error, but the finest (L/H=40) case still differs by about 2.56%. This is consistent with a remaining shear-locking sensitivity, not evidence that locking has been removed. The Cook midpoint convergence is satisfactory at 24×24 and 30×30, but it does not replace the slender-beam diagnostic.
+
+**Limitations:** this study characterizes only the current standard Q4 formulation. It does not compare EAS, incompatible modes, assumed-strain, selective reduced-integration or stabilized Q4R formulations. No hourglass-control claim is made. Mesh distortion beyond the Cook trapezoid and broader aspect-ratio variation remain to be tested.
