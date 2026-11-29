@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Node2D, PlaneStressMaterial2D } from "../domain/model";
 import {
-  computeQ4ElementMatrices, q4ShapeFunctionDerivatives, q4ShapeFunctions, recoverQ4ElementState
+  computeQ4ElementMatrices, evaluateQ4ElementStateAtNaturalPoint, q4ShapeFunctionDerivatives, q4ShapeFunctions, recoverQ4ElementState
 } from "./q4-element";
 
 const nodes: [Node2D, Node2D, Node2D, Node2D] = [
@@ -94,6 +94,28 @@ describe("Bilinear Q4 quadrilateral element", () => {
       for (let dof = 0; dof < 8; dof++) {
         expect(volumetricRows[point][dof]).toBeCloseTo(volumetricRows[0][dof], 12);
       }
+    }
+  });
+
+  it("keeps exact natural-point recovery consistent with B-bar Gauss-point states", () => {
+    const distorted: [Node2D, Node2D, Node2D, Node2D] = [
+      { id: "A", x: 0, y: 0 }, { id: "B", x: 2, y: 0.2 },
+      { id: "C", x: 2.5, y: 1.2 }, { id: "D", x: 0.5, y: 1 }
+    ];
+    const displacement: [number, number, number, number, number, number, number, number] =
+      [0, 0, 1e-3, 2e-4, 1.4e-3, -1e-4, 2e-4, 7e-4];
+    const matrices = computeQ4ElementMatrices(distorted, material, "plane-strain");
+    const recovered = recoverQ4ElementState(matrices, displacement, material, "plane-strain");
+    for (const point of recovered.integrationPoints) {
+      const evaluated = evaluateQ4ElementStateAtNaturalPoint(
+        distorted, material, displacement, point.xi, point.eta, "plane-strain"
+      );
+      expect(evaluated.strain.ex).toBeCloseTo(point.strain.ex, 12);
+      expect(evaluated.strain.ey).toBeCloseTo(point.strain.ey, 12);
+      expect(evaluated.strain.gammaXY).toBeCloseTo(point.strain.gammaXY, 12);
+      expect(evaluated.stress.sx).toBeCloseTo(point.stress.sx, 6);
+      expect(evaluated.stress.sy).toBeCloseTo(point.stress.sy, 6);
+      expect(evaluated.stress.txy).toBeCloseTo(point.stress.txy, 6);
     }
   });
 
