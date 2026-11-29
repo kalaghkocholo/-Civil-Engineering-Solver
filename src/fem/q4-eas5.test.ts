@@ -96,7 +96,9 @@ describe("Simo-Rifai five-parameter Q4 EAS5", () => {
     const cyclic = computeQ4EAS5ElementMatrices(cyclicNodes, material);
     const oldDof = [2, 3, 4, 5, 6, 7, 0, 1];
     for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
-      expect(cyclic.stiffness[i][j]).toBeCloseTo(original.stiffness[oldDof[i]][oldDof[j]], 8);
+      const expected = original.stiffness[oldDof[i]][oldDof[j]];
+      expect(Math.abs(cyclic.stiffness[i][j] - expected))
+        .toBeLessThan(1e-12 * Math.max(1, Math.abs(expected)));
     }
     const displacement = affineDisplacement(nodes);
     const cyclicDisplacement = oldDof.map(index => displacement[index]);
