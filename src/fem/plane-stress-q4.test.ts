@@ -50,6 +50,42 @@ describe("Global Q4 plane-stress/plane-strain solver", () => {
     expect(result.forceBalance.resultant).toBeLessThan(1e-4);
   });
 
+  it.each(["plane-stress", "plane-strain"] as const)(
+    "selects Q4 EAS5 and preserves the affine patch in %s",
+    formulation => {
+      const model = patchModel();
+      const result = solveQ4_2D(model, formulation, [], { elementFormulation: "eas5" });
+      expect(result.elementFormulation).toBe("eas5");
+      expect(result.displacement.N5.ux).toBeCloseTo(affine(1, 1).ux, 10);
+      expect(result.displacement.N5.uy).toBeCloseTo(affine(1, 1).uy, 10);
+      const expectedStress = formulation === "plane-stress"
+        ? [
+          material.E / (1 - material.nu ** 2) * (ex + material.nu * ey),
+          material.E / (1 - material.nu ** 2) * (ey + material.nu * ex),
+          material.E / (2 * (1 + material.nu)) * gamma
+        ]
+        : (() => {
+          const lambda = material.E * material.nu / ((1 + material.nu) * (1 - 2 * material.nu));
+          const mu = material.E / (2 * (1 + material.nu));
+          return [
+            2 * mu * ex + lambda * (ex + ey),
+            2 * mu * ey + lambda * (ex + ey),
+            mu * gamma
+          ];
+        })();
+      for (const element of Object.values(result.elements)) for (const point of element.integrationPoints) {
+        expect(point.strain.ex).toBeCloseTo(ex, 10);
+        expect(point.strain.ey).toBeCloseTo(ey, 10);
+        expect(point.strain.gammaXY).toBeCloseTo(gamma, 10);
+        expect(point.stress.sx).toBeCloseTo(expectedStress[0], 2);
+        expect(point.stress.sy).toBeCloseTo(expectedStress[1], 2);
+        expect(point.stress.txy).toBeCloseTo(expectedStress[2], 2);
+      }
+      expect(result.freeDofResidual).toBeLessThan(1e-3);
+      expect(result.forceBalance.resultant).toBeLessThan(1e-3);
+    }
+  );
+
   it("passes an affine patch on a distorted multi-element Q4 mesh against the analytical constant-strain solution", () => {
     const nodes: Node2D[] = [];
     const nodeId = (i: number, j: number) => "W" + j + "_" + i;
