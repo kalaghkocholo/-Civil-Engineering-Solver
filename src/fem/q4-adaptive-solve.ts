@@ -149,7 +149,7 @@ function assessAdaptiveResponseStability(
     maximumDisplacementRelativeChanges,
     reactionResultantRelativeChanges,
     tolerance,
-    note: "Stability uses three consecutive relative changes in maximum displacement and force-balance resultant across the four finest adaptive solves. Local refinement is generally nonuniform, so this is not a Richardson/GCI estimate, does not assess stress singularities, and is not a certified error bound."
+    note: "Stability uses three consecutive relative changes in maximum displacement and support-reaction resultant across the four finest adaptive solves. Local refinement is generally nonuniform, so this is not a Richardson/GCI estimate, does not assess stress singularities, and is not a certified error bound."
   };
 }
 
