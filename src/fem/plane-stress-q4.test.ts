@@ -132,6 +132,47 @@ describe("Global Q4 plane-stress/plane-strain solver", () => {
     }
   });
 
+  it("is invariant to global node IDs, node storage order and element storage order", () => {
+    const original = patchModel();
+    const idMap = new Map(original.nodes.map((node, index) => [node.id, `R${100 + (original.nodes.length - index)}`]));
+    const permuted: PlaneStressQ4Model = {
+      ...original,
+      nodes: [...original.nodes].reverse().map(node => ({ ...node, id: idMap.get(node.id)! })),
+      elements: [...original.elements].reverse().map(element => ({
+        ...element,
+        nodes: element.nodes.map(id => idMap.get(id)!) as [string, string, string, string]
+      })),
+      supports: [...original.supports].reverse().map(support => ({
+        ...support,
+        node: idMap.get(support.node)!
+      }))
+    };
+    const baseline = solveQ4_2D(original, "plane-stress", [], { elementFormulation: "eas5" });
+    const renamed = solveQ4_2D(permuted, "plane-stress", [], { elementFormulation: "eas5" });
+    for (const node of original.nodes) {
+      const mappedId = idMap.get(node.id)!;
+      expect(renamed.displacement[mappedId].ux).toBeCloseTo(baseline.displacement[node.id].ux, 11);
+      expect(renamed.displacement[mappedId].uy).toBeCloseTo(baseline.displacement[node.id].uy, 11);
+      expect(renamed.reactions[mappedId].rx).toBeCloseTo(baseline.reactions[node.id].rx, 6);
+      expect(renamed.reactions[mappedId].ry).toBeCloseTo(baseline.reactions[node.id].ry, 6);
+    }
+    for (const element of original.elements) {
+      const before = baseline.elements[element.id].integrationPoints;
+      const after = renamed.elements[element.id].integrationPoints;
+      expect(after).toHaveLength(before.length);
+      for (let point = 0; point < before.length; point++) {
+        expect(after[point].strain.ex).toBeCloseTo(before[point].strain.ex, 11);
+        expect(after[point].strain.ey).toBeCloseTo(before[point].strain.ey, 11);
+        expect(after[point].strain.gammaXY).toBeCloseTo(before[point].strain.gammaXY, 11);
+        expect(after[point].stress.sx).toBeCloseTo(before[point].stress.sx, 5);
+        expect(after[point].stress.sy).toBeCloseTo(before[point].stress.sy, 5);
+        expect(after[point].stress.txy).toBeCloseTo(before[point].stress.txy, 5);
+      }
+    }
+    expect(renamed.forceBalance.resultant).toBeLessThan(1e-3);
+    expect(renamed.freeDofResidual).toBeLessThan(1e-3);
+  });
+
   it("retains the affine patch at near-incompressible plane strain with B-bar", () => {
     const nearIncompressibleMaterial = { ...material, nu: 0.4999 };
     const base = patchModel();
