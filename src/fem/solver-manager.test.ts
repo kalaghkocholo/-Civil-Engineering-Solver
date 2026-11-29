@@ -156,6 +156,6 @@ describe("linear FEM solver manager", () => {
 
   it("rejects explicit dense selection above the dense kernel limit", () => {
     expect(() => solveQ4WithManagedSolver(q4Patch(12), "plane-stress", { backend: "dense" }))
-      .toThrow(/Dense Q4 solver limit/);
+      .toThrow(/Dense Q4 solver limit exceeded/);
   });
 });
