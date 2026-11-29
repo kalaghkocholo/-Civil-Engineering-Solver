@@ -41,13 +41,16 @@ function buildQ4MpcTransformation(
 ): Q4MpcTransformation {
   const slaveExpressions = new Map<number, { masterDofs: [number, number]; weights: [number, number]; offset: number }>();
   for (const constraint of constraints) {
+    if (constraint.offsets !== undefined && (!Array.isArray(constraint.offsets) || constraint.offsets.length !== 2
+      || constraint.offsets.some(value => !Number.isFinite(value)))) {
+      throw new Error("Sparse Q4 hanging-node MPC offsets must be a finite [ux, uy] pair.");
+    }
     if (!constraint.slaveNodeId || !Array.isArray(constraint.masterNodeIds) || constraint.masterNodeIds.length !== 2
       || constraint.masterNodeIds[0] === constraint.masterNodeIds[1]
       || !Array.isArray(constraint.weights) || constraint.weights.length !== 2
       || constraint.weights.some(weight => !Number.isFinite(weight) || weight <= 0 || weight >= 1)
       || !Number.isFinite(constraint.x) || !Number.isFinite(constraint.y)
-      || (constraint.offsets !== undefined && (!Array.isArray(constraint.offsets) || constraint.offsets.length !== 2
-        || constraint.offsets.some(value => !Number.isFinite(value))))
+      || (constraint.offsets !== undefined && (!Array.isArray(constraint.offsets) || constraint.offsets.length !== 2))
       || Math.abs(constraint.weights[0] + constraint.weights[1] - 1) > 1e-12
       || !Array.isArray(constraint.dofs) || constraint.dofs.length !== 2
       || constraint.dofs[0] !== "ux" || constraint.dofs[1] !== "uy") {
