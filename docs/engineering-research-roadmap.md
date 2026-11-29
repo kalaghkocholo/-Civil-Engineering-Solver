@@ -257,3 +257,11 @@ The observed-order utility is now exposed by the three-or-more-level Q4 Kirsch c
 - Inglis Q4/CST formulation cross-check: CI passed with 45 test files / 278 tests. One initial test failed only because the limitation-text assertion was case-sensitive; the assertion was corrected and the full pipeline passed.
 - Two-material interface patch and L-shaped singularity study: CI passed with 46 test files / 281 tests, including typecheck, all tests and production build.
 - These counts are snapshots for the listed commits, not a guarantee that future commits remain green. The L-shaped exponent fit and finite-radius comparisons remain diagnostic, not validation certificates.
+
+
+### Multi-cycle adaptive comparison extension (2026-11-29)
+
+- Added a paired experiment for global Dörfler and annular critical-zone weighted marking over multiple adaptive cycles on the Kirsch plate-with-hole benchmark.
+- Both methods share the same base mesh, model, marking fraction and selected solver backend. The paired output uses a one-to-one nearest-DOF match and reports the fractional DOF gap; it does not claim exact budget equality or equal runtime/memory.
+- Independent fixed-location Kirsch stress error, force balance, reduced residual, solver diagnostics and SPR-only effectivity remain visible for every cycle.
+- This is a stronger within-family comparison, not cross-family validation. Critical-zone weighting remains opt-in and no winner is presumed.

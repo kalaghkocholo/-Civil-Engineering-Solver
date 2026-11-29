@@ -4,6 +4,7 @@ import { MAX_SPARSE_Q4_DOF, solveQ4_2DSparse } from "../plane-stress-q4-sparse";
 import { MAX_Q4_DENSE_DOF } from "../plane-stress-q4";
 import type { PlaneStressQ4Result } from "../plane-stress-q4";
 import { solveQ4Adaptive, solveQ4AdaptiveRefinementStep } from "../q4-adaptive-solve";
+import type { Q4CriticalZone } from "../q4-adaptive-refinement";
 import { createQ4AdaptiveMeshRefinementPlan } from "../q4-adaptive-topology";
 import { estimateQ4StressError } from "../q4-stress-error";
 import { recoverQ4NodalStress, recoverQ4NodalStressSPR } from "../stress-recovery";
@@ -426,6 +427,7 @@ export function runQ4AdaptiveVsUniformStudy(
 
 
 export type Q4AdaptiveMultiCycleRow = {
+  markingStrategy: "global-dorfler" | "critical-zone-weighted";
   cycle: number;
   nodes: number;
   elements: number;
@@ -454,6 +456,8 @@ export type Q4AdaptiveMultiCycleStudy = {
     targetFraction: number;
     maximumRequestedCycles: number;
     adaptiveSolverBackend: "dense" | "sparse";
+    markingStrategy: "global-dorfler" | "critical-zone-weighted";
+    criticalZones: Q4CriticalZone[];
   };
   rows: Q4AdaptiveMultiCycleRow[];
   note: string[];
@@ -467,8 +471,9 @@ export type Q4AdaptiveMultiCycleStudy = {
  * the base and uniform comparison meshes.
  */
 export function runQ4AdaptiveMultiCycleStudy(
-  options: Q4AdaptiveVsUniformOptions & { maxCycles?: number } = {}
+  options: Q4AdaptiveVsUniformOptions & { maxCycles?: number; criticalZones?: Q4CriticalZone[] } = {}
 ): Q4AdaptiveMultiCycleStudy {
+  const criticalZones = options.criticalZones ?? [];
   const baseCircumferentialDivisions = options.baseCircumferentialDivisions ?? 8;
   const baseRadialDivisions = options.baseRadialDivisions ?? 2;
   const targetFraction = options.targetFraction ?? 0.5;
@@ -497,7 +502,8 @@ export function runQ4AdaptiveMultiCycleStudy(
       markingFraction: targetFraction,
       formulation: "plane-stress",
       solverBackend: adaptiveSolverBackend,
-      sparseSolverOptions: { tolerance: 1e-9, preconditioner: "ichol0" }
+      sparseSolverOptions: { tolerance: 1e-9, preconditioner: "ichol0" },
+      criticalZones
     });
     const actualCycle = result.cyclesCompleted;
     if (actualCycle !== cycleBudget) break;
@@ -506,6 +512,7 @@ export function runQ4AdaptiveMultiCycleStudy(
     const forceScale = 2 * definition.halfWidth * definition.thickness * definition.farFieldStress;
     const cycleDiagnostics = result.history[actualCycle].solverDiagnostics;
     rows.push({
+      markingStrategy: criticalZones.length ? "critical-zone-weighted" : "global-dorfler",
       cycle: actualCycle,
       nodes: result.model.nodes.length,
       elements: result.model.elements.length,
@@ -536,7 +543,9 @@ export function runQ4AdaptiveMultiCycleStudy(
       sampleCount,
       targetFraction,
       maximumRequestedCycles: maxCycles,
-      adaptiveSolverBackend
+      adaptiveSolverBackend,
+      markingStrategy: criticalZones.length ? "critical-zone-weighted" : "global-dorfler",
+      criticalZones
     },
     rows,
     note: [
@@ -550,6 +559,90 @@ export function runQ4AdaptiveMultiCycleStudy(
       "The reference remains the infinite-plate analytical field, not the exact finite square/faceted-hole solution. The effectivity ratio is diagnostic and is not expected to be one or to bound the true finite-model error.",
       "The SPR-plus-interior-edge-traction-jump indicator is heuristic. Neither a decreasing indicator nor a decreasing Kirsch error is assumed; finite-boundary and polygonal-hole effects remain in the independent comparison.",
       "This is a numerical diagnostic, not a proof of convergence, a design-code check, or qualification against a commercial finite-element package."
+    ]
+  };
+}
+
+
+export type Q4AdaptiveMultiCycleMatchedPair = {
+  globalCycle: number;
+  criticalZoneCycle: number;
+  globalDofs: number;
+  criticalZoneDofs: number;
+  dofGapFraction: number;
+  globalRmsKirschError: number;
+  criticalZoneRmsKirschError: number;
+  relativeErrorChangeFromGlobal: number;
+  lowerErrorStrategy: "global-dorfler" | "critical-zone-weighted" | "tie";
+};
+
+export type Q4AdaptiveMultiCycleComparison = {
+  globalDorfler: Q4AdaptiveMultiCycleStudy;
+  criticalZoneWeighted: Q4AdaptiveMultiCycleStudy;
+  matchedDofPairs: Q4AdaptiveMultiCycleMatchedPair[];
+  interpretation: string[];
+};
+
+/**
+ * Paired multi-cycle comparison. Global-Dörfler and critical-zone runs start
+ * from the identical base model and are matched post hoc by closest total DOF.
+ * The matching is approximate and does not imply equal solve cost or identical
+ * refinement history.
+ */
+export function runQ4AdaptiveMultiCycleComparison(options: Q4AdaptiveVsUniformOptions & {
+  maxCycles?: number;
+  criticalZones?: Q4CriticalZone[];
+} = {}): Q4AdaptiveMultiCycleComparison {
+  const radius = options.radius ?? 1;
+  const zones = options.criticalZones ?? [{
+    center: { x: 0, y: 0 },
+    innerRadius: radius,
+    outerRadius: 2 * radius,
+    multiplier: 2
+  }];
+  const globalDorfler = runQ4AdaptiveMultiCycleStudy({ ...options, criticalZones: [] });
+  const criticalZoneWeighted = runQ4AdaptiveMultiCycleStudy({ ...options, criticalZones: zones });
+  const candidates = globalDorfler.rows.flatMap(globalRow =>
+    criticalZoneWeighted.rows.map(zoneRow => ({
+      globalRow,
+      zoneRow,
+      gap: Math.abs(globalRow.dofs - zoneRow.dofs) / Math.max(globalRow.dofs, zoneRow.dofs)
+    }))
+  ).sort((a, b) => a.gap - b.gap);
+  const usedGlobal = new Set<number>();
+  const usedZone = new Set<number>();
+  const matchedDofPairs: Q4AdaptiveMultiCycleMatchedPair[] = [];
+  for (const candidate of candidates) {
+    if (usedGlobal.has(candidate.globalRow.cycle) || usedZone.has(candidate.zoneRow.cycle)) continue;
+    usedGlobal.add(candidate.globalRow.cycle);
+    usedZone.add(candidate.zoneRow.cycle);
+    const globalError = candidate.globalRow.rmsKirschHoopRelativeError;
+    const zoneError = candidate.zoneRow.rmsKirschHoopRelativeError;
+    matchedDofPairs.push({
+      globalCycle: candidate.globalRow.cycle,
+      criticalZoneCycle: candidate.zoneRow.cycle,
+      globalDofs: candidate.globalRow.dofs,
+      criticalZoneDofs: candidate.zoneRow.dofs,
+      dofGapFraction: candidate.gap,
+      globalRmsKirschError: globalError,
+      criticalZoneRmsKirschError: zoneError,
+      relativeErrorChangeFromGlobal: (zoneError - globalError) / Math.max(globalError, Number.MIN_VALUE),
+      lowerErrorStrategy: Math.abs(zoneError - globalError) <= 1e-12 * Math.max(globalError, zoneError)
+        ? "tie" : zoneError < globalError ? "critical-zone-weighted" : "global-dorfler"
+    });
+  }
+  matchedDofPairs.sort((a, b) => a.globalDofs - b.globalDofs);
+  return {
+    globalDorfler,
+    criticalZoneWeighted,
+    matchedDofPairs,
+    interpretation: [
+      "Both strategies start from the same geometry, material, loading, boundary conditions, base mesh, solver backend and requested Dörfler fraction.",
+      "Pairs are matched post hoc by closest total DOF using a one-to-one greedy assignment; the reported DOF gap makes imperfect matching explicit.",
+      "A DOF match is not a wall-clock or memory-cost match. Refinement histories and element distributions can differ.",
+      "The independent response metric is fixed-location SPR hoop-stress RMS error against the infinite-plate Kirsch field; this is not the exact finite square/faceted-hole solution.",
+      "Critical-zone weighting changes element ranking only; it is not goal-oriented adaptivity and does not guarantee lower quantity-of-interest error.",
+      "The comparison is restricted to one Kirsch benchmark family. Cross-family conclusions require separate benchmark-specific reference metrics and independent validation."
     ]
   };
 }

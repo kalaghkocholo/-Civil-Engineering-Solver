@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { runQ4AdaptiveConvergenceStudy, runQ4AdaptiveCriticalZoneStudy, runQ4AdaptiveFiniteReferenceStudy, runQ4AdaptiveMultiCycleStudy, runQ4AdaptiveVsUniformStudy } from "./q4-adaptive-vs-uniform";
+import { runQ4AdaptiveConvergenceStudy, runQ4AdaptiveCriticalZoneStudy, runQ4AdaptiveFiniteReferenceStudy, runQ4AdaptiveMultiCycleStudy, runQ4AdaptiveMultiCycleComparison, runQ4AdaptiveVsUniformStudy } from "./q4-adaptive-vs-uniform";
 
 describe("Q4 adaptive versus uniform refinement study", () => {
   it("compares three strategies on the same Kirsch geometry and physical stress targets", () => {
@@ -84,6 +84,32 @@ describe("Q4 adaptive versus uniform refinement study", () => {
     expect(study.rows.every(row => row.forceBalanceRelative < 1e-7)).toBe(true);
     expect(study.note.join(" ")).toMatch(/same requested tolerance/);
   });
+
+
+  it("compares global and critical-zone marking over multiple cycles at approximately matched DOF budgets", () => {
+    const study = runQ4AdaptiveMultiCycleComparison({
+      halfWidth: 6, sampleRadius: 1.5, sampleCount: 8,
+      baseCircumferentialDivisions: 8, baseRadialDivisions: 2,
+      targetFraction: 0.5, maxCycles: 2, adaptiveSolverBackend: "sparse",
+      criticalZones: [{ center: { x: 0, y: 0 }, innerRadius: 1, outerRadius: 2, multiplier: 2.5 }]
+    });
+    expect(study.globalDorfler.definition.markingStrategy).toBe("global-dorfler");
+    expect(study.criticalZoneWeighted.definition.markingStrategy).toBe("critical-zone-weighted");
+    expect(study.globalDorfler.rows.length).toBeGreaterThanOrEqual(2);
+    expect(study.criticalZoneWeighted.rows.length).toBeGreaterThanOrEqual(2);
+    expect(study.matchedDofPairs.length).toBeGreaterThanOrEqual(2);
+    for (const pair of study.matchedDofPairs) {
+      expect(pair.globalDofs).toBeGreaterThan(0);
+      expect(pair.criticalZoneDofs).toBeGreaterThan(0);
+      expect(pair.dofGapFraction).toBeGreaterThanOrEqual(0);
+      expect(pair.dofGapFraction).toBeLessThanOrEqual(1);
+      expect(Number.isFinite(pair.globalRmsKirschError)).toBe(true);
+      expect(Number.isFinite(pair.criticalZoneRmsKirschError)).toBe(true);
+      expect(Number.isFinite(pair.relativeErrorChangeFromGlobal)).toBe(true);
+      expect(["global-dorfler", "critical-zone-weighted", "tie"]).toContain(pair.lowerErrorStrategy);
+    }
+    expect(study.interpretation.join(" ")).toMatch(/not a wall-clock or memory-cost match/);
+  }, 180_000);
 
   it("rejects invalid mesh and marking inputs", () => {
     expect(() => runQ4AdaptiveVsUniformStudy({ baseCircumferentialDivisions: 10 }))

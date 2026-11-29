@@ -262,3 +262,14 @@ Observations:
 - The comparison uses a single benchmark family and one near-hole response ring. The fine reference is still a same-family Q4 solution, not an independent exact solution. It cannot establish general superiority, certified accuracy, or transferability to other stress concentrations.
 
 **Engineering decision:** keep global Dörfler as the default and retain critical-zone weighting as an opt-in strategy. The next validation should extend to independent benchmarks (e.g. notched tension, L-shaped re-entrant corner, and layered/material-interface cases), multiple critical-zone definitions, and at least two adaptive cycles. Include force balance, reduced free-DOF residual, mesh quality and actual solve cost in those comparisons. Do not tune the multiplier from this six-case sample alone.
+
+
+## Multi-cycle global versus critical-zone comparison (2026-11-29)
+
+The benchmark API now includes `runQ4AdaptiveMultiCycleComparison`. It executes two adaptive runs from the same Kirsch base model: global Dörfler marking and opt-in annular critical-zone weighting. Both runs use the same requested marking fraction, solver backend, mesh, loads, material and boundary conditions. The default zone is the annulus from one to two hole radii, with multiplier 2; callers can supply their own zone definitions.
+
+For every completed cycle, the study reports DOFs, elements, solver diagnostics, force balance, free-DOF residual, the hybrid recovery indicator, independent fixed-location Kirsch hoop-stress RMS error, and the SPR-only energy effectivity diagnostic. A one-to-one greedy post-hoc pairing matches global and critical-zone rows by closest DOF count. Each pair reports the fractional DOF gap and relative change in independent stress error. This exposes the remaining budget mismatch rather than labelling approximate pairs as exactly equal-budget.
+
+The comparison does **not** match runtime or memory, and a nearest-DOF pair can have different refinement histories and spatial distributions. It is a within-Kirsch-family experiment; its findings cannot be generalized to Inglis, L-shaped, interface or other benchmark families. Critical-zone weighting remains opt-in unless a broader set of independent tests demonstrates robust benefit.
+
+The new test uses a sparse IC(0)-PCG backend for both strategies and checks pair integrity, finite response metrics and the explicit budget-gap reporting. It intentionally does not assert that either strategy wins.
