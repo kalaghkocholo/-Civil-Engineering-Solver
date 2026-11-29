@@ -35,8 +35,11 @@ describe("Q4 sparse direct ordering benchmark", () => {
       expect(row.rcm.freeDofResidual).toBeLessThan(1e-3);
       expect(row.minimumDegree.freeDofResidual).toBeLessThan(1e-3);
       expect(row.natural.forceBalance).toBeLessThan(1e-3);
+      expect(row.natural.maximumDisplacement).toBeGreaterThan(0);
       expect(row.rcm.forceBalance).toBeLessThan(1e-3);
+      expect(row.rcm.maximumDisplacement).toBeGreaterThan(0);
       expect(row.minimumDegree.forceBalance).toBeLessThan(1e-3);
+      expect(row.minimumDegree.maximumDisplacement).toBeGreaterThan(0);
       expect(row.maximumDisplacementDifference).toBeLessThan(1e-10);
       expect(row.maximumReactionDifference).toBeLessThan(1e-3);
     }

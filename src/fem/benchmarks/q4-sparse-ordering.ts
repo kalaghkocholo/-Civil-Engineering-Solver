@@ -26,6 +26,7 @@ export type Q4OrderingBenchmarkRow = {
     relativeResidual: number;
     freeDofResidual: number;
     forceBalance: number;
+    maximumDisplacement: number;
   };
   rcm: Q4OrderingBenchmarkRow["natural"];
   minimumDegree: Q4OrderingBenchmarkRow["natural"];
@@ -129,7 +130,8 @@ function elapsedSolve(
       fillInNonzeros: result.solver.fillInNonzeros,
       relativeResidual: result.solver.relativeResidual,
       freeDofResidual: result.freeDofResidual,
-      forceBalance: result.forceBalance.resultant
+      forceBalance: result.forceBalance.resultant,
+      maximumDisplacement: result.maxDisplacement
     }
   };
 }
