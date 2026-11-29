@@ -196,3 +196,8 @@ The CST manufactured-solution study now runs for both plane stress and plane str
 ## User-facing formulation risk notices
 
 The Q4 workspace now explicitly warns that the current full-integration bilinear element can shear-lock in bending-dominated/slender cases and that EAS/incompatible-mode or hourglass-controlled selective reduced integration is not yet available. The CST workspace displays a near-incompressibility warning for plane-strain models when any material has `nu >= 0.45`; this threshold is a screening heuristic, and the report records that no mixed-pressure/B-bar CST formulation is implemented. These notices disclose known limitations; they do not mitigate the underlying numerical effects.
+
+
+## Global moment equilibrium diagnostic
+
+Dense and sparse CST/Q4 results now include a global planar moment balance about the global origin, computed from the consistently assembled external nodal force vector and the full nodal residual (including support and MPC constraint forces). The versioned TypeScript adapter exposes the absolute residual in N·m when equilibrium is requested. Unit tests cover the moment sign/resultant, and the Cook plus CST/Q4 manufactured-solution regressions check force and moment residuals. This is a global equilibrium diagnostic; it does not replace local equilibrium checks, reaction interpretation, or independent verification.
