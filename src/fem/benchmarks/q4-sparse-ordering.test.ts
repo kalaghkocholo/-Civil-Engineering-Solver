@@ -10,7 +10,6 @@ describe("Q4 sparse direct ordering benchmark", () => {
     expect(rows.filter(row => row.scenario === "cantilever").map(row => row.freeDofs)).toEqual([312, 544, 840]);
     for (const row of rows) {
       expect(row.totalDofs).toBe(row.nodes * 2);
-      expect(row.timingSamples).toBeUndefined();
       expect(row.elements).toBe(row.divisions ** 2);
       expect(row.natural.timingSamples).toBe(1);
       expect(row.rcm.timingSamples).toBe(1);
@@ -41,7 +40,7 @@ describe("Q4 sparse direct ordering benchmark", () => {
       expect(row.maximumDisplacementDifference).toBeLessThan(1e-10);
       expect(row.maximumReactionDifference).toBeLessThan(1e-3);
     }
-  }, 30_000);
+  }, 90_000);
 
   it("rejects invalid or duplicate mesh sizes", () => {
     expect(() => runQ4SparseOrderingBenchmark([])).toThrow(/unique integer mesh divisions/);

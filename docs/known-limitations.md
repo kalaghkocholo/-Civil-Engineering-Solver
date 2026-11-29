@@ -87,13 +87,13 @@ The following are explicit gaps or future work, not implemented features. The en
 
 ### Sparse linear algebra
 - Current PCG/IC(0)/Jacobi paths are restricted to admissible SPD systems and have finite size/robustness limits.
-- A sparse Cholesky + AMD path has not yet been established as a measured, production-supported option.
+- Q4 sparse Cholesky is implemented and CI-tested, but it is experimental and currently offers Natural, RCM and a basic minimum-degree heuristic—not production AMD. It has not been established as a measured, production-supported default.
 - No universal sparse direct solver is available for arbitrary matrix classes. Indefinite and nonsymmetric systems need separate factorization/iterative policies and independent tests.
 - Solver performance comparisons must include fill-in, peak memory, runtime, residual, equilibrium and QoI error; no method is assumed universally superior.
 
 ### Affine multipoint constraints
-- The general inhomogeneous constraint form u = Tq + g and reduced right-hand side F_r = T^T(F - Kg) is the required mathematical target.
-- The presence of homogeneous MPC support does not prove that nonzero offsets, chained constraints, reaction recovery and all load paths are implemented correctly. These require code audit and dedicated independent tests.
+- Nonzero prescribed support displacements and affine hanging-node interpolation are implemented in the CST/Q4 paths. Dense Q4 includes chained hanging-node constraint tests; sparse Q4 has nonzero prescribed slave interpolation coverage.
+- Sparse Q4 chained constraints on a connected, loaded mesh, plus independent reaction/equilibrium recovery, still require dedicated tests. The full affine MPC expression u = Tq + g must not be treated as proven for every topology merely from the basic tests.
 
 ### Q4 locking and formulation robustness
 - Existing Q4 support does not establish robustness against shear locking or volumetric locking.
@@ -125,8 +125,13 @@ CI-verified implementation now includes a version-1 language-neutral solver cont
 
 The TypeScript adapter currently declares SPD matrix support and a 10,000-DOF capability ceiling for the supported continuum kernels. It does not support truss through this adapter, 3D, nonlinear analysis, or indefinite/nonsymmetric matrix classes. The adapter's runtime and memory diagnostics are limited by what the browser kernels expose; peak memory is not currently measured.
 
-The central solver manager now exposes the existing Q4 sparse-direct Cholesky path through explicit configuration. That implementation uses RCM ordering (not AMD), is capped by its kernel limit, and is not the automatic default. CST remains on its current sparse iterative path. Comparative runtime/memory evidence is still required before changing default selection.
+The central solver manager now exposes the existing Q4 sparse-direct Cholesky path through explicit configuration. The kernel supports Natural, RCM and a simple exact minimum-degree heuristic (not AMD), is capped by its kernel limit, and is not the automatic default. CST remains on its current sparse iterative path. Comparative runtime/memory evidence is still required before changing default selection.
 
 The current MPC implementation already handles nonzero prescribed support displacements in CST and Q4; Q4 also has hanging-node transformation and dense chained-constraint tests. Sparse Q4 has tests for prescribed slave interpolation, but sparse chained constraints still need a connected-mesh independent test. Do not treat the mathematical formula in documentation as evidence for every MPC topology.
 
 Latest checkpoint CI: workflow run 46282176335 completed successfully for the implementation commit. Subsequent documentation-only changes must still pass their own CI.
+
+
+## Latest sparse-ordering benchmark scope
+
+The Q4 sparse-ordering benchmark now includes both an affine patch verification model and a loaded cantilever model with a clamped left edge and distributed right-edge traction. It compares Natural, RCM and the current minimum-degree heuristic on identical meshes, performs one warm-up solve per ordering, and reports repeated-sample median/minimum/maximum elapsed time, factor nonzeros, fill-in, residuals, force balance and solution differences. The CI test uses one measured repetition for runtime control; production performance conclusions require multiple repetitions and retained raw results. The benchmark remains an ordering comparison, not evidence that Cholesky is superior to PCG or that the minimum-degree heuristic is AMD.
