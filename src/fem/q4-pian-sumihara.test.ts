@@ -28,6 +28,10 @@ describe("Pian-Sumihara five-parameter Q4", () => {
     ["skew quadrilateral", [
       { id: "A", x: 0, y: 0 }, { id: "B", x: 2, y: 0.3 },
       { id: "C", x: 2.2, y: 1.4 }, { id: "D", x: 0.1, y: 1 }
+    ]],
+    ["distorted convex quadrilateral", [
+      { id: "A", x: 0, y: 0 }, { id: "B", x: 2, y: 0 },
+      { id: "C", x: 2.6, y: 1.2 }, { id: "D", x: 0.2, y: 0.8 }
     ]]
   ])("passes a constant-strain patch on a %s", (_name, nodes) => {
     const quad = nodes as [Node2D, Node2D, Node2D, Node2D];
