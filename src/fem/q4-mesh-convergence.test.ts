@@ -47,6 +47,30 @@ describe("general Q4 mesh convergence study", () => {
     expect(study.note).toMatch(/not proof of convergence/);
   });
 
+  it("adds three-level GCI diagnostics only for an equal-ratio refinement sequence", () => {
+    const study = runQ4MeshConvergenceStudy([
+      { label: "coarse", model: cantilever(4, 2) },
+      { label: "medium", model: cantilever(8, 4) },
+      { label: "fine", model: cantilever(16, 8) }
+    ], { probe: { x: 1.37, y: 0.43 } });
+    expect(study.convergenceIndex).not.toBeNull();
+    expect(study.convergenceIndex!.characteristicSizes[0] / study.convergenceIndex!.characteristicSizes[1]).toBeCloseTo(2, 12);
+    expect(study.convergenceIndex!.characteristicSizes[1] / study.convergenceIndex!.characteristicSizes[2]).toBeCloseTo(2, 12);
+    expect(study.convergenceIndex!.maximumDisplacement.status).not.toBe("insufficient-data");
+    expect(study.convergenceIndex!.maximumDisplacement.observedOrder).not.toBeNull();
+    expect(study.convergenceIndex!.probeVonMises).toBeDefined();
+  });
+
+  it("withholds GCI when the supplied three-level refinement ratios are unequal", () => {
+    const study = runQ4MeshConvergenceStudy([
+      { label: "coarse", model: cantilever(4, 2) },
+      { label: "medium", model: cantilever(8, 4) },
+      { label: "fine", model: cantilever(12, 6) }
+    ], { probe: { x: 1.37, y: 0.43 } });
+    expect(study.convergenceIndex!.maximumDisplacement.status).toBe("insufficient-data");
+    expect(study.convergenceIndex!.maximumDisplacement.fineGridConvergenceIndexPercent).toBeNull();
+  });
+
   it("rejects inconsistent load resultants and non-refined sequences", () => {
     expect(() => runQ4MeshConvergenceStudy([
       { label: "coarse", model: cantilever(4, 2) },
