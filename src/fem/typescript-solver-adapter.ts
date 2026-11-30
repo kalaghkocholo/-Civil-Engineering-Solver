@@ -2,10 +2,12 @@
  * Reference TypeScript adapter for the current 2D continuum FEM kernels.
  * Results are normalized into the language-neutral solver contract.
  */
-import type { PlaneStressCSTModel, PlaneStressQ4Model } from "../domain/model";
+import type { PlaneStressCSTModel, PlaneStressQ4Model, Q8Model2D } from "../domain/model";
 import { solveCSTWithManagedSolver } from "./solver-manager";
 import { solveQ4WithManagedSolver } from "./solver-manager";
 import { q4ShapeFunctions } from "./q4-element";
+import { computeQ8ElementMatrices, evaluateQ8ElementStateAtNaturalPoint, q8ShapeFunctions } from "./q8-element";
+import { solveQ8_2D } from "./q8-global";
 import {
   isSolverRequestSupported, validateSolverRequest,
   type SolverCapabilities, type SolverEngineAdapter, type SolverRequest,
@@ -21,7 +23,7 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
     engineVersion: ENGINE_VERSION,
     contractVersions: [1],
     dimensions: [2],
-    elementFamilies: ["cst-2d", "q4-2d"],
+    elementFamilies: ["cst-2d", "q4-2d", "q8-2d"],
     formulations: ["plane-stress", "plane-strain"],
     analysisTypes: ["linear-static"],
     matrixClasses: ["spd"],
@@ -109,6 +111,47 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
         }
       }
       data = normalizeResult(result, stresses, strains, request, startedAt);
+    } else if (analysis.elementFamily === "q8-2d") {
+      const model = request.model.model as Q8Model2D;
+      const result = solveQ8_2D(model, analysis.formulation, { maxDof: request.resourceLimits.maxDof });
+      const stresses: SolverStressValue[] = [];
+      const strains: NonNullable<SolverResultData["strains"]> = [];
+      const nodeById = new Map(model.nodes.map(node => [node.id, node]));
+      for (const element of model.elements) {
+        const nodes = element.nodes.map(id => nodeById.get(id)!) as [
+          Q8Model2D["nodes"][number], Q8Model2D["nodes"][number], Q8Model2D["nodes"][number], Q8Model2D["nodes"][number],
+          Q8Model2D["nodes"][number], Q8Model2D["nodes"][number], Q8Model2D["nodes"][number], Q8Model2D["nodes"][number]
+        ];
+        const material = model.materials.find(item => item.id === element.material)!;
+        const displacement = element.nodes.flatMap(id => {
+          const value = result.displacement[id];
+          return [value.ux, value.uy];
+        }) as [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
+        const matrices = computeQ8ElementMatrices(nodes, material, analysis.formulation, 3);
+        for (const point of matrices.integrationPoints) {
+          const state = evaluateQ8ElementStateAtNaturalPoint(
+            nodes, material, displacement, point.xi, point.eta, analysis.formulation
+          );
+          const shape = q8ShapeFunctions(point.xi, point.eta);
+          const position = nodes.reduce((sum, node, index) => ({
+            x: sum.x + shape[index] * node.x,
+            y: sum.y + shape[index] * node.y
+          }), { x: 0, y: 0 });
+          stresses.push({
+            entityId: element.id, location: "gauss-point", position,
+            components: { xx: state.stress.sx, yy: state.stress.sy, zz: state.stress.sz, xy: state.stress.txy }
+          });
+          strains.push({
+            entityId: element.id, location: "gauss-point",
+            components: { xx: state.strain.ex, yy: state.strain.ey, xy: state.strain.gammaXY }
+          });
+        }
+      }
+      data = normalizeResult({
+        ...result,
+        solverSelection: { selectedBackend: "sparse-cholesky" },
+        solver: { method: result.solver.method, iterations: 0, relativeResidual: result.solver.relativeResidual }
+      }, stresses, strains, request, startedAt);
     } else {
       throw new Error("The TypeScript continuum adapter received an unsupported element family.");
     }
@@ -155,7 +198,7 @@ function normalizeResult(
     freeDofResidual: number;
     forceBalance: { x: number; y: number; resultant: number };
     momentBalance: { appliedMoment: number; nodalResidualMoment: number; residual: number };
-    solverSelection: { selectedBackend: string };
+    solverSelection?: { selectedBackend: string };
     solver?: { method: string; iterations: number; relativeResidual: number };
   },
   stresses: SolverStressValue[],
