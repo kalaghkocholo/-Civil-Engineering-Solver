@@ -29,10 +29,10 @@ try {
   assert.ok(Number.isFinite(info[9]));
   assert.ok(Number.isFinite(info[13]));
   // Invalid row indices must be rejected by the C ABI before entering AMD.
-  module.HEAP32[aiPtr / 4] = n;
+  wasm.HEAP32[aiPtr / 4] = n;
   assert.equal(module._civil_amd_order(n, apPtr, aiPtr, pPtr, infoPtr), -2);
-  module.HEAP32.set([0, 1, 1], apPtr / 4);
-  module.HEAP32[aiPtr / 4] = 1;
+  wasm.HEAP32.set([0, 1, 1], apPtr / 4);
+  wasm.HEAP32[aiPtr / 4] = 1;
   assert.equal(module._civil_amd_order(2, apPtr, aiPtr, pPtr, infoPtr), -2, "C ABI must reject asymmetric CSC");
 } finally {
   wasm._free(infoPtr); wasm._free(pPtr); wasm._free(aiPtr); wasm._free(apPtr);
