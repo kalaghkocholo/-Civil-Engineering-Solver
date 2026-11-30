@@ -1,9 +1,21 @@
 import { describe, expect, it } from "vitest";
+import { writeFileSync, mkdirSync } from "node:fs";
 import { runMatchedDofQ4Q8CantileverStudy } from "./q4-q8-matched-dof-cantilever";
 
 describe("matched-DOF Q4 versus Q8 cantilever evidence", () => {
   it("compares displacement and Gauss-point stress errors under common physical conditions", () => {
     const study = runMatchedDofQ4Q8CantileverStudy();
+    if (process.env.RUN_Q4_Q8_MATCHED_DOF === "1") {
+      mkdirSync("artifacts", { recursive: true });
+      const evidence = {
+        schemaVersion: 1,
+        generatedAt: new Date().toISOString(),
+        commit: process.env.GITHUB_SHA ?? "local",
+        study
+      };
+      writeFileSync("artifacts/q4-q8-matched-dof-cantilever.json", JSON.stringify(evidence, null, 2) + "\\n");
+      console.log("Q4_Q8_MATCHED_DOF_JSON " + JSON.stringify(evidence));
+    }
     expect(study.reference).toBe("Timoshenko beam approximation");
     expect(study.stressReference).toBe("Euler-Bernoulli bending stress distribution");
     expect(study.rows).toHaveLength(2);
