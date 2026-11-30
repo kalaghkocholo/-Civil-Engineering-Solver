@@ -47,6 +47,7 @@ export type Q8CantileverStudyRow = {
   integratedTauXYRelativeL2Error: number;
   stressOverlayQuadratureRelativeDifference: number;
   stressOverlayPartitionRelativeDifference: number;
+  stressOverlayEndStripRelativeDifference: number;
   interMeshStressRelativeL2Difference: number | null;
   stressObservedOrderFromPrevious: number | null;
   stressSampleCount: number;
@@ -214,6 +215,7 @@ type CantileverStressMetrics = {
   integratedTauXYRelativeL2Error: number;
   stressOverlayQuadratureRelativeDifference: number;
   stressOverlayPartitionRelativeDifference: number;
+  stressOverlayEndStripRelativeDifference: number;
   samples: StressFieldSample[];
   stressSampleCount: number;
   stressOverlaySensitivityQuadraturePointCount: number;
@@ -261,13 +263,25 @@ function evaluateCantileverStressMetrics(
   const yMin = -0.4 * options.height, yMax = 0.4 * options.height;
   const cellsX = 8, cellsY = 4;
 
-  const integrateOverlay = (order: 3 | 5, overlayCellsX = cellsX, overlayCellsY = cellsY) => {
+  const integrateOverlay = (
+    order: 3 | 5,
+    overlayCellsX = cellsX,
+    overlayCellsY = cellsY,
+    regionXMin = xMin,
+    regionXMax = xMax,
+    regionYMin = yMin,
+    regionYMax = yMax
+  ) => {
     if (!Number.isSafeInteger(overlayCellsX) || overlayCellsX < 1
       || !Number.isSafeInteger(overlayCellsY) || overlayCellsY < 1) {
       throw new Error("Q8 stress overlay requires positive integer partition counts.");
     }
-    const overlayDx = (xMax - xMin) / overlayCellsX;
-    const overlayDy = (yMax - yMin) / overlayCellsY;
+    if (![regionXMin, regionXMax, regionYMin, regionYMax].every(Number.isFinite)
+      || !(regionXMax > regionXMin) || !(regionYMax > regionYMin)) {
+      throw new Error("Q8 stress overlay requires finite, increasing physical region bounds.");
+    }
+    const overlayDx = (regionXMax - regionXMin) / overlayCellsX;
+    const overlayDy = (regionYMax - regionYMin) / overlayCellsY;
     const outer = order === 3 ? Math.sqrt(3 / 5) : Math.sqrt(5 + 2 * Math.sqrt(10 / 7)) / 3;
     const inner = order === 3 ? 0 : Math.sqrt(5 - 2 * Math.sqrt(10 / 7)) / 3;
     const coordinates = order === 3 ? [-outer, 0, outer] : [-outer, -inner, 0, inner, outer];
@@ -281,8 +295,8 @@ function evaluateCantileverStressMetrics(
     let syErrorSquared = 0, txyErrorSquared = 0, txyReferenceSquared = 0;
     let maxResidual = 0, minDeterminant = Number.POSITIVE_INFINITY;
     for (let ix = 0; ix < overlayCellsX; ix++) for (let iy = 0; iy < overlayCellsY; iy++) {
-      const centreX = xMin + (ix + 0.5) * overlayDx;
-      const centreY = yMin + (iy + 0.5) * overlayDy;
+      const centreX = regionXMin + (ix + 0.5) * overlayDx;
+      const centreY = regionYMin + (iy + 0.5) * overlayDy;
       for (let gx = 0; gx < coordinates.length; gx++) for (let gy = 0; gy < coordinates.length; gy++) {
         const x = centreX + 0.5 * overlayDx * coordinates[gx];
         const yFromCentre = centreY + 0.5 * overlayDy * coordinates[gy];
@@ -319,11 +333,18 @@ function evaluateCantileverStressMetrics(
   // Change the overlay partition independently of the Gauss order. This
   // isolates sensitivity to subcell boundaries rather than point density.
   const partitionSensitivityQuadrature = integrateOverlay(5, 7, 5);
+  // Narrow the longitudinal region while holding quadrature order and partition
+  // count fixed; this isolates sensitivity to the excluded end strips.
+  const endStripSensitivityQuadrature = integrateOverlay(
+    5, 8, 4, 0.25 * options.length, 0.75 * options.length, yMin, yMax
+  );
   if (!(pointReferenceSquared > 0)) throw new Error("Q8 cantilever point stress reference has zero norm.");
   maximumInverseMappingResidual = Math.max(maximumInverseMappingResidual,
-    primaryQuadrature.maxResidual, partitionSensitivityQuadrature.maxResidual);
+    primaryQuadrature.maxResidual, partitionSensitivityQuadrature.maxResidual,
+    endStripSensitivityQuadrature.maxResidual);
   minimumStressSampleDeterminantJ = Math.min(minimumStressSampleDeterminantJ,
-    primaryQuadrature.minDeterminant, partitionSensitivityQuadrature.minDeterminant);
+    primaryQuadrature.minDeterminant, partitionSensitivityQuadrature.minDeterminant,
+    endStripSensitivityQuadrature.minDeterminant);
   return {
     pointStressRelativeL2Error: Math.sqrt(pointErrorSquared / pointReferenceSquared),
     integratedStressRelativeL2Error: primaryQuadrature.relativeError,
@@ -338,6 +359,9 @@ function evaluateCantileverStressMetrics(
     ) / Math.max(primaryQuadrature.relativeError, 1e-14),
     stressOverlayPartitionRelativeDifference: Math.abs(
       primaryQuadrature.relativeError - partitionSensitivityQuadrature.relativeError
+    ) / Math.max(primaryQuadrature.relativeError, 1e-14),
+    stressOverlayEndStripRelativeDifference: Math.abs(
+      primaryQuadrature.relativeError - endStripSensitivityQuadrature.relativeError
     ) / Math.max(primaryQuadrature.relativeError, 1e-14),
     samples: primaryQuadrature.samples,
     stressSampleCount,
@@ -475,7 +499,7 @@ export function runQ8CantileverStudy(
       reference: "Timoshenko beam approximation",
       stressReference: "Airy/Saint-Venant far-field approximation",
       shearCorrection: options.shearCorrection,
-      note: "A uniform traction resultant on the end face is compared with a 1D Timoshenko point-load estimate. Stress is additionally compared with the Airy/Saint-Venant far-field approximation sigma_xx=12P(L-x)y/(tH^3), sigma_yy=0, tau_xy=-3P(1-4y^2/H^2)/(2tH), where y is measured from the section centre. Stress metrics use 12 fixed interior physical points and a mesh-independent 8x4-cell, 5x5-Gauss overlay, a 3x3 quadrature-order sensitivity comparison, and an independent 7x5 partition-sensitivity comparison on x/L=0.2..0.8 and |y|/H<=0.4; clamp and load-end boundary layers are excluded. The Airy field is a semi-analytical far-field reference, not an exact solution of the complete clamped 2D boundary-value problem. Inter-mesh differences compare both meshes at identical physical quadrature points. Point/field observed orders are diagnostic only; no asymptotic convergence or design-validation claim is made."
+      note: "A uniform traction resultant on the end face is compared with a 1D Timoshenko point-load estimate. Stress is additionally compared with the Airy/Saint-Venant far-field approximation sigma_xx=12P(L-x)y/(tH^3), sigma_yy=0, tau_xy=-3P(1-4y^2/H^2)/(2tH), where y is measured from the section centre. Stress metrics use 12 fixed interior physical points and a mesh-independent 8x4-cell, 5x5-Gauss overlay on x/L=0.2..0.8 and |y|/H<=0.4; sensitivity diagnostics vary quadrature order, overlay partition (7x5), and longitudinal end-strip exclusion (x/L=0.25..0.75 with the same 8x4/5x5 rule). Clamp and load-end boundary layers are excluded. The Airy field is a semi-analytical far-field reference, not an exact solution of the complete clamped 2D boundary-value problem. Inter-mesh differences compare both meshes at identical physical quadrature points. Point/field observed orders are diagnostic only; no asymptotic convergence or design-validation claim is made.
     },
     rows
   };
