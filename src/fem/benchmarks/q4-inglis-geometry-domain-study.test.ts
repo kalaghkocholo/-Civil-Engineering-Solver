@@ -12,7 +12,7 @@ describe("Inglis geometry/domain/discretization sensitivity", () => {
       radialLevels: [4],
       maxDegreesOfFreedom: 1200
     });
-    expect(study.schemaVersion).toBe(3);
+    expect(study.schemaVersion).toBe(4);
     expect(study.cases).toHaveLength(4);
     expect(study.cases.map(item => item.family)).toEqual([
       "geometry-approximation", "finite-domain", "circumferential-discretization", "radial-discretization"
