@@ -44,6 +44,28 @@ describe("Q8 isoparametric mesh quality diagnostics", () => {
     expect(report.invalidElementCount).toBe(1);
   });
 
+  it("catches a folded Q8 mapping whose determinant is positive at every 5x5 sample", () => {
+    const coordinates = [
+      [-1, -1], [1, -1], [1, 1], [-1, 1],
+      [-1.00180284120026, 0.06394972880611682],
+      [1.1783338169826338, 0.057672538006021457],
+      [-0.15698869528768178, 1.4413676585386623],
+      [-1.474328537506067, -0.6634113632544283]
+    ];
+    const nodes = coordinates.map(([x, y], index) => ({ id: `n${index + 1}`, x, y }));
+    const elements = [{
+      id: "folded-between-samples",
+      nodes: nodes.map(node => node.id) as [string, string, string, string, string, string, string, string],
+      material: "steel"
+    }];
+    const sampled = assessQ8MeshQuality({ nodes, elements }, { maxCertificationDepth: 0 });
+    expect(sampled.elements[0].minimumDeterminant).toBeGreaterThan(0);
+    expect(sampled.jacobianStatus).toBe("uncertain");
+    const certified = assessQ8MeshQuality({ nodes, elements });
+    expect(certified.jacobianStatus).toBe("invalid");
+    expect(certified.invalidElementCount).toBe(1);
+  });
+
   it("rejects missing nodes and duplicate element identifiers", () => {
     const mesh = generateStructuredQ8Rectangle({
       width: 1, height: 1, divisionsX: 1, divisionsY: 1, materialId: "steel"
