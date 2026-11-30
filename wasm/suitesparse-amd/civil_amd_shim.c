@@ -1,8 +1,13 @@
 #include <stdint.h>
+#include "SuiteSparse_config.h"
 #include "amd.h"
 
 #if AMD_MAIN_VERSION != 3 || AMD_SUB_VERSION != 3 || AMD_SUBSUB_VERSION != 4
 #error "Civil requires SuiteSparse AMD 3.3.4"
+#endif
+
+#if SUITESPARSE_MAIN_VERSION != 7 || SUITESPARSE_SUB_VERSION != 14 || SUITESPARSE_SUBSUB_VERSION != 1
+#error "Civil requires the pinned SuiteSparse_config 7.14.1 API"
 #endif
 
 int civil_amd_version(void) {
