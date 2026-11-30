@@ -12,13 +12,15 @@ import { evaluateQ4ElementQuality, summarizeQ4MeshQuality, type Q4ElementQuality
 import type { CSTFormulation } from "./plane-stress-cst";
 import type { PlaneStressQ4Result, Q4ElementFormulation } from "./plane-stress-q4";
 import type { Q4HangingNodeConstraint } from "./q4-hanging-node";
-import { solveSparseCholesky } from "./sparse-cholesky";
+import { solveSparseCholesky, solveSparseCholeskyWithAmdPermutation } from "./sparse-cholesky";
+import { orderSparseMatrixWithSuiteSparseAmd } from "./suitesparse-amd-wasm";
+import type { SuiteSparseAmdOrderingResult } from "./suitesparse-amd-adapter";
 import { assessQ4Formulation, type Q4FormulationBehavior } from "./q4-formulation-advisor";
 import { assessQ4SolutionEquilibrium } from "./q4-solution-diagnostics";
 import type { Q4FormulationSelection } from "./q4-formulation-advisor";
 
 export const MAX_SPARSE_Q4_DOF = 10_000;
-export type SparseQ4Options = { tolerance?: number; maxIterations?: number; preconditioner?: "auto" | "jacobi" | "ichol0"; linearSolver?: "pcg" | "sparse-direct"; ordering?: "natural" | "rcm" | "minimum-degree"; elementFormulation?: Q4ElementFormulation | "auto"; formulationBehavior?: Q4FormulationBehavior };
+export type SparseQ4Options = { tolerance?: number; maxIterations?: number; preconditioner?: "auto" | "jacobi" | "ichol0"; linearSolver?: "pcg" | "sparse-direct"; ordering?: "natural" | "rcm" | "minimum-degree" | "amd"; elementFormulation?: Q4ElementFormulation | "auto"; formulationBehavior?: Q4FormulationBehavior };
 export type SparsePlaneStressQ4Result = PlaneStressQ4Result & {
   formulationSelection?: Q4FormulationSelection;
   solver: {
@@ -36,6 +38,43 @@ type Q4MpcTransformation = {
   transformation: Q4TransformTerm[][];
   affineOffset: number[];
   fixedIndependent: Map<number, number>;
+};
+
+type Q4ElementData = {
+  dofs: number[];
+  matrices: Q4ElementMatrices | Q4PianSumiharaElementMatrices | Q4EAS5ElementMatrices;
+  nodes: [Node2D, Node2D, Node2D, Node2D];
+  material: PlaneStressMaterial2D;
+};
+
+type PreparedSparseQ4System = {
+  model: PlaneStressQ4Model;
+  formulation: CSTFormulation;
+  elementFormulation: Q4ElementFormulation;
+  formulationSelection?: Q4FormulationSelection;
+  dofCount: number;
+  nodeIndex: Map<string, number>;
+  stiffness: SparseRows;
+  force: number[];
+  elementData: Map<string, Q4ElementData>;
+  qualityRecords: Q4ElementQuality[];
+  mpc: Q4MpcTransformation;
+  reducedSize: number;
+  freeIndependent: number[];
+  rhs: number[];
+  reducedRows: SparseRows;
+  diagonal: number[];
+  multiply: (vector: number[]) => number[];
+  requestedPreconditioner: "auto" | "jacobi" | "ichol0";
+  tolerance: number;
+  maxIterations: number;
+  options: SparseQ4Options;
+};
+
+type SparseQ4DirectDiagnostics = {
+  factorNonzeros: number;
+  fillInNonzeros: number;
+  ordering: "natural" | "rcm" | "minimum-degree" | "amd";
 };
 
 function buildQ4MpcTransformation(
@@ -375,10 +414,12 @@ function pcg(
   throw new Error(`Sparse Q4 PCG did not converge in ${maxIterations} iterations (relative residual ${relative.toExponential(3)}; tolerance ${tolerance}).`);
 }
 
-export function solveQ4_2DSparse(
-  model: PlaneStressQ4Model, formulation: CSTFormulation = "plane-stress", options: SparseQ4Options = {},
-  hangingNodeConstraints: Q4HangingNodeConstraint[] = []
-): SparsePlaneStressQ4Result {
+function prepareSparseQ4System(
+  model: PlaneStressQ4Model,
+  formulation: CSTFormulation,
+  options: SparseQ4Options,
+  hangingNodeConstraints: Q4HangingNodeConstraint[]
+): PreparedSparseQ4System {
   if (formulation !== "plane-stress" && formulation !== "plane-strain") throw new Error("Unsupported Q4 formulation.");
   const requestedFormulation = options.elementFormulation ?? "standard";
   if (requestedFormulation !== "standard" && requestedFormulation !== "pian-sumihara"
@@ -415,9 +456,7 @@ export function solveQ4_2DSparse(
   }
   const stiffness: SparseRows = Array.from({ length: dofCount }, () => new Map<number, number>());
   const force = Array(dofCount).fill(0) as number[];
-  const elementData = new Map<string, {
-    dofs: number[]; matrices: Q4ElementMatrices | Q4PianSumiharaElementMatrices | Q4EAS5ElementMatrices; nodes: [Node2D, Node2D, Node2D, Node2D]; material: PlaneStressMaterial2D
-  }>();
+  const elementData = new Map<string, Q4ElementData>();
   const elementById = new Map<string, PlaneStressQ4Model["elements"][number]>();
   const qualityRecords: Q4ElementQuality[] = [];
   for (const element of model.elements) {
@@ -550,6 +589,7 @@ export function solveQ4_2DSparse(
     }
     return row;
   });
+
   const diagonal = reducedRows.map((row, index) => row.get(index) ?? 0);
   const multiply = (vector: number[]) => reducedRows.map(row => {
     let value = 0;
@@ -561,45 +601,32 @@ export function solveQ4_2DSparse(
     && requestedPreconditioner !== "ichol0") {
     throw new Error("Sparse Q4 preconditioner must be auto, jacobi or ichol0.");
   }
-  let preconditioner: Preconditioner;
-  let solved: ReturnType<typeof pcg>;
-  let fallbackReason: string | null = null;
-  let directDiagnostics: { factorNonzeros: number; fillInNonzeros: number; ordering: "natural" | "rcm" | "minimum-degree" } | null = null;
   if (options.linearSolver !== undefined && options.linearSolver !== "pcg" && options.linearSolver !== "sparse-direct") {
     throw new Error("Sparse Q4 linearSolver must be pcg or sparse-direct.");
   }
-  if (options.ordering !== undefined && options.ordering !== "natural" && options.ordering !== "rcm" && options.ordering !== "minimum-degree") {
-    throw new Error("Sparse Q4 ordering must be natural, rcm or minimum-degree.");
+  if (options.ordering !== undefined && options.ordering !== "natural" && options.ordering !== "rcm"
+    && options.ordering !== "minimum-degree" && options.ordering !== "amd") {
+    throw new Error("Sparse Q4 ordering must be natural, rcm, minimum-degree or amd.");
   }
-  if (options.linearSolver === "sparse-direct") {
-    // Cholesky consumes one lower-triangular copy of the free, MPC-reduced SPD matrix.
-    const lowerRows = reducedRows.map((row, index) => new Map(
-      [...row].filter(([column, coefficient]) => column <= index && coefficient !== 0)
-    ));
-    const direct = solveSparseCholesky(lowerRows, rhs, { maxDimension: 2_000, ordering: options.ordering ?? "rcm" });
-    solved = { solution: direct.solution, iterations: 0, relativeResidual: direct.relativeResidual };
-    preconditioner = { apply: residual => residual, method: "sparse-direct-cholesky", diagonalShift: 0 };
-    directDiagnostics = { factorNonzeros: direct.factorNonzeros, fillInNonzeros: direct.fillInNonzeros, ordering: direct.ordering };
-  } else if (requestedPreconditioner === "auto") {
-    try {
-      preconditioner = buildPreconditioner(reducedRows, diagonal, "ichol0");
-      solved = pcg(multiply, rhs, preconditioner.apply, tolerance, maxIterations);
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : "unknown IC(0) failure";
-      fallbackReason = detail;
-      preconditioner = buildPreconditioner(reducedRows, diagonal, "jacobi");
-      try {
-        solved = pcg(multiply, rhs, preconditioner.apply, tolerance, maxIterations);
-      } catch (fallbackError) {
-        const fallbackDetail = fallbackError instanceof Error ? fallbackError.message : "unknown Jacobi failure";
-        throw new Error("Sparse Q4 automatic preconditioning failed: IC(0): " + detail
-          + "; Jacobi fallback: " + fallbackDetail);
-      }
-    }
-  } else {
-    preconditioner = buildPreconditioner(reducedRows, diagonal, requestedPreconditioner);
-    solved = pcg(multiply, rhs, preconditioner.apply, tolerance, maxIterations);
-  }
+  return {
+    model, formulation, elementFormulation, formulationSelection, dofCount, nodeIndex,
+    stiffness, force, elementData, qualityRecords, mpc, reducedSize, freeIndependent,
+    rhs, reducedRows, diagonal, multiply, requestedPreconditioner, tolerance, maxIterations, options
+  };
+}
+
+function finalizeSparseQ4System(
+  prepared: PreparedSparseQ4System,
+  solved: { solution: number[]; iterations: number; relativeResidual: number },
+  preconditioner: Preconditioner,
+  requestedPreconditioner: "auto" | "jacobi" | "ichol0",
+  fallbackReason: string | null,
+  directDiagnostics: SparseQ4DirectDiagnostics | null
+): SparsePlaneStressQ4Result {
+  const {
+    model, formulation, elementFormulation, formulationSelection, dofCount, nodeIndex,
+    stiffness, force, elementData, qualityRecords, mpc, reducedSize, freeIndependent
+  } = prepared;
   const independentU = Array(reducedSize).fill(0) as number[];
   mpc.fixedIndependent.forEach((value, index) => { independentU[index] = value; });
   freeIndependent.forEach((index, position) => { independentU[index] = solved.solution[position]; });
@@ -668,4 +695,106 @@ export function solveQ4_2DSparse(
     }
   };
   return { ...result, solutionDiagnostics: assessQ4SolutionEquilibrium(model, result) };
+}
+
+export function solveQ4_2DSparse(
+  model: PlaneStressQ4Model, formulation: CSTFormulation = "plane-stress", options: SparseQ4Options = {},
+  hangingNodeConstraints: Q4HangingNodeConstraint[] = []
+): SparsePlaneStressQ4Result {
+  if (options.ordering === "amd") {
+    throw new Error("SuiteSparse AMD ordering is asynchronous; use solveQ4_2DSparseWithSuiteSparseAmd.");
+  }
+  const prepared = prepareSparseQ4System(model, formulation, options, hangingNodeConstraints);
+  const { reducedRows, rhs, diagonal, multiply, requestedPreconditioner } = prepared;
+  let preconditioner: Preconditioner;
+  let solved: ReturnType<typeof pcg>;
+  let fallbackReason: string | null = null;
+  let directDiagnostics: SparseQ4DirectDiagnostics | null = null;
+  if (options.linearSolver === "sparse-direct") {
+    // Cholesky consumes one lower-triangular copy of the free, MPC-reduced SPD matrix.
+    const lowerRows = reducedRows.map((row, index) => new Map(
+      [...row].filter(([column, coefficient]) => column <= index && coefficient !== 0)
+    ));
+    const direct = solveSparseCholesky(lowerRows, rhs, { maxDimension: 2_000, ordering: (options.ordering ?? "rcm") as "natural" | "rcm" | "minimum-degree" });
+    solved = { solution: direct.solution, iterations: 0, relativeResidual: direct.relativeResidual };
+    preconditioner = { apply: residual => residual, method: "sparse-direct-cholesky", diagonalShift: 0 };
+    directDiagnostics = { factorNonzeros: direct.factorNonzeros, fillInNonzeros: direct.fillInNonzeros, ordering: direct.ordering };
+  } else if (requestedPreconditioner === "auto") {
+    try {
+      preconditioner = buildPreconditioner(reducedRows, diagonal, "ichol0");
+      solved = pcg(multiply, rhs, preconditioner.apply, tolerance, maxIterations);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "unknown IC(0) failure";
+      fallbackReason = detail;
+      preconditioner = buildPreconditioner(reducedRows, diagonal, "jacobi");
+      try {
+        solved = pcg(multiply, rhs, preconditioner.apply, tolerance, maxIterations);
+      } catch (fallbackError) {
+        const fallbackDetail = fallbackError instanceof Error ? fallbackError.message : "unknown Jacobi failure";
+        throw new Error("Sparse Q4 automatic preconditioning failed: IC(0): " + detail
+          + "; Jacobi fallback: " + fallbackDetail);
+      }
+    }
+  } else {
+    preconditioner = buildPreconditioner(reducedRows, diagonal, requestedPreconditioner);
+    solved = pcg(multiply, rhs, preconditioner.apply, tolerance, maxIterations);
+  }
+  return finalizeSparseQ4System(prepared, solved, preconditioner, requestedPreconditioner, fallbackReason, directDiagnostics);
+}
+
+function solvePreparedQ4WithAmdOrdering(
+  prepared: PreparedSparseQ4System,
+  amdOrdering: SuiteSparseAmdOrderingResult
+): SparsePlaneStressQ4Result {
+  const lowerRows = prepared.reducedRows.map((row, index) => new Map(
+    [...row].filter(([column, coefficient]) => column <= index && coefficient !== 0)
+  ));
+  const direct = solveSparseCholeskyWithAmdPermutation(
+    lowerRows, prepared.rhs, amdOrdering, { maxDimension: 2_000 }
+  );
+  const preconditioner: Preconditioner = {
+    apply: residual => residual,
+    method: "sparse-direct-cholesky",
+    diagonalShift: 0
+  };
+  return finalizeSparseQ4System(
+    prepared,
+    { solution: direct.solution, iterations: 0, relativeResidual: direct.relativeResidual },
+    preconditioner,
+    prepared.requestedPreconditioner,
+    null,
+    { factorNonzeros: direct.factorNonzeros, fillInNonzeros: direct.fillInNonzeros, ordering: "amd" }
+  );
+}
+
+/** Solve the actual MPC/Dirichlet-reduced Q4 stiffness matrix with a supplied, validated AMD result. */
+export function solveQ4_2DSparseWithAmdOrderingResult(
+  model: PlaneStressQ4Model,
+  amdOrdering: SuiteSparseAmdOrderingResult,
+  formulation: CSTFormulation = "plane-stress",
+  options: Omit<SparseQ4Options, "ordering" | "linearSolver"> = {},
+  hangingNodeConstraints: Q4HangingNodeConstraint[] = []
+): SparsePlaneStressQ4Result {
+  const prepared = prepareSparseQ4System(model, formulation, {
+    ...options, linearSolver: "sparse-direct", ordering: "amd"
+  }, hangingNodeConstraints);
+  return solvePreparedQ4WithAmdOrdering(prepared, amdOrdering);
+}
+
+/** Asynchronous Q4 entry point: assembles once, orders the exact reduced system in WASM Worker, then factors it. */
+export async function solveQ4_2DSparseWithSuiteSparseAmd(
+  model: PlaneStressQ4Model,
+  formulation: CSTFormulation = "plane-stress",
+  options: Omit<SparseQ4Options, "ordering" | "linearSolver"> & { amdTimeoutMs?: number } = {},
+  hangingNodeConstraints: Q4HangingNodeConstraint[] = []
+): Promise<SparsePlaneStressQ4Result> {
+  const { amdTimeoutMs, ...solverOptions } = options;
+  const prepared = prepareSparseQ4System(model, formulation, {
+    ...solverOptions, linearSolver: "sparse-direct", ordering: "amd"
+  }, hangingNodeConstraints);
+  const lowerRows = prepared.reducedRows.map((row, index) => new Map(
+    [...row].filter(([column, coefficient]) => column <= index && coefficient !== 0)
+  ));
+  const amdOrdering = await orderSparseMatrixWithSuiteSparseAmd(lowerRows, { timeoutMs: amdTimeoutMs });
+  return solvePreparedQ4WithAmdOrdering(prepared, amdOrdering);
 }
