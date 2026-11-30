@@ -132,7 +132,7 @@ function certifyPositive(
   const [xi0, xi1, eta0, eta1] = box;
   const coefficients = powerToBernstein(transformedPowerCoefficients(polynomial, xi0, xi1, eta0, eta1)).flat();
   if (coefficients.every(value => value > tolerance)) return { status: "valid", deepest: depth };
-  if (coefficients.every(value => value <= tolerance)) return { status: "invalid", deepest: depth };
+  if (coefficients.every(value => value < -tolerance)) return { status: "invalid", deepest: depth };
   if (depth >= maxDepth) return { status: "uncertain", deepest: depth };
   const midXi = 0.5 * (xi0 + xi1);
   const midEta = 0.5 * (eta0 + eta1);
