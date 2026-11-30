@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+readonly SUITESPARSE_COMMIT="e202a5bcef55f5a780c26830ebd6ff13af193baf"
+readonly EMSDK_COMMIT="9146b21a8350e85c9934cf570f7a6ceb7470623b"
+readonly EMSDK_VERSION="7.0.1"
+ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
+WORK_DIR="$CIVIL_AMD_WORK_DIR"
+OUT_DIR="$CIVIL_AMD_WASM_OUT_DIR"
+SUITESPARSE_DIR="$WORK_DIR/SuiteSparse"
+NATIVE_BUILD_DIR="$WORK_DIR/build-native"
+WASM_BUILD_DIR="$WORK_DIR/build-wasm"
+mkdir -p "$WORK_DIR" "$OUT_DIR"
+
+if [[ ! -d "$SUITESPARSE_DIR/.git" ]]; then
+  git clone --filter=blob:none --no-checkout https://github.com/DrTimothyAldenDavis/SuiteSparse.git "$SUITESPARSE_DIR"
+fi
+git -C "$SUITESPARSE_DIR" fetch --depth=1 origin "$SUITESPARSE_COMMIT"
+git -C "$SUITESPARSE_DIR" checkout --detach "$SUITESPARSE_COMMIT"
+test "$(git -C "$SUITESPARSE_DIR" rev-parse HEAD)" = "$SUITESPARSE_COMMIT"
+emcc --version | grep -F "$EMSDK_VERSION" >/dev/null
+
+configure_suite_sparse() {
+  local build_dir="$1"
+  local toolchain="$2"
+  local args=()
+  if [[ -n "$toolchain" ]]; then args+=("-DCMAKE_TOOLCHAIN_FILE=$toolchain"); fi
+  cmake -S "$SUITESPARSE_DIR" -B "$build_dir" -G Ninja "${args[@]}" \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DSUITESPARSE_ENABLE_PROJECTS=amd \
+    -DBUILD_STATIC_LIBS=ON -DBUILD_SHARED_LIBS=OFF \
+    -DSUITESPARSE_USE_OPENMP=OFF -DSUITESPARSE_CONFIG_USE_OPENMP=OFF \
+    -DSUITESPARSE_REQUIRE_BLAS=OFF -DSUITESPARSE_DEMOS=OFF \
+    -DSUITESPARSE_HAS_FORTRAN=OFF
+  cmake --build "$build_dir" --target AMD_static --parallel 2
+}
+
+configure_suite_sparse "$NATIVE_BUILD_DIR" ""
+AMD_NATIVE_LIB="$(find "$NATIVE_BUILD_DIR" -type f -name libamd.a -print -quit)"
+CONFIG_NATIVE_LIB="$(find "$NATIVE_BUILD_DIR" -type f -name libsuitesparseconfig.a -print -quit)"
+test -n "$AMD_NATIVE_LIB" && test -n "$CONFIG_NATIVE_LIB"
+cc -std=c11 -O2 -Wall -Wextra -Werror \
+  -I"$SUITESPARSE_DIR/AMD/Include" -I"$SUITESPARSE_DIR/SuiteSparse_config" \
+  "$ROOT_DIR/wasm/suitesparse-amd/civil_amd_shim.c" \
+  "$ROOT_DIR/wasm/suitesparse-amd/native-smoke.c" \
+  "$AMD_NATIVE_LIB" "$CONFIG_NATIVE_LIB" -lm -o "$WORK_DIR/native-smoke"
+"$WORK_DIR/native-smoke"
+
+configure_suite_sparse "$WASM_BUILD_DIR" "$EMSDK/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake"
+AMD_WASM_LIB="$(find "$WASM_BUILD_DIR" -type f -name libamd.a -print -quit)"
+CONFIG_WASM_LIB="$(find "$WASM_BUILD_DIR" -type f -name libsuitesparseconfig.a -print -quit)"
+test -n "$AMD_WASM_LIB" && test -n "$CONFIG_WASM_LIB"
+
+emcc -std=c11 -O3 -DNDEBUG \
+  -I"$SUITESPARSE_DIR/AMD/Include" -I"$SUITESPARSE_DIR/SuiteSparse_config" \
+  "$ROOT_DIR/wasm/suitesparse-amd/civil_amd_shim.c" \
+  "$AMD_WASM_LIB" "$CONFIG_WASM_LIB" -lm \
+  -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createSuiteSparseAmdModule \
+  -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sFILESYSTEM=0 \
+  -sERROR_ON_UNDEFINED_SYMBOLS=1 \
+  -sEXPORTED_FUNCTIONS='["_civil_amd_order","_civil_amd_version","_malloc","_free"]' \
+  -o "$OUT_DIR/suitesparse-amd.mjs"
+
+cp "$SUITESPARSE_DIR/AMD/Doc/License.txt" "$OUT_DIR/AMD-LICENSE.txt"
+cat > "$OUT_DIR/BUILD-METADATA.txt" <<EOF
+SuiteSparse tag: v7.14.1
+SuiteSparse commit: $SUITESPARSE_COMMIT
+AMD version: 3.3.4
+Emscripten SDK: $EMSDK_VERSION
+Emsdk repository commit: $EMSDK_COMMIT
+Build mode: wasm32, single-threaded, Release, static AMD + SuiteSparse_config
+EOF
+node "$ROOT_DIR/scripts/test-suitesparse-amd-wasm.mjs" "$OUT_DIR/suitesparse-amd.mjs"
