@@ -26,7 +26,7 @@ export type Q8MeshQualityReport = {
   samplingGrid: 5;
   certification: {
     method: "bernstein-subdivision";
-    arithmetic: "IEEE-754 floating-point; not interval-certified";
+    arithmetic: "outward-rounded IEEE-754 interval arithmetic";
     maxDepth: number;
     tolerance: number;
   };
@@ -34,7 +34,8 @@ export type Q8MeshQualityReport = {
   elements: Q8ElementQuality[];
 };
 
-type Poly = number[][];
+type Interval = [number, number];
+type Poly = Interval[][];
 const DEGREE = 3;
 const SAMPLE_COORDINATES = [-1, -0.5, 0, 0.5, 1] as const;
 const DEFAULT_MIN_SCALED_JACOBIAN = 0.2;
@@ -42,24 +43,73 @@ const DEFAULT_MAX_JACOBIAN_CONDITION = 10;
 const DEFAULT_MAX_CERTIFICATION_DEPTH = 12;
 const BINOMIAL = [[1], [1, 1], [1, 2, 1], [1, 3, 3, 1]];
 
-function zero(): Poly { return Array.from({ length: DEGREE + 1 }, () => Array(DEGREE + 1).fill(0)); }
-function constant(value: number): Poly { const p = zero(); p[0][0] = value; return p; }
+const roundingBuffer = new ArrayBuffer(8);
+const roundingView = new DataView(roundingBuffer);
+function nextUp(value: number): number {
+  if (Number.isNaN(value) || value === Number.POSITIVE_INFINITY) return value;
+  if (value === 0) return Number.MIN_VALUE;
+  roundingView.setFloat64(0, value, false);
+  let bits = roundingView.getBigUint64(0, false);
+  bits = value > 0 ? bits + 1n : bits - 1n;
+  roundingView.setBigUint64(0, bits, false);
+  return roundingView.getFloat64(0, false);
+}
+function nextDown(value: number): number { return -nextUp(-value); }
+function point(value: number): Interval { return [value, value]; }
+function intervalAdd(a: Interval, b: Interval): Interval {
+  if (a[0] === 0 && a[1] === 0) return b;
+  if (b[0] === 0 && b[1] === 0) return a;
+  const lower = a[0] + b[0], upper = a[1] + b[1];
+  if (Number.isNaN(lower) || Number.isNaN(upper)) throw new Error("Q8 interval addition produced an indeterminate bound.");
+  return [nextDown(lower), nextUp(upper)];
+}
+function intervalNegate(a: Interval): Interval { return [-a[1], -a[0]]; }
+function intervalMultiply(a: Interval, b: Interval): Interval {
+  if ((a[0] === 0 && a[1] === 0) || (b[0] === 0 && b[1] === 0)) return point(0);
+  const products = [a[0] * b[0], a[0] * b[1], a[1] * b[0], a[1] * b[1]];
+  if (products.some(Number.isNaN)) throw new Error("Q8 interval multiplication produced an indeterminate bound.");
+  return [nextDown(Math.min(...products)), nextUp(Math.max(...products))];
+}
+function intervalPower(value: number, exponent: number): Interval {
+  let result = point(1), base = point(value);
+  for (let i = 0; i < exponent; i++) result = intervalMultiply(result, base);
+  return result;
+}
+function intervalPowerOf(value: Interval, exponent: number): Interval {
+  let result = point(1);
+  for (let i = 0; i < exponent; i++) result = intervalMultiply(result, value);
+  return result;
+}
+function intervalRatio(numerator: number, denominator: number): Interval {
+  const value = numerator / denominator;
+  return [nextDown(value), nextUp(value)];
+}
+
+function zero(): Poly {
+  return Array.from({ length: DEGREE + 1 }, () =>
+    Array.from({ length: DEGREE + 1 }, () => point(0)));
+}
+function constant(value: number): Poly { const p = zero(); p[0][0] = point(value); return p; }
 function add(a: Poly, b: Poly, factor = 1): Poly {
   const out = zero();
-  for (let i = 0; i <= DEGREE; i++) for (let j = 0; j <= DEGREE; j++) out[i][j] = a[i][j] + factor * b[i][j];
+  for (let i = 0; i <= DEGREE; i++) for (let j = 0; j <= DEGREE; j++) {
+    out[i][j] = intervalAdd(a[i][j], intervalMultiply(point(factor), b[i][j]));
+  }
   return out;
 }
 function scale(p: Poly, factor: number): Poly {
   const out = zero();
-  for (let i = 0; i <= DEGREE; i++) for (let j = 0; j <= DEGREE; j++) out[i][j] = p[i][j] * factor;
+  for (let i = 0; i <= DEGREE; i++) for (let j = 0; j <= DEGREE; j++) {
+    out[i][j] = intervalMultiply(p[i][j], point(factor));
+  }
   return out;
 }
 function multiply(a: Poly, b: Poly): Poly {
   const out = zero();
   for (let i = 0; i <= DEGREE; i++) for (let j = 0; j <= DEGREE; j++) {
-    if (a[i][j] === 0) continue;
+    if (a[i][j][0] === 0 && a[i][j][1] === 0) continue;
     for (let k = 0; k + i <= DEGREE; k++) for (let l = 0; l + j <= DEGREE; l++) {
-      out[i + k][j + l] += a[i][j] * b[k][l];
+      out[i + k][j + l] = intervalAdd(out[i + k][j + l], intervalMultiply(a[i][j], b[k][l]));
     }
   }
   return out;
@@ -67,8 +117,8 @@ function multiply(a: Poly, b: Poly): Poly {
 function derivative(p: Poly, axis: "xi" | "eta"): Poly {
   const out = zero();
   for (let i = 0; i <= DEGREE; i++) for (let j = 0; j <= DEGREE; j++) {
-    if (axis === "xi" && i > 0) out[i - 1][j] = i * p[i][j];
-    if (axis === "eta" && j > 0) out[i][j - 1] = j * p[i][j];
+    if (axis === "xi" && i > 0) out[i - 1][j] = intervalMultiply(point(i), p[i][j]);
+    if (axis === "eta" && j > 0) out[i][j - 1] = intervalMultiply(point(j), p[i][j]);
   }
   return out;
 }
@@ -93,14 +143,16 @@ function q8ShapePolynomials(): Poly[] {
 }
 const SHAPE_POLYNOMIALS = q8ShapePolynomials();
 
-/** Q8 isoparametric det(J) is represented exactly as a bivariate polynomial of degree <= 3 in each natural coordinate. */
+/** The Q8 determinant has tensor-product polynomial degree at most (3,3). */
 function determinantPolynomial(nodes: readonly Node2D[]): Poly {
   const x = zero(), y = zero();
   const originX = nodes[0].x, originY = nodes[0].y;
   for (let n = 0; n < 8; n++) {
+    const dx = intervalAdd(point(nodes[n].x), intervalNegate(point(originX)));
+    const dy = intervalAdd(point(nodes[n].y), intervalNegate(point(originY)));
     for (let i = 0; i <= DEGREE; i++) for (let j = 0; j <= DEGREE; j++) {
-      x[i][j] += (nodes[n].x - originX) * SHAPE_POLYNOMIALS[n][i][j];
-      y[i][j] += (nodes[n].y - originY) * SHAPE_POLYNOMIALS[n][i][j];
+      x[i][j] = intervalAdd(x[i][j], intervalMultiply(dx, SHAPE_POLYNOMIALS[n][i][j]));
+      y[i][j] = intervalAdd(y[i][j], intervalMultiply(dy, SHAPE_POLYNOMIALS[n][i][j]));
     }
   }
   const xXi = derivative(x, "xi"), xEta = derivative(x, "eta");
@@ -149,8 +201,7 @@ function certifyPositive(
   if (coefficients.every(value => value[0] > tolerance)) return { status: "valid", deepest: depth };
   if (coefficients.every(value => value[1] < -tolerance)) return { status: "invalid", deepest: depth };
   if (depth >= maxDepth) return { status: "uncertain", deepest: depth };
-  // Bisect one axis per level (alternating xi/eta). This bounds worst-case
-  // work by 2^maxDepth boxes instead of 4^maxDepth for quadtree subdivision.
+  // Alternating axis bisection bounds the worst-case leaf count by 2^maxDepth.
   const splitXi = depth % 2 === 0;
   const mid = splitXi ? 0.5 * (xi0 + xi1) : 0.5 * (eta0 + eta1);
   const childBoxes: [number, number, number, number][] = splitXi
@@ -220,6 +271,7 @@ export function assessQ8MeshQuality(
         j11 += derivatives.dEta[nodeIndex] * (nodes[nodeIndex].y - nodes[0].y);
       }
       const determinant = j00 * j11 - j01 * j10;
+      if (!Number.isFinite(determinant)) throw new Error(`Q8 element ${element.id} has a non-finite sampled Jacobian.`);
       if (determinant < minimumSampledDeterminant) { minimumSampledDeterminant = determinant; minimumAt = { xi, eta }; }
       const scale = Math.max(Math.abs(j00), Math.abs(j01), Math.abs(j10), Math.abs(j11));
       if (!(scale > 0) || !Number.isFinite(scale)) throw new Error(`Q8 element ${element.id} has a degenerate Jacobian.`);
@@ -263,7 +315,7 @@ export function assessQ8MeshQuality(
     },
     samplingGrid: 5, certification: {
       method: "bernstein-subdivision",
-      arithmetic: "IEEE-754 floating-point; not interval-certified",
+      arithmetic: "outward-rounded IEEE-754 interval arithmetic",
       maxDepth,
       tolerance: maximumTolerance
     },
