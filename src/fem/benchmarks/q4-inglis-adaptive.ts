@@ -112,7 +112,7 @@ function inverseMapQ4(
 function evaluateFixedMajorAxisTargets(
   model: PlaneStressQ4Model,
   solve: ReturnType<typeof solveQ4Adaptive>["solve"],
-  definition: ReturnType<typeof generateQ4PlateWithEllipticalHole>["definition"]
+  definition: ReturnType<typeof generateQ4PlateWithEllipticalHole>["definition"],
   nearApexOffset: number
 ): Pick<Q4InglisAdaptiveRow, "samples" | "rmsNormalizedError" | "maximumNormalizedError" | "apexStressConcentration" | "apexNormalizedError" | "nearApexGradient"> {
   const nodeById = new Map(model.nodes.map(node => [node.id, node]));
