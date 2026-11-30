@@ -40,12 +40,13 @@ export type Q8CantileverStudyRow = {
   interMeshStressRelativeL2Difference: number | null;
   stressObservedOrderFromPrevious: number | null;
   stressSampleCount: number;
-  stressIntegrationPointCount: number;
+  stressOverlayQuadraturePointCount: number;
 };
 
 export type Q8CantileverStudy = {
   assumptions: {
     reference: "Timoshenko beam approximation";
+    stressReference: "Airy/Saint-Venant far-field approximation";
     shearCorrection: number;
     note: string;
   };
@@ -316,7 +317,7 @@ export function runQ8CantileverStudy(
   const rows: Q8CantileverStudyRow[] = rawRows.map((row, index) => {
     if (index === 0) {
       const { samples, ...publicRow } = row;
-      return { ...publicRow, refinementRatioFromPrevious: null, observedOrderFromPrevious: null, interMeshStressRelativeL2Difference: null, stressObservedOrderFromPrevious: null, stressIntegrationPointCount: samples.length };
+      return { ...publicRow, refinementRatioFromPrevious: null, observedOrderFromPrevious: null, interMeshStressRelativeL2Difference: null, stressObservedOrderFromPrevious: null, stressOverlayQuadraturePointCount: samples.length };
     }
     const previous = rawRows[index - 1];
     const refinementRatio = Math.sqrt(
@@ -336,13 +337,14 @@ export function runQ8CantileverStudy(
       observedOrderFromPrevious: observedOrder !== null && Number.isFinite(observedOrder) ? observedOrder : null,
       interMeshStressRelativeL2Difference: stressDifference,
       stressObservedOrderFromPrevious: stressObservedOrder !== null && Number.isFinite(stressObservedOrder) ? stressObservedOrder : null,
-      stressIntegrationPointCount: samples.length
+      stressOverlayQuadraturePointCount: samples.length
     };
   });
 
   return {
     assumptions: {
       reference: "Timoshenko beam approximation",
+      stressReference: "Airy/Saint-Venant far-field approximation",
       shearCorrection: options.shearCorrection,
       note: "A uniform traction resultant on the end face is compared with a 1D Timoshenko point-load estimate. Stress is additionally compared with the Airy/Saint-Venant far-field approximation sigma_xx=12P(L-x)y/(tH^3), sigma_yy=0, tau_xy=-3P(1-4y^2/H^2)/(2tH), where y is measured from the section centre. Stress metrics use 12 fixed interior physical points and a mesh-independent 8x4-cell, 2x2-Gauss overlay on x/L=0.2..0.8 and |y|/H<=0.4; clamp and load-end boundary layers are excluded. The Airy field is a semi-analytical far-field reference, not an exact solution of the complete clamped 2D boundary-value problem. Inter-mesh differences compare both meshes at identical physical quadrature points. Point/field observed orders are diagnostic only; no asymptotic convergence or design-validation claim is made."
     },
