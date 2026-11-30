@@ -36,7 +36,9 @@ jobs:
           echo "$RUNNER_TEMP/emsdk/upstream/emscripten" >> "$GITHUB_PATH"
       - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version: 22.16.0
+      - name: Pin npm package manager
+        run: npm install --global npm@10.9.9
       - name: Build native reference and AMD WebAssembly
         run: |
           source "$EMSDK/emsdk_env.sh"
