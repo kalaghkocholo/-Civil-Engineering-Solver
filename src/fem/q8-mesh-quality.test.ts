@@ -12,9 +12,9 @@ describe("Q8 isoparametric mesh quality diagnostics", () => {
     expect(report.jacobianStatus).toBe("valid");
     expect(report.invalidElementCount).toBe(0);
     expect(report.uncertainElementCount).toBe(0);
-    expect(report.determinantDistribution.minimum).toBeGreaterThan(0);
+    expect(report.sampledDeterminantDistribution.minimum).toBeGreaterThan(0);
     expect(report.samplingGrid).toBe(5);
-    expect(report.minimumDeterminant).toBeGreaterThan(0);
+    expect(report.minimumSampledDeterminant).toBeGreaterThan(0);
     expect(report.minimumScaledJacobian).toBeCloseTo(1, 12);
     expect(report.maximumJacobianCondition).toBeCloseTo(1, 12);
     expect(report.poorElementCount).toBe(0);
@@ -26,7 +26,7 @@ describe("Q8 isoparametric mesh quality diagnostics", () => {
       width: 1000, height: 1, divisionsX: 1, divisionsY: 1, materialId: "steel"
     });
     const report = assessQ8MeshQuality(mesh);
-    expect(report.minimumDeterminant).toBeGreaterThan(0);
+    expect(report.minimumSampledDeterminant).toBeGreaterThan(0);
     expect(report.minimumScaledJacobian).toBeCloseTo(1, 12);
     expect(report.maximumJacobianCondition).toBeGreaterThan(10);
     expect(report.poorElementCount).toBe(1);
@@ -59,7 +59,7 @@ describe("Q8 isoparametric mesh quality diagnostics", () => {
       material: "steel"
     }];
     const sampled = assessQ8MeshQuality({ nodes, elements }, { maxCertificationDepth: 0 });
-    expect(sampled.elements[0].minimumDeterminant).toBeGreaterThan(0);
+    expect(sampled.elements[0].minimumSampledDeterminant).toBeGreaterThan(0);
     expect(sampled.jacobianStatus).toBe("uncertain");
     const certified = assessQ8MeshQuality({ nodes, elements });
     expect(certified.jacobianStatus).toBe("invalid");
