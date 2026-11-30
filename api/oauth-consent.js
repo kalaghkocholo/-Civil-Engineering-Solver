@@ -1,0 +1,54 @@
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
+}
+export default function handler(req, res) {
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store, max-age=0");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline' https://esm.sh; connect-src https://oiufdwhoudfwnnpszecp.supabase.co; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+  const authUrl = process.env.SUPABASE_AUTH_URL;
+  const key = process.env.SUPABASE_AUTH_PUBLISHABLE_KEY;
+  const id = typeof req.query?.authorization_id === "string" ? req.query.authorization_id : "";
+  if (!authUrl || !key || !id || id.length > 200) {
+    res.statusCode = 400;
+    return res.end("<!doctype html><meta charset=utf-8><title>Civil authorization</title><p>Missing or invalid authorization request. Restart OAuth from ChatGPT.</p>");
+  }
+  const safeUrl = escapeHtml(authUrl), safeKey = escapeHtml(key), safeId = escapeHtml(id);
+  res.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Authorize Civil CircleCI</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:620px;margin:36px auto;padding:0 18px;color:#17202a}input,button{box-sizing:border-box;width:100%;font:inherit;margin:8px 0;padding:12px;border:1px solid #9aa4ad;border-radius:8px}button{background:#17202a;color:white;font-weight:600}.panel{padding:16px;border:1px solid #ddd;border-radius:12px}#status{overflow-wrap:anywhere}</style><main><h1>Civil CircleCI — دسترسی خواندنی</h1><p>با حساب مجاز Civil وارد شوید و فقط در صورت تأیید خودتان دسترسی خواندنی به وضعیت Pipelineها، Jobها و Artifactها را بدهید. این اتصال امکان اجرای مجدد یا لغو Jobها را ندارد.</p><section class="panel"><form id="login"><label>ایمیل حساب مجاز</label><input id="email" type="email" autocomplete="username" required><label>گذرواژه</label><input id="password" type="password" autocomplete="current-password" required><button>ورود</button></form><div id="approval" hidden><p id="client"></p><button id="approve">تأیید دسترسی خواندنی</button><button id="deny" type="button">رد درخواست</button></div><p id="status" role="status"></p></section></main><script type="module">
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+const supabase = createClient("${safeUrl}", "${safeKey}", { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
+const authorizationId = "${safeId}";
+const login = document.getElementById("login"), approval = document.getElementById("approval"), status = document.getElementById("status"), clientText = document.getElementById("client");
+async function loadDetails() {
+  const { data, error } = await supabase.auth.oauth.getAuthorizationDetails(authorizationId);
+  if (error) throw error;
+  const client = data?.client ?? data?.oauth_client ?? {};
+  clientText.textContent = "درخواست‌دهنده: " + (client.name || client.client_name || "OAuth client") + " — دامنه دسترسی: " + (data?.scopes || data?.scope || "openid email");
+  login.hidden = true; approval.hidden = false;
+  status.textContent = "لطفاً درخواست را بررسی و تأیید یا رد کنید.";
+}
+login.addEventListener("submit", async (event) => {
+  event.preventDefault(); status.textContent = "در حال ورود…";
+  const { error } = await supabase.auth.signInWithPassword({ email: document.getElementById("email").value, password: document.getElementById("password").value });
+  if (error) { status.textContent = "ورود ناموفق بود. اطلاعات حساب را بررسی کنید."; return; }
+  try { await loadDetails(); } catch { status.textContent = "بازیابی جزئیات درخواست ناموفق بود؛ دوباره از ChatGPT شروع کنید."; }
+});
+document.getElementById("approve").addEventListener("click", async () => {
+  status.textContent = "در حال ثبت تأیید…";
+  const { data, error } = await supabase.auth.oauth.approveAuthorization(authorizationId);
+  if (error || !data?.redirect_url) { status.textContent = "تأیید انجام نشد. دوباره تلاش کنید."; return; }
+  window.location.assign(data.redirect_url);
+});
+document.getElementById("deny").addEventListener("click", async () => {
+  status.textContent = "در حال رد درخواست…";
+  const { data, error } = await supabase.auth.oauth.denyAuthorization(authorizationId);
+  if (error || !data?.redirect_url) { status.textContent = "رد درخواست ثبت نشد."; return; }
+  window.location.assign(data.redirect_url);
+});
+supabase.auth.getSession().then(async ({ data }) => {
+  if (data.session) { login.hidden = true; try { await loadDetails(); } catch { status.textContent = "نشست معتبر است اما جزئیات درخواست در دسترس نیست؛ از ChatGPT مجدداً شروع کنید."; } }
+});
+</script></html>`);
+}
