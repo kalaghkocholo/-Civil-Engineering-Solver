@@ -143,11 +143,10 @@ export function createMatchedCookMembraneQ8Model(resolution: CookMembraneResolut
   };
 }
 
-const FIXED_STRESS_SAMPLE_PARENTS = [
-  { xi: 0.37, eta: 0.31 },
-  { xi: 0.61, eta: 0.27 },
-  { xi: 0.83, eta: 0.68 }
-] as const;
+const STRESS_SAMPLE_COORDINATES = [0.17, 0.33, 0.51, 0.69, 0.85] as const;
+const FIXED_STRESS_SAMPLE_PARENTS = STRESS_SAMPLE_COORDINATES.flatMap(xi =>
+  STRESS_SAMPLE_COORDINATES.map(eta => ({ xi, eta }))
+);
 function stressSampleCoordinates() {
   return FIXED_STRESS_SAMPLE_PARENTS.map(({ xi, eta }) => ({ xi, eta, ...point(xi, eta) }));
 }
