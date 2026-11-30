@@ -164,3 +164,36 @@ export function recoverQ4PianSumiharaElementState(
       strain: { ex, ey, gammaXY }, stress: { sx, sy, txy, sz }, vonMises };
   });
 }
+
+/** Recover the Pian–Sumihara hybrid stress field at one arbitrary parent-space point. */
+export function evaluateQ4PianSumiharaStateAtNaturalPoint(
+  matrices: Q4PianSumiharaElementMatrices,
+  displacement: [number, number, number, number, number, number, number, number],
+  material: PlaneStressMaterial2D,
+  xi: number,
+  eta: number,
+  formulation: CSTFormulation = "plane-stress"
+): Q4PianSumiharaPointState {
+  if (![xi, eta].every(Number.isFinite) || xi < -1 - 1e-9 || xi > 1 + 1e-9 || eta < -1 - 1e-9 || eta > 1 + 1e-9) {
+    throw new Error("Pian–Sumihara natural coordinates must lie within [-1, 1].");
+  }
+  if (displacement.some(value => !Number.isFinite(value))) throw new Error("Pian–Sumihara displacement vector must be finite.");
+  if (formulation !== "plane-stress" && formulation !== "plane-strain") throw new Error("Unsupported Pian–Sumihara formulation.");
+  const localForce = matrices.assumedStress.G.map(row =>
+    row.reduce((sum, value, index) => sum + value * displacement[index], 0));
+  const alpha = solveSpd(matrices.assumedStress.H, localForce.map(value => [value])).map(row => row[0]);
+  const P = stressBasisAtPoint(Math.max(-1, Math.min(1, xi)), Math.max(-1, Math.min(1, eta)),
+    matrices.assumedStress.pXi, matrices.assumedStress.pEta);
+  const stressVector = P.map(row => row.reduce((sum, value, index) => sum + value * alpha[index], 0));
+  const strainVector = solveSpd(matrices.assumedStress.D, stressVector.map(value => [value])).map(row => row[0]);
+  const [sx, sy, txy] = stressVector;
+  const [ex, ey, gammaXY] = strainVector;
+  const sz = formulation === "plane-strain" ? material.nu * (sx + sy) : 0;
+  const vonMises = Math.sqrt(0.5 * ((sx - sy) ** 2 + (sy - sz) ** 2 + (sz - sx) ** 2) + 3 * txy * txy);
+  if ([sx, sy, txy, ex, ey, gammaXY, sz, vonMises].some(value => !Number.isFinite(value))) {
+    throw new Error("Pian–Sumihara point recovery produced non-finite values.");
+  }
+  const integrationPoint = matrices.integrationPoints[0];
+  return { xi, eta, determinantJ: integrationPoint.determinantJ,
+    strain: { ex, ey, gammaXY }, stress: { sx, sy, txy, sz }, vonMises };
+}
