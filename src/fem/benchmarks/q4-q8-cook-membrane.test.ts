@@ -54,7 +54,7 @@ describe("matched-DOF Q4/Q8 Cook membrane benchmark", () => {
         expect(result.momentBalanceRelative).toBeLessThanOrEqual(1e-8);
         expect(result.freeDofResidual).toBeLessThan(1e-6);
         expect(result.factorNonzeros).toBeGreaterThan(0);
-        expect(result.stressSamples).toHaveLength(3);
+        expect(result.stressSamples).toHaveLength(25);
         expect(result.stressSamples.every(sample =>
           [sample.x, sample.y, sample.sx, sample.sy, sample.txy, sample.vonMises].every(Number.isFinite)
         )).toBe(true);
