@@ -134,6 +134,7 @@ function validateNodes(nodes: unknown, family: string): Set<string> {
 
 function validateTrussPayload(model: Record<string, unknown>): void {
   const nodeIds = validateNodes(model.nodes, "Truss");
+  const nodeCoordinates = new Map((model.nodes as Array<{ id: string; x: number; y: number }>).map(node => [node.id, node]));
   if (!Array.isArray(model.members) || model.members.length === 0
     || !Array.isArray(model.loads) || !Array.isArray(model.supports)) {
     throw new Error("Truss model payload is incomplete.");
@@ -262,7 +263,6 @@ function validateContinuumPayload(model: Record<string, unknown>, family: "cst-2
 
 function validateQ8Payload(model: Record<string, unknown>): void {
   const nodeIds = validateNodes(model.nodes, "Q8");
-  const nodeCoordinates = new Map((model.nodes as Array<{ id: string; x: number; y: number }>).map(node => [node.id, node]));
   if (!Array.isArray(model.materials) || model.materials.length === 0
     || !Array.isArray(model.elements) || model.elements.length === 0
     || !Array.isArray(model.loads) || !Array.isArray(model.supports)) {
