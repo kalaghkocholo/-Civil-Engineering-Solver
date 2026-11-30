@@ -46,18 +46,52 @@ describe("Q8 isoparametric reference element", () => {
     }
   });
 
-  it("assembles a finite symmetric positive-semidefinite element stiffness", () => {
-    const matrices = computeQ8ElementMatrices(nodes, material);
-    expect(matrices.integrationPoints).toHaveLength(9);
-    expect(matrices.area).toBeGreaterThan(0);
-    expect(matrices.stiffness).toHaveLength(16);
+  it("has three rigid-body null modes and positive strain energy", () => {
+    const { stiffness } = computeQ8ElementMatrices(nodes, material);
+    expect(stiffness).toHaveLength(16);
+    let maxEntry = 0;
     for (let i = 0; i < 16; i++) for (let j = 0; j < 16; j++) {
-      expect(Number.isFinite(matrices.stiffness[i][j])).toBe(true);
-      expect(matrices.stiffness[i][j]).toBeCloseTo(matrices.stiffness[j][i], 5);
+      expect(Number.isFinite(stiffness[i][j])).toBe(true);
+      expect(stiffness[i][j]).toBeCloseTo(stiffness[j][i], 5);
+      maxEntry = Math.max(maxEntry, Math.abs(stiffness[i][j]));
     }
-    const rigidTranslationX = Array(16).fill(0).map((_, i) => i % 2 === 0 ? 1 : 0);
-    const product = matrices.stiffness.map(row => row.reduce((sum, value, i) => sum + value * rigidTranslationX[i], 0));
-    expect(Math.max(...product.map(Math.abs))).toBeLessThan(1e-3);
+
+    const rigidModes = [
+      nodes.flatMap(() => [1, 0]),
+      nodes.flatMap(() => [0, 1]),
+      nodes.flatMap(node => [-node.y, node.x])
+    ];
+    for (const mode of rigidModes) {
+      const product = stiffness.map(row => row.reduce((sum, value, i) => sum + value * mode[i], 0));
+      const residual = Math.max(...product.map(Math.abs));
+      const scale = maxEntry * Math.max(...mode.map(Math.abs)) * 16;
+      expect(residual / scale).toBeLessThan(1e-12);
+    }
+
+    for (const vector of [
+      Array.from({ length: 16 }, (_, i) => Math.sin(i + 0.3)),
+      Array.from({ length: 16 }, (_, i) => Math.cos(0.7 * i)),
+      Array.from({ length: 16 }, (_, i) => (i % 3) - 0.8)
+    ]) {
+      const energy = vector.reduce((sum, value, i) =>
+        sum + value * stiffness[i].reduce((rowSum, entry, j) => rowSum + entry * vector[j], 0), 0);
+      expect(energy).toBeGreaterThan(0);
+    }
+  });
+
+  it("compares default 3x3 integration against a 5x5 reference on curved geometry", () => {
+    const standard = computeQ8ElementMatrices(nodes, material, "plane-stress", 3);
+    const reference = computeQ8ElementMatrices(nodes, material, "plane-stress", 5);
+    expect(reference.integrationPoints).toHaveLength(25);
+    expect(reference.area).toBeCloseTo(standard.area, 12);
+    let differenceSquared = 0;
+    let referenceSquared = 0;
+    for (let i = 0; i < 16; i++) for (let j = 0; j < 16; j++) {
+      differenceSquared += (standard.stiffness[i][j] - reference.stiffness[i][j]) ** 2;
+      referenceSquared += reference.stiffness[i][j] ** 2;
+    }
+    const relativeDifference = Math.sqrt(differenceSquared / referenceSquared);
+    expect(relativeDifference).toBeLessThan(1e-5);
   });
 
   it("rejects an inverted or degenerate Q8 mapping", () => {
