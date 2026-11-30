@@ -37,7 +37,7 @@ This is a semi-analytical far-field comparison, not an exact solution satisfying
 ## Physical sampling and norms
 
 - Twelve fixed physical points: (x/L\in\{0.23,0.47,0.73\}) and (y/H\in\{-0.37,-0.13,0.13,0.37\}), where the transverse coordinate is centred.
-- A mesh-independent physical quadrature overlay uses 8 by 4 subcells over (0.2L\le x\le0.8L), (|y|\le0.4H), with 2 by 2 Gauss points per subcell (128 points).
+- A mesh-independent physical quadrature overlay uses 8 by 4 subcells over (0.2L\le x\le0.8L), (|y|\le0.4H), with 3 by 3 Gauss points per subcell (288 points). For the affine rectangular mapping, the recovered Q8 stress is polynomial of degree at most two per coordinate, so its squared tensor norm is integrated exactly by the three-point one-dimensional Gauss rule.
 - Signed (sigma_{xx}), (sigma_{yy}), and (	au_{xy}) are retained. The tensor contraction is (Delta\sigma:\Delta\sigma=\Delta\sigma_{xx}^2+\Delta\sigma_{yy}^2+2\Delta\tau_{xy}^2); von Mises alone is not used as the convergence metric.
 - `pointStressRelativeL2Error` is the tensor-normalized error at the 12 fixed physical points.
 - `integratedStressRelativeL2Error` is the overlay-integrated tensor (L_2) error relative to the semi-analytical field.
