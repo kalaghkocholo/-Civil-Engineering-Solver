@@ -37,6 +37,9 @@ export type Q4InglisGeometryDomainCase = {
   apexStressConcentration: number;
   apexNormalizedError: number;
   nearApexGradientNormalizedError: number;
+  offApexSampleCount: number;
+  offApexRmsNormalizedError: number;
+  offApexMaximumNormalizedError: number;
   rmsNormalizedError: number;
   maximumNormalizedError: number;
 };
@@ -140,6 +143,12 @@ export function runQ4InglisGeometryDomainStudy(
       maxCycles, maxDegreesOfFreedom, sampleOffsets: [0.1*a, 0.25*a, 0.5*a]
     });
     const row: Q4InglisAdaptiveRow = comparison.rows[0];
+    const offApexErrors = row.samples
+      .filter(sample => sample.targetX - a >= 0.1 * a - 1e-12 * Math.max(1, a))
+      .map(sample => sample.normalizedAbsoluteError);
+    if (offApexErrors.length !== 3 || offApexErrors.some(error => !Number.isFinite(error))) {
+      throw new Error("Inglis controlled study requires three finite off-apex stress samples at offsets >= 0.1a.");
+    }
     cases.push({
       family, geometrySegments, circumferentialDivisions, radialDivisions, halfWidth,
       nodes: row.nodes, elements: row.elements,
@@ -149,6 +158,9 @@ export function runQ4InglisGeometryDomainStudy(
       apexStressConcentration: row.apexStressConcentration,
       apexNormalizedError: row.apexNormalizedError,
       nearApexGradientNormalizedError: row.nearApexGradient.normalizedAbsoluteError,
+      offApexSampleCount: offApexErrors.length,
+      offApexRmsNormalizedError: Math.sqrt(offApexErrors.reduce((sum, error) => sum + error * error, 0) / offApexErrors.length),
+      offApexMaximumNormalizedError: Math.max(...offApexErrors),
       rmsNormalizedError: row.rmsNormalizedError,
       maximumNormalizedError: row.maximumNormalizedError
     });
@@ -189,8 +201,10 @@ export function runQ4InglisGeometryDomainStudy(
       "The finite-domain family isolates sensitivity to the finite square and affine remote-displacement boundary relative to the infinite-plate Inglis reference.",
       "The circumferential family varies only circumferential divisions while radial layers, domain and the 8-segment polygonal boundary remain fixed.",
       "The radial family varies only radial layers while circumferential divisions, domain and the 8-segment polygonal boundary remain fixed.",
-      "Each case reports actual solver DOFs, base node/element counts, zero adaptive cycles, stop reason, PCG residual, force balance and apex/near-apex/field errors; DOF caps are ceilings, not prescribed equal budgets.",
-      "The exact ellipse boundary is represented only at the finest selected polygon segmentation, not as a curved isoparametric boundary. Geometry error is therefore measured by controlled polygon refinement, not eliminated.",
+      "Each case reports actual solver DOFs, base node/element counts, zero adaptive cycles, stop reason, PCG residual, force balance, corner-sensitive apex diagnostics and off-apex field errors; DOF caps are ceilings, not prescribed equal budgets.",
+      "The ellipse is represented by straight-sided facets. The exact apex is a polygon corner, where the continuum stress may be singular; apex stress and the secant starting at the apex are diagnostic only and must not be used as convergence metrics.",
+      "Off-apex RMS and maximum errors use exactly three fixed physical points at x=a+0.1a, a+0.25a and a+0.5a; these are the primary field-comparison metrics for the straight-sided geometry families.",
+      "The exact ellipse boundary is not represented by curved isoparametric elements. Polygon refinement is a geometry sensitivity study, not a guarantee of smooth-boundary stress convergence.",
       "This is a diagnostic sensitivity study, not proof of convergence, a certified error bound, experimental validation or a universal ranking of mesh strategies."
     ]
   };
