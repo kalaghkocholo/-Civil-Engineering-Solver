@@ -7,7 +7,7 @@ describe("adaptive Q4 Inglis comparison", () => {
       semiMajorAxis: 1, semiMinorAxis: 0.5, halfWidth: 4,
       circumferentialDivisions: 16, radialDivisions: 4,
       sampleOffsets: [0.1, 0.25, 0.5], maxCycles: 2,
-      maxDegreesOfFreedom: 8000
+      maxDegreesOfFreedom: 8000, nearApexOffset: 0.02
     });
     expect(result.rows.map(row => row.strategy)).toEqual([
       "global-dorfler", "critical-zone-weighted"
@@ -22,7 +22,15 @@ describe("adaptive Q4 Inglis comparison", () => {
       expect(row.iterations).toBeGreaterThan(0);
       expect(row.relativeResidual).toBeLessThanOrEqual(1e-9);
       expect(row.forceBalanceRelative).toBeLessThan(1e-7);
-      expect(row.samples).toHaveLength(3);
+      expect(row.samples.some(sample => sample.targetX === 1)).toBe(true);
+      expect(row.samples.some(sample => Math.abs(sample.targetX - 1.02) < 1e-12)).toBe(true);
+      expect(row.apexStressConcentration).toBeGreaterThan(0);
+      expect(Number.isFinite(row.apexNormalizedError)).toBe(true);
+      expect(row.nearApexGradient.interval).toBeCloseTo(0.02, 12);
+      expect(Number.isFinite(row.nearApexGradient.finiteElement)).toBe(true);
+      expect(Number.isFinite(row.nearApexGradient.analytical)).toBe(true);
+      expect(Number.isFinite(row.nearApexGradient.normalizedAbsoluteError)).toBe(true);
+      expect(row.samples).toHaveLength(5);
       expect(row.samples.every(sample =>
         Number.isFinite(sample.normalizedAbsoluteError)
         && Number.isFinite(sample.mappingResidual)
@@ -40,5 +48,7 @@ describe("adaptive Q4 Inglis comparison", () => {
   it("rejects invalid adaptive comparison controls", () => {
     expect(() => runQ4InglisAdaptiveComparison({ maxCycles: 0 })).toThrow(/maxCycles/);
     expect(() => runQ4InglisAdaptiveComparison({ criticalZoneRadiusFactor: 0 })).toThrow(/radius factor/);
+    expect(() => runQ4InglisAdaptiveComparison({ nearApexOffset: 0 })).toThrow(/near-apex offset/);
+    expect(() => runQ4InglisAdaptiveComparison({ nearApexOffset: 0.3 })).toThrow(/near-apex offset/);
   });
 });
