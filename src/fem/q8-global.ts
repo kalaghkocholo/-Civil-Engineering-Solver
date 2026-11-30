@@ -105,7 +105,7 @@ function validateAndIndex(model: Q8Model2D) {
     materials.set(material.id, material);
   }
   const elementById = new Map<string, Q8Element2D>();
-  const edgeUse = new Map<string, number>();
+  const edgeUse = new Map<string, { count: number; midside: string; directions: string[] }>();
   const attached = new Set<string>();
   for (const element of model.elements) {
     if (!element.id.trim() || elementById.has(element.id) || new Set(element.nodes).size !== 8) {
@@ -117,18 +117,31 @@ function validateAndIndex(model: Q8Model2D) {
       attached.add(id);
     }
     for (const [a, b, mid] of EDGE_NODES) {
-      const key = [element.nodes[a], element.nodes[b], element.nodes[mid]].sort().join("|");
-      edgeUse.set(key, (edgeUse.get(key) ?? 0) + 1);
+      const first = element.nodes[a], second = element.nodes[b], middle = element.nodes[mid];
+      const key = [first, second].sort().join("|");
+      const existing = edgeUse.get(key);
+      if (existing) {
+        if (existing.midside !== middle) {
+          throw new Error(`Q8 adjacent elements do not share the same midside node on edge ${key}.`);
+        }
+        if (existing.directions.includes(`${first}->${second}`)) {
+          throw new Error(`Q8 adjacent elements have inconsistent orientation on shared edge ${key}.`);
+        }
+        existing.count++;
+        existing.directions.push(`${first}->${second}`);
+      } else {
+        edgeUse.set(key, { count: 1, midside: middle, directions: [`${first}->${second}`] });
+      }
     }
     elementById.set(element.id, element);
   }
   if (attached.size !== model.nodes.length) throw new Error("Q8 model contains isolated nodes not attached to an element.");
-  if ([...edgeUse.values()].some(count => count > 2)) throw new Error("Q8 topology is non-manifold: an edge belongs to more than two elements.");
+  if ([...edgeUse.values()].some(edge => edge.count > 2)) throw new Error("Q8 topology is non-manifold: an edge belongs to more than two elements.");
   return { nodeIndex, materials, elementById, edgeUse };
 }
 function edgeKey(element: Q8Element2D, edge: number): string {
   const [a, b, mid] = EDGE_NODES[edge];
-  return [element.nodes[a], element.nodes[b], element.nodes[mid]].sort().join("|");
+  return [element.nodes[a], element.nodes[b]].sort().join("|");
 }
 function validateBoundaryAction(
   id: string, elementId: string, edge: number, elementById: Map<string, Q8Element2D>, edgeUse: Map<string, number>
@@ -136,7 +149,7 @@ function validateBoundaryAction(
   if (!id.trim() || !Number.isInteger(edge) || edge < 0 || edge > 3) throw new Error("Q8 edge action has an invalid ID or edge index.");
   const element = elementById.get(elementId);
   if (!element) throw new Error(`Q8 edge action ${id} references missing element ${elementId}.`);
-  if (edgeUse.get(edgeKey(element, edge)) !== 1) throw new Error(`Q8 edge action ${id} must be applied to an exterior boundary edge.`);
+  if (edgeUse.get(edgeKey(element, edge))?.count !== 1) throw new Error(`Q8 edge action ${id} must be applied to an exterior boundary edge.`);
   return element;
 }
 function edgeNatural(edge: number, s: number): [number, number] {
