@@ -114,7 +114,7 @@ export function validateSuiteSparseAmdNativeResult(
   }
   const permutation = Array.from(native.permutation);
   const seen = new Uint8Array(dimension);
-  const inversePermutation = Array(csc.dimension).fill(-1) as number[];
+  const inversePermutation = Array(dimension).fill(-1) as number[];
   for (let position = 0; position < permutation.length; position++) {
     const original = permutation[position];
     if (!Number.isInteger(original) || original < 0 || original >= dimension || seen[original]) {
