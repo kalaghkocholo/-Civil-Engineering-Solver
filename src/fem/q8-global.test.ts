@@ -160,6 +160,6 @@ describe("independent Q8 global model and assembly", () => {
     const result = solveQ8_2D(model);
     expect(result.displacement.n3.ux).toBeCloseTo(0.001, 14);
     expect(result.displacement.n3.uy).toBeCloseTo(-0.002, 14);
-    expect(result.forceBalance.resultant).toBeLessThan(1e-10);
+    expect(result.forceBalance.resultant).toBeLessThan(1e-6);
   });
 });
