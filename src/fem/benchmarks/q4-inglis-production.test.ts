@@ -54,8 +54,12 @@ describe("production Inglis adaptive evidence run", () => {
     const domainCases = geometryDomainStudy.cases.filter(item => item.family === "finite-domain");
     expect(new Set(domainCases.map(item => item.nodes)).size).toBe(1);
     expect(new Set(domainCases.map(item => item.elements)).size).toBe(1);
-    const discretizationCases = geometryDomainStudy.cases.filter(item => item.family === "discretization");
-    expect(discretizationCases.every(item => item.geometrySegments === 8)).toBe(true);
+    const circumferentialCases = geometryDomainStudy.cases.filter(item => item.family === "circumferential-discretization");
+    expect(circumferentialCases.every(item => item.geometrySegments === 8)).toBe(true);
+    expect(new Set(circumferentialCases.map(item => item.radialDivisions)).size).toBe(1);
+    const radialCases = geometryDomainStudy.cases.filter(item => item.family === "radial-discretization");
+    expect(radialCases.every(item => item.geometrySegments === 8)).toBe(true);
+    expect(new Set(radialCases.map(item => item.circumferentialDivisions)).size).toBe(1);
     for (const item of geometryDomainStudy.cases) {
       expect(Number.isFinite(item.rmsNormalizedError)).toBe(true);
       expect(Number.isFinite(item.apexNormalizedError)).toBe(true);
@@ -86,7 +90,7 @@ describe("production Inglis adaptive evidence run", () => {
         "Ellipse boundary is represented by straight-sided Q4 elements.",
         "Exact-point recovery removes nearest-Gauss location bias, not FE interpolation or geometry error.",
         "The near-apex gradient is a one-sided secant over [a,a+delta], not the exact point derivative.",
-        "Geometry approximation, finite-domain sensitivity and Q4 discretization are assessed in separate controlled mesh families; their errors must not be conflated.",
+        "Geometry approximation, finite-domain sensitivity, circumferential resolution and radial resolution are assessed in separate controlled mesh families; their errors must not be conflated.",
         "Global Dörfler and critical-zone weighting are not constrained to equal DOF or runtime.",
         "Adaptive estimator is heuristic; no certified error bound or universal winner is claimed."
       ]
