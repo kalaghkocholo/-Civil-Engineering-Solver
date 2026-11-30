@@ -5,10 +5,11 @@ describe("Q8 cantilever analytical benchmark", () => {
   it("solves multiple conforming meshes and reports displacement and equilibrium evidence", () => {
     const study = runQ8CantileverStudy([
       { divisionsX: 2, divisionsY: 1 },
-      { divisionsX: 4, divisionsY: 2 }
+      { divisionsX: 4, divisionsY: 2 },
+      { divisionsX: 8, divisionsY: 4 }
     ]);
     expect(study.assumptions.reference).toBe("Timoshenko beam approximation");
-    expect(study.rows).toHaveLength(2);
+    expect(study.rows).toHaveLength(3);
     for (const row of study.rows) {
       expect(row.nodes).toBeGreaterThan(0);
       expect(row.elements).toBe(row.divisionsX * row.divisionsY);
@@ -22,6 +23,7 @@ describe("Q8 cantilever analytical benchmark", () => {
       expect(row.solverRelativeResidual).toBeLessThan(1e-9);
       expect(row.freeDofResidual).toBeLessThan(1e-4);
     }
+    expect(study.rows[2].relativeDeflectionError).toBeLessThan(study.rows[0].relativeDeflectionError);
   });
 
   it("rejects invalid resolutions and invalid material or load parameters", () => {
