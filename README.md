@@ -40,6 +40,10 @@ The CST workspace now supports simple convex/concave polygon boundaries with ear
 - iOS may suspend background work and may reclaim browser-origin storage. The PWA does not promise unrestricted background computation or permanent storage.
 - Print-to-PDF uses the browser/operating-system print workflow. Pagination and PDF availability vary by platform; inspect reports before distribution.
 
+## CI observability integration
+
+A secure, read-only CircleCI MCP bridge for ChatGPT is documented in [CircleCI MCP bridge setup](docs/circleci-chatgpt-mcp-bridge.md). It exposes pipeline, workflow, job and artifact inspection only; credentials belong in Vercel encrypted environment variables, never in the repository.
+
 ## Development
 
 ```bash
