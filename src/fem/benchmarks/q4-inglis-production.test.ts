@@ -1,6 +1,7 @@
 declare const process: { env: Record<string, string | undefined> };
 import { describe, expect, it } from "vitest";
 import { runQ4InglisAdaptiveBudgetStudy } from "./q4-inglis-adaptive-study";
+import { runQ4InglisGeometryDomainStudy } from "./q4-inglis-geometry-domain-study";
 
 const enabled = process.env.RUN_INGLIS_PRODUCTION === "1";
 
@@ -40,8 +41,20 @@ describe("production Inglis adaptive evidence run", () => {
         expect(row.samples.every(sample => sample.mappingResidual <= 1e-9)).toBe(true);
       }
     }
+    const geometryDomainStudy = runQ4InglisGeometryDomainStudy({
+      maxCycles,
+      maxDegreesOfFreedom: Math.min(maxDegreesOfFreedom, 3500)
+    });
+    expect(geometryDomainStudy.cases).toHaveLength(9);
+    for (const item of geometryDomainStudy.cases) {
+      expect(Number.isFinite(item.rmsNormalizedError)).toBe(true);
+      expect(Number.isFinite(item.apexNormalizedError)).toBe(true);
+      expect(Number.isFinite(item.nearApexGradientNormalizedError)).toBe(true);
+      expect(item.relativeResidual).toBeLessThanOrEqual(1e-9);
+      expect(item.forceBalanceRelative).toBeLessThan(1e-7);
+    }
     const report = {
-      schemaVersion: 2,
+      schemaVersion: 4,
       gitCommit: process.env.GITHUB_SHA ?? "local",
       configuration: {
         meshLevels: study.cases.slice(0, 3).map(item => item.meshLevel),
@@ -55,12 +68,14 @@ describe("production Inglis adaptive evidence run", () => {
       },
       domainBaselineHalfWidth: study.domainBaselineHalfWidth,
       cases: study.cases,
+      geometryDomainStudy,
       interpretation: study.interpretation,
       limitations: [
         "Finite square domain is not the infinite-plate analytical domain.",
         "Ellipse boundary is represented by straight-sided Q4 elements.",
         "Exact-point recovery removes nearest-Gauss location bias, not FE interpolation or geometry error.",
         "The near-apex gradient is a one-sided secant over [a,a+delta], not the exact point derivative.",
+        "Geometry approximation, finite-domain sensitivity and Q4 discretization are assessed in separate controlled mesh families; their errors must not be conflated.",
         "Global Dörfler and critical-zone weighting are not constrained to equal DOF or runtime.",
         "Adaptive estimator is heuristic; no certified error bound or universal winner is claimed."
       ]
