@@ -161,7 +161,7 @@ The Q4 sparse solver now has a shared assembly/finalization pipeline so AMD does
 - `solveQ4_2DSparseWithAmdNativeModule` is a synchronous integration/evidence hook for Node tests and benchmarks only. Browser application code must use the asynchronous Worker API.
 - Q4 AMD timings expose assembly, reduced-matrix conversion plus ordering, permutation/factor/solve, result recovery and full total time. The native-module evidence hook excludes Worker startup/message-transfer overhead; the asynchronous API includes it in the ordering stage.
 
-A dedicated opt-in Q4 integration test now loads the actual generated SuiteSparse AMD 3.3.4 WASM module and compares Natural, RCM, the exact minimum-degree reference and AMD on the same 12x4 Q4 cantilever. It checks residuals, force balance, displacement/reaction equivalence, factor nonzeros and fill-in, and emits a separate JSON artifact.
+A dedicated opt-in Q4 integration test now loads the actual generated SuiteSparse AMD 3.3.4 WASM module and compares Natural, RCM, the exact minimum-degree reference and AMD on the same 12x4 Q4 cantilever. It also executes real AMD on a separate nonconforming Q4 mesh with an explicit hanging-node MPC, verifying the actual MPC/Dirichlet-reduced system. It checks residuals, force balance, displacement/reaction equivalence, factor nonzeros and fill-in, and emits a separate JSON artifact.
 
 **Evidence boundary:** the Q4 API, synthetic-permutation regression and real-WASM Q4 benchmark harness are committed. The real SuiteSparse WASM binary and Q4 benchmark have not executed because GitHub Actions jobs continue to fail before any runner steps (runner ID 0, empty runner name, zero steps). No actual AMD Q4 timing or performance ranking is available. The Q4 default remains unchanged.
 
