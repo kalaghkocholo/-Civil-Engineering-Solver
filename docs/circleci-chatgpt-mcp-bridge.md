@@ -135,17 +135,15 @@ The MCP endpoint is:
 
 `https://civil-circleci-bridge.vercel.app/api/mcp`
 
-A request must include:
+Do **not** enter `MCP_ACCESS_TOKEN` as ChatGPT authentication. That secret is used only to sign the CircleCI OAuth helper's short-lived session cookie. ChatGPT authenticates end users through the separate Supabase OAuth 2.1 flow.
 
-`Authorization: Bearer <MCP_ACCESS_TOKEN>`
-
-In an eligible ChatGPT web workspace, add a custom MCP server using the HTTPS endpoint and Bearer authentication, then scan the tools. Verify that only the seven read-only CircleCI tools appear. Test `circleci_account`, then `circleci_recent_pipelines`.
+In an eligible ChatGPT web workspace, add a custom MCP server using the HTTPS endpoint and select OAuth when prompted. Scan the tools; initialization and tool discovery are intentionally available before login. When the first CircleCI tool is invoked, ChatGPT should open the Supabase sign-in/consent flow. After approval, test `circleci_account`, then `circleci_recent_pipelines`.
 
 OpenAI's current help documentation says custom MCP connections are configured on ChatGPT web and are not supported in the ChatGPT iOS app. Availability and available permissions also depend on plan and workspace policy. Do not assume the native iOS app can add this server.
 
 ## Security and operational notes
 
-- The MCP endpoint rejects requests without a valid Supabase OAuth bearer token for the single allow-listed Civil operator.
+- MCP initialization and tool discovery are available before login. Every CircleCI tool declares an OAuth 2.0 security scheme; actual `tools/call` requests require a valid Supabase OAuth bearer token for the single allow-listed Civil operator. Missing/invalid credentials return an MCP tool error with `_meta["mcp/www_authenticate"]` so ChatGPT can launch OAuth linking.
 - The CircleCI OAuth token is stored only as a Vercel environment variable and is never returned by MCP tools.
 - CircleCI's separate OAuth helper uses PKCE S256, a cryptographically random state value, a signed HttpOnly/Secure/SameSite cookie, a 10-minute session lifetime, and exact callback validation.
 - ChatGPT incoming OAuth is handled by Supabase Auth (authorization code + PKCE, refresh-token grant) with an explicit consent page.
@@ -170,8 +168,10 @@ OpenAI's current help documentation says custom MCP connections are configured o
 - [ ] OAuth consent was completed with **Read** scope only.
 - [ ] The issued `CIRCLECI_TOKEN` is set as a sensitive Production variable.
 - [ ] A redeployment after the environment-variable changes is Ready.
-- [ ] An unauthenticated POST to `/api/mcp` returns HTTP 401.
-- [ ] ChatGPT MCP connection discovers the seven tools in an eligible web workspace.
+- [ ] An unauthenticated MCP `initialize` request succeeds.
+- [ ] An unauthenticated `tools/list` request returns seven tools, each declaring OAuth security schemes.
+- [ ] An unauthenticated `tools/call` returns an MCP error containing `_meta["mcp/www_authenticate"]`.
+- [ ] ChatGPT MCP connection discovers the seven tools in an eligible web workspace and prompts for OAuth when a protected tool is called.
 - [ ] `circleci_account` succeeds.
 - [ ] `circleci_recent_pipelines` returns the latest `main` pipeline.
 - [ ] A failed job can be inspected with `circleci_job_details` and its artifacts listed with `circleci_job_artifacts`.
