@@ -100,7 +100,13 @@ export function solveQ4_2DInWorker(model: PlaneStressQ4Model, formulation: CSTFo
 export function solveQ8_2DInWorker(
   model: Q8Model2D,
   formulation: CSTFormulation = "plane-stress",
-  options: { integrationOrder?: 3 | 5; boundaryIntegrationOrder?: 3 | 5; ordering?: "natural" | "rcm" | "minimum-degree"; maxDof?: number } = {}
+  options: {
+    integrationOrder?: 3 | 5;
+    boundaryIntegrationOrder?: 3 | 5;
+    ordering?: "natural" | "rcm" | "minimum-degree";
+    maxDof?: number;
+    allowUncertainJacobian?: boolean;
+  } = {}
 ): Promise<Q8GlobalSolveResult> {
   return requestWorker<Q8GlobalSolveResult>({ task: "solve-q8", model, formulation, options });
 }
