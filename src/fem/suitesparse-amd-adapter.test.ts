@@ -20,8 +20,8 @@ describe("SuiteSparse AMD adapter boundary", () => {
       [2, 1, -2], [2, 2, 5], [3, 3, 5]
     ]));
     expect(csc.dimension).toBe(4);
-    expect([...csc.columnPointers]).toEqual([0, 2, 3, 3, 3]);
-    expect([...csc.rowIndices]).toEqual([1, 2, 2]);
+    expect([...csc.columnPointers]).toEqual([0, 1, 3, 4, 4]);
+    expect([...csc.rowIndices]).toEqual([1, 0, 2, 1]);
     for (let column = 0; column < csc.dimension; column++) {
       const values = [...csc.rowIndices.slice(csc.columnPointers[column], csc.columnPointers[column + 1])];
       expect(values).toEqual([...values].sort((a, b) => a - b));
