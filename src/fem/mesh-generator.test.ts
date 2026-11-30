@@ -109,7 +109,7 @@ describe("structured rectangular Q8 mesh generator", () => {
     expect(() => generateStructuredQ8Rectangle({ width: 0, height: 1, divisionsX: 1, divisionsY: 1, materialId: "m" })).toThrow(/positive/);
     expect(() => generateStructuredQ8Rectangle({ width: 1, height: 1, divisionsX: 1, divisionsY: 1.5, materialId: "m" })).toThrow(/integers/);
     expect(() => generateStructuredQ8Rectangle({ width: 1, height: 1, divisionsX: 1, divisionsY: 1, materialId: " " })).toThrow(/material/);
-    expect(() => generateStructuredQ8Rectangle({ width: 1, height: 1, divisionsX: 40, divisionsY: 40, materialId: "m" })).toThrow(/node limit/);
+    expect(() => generateStructuredQ8Rectangle({ width: 1, height: 1, divisionsX: 41, divisionsY: 41, materialId: "m" })).toThrow(/node limit/);
     expect(() => createStructuredQ8Model(
       { width: 1, height: 1, divisionsX: 1, divisionsY: 1, materialId: "missing" }, []
     )).toThrow(/does not exist/);
