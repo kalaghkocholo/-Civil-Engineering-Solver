@@ -42,6 +42,7 @@ export type Q8CantileverStudyRow = {
   integratedSigmaXXRelativeL2Error: number;
   integratedSigmaYYNormalizedL2Error: number;
   integratedTauXYRelativeL2Error: number;
+  stressOverlayQuadratureRelativeDifference: number;
   interMeshStressRelativeL2Difference: number | null;
   stressObservedOrderFromPrevious: number | null;
   stressSampleCount: number;
@@ -194,6 +195,7 @@ type CantileverStressMetrics = {
   integratedSigmaXXRelativeL2Error: number;
   integratedSigmaYYNormalizedL2Error: number;
   integratedTauXYRelativeL2Error: number;
+  stressOverlayQuadratureRelativeDifference: number;
   samples: StressFieldSample[];
   stressSampleCount: number;
   maximumInverseMappingResidual: number;
@@ -233,55 +235,75 @@ function evaluateCantileverStressMetrics(
     stressSampleCount++;
   }
 
-  // A mesh-independent physical quadrature overlay on the interior rectangle.
-  // The first/last 20% of the beam length and outer 10% of its height are excluded
-  // to avoid clamp/load-end boundary layers and edge effects.
+  // Fixed physical overlay; 3x3 and 5x5 rules are both evaluated to expose
+  // quadrature sensitivity. The 5x5 result is primary, not claimed exact.
   const xMin = 0.2 * options.length, xMax = 0.8 * options.length;
   const yMin = -0.4 * options.height, yMax = 0.4 * options.height;
   const cellsX = 8, cellsY = 4;
-  const gauss = [
-    { coordinate: -Math.sqrt(3 / 5), weight: 5 / 9 },
-    { coordinate: 0, weight: 8 / 9 },
-    { coordinate: Math.sqrt(3 / 5), weight: 5 / 9 }
-  ];
   const dx = (xMax - xMin) / cellsX, dy = (yMax - yMin) / cellsY;
-  const samples: StressFieldSample[] = [];
-  let integratedErrorSquared = 0, integratedReferenceSquared = 0;
-  let sigmaXXErrorSquared = 0, sigmaXXReferenceSquared = 0;
-  let sigmaYYErrorSquared = 0, tauXYErrorSquared = 0, tauXYReferenceSquared = 0;
-  for (let ix = 0; ix < cellsX; ix++) for (let iy = 0; iy < cellsY; iy++) {
-    const centreX = xMin + (ix + 0.5) * dx;
-    const centreY = yMin + (iy + 0.5) * dy;
-    for (const gx of gauss) for (const gy of gauss) {
-      const x = centreX + 0.5 * dx * gx.coordinate;
-      const yFromCentre = centreY + 0.5 * dy * gy.coordinate;
-      const actual = stressAtPhysicalPoint(recovery, x, options.height / 2 + yFromCentre, tolerance);
-      const reference = saintVenantStress(x, yFromCentre, options);
-      const weight = dx * dy / 4 * gx.weight * gy.weight;
-      integratedErrorSquared += weight * ((actual.stress.sx - reference.sx) ** 2
-        + (actual.stress.sy - reference.sy) ** 2 + 2 * (actual.stress.txy - reference.txy) ** 2);
-      maximumInverseMappingResidual = Math.max(maximumInverseMappingResidual, actual.mappingResidual);
-      minimumStressSampleDeterminantJ = Math.min(minimumStressSampleDeterminantJ, actual.determinantJ);
-      integratedReferenceSquared += weight * tensorNormSquared(reference);
-      sigmaXXErrorSquared += weight * (actual.stress.sx - reference.sx) ** 2;
-      sigmaXXReferenceSquared += weight * reference.sx ** 2;
-      sigmaYYErrorSquared += weight * actual.stress.sy ** 2;
-      tauXYErrorSquared += weight * (actual.stress.txy - reference.txy) ** 2;
-      tauXYReferenceSquared += weight * reference.txy ** 2;
-      samples.push({ ...actual.stress, weight });
+
+  const integrateOverlay = (order: 3 | 5) => {
+    const outer = order === 3 ? Math.sqrt(3 / 5) : Math.sqrt(5 + 2 * Math.sqrt(10 / 7)) / 3;
+    const inner = order === 3 ? 0 : Math.sqrt(5 - 2 * Math.sqrt(10 / 7)) / 3;
+    const coordinates = order === 3 ? [-outer, 0, outer] : [-outer, -inner, 0, inner, outer];
+    const weights = order === 3
+      ? [5 / 9, 8 / 9, 5 / 9]
+      : [(322 - 13 * Math.sqrt(70)) / 900, (322 + 13 * Math.sqrt(70)) / 900,
+        128 / 225, (322 + 13 * Math.sqrt(70)) / 900, (322 - 13 * Math.sqrt(70)) / 900];
+    const samples: StressFieldSample[] = [];
+    let errorSquared = 0, referenceSquared = 0;
+    let sxErrorSquared = 0, sxReferenceSquared = 0;
+    let syErrorSquared = 0, txyErrorSquared = 0, txyReferenceSquared = 0;
+    let maxResidual = 0, minDeterminant = Number.POSITIVE_INFINITY;
+    for (let ix = 0; ix < cellsX; ix++) for (let iy = 0; iy < cellsY; iy++) {
+      const centreX = xMin + (ix + 0.5) * dx;
+      const centreY = yMin + (iy + 0.5) * dy;
+      for (let gx = 0; gx < coordinates.length; gx++) for (let gy = 0; gy < coordinates.length; gy++) {
+        const x = centreX + 0.5 * dx * coordinates[gx];
+        const yFromCentre = centreY + 0.5 * dy * coordinates[gy];
+        const actual = stressAtPhysicalPoint(recovery, x, options.height / 2 + yFromCentre, tolerance);
+        const reference = saintVenantStress(x, yFromCentre, options);
+        const weight = dx * dy / 4 * weights[gx] * weights[gy];
+        errorSquared += weight * ((actual.stress.sx - reference.sx) ** 2
+          + (actual.stress.sy - reference.sy) ** 2 + 2 * (actual.stress.txy - reference.txy) ** 2);
+        referenceSquared += weight * tensorNormSquared(reference);
+        sxErrorSquared += weight * (actual.stress.sx - reference.sx) ** 2;
+        sxReferenceSquared += weight * reference.sx ** 2;
+        syErrorSquared += weight * actual.stress.sy ** 2;
+        txyErrorSquared += weight * (actual.stress.txy - reference.txy) ** 2;
+        txyReferenceSquared += weight * reference.txy ** 2;
+        maxResidual = Math.max(maxResidual, actual.mappingResidual);
+        minDeterminant = Math.min(minDeterminant, actual.determinantJ);
+        samples.push({ ...actual.stress, weight });
+      }
     }
-  }
-  if (!(pointReferenceSquared > 0) || !(integratedReferenceSquared > 0)
-    || !(sigmaXXReferenceSquared > 0) || !(tauXYReferenceSquared > 0)) {
-    throw new Error("Q8 cantilever stress reference has zero norm in the selected interior region.");
-  }
+    if (!(referenceSquared > 0) || !(sxReferenceSquared > 0) || !(txyReferenceSquared > 0)) {
+      throw new Error("Q8 cantilever stress reference has zero norm in the selected interior region.");
+    }
+    return {
+      relativeError: Math.sqrt(errorSquared / referenceSquared),
+      sxRelativeError: Math.sqrt(sxErrorSquared / sxReferenceSquared),
+      syNormalizedError: Math.sqrt(syErrorSquared / referenceSquared),
+      txyRelativeError: Math.sqrt(txyErrorSquared / txyReferenceSquared),
+      samples, maxResidual, minDeterminant
+    };
+  };
+
+  const coarseQuadrature = integrateOverlay(3);
+  const primaryQuadrature = integrateOverlay(5);
+  if (!(pointReferenceSquared > 0)) throw new Error("Q8 cantilever point stress reference has zero norm.");
+  maximumInverseMappingResidual = Math.max(maximumInverseMappingResidual, primaryQuadrature.maxResidual);
+  minimumStressSampleDeterminantJ = Math.min(minimumStressSampleDeterminantJ, primaryQuadrature.minDeterminant);
   return {
     pointStressRelativeL2Error: Math.sqrt(pointErrorSquared / pointReferenceSquared),
-    integratedStressRelativeL2Error: Math.sqrt(integratedErrorSquared / integratedReferenceSquared),
-    integratedSigmaXXRelativeL2Error: Math.sqrt(sigmaXXErrorSquared / sigmaXXReferenceSquared),
-    integratedSigmaYYNormalizedL2Error: Math.sqrt(sigmaYYErrorSquared / integratedReferenceSquared),
-    integratedTauXYRelativeL2Error: Math.sqrt(tauXYErrorSquared / tauXYReferenceSquared),
-    samples,
+    integratedStressRelativeL2Error: primaryQuadrature.relativeError,
+    integratedSigmaXXRelativeL2Error: primaryQuadrature.sxRelativeError,
+    integratedSigmaYYNormalizedL2Error: primaryQuadrature.syNormalizedError,
+    integratedTauXYRelativeL2Error: primaryQuadrature.txyRelativeError,
+    stressOverlayQuadratureRelativeDifference: Math.abs(
+      primaryQuadrature.relativeError - coarseQuadrature.relativeError
+    ) / Math.max(primaryQuadrature.relativeError, 1e-14),
+    samples: primaryQuadrature.samples,
     stressSampleCount,
     maximumInverseMappingResidual,
     minimumStressSampleDeterminantJ,
@@ -414,7 +436,7 @@ export function runQ8CantileverStudy(
       reference: "Timoshenko beam approximation",
       stressReference: "Airy/Saint-Venant far-field approximation",
       shearCorrection: options.shearCorrection,
-      note: "A uniform traction resultant on the end face is compared with a 1D Timoshenko point-load estimate. Stress is additionally compared with the Airy/Saint-Venant far-field approximation sigma_xx=12P(L-x)y/(tH^3), sigma_yy=0, tau_xy=-3P(1-4y^2/H^2)/(2tH), where y is measured from the section centre. Stress metrics use 12 fixed interior physical points and a mesh-independent 8x4-cell, 3x3-Gauss overlay on x/L=0.2..0.8 and |y|/H<=0.4; clamp and load-end boundary layers are excluded. The Airy field is a semi-analytical far-field reference, not an exact solution of the complete clamped 2D boundary-value problem. Inter-mesh differences compare both meshes at identical physical quadrature points. Point/field observed orders are diagnostic only; no asymptotic convergence or design-validation claim is made."
+      note: "A uniform traction resultant on the end face is compared with a 1D Timoshenko point-load estimate. Stress is additionally compared with the Airy/Saint-Venant far-field approximation sigma_xx=12P(L-x)y/(tH^3), sigma_yy=0, tau_xy=-3P(1-4y^2/H^2)/(2tH), where y is measured from the section centre. Stress metrics use 12 fixed interior physical points and a mesh-independent 8x4-cell, 5x5-Gauss overlay with a 3x3 sensitivity comparison on x/L=0.2..0.8 and |y|/H<=0.4; clamp and load-end boundary layers are excluded. The Airy field is a semi-analytical far-field reference, not an exact solution of the complete clamped 2D boundary-value problem. Inter-mesh differences compare both meshes at identical physical quadrature points. Point/field observed orders are diagnostic only; no asymptotic convergence or design-validation claim is made."
     },
     rows
   };
