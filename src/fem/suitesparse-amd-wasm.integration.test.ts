@@ -53,14 +53,13 @@ describe("real SuiteSparse AMD 3.3.4 WebAssembly integration", () => {
     const minimumDegreeOrder = measure(() => computeSparseCholeskyOrdering(matrix, "minimum-degree"));
     const amdOrder = measure(() => adapter.order(matrix));
     const orderings = [
-      { name: "natural" as const, order: naturalOrder },
-      { name: "rcm" as const, order: rcmOrder },
-      { name: "minimum-degree" as const, order: minimumDegreeOrder },
-      { name: "amd" as const, order: amdOrder }
+      { name: "natural" as const, order: naturalOrder, permutation: naturalOrder.value },
+      { name: "rcm" as const, order: rcmOrder, permutation: rcmOrder.value },
+      { name: "minimum-degree" as const, order: minimumDegreeOrder, permutation: minimumDegreeOrder.value },
+      { name: "amd" as const, order: amdOrder, permutation: amdOrder.value.permutation }
     ];
     const solutions = new Map<string, ReturnType<typeof solveSparseCholeskyWithPermutation>>();
-    const metrics = orderings.map(({ name, order }) => {
-      const permutation = name === "amd" ? order.value.permutation : order.value;
+    const metrics = orderings.map(({ name, order, permutation }) => {
       const solve = measure(() => solveSparseCholeskyWithPermutation(matrix, rhs, name, permutation));
       solutions.set(name, solve.value);
       return {
@@ -73,7 +72,7 @@ describe("real SuiteSparse AMD 3.3.4 WebAssembly integration", () => {
         factorNonzeros: solve.value.factorNonzeros,
         fillInNonzeros: solve.value.fillInNonzeros,
         relativeResidual: solve.value.relativeResidual,
-        amdInfo: name === "amd" ? order.value.info : undefined
+        amdInfo: name === "amd" ? amdOrder.value.info : undefined
       };
     });
     const natural = solutions.get("natural")!;
