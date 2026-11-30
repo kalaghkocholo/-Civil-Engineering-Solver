@@ -127,31 +127,6 @@ function powerToBernstein(p: Poly): number[][] {
   }
   return b;
 }
-function splitBernsteinCurve(values: number[]): [number[], number[]] {
-  const levels: number[][] = [values];
-  while (levels[levels.length - 1].length > 1) {
-    const previous = levels[levels.length - 1];
-    levels.push(previous.slice(0, -1).map((value, index) => 0.5 * (value + previous[index + 1])));
-  }
-  const left = levels.map(level => level[0]);
-  const right = levels.map(level => level[level.length - 1]).reverse();
-  return [left, right];
-}
-function splitBernstein(b: number[][], axis: "xi" | "eta"): [number[][], number[][]] {
-  const left = zero(), right = zero();
-  if (axis === "xi") {
-    for (let j = 0; j <= DEGREE; j++) {
-      const [a, c] = splitBernsteinCurve(Array.from({ length: DEGREE + 1 }, (_, i) => b[i][j]));
-      for (let i = 0; i <= DEGREE; i++) { left[i][j] = a[i]; right[i][j] = c[i]; }
-    }
-  } else {
-    for (let i = 0; i <= DEGREE; i++) {
-      const [a, c] = splitBernsteinCurve(b[i]);
-      for (let j = 0; j <= DEGREE; j++) { left[i][j] = a[j]; right[i][j] = c[j]; }
-    }
-  }
-  return [left, right];
-}
 function certifyPositive(
   polynomial: Poly, box: [number, number, number, number], tolerance: number, depth: number, maxDepth: number
 ): { status: Q8JacobianStatus; deepest: number } {
@@ -160,8 +135,6 @@ function certifyPositive(
   if (coefficients.every(value => value > tolerance)) return { status: "valid", deepest: depth };
   if (coefficients.every(value => value <= tolerance)) return { status: "invalid", deepest: depth };
   if (depth >= maxDepth) return { status: "uncertain", deepest: depth };
-  const b = powerToBernstein(transformedPowerCoefficients(polynomial, xi0, xi1, eta0, eta1));
-  const [left, right] = splitBernstein(b, "xi");
   const midXi = 0.5 * (xi0 + xi1);
   const children = [
     certifyPositive(polynomial, [xi0, midXi, eta0, eta1], tolerance, depth + 1, maxDepth),
