@@ -119,7 +119,7 @@ describe("independent Q8 global model and assembly", () => {
       loads: [{ node: "e", fx: 1000, fy: -250 }],
       supports: [
         { node: "a", ux: 0, uy: 0 },
-        { node: "d", ux: null, uy: 0 }
+        { node: "b", ux: null, uy: 0 }
       ]
     };
     const result = solveQ8_2D(model);
