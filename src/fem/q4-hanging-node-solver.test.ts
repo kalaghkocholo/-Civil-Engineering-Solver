@@ -55,7 +55,20 @@ describe("Q4 hanging-node MPC enforcement", () => {
     const refined = materializeQ4RedRefinement(model, createQ4RedRefinementPlan(model, ["Q1"])).model;
     const quarterNode = { id: "quarter-edge-slave", x: 1, y: 0.25 };
     const threeQuarterNode = { id: "three-quarter-edge-slave", x: 1, y: 0.75 };
-    const quarterModel = { ...refined, nodes: [...refined.nodes, quarterNode, threeQuarterNode] };
+    const rightQuarterNode = { id: "right-quarter", x: 2, y: 0.25 };
+    const rightMidpointNode = { id: "right-midpoint", x: 2, y: 0.5 };
+    const rightThreeQuarterNode = { id: "right-three-quarter", x: 2, y: 0.75 };
+    const quarterModel: PlaneStressQ4Model = {
+      ...refined,
+      nodes: [...refined.nodes, quarterNode, threeQuarterNode, rightQuarterNode, rightMidpointNode, rightThreeQuarterNode],
+      elements: [
+        ...refined.elements.filter(element => element.id !== "Q2"),
+        { id: "Q2a", nodes: ["B", "E", rightQuarterNode.id, quarterNode.id], material: "m" },
+        { id: "Q2b", nodes: [quarterNode.id, rightQuarterNode.id, rightMidpointNode.id, "M"], material: "m" },
+        { id: "Q2c", nodes: ["M", rightMidpointNode.id, rightThreeQuarterNode.id, threeQuarterNode.id], material: "m" },
+        { id: "Q2d", nodes: [threeQuarterNode.id, rightThreeQuarterNode.id, "F", "C"], material: "m" }
+      ]
+    };
     const quarterConstraint = {
       ...midpointConstraint, slaveNodeId: quarterNode.id, x: quarterNode.x, y: quarterNode.y,
       weights: [0.75, 0.25] as [number, number]
