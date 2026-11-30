@@ -14,7 +14,11 @@ describe("adaptive Q4 Inglis comparison", () => {
     ]);
     for (const row of result.rows) {
       expect(row.cyclesCompleted).toBe(2);
-      expect(row.dofs).toBe(row.nodes * 2);
+      expect(row.nodalDofs).toBe(row.nodes * 2);
+      expect(row.independentDofs + row.mpcDependentDofs).toBe(row.nodalDofs);
+      expect(row.dofs + row.dirichletConstrainedDofs).toBe(row.independentDofs);
+      expect(row.dofs).toBeGreaterThan(0);
+      expect(row.dofs).toBeLessThanOrEqual(row.independentDofs);
       expect(row.iterations).toBeGreaterThan(0);
       expect(row.relativeResidual).toBeLessThanOrEqual(1e-9);
       expect(row.forceBalanceRelative).toBeLessThan(1e-7);
