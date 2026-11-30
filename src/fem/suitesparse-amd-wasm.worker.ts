@@ -20,12 +20,18 @@ type OrderResponse = {
   error: string;
 };
 
+const workerScope = self as unknown as {
+  location: Location;
+  addEventListener(type: "message", listener: (event: MessageEvent<OrderRequest>) => void): void;
+  postMessage(message: unknown, transfer?: Transferable[]): void;
+};
+
 let nativeModulePromise: Promise<ReturnType<typeof createEmscriptenSuiteSparseAmdModule>> | undefined;
 
 async function getNativeModule() {
   if (!nativeModulePromise) {
     nativeModulePromise = (async () => {
-      const baseUrl = new URL(import.meta.env.BASE_URL, self.location.origin);
+      const baseUrl = new URL(import.meta.env.BASE_URL, workerScope.location.origin);
       const moduleUrl = new URL("wasm/suitesparse-amd.mjs", baseUrl).href;
       const imported = await import(/* @vite-ignore */ moduleUrl) as {
         default: (options?: Record<string, unknown>) => Promise<EmscriptenSuiteSparseAmdModule>
@@ -43,7 +49,7 @@ async function getNativeModule() {
   return nativeModulePromise;
 }
 
-self.addEventListener("message", async (event: MessageEvent<OrderRequest>) => {
+workerScope.addEventListener("message", async (event: MessageEvent<OrderRequest>) => {
   const request = event.data;
   try {
     const native = await getNativeModule();
@@ -60,13 +66,13 @@ self.addEventListener("message", async (event: MessageEvent<OrderRequest>) => {
       permutation: result.permutation.buffer as ArrayBuffer,
       info: result.info ? result.info.buffer as ArrayBuffer : new Float64Array(20).buffer
     };
-    self.postMessage(response, [response.permutation, response.info]);
+    workerScope.postMessage(response, [response.permutation, response.info]);
   } catch (error) {
     const response: OrderResponse = {
       id: request.id,
       ok: false,
       error: error instanceof Error ? error.message : String(error)
     };
-    self.postMessage(response);
+    workerScope.postMessage(response);
   }
 });
