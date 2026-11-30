@@ -36,6 +36,11 @@ describe("matched-DOF Q4/Q8 Cook membrane benchmark", () => {
     expect(study.refinedStressReference.divisionsX).toBe(24);
     expect(study.refinedStressReference.divisionsY).toBe(20);
     expect(study.refinedStressReference.nodalDofs).toBeGreaterThan(1642);
+    expect(study.refinedStressReference.nodalDofs).toBeLessThanOrEqual(4000);
+    expect(study.refinedStressReference.solverDofs).toBeGreaterThan(0);
+    expect(study.refinedStressReference.linearSolverRelativeResidual).toBeLessThanOrEqual(1e-8);
+    expect(study.refinedStressReference.forceBalanceRelative).toBeLessThanOrEqual(1e-8);
+    expect(study.refinedStressReference.momentBalanceRelative).toBeLessThanOrEqual(1e-8);
     expect(study.refinedStressReference.integratedL2DifferenceFromPreviousQ8).toBeGreaterThanOrEqual(0);
     expect(study.refinedStressReference.integratedEnergyDifferenceFromPreviousQ8).toBeGreaterThanOrEqual(0);
     const expectedGaps = [
