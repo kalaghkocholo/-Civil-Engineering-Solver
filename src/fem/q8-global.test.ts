@@ -89,4 +89,15 @@ describe("independent Q8 global model and assembly", () => {
     const model: Q8Model2D = { ...base, supports: [{ node: "n1", ux: 0, uy: null }] };
     expect(() => solveQ8_2D(model)).toThrow(/rigid-body modes/);
   });
+
+  it("handles a fully prescribed Q8 system without invoking a zero-size factorization", () => {
+    const model: Q8Model2D = {
+      ...base,
+      supports: nodes.map(node => ({ node: node.id, ux: 0, uy: 0 }))
+    };
+    const result = solveQ8_2D(model);
+    expect(result.solver.dimension).toBe(0);
+    expect(result.solver.relativeResidual).toBe(0);
+    expect(result.dofAccounting.solverDofs).toBe(0);
+  });
 });
