@@ -28,6 +28,23 @@ describe("Q4 Inglis elliptical-hole benchmark",()=>{
     expect(Math.hypot(coarseBoundary.x-fineBoundary.x,coarseBoundary.y-fineBoundary.y)).toBeGreaterThan(0);
     expect(coarse.model.elements.map(e=>e.nodes)).toEqual(fine.model.elements.map(e=>e.nodes));
   });
+  it("keeps physical near-hole radial layers fixed when the outer domain changes",()=>{
+    const offsets=[0.04,0.1,0.2];
+    const small=generateQ4PlateWithEllipticalHole({semiMajorAxis:2,semiMinorAxis:1,halfWidth:4,circumferentialDivisions:16,radialDivisions:6,geometrySegments:8,nearHoleLayerOffsets:offsets});
+    const large=generateQ4PlateWithEllipticalHole({semiMajorAxis:2,semiMinorAxis:1,halfWidth:8,circumferentialDivisions:16,radialDivisions:6,geometrySegments:8,nearHoleLayerOffsets:offsets});
+    for(let ring=1;ring<=offsets.length;ring++){
+      const smallNode=small.model.nodes.find(node=>node.id===`E${ring}_0`)!;
+      const largeNode=large.model.nodes.find(node=>node.id===`E${ring}_0`)!;
+      expect(smallNode.x).toBeCloseTo(2+offsets[ring-1],12);
+      expect(largeNode.x).toBeCloseTo(2+offsets[ring-1],12);
+      expect(smallNode.y).toBeCloseTo(0,12);
+      expect(largeNode.y).toBeCloseTo(0,12);
+    }
+    expect(small.model.nodes).toHaveLength(large.model.nodes.length);
+    expect(small.model.elements.map(element=>element.nodes)).toEqual(large.model.elements.map(element=>element.nodes));
+    expect(small.model.nodes.find(node=>node.id==="E6_0")!.x).toBeCloseTo(4,12);
+    expect(large.model.nodes.find(node=>node.id==="E6_0")!.x).toBeCloseTo(8,12);
+  });
   it("rejects incompatible geometry segmentation",()=>{
     expect(()=>generateQ4PlateWithEllipticalHole({circumferentialDivisions:32,geometrySegments:12})).toThrow(/multiple of 8/);
     expect(()=>generateQ4PlateWithEllipticalHole({circumferentialDivisions:16,geometrySegments:32})).toThrow(/multiple of 8/);
