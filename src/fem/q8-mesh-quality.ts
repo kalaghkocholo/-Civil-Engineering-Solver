@@ -74,7 +74,7 @@ function derivative(p: Poly, axis: "xi" | "eta"): Poly {
 }
 function q8ShapePolynomials(): Poly[] {
   const x = zero(), y = zero();
-  x[1][0] = 1; y[0][1] = 1;
+  x[1][0] = point(1); y[0][1] = point(1);
   const one = constant(1);
   const xm = add(one, x, -1), xp = add(one, x);
   const ym = add(one, y, -1), yp = add(one, y);
@@ -111,24 +111,32 @@ function determinantPolynomial(nodes: readonly Node2D[]): Poly {
 function binomial(n: number, k: number): number { return BINOMIAL[n][k] ?? 0; }
 function transformedPowerCoefficients(p: Poly, xi0: number, xi1: number, eta0: number, eta1: number): Poly {
   const out = zero();
-  const dx = xi1 - xi0, dy = eta1 - eta0;
+  const dx = intervalAdd(point(xi1), intervalNegate(point(xi0)));
+  const dy = intervalAdd(point(eta1), intervalNegate(point(eta0)));
   for (let i = 0; i <= DEGREE; i++) for (let j = 0; j <= DEGREE; j++) {
     const coefficient = p[i][j];
-    if (coefficient === 0) continue;
+    if (coefficient[0] === 0 && coefficient[1] === 0) continue;
     for (let k = 0; k <= i; k++) for (let l = 0; l <= j; l++) {
-      out[k][l] += coefficient * binomial(i, k) * xi0 ** (i - k) * dx ** k
-        * binomial(j, l) * eta0 ** (j - l) * dy ** l;
+      let term = intervalMultiply(coefficient, point(binomial(i, k)));
+      term = intervalMultiply(term, intervalPower(xi0, i - k));
+      term = intervalMultiply(term, intervalPowerOf(dx, k));
+      term = intervalMultiply(term, point(binomial(j, l)));
+      term = intervalMultiply(term, intervalPower(eta0, j - l));
+      term = intervalMultiply(term, intervalPowerOf(dy, l));
+      out[k][l] = intervalAdd(out[k][l], term);
     }
   }
   return out;
 }
-/** Bernstein coefficients bound a polynomial over the unit square by their convex hull. */
-function powerToBernstein(p: Poly): number[][] {
+/** Outward-rounded Bernstein coefficient intervals bound a polynomial over the unit square. */
+function powerToBernstein(p: Poly): Poly {
   const b = zero();
   for (let i = 0; i <= DEGREE; i++) for (let j = 0; j <= DEGREE; j++) {
     for (let k = 0; k <= i; k++) for (let l = 0; l <= j; l++) {
-      b[i][j] += p[k][l] * binomial(i, k) / binomial(DEGREE, k)
-        * binomial(j, l) / binomial(DEGREE, l);
+      const xiRatio = intervalRatio(binomial(i, k), binomial(DEGREE, k));
+      const etaRatio = intervalRatio(binomial(j, l), binomial(DEGREE, l));
+      const term = intervalMultiply(intervalMultiply(p[k][l], xiRatio), etaRatio);
+      b[i][j] = intervalAdd(b[i][j], term);
     }
   }
   return b;
@@ -138,8 +146,8 @@ function certifyPositive(
 ): { status: Q8JacobianStatus; deepest: number } {
   const [xi0, xi1, eta0, eta1] = box;
   const coefficients = powerToBernstein(transformedPowerCoefficients(polynomial, xi0, xi1, eta0, eta1)).flat();
-  if (coefficients.every(value => value > tolerance)) return { status: "valid", deepest: depth };
-  if (coefficients.every(value => value < -tolerance)) return { status: "invalid", deepest: depth };
+  if (coefficients.every(value => value[0] > tolerance)) return { status: "valid", deepest: depth };
+  if (coefficients.every(value => value[1] < -tolerance)) return { status: "invalid", deepest: depth };
   if (depth >= maxDepth) return { status: "uncertain", deepest: depth };
   // Bisect one axis per level (alternating xi/eta). This bounds worst-case
   // work by 2^maxDepth boxes instead of 4^maxDepth for quadtree subdivision.
