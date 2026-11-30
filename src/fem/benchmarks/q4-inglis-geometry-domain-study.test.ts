@@ -12,7 +12,7 @@ describe("Inglis geometry/domain/discretization sensitivity", () => {
       radialLevels: [3],
       maxDegreesOfFreedom: 1200
     });
-    expect(study.schemaVersion).toBe(2);
+    expect(study.schemaVersion).toBe(3);
     expect(study.cases).toHaveLength(4);
     expect(study.cases.map(item => item.family)).toEqual([
       "geometry-approximation", "finite-domain", "circumferential-discretization", "radial-discretization"
@@ -25,6 +25,9 @@ describe("Inglis geometry/domain/discretization sensitivity", () => {
       expect(item.forceBalanceRelative).toBeLessThan(1e-7);
       expect(Number.isFinite(item.apexNormalizedError)).toBe(true);
       expect(Number.isFinite(item.nearApexGradientNormalizedError)).toBe(true);
+      expect(item.offApexSampleCount).toBe(3);
+      expect(Number.isFinite(item.offApexRmsNormalizedError)).toBe(true);
+      expect(Number.isFinite(item.offApexMaximumNormalizedError)).toBe(true);
       expect(Number.isFinite(item.rmsNormalizedError)).toBe(true);
     }
     const geometry = study.cases.filter(item => item.family === "geometry-approximation");
