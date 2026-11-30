@@ -39,7 +39,7 @@ export type SuiteSparseAmdOrderingResult = {
   inputNonzeros: number;
   info: {
     symmetry: number | null;
-    approximateFactorNonzeros: number | null;
+    approximateFactorOffDiagonalNonzeros: number | null;
     memoryBytes: number | null;
     denseRowsOrColumns: number | null;
     maximumFactorColumnNonzeros: number | null;
@@ -137,7 +137,7 @@ export function createSuiteSparseAmdAdapter(module: SuiteSparseAmdNativeModule) 
         inputNonzeros: csc.rowIndices.length,
         info: {
           symmetry: infoValue(info, 3),
-          approximateFactorNonzeros: infoValue(info, 9),
+          approximateFactorOffDiagonalNonzeros: infoValue(info, 9),
           memoryBytes: infoValue(info, 7),
           denseRowsOrColumns: infoValue(info, 6),
           maximumFactorColumnNonzeros: infoValue(info, 13)
