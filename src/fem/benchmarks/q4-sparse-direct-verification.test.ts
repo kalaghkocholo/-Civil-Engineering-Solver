@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PlaneStressQ4Model } from "../../domain/model";
 import { solveQ4_2DSparse, solveQ4_2DSparseWithAmdOrderingResult } from "../plane-stress-q4-sparse";
 import type { SuiteSparseAmdOrderingResult } from "../suitesparse-amd-adapter";
+import type { Q4HangingNodeConstraint } from "../q4-hanging-node";
 
 const E = 200e9;
 const nu = 0.3;
@@ -71,13 +72,49 @@ function loadedCantilever(): PlaneStressQ4Model {
   };
 }
 
+
+function hangingCantilever(): { model: PlaneStressQ4Model; constraints: Q4HangingNodeConstraint[] } {
+  const model: PlaneStressQ4Model = {
+    nodes: [
+      { id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 },
+      { id: "C", x: 1, y: 1 }, { id: "D", x: 0, y: 1 },
+      { id: "F", x: 2, y: 0 }, { id: "G", x: 2, y: 0.5 },
+      { id: "E", x: 1, y: 0.5 }, { id: "H", x: 2, y: 1 }
+    ],
+    elements: [
+      { id: "C0", nodes: ["A", "B", "C", "D"], material: "mat" },
+      { id: "R1", nodes: ["B", "F", "G", "E"], material: "mat" },
+      { id: "R2", nodes: ["E", "G", "H", "C"], material: "mat" }
+    ],
+    materials: [{ id: "mat", E: 200e9, nu: 0.3, thickness: 0.01 }],
+    loads: [],
+    supports: [{ node: "A", ux: 0, uy: 0 }, { node: "D", ux: 0, uy: 0 }],
+    edgeTractions: [
+      { id: "right-bottom", element: "R1", edge: 1, tx: 0, ty: -100_000 },
+      { id: "right-top", element: "R2", edge: 1, tx: 0, ty: -100_000 }
+    ]
+  };
+  const constraints: Q4HangingNodeConstraint[] = [{
+    slaveNodeId: "E",
+    x: 1,
+    y: 0.5,
+    masterNodeIds: ["B", "C"],
+    weights: [0.5, 0.5],
+    dofs: ["ux", "uy"],
+    refinedElementId: "R1",
+    coarseElementId: "C0",
+    edgeKey: "B|C"
+  }];
+  return { model, constraints };
+}
+
 describe("Q4 sparse-direct verification across mesh sizes", () => {
   it("applies a validated precomputed permutation to the actual Dirichlet-reduced Q4 system", () => {
-    const model = loadedCantilever();
+    const { model, constraints } = hangingCantilever();
     const baseline = solveQ4_2DSparse(model, "plane-stress", {
       linearSolver: "sparse-direct",
       ordering: "natural"
-    });
+    }, constraints);
     const dimension = baseline.dofAccounting.solverDofs;
     const permutation = Array.from({ length: dimension }, (_, index) => dimension - index - 1);
     const amdOrdering: SuiteSparseAmdOrderingResult = {
@@ -95,11 +132,12 @@ describe("Q4 sparse-direct verification across mesh sizes", () => {
       }
     };
     const ordered = solveQ4_2DSparseWithAmdOrderingResult(
-      model, amdOrdering, "plane-stress"
+      model, amdOrdering, "plane-stress", {}, constraints
     );
     expect(ordered.solver.method).toBe("sparse-direct-cholesky");
     expect(ordered.solver.ordering).toBe("amd");
     expect(ordered.dofAccounting).toEqual(baseline.dofAccounting);
+    expect(ordered.dofAccounting.mpcDependentDofs).toBe(2);
     expect(ordered.solver.relativeResidual).toBeLessThanOrEqual(1e-9);
     expect(ordered.freeDofResidual).toBeLessThan(1e-3);
     expect(ordered.forceBalance.resultant).toBeLessThan(1e-5);
@@ -113,7 +151,7 @@ describe("Q4 sparse-direct verification across mesh sizes", () => {
     expect(() => solveQ4_2DSparse(model, "plane-stress", {
       linearSolver: "sparse-direct",
       ordering: "amd"
-    })).toThrow(/is asynchronous/);
+    }, constraints)).toThrow(/is asynchronous/);
   });
 
   it("compares sparse-direct and PCG on a loaded cantilever with active free DOFs", () => {
