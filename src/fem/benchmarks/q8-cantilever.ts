@@ -336,7 +336,7 @@ export function runQ8CantileverStudy(
       observedOrderFromPrevious: observedOrder !== null && Number.isFinite(observedOrder) ? observedOrder : null,
       interMeshStressRelativeL2Difference: stressDifference,
       stressObservedOrderFromPrevious: stressObservedOrder !== null && Number.isFinite(stressObservedOrder) ? stressObservedOrder : null,
-      stressIntegrationPointCount: row.samples.length
+      stressIntegrationPointCount: samples.length
     };
   });
 
