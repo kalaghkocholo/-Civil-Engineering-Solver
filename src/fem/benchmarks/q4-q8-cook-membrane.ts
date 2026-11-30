@@ -271,10 +271,15 @@ function solveQ4Cook(
     linearSolverRelativeResidual: result.solver.relativeResidual,
     solverMethod: result.solver.method,
     factorNonzeros: result.solver.factorNonzeros ?? 0,
-    stressSamples: q4StressSamples(model, result.displacement, resolution, formulation),
+    stressSamples: stressSamplesFromEvaluator(evaluateStressAtParentPoint),
     stressTensorRelativeErrorToFineQ8Reference: null,
     vonMisesRelativeErrorToFineQ8Reference: null,
-    stressChangeToNextRefinement: null
+    stressChangeToNextRefinement: null,
+    integratedStressL2ErrorToFineQ8Reference: null,
+    integratedStressEnergyErrorToFineQ8Reference: null,
+    integratedStressL2ChangeToNextRefinement: null,
+    integratedStressEnergyChangeToNextRefinement: null,
+    evaluateStressAtParentPoint
   };
 }
 
@@ -294,10 +299,15 @@ function solveQ8Cook(resolution: CookMembraneResolution): CookSolvedResult {
     linearSolverRelativeResidual: result.solver.relativeResidual,
     solverMethod: "sparse-cholesky",
     factorNonzeros: result.solver.factorNonzeros,
-    stressSamples: q8StressSamples(model, result.displacement, resolution),
+    stressSamples: stressSamplesFromEvaluator(evaluateStressAtParentPoint),
     stressTensorRelativeErrorToFineQ8Reference: null,
     vonMisesRelativeErrorToFineQ8Reference: null,
-    stressChangeToNextRefinement: null
+    stressChangeToNextRefinement: null,
+    integratedStressL2ErrorToFineQ8Reference: null,
+    integratedStressEnergyErrorToFineQ8Reference: null,
+    integratedStressL2ChangeToNextRefinement: null,
+    integratedStressEnergyChangeToNextRefinement: null,
+    evaluateStressAtParentPoint
   };
 }
 
