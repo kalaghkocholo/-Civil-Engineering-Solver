@@ -8,13 +8,14 @@ describe("Inglis geometry/domain/discretization sensitivity", () => {
       radialDivisions: 3,
       geometrySegmentLevels: [8],
       domainHalfWidths: [4],
-      discretizationLevels: [{ circumferentialDivisions: 16, radialDivisions: 3 }],
+      circumferentialLevels: [16],
+      radialLevels: [3],
       maxDegreesOfFreedom: 1200
     });
-    expect(study.schemaVersion).toBe(1);
-    expect(study.cases).toHaveLength(3);
+    expect(study.schemaVersion).toBe(2);
+    expect(study.cases).toHaveLength(4);
     expect(study.cases.map(item => item.family)).toEqual([
-      "geometry-approximation", "finite-domain", "discretization"
+      "geometry-approximation", "finite-domain", "circumferential-discretization", "radial-discretization"
     ]);
     for (const item of study.cases) {
       expect(item.solverDofs).toBeGreaterThan(0);
@@ -38,7 +39,8 @@ describe("Inglis geometry/domain/discretization sensitivity", () => {
     expect(new Set(discretization.map(item => item.nodes)).size).toBeGreaterThan(1);
     expect(study.controlledFactors.geometryApproximation).toMatch(/no adaptive refinement/);
     expect(study.controlledFactors.finiteDomain).toMatch(/vary only the square half-width/);
-    expect(study.controlledFactors.discretization).toMatch(/vary circumferential and radial/);
+    expect(study.controlledFactors.circumferentialDiscretization).toMatch(/Vary only circumferential/);
+    expect(study.controlledFactors.radialDiscretization).toMatch(/Vary only radial/);
   });
 
   it("rejects adaptive cycles because they would confound controlled factors", () => {
