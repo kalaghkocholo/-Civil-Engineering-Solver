@@ -11,6 +11,14 @@ describe("Q8 cantilever analytical benchmark", () => {
       { divisionsX: 12, divisionsY: 6 }
     ]);
     expect(study.assumptions.reference).toBe("Timoshenko beam approximation");
+    expect(study.convergenceDiagnostics.stressErrorLogLogFit.sampleCount).toBe(4);
+    expect(study.convergenceDiagnostics.displacementErrorLogLogFit.sampleCount).toBe(4);
+    if (study.convergenceDiagnostics.stressErrorLogLogFit.observedOrder !== null) {
+      expect(Number.isFinite(study.convergenceDiagnostics.stressErrorLogLogFit.observedOrder)).toBe(true);
+    }
+    if (study.convergenceDiagnostics.stressErrorLogLogFit.rSquared !== null) {
+      expect(Number.isFinite(study.convergenceDiagnostics.stressErrorLogLogFit.rSquared)).toBe(true);
+    }
     expect(study.rows).toHaveLength(4);
     for (const row of study.rows) {
       expect(row.nodes).toBeGreaterThan(0);
@@ -105,10 +113,13 @@ describe("Q8 cantilever analytical benchmark", () => {
       generatedAt: new Date().toISOString(),
       commit: process.env.GITHUB_SHA ?? "local",
       assumptions: study.assumptions,
+      convergenceDiagnostics: study.convergenceDiagnostics,
       rows: study.rows
     };
     console.log("Q8_CANTILEVER_STRESS_JSON " + JSON.stringify(evidence));
     expect(study.rows).toHaveLength(6);
+    expect(study.convergenceDiagnostics.stressErrorLogLogFit.sampleCount).toBe(6);
+    expect(study.convergenceDiagnostics.displacementErrorLogLogFit.sampleCount).toBe(6);
     expect(study.rows.map(row => [row.divisionsX, row.divisionsY])).toEqual([
       [6, 2], [9, 3], [12, 4], [18, 6], [24, 8], [36, 12]
     ]);
