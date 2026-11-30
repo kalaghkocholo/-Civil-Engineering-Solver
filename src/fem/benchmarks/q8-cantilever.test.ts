@@ -131,7 +131,7 @@ describe("Q8 cantilever analytical benchmark", () => {
       { divisionsX: 30, divisionsY: 12 }
     ]);
     const evidence = {
-      schemaVersion: 6,
+      schemaVersion: 7,
       generatedAt: new Date().toISOString(),
       commit: process.env.GITHUB_SHA ?? "local",
       assumptions: study.assumptions,
@@ -148,6 +148,28 @@ describe("Q8 cantilever analytical benchmark", () => {
     expect(study.rows).toHaveLength(6);
     expect(study.convergenceDiagnostics.stressErrorLogLogFit.sampleCount).toBe(6);
     expect(study.convergenceDiagnostics.displacementErrorLogLogFit.sampleCount).toBe(6);
+    for (const diagnostic of [
+      study.gridConvergence.tipDeflection,
+      study.gridConvergence.interiorSigmaXX
+    ]) {
+      expect(diagnostic.gridSequence).toEqual([
+        { divisionsX: 6, divisionsY: 2 },
+        { divisionsX: 12, divisionsY: 4 },
+        { divisionsX: 24, divisionsY: 8 }
+      ]);
+      if (diagnostic.observedOrder === null) {
+        expect(diagnostic.extrapolatedValue).toBeNull();
+        expect(diagnostic.fineGridGciPercent).toBeNull();
+        expect(diagnostic.mediumGridGciPercent).toBeNull();
+        expect(diagnostic.asymptoticRatio).toBeNull();
+      } else {
+        expect(diagnostic.observedOrder).toBeGreaterThan(0);
+        expect(Number.isFinite(diagnostic.extrapolatedValue)).toBe(true);
+        expect(Number.isFinite(diagnostic.fineGridGciPercent)).toBe(true);
+        expect(Number.isFinite(diagnostic.mediumGridGciPercent)).toBe(true);
+        expect(Number.isFinite(diagnostic.asymptoticRatio)).toBe(true);
+      }
+    }
     expect(study.rows.map(row => [row.divisionsX, row.divisionsY])).toEqual([
       [6, 2], [9, 3], [12, 4], [18, 6], [24, 8], [36, 12]
     ]);
