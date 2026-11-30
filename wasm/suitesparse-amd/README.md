@@ -12,6 +12,9 @@ no upstream algorithm source is forked or copied into this repository.
 - SuiteSparse_config: 7.14.1
 - Emscripten SDK: 7.0.1
 - emsdk repository commit: 9146b21a8350e85c9934cf570f7a6ceb7470623b
+- Node.js: 22.16.0 in the CI verification workflow
+- npm: 10.9.9 in the CI verification workflow
+- CMake, Ninja and native C compiler versions are recorded in build metadata
 - C ABI integer width: signed 32-bit CSC indices and permutations
 - Output: modularized ES module plus adjacent .wasm file
 
