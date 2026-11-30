@@ -6,8 +6,9 @@
  * Q8 connectivity: CCW corner nodes [1,2,3,4], then midsides [12,23,34,41].
  */
 import type {
-  Node2D, PlaneStressMaterial2D, NodalLoad2D, Q8Element2D, Q8TractionLoad2D,
-  Q8PressureLoad2D, Q8BodyForce2D, Q8Support2D, Q8Model2D
+  Node2D, PlaneStressMaterial2D, NodalLoad2D, Q8Element2D,
+  Q8EdgeTraction2D as Q8TractionLoad2D, Q8EdgePressure2D as Q8PressureLoad2D,
+  Q8BodyForce2D, Q8Support2D as Q8DirichletCondition2D, Q8Model2D
 } from "../domain/model";
 import { computeQ8ElementMatrices, q8ShapeFunctions, q8ShapeFunctionDerivatives } from "./q8-element";
 import { solveSparseCholesky } from "./sparse-cholesky";
