@@ -6,6 +6,8 @@ on:
     paths:
       - "wasm/suitesparse-amd/**"
       - "scripts/test-suitesparse-amd-wasm.mjs"
+      - "src/fem/suitesparse-amd-*.ts"
+      - "src/fem/sparse-cholesky.ts"
       - ".github/workflows/suitesparse-amd-wasm.yml"
   workflow_dispatch:
 
@@ -32,16 +34,30 @@ jobs:
           echo "EMSDK=$RUNNER_TEMP/emsdk" >> "$GITHUB_ENV"
           echo "$RUNNER_TEMP/emsdk" >> "$GITHUB_PATH"
           echo "$RUNNER_TEMP/emsdk/upstream/emscripten" >> "$GITHUB_PATH"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
       - name: Build native reference and AMD WebAssembly
         run: |
           source "$EMSDK/emsdk_env.sh"
-          export CIVIL_AMD_WASM_OUT_DIR="$RUNNER_TEMP/amd-wasm"
+          export CIVIL_AMD_WASM_OUT_DIR="$GITHUB_WORKSPACE/artifacts/amd-wasm"
           export CIVIL_AMD_WORK_DIR="$RUNNER_TEMP/civil-amd-build"
           bash wasm/suitesparse-amd/build.sh
-      - name: Upload verified WASM and license
+      - name: Run real WASM-to-Cholesky integration evidence
+        env:
+          RUN_SUITE_SPARSE_AMD_INTEGRATION: "1"
+          CIVIL_AMD_WASM_MODULE: ${{ github.workspace }}/artifacts/amd-wasm/suitesparse-amd.mjs
+        run: |
+          npm ci
+          mkdir -p artifacts
+          set -o pipefail
+          npx vitest run src/fem/suitesparse-amd-wasm.integration.test.ts --reporter=verbose --no-color 2>&1 | tee artifacts/amd-integration.log
+      - name: Upload verified WASM, licenses and integration evidence
         uses: actions/upload-artifact@v6
         with:
           name: suitesparse-amd-3.3.4-wasm-${{ github.sha }}
-          path: ${{ runner.temp }}/amd-wasm
+          path: |
+            artifacts/amd-wasm
+            artifacts/amd-integration.log
           if-no-files-found: error
           retention-days: 90
