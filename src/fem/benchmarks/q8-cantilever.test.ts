@@ -86,7 +86,7 @@ describe("Q8 cantilever analytical benchmark", () => {
     if (process.env.RUN_Q8_CANTILEVER_STRESS_EVIDENCE !== "1") return;
     const study = runQ8CantileverStudy();
     const evidence = {
-      schemaVersion: 2,
+      schemaVersion: 3,
       generatedAt: new Date().toISOString(),
       commit: process.env.GITHUB_SHA ?? "local",
       assumptions: study.assumptions,
