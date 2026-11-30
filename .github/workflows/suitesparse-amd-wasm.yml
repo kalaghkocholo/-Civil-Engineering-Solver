@@ -41,7 +41,9 @@ jobs:
         run: npm install --global npm@10.9.9
       - name: Build native reference and AMD WebAssembly
         run: |
+          NODE_BIN="$(dirname "$(command -v node)")"
           source "$EMSDK/emsdk_env.sh"
+          export PATH="$NODE_BIN:$PATH"
           export CIVIL_AMD_WASM_OUT_DIR="$GITHUB_WORKSPACE/artifacts/amd-wasm"
           export CIVIL_AMD_WORK_DIR="$RUNNER_TEMP/civil-amd-build"
           mkdir -p artifacts
