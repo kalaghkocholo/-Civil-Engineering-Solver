@@ -1,0 +1,44 @@
+name: Q4 Q8 matched-DOF cantilever evidence
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/fem/benchmarks/q4-q8-matched-dof-cantilever.ts"
+      - "src/fem/benchmarks/q4-q8-matched-dof-cantilever.test.ts"
+      - "src/fem/q4-element.ts"
+      - "src/fem/q8-element.ts"
+      - "src/fem/q8-global.ts"
+      - "src/fem/mesh-generator.ts"
+      - ".github/workflows/q4-q8-matched-dof-evidence.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  matched-dof-study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Run matched-DOF Q4 Q8 cantilever study
+        env:
+          RUN_Q4_Q8_MATCHED_DOF: "1"
+        run: |
+          set -o pipefail
+          mkdir -p artifacts
+          npx vitest run src/fem/benchmarks/q4-q8-matched-dof-cantilever.test.ts --reporter=verbose --no-color 2>&1 | tee artifacts/q4-q8-matched-dof-cantilever.log
+          test -s artifacts/q4-q8-matched-dof-cantilever.json
+      - name: Upload numerical evidence and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: q4-q8-matched-dof-evidence-${{ github.sha }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 90
