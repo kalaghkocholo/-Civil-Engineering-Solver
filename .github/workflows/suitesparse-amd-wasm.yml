@@ -8,6 +8,8 @@ on:
       - "scripts/test-suitesparse-amd-wasm.mjs"
       - "src/fem/suitesparse-amd-*.ts"
       - "src/fem/sparse-cholesky.ts"
+      - "src/fem/plane-stress-q4-sparse.ts"
+      - "src/fem/benchmarks/q4-sparse-direct-verification.test.ts"
       - ".github/workflows/suitesparse-amd-wasm.yml"
   workflow_dispatch:
 
@@ -62,7 +64,7 @@ jobs:
           npm run typecheck
           mkdir -p artifacts
           set -o pipefail
-          npx vitest run src/fem/suitesparse-amd-adapter.test.ts src/fem/suitesparse-amd-wasm-runtime.test.ts src/fem/suitesparse-amd-solver.test.ts src/fem/sparse-cholesky.test.ts src/fem/suitesparse-amd-wasm.integration.test.ts --reporter=verbose --no-color 2>&1 | tee artifacts/amd-integration.log
+          npx vitest run src/fem/suitesparse-amd-adapter.test.ts src/fem/suitesparse-amd-wasm-runtime.test.ts src/fem/suitesparse-amd-solver.test.ts src/fem/sparse-cholesky.test.ts src/fem/suitesparse-amd-wasm.integration.test.ts src/fem/benchmarks/q4-sparse-direct-verification.test.ts --reporter=verbose --no-color 2>&1 | tee artifacts/amd-integration.log
           sed -n 's/^.*SUITESPARSE_AMD_INTEGRATION_JSON //p' artifacts/amd-integration.log > artifacts/suitesparse-amd-integration.json
           test -s artifacts/suitesparse-amd-integration.json
       - name: Upload verified WASM, licenses and integration evidence
