@@ -1,6 +1,6 @@
 # AMD ordering qualification plan
 
-**Status:** research decision recorded; implementation and benchmark are pending.  
+**Status:** the TypeScript adapter boundary and its contract tests are implemented; the pinned SuiteSparse C/WASM module, sparse-Cholesky integration, and matched AMD benchmark remain pending.  
 **Scope:** symmetric positive-definite reduced Q4 stiffness matrices used by sparse-direct Cholesky.
 
 ## 1. Findings
@@ -27,6 +27,22 @@ The adapter must be independent of the numeric Cholesky implementation. AMD comp
 - `scikit-sparse` is a Python/SciPy wrapper and is useful as an external research/reference route, not as a browser TypeScript runtime dependency.
 - Eigen exposes `AMDOrdering` and `SimplicialLLT`; this is a plausible C++ engine candidate, but it introduces Eigen's separate MPL-2.0 licensing review and does not provide a reason to replace the current TypeScript solver before a native-engine decision.
 - The project's existing exact minimum-degree heuristic is retained only as a labelled comparison baseline.
+
+
+## 2.1 Implemented adapter boundary (2026-11-30)
+
+`src/fem/suitesparse-amd-adapter.ts` now defines a deliberately narrow, version-pinned boundary for SuiteSparse AMD 3.3.4:
+
+- Converts the solver's lower-triangular sparse row maps into a sorted, duplicate-free, structurally symmetric CSC pattern for `amd_order`.
+- Omits diagonal entries and numerical zeros because AMD orders the graph pattern rather than matrix values.
+- Enforces the signed 32-bit index/nonzero limits for the planned `amd_order` interface.
+- Requires the native/WASM shim to identify itself as exactly version 3.3.4.
+- Validates status, output length, permutation bijection, inverse permutation and the optional 20-entry `AMD_INFO` array.
+- Exposes selected AMD diagnostics without treating estimated factor nonzeros as measured Cholesky fill.
+
+`src/fem/suitesparse-amd-adapter.test.ts` uses a contract stub to test CSC construction, invalid inputs, version pinning, permutation validation, status propagation and statistics decoding. These tests validate the TypeScript boundary only; the stub is not the SuiteSparse algorithm and does not constitute a real AMD execution.
+
+The next substep is to build and check in a reproducible SuiteSparse AMD 3.3.4 C/WASM shim with its exact BSD-3-Clause license, then connect the returned permutation to the sparse Cholesky solve and the existing ordering benchmark. Until that is done, production ordering choices remain Natural/RCM/exact-minimum-degree as currently implemented.
 
 ## 3. Benchmark protocol
 
