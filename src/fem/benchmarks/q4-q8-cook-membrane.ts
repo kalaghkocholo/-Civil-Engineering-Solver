@@ -268,6 +268,7 @@ export function runMatchedDofCookMembraneQ4Q8Study(
   pairs: Array<{ q4: CookMembraneResolution; q8: CookMembraneResolution }> = [
     { q4: { divisionsX: 3, divisionsY: 4 }, q8: { divisionsX: 2, divisionsY: 2 } },
     { q4: { divisionsX: 8, divisionsY: 6 }, q8: { divisionsX: 4, divisionsY: 4 } },
+    { q4: { divisionsX: 12, divisionsY: 12 }, q8: { divisionsX: 8, divisionsY: 6 } },
     { q4: { divisionsX: 36, divisionsY: 36 }, q8: { divisionsX: 24, divisionsY: 18 } }
   ]
 ): CookMembraneQ4Q8Study {
@@ -309,7 +310,8 @@ export function runMatchedDofCookMembraneQ4Q8Study(
       "Each Q4/Q8 pair is selected by global nodal displacement DOF proximity, not equal element count.",
       "The canonical 23.9642 tip displacement is a literature benchmark target; it is not a substitute for a full reference solution or independent verification.",
       "Stress is evaluated at three identical physical points using each formulation own stress field, not by comparing unlike Gauss-point clouds.",
-      "The finest Q8 mesh is only a numerical stress comparison reference, not an exact 2D elasticity solution or certified stress bound.",\n      "Adjacent-level stress changes are reported separately from differences to the finest numerical reference."
+      "The finest Q8 mesh is only a numerical stress comparison reference, not an exact 2D elasticity solution or certified stress bound.",
+      "Adjacent-level stress changes are reported separately from differences to the finest numerical reference."
     ],
     rows
   };
