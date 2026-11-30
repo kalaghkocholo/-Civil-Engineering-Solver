@@ -2,7 +2,10 @@
  * Civil read-only CircleCI MCP bridge.
  *
  * Required Vercel environment variables:
- *   MCP_ACCESS_TOKEN - bearer token used by the MCP client (also signs OAuth session cookies)
+ *   MCP_ACCESS_TOKEN - signs the existing CircleCI OAuth helper's short-lived session cookies
+ *   SUPABASE_AUTH_URL - dedicated Supabase OAuth 2.1 project URL
+ *   SUPABASE_AUTH_PUBLISHABLE_KEY - public Supabase key used to validate user access tokens
+ *   CIVIL_MCP_ALLOWED_EMAIL - single authorized Civil operator email
  *   CIRCLECI_TOKEN   - CircleCI OAuth token granted with Read scope
  *
  * This endpoint is intentionally read-only and restricted to the Civil repo.
@@ -94,14 +97,26 @@ function rpcError(id, code, message) {
   return { jsonrpc: "2.0", id: id ?? null, error: { code, message } };
 }
 
-function isAuthorized(req) {
-  const expected = process.env.MCP_ACCESS_TOKEN;
+async function isAuthorized(req) {
+  const authUrl = process.env.SUPABASE_AUTH_URL;
+  const publishableKey = process.env.SUPABASE_AUTH_PUBLISHABLE_KEY;
+  const allowedEmail = (process.env.CIVIL_MCP_ALLOWED_EMAIL || "").trim().toLowerCase();
   const header = req.headers.authorization || "";
-  if (!expected || !header.startsWith("Bearer ")) return false;
-  const supplied = Buffer.from(header.slice(7));
-  const expectedBytes = Buffer.from(expected);
-  if (supplied.length !== expectedBytes.length) return false;
-  return timingSafeEqual(supplied, expectedBytes);
+  if (!authUrl || !publishableKey || !allowedEmail || !header.startsWith("Bearer ")) return false;
+  const token = header.slice(7);
+  if (!token || token.length > 8192) return false;
+  try {
+    const response = await fetch(`${authUrl.replace(/\\/$/, "")}/auth/v1/user`, {
+      method: "GET",
+      headers: { apikey: publishableKey, Authorization: `Bearer ${token}`, Accept: "application/json" },
+      cache: "no-store"
+    });
+    if (!response.ok) return false;
+    const user = await response.json();
+    return typeof user.email === "string" && user.email.toLowerCase() === allowedEmail;
+  } catch {
+    return false;
+  }
 }
 
 async function circleci(path) {
@@ -168,7 +183,10 @@ export default async function handler(req, res) {
     return res.end();
   }
   if (req.method !== "POST") return send(res, 405, { error: "Method not allowed. Use POST." });
-  if (!isAuthorized(req)) return send(res, 401, { error: "Unauthorized." });
+  if (!(await isAuthorized(req))) {
+    res.setHeader("WWW-Authenticate", 'Bearer resource_metadata="https://civil-circleci-bridge.vercel.app/.well-known/oauth-protected-resource/api/mcp"');
+    return send(res, 401, { error: "Unauthorized. Complete OAuth authorization to access this read-only MCP server." });
+  }
 
   if (!process.env.CIRCLECI_TOKEN) {
     return send(res, 503, { error: "CircleCI bridge is not configured. Complete the CircleCI Read-only OAuth flow and add CIRCLECI_TOKEN in Vercel environment variables." });
