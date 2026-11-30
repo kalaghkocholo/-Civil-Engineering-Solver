@@ -638,6 +638,14 @@ Implemented on `main` after the original homogeneous/chained hanging-node regres
 - This closes the small-fixture chained-row acceptance gap; it does not establish a general-purpose arbitrary MPC implementation.
 
 
+## 14.14 Standard Q4 shear-locking diagnostic evidence (2026-11-29)
+
+- Commit: `47023b442a2de61e7b3e70e7767911a6ee823109`.
+- Production workflow: [46310851590](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46310851590) — success; artifact ID `15329538441`.
+- Corrected the Cook benchmark quantity of interest: the canonical vertical displacement is measured at the midpoint of the loaded right edge, not the upper-right corner. Both are now recorded separately. Midpoint results converge from 11.8452 (2×2) to 23.7989 (30×30), reaching 0.69% relative error to 23.9642.
+- Added Timoshenko-reference cantilever diagnostics for L/H = 4, 10, 20, 40, with three aspect-ratio-2 mesh levels per slenderness. Finest relative errors are 3.31%, 2.78%, 2.63%, and 2.56%, respectively. All meshes report positive Jacobians, aspect ratio 2 and zero quality warnings.
+- This evidence characterizes the current fully integrated Q4 only. It does not remove shear locking or validate an alternative formulation. EAS/incompatible-mode/assumed-strain comparison, hourglass stability for any Q4R candidate, wider distortion tests and stronger volumetric-locking benchmarks remain open.
+
 ## 14.15 SuiteSparse AMD adapter boundary (2026-11-30)
 
 - [x] Added `src/fem/suitesparse-amd-adapter.ts`, a version-pinned TypeScript boundary for SuiteSparse AMD 3.3.4.
@@ -650,10 +658,3 @@ Implemented on `main` after the original homogeneous/chained hanging-node regres
 
 **Evidence boundary:** no SuiteSparse native/WASM binary is present yet, no actual AMD ordering has run, and no AMD performance claim is made. The existing exact minimum-degree heuristic remains distinct and is not renamed. See `docs/amd-ordering-evaluation.md`.
 
-## 14.14 Standard Q4 shear-locking diagnostic evidence (2026-11-29)
-
-- Commit: `47023b442a2de61e7b3e70e7767911a6ee823109`.
-- Production workflow: [46310851590](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46310851590) — success; artifact ID `15329538441`.
-- Corrected the Cook benchmark quantity of interest: the canonical vertical displacement is measured at the midpoint of the loaded right edge, not the upper-right corner. Both are now recorded separately. Midpoint results converge from 11.8452 (2×2) to 23.7989 (30×30), reaching 0.69% relative error to 23.9642.
-- Added Timoshenko-reference cantilever diagnostics for L/H = 4, 10, 20, 40, with three aspect-ratio-2 mesh levels per slenderness. Finest relative errors are 3.31%, 2.78%, 2.63%, and 2.56%, respectively. All meshes report positive Jacobians, aspect ratio 2 and zero quality warnings.
-- This evidence characterizes the current fully integrated Q4 only. It does not remove shear locking or validate an alternative formulation. EAS/incompatible-mode/assumed-strain comparison, hourglass stability for any Q4R candidate, wider distortion tests and stronger volumetric-locking benchmarks remain open.
