@@ -3,7 +3,7 @@ import {
   isSolverRequestSupported, SOLVER_CONTRACT_VERSION, validateSolverModelEnvelope,
   validateSolverRequest, type SolverCapabilities, type SolverRequest
 } from "./solver-contract";
-import type { PlaneStressQ4Model } from "../domain/model";
+import type { PlaneStressQ4Model, Q8Model2D } from "../domain/model";
 
 const q4: PlaneStressQ4Model = {
   nodes: [
@@ -17,7 +17,7 @@ const q4: PlaneStressQ4Model = {
 };
 
 
-const q8 = {
+const q8: Q8Model2D = {
   nodes: [
     { id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 },
     { id: "C", x: 1, y: 1 }, { id: "D", x: 0, y: 1 },
@@ -53,7 +53,7 @@ const capabilities: SolverCapabilities = {
 describe("versioned solver contract", () => {
 
   it("accepts the independent Q8 model and rejects invalid Q8 edge topology/actions", () => {
-    const q8Envelope = {
+    const q8Envelope: SolverRequest["model"] = {
       contractVersion: SOLVER_CONTRACT_VERSION, modelId: "q8-contract", units: "SI",
       analysis: { type: "linear-static", elementFamily: "q8-2d", formulation: "plane-stress" },
       model: q8
