@@ -40,10 +40,24 @@ rm -rf "$NATIVE_BUILD_DIR" "$WASM_BUILD_DIR"
 rm -f "$OUT_DIR/suitesparse-amd.mjs" "$OUT_DIR/suitesparse-amd.wasm" \
   "$OUT_DIR/AMD-LICENSE.txt" "$OUT_DIR/SUITESPARSE_CONFIG-LICENSE.txt" \
   "$OUT_DIR/THIRD_PARTY_NOTICES.txt" "$OUT_DIR/BUILD-METADATA.txt"
-cmake --version | grep -F "cmake version $CMAKE_VERSION" >/dev/null
-test "$(ninja --version)" = "$NINJA_VERSION"
+CMAKE_ACTUAL="$(cmake --version | head -n 1)"
+echo "Checking CMake: expected '$CMAKE_VERSION'; found '$CMAKE_ACTUAL'"
+if [[ "$CMAKE_ACTUAL" != "cmake version $CMAKE_VERSION" ]]; then
+  echo "CMake version mismatch; ensure the pinned Python-installed CMake is first on PATH." >&2
+  exit 22
+fi
+NINJA_ACTUAL="$(ninja --version)"
+echo "Checking Ninja: expected '$NINJA_VERSION'; found '$NINJA_ACTUAL'"
+if [[ "$NINJA_ACTUAL" != "$NINJA_VERSION" ]]; then
+  echo "Ninja version mismatch; ensure the pinned Python-installed Ninja is first on PATH." >&2
+  exit 23
+fi
 EMCC_VERSION="$(emcc --version | head -n 1)"
-case "$EMCC_VERSION" in *" $EMSDK_VERSION") ;; *) echo "Unexpected Emscripten version: $EMCC_VERSION" >&2; exit 21 ;; esac
+echo "Checking Emscripten: expected suffix '$EMSDK_VERSION'; found '$EMCC_VERSION'"
+case "$EMCC_VERSION" in
+  *" $EMSDK_VERSION") ;;
+  *) echo "Unexpected Emscripten version: $EMCC_VERSION" >&2; exit 21 ;;
+esac
 
 configure_suite_sparse() {
   local build_dir="$1"
