@@ -16,6 +16,22 @@ describe("Q4 Inglis elliptical-hole benchmark",()=>{
     expect(model.nodes.find(n=>n.id==="E0_0")!.x).toBeCloseTo(2,12);
     expect(model.nodes.find(n=>n.id==="E0_4")!.y).toBeCloseTo(1,12);
   });
+  it("varies ellipse polygon geometry without changing mesh topology",()=>{
+    const coarse=generateQ4PlateWithEllipticalHole({semiMajorAxis:2,semiMinorAxis:1,halfWidth:6,circumferentialDivisions:32,radialDivisions:4,geometrySegments:8});
+    const fine=generateQ4PlateWithEllipticalHole({semiMajorAxis:2,semiMinorAxis:1,halfWidth:6,circumferentialDivisions:32,radialDivisions:4,geometrySegments:32});
+    expect(coarse.model.nodes).toHaveLength(fine.model.nodes.length);
+    expect(coarse.model.elements).toHaveLength(fine.model.elements.length);
+    expect(coarse.definition.geometrySegments).toBe(8);
+    expect(fine.definition.geometrySegments).toBe(32);
+    const coarseBoundary=coarse.model.nodes.find(n=>n.id==="E0_2")!;
+    const fineBoundary=fine.model.nodes.find(n=>n.id==="E0_2")!;
+    expect(Math.hypot(coarseBoundary.x-fineBoundary.x,coarseBoundary.y-fineBoundary.y)).toBeGreaterThan(0);
+    expect(coarse.model.elements.map(e=>e.nodes)).toEqual(fine.model.elements.map(e=>e.nodes));
+  });
+  it("rejects incompatible geometry segmentation",()=>{
+    expect(()=>generateQ4PlateWithEllipticalHole({circumferentialDivisions:32,geometrySegments:12})).toThrow(/multiple of 8/);
+    expect(()=>generateQ4PlateWithEllipticalHole({circumferentialDivisions:16,geometrySegments:32})).toThrow(/multiple of 8/);
+  });
   it("solves and records fixed physical stress targets, Gauss offsets and equilibrium",()=>{
     const study=runQ4InglisEllipseBenchmark({semiMajorAxis:1,semiMinorAxis:0.5,halfWidth:5,circumferentialDivisions:16,radialDivisions:5,sampleOffsets:[0.05,0.15,0.3]});
     expect(study.dofs).toBe(study.nodes*2);expect(study.iterations).toBeGreaterThan(0);
