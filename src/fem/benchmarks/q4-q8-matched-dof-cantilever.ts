@@ -232,7 +232,7 @@ function solveQ8(model: Q8Model2D, resolution: MatchedCantileverPair["q8"], opti
 export function runMatchedDofQ4Q8CantileverStudy(
   pairs: MatchedCantileverPair[] = [
     { q4: { divisionsX: 8, divisionsY: 4 }, q8: { divisionsX: 5, divisionsY: 2 } },
-    { q4: { divisionsX: 12, divisionsY: 6 }, q8: { divisionsX: 8, divisionsY: 4 } }
+    { q4: { divisionsX: 12, divisionsY: 8 }, q8: { divisionsX: 8, divisionsY: 4 } }
   ],
   suppliedOptions: Partial<BeamOptions> = {}
 ): MatchedCantileverComparison {
