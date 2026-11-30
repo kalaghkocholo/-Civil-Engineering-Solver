@@ -98,51 +98,57 @@ function infoValue(info: Float64Array | undefined, index: number): number | null
 }
 
 /** Wraps a version-pinned native/WASM shim and validates every returned permutation. */
+/** Validate and decode a native AMD result against the exact CSC input. */
+export function validateSuiteSparseAmdNativeResult(
+  csc: SuiteSparseAmdCscInput,
+  native: SuiteSparseAmdNativeResult
+): SuiteSparseAmdOrderingResult {
+  if (!native || (native.status !== 0 && native.status !== 1)) {
+    throw new Error("SuiteSparse AMD ordering failed with an invalid status.");
+  }
+  if (!(native.permutation instanceof Int32Array) || native.permutation.length !== csc.dimension) {
+    throw new Error("SuiteSparse AMD returned a permutation with the wrong type or dimension.");
+  }
+  const permutation = Array.from(native.permutation);
+  const seen = new Uint8Array(csc.dimension);
+  const inversePermutation = Array(csc.dimension).fill(-1) as number[];
+  for (let position = 0; position < permutation.length; position++) {
+    const original = permutation[position];
+    if (!Number.isInteger(original) || original < 0 || original >= csc.dimension || seen[original]) {
+      throw new Error("SuiteSparse AMD returned a permutation that is not a bijection.");
+    }
+    seen[original] = 1;
+    inversePermutation[original] = position;
+  }
+  const info = native.info;
+  if (info !== undefined && (!(info instanceof Float64Array) || info.length !== AMD_INFO_SIZE)) {
+    throw new Error("SuiteSparse AMD returned a malformed AMD_INFO statistics array.");
+  }
+  return {
+    version: SUITESPARSE_AMD_VERSION,
+    status: native.status === 0 ? "ok" : "ok-but-jumbled",
+    permutation,
+    inversePermutation,
+    inputNonzeros: csc.rowIndices.length,
+    info: {
+      symmetry: infoValue(info, 3),
+      approximateFactorOffDiagonalNonzeros: infoValue(info, 9),
+      memoryBytes: infoValue(info, 7),
+      denseRowsOrColumns: infoValue(info, 6),
+      maximumFactorColumnNonzeros: infoValue(info, 13)
+    }
+  };
+}
+
 export function createSuiteSparseAmdAdapter(module: SuiteSparseAmdNativeModule) {
   if (!module || module.version !== SUITESPARSE_AMD_VERSION || typeof module.orderCsc !== "function") {
     throw new Error(`SuiteSparse AMD adapter requires the pinned ${SUITESPARSE_AMD_VERSION} module.`);
   }
-
   return {
     version: SUITESPARSE_AMD_VERSION,
     order(matrix: SparseSymmetricRows): SuiteSparseAmdOrderingResult {
       const csc = buildSuiteSparseAmdCsc(matrix);
-      const native = module.orderCsc(csc);
-      if (!native || (native.status !== 0 && native.status !== 1)) {
-        throw new Error("SuiteSparse AMD ordering failed with an invalid status.");
-      }
-      if (!(native.permutation instanceof Int32Array) || native.permutation.length !== csc.dimension) {
-        throw new Error("SuiteSparse AMD returned a permutation with the wrong type or dimension.");
-      }
-      const permutation = Array.from(native.permutation);
-      const seen = new Uint8Array(csc.dimension);
-      const inversePermutation = Array(csc.dimension).fill(-1) as number[];
-      for (let position = 0; position < permutation.length; position++) {
-        const original = permutation[position];
-        if (!Number.isInteger(original) || original < 0 || original >= csc.dimension || seen[original]) {
-          throw new Error("SuiteSparse AMD returned a permutation that is not a bijection.");
-        }
-        seen[original] = 1;
-        inversePermutation[original] = position;
-      }
-      const info = native.info;
-      if (info !== undefined && (!(info instanceof Float64Array) || info.length !== AMD_INFO_SIZE)) {
-        throw new Error("SuiteSparse AMD returned a malformed AMD_INFO statistics array.");
-      }
-      return {
-        version: SUITESPARSE_AMD_VERSION,
-        status: native.status === 0 ? "ok" : "ok-but-jumbled",
-        permutation,
-        inversePermutation,
-        inputNonzeros: csc.rowIndices.length,
-        info: {
-          symmetry: infoValue(info, 3),
-          approximateFactorOffDiagonalNonzeros: infoValue(info, 9),
-          memoryBytes: infoValue(info, 7),
-          denseRowsOrColumns: infoValue(info, 6),
-          maximumFactorColumnNonzeros: infoValue(info, 13)
-        }
-      };
+      return validateSuiteSparseAmdNativeResult(csc, module.orderCsc(csc));
     }
   };
 }
