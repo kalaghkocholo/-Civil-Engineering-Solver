@@ -741,3 +741,16 @@ Implemented on `main` after the original homogeneous/chained hanging-node regres
 - [ ] Execute the native smoke, TypeScript typecheck, production build, and opt-in Q4/MPC real-WASM integration suite.
 
 **Evidence boundary:** this correction fixes a statically identified test-harness defect. The script has not yet run against the upstream AMD build because the latest GitHub Actions jobs terminate before allocating a runner or starting a step. No native/WASM execution or numerical benchmark result is claimed.
+
+## 14.21 SuiteSparse AMD Worker protocol hardening (2026-11-30)
+
+- [x] Static review found that an invalid or incomplete Worker `message` event could throw before resolving/rejecting its matching pending request, leaving it pending until timeout.
+- [x] Added strict response-envelope/request-ID validation, pinned AMD version validation, status-type validation and exact permutation/AMD_INFO ArrayBuffer length checks.
+- [x] Treat malformed protocol responses as a Worker failure: terminate the worker and reject every in-flight request. Late responses with valid but unknown IDs are ignored.
+- [x] Added deterministic fake-Worker regressions for concurrent out-of-order replies, malformed output buffers, timeout cleanup and runtime error propagation.
+- [x] Confirmed the dedicated workflow path filter includes `src/fem/suitesparse-amd-*.ts`, so the new test file triggers the AMD workflow on push to `main`.
+- [x] Corrected the AMD evaluation document's emsdk pin description: repository tag 7.0.1 is commit `a7c808831a666cc903fedb906c171a718cd97341`; `9146b21a8350e85c9934cf570f7a6ceb7470623b` is the separately pinned emscripten-releases toolchain revision.
+- [ ] Execute the new Worker tests, TypeScript typecheck, production build, native smoke and actual WASM/Q4 integration in GitHub Actions. The combined status queried after the first code/test commits reported no check statuses; no test pass is claimed.
+- [ ] Review the real WASM build logs and JSON benchmark artifacts before making any ordering performance decision.
+
+**Evidence boundary:** Worker protocol validation and test source are committed; the fake-Worker tests are not execution evidence. Native AMD, generated WASM, actual browser Worker operation, Q4 numerical equivalence and performance remain unverified until the dedicated workflow runs on a real runner. Production ordering defaults remain unchanged.
