@@ -62,6 +62,7 @@ emcc -std=c11 -O3 -DNDEBUG \
   -o "$OUT_DIR/suitesparse-amd.mjs"
 
 cp "$SUITESPARSE_DIR/AMD/Doc/License.txt" "$OUT_DIR/AMD-LICENSE.txt"
+cp "$ROOT_DIR/wasm/suitesparse-amd/THIRD_PARTY_NOTICES.txt" "$OUT_DIR/THIRD_PARTY_NOTICES.txt"
 cat > "$OUT_DIR/BUILD-METADATA.txt" <<EOF
 SuiteSparse tag: v7.14.1
 SuiteSparse commit: $SUITESPARSE_COMMIT
@@ -69,5 +70,8 @@ AMD version: 3.3.4
 Emscripten SDK: $EMSDK_VERSION
 Emsdk repository commit: $EMSDK_COMMIT
 Build mode: wasm32, single-threaded, Release, static AMD + SuiteSparse_config
+CMake: $(cmake --version | head -n 1)
+Ninja: $(ninja --version)
+Native C compiler: $(cc --version | head -n 1)
 EOF
 node "$ROOT_DIR/scripts/test-suitesparse-amd-wasm.mjs" "$OUT_DIR/suitesparse-amd.mjs"
