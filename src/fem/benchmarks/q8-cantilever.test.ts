@@ -57,6 +57,20 @@ describe("Q8 cantilever analytical benchmark", () => {
     }
   });
 
+
+  it("suppresses scalar observed order for non-proportional directional refinement", () => {
+    const study = runQ8CantileverStudy([
+      { divisionsX: 2, divisionsY: 1 },
+      { divisionsX: 3, divisionsY: 2 }
+    ]);
+    const refined = study.rows[1];
+    expect(refined.refinementRatioXFromPrevious).toBeCloseTo(1.5, 12);
+    expect(refined.refinementRatioYFromPrevious).toBeCloseTo(2, 12);
+    expect(refined.observedOrderFromPrevious).toBeNull();
+    expect(refined.stressObservedOrderFromPrevious).toBeNull();
+    expect(refined.interMeshStressRelativeL2Difference).not.toBeNull();
+  });
+
   it("rejects invalid resolutions and invalid material or load parameters", () => {
     expect(() => runQ8CantileverStudy([{ divisionsX: 2, divisionsY: 1 }])).toThrow(/at least two/);
     expect(() => runQ8CantileverStudy([
