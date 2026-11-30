@@ -111,13 +111,27 @@ describe("Q8 cantilever analytical benchmark", () => {
   it("emits the full six-level physical stress convergence evidence when requested", () => {
     if (process.env.RUN_Q8_CANTILEVER_STRESS_EVIDENCE !== "1") return;
     const study = runQ8CantileverStudy();
+    // The user's 2x6, 4x12, 8x20 and 12x30 notation is interpreted as
+    // (divisionsY x divisionsX); this directional series is kept separate
+    // from the proportional six-level sequence used for scalar order fitting.
+    const directionalStudy = runQ8CantileverStudy([
+      { divisionsX: 6, divisionsY: 2 },
+      { divisionsX: 12, divisionsY: 4 },
+      { divisionsX: 20, divisionsY: 8 },
+      { divisionsX: 30, divisionsY: 12 }
+    ]);
     const evidence = {
-      schemaVersion: 4,
+      schemaVersion: 5,
       generatedAt: new Date().toISOString(),
       commit: process.env.GITHUB_SHA ?? "local",
       assumptions: study.assumptions,
       convergenceDiagnostics: study.convergenceDiagnostics,
-      rows: study.rows
+      rows: study.rows,
+      directionalMeshStudy: {
+        interpretation: "user notation is divisionsY x divisionsX",
+        convergenceDiagnostics: directionalStudy.convergenceDiagnostics,
+        rows: directionalStudy.rows
+      }
     };
     console.log("Q8_CANTILEVER_STRESS_JSON " + JSON.stringify(evidence));
     expect(study.rows).toHaveLength(6);
@@ -126,6 +140,11 @@ describe("Q8 cantilever analytical benchmark", () => {
     expect(study.rows.map(row => [row.divisionsX, row.divisionsY])).toEqual([
       [6, 2], [9, 3], [12, 4], [18, 6], [24, 8], [36, 12]
     ]);
+    expect(directionalStudy.rows.map(row => [row.divisionsX, row.divisionsY])).toEqual([
+      [6, 2], [12, 4], [20, 8], [30, 12]
+    ]);
+    expect(directionalStudy.rows[2].observedOrderFromPrevious).toBeNull();
+    expect(directionalStudy.rows[2].stressObservedOrderFromPrevious).toBeNull();
     for (const row of study.rows) {
       expect(row.nodalDofs).toBeLessThanOrEqual(4000);
       expect(row.forceBalanceRelative).toBeLessThan(1e-8);
