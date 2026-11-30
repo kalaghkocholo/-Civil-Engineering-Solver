@@ -11,5 +11,6 @@
 /public/wasm/suitesparse-amd.mjs
 /public/wasm/suitesparse-amd.wasm
 /public/wasm/AMD-LICENSE.txt
+/public/wasm/SUITESPARSE_CONFIG-LICENSE.txt
 /public/wasm/THIRD_PARTY_NOTICES.txt
 /public/wasm/BUILD-METADATA.txt
