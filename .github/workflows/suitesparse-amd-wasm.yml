@@ -51,6 +51,7 @@ jobs:
           CIVIL_AMD_WASM_MODULE: ${{ github.workspace }}/artifacts/amd-wasm/suitesparse-amd.mjs
         run: |
           npm ci
+          npm run typecheck
           mkdir -p artifacts
           set -o pipefail
           npx vitest run src/fem/suitesparse-amd-wasm.integration.test.ts --reporter=verbose --no-color 2>&1 | tee artifacts/amd-integration.log
