@@ -1,0 +1,43 @@
+name: Q8 cantilever stress convergence evidence
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/fem/benchmarks/q8-cantilever.ts"
+      - "src/fem/benchmarks/q8-cantilever.test.ts"
+      - "src/fem/q8-element.ts"
+      - "src/fem/q8-global.ts"
+      - "src/fem/mesh-generator.ts"
+      - ".github/workflows/q8-cantilever-stress-evidence.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  q8-cantilever-stress-study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Run four-level physical stress convergence study
+        env:
+          RUN_Q8_CANTILEVER_STRESS_EVIDENCE: "1"
+        run: |
+          set -o pipefail
+          mkdir -p artifacts
+          npx vitest run src/fem/benchmarks/q8-cantilever.test.ts --reporter=verbose --no-color 2>&1 | tee artifacts/q8-cantilever-stress.log | tee /dev/stderr | sed -n 's/^Q8_CANTILEVER_STRESS_JSON //p' > artifacts/q8-cantilever-stress.json
+          test -s artifacts/q8-cantilever-stress.json
+      - name: Upload Q8 cantilever stress evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: q8-cantilever-stress-evidence-${{ github.sha }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 90
