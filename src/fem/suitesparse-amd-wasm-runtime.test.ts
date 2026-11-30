@@ -49,6 +49,35 @@ describe("SuiteSparse AMD Emscripten memory bridge", () => {
     expect(wasm._free).toHaveBeenCalledTimes(4);
   });
 
+  it.each([
+    {
+      name: "non-monotone column pointers",
+      columnPointers: new Int32Array([0, 2, 1, 4]),
+      rowIndices: new Int32Array([0, 1, 0, 2])
+    },
+    {
+      name: "duplicate or unsorted row indices",
+      columnPointers: new Int32Array([0, 2, 3, 4]),
+      rowIndices: new Int32Array([1, 1, 0, 1])
+    },
+    {
+      name: "out-of-range row index",
+      columnPointers: new Int32Array([0, 1, 3, 4]),
+      rowIndices: new Int32Array([3, 0, 2, 1])
+    }
+  ])("rejects malformed CSC input before allocating WASM memory: $name", fixture => {
+    nextPointer = 8;
+    const wasm = fakeWasm();
+    const native = createEmscriptenSuiteSparseAmdModule(wasm);
+    expect(() => native.orderCsc({
+      dimension: 3,
+      columnPointers: fixture.columnPointers,
+      rowIndices: fixture.rowIndices
+    })).toThrow(/CSC|row indices/);
+    expect(wasm._malloc).not.toHaveBeenCalled();
+    expect(wasm._civil_amd_order).not.toHaveBeenCalled();
+  });
+
   it("rejects a WASM binary whose embedded AMD version is not pinned", () => {
     expect(() => createEmscriptenSuiteSparseAmdModule(fakeWasm(30303)))
       .toThrow(/pinned SuiteSparse AMD 3.3.4/);
