@@ -24,6 +24,26 @@ describe("Q8 isoparametric mesh quality diagnostics", () => {
     expect(report.elements.every(element => !element.poor)).toBe(true);
   });
 
+  it("certifies a skew affine Q8 map with the exact constant Jacobian determinant", () => {
+    const natural = [
+      [-1, -1], [1, -1], [1, 1], [-1, 1],
+      [0, -1], [1, 0], [0, 1], [-1, 0]
+    ];
+    const nodes = natural.map(([xi, eta], index) => ({
+      id: `a${index + 1}`,
+      x: 2 * xi + 0.5 * eta + 10,
+      y: 0.25 * xi + 3 * eta - 4
+    }));
+    const elements = [{
+      id: "skew-affine",
+      nodes: nodes.map(node => node.id) as [string, string, string, string, string, string, string, string],
+      material: "steel"
+    }];
+    const report = assessQ8MeshQuality({ nodes, elements });
+    expect(report.jacobianStatus).toBe("valid");
+    expect(report.minimumSampledDeterminant).toBeCloseTo(5.875, 12);
+  });
+
   it("flags a valid but highly stretched Q8 mapping as a diagnostic poor element", () => {
     const mesh = generateStructuredQ8Rectangle({
       width: 1000, height: 1, divisionsX: 1, divisionsY: 1, materialId: "steel"
