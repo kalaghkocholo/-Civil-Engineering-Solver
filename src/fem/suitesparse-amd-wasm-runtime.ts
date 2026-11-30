@@ -78,21 +78,25 @@ export function createEmscriptenSuiteSparseAmdModule(
             throw new Error("SuiteSparse AMD WASM requires in-range, strictly increasing row indices in every CSC column.");
           }
           previousRow = row;
-          if (row !== column) {
-            let low = input.columnPointers[row];
-            let high = input.columnPointers[row + 1] - 1;
-            let found = false;
-            while (low <= high) {
-              const middle = (low + high) >>> 1;
-              const candidate = input.rowIndices[middle];
-              if (candidate === column) { found = true; break; }
-              if (candidate < column) low = middle + 1;
-              else high = middle - 1;
-            }
-            if (!found) throw new Error("SuiteSparse AMD WASM requires a structurally symmetric CSC pattern.");
-          }
         }
         previousPointer = end;
+      }
+      for (let column = 0; column < n; column++) {
+        for (let index = input.columnPointers[column]; index < input.columnPointers[column + 1]; index++) {
+          const row = input.rowIndices[index];
+          if (row === column) continue;
+          let low = input.columnPointers[row];
+          let high = input.columnPointers[row + 1] - 1;
+          let found = false;
+          while (low <= high) {
+            const middle = (low + high) >>> 1;
+            const candidate = input.rowIndices[middle];
+            if (candidate === column) { found = true; break; }
+            if (candidate < column) low = middle + 1;
+            else high = middle - 1;
+          }
+          if (!found) throw new Error("SuiteSparse AMD WASM requires a structurally symmetric CSC pattern.");
+        }
       }
 
       let apPointer = 0;
