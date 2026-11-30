@@ -55,6 +55,16 @@ describe("independent Q8 global model and assembly", () => {
     expect(assembled.force[2 * 2]).toBeCloseTo(1000 * 2 * 0.1 / 6, 8);
   });
 
+  it("keeps boundary quadrature independently selectable at three and five Gauss points", () => {
+    const model: Q8Model2D = { ...base, edgeTractions: [{ id: "t1", element: "e1", edge: 2, tx: 1000, ty: 0 }] };
+    const standard = assembleQ8GlobalSystem(model, "plane-stress", 3, 3);
+    const reference = assembleQ8GlobalSystem(model, "plane-stress", 3, 5);
+    expect(standard.externalResultant.x).toBeCloseTo(200, 10);
+    expect(reference.externalResultant.x).toBeCloseTo(200, 10);
+    expect(reference.force).toHaveLength(standard.force.length);
+    reference.force.forEach((value, index) => expect(value).toBeCloseTo(standard.force[index], 10));
+  });
+
   it("uses the outward edge normal and compressive sign convention for pressure", () => {
     const model: Q8Model2D = { ...base, edgePressures: [{ id: "p1", element: "e1", edge: 2, pressure: 1000 }] };
     const assembled = assembleQ8GlobalSystem(model);
