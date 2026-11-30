@@ -33,6 +33,11 @@ describe("matched-DOF Q4/Q8 Cook membrane benchmark", () => {
     expect(study.rows).toHaveLength(4);
     expect(study.stressIntegration).toContain("exact overlay partition");
     expect(study.stressIntegration).toContain("4×4 Gauss");
+    expect(study.refinedStressReference.divisionsX).toBe(24);
+    expect(study.refinedStressReference.divisionsY).toBe(20);
+    expect(study.refinedStressReference.nodalDofs).toBeGreaterThan(1642);
+    expect(study.refinedStressReference.integratedL2DifferenceFromPreviousQ8).toBeGreaterThanOrEqual(0);
+    expect(study.refinedStressReference.integratedEnergyDifferenceFromPreviousQ8).toBeGreaterThanOrEqual(0);
     const expectedGaps = [
       Math.abs(40 - 42) / 42,
       Math.abs(126 - 130) / 130,
@@ -65,6 +70,10 @@ describe("matched-DOF Q4/Q8 Cook membrane benchmark", () => {
         expect(result.stressTensorRelativeErrorToFineQ8Reference!).toBeGreaterThanOrEqual(0);
         expect(result.integratedStressL2ErrorToFineQ8Reference).not.toBeNull();
         expect(result.integratedStressEnergyErrorToFineQ8Reference).not.toBeNull();
+        expect(result.integratedStressL2ErrorToRefinedQ8Reference).not.toBeNull();
+        expect(result.integratedStressEnergyErrorToRefinedQ8Reference).not.toBeNull();
+        expect(result.integratedStressL2ErrorToRefinedQ8Reference!).toBeGreaterThanOrEqual(0);
+        expect(result.integratedStressEnergyErrorToRefinedQ8Reference!).toBeGreaterThanOrEqual(0);
         expect(result.integratedStressL2ErrorToFineQ8Reference!).toBeGreaterThanOrEqual(0);
         expect(result.integratedStressEnergyErrorToFineQ8Reference!).toBeGreaterThanOrEqual(0);
       }
