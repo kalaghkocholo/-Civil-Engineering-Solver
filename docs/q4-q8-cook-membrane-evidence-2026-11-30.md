@@ -2,9 +2,9 @@
 
 **Repository:** kalaghkocholo/-Civil-Engineering-Solver  
 **Branch:** main  
-**Evidence commit:** d1e1103077bd8585f294f80d91479906c3ae70a2  
-**Dedicated evidence workflow:** [run 46354073678](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46354073678) — success  
-**Artifact:** [q4-q8-cook-membrane-d1e1103077bd8585f294f80d91479906c3ae70a2](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46354073678/artifacts/15347815623)
+**Numerical evidence commit:** 79e52de88708b3d75b83e1cdb15b854aa988e3d6  
+**Dedicated evidence workflow:** [run 46354348847](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46354348847) — success  
+**Artifact:** [q4-q8-cook-membrane-79e52de88708b3d75b83e1cdb15b854aa988e3d6](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46354348847/artifacts/15347443123)
 
 ## Purpose and model
 
@@ -44,58 +44,62 @@ EAS5 Q4 has the smallest displacement-reference error in each pair. Q8 is substa
 
 ## Common physical-point stress evaluation
 
-Stress is not compared by matching unlike Gauss-point clouds. Instead, each formulation evaluates its own constitutive/hybrid/enhanced stress field at the same three fixed interior physical locations:
+Stress is not compared by matching unlike Gauss-point clouds. Each formulation evaluates its own compatible, hybrid or enhanced stress field at the same 25 interior physical points. The points form a 5×5 tensor grid in parent coordinates:
 
-| Sample | Parent coordinates (xi, eta) | Physical coordinates (x, y) |
-|---|---|---|
-| A | (0.37, 0.31) | (17.76, 26.7084) |
-| B | (0.61, 0.27) | (29.28, 34.1084) |
-| C | (0.83, 0.68) | (39.84, 50.6368) |
+\[
+\xi,\eta \in \{0.17,\ 0.33,\ 0.51,\ 0.69,\ 0.85\}.
+\]
 
-These are interior samples, away from the clamped boundary and loaded corners. Q4 standard uses direct compatible displacement strain recovery; Pian–Sumihara uses its condensed assumed-stress field; EAS5 includes the recovered enhanced strain parameters; Q8 uses its isoparametric displacement field. No nodal stress smoothing or Gauss-point extrapolation is used for these samples.
+The physical mapping is:
+
+\[
+x=48\xi,\qquad y=44\xi+44\eta-28\xi\eta.
+\]
+
+All points are strictly inside the trapezoid and avoid its loaded corners and clamped edge. Q4 standard uses direct compatible displacement-strain recovery; Pian–Sumihara uses its condensed assumed-stress field; EAS5 includes the recovered enhanced strain parameters; Q8 uses its isoparametric displacement field. No nodal stress smoothing or Gauss-point extrapolation is used for these samples.
 
 The finest Q8 solution (18×14, 1,642 nodal DOFs) is used as a **numerical comparison reference only**. It is not an exact 2D elasticity solution, an analytical stress field, or a certified error bound.
 
 ### Relative stress-tensor difference to the finest Q8 reference
 
-The metric is the combined three-sample tensor norm:
-[
-e_sigma =
-sqrt{
-rac{sum_p[(Deltasigma_{xx})^2+(Deltasigma_{yy})^2+2(Delta	au_{xy})^2]}
-{sum_p[sigma_{xx,ref}^2+sigma_{yy,ref}^2+2	au_{xy,ref}^2]}
+The metric is the combined 25-sample tensor norm:
+\[
+e_\sigma =
+\sqrt{
+\frac{\sum_p[(\Delta\sigma_{xx})^2+(\Delta\sigma_{yy})^2+2(\Delta\tau_{xy})^2]}
+{\sum_p[\sigma_{xx,ref}^2+\sigma_{yy,ref}^2+2\tau_{xy,ref}^2]}
 }.
-]
+\]
 
 | Pair | Standard Q4 | Pian–Sumihara Q4 | EAS5 Q4 | Q8 |
 |---|---:|---:|---:|---:|
-| 1 | 66.937% | 14.632% | 19.961% | 7.215% |
-| 2 | 30.300% | 8.459% | 11.505% | 2.839% |
-| 3 | 21.275% | 6.316% | 8.079% | 1.825% |
-| 4 | 11.117% | 2.129% | 1.489% | 0.000% |
+| 1 | 59.425% | 22.967% | 25.418% | 18.980% |
+| 2 | 34.427% | 9.312% | 16.789% | 6.469% |
+| 3 | 24.666% | 7.920% | 9.799% | 3.090% |
+| 4 | 8.017% | 2.008% | 2.515% | 0.000% |
 
 ### Relative von Mises difference to the finest Q8 reference
 
 | Pair | Standard Q4 | Pian–Sumihara Q4 | EAS5 Q4 | Q8 |
 |---|---:|---:|---:|---:|
-| 1 | 15.730% | 3.007% | 5.314% | 2.918% |
-| 2 | 20.830% | 8.407% | 7.001% | 1.787% |
-| 3 | 16.580% | 4.784% | 4.339% | 0.338% |
-| 4 | 2.713% | 1.103% | 0.983% | 0.000% |
+| 1 | 30.708% | 15.742% | 14.454% | 10.489% |
+| 2 | 17.441% | 6.236% | 10.008% | 4.211% |
+| 3 | 9.758% | 4.100% | 5.408% | 0.822% |
+| 4 | 3.766% | 1.277% | 1.620% | 0.000% |
 
-The three-point stress-tensor difference to the fine Q8 reference decreases with refinement for each formulation. The von Mises differences for Q4 PS/EAS5 are not strictly monotonic at every intermediate level; the raw stress components and the tensor-norm metric therefore remain important. At the finest matched pair, EAS5 Q4 is closer than Pian–Sumihara Q4 to this Q8 reference at the three selected points, while standard Q4 remains farther away.
+The expanded 25-point grid changes the relative Q4 ranking compared with the earlier three-point pilot: at the finest level, Pian–Sumihara is closer than EAS5 to the finest Q8 reference in both the tensor norm (2.008% versus 2.515%) and von Mises norm (1.277% versus 1.620%). EAS5 remains more accurate for the midpoint displacement QoI. This is a concrete demonstration that element ranking depends on the QoI and sampling definition.
 
 ### Change between adjacent refinement levels
 
-The following is the relative tensor-norm change across the three fixed samples between one mesh level and the next for the same formulation. It is a refinement-sensitivity diagnostic, not an error estimate:
+The following is the relative tensor-norm change across the 25 fixed samples between one mesh level and the next for the same formulation. It is a refinement-sensitivity diagnostic, not an error estimate:
 
 | Transition | Standard Q4 | Pian–Sumihara Q4 | EAS5 Q4 | Q8 |
 |---|---:|---:|---:|---:|
-| Pair 1 → 2 | 65.232% | 20.298% | 29.302% | 7.752% |
-| Pair 2 → 3 | 33.336% | 6.191% | 8.481% | 4.049% |
-| Pair 3 → 4 | 21.026% | 7.035% | 8.065% | 1.825% |
+| Pair 1 → 2 | 63.366% | 26.110% | 32.293% | 19.593% |
+| Pair 2 → 3 | 33.255% | 9.836% | 13.393% | 7.029% |
+| Pair 3 → 4 | 28.524% | 9.454% | 11.282% | 3.090% |
 
-Q8's sampled tensor change decreases at each transition. PS and EAS5 changes are not monotonic between every pair, despite their final errors to the finest Q8 numerical reference decreasing. This is a reason to retain additional refinement levels and broader stress-field validation before making stronger claims.
+For this 25-point diagnostic, the adjacent-level sampled tensor change decreases at every transition for all four formulations. This supports improved sampled-field stability with refinement, but does not prove full-field convergence or provide a certified stress error bound.
 
 ## Numerical health
 
@@ -110,10 +114,10 @@ Q4 uses sparse-direct Cholesky; Q8 uses its independent sparse-Cholesky path. Al
 
 ## Interpretation and limitations
 
-1. This is one classical plane-stress benchmark and three interior stress samples, not a complete stress-field comparison.
+1. This is one classical plane-stress benchmark and 25 interior stress samples, not a complete stress-field comparison.
 2. The 23.9642 displacement value is a canonical benchmark target, not a full independent 2D reference solution.
 3. The finest Q8 solution is a numerical comparison reference only. Because the reference is itself a finite-element solution, the reported differences are not exact errors or certified bounds.
-4. The three fixed samples do not establish global stress convergence, boundary-layer accuracy, singularity behavior, or mesh-independent maximum stress.
+4. The 25 samples do not establish boundary-layer accuracy, singularity behavior, or mesh-independent maximum stress.
 5. Adjacent-level stress changes are diagnostics; no formal stress convergence order is claimed for these nonuniform mesh-pair ratios.
 6. DOF gaps range from 2.31% to 4.76%. Runtime and peak memory are not benchmarked.
 7. This evidence is numerical verification for this fixture, not experimental validation, code compliance, safety certification or design approval.
@@ -121,8 +125,8 @@ Q4 uses sparse-direct Cholesky; Q8 uses its independent sparse-Cholesky path. Al
 
 ## Reproduction
 
-```bash
+\`\`\`bash
 npx vitest run src/fem/benchmarks/q4-q8-cook-membrane.test.ts
-```
+\`\`\`
 
 The dedicated GitHub Actions workflow stores the JSON numerical record and raw Vitest log as a 90-day artifact.
