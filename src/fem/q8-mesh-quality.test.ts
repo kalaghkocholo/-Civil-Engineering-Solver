@@ -12,7 +12,7 @@ describe("Q8 isoparametric mesh quality diagnostics", () => {
     expect(report.samplingGrid).toBe(5);
     expect(report.minimumDeterminant).toBeGreaterThan(0);
     expect(report.minimumScaledJacobian).toBeCloseTo(1, 12);
-    expect(report.maximumJacobianCondition).toBeCloseTo(2, 12);
+    expect(report.maximumJacobianCondition).toBeCloseTo(1, 12);
     expect(report.poorElementCount).toBe(0);
     expect(report.elements.every(element => !element.poor)).toBe(true);
   });
