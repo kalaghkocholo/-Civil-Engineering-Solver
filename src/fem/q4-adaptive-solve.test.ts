@@ -172,7 +172,7 @@ describe("multi-cycle adaptive Q4 solve", () => {
       targetResponseChange: 0.99,
       maxCycles: 3,
       maxDegreesOfFreedom: 2000,
-      markingFraction: 1,
+      markingFraction: 0.5,
       solverBackend: "sparse",
       sparseSolverOptions: { tolerance: 1e-8 },
       stagnationWindow: 10
