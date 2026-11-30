@@ -37,6 +37,9 @@ export type Q8CantileverStudyRow = {
   observedOrderFromPrevious: number | null;
   pointStressRelativeL2Error: number;
   integratedStressRelativeL2Error: number;
+  integratedSigmaXXRelativeL2Error: number;
+  integratedSigmaYYNormalizedL2Error: number;
+  integratedTauXYRelativeL2Error: number;
   interMeshStressRelativeL2Difference: number | null;
   stressObservedOrderFromPrevious: number | null;
   stressSampleCount: number;
@@ -164,6 +167,9 @@ type StressFieldSample = { sx: number; sy: number; txy: number; weight: number }
 type CantileverStressMetrics = {
   pointStressRelativeL2Error: number;
   integratedStressRelativeL2Error: number;
+  integratedSigmaXXRelativeL2Error: number;
+  integratedSigmaYYNormalizedL2Error: number;
+  integratedTauXYRelativeL2Error: number;
   samples: StressFieldSample[];
   stressSampleCount: number;
 };
@@ -204,6 +210,8 @@ function evaluateCantileverStressMetrics(
   const dx = (xMax - xMin) / cellsX, dy = (yMax - yMin) / cellsY;
   const samples: StressFieldSample[] = [];
   let integratedErrorSquared = 0, integratedReferenceSquared = 0;
+  let sigmaXXErrorSquared = 0, sigmaXXReferenceSquared = 0;
+  let sigmaYYErrorSquared = 0, tauXYErrorSquared = 0, tauXYReferenceSquared = 0;
   for (let ix = 0; ix < cellsX; ix++) for (let iy = 0; iy < cellsY; iy++) {
     const centreX = xMin + (ix + 0.5) * dx;
     const centreY = yMin + (iy + 0.5) * dy;
@@ -216,15 +224,24 @@ function evaluateCantileverStressMetrics(
       integratedErrorSquared += weight * ((actual.sx - reference.sx) ** 2
         + (actual.sy - reference.sy) ** 2 + 2 * (actual.txy - reference.txy) ** 2);
       integratedReferenceSquared += weight * tensorNormSquared(reference);
+      sigmaXXErrorSquared += weight * (actual.sx - reference.sx) ** 2;
+      sigmaXXReferenceSquared += weight * reference.sx ** 2;
+      sigmaYYErrorSquared += weight * actual.sy ** 2;
+      tauXYErrorSquared += weight * (actual.txy - reference.txy) ** 2;
+      tauXYReferenceSquared += weight * reference.txy ** 2;
       samples.push({ ...actual, weight });
     }
   }
-  if (!(pointReferenceSquared > 0) || !(integratedReferenceSquared > 0)) {
+  if (!(pointReferenceSquared > 0) || !(integratedReferenceSquared > 0)
+    || !(sigmaXXReferenceSquared > 0) || !(tauXYReferenceSquared > 0)) {
     throw new Error("Q8 cantilever stress reference has zero norm in the selected interior region.");
   }
   return {
     pointStressRelativeL2Error: Math.sqrt(pointErrorSquared / pointReferenceSquared),
     integratedStressRelativeL2Error: Math.sqrt(integratedErrorSquared / integratedReferenceSquared),
+    integratedSigmaXXRelativeL2Error: Math.sqrt(sigmaXXErrorSquared / sigmaXXReferenceSquared),
+    integratedSigmaYYNormalizedL2Error: Math.sqrt(sigmaYYErrorSquared / integratedReferenceSquared),
+    integratedTauXYRelativeL2Error: Math.sqrt(tauXYErrorSquared / tauXYReferenceSquared),
     samples,
     stressSampleCount
   };
