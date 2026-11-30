@@ -29,7 +29,7 @@ async function sendLink() {
   const callback = new URL(window.location.href);
   callback.hash = "";
   const { error } = await supabase.auth.signInWithOtp({ email: allowedEmail, options: { shouldCreateUser: false, emailRedirectTo: callback.toString() } });
-  if (error) { status.textContent = "ارسال لینک ناموفق بود. تنظیمات Redirect URL و ایمیل Supabase را بررسی کنید."; return; }
+  if (error) { const reason = [error.message, error.code ? "کد: " + error.code : "", error.status ? "HTTP: " + error.status : ""].filter(Boolean).join(" — "); status.textContent = "Supabase لینک را ارسال نکرد: " + (reason || "علت مشخص نشد"); return; }
   sendForm.hidden = true;
   status.textContent = "لینک ورود ارسال شد. ایمیل را باز کن و روی لینک ورود بزن؛ پس از بازگشت به این صفحه، درخواست تأیید نمایش داده می‌شود.";
 }
