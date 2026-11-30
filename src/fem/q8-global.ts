@@ -6,7 +6,7 @@
  * Q8 connectivity: CCW corner nodes [1,2,3,4], then midsides [12,23,34,41].
  */
 import type { Node2D, PlaneStressMaterial2D, NodalLoad2D } from "../domain/model";
-import { computeQ8ElementMatrices, q8ShapeFunctions } from "./q8-element";
+import { computeQ8ElementMatrices, q8ShapeFunctions, q8ShapeFunctionDerivatives } from "./q8-element";
 import { solveSparseCholesky } from "./sparse-cholesky";
 import { computePlanarMomentBalance } from "./equilibrium";
 import type { CSTFormulation } from "./plane-stress-cst";
@@ -272,14 +272,15 @@ function gauss5Points(): { xi: number; eta: number; weight: number }[] {
   return x.flatMap((xi, i) => x.map((eta, j) => ({ xi, eta, weight: w[i] * w[j] })));
 }
 function q8Jacobian(nodes: readonly Node2D[], xi: number, eta: number): { determinantJ: number } {
-  const h = 1e-6;
-  const shape = q8ShapeFunctions(xi, eta);
-  const dXi = nodes.reduce((sum, node, i) => sum + node.x * (q8ShapeFunctions(xi + h, eta)[i] - q8ShapeFunctions(xi - h, eta)[i]) / (2 * h), 0);
-  const dEta = nodes.reduce((sum, node, i) => sum + node.x * (q8ShapeFunctions(xi, eta + h)[i] - q8ShapeFunctions(xi, eta - h)[i]) / (2 * h), 0);
-  const dYXi = nodes.reduce((sum, node, i) => sum + node.y * (q8ShapeFunctions(xi + h, eta)[i] - q8ShapeFunctions(xi - h, eta)[i]) / (2 * h), 0);
-  const dYEta = nodes.reduce((sum, node, i) => sum + node.y * (q8ShapeFunctions(xi, eta + h)[i] - q8ShapeFunctions(xi, eta - h)[i]) / (2 * h), 0);
-  void shape;
-  const determinantJ = dXi * dYEta - dEta * dYXi;
+  const derivatives = q8ShapeFunctionDerivatives(xi, eta);
+  let dxDxi = 0, dxDeta = 0, dyDxi = 0, dyDeta = 0;
+  for (let i = 0; i < 8; i++) {
+    dxDxi += derivatives.dXi[i] * nodes[i].x;
+    dxDeta += derivatives.dEta[i] * nodes[i].x;
+    dyDxi += derivatives.dXi[i] * nodes[i].y;
+    dyDeta += derivatives.dEta[i] * nodes[i].y;
+  }
+  const determinantJ = dxDxi * dyDeta - dxDeta * dyDxi;
   if (!(determinantJ > 0) || !Number.isFinite(determinantJ)) throw new Error("Q8 body-force mapping has a non-positive Jacobian.");
   return { determinantJ };
 }
