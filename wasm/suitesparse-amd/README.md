@@ -1,0 +1,76 @@
+# SuiteSparse AMD WebAssembly backend
+
+This directory contains the narrow Civil C ABI wrapper and reproducible build recipe for
+SuiteSparse AMD 3.3.4. The upstream implementation is fetched at an immutable commit;
+no upstream algorithm source is forked or copied into this repository.
+
+## Pinned toolchain
+
+- SuiteSparse tag: v7.14.1
+- SuiteSparse commit: e202a5bcef55f5a780c26830ebd6ff13af193baf
+- AMD: 3.3.4
+- SuiteSparse_config: 7.14.1
+- Emscripten SDK: 7.0.1
+- emsdk repository commit: 9146b21a8350e85c9934cf570f7a6ceb7470623b
+- C ABI integer width: signed 32-bit CSC indices and permutations
+- Output: modularized ES module plus adjacent .wasm file
+
+The SuiteSparse v7.14.1 release includes AMD 3.3.4. AMD requires SuiteSparse_config
+7.11.0 or later. The build intentionally selects only AMD and SuiteSparse_config; it does
+not compile CHOLMOD, METIS, BLAS, LAPACK, Fortran or OpenMP.
+
+## Build and verify
+
+Install the pinned Emscripten SDK and native CMake/Ninja toolchain, then set:
+
+```bash
+export CIVIL_AMD_WORK_DIR=/tmp/civil-amd-build
+export CIVIL_AMD_WASM_OUT_DIR="$PWD/artifacts/amd-wasm"
+bash wasm/suitesparse-amd/build.sh
+```
+
+The script:
+1. fetches and checks out the exact SuiteSparse commit;
+2. builds native static AMD and SuiteSparse_config libraries;
+3. compiles and runs the native C ABI smoke test;
+4. builds the same upstream libraries for wasm32;
+5. links the C wrapper as a modularized ESM WebAssembly module;
+6. preserves the upstream AMD license and third-party notices;
+7. runs a Node.js smoke test against the actual generated WASM binary.
+
+The dedicated GitHub Actions workflow additionally runs the Vitest integration test that
+loads the generated WASM module, obtains a real AMD permutation and verifies that the
+existing sparse Cholesky solver recovers the same solution as Natural, RCM and the
+TypeScript exact-minimum-degree reference.
+
+## Runtime integration
+
+The TypeScript client creates a dedicated module Worker. The worker lazily loads
+`/wasm/suitesparse-amd.mjs`, copies CSC buffers into WASM memory, calls the checked C ABI,
+copies the permutation and AMD_INFO back out, and frees every temporary allocation.
+The main thread validates the version, status and permutation bijection before passing
+the permutation to sparse Cholesky.
+
+Copy the generated `suitesparse-amd.mjs` and `suitesparse-amd.wasm` files to the
+application's public `wasm/` directory during the deployment build. This backend is
+optional and must fail explicitly when the artifact is absent; callers can then select
+RCM themselves. There is no silent fallback and no change to the default ordering.
+
+## Safety and evidence boundaries
+
+- The C wrapper validates dimensions, CSC pointer monotonicity and row-index bounds
+  before calling AMD.
+- All allocations are owned by one WASM call and released in a `finally` block in the
+  TypeScript bridge.
+- The worker isolates the ordering operation from the UI thread.
+- Pthreads are intentionally disabled; this avoids SharedArrayBuffer and COOP/COEP
+  deployment requirements until parallel benefit is demonstrated.
+- The first integration test is a graph-level SPD integration fixture, not a production
+  Q4 mesh performance benchmark.
+- AMD's `AMD_LNZ` statistic is an approximate off-diagonal factor estimate, not the
+  actual Cholesky factor nonzero count. Use the factorization result for actual counts.
+- Do not change the production default ordering until matched Q4 benchmarks establish
+  a repeatable reduction in total ordering + factorization + solve cost while preserving
+  numerical equivalence and engineering equilibrium.
+
+See `docs/amd-ordering-evaluation.md` for the evaluation protocol and evidence gates.

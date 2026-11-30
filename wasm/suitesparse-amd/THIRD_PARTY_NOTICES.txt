@@ -1,0 +1,16 @@
+Third-party notices for the optional Civil SuiteSparse AMD WebAssembly module.
+
+1. SuiteSparse AMD 3.3.4
+   Copyright (c) 1996-2022, Timothy A. Davis, Patrick R. Amestoy, and Iain S. Duff.
+   SPDX-License-Identifier: BSD-3-Clause.
+   The complete upstream BSD 3-Clause license text is included in AMD-LICENSE.txt.
+
+2. SuiteSparse_config 7.14.1
+   Copyright (c) 2012-2025, Timothy A. Davis.
+   SPDX-License-Identifier: BSD-3-Clause (as identified by the upstream source and README).
+   The BSD 3-Clause terms are reproduced in AMD-LICENSE.txt; this notice preserves the
+   separate copyright attribution for SuiteSparse_config.
+
+The source is fetched from the official SuiteSparse repository at the immutable commit
+e202a5bcef55f5a780c26830ebd6ff13af193baf (tag v7.14.1). The build uses only the AMD
+and SuiteSparse_config C libraries; it does not bundle CHOLMOD or METIS.
