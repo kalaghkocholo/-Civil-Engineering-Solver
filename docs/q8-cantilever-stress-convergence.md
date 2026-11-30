@@ -48,7 +48,7 @@ The displacement and stress observed orders are separate quantities. Each row al
 
 ## Default mesh sequence and resource cap
 
-The default sequence is 6×2, 12×4, 24×8 and 36×12 Q8 elements. It provides four levels while keeping the finest structured mesh at 1,825 nodes / 3,650 nodal DOFs, below the study's 4,000-DOF cap. Both directional refinement ratios are reported. A scalar observed order is emitted only when the two axes are refined by the same ratio; otherwise the order is null to avoid masking anisotropic refinement effects. The geometric-mean ratio remains a compact mesh-size diagnostic, not a substitute for directional information. The 5×5 overlay is primary and the 3×3 comparison exposes sensitivity to quadrature density; a separate overlay-partition sensitivity study remains advisable.
+The default sequence is 6×2, 12×4, 24×8 and 36×12 Q8 elements. It provides four levels while keeping the finest structured mesh at 1,393 nodes / 2,786 nodal DOFs, below the study's 4,000-DOF cap. Both directional refinement ratios are reported. A scalar observed order is emitted only when the two axes are refined by the same ratio; otherwise the order is null to avoid masking anisotropic refinement effects. The geometric-mean ratio remains a compact mesh-size diagnostic, not a substitute for directional information. The 5×5 overlay is primary and the 3×3 comparison exposes sensitivity to quadrature density; a separate overlay-partition sensitivity study remains advisable.
 
 ## Limitations and next evidence gates
 
