@@ -35,8 +35,11 @@ export type Q4InglisGeometryDomainCase = {
   relativeResidual: number;
   forceBalanceRelative: number;
   apexStressConcentration: number;
+  /** Corner-sensitive diagnostic only: the apex is a polygon vertex for straight-sided geometry. */
   apexNormalizedError: number;
+  /** Corner-sensitive diagnostic only; the secant begins at the polygon vertex. */
   nearApexGradientNormalizedError: number;
+  /** Fixed physical points at offsets 0.1a, 0.25a and 0.5a; primary field-comparison metric. */
   offApexSampleCount: number;
   offApexRmsNormalizedError: number;
   offApexMaximumNormalizedError: number;
