@@ -1,6 +1,6 @@
 # Q8 cantilever: physical-point stress convergence protocol
 
-**Implementation:** `src/fem/q8-element.ts`, `src/fem/benchmarks/q8-cantilever.ts`  
+**Implementation:** `src/fem/q8-element.ts`, `src/fem/benchmarks/q8-cantilever.ts`, `src/fem/benchmarks/q8-cantilever.test.ts`, `.github/workflows/q8-cantilever-stress-evidence.yml`  
 **Status:** implemented study protocol; numerical evidence must be generated and reviewed separately.
 
 ## Purpose
@@ -51,6 +51,6 @@ The default sequence is 6×2, 12×4, 24×8 and 36×12 Q8 elements. It provides f
 1. The Airy/Saint-Venant field is approximate and should not be interpreted as an exact global 2D reference.
 2. The selected interior region and point set are fixed protocol choices; a sensitivity study of excluded end strips and sample placement remains useful.
 3. Four levels permit an observed-order diagnostic but do not by themselves establish asymptotic convergence.
-4. No numerical study result or pass/fail conclusion is implied by this implementation document.
+4. The opt-in evidence test emits a versioned JSON record; the dedicated GitHub Actions workflow stores that JSON and its execution log as a 90-day artifact. No numerical study result or pass/fail conclusion is implied by this implementation document.
 5. A separate analytical/manufactured 2D elasticity reference and an independent solver comparison would strengthen validation.
 6. Zienkiewicz–Zhu superconvergent patch recovery remains a separate future a-posteriori estimator; it is not substituted for direct displacement-based physical-point stress evaluation here.
