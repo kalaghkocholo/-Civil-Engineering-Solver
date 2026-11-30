@@ -12,7 +12,8 @@ import { evaluateQ4ElementQuality, summarizeQ4MeshQuality, type Q4ElementQuality
 import type { CSTFormulation } from "./plane-stress-cst";
 import type { PlaneStressQ4Result, Q4ElementFormulation } from "./plane-stress-q4";
 import type { Q4HangingNodeConstraint } from "./q4-hanging-node";
-import { solveSparseCholesky, solveSparseCholeskyWithAmdPermutation } from "./sparse-cholesky";
+import { solveSparseCholesky } from "./sparse-cholesky";
+import { solveSparseCholeskyWithAmdPermutation } from "./suitesparse-amd-solver";
 import { orderSparseMatrixWithSuiteSparseAmd } from "./suitesparse-amd-wasm";
 import type { SuiteSparseAmdOrderingResult } from "./suitesparse-amd-adapter";
 import { assessQ4Formulation, type Q4FormulationBehavior } from "./q4-formulation-advisor";
@@ -26,7 +27,7 @@ export type SparsePlaneStressQ4Result = PlaneStressQ4Result & {
   solver: {
     method: "jacobi-preconditioned-conjugate-gradient" | "incomplete-cholesky-zero-fill-pcg" | "sparse-direct-cholesky";
     iterations: number; relativeResidual: number; preconditionerShift: number;
-    factorNonzeros?: number; fillInNonzeros?: number; ordering?: "natural" | "rcm" | "minimum-degree";
+    factorNonzeros?: number; fillInNonzeros?: number; ordering?: "natural" | "rcm" | "minimum-degree" | "amd";
     requestedPreconditioner: "auto" | "jacobi" | "ichol0"; fallbackReason: string | null;
   };
 };
@@ -56,6 +57,11 @@ type PreparedSparseQ4System = {
   nodeIndex: Map<string, number>;
   stiffness: SparseRows;
   force: number[];
+  prescribed: Map<number, number>;
+  tractionX: number;
+  tractionY: number;
+  bodyX: number;
+  bodyY: number;
   elementData: Map<string, Q4ElementData>;
   qualityRecords: Q4ElementQuality[];
   mpc: Q4MpcTransformation;
@@ -610,7 +616,7 @@ function prepareSparseQ4System(
   }
   return {
     model, formulation, elementFormulation, formulationSelection, dofCount, nodeIndex,
-    stiffness, force, elementData, qualityRecords, mpc, reducedSize, freeIndependent,
+    stiffness, force, prescribed, tractionX, tractionY, bodyX, bodyY, elementData, qualityRecords, mpc, reducedSize, freeIndependent,
     rhs, reducedRows, diagonal, multiply, requestedPreconditioner, tolerance, maxIterations, options
   };
 }
@@ -625,7 +631,7 @@ function finalizeSparseQ4System(
 ): SparsePlaneStressQ4Result {
   const {
     model, formulation, elementFormulation, formulationSelection, dofCount, nodeIndex,
-    stiffness, force, elementData, qualityRecords, mpc, reducedSize, freeIndependent
+    stiffness, force, prescribed, tractionX, tractionY, bodyX, bodyY, elementData, qualityRecords, mpc, reducedSize, freeIndependent
   } = prepared;
   const independentU = Array(reducedSize).fill(0) as number[];
   mpc.fixedIndependent.forEach((value, index) => { independentU[index] = value; });
@@ -705,7 +711,7 @@ export function solveQ4_2DSparse(
     throw new Error("SuiteSparse AMD ordering is asynchronous; use solveQ4_2DSparseWithSuiteSparseAmd.");
   }
   const prepared = prepareSparseQ4System(model, formulation, options, hangingNodeConstraints);
-  const { reducedRows, rhs, diagonal, multiply, requestedPreconditioner } = prepared;
+  const { reducedRows, rhs, diagonal, multiply, requestedPreconditioner, tolerance, maxIterations } = prepared;
   let preconditioner: Preconditioner;
   let solved: ReturnType<typeof pcg>;
   let fallbackReason: string | null = null;
