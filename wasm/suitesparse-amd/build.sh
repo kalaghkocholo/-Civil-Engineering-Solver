@@ -34,6 +34,12 @@ git -C "$SUITESPARSE_DIR" fetch --depth=1 origin "refs/tags/v7.14.1:refs/tags/v7
 test "$(git -C "$SUITESPARSE_DIR" rev-parse 'refs/tags/v7.14.1^{commit}')" = "$SUITESPARSE_COMMIT"
 git -C "$SUITESPARSE_DIR" checkout --detach "$SUITESPARSE_COMMIT"
 test "$(git -C "$SUITESPARSE_DIR" rev-parse HEAD)" = "$SUITESPARSE_COMMIT"
+git -C "$SUITESPARSE_DIR" reset --hard "$SUITESPARSE_COMMIT"
+git -C "$SUITESPARSE_DIR" clean -fdx
+rm -rf "$NATIVE_BUILD_DIR" "$WASM_BUILD_DIR"
+rm -f "$OUT_DIR/suitesparse-amd.mjs" "$OUT_DIR/suitesparse-amd.wasm" \
+  "$OUT_DIR/AMD-LICENSE.txt" "$OUT_DIR/SUITESPARSE_CONFIG-LICENSE.txt" \
+  "$OUT_DIR/THIRD_PARTY_NOTICES.txt" "$OUT_DIR/BUILD-METADATA.txt"
 cmake --version | grep -F "cmake version $CMAKE_VERSION" >/dev/null
 test "$(ninja --version)" = "$NINJA_VERSION"
 EMCC_VERSION="$(emcc --version | head -n 1)"
