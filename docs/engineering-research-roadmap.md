@@ -679,7 +679,7 @@ Implemented on `main` after the original homogeneous/chained hanging-node regres
 ## 14.17 SuiteSparse AMD C/WASM implementation and sparse-Cholesky integration (2026-11-30)
 
 - [x] Added a narrow C11 ABI wrapper for upstream `amd_order`, with compile-time enforcement of AMD 3.3.4 and runtime version identification.
-- [x] Added C-side validation for dimensions, CSC pointer origin/monotonicity/end offset and row-index bounds before crossing into SuiteSparse.
+- [x] Added C-side validation for dimensions, CSC pointer origin/monotonicity/end offset, strictly sorted unique row indices, and structural symmetry before crossing into SuiteSparse.
 - [x] Added a pinned build recipe using SuiteSparse v7.14.1 commit `e202a5bcef55f5a780c26830ebd6ff13af193baf`, AMD 3.3.4, SuiteSparse_config 7.14.1, and Emscripten SDK 7.0.1 pinned to emsdk commit `9146b21a8350e85c9934cf570f7a6ceb7470623b`.
 - [x] Build recipe selects only AMD and SuiteSparse_config static libraries; it does not compile CHOLMOD, METIS, BLAS/LAPACK, Fortran or OpenMP.
 - [x] Added a native C smoke fixture and an actual generated-WASM Node smoke script. Both verify the version, a real AMD permutation, AMD_INFO and malformed CSC rejection.
