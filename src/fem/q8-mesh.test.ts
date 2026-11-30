@@ -10,7 +10,7 @@ describe("structured conforming Q8 rectangle mesh", () => {
     expect(model.elements).toHaveLength(6);
     // Q8 structured topology: corners + horizontal + vertical edge nodes.
     expect(model.nodes).toHaveLength((3 + 1) * (2 + 1) + 3 * (2 + 1) + (3 + 1) * 2);
-    expect(model.nodes.every(node => !node.id.includes("-1-1") || node.x !== 2 || node.y !== 1)).toBe(true);
+    expect(model.nodes.every(node => {\n      const match = /q8-n-(\\d+)-(\\d+)/.exec(node.id);\n      return match !== null && !(Number(match[1]) % 2 === 1 && Number(match[2]) % 2 === 1);\n    })).toBe(true);
     expect(new Set(model.nodes.map(node => node.id)).size).toBe(model.nodes.length);
   });
 
