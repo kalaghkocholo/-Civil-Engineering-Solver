@@ -12,10 +12,10 @@ const nodes: [Node2D, Node2D, Node2D, Node2D, Node2D, Node2D, Node2D, Node2D] = 
   { id: "n2", x: 1, y: -1 },
   { id: "n3", x: 1, y: 1 },
   { id: "n4", x: -1, y: 1 },
-  { id: "n5", x: 0, y: -1.12 },
-  { id: "n6", x: 1.12, y: 0 },
-  { id: "n7", x: 0, y: 1.12 },
-  { id: "n8", x: -1.12, y: 0 }
+  { id: "n5", x: 0.05, y: -1.12 },
+  { id: "n6", x: 1.18, y: 0.08 },
+  { id: "n7", x: -0.03, y: 1.16 },
+  { id: "n8", x: -1.09, y: -0.04 }
 ];
 const material: PlaneStressMaterial2D = { id: "steel", E: 210e9, nu: 0.3, thickness: 0.01 };
 
