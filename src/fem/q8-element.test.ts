@@ -3,6 +3,7 @@ import type { Node2D, PlaneStressMaterial2D } from "../domain/model";
 import {
   computeQ8ElementMatrices,
   evaluateQ8ElementStateAtNaturalPoint,
+  evaluateQ8ElementStateAtPhysicalPoint,
   q8ShapeFunctionDerivatives,
   q8ShapeFunctions
 } from "./q8-element";
@@ -163,4 +164,25 @@ describe("Q8 isoparametric reference element", () => {
     [inverted[1], inverted[3]] = [inverted[3], inverted[1]];
     expect(() => computeQ8ElementMatrices(inverted, material)).toThrow(/Jacobian/);
   });
+
+  it("recovers the exact Q8 state at a physical point through inverse isoparametric mapping", () => {
+    const displacement = nodes.flatMap(node => [
+      0.7 + 0.03 * node.x - 0.02 * node.y,
+      -0.4 + 0.05 * node.x + 0.08 * node.y
+    ]) as [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
+    const xi = 0.31, eta = -0.27;
+    const shape = q8ShapeFunctions(xi, eta);
+    const x = shape.reduce((sum, value, index) => sum + value * nodes[index].x, 0);
+    const y = shape.reduce((sum, value, index) => sum + value * nodes[index].y, 0);
+    const state = evaluateQ8ElementStateAtPhysicalPoint(nodes, material, displacement, x, y);
+    expect(state.naturalCoordinates.xi).toBeCloseTo(xi, 10);
+    expect(state.naturalCoordinates.eta).toBeCloseTo(eta, 10);
+    expect(state.mappingResidual).toBeLessThan(1e-10);
+    expect(state.physicalPoint.x).toBe(x);
+    expect(state.physicalPoint.y).toBe(y);
+    expect(state.strain.ex).toBeCloseTo(0.03, 11);
+    expect(state.strain.ey).toBeCloseTo(0.08, 11);
+    expect(state.strain.gammaXY).toBeCloseTo(0.03, 11);
+  });
+
 });
