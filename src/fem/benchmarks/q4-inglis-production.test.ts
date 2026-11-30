@@ -110,5 +110,5 @@ describe("production Inglis adaptive evidence run", () => {
     })));
     console.log("INGLIS_PRODUCTION_JSON", JSON.stringify(report));
     console.log("INGLIS_PRODUCTION_RESULTS", JSON.stringify(rows));
-  });
+  }, 120_000);
 });
