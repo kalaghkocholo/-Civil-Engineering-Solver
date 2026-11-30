@@ -36,6 +36,15 @@ function rejectAll(error: Error): void {
   }
 }
 
+function allocateRequestId(): number {
+  for (let attempt = 0; attempt <= pending.size; attempt++) {
+    const id = nextRequestId;
+    nextRequestId = nextRequestId >= 0x7fffffff ? 1 : nextRequestId + 1;
+    if (!pending.has(id)) return id;
+  }
+  throw new Error("SuiteSparse AMD request identifier space is unexpectedly exhausted.");
+}
+
 function getWorker(): Worker {
   if (worker) return worker;
   const instance = new Worker(new URL("./suitesparse-amd-wasm.worker.ts", import.meta.url), {
@@ -83,7 +92,13 @@ export async function orderSparseMatrixWithSuiteSparseAmd(
   const inputNonzeros = csc.rowIndices.length;
 
   const response = await new Promise<Extract<WorkerResponse, { ok: true }>>((resolve, reject) => {
-    const id = nextRequestId++;
+    let id: number;
+    try {
+      id = allocateRequestId();
+    } catch (error) {
+      reject(error instanceof Error ? error : new Error(String(error)));
+      return;
+    }
     const timeout = setTimeout(() => {
       const error = new Error("SuiteSparse AMD WebAssembly ordering timed out; the worker was terminated.");
       rejectAll(error);
