@@ -42,6 +42,7 @@ No second production FEM engine, Rust/WASM engine, C++ engine integration, gener
 ## 5. Benchmark and evidence limitations
 
 - Analytical benchmarks verify selected mathematical behaviours under stated assumptions; they do not by themselves establish experimental validation or design safety.
+- The Q4/Q8 Cook membrane comparison now includes four near-matched-DOF levels and direct stress evaluation at three common physical interior points. Stress differences are measured against the finest Q8 numerical solution, not an exact 2D reference; three-point results do not establish full-field stress convergence, stress bounds or design-grade validation. See `docs/q4-q8-cook-membrane-evidence-2026-11-30.md`.
 - Kirsch and Inglis references describe idealized infinite-plate solutions, while numerical studies use finite domains and discretized boundaries. Domain and geometry effects must remain visible.
 - Inglis Q4/CST comparisons share mesh nodes and related numerical infrastructure; they are formulation cross-checks, not independent software validation.
 - The L-shaped Williams exponent and finite-radius stress trends are diagnostics affected by finite-domain loading, mesh and sampling choices.
