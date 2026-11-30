@@ -99,10 +99,28 @@ export type Q8CantileverLogLogFit = {
   diagnostic: string;
 };
 
+export type Q8CantileverGciDiagnostic = {
+  gridSequence: [{ divisionsX: number; divisionsY: number }, { divisionsX: number; divisionsY: number }, { divisionsX: number; divisionsY: number }];
+  refinementRatio: number;
+  safetyFactor: number;
+  observedOrder: number | null;
+  extrapolatedValue: number | null;
+  fineGridGciPercent: number | null;
+  mediumGridGciPercent: number | null;
+  asymptoticRatio: number | null;
+  asymptoticCandidate: boolean;
+  diagnostic: string;
+};
+
 export type Q8CantileverStudy = {
   convergenceDiagnostics: {
     stressErrorLogLogFit: Q8CantileverLogLogFit;
     displacementErrorLogLogFit: Q8CantileverLogLogFit;
+  };
+  gridConvergence: {
+    tipDeflection: Q8CantileverGciDiagnostic;
+    interiorSigmaXX: Q8CantileverGciDiagnostic;
+    interpretation: string;
   };
   assumptions: {
     reference: "Timoshenko beam approximation";
@@ -112,6 +130,57 @@ export type Q8CantileverStudy = {
   };
   rows: Q8CantileverStudyRow[];
 };
+
+function computeUniformGridGci(
+  rows: Q8CantileverStudyRow[],
+  valueAt: (row: Q8CantileverStudyRow) => number,
+  safetyFactor = 1.25
+): Q8CantileverGciDiagnostic {
+  const gridSequence = [
+    { divisionsX: 6, divisionsY: 2 },
+    { divisionsX: 12, divisionsY: 4 },
+    { divisionsX: 24, divisionsY: 8 }
+  ] as const;
+  const selected = gridSequence.map(grid => rows.find(row =>
+    row.divisionsX === grid.divisionsX && row.divisionsY === grid.divisionsY
+  ));
+  const unavailable = (diagnostic: string): Q8CantileverGciDiagnostic => ({
+    gridSequence: [...gridSequence], refinementRatio: 2, safetyFactor,
+    observedOrder: null, extrapolatedValue: null, fineGridGciPercent: null,
+    mediumGridGciPercent: null, asymptoticRatio: null, asymptoticCandidate: false, diagnostic
+  });
+  if (selected.some(row => row === undefined)) {
+    return unavailable("GCI requires the nested 6x2, 12x4 and 24x8 mesh triplet; this study does not contain all three levels.");
+  }
+  const values = selected.map(row => valueAt(row!));
+  if (!values.every(Number.isFinite) || values.some(value => value === 0)) {
+    return unavailable("GCI is unavailable because at least one selected quantity is zero or non-finite.");
+  }
+  const fine = values[2], medium = values[1], coarse = values[0];
+  const differenceFine = medium - fine;
+  const differenceCoarse = coarse - medium;
+  if (differenceFine === 0 || differenceCoarse === 0 || Math.sign(differenceFine) !== Math.sign(differenceCoarse)) {
+    return unavailable("GCI is withheld because the three-grid sequence is not strictly monotone.");
+  }
+  const observedOrder = Math.log(Math.abs(differenceCoarse / differenceFine)) / Math.log(2);
+  if (!(observedOrder > 0) || !Number.isFinite(observedOrder)) {
+    return unavailable("GCI is withheld because the three-grid apparent order is not positive and finite.");
+  }
+  const denominator = 2 ** observedOrder - 1;
+  const extrapolatedValue = fine + (fine - medium) / denominator;
+  const fineGridGciPercent = safetyFactor * Math.abs((fine - medium) / fine) / denominator * 100;
+  const mediumGridGciPercent = safetyFactor * Math.abs((medium - coarse) / medium) / denominator * 100;
+  const asymptoticRatio = mediumGridGciPercent / (2 ** observedOrder * fineGridGciPercent);
+  const asymptoticCandidate = Number.isFinite(asymptoticRatio) && Math.abs(asymptoticRatio - 1) <= 0.1;
+  return {
+    gridSequence: [...gridSequence], refinementRatio: 2, safetyFactor,
+    observedOrder, extrapolatedValue, fineGridGciPercent, mediumGridGciPercent,
+    asymptoticRatio, asymptoticCandidate,
+    diagnostic: asymptoticCandidate
+      ? "The three-grid GCI ratio is within 10% of the asymptotic value; this is a diagnostic candidate, not independent validation."
+      : "A three-grid GCI estimate is available, but the asymptotic-range consistency check is not satisfied."
+  };
+}
 
 function fitLogLogError(
   resolutions: Q8CantileverResolution[],
@@ -671,6 +740,17 @@ export function runQ8CantileverStudy(
       displacementErrorLogLogFit: fitLogLogError(
         resolutions, rows.map(row => row.relativeDeflectionError), options
       )
+    },
+    gridConvergence: {
+      tipDeflection: computeUniformGridGci(rows, row => row.tipDeflection),
+      interiorSigmaXX: computeUniformGridGci(rows, row => {
+        const sample = row.physicalStressSamples.find(point =>
+          Math.abs(point.x - 0.47 * options.length) <= options.length * 1e-10
+          && Math.abs(point.y - (options.height / 2 + 0.13 * options.height)) <= options.height * 1e-10
+        );
+        return sample?.stress.sx ?? Number.NaN;
+      }),
+      interpretation: "GCI is computed only on the geometrically similar 6x2, 12x4, 24x8 triplet with constant refinement ratio 2. It applies to the numerical QoI, not to the approximate Timoshenko/Airy reference error. Values are withheld when monotone three-grid convergence or a positive apparent order is absent. The asymptotic ratio is reported as a diagnostic, not a pass certificate."
     },
     assumptions: {
       reference: "Timoshenko beam approximation",
