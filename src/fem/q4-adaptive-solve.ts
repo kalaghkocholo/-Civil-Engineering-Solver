@@ -92,7 +92,13 @@ export type Q4AdaptiveCycleRecord = {
   cycle: number;
   nodes: number;
   elements: number;
+  /** Backward-compatible alias for nodalDofs; not the reduced solve size. */
   degreesOfFreedom: number;
+  nodalDofs: number;
+  mpcDependentDofs: number;
+  independentDofs: number;
+  dirichletConstrainedDofs: number;
+  solverDofs: number;
   totalErrorEnergy: number;
   globalRelativeError: number;
   maximumDisplacement: number;
@@ -158,7 +164,7 @@ export type Q4AdaptiveSolveOptions = {
   maxCycles?: number;
   /** Stop when the heuristic global relative indicator is at or below this value. */
   targetGlobalRelativeIndicator?: number;
-  /** User-configured DOF ceiling; dense is capped at 300 and sparse at 10,000 total DOFs. */
+  /** User-configured ceiling on nominal nodal displacement DOFs (2 × nodes); dense is capped at 300 and sparse at 10,000 nominal DOFs. */
   maxDegreesOfFreedom?: number;
   /** A cycle is stagnant when its relative indicator reduction is below this threshold. */
   minRelativeIndicatorReduction?: number;
@@ -203,7 +209,12 @@ function createCycleRecord(
     cycle,
     nodes: model.nodes.length,
     elements: model.elements.length,
-    degreesOfFreedom: 2 * model.nodes.length,
+    degreesOfFreedom: solve.dofAccounting.nodalDofs,
+    nodalDofs: solve.dofAccounting.nodalDofs,
+    mpcDependentDofs: solve.dofAccounting.mpcDependentDofs,
+    independentDofs: solve.dofAccounting.independentDofs,
+    dirichletConstrainedDofs: solve.dofAccounting.dirichletConstrainedDofs,
+    solverDofs: solve.dofAccounting.solverDofs,
     totalErrorEnergy: estimate.totalErrorEnergy,
     globalRelativeError: estimate.globalRelativeError,
     maximumDisplacement: solve.maxDisplacement,
@@ -227,8 +238,10 @@ function createCycleRecord(
 /**
  * Runs repeated local Q4 refinement cycles. Stopping uses the heuristic
  * recovery/jump indicator, stagnation, cycle and DOF limits; it is not a
- * certified error-convergence test. Dense solving is capped at 300 total DOFs;
- * sparse MPC-aware PCG is capped at 10,000 total DOFs.
+ * certified error-convergence test. DOF budgets are based on nominal nodal
+ * displacement DOFs (2 × nodes), while history separately reports the actual
+ * free reduced-system dimension after MPC and prescribed-displacement elimination.
+ * Dense solving is capped at 300 nominal DOFs; sparse solving at 10,000 nominal DOFs.
  */
 export function solveQ4Adaptive(
   initialModel: PlaneStressQ4Model,
