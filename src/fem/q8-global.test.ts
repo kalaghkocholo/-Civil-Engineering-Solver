@@ -71,7 +71,7 @@ describe("independent Q8 global model and assembly", () => {
     const secondNodes: Node2D[] = [
       { id: "n9", x: 4, y: 0 }, { id: "n10", x: 4, y: 1 },
       { id: "n11", x: 3, y: 0 }, { id: "n12", x: 4, y: 0.5 },
-      { id: "n13", x: 3, y: 1 }, { id: "n14", x: 2, y: 0.5 }
+      { id: "n13", x: 3, y: 1 }
     ];
     const model: Q8Model2D = {
       ...base, nodes: [...nodes, ...secondNodes],
