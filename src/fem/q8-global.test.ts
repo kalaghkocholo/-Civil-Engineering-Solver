@@ -139,6 +139,29 @@ describe("independent Q8 global model and assembly", () => {
   });
 
 
+  it("reproduces an affine displacement patch across a multi-element Q8 mesh", () => {
+    const ex = 1.2e-4, ey = -0.7e-4, gamma = 0.9e-4;
+    const translationX = 2.5e-3, translationY = -1.7e-3;
+    const supports = twoElementPatch.nodes.map(node => ({
+      node: node.id,
+      ux: translationX + ex * node.x + 0.5 * gamma * node.y,
+      uy: translationY + 0.5 * gamma * node.x + ey * node.y
+    }));
+    const result = solveQ8_2D({ ...twoElementPatch, supports });
+    for (const node of twoElementPatch.nodes) {
+      expect(result.displacement[node.id].ux).toBeCloseTo(
+        translationX + ex * node.x + 0.5 * gamma * node.y, 13
+      );
+      expect(result.displacement[node.id].uy).toBeCloseTo(
+        translationY + 0.5 * gamma * node.x + ey * node.y, 13
+      );
+    }
+    expect(result.solver.dimension).toBe(0);
+    expect(result.dofAccounting).toEqual({ nodalDofs: 26, dirichletConstrainedDofs: 26, solverDofs: 0 });
+    expect(result.forceBalance.resultant).toBeLessThan(1e-5);
+    expect(Math.abs(result.momentBalance.residual)).toBeLessThan(1e-5);
+  });
+
   it("solves a restrained two-element Q8 patch without hidden mechanisms", () => {
     const model: Q8Model2D = {
       ...twoElementPatch,
