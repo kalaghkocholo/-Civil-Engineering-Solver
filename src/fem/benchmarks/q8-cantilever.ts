@@ -1,6 +1,7 @@
 import type { Q8Model2D } from "../../domain/model";
 import { generateStructuredQ8Rectangle } from "../mesh-generator";
 import { solveQ8_2D } from "../q8-global";
+import { evaluateQ8ElementStateAtPhysicalPoint } from "../q8-element";
 
 export type Q8CantileverOptions = {
   length?: number;
@@ -34,6 +35,12 @@ export type Q8CantileverStudyRow = {
   elapsedMs: number;
   refinementRatioFromPrevious: number | null;
   observedOrderFromPrevious: number | null;
+  pointStressRelativeL2Error: number;
+  integratedStressRelativeL2Error: number;
+  interMeshStressRelativeL2Difference: number | null;
+  stressObservedOrderFromPrevious: number | null;
+  stressSampleCount: number;
+  stressIntegrationPointCount: number;
 };
 
 export type Q8CantileverStudy = {
@@ -89,6 +96,148 @@ function createCantileverModel(
   };
 }
 
+
+type RecoveredQ8Element = {
+  nodes: [import("../../domain/model").Node2D, import("../../domain/model").Node2D, import("../../domain/model").Node2D,
+    import("../../domain/model").Node2D, import("../../domain/model").Node2D, import("../../domain/model").Node2D,
+    import("../../domain/model").Node2D, import("../../domain/model").Node2D];
+  material: Q8Model2D["materials"][number];
+  displacement: [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
+  minX: number; maxX: number; minY: number; maxY: number;
+};
+
+function buildStressRecovery(model: Q8Model2D, result: ReturnType<typeof solveQ8_2D>): RecoveredQ8Element[] {
+  const nodeById = new Map(model.nodes.map(node => [node.id, node]));
+  const materialById = new Map(model.materials.map(material => [material.id, material]));
+  return model.elements.map(element => {
+    const nodes = element.nodes.map(id => {
+      const node = nodeById.get(id);
+      if (!node) throw new Error(`Q8 stress recovery found missing node ${id}.`);
+      return node;
+    }) as RecoveredQ8Element["nodes"];
+    const material = materialById.get(element.material);
+    if (!material) throw new Error(`Q8 stress recovery found missing material ${element.material}.`);
+    const displacement = element.nodes.flatMap(id => {
+      const value = result.displacement[id];
+      if (!value) throw new Error(`Q8 stress recovery found missing displacement for node ${id}.`);
+      return [value.ux, value.uy];
+    }) as RecoveredQ8Element["displacement"];
+    return {
+      nodes, material, displacement,
+      minX: Math.min(...nodes.map(node => node.x)), maxX: Math.max(...nodes.map(node => node.x)),
+      minY: Math.min(...nodes.map(node => node.y)), maxY: Math.max(...nodes.map(node => node.y))
+    };
+  });
+}
+
+function stressAtPhysicalPoint(elements: RecoveredQ8Element[], x: number, y: number, tolerance: number) {
+  for (const element of elements) {
+    if (x < element.minX - tolerance || x > element.maxX + tolerance
+      || y < element.minY - tolerance || y > element.maxY + tolerance) continue;
+    try {
+      return evaluateQ8ElementStateAtPhysicalPoint(
+        element.nodes, element.material, element.displacement, x, y, "plane-stress"
+      ).stress;
+    } catch {
+      // A point inside an element's axis-aligned bounds may still lie outside
+      // a curved element; continue until the containing element is found.
+    }
+  }
+  throw new Error(`No Q8 element contains physical stress sample (${x}, ${y}).`);
+}
+
+function saintVenantStress(x: number, yFromCentre: number, options: Required<Q8CantileverOptions>) {
+  const { length, height, thickness, tipLoad } = options;
+  return {
+    sx: 12 * tipLoad * (length - x) * yFromCentre / (thickness * height ** 3),
+    sy: 0,
+    txy: -3 * tipLoad / (2 * thickness * height) * (1 - 4 * yFromCentre ** 2 / height ** 2)
+  };
+}
+
+function tensorNormSquared(stress: { sx: number; sy: number; txy: number }): number {
+  return stress.sx ** 2 + stress.sy ** 2 + 2 * stress.txy ** 2;
+}
+
+type StressFieldSample = { sx: number; sy: number; txy: number; weight: number };
+type CantileverStressMetrics = {
+  pointStressRelativeL2Error: number;
+  integratedStressRelativeL2Error: number;
+  samples: StressFieldSample[];
+  stressSampleCount: number;
+};
+
+function evaluateCantileverStressMetrics(
+  model: Q8Model2D,
+  result: ReturnType<typeof solveQ8_2D>,
+  options: Required<Q8CantileverOptions>
+): CantileverStressMetrics {
+  const recovery = buildStressRecovery(model, result);
+  const tolerance = Math.max(options.length, options.height) * 1e-9;
+  const pointXs = [0.23, 0.47, 0.73];
+  const pointYs = [-0.37, -0.13, 0.13, 0.37];
+  let pointErrorSquared = 0, pointReferenceSquared = 0;
+  let stressSampleCount = 0;
+  for (const xRatio of pointXs) for (const yRatio of pointYs) {
+    const x = xRatio * options.length;
+    const y = options.height / 2 + yRatio * options.height;
+    const actual = stressAtPhysicalPoint(recovery, x, y, tolerance);
+    const reference = saintVenantStress(x, yRatio * options.height, options);
+    pointErrorSquared += (actual.sx - reference.sx) ** 2
+      + (actual.sy - reference.sy) ** 2 + 2 * (actual.txy - reference.txy) ** 2;
+    pointReferenceSquared += tensorNormSquared(reference);
+    stressSampleCount++;
+  }
+
+  // A mesh-independent physical quadrature overlay on the interior rectangle.
+  // The first/last 20% of the beam length and outer 10% of its height are excluded
+  // to avoid clamp/load-end boundary layers and edge effects.
+  const xMin = 0.2 * options.length, xMax = 0.8 * options.length;
+  const yMin = -0.4 * options.height, yMax = 0.4 * options.height;
+  const cellsX = 8, cellsY = 4, gauss = [-1 / Math.sqrt(3), 1 / Math.sqrt(3)];
+  const dx = (xMax - xMin) / cellsX, dy = (yMax - yMin) / cellsY;
+  const samples: StressFieldSample[] = [];
+  let integratedErrorSquared = 0, integratedReferenceSquared = 0;
+  for (let ix = 0; ix < cellsX; ix++) for (let iy = 0; iy < cellsY; iy++) {
+    const centreX = xMin + (ix + 0.5) * dx;
+    const centreY = yMin + (iy + 0.5) * dy;
+    for (const gx of gauss) for (const gy of gauss) {
+      const x = centreX + 0.5 * dx * gx;
+      const yFromCentre = centreY + 0.5 * dy * gy;
+      const actual = stressAtPhysicalPoint(recovery, x, options.height / 2 + yFromCentre, tolerance);
+      const reference = saintVenantStress(x, yFromCentre, options);
+      const weight = dx * dy / 4;
+      integratedErrorSquared += weight * ((actual.sx - reference.sx) ** 2
+        + (actual.sy - reference.sy) ** 2 + 2 * (actual.txy - reference.txy) ** 2);
+      integratedReferenceSquared += weight * tensorNormSquared(reference);
+      samples.push({ ...actual, weight });
+    }
+  }
+  if (!(pointReferenceSquared > 0) || !(integratedReferenceSquared > 0)) {
+    throw new Error("Q8 cantilever stress reference has zero norm in the selected interior region.");
+  }
+  return {
+    pointStressRelativeL2Error: Math.sqrt(pointErrorSquared / pointReferenceSquared),
+    integratedStressRelativeL2Error: Math.sqrt(integratedErrorSquared / integratedReferenceSquared),
+    samples,
+    stressSampleCount
+  };
+}
+
+function interMeshStressDifference(previous: StressFieldSample[], current: StressFieldSample[]): number {
+  if (previous.length !== current.length || current.length === 0) {
+    throw new Error("Q8 cantilever inter-mesh stress fields must share the same physical quadrature overlay.");
+  }
+  let differenceSquared = 0, currentSquared = 0;
+  for (let i = 0; i < current.length; i++) {
+    const a = previous[i], b = current[i];
+    differenceSquared += b.weight * ((a.sx - b.sx) ** 2 + (a.sy - b.sy) ** 2 + 2 * (a.txy - b.txy) ** 2);
+    currentSquared += b.weight * tensorNormSquared(b);
+  }
+  if (!(currentSquared > 0)) throw new Error("Q8 cantilever fine-mesh stress field has zero norm.");
+  return Math.sqrt(differenceSquared / currentSquared);
+}
+
 /**
  * Q8 diagnostic cantilever study. The reference is the 1D Timoshenko beam
  * approximation; it is not an exact 2D elasticity solution or design validation.
@@ -97,7 +246,8 @@ export function runQ8CantileverStudy(
   resolutions: Q8CantileverResolution[] = [
     { divisionsX: 6, divisionsY: 2 },
     { divisionsX: 12, divisionsY: 4 },
-    { divisionsX: 24, divisionsY: 8 }
+    { divisionsX: 24, divisionsY: 8 },
+    { divisionsX: 36, divisionsY: 12 }
   ],
   suppliedOptions: Q8CantileverOptions = {}
 ): Q8CantileverStudy {
@@ -143,6 +293,7 @@ export function runQ8CantileverStudy(
     const elapsedMs = performance.now() - started;
     const tipDeflection = Math.abs(result.displacement[centerTip.id].uy);
     const relativeDeflectionError = Math.abs(tipDeflection - analyticalDeflection) / analyticalDeflection;
+    const stressMetrics = evaluateCantileverStressMetrics(model, result, options);
     return {
       divisionsX: resolution.divisionsX,
       divisionsY: resolution.divisionsY,
@@ -157,12 +308,13 @@ export function runQ8CantileverStudy(
       momentBalanceRelative: Math.abs(result.momentBalance.residual) / (options.tipLoad * options.length),
       freeDofResidual: result.freeDofResidual,
       solverRelativeResidual: result.solver.relativeResidual,
-      elapsedMs
+      elapsedMs,
+      ...stressMetrics
     };
   });
 
   const rows: Q8CantileverStudyRow[] = rawRows.map((row, index) => {
-    if (index === 0) return { ...row, refinementRatioFromPrevious: null, observedOrderFromPrevious: null };
+    if (index === 0) return { ...row, samples: undefined, refinementRatioFromPrevious: null, observedOrderFromPrevious: null, interMeshStressRelativeL2Difference: null, stressObservedOrderFromPrevious: null, stressIntegrationPointCount: row.samples.length };
     const previous = rawRows[index - 1];
     const refinementRatio = Math.sqrt(
       (row.divisionsX / previous.divisionsX) * (row.divisionsY / previous.divisionsY)
@@ -170,10 +322,18 @@ export function runQ8CantileverStudy(
     const observedOrder = previous.relativeDeflectionError > 0 && row.relativeDeflectionError > 0
       ? Math.log(previous.relativeDeflectionError / row.relativeDeflectionError) / Math.log(refinementRatio)
       : null;
+    const stressObservedOrder = previous.integratedStressRelativeL2Error > 0 && row.integratedStressRelativeL2Error > 0
+      ? Math.log(previous.integratedStressRelativeL2Error / row.integratedStressRelativeL2Error) / Math.log(refinementRatio)
+      : null;
+    const stressDifference = interMeshStressDifference(previous.samples, row.samples);
     return {
       ...row,
+      samples: undefined,
       refinementRatioFromPrevious: refinementRatio,
-      observedOrderFromPrevious: observedOrder !== null && Number.isFinite(observedOrder) ? observedOrder : null
+      observedOrderFromPrevious: observedOrder !== null && Number.isFinite(observedOrder) ? observedOrder : null,
+      interMeshStressRelativeL2Difference: stressDifference,
+      stressObservedOrderFromPrevious: stressObservedOrder !== null && Number.isFinite(stressObservedOrder) ? stressObservedOrder : null,
+      stressIntegrationPointCount: row.samples.length
     };
   });
 
@@ -181,7 +341,7 @@ export function runQ8CantileverStudy(
     assumptions: {
       reference: "Timoshenko beam approximation",
       shearCorrection: options.shearCorrection,
-      note: "A uniform traction resultant on the end face is compared with a 1D Timoshenko point-load estimate. Equal resultants do not imply identical local end fields; end effects, 2D elasticity, mesh locking and discretization error remain. Reported observed orders are diagnostic only and are not accepted as asymptotic convergence proof or code-compliance validation."
+      note: "A uniform traction resultant on the end face is compared with a 1D Timoshenko point-load estimate. Stress is additionally compared with the Airy/Saint-Venant far-field approximation sigma_xx=12P(L-x)y/(tH^3), sigma_yy=0, tau_xy=-3P(1-4y^2/H^2)/(2tH), where y is measured from the section centre. Stress metrics use 12 fixed interior physical points and a mesh-independent 8x4-cell, 2x2-Gauss overlay on x/L=0.2..0.8 and |y|/H<=0.4; clamp and load-end boundary layers are excluded. The Airy field is a semi-analytical far-field reference, not an exact solution of the complete clamped 2D boundary-value problem. Inter-mesh differences compare both meshes at identical physical quadrature points. Point/field observed orders are diagnostic only; no asymptotic convergence or design-validation claim is made."
     },
     rows
   };
