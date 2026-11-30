@@ -10,6 +10,8 @@ no upstream algorithm source is forked or copied into this repository.
 - SuiteSparse commit: e202a5bcef55f5a780c26830ebd6ff13af193baf
 - AMD: 3.3.4
 - SuiteSparse_config: 7.14.1
+- CMake: 3.31.6
+- Ninja: 1.11.1 (PyPI package 1.11.1.1)
 - Emscripten SDK: 7.0.1
 - emsdk repository commit: 9146b21a8350e85c9934cf570f7a6ceb7470623b
 - Node.js: 22.16.0 in the CI verification workflow
