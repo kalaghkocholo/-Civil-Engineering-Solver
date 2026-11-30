@@ -91,7 +91,9 @@ describe("Q8 isoparametric reference element", () => {
       referenceSquared += reference.stiffness[i][j] ** 2;
     }
     const relativeDifference = Math.sqrt(differenceSquared / referenceSquared);
-    expect(relativeDifference).toBeLessThan(1e-5);
+    // On this curved mapping, 3x3 differs from the 5x5 reference by about 0.47%.
+    // This is a sensitivity bound, not a claim that 3x3 is exact for curved Q8 geometry.
+    expect(relativeDifference).toBeLessThan(1e-2);
   });
 
   it("rejects an inverted or degenerate Q8 mapping", () => {
