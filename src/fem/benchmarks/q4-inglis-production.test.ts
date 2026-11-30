@@ -44,7 +44,8 @@ describe("production Inglis adaptive evidence run", () => {
     const geometryDomainStudy = runQ4InglisGeometryDomainStudy({
       maxDegreesOfFreedom: Math.min(maxDegreesOfFreedom, 3500)
     });
-    expect(geometryDomainStudy.cases).toHaveLength(9);
+    expect(geometryDomainStudy.cases).toHaveLength(12);
+    expect(geometryDomainStudy.schemaVersion).toBe(2);
     expect(geometryDomainStudy.fixedPhysics.maxCycles).toBe(0);
     const geometryCases = geometryDomainStudy.cases.filter(item => item.family === "geometry-approximation");
     expect(new Set(geometryCases.map(item => item.nodes)).size).toBe(1);
@@ -64,7 +65,7 @@ describe("production Inglis adaptive evidence run", () => {
       expect(item.forceBalanceRelative).toBeLessThan(1e-7);
     }
     const report = {
-      schemaVersion: 4,
+      schemaVersion: 5,
       gitCommit: process.env.GITHUB_SHA ?? "local",
       configuration: {
         meshLevels: study.cases.slice(0, 3).map(item => item.meshLevel),
