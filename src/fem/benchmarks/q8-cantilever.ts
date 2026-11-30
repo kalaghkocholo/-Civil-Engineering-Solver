@@ -195,7 +195,12 @@ function evaluateCantileverStressMetrics(
   // to avoid clamp/load-end boundary layers and edge effects.
   const xMin = 0.2 * options.length, xMax = 0.8 * options.length;
   const yMin = -0.4 * options.height, yMax = 0.4 * options.height;
-  const cellsX = 8, cellsY = 4, gauss = [-1 / Math.sqrt(3), 1 / Math.sqrt(3)];
+  const cellsX = 8, cellsY = 4;
+  const gauss = [
+    { coordinate: -Math.sqrt(3 / 5), weight: 5 / 9 },
+    { coordinate: 0, weight: 8 / 9 },
+    { coordinate: Math.sqrt(3 / 5), weight: 5 / 9 }
+  ];
   const dx = (xMax - xMin) / cellsX, dy = (yMax - yMin) / cellsY;
   const samples: StressFieldSample[] = [];
   let integratedErrorSquared = 0, integratedReferenceSquared = 0;
@@ -203,11 +208,11 @@ function evaluateCantileverStressMetrics(
     const centreX = xMin + (ix + 0.5) * dx;
     const centreY = yMin + (iy + 0.5) * dy;
     for (const gx of gauss) for (const gy of gauss) {
-      const x = centreX + 0.5 * dx * gx;
-      const yFromCentre = centreY + 0.5 * dy * gy;
+      const x = centreX + 0.5 * dx * gx.coordinate;
+      const yFromCentre = centreY + 0.5 * dy * gy.coordinate;
       const actual = stressAtPhysicalPoint(recovery, x, options.height / 2 + yFromCentre, tolerance);
       const reference = saintVenantStress(x, yFromCentre, options);
-      const weight = dx * dy / 4;
+      const weight = dx * dy / 4 * gx.weight * gy.weight;
       integratedErrorSquared += weight * ((actual.sx - reference.sx) ** 2
         + (actual.sy - reference.sy) ** 2 + 2 * (actual.txy - reference.txy) ** 2);
       integratedReferenceSquared += weight * tensorNormSquared(reference);
