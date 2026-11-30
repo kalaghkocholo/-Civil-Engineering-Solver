@@ -4,11 +4,11 @@ import { solveQ4_2DSparse } from "../plane-stress-q4-sparse";
 
 export type Q4InglisOptions = {
   semiMajorAxis?: number; semiMinorAxis?: number; halfWidth?: number;
-  circumferentialDivisions?: number; radialDivisions?: number; radialBias?: number; geometrySegments?: number;
+  circumferentialDivisions?: number; radialDivisions?: number; radialBias?: number; geometrySegments?: number; nearHoleLayerOffsets?: number[];
   farFieldStress?: number; E?: number; nu?: number; thickness?: number; sampleOffsets?: number[];
 };
-export type Q4InglisDefinition = Required<Omit<Q4InglisOptions, "sampleOffsets">> & {
-  sampleOffsets: number[]; geometrySegments: number; rootRadius: number; theoreticalStressConcentration: number;
+export type Q4InglisDefinition = Required<Omit<Q4InglisOptions, "sampleOffsets" | "nearHoleLayerOffsets">> & {
+  sampleOffsets: number[]; nearHoleLayerOffsets: number[]; geometrySegments: number; rootRadius: number; theoreticalStressConcentration: number;
 };
 export type Q4InglisSample = {
   targetX: number; targetY: 0; gaussX: number; gaussY: number; samplingDistance: number;
@@ -46,6 +46,11 @@ function validate(d:Q4InglisDefinition):void {
     throw new Error("Q4 Inglis mesh requires circumferential divisions multiple of 8, radial divisions >=2 and at most 5,000 nodes.");
   if (!d.sampleOffsets.length||d.sampleOffsets.some(v=>!Number.isFinite(v)||v<0))
     throw new Error("Q4 Inglis sample offsets must be a non-empty array of finite non-negative distances.");
+  if (d.nearHoleLayerOffsets.length > d.radialDivisions - 1
+    || d.nearHoleLayerOffsets.some((value,index) => !Number.isFinite(value) || value <= 0
+      || (index > 0 && value <= d.nearHoleLayerOffsets[index - 1]))) {
+    throw new Error("Q4 Inglis near-hole layer offsets must be strictly increasing positive distances and leave at least one outer radial layer.");
+  }
 }
 
 export function generateQ4PlateWithEllipticalHole(options:Q4InglisOptions={}):{model:PlaneStressQ4Model;definition:Q4InglisDefinition}{
@@ -55,7 +60,7 @@ export function generateQ4PlateWithEllipticalHole(options:Q4InglisOptions={}):{m
     circumferentialDivisions:options.circumferentialDivisions??32,radialDivisions:options.radialDivisions??10,geometrySegments:options.geometrySegments??options.circumferentialDivisions??32,
     radialBias:options.radialBias??2.5,farFieldStress:options.farFieldStress??1e6,
     E:options.E??210e9,nu:options.nu??0.3,thickness:options.thickness??0.01,
-    sampleOffsets:[...(options.sampleOffsets??[0,0.05*a,0.1*a,0.2*a,0.4*a])],
+    sampleOffsets:[...(options.sampleOffsets??[0,0.05*a,0.1*a,0.2*a,0.4*a])],nearHoleLayerOffsets:[...(options.nearHoleLayerOffsets??[])],
     rootRadius:b*b/a,theoreticalStressConcentration:1+2*a/b
   };
   validate(definition);
@@ -65,7 +70,6 @@ export function generateQ4PlateWithEllipticalHole(options:Q4InglisOptions={}):{m
   const segments=definition.geometrySegments;
   const ratio=nt/segments;
   for(let r=0;r<=nr;r++){
-    const fraction=(r/nr)**definition.radialBias;
     for(let t=0;t<nt;t++){
       const theta=2*Math.PI*t/nt,c=Math.cos(theta),s=Math.sin(theta);
       const segment=Math.floor(t/ratio),local=(t-segment*ratio)/ratio;
@@ -79,7 +83,18 @@ export function generateQ4PlateWithEllipticalHole(options:Q4InglisOptions={}):{m
       const boundary={x:(1-local)*p0.x+local*p1.x,y:(1-local)*p0.y+local*p1.y};
       const squareRadius=definition.halfWidth/Math.max(Math.abs(c),Math.abs(s));
       const outer={x:squareRadius*c,y:squareRadius*s};
-      nodes.push({id:id(r,t),x:boundary.x+fraction*(outer.x-boundary.x),y:boundary.y+fraction*(outer.y-boundary.y)});
+      const rayX=outer.x-boundary.x,rayY=outer.y-boundary.y;
+      const rayLength=Math.hypot(rayX,rayY);
+      const fixedCount=definition.nearHoleLayerOffsets.length;
+      const lastFixedDistance=fixedCount===0?0:definition.nearHoleLayerOffsets[fixedCount-1];
+      if (lastFixedDistance >= rayLength) {
+        throw new Error("Q4 Inglis near-hole layer offsets must fit inside the radial distance to the outer boundary.");
+      }
+      const distance=r===0?0:r<=fixedCount
+        ? definition.nearHoleLayerOffsets[r-1]
+        : lastFixedDistance+((r-fixedCount)/(nr-fixedCount))**definition.radialBias*(rayLength-lastFixedDistance);
+      const fraction=distance/rayLength;
+      nodes.push({id:id(r,t),x:boundary.x+fraction*rayX,y:boundary.y+fraction*rayY});
     }
   }
   const elements:PlaneStressQ4Model["elements"]=[];
