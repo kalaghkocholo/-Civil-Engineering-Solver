@@ -62,6 +62,7 @@ export type Q4InglisGeometryDomainStudy = {
     E: number;
     nu: number;
     thickness: number;
+    nearHoleLayerOffsets: number[];
     solver: "sparse-IC0-PCG";
     maxCycles: number;
     maxDegreesOfFreedom: number;
@@ -101,17 +102,18 @@ export function runQ4InglisGeometryDomainStudy(
   const circumferentialLevels = [...(options.circumferentialLevels ?? [16, 24, 32])];
   const radialLevels = [...(options.radialLevels ?? [4, 6, 8])];
   const maxCycles = 0;
+  const nearHoleLayerOffsets = [0.02 * a, 0.05 * a, 0.1 * a];
   if (options.maxCycles !== undefined && options.maxCycles !== 0) {
     throw new Error("Controlled Inglis geometry/domain study requires maxCycles=0 to preserve the experimental mesh topology.");
   }
   const maxDegreesOfFreedom = options.maxDegreesOfFreedom ?? 2500;
   if (![a,b,baseHalfWidth,farFieldStress,E,nu,thickness].every(Number.isFinite)
-    || a <= 0 || b <= 0 || b >= a || baseHalfWidth <= a || farFieldStress <= 0
+    || a <= 0 || b <= 0 || b >= a || baseHalfWidth <= 1.1 * a || farFieldStress <= 0
     || E <= 0 || thickness <= 0 || nu <= -1 || nu >= 0.5) {
     throw new Error("Inglis geometry/domain study has invalid fixed physical inputs.");
   }
   if (!Number.isSafeInteger(nt) || nt < 8 || nt % 8 !== 0
-    || !Number.isSafeInteger(nr) || nr < 2) {
+    || !Number.isSafeInteger(nr) || nr < 4) {
     throw new Error("Inglis geometry/domain study has invalid base mesh resolution.");
   }
   validateIncreasing(geometrySegmentLevels, "geometry segment levels", 8);
@@ -119,14 +121,14 @@ export function runQ4InglisGeometryDomainStudy(
     throw new Error("Inglis geometry segments must divide the fixed circumferential mesh divisions.");
   }
   if (domainHalfWidths.length < 1 || domainHalfWidths.some((value,index) =>
-    !Number.isFinite(value) || value <= a || (index > 0 && value <= domainHalfWidths[index-1]))) {
+    !Number.isFinite(value) || value <= 1.1 * a || (index > 0 && value <= domainHalfWidths[index-1]))) {
     throw new Error("Inglis domain half-widths must be strictly increasing and greater than the hole semi-major axis.");
   }
   validateIncreasing(circumferentialLevels, "circumferential resolution levels", 8);
   if (circumferentialLevels.some(value => value % 8 !== 0)) {
     throw new Error("Inglis circumferential resolution levels must be multiples of 8.");
   }
-  validateIncreasing(radialLevels, "radial resolution levels", 2);
+  validateIncreasing(radialLevels, "radial resolution levels", 4);
   if (!Number.isSafeInteger(maxDegreesOfFreedom) || maxDegreesOfFreedom < 2 || maxDegreesOfFreedom % 2 !== 0) {
     throw new Error("Inglis geometry/domain study has invalid solver limits.");
   }
@@ -142,7 +144,7 @@ export function runQ4InglisGeometryDomainStudy(
     const comparison = runQ4InglisAdaptiveComparison({
       semiMajorAxis: a, semiMinorAxis: b, halfWidth,
       farFieldStress, E, nu, thickness,
-      circumferentialDivisions, radialDivisions, geometrySegments,
+      circumferentialDivisions, radialDivisions, geometrySegments, nearHoleLayerOffsets,
       maxCycles, maxDegreesOfFreedom, sampleOffsets: [0.1*a, 0.25*a, 0.5*a]
     });
     const row: Q4InglisAdaptiveRow = comparison.rows[0];
@@ -188,20 +190,20 @@ export function runQ4InglisGeometryDomainStudy(
   return {
     schemaVersion: 3,
     controlledFactors: {
-      geometryApproximation: "Fixed base Q4 node/element topology, radial layers, outer square and physical inputs; no adaptive refinement is performed (cycle zero). Vary only the number of straight polygon segments representing the elliptical boundary. Intermediate boundary nodes lie on each polygon chord.",
-      finiteDomain: "Fixed base local mesh resolution and exact boundary segmentation; no adaptive refinement is performed (cycle zero). Vary only the square half-width and its remote-displacement boundary.",
-      circumferentialDiscretization: "Fixed physical geometry, outer square, radial layers and 8-segment polygonal ellipse boundary; no adaptive refinement is performed (cycle zero). Vary only circumferential Q4 mesh resolution.",
-      radialDiscretization: "Fixed physical geometry, outer square, circumferential divisions and 8-segment polygonal ellipse boundary; no adaptive refinement is performed (cycle zero). Vary only radial Q4 mesh resolution."
+      geometryApproximation: "Fixed base Q4 node/element topology, radial layers, outer square, first three physical near-hole radial layers and physical inputs; no adaptive refinement is performed (cycle zero). Vary only the number of straight polygon segments representing the elliptical boundary. Intermediate boundary nodes lie on each polygon chord.",
+      finiteDomain: "Fixed base local mesh resolution, first three physical near-hole radial layers and exact boundary segmentation; no adaptive refinement is performed (cycle zero). Vary only the square half-width and its remote-displacement boundary.",
+      circumferentialDiscretization: "Fixed physical geometry, outer square, radial layers, first three physical near-hole layers and 8-segment polygonal ellipse boundary; no adaptive refinement is performed (cycle zero). Vary only circumferential Q4 mesh resolution.",
+      radialDiscretization: "Fixed physical geometry, outer square, circumferential divisions, first three physical near-hole layers and 8-segment polygonal ellipse boundary; no adaptive refinement is performed (cycle zero). Vary only radial Q4 mesh resolution."
     },
     fixedPhysics: {
-      semiMajorAxis: a, semiMinorAxis: b, farFieldStress, E, nu, thickness,
+      semiMajorAxis: a, semiMinorAxis: b, farFieldStress, E, nu, thickness, nearHoleLayerOffsets: [...nearHoleLayerOffsets],
       solver: "sparse-IC0-PCG", maxCycles, maxDegreesOfFreedom
     },
     cases,
     interpretation: [
       "The three families are orthogonal experiments; compare cases only within a family, not across families as if all settings were identical.",
       "The geometry family reports the base mesh without adaptive refinement; node count and element connectivity must be identical while only the polygonal hole boundary changes.",
-      "The finite-domain family isolates sensitivity to the finite square and affine remote-displacement boundary relative to the infinite-plate Inglis reference.",
+      "The finite-domain family holds the first three near-hole radial layers at fixed physical distances and isolates sensitivity to the finite square and affine remote-displacement boundary relative to the infinite-plate Inglis reference.",
       "The circumferential family varies only circumferential divisions while radial layers, domain and the 8-segment polygonal boundary remain fixed.",
       "The radial family varies only radial layers while circumferential divisions, domain and the 8-segment polygonal boundary remain fixed.",
       "Each case reports actual solver DOFs, base node/element counts, zero adaptive cycles, stop reason, PCG residual, force balance, corner-sensitive apex diagnostics and off-apex field errors; DOF caps are ceilings, not prescribed equal budgets.",
