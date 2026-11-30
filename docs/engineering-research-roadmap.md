@@ -721,6 +721,8 @@ Implemented on `main` after the original homogeneous/chained hanging-node regres
 - [x] Added a test-only synchronous native-module hook for running the actual generated WASM AMD implementation in Node without using a browser Worker.
 - [x] Added an opt-in real-WASM Q4 12x4 cantilever benchmark comparing Natural, RCM, exact minimum-degree and actual SuiteSparse AMD. It emits full-solve medians, AMD stage timings, factor nonzeros/fill-in and numerical-equivalence diagnostics.
 - [x] Added strict runtime validation of CSC pointer monotonicity, row-index range/order/uniqueness before WASM allocations; malformed fixtures must fail before native code is called.
+- [x] Corrected the Emscripten source pin after cross-checking the upstream tag: emsdk repository tag `7.0.1` is commit `a7c808831a666cc903fedb906c171a718cd97341`; `9146b21a8350e85c9934cf570f7a6ceb7470623b` is the release's emscripten-releases toolchain revision, not the emsdk repository commit.
+- [x] Updated CI to use Node.js 26.13.1 LTS, pin CMake/Ninja/npm, and build the actual generated module into `public/wasm` before running the production Vite build.
 - [x] Worker timeouts terminate the worker and reject queued requests; request IDs wrap safely within the signed 31-bit space.
 - [ ] Execute native smoke tests, build the pinned WASM binary, run TypeScript typecheck and all targeted regression/integration tests on a real runner. Latest jobs still show runner ID 0, empty runner name and no steps.
 - [ ] Review the graph-level and Q4 JSON artifacts; do not infer performance from source code or stub-based tests.
