@@ -2,10 +2,15 @@ import type { PlaneStressQ4Model, Q8Model2D } from "../../domain/model";
 import { solveQ4_2DSparse } from "../plane-stress-q4-sparse";
 import type { Q4ElementFormulation } from "../plane-stress-q4";
 import { solveQ8_2D } from "../q8-global";
+import { evaluateQ4ElementStateAtNaturalPoint } from "../q4-element";
+import { computeQ4PianSumiharaElementMatrices, evaluateQ4PianSumiharaStateAtNaturalPoint } from "../q4-pian-sumihara";
+import { computeQ4EAS5ElementMatrices, evaluateQ4EAS5StateAtNaturalPoint } from "../q4-eas5";
+import { evaluateQ8ElementStateAtNaturalPoint } from "../q8-element";
 
 export const COOK_MEMBRANE_Q8_REFERENCE_TIP_UY = 23.9642;
 
 export type CookMembraneResolution = { divisionsX: number; divisionsY: number };
+export type CookMembraneStressSample = { xi: number; eta: number; x: number; y: number; sx: number; sy: number; txy: number; vonMises: number };
 export type CookMembraneFamilyResult = {
   family: "Q4" | "Q8";
   formulation: "standard" | "pian-sumihara" | "eas5" | "q8-isoparametric";
@@ -132,6 +137,78 @@ export function createMatchedCookMembraneQ8Model(resolution: CookMembraneResolut
   };
 }
 
+const FIXED_STRESS_SAMPLE_PARENTS = [
+  { xi: 0.37, eta: 0.31 },
+  { xi: 0.61, eta: 0.27 },
+  { xi: 0.83, eta: 0.68 }
+] as const;
+function stressSampleCoordinates() {
+  return FIXED_STRESS_SAMPLE_PARENTS.map(({ xi, eta }) => ({ xi, eta, ...point(xi, eta) }));
+}
+function sampleCell(xi: number, eta: number, resolution: CookMembraneResolution) {
+  const i = Math.min(resolution.divisionsX - 1, Math.floor(xi * resolution.divisionsX));
+  const j = Math.min(resolution.divisionsY - 1, Math.floor(eta * resolution.divisionsY));
+  return { i, j, localXi: 2 * (xi * resolution.divisionsX - i) - 1,
+    localEta: 2 * (eta * resolution.divisionsY - j) - 1 };
+}
+function q4StressSamples(model: PlaneStressQ4Model, displacement: Record<string, { ux: number; uy: number }>,
+  resolution: CookMembraneResolution, formulation: Q4ElementFormulation): CookMembraneStressSample[] {
+  const nodeMap = new Map(model.nodes.map(node => [node.id, node]));
+  const material = model.materials[0];
+  return stressSampleCoordinates().map(sample => {
+    const cell = sampleCell(sample.xi, sample.eta, resolution);
+    const element = model.elements[cell.j * resolution.divisionsX + cell.i];
+    const nodes = element.nodes.map(id => nodeMap.get(id)!) as [typeof model.nodes[number], typeof model.nodes[number], typeof model.nodes[number], typeof model.nodes[number]];
+    const ue = element.nodes.flatMap(id => [displacement[id].ux, displacement[id].uy]) as [number, number, number, number, number, number, number, number];
+    const state = formulation === "pian-sumihara"
+      ? evaluateQ4PianSumiharaStateAtNaturalPoint(nodes, computeQ4PianSumiharaElementMatrices(nodes, material, "plane-stress"),
+          ue, material, cell.localXi, cell.localEta, "plane-stress")
+      : formulation === "eas5"
+        ? evaluateQ4EAS5StateAtNaturalPoint(nodes, computeQ4EAS5ElementMatrices(nodes, material, "plane-stress"),
+            ue, material, cell.localXi, cell.localEta, "plane-stress")
+        : evaluateQ4ElementStateAtNaturalPoint(nodes, material, ue, cell.localXi, cell.localEta, "plane-stress");
+    return { ...sample, sx: state.stress.sx, sy: state.stress.sy, txy: state.stress.txy, vonMises: state.vonMises };
+  });
+}
+function q8StressSamples(model: Q8Model2D, displacement: Record<string, { ux: number; uy: number }>,
+  resolution: CookMembraneResolution): CookMembraneStressSample[] {
+  const nodeMap = new Map(model.nodes.map(node => [node.id, node]));
+  const material = model.materials[0];
+  return stressSampleCoordinates().map(sample => {
+    const cell = sampleCell(sample.xi, sample.eta, resolution);
+    const element = model.elements[cell.j * resolution.divisionsX + cell.i];
+    const nodes = element.nodes.map(id => nodeMap.get(id)!) as [
+      typeof model.nodes[number], typeof model.nodes[number], typeof model.nodes[number], typeof model.nodes[number],
+      typeof model.nodes[number], typeof model.nodes[number], typeof model.nodes[number], typeof model.nodes[number]
+    ];
+    const ue = element.nodes.flatMap(id => [displacement[id].ux, displacement[id].uy]) as [
+      number, number, number, number, number, number, number, number,
+      number, number, number, number, number, number, number, number
+    ];
+    const state = evaluateQ8ElementStateAtNaturalPoint(nodes, material, ue, cell.localXi, cell.localEta, "plane-stress");
+    return { ...sample, sx: state.stress.sx, sy: state.stress.sy, txy: state.stress.txy, vonMises: state.vonMises };
+  });
+}
+function stressTensorRelativeDifference(candidate: CookMembraneStressSample[], reference: CookMembraneStressSample[]): number {
+  let numerator = 0, denominator = 0;
+  for (let i = 0; i < candidate.length; i++) {
+    const a = candidate[i], b = reference[i];
+    numerator += (a.sx - b.sx) ** 2 + (a.sy - b.sy) ** 2 + 2 * (a.txy - b.txy) ** 2;
+    denominator += b.sx ** 2 + b.sy ** 2 + 2 * b.txy ** 2;
+  }
+  if (!(denominator > Number.MIN_VALUE)) throw new Error("Cook stress reference norm is too small.");
+  return Math.sqrt(numerator / denominator);
+}
+function vonMisesRelativeDifference(candidate: CookMembraneStressSample[], reference: CookMembraneStressSample[]): number {
+  let numerator = 0, denominator = 0;
+  for (let i = 0; i < candidate.length; i++) {
+    numerator += (candidate[i].vonMises - reference[i].vonMises) ** 2;
+    denominator += reference[i].vonMises ** 2;
+  }
+  if (!(denominator > Number.MIN_VALUE)) throw new Error("Cook von Mises reference norm is too small.");
+  return Math.sqrt(numerator / denominator);
+}
+
 function solveQ4Cook(
   resolution: CookMembraneResolution,
   formulation: Q4ElementFormulation
@@ -177,7 +254,7 @@ export function runMatchedDofCookMembraneQ4Q8Study(
   pairs: Array<{ q4: CookMembraneResolution; q8: CookMembraneResolution }> = [
     { q4: { divisionsX: 3, divisionsY: 4 }, q8: { divisionsX: 2, divisionsY: 2 } },
     { q4: { divisionsX: 8, divisionsY: 6 }, q8: { divisionsX: 4, divisionsY: 4 } },
-    { q4: { divisionsX: 12, divisionsY: 12 }, q8: { divisionsX: 8, divisionsY: 6 } }
+    { q4: { divisionsX: 36, divisionsY: 36 }, q8: { divisionsX: 24, divisionsY: 18 } }
   ]
 ): CookMembraneQ4Q8Study {
   if (!Array.isArray(pairs) || pairs.length === 0) throw new Error("Cook membrane Q4/Q8 study requires at least one matched pair.");
@@ -200,7 +277,7 @@ export function runMatchedDofCookMembraneQ4Q8Study(
       "Q8 geometry is isoparametric with corner and midside nodes sampled from the same bilinear map.",
       "Each Q4/Q8 pair is selected by global nodal displacement DOF proximity, not equal element count.",
       "The canonical 23.9642 tip displacement is a literature benchmark target; it is not a substitute for a full reference solution or independent verification.",
-      "Displacement convergence and global equilibrium are assessed; no pointwise Q4/Q8 stress superiority is inferred by this study."
+      "Stress is evaluated at three identical physical points using each formulation own stress field, not by comparing unlike Gauss-point clouds.",\n      "The finest Q8 mesh is only a numerical stress comparison reference, not an exact 2D elasticity solution or certified stress bound.",\n      "Adjacent-level stress changes are reported separately from differences to the finest numerical reference."
     ],
     rows
   };
