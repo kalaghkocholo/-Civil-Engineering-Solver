@@ -658,3 +658,19 @@ Implemented on `main` after the original homogeneous/chained hanging-node regres
 
 **Evidence boundary:** no SuiteSparse native/WASM binary is present yet, no actual AMD ordering has run, and no AMD performance claim is made. The existing exact minimum-degree heuristic remains distinct and is not renamed. See `docs/amd-ordering-evaluation.md`.
 
+
+
+## 14.16 Evidence-based ordering and WebAssembly technology selection (2026-11-30)
+
+- [x] Reviewed the latest tagged SuiteSparse release available on 2026-11-30: v7.14.1 (2026-09-12), which includes AMD 3.3.4.
+- [x] Compared SuiteSparse AMD, METIS nested dissection, CHOLMOD NESDIS, RCM, the existing exact minimum-degree heuristic, CHOLMOD as a complete solver, Eigen and scikit-sparse for the current browser/TypeScript architecture.
+- [x] Selected SuiteSparse AMD 3.3.4 as the first external fill-reducing ordering candidate for the current 2D SPD Q4/Q8 reduced systems. Pin source to SuiteSparse v7.14.1; build only AMD plus its required SuiteSparse_config dependency.
+- [x] Selected Emscripten-generated single-threaded WebAssembly loaded in a dedicated Web Worker as the browser integration architecture. Defer pthreads because browser deployment requires SharedArrayBuffer and COOP/COEP headers and no AMD-ordering parallel benefit has been demonstrated.
+- [x] Retain Natural/RCM/exact-minimum-degree as comparison paths; RCM remains the safe fallback. No production default is changed by this research decision.
+- [ ] Build and reproducibly execute the pinned C/WASM module in CI; include exact upstream license notices and pin the Emscripten toolchain.
+- [ ] Integrate the AMD permutation into sparse Cholesky, independently verify permutation/recovery and numerical equivalence, then run matched same-matrix benchmarks.
+- [ ] Revisit METIS/NESDIS for larger irregular 2D and future 3D systems only after AMD evidence and a separate WASM dependency assessment.
+
+**Decision rationale:** CHOLMOD's documented ordering strategy first tries AMD and conditionally tries METIS when the AMD symbolic fill/flop indicators are poor, retaining the ordering with the smaller factor. CHOLMOD also documents NESDIS as typically slower than METIS but often producing a better ordering. This supports AMD as the lightweight first integration and METIS/NESDIS as future candidates; it does not establish a universal winner or justify copying CHOLMOD-specific thresholds into this solver.
+
+**Evidence boundary:** research and architecture selection are complete, but there is still no actual SuiteSparse AMD native/WASM execution, no AMD-Cholesky integration, no matched benchmark result and no basis to change the production default. See docs/amd-ordering-evaluation.md.
