@@ -194,8 +194,8 @@ export function runQ4InglisAdaptiveComparison(
   const radius = options.criticalZoneRadiusFactor ?? 0.75;
   const nearApexOffset = options.nearApexOffset ?? 0.02 * definition.semiMajorAxis;
   const multiplier = options.criticalZoneMultiplier ?? 3;
-  if (!Number.isSafeInteger(maxCycles) || maxCycles < 1 || maxCycles > 5) {
-    throw new Error("Adaptive Inglis comparison maxCycles must be an integer from 1 to 5.");
+  if (!Number.isSafeInteger(maxCycles) || maxCycles < 0 || maxCycles > 5) {
+    throw new Error("Adaptive Inglis comparison maxCycles must be an integer from 0 to 5.");
   }
   if (!Number.isFinite(nearApexOffset) || nearApexOffset <= 0 || nearApexOffset > 0.25 * definition.semiMajorAxis) {
     throw new Error("Adaptive Inglis near-apex offset must be positive and no greater than 0.25a.");
