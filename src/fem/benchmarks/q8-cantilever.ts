@@ -42,6 +42,7 @@ export type Q8CantileverStudyRow = {
   integratedStressRelativeL2Error3x3: number;
   integratedStressRelativeL2Error5x5: number;
   integratedStressRelativeL2Error5x5Partition7x5: number;
+  integratedStressRelativeL2Error5x5CentralRegion: number;
   integratedSigmaXXRelativeL2Error: number;
   integratedSigmaYYNormalizedL2Error: number;
   integratedTauXYRelativeL2Error: number;
@@ -351,6 +352,7 @@ function evaluateCantileverStressMetrics(
     integratedStressRelativeL2Error3x3: coarseQuadrature.relativeError,
     integratedStressRelativeL2Error5x5: primaryQuadrature.relativeError,
     integratedStressRelativeL2Error5x5Partition7x5: partitionSensitivityQuadrature.relativeError,
+    integratedStressRelativeL2Error5x5CentralRegion: endStripSensitivityQuadrature.relativeError,
     integratedSigmaXXRelativeL2Error: primaryQuadrature.sxRelativeError,
     integratedSigmaYYNormalizedL2Error: primaryQuadrature.syNormalizedError,
     integratedTauXYRelativeL2Error: primaryQuadrature.txyRelativeError,
