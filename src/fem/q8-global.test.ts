@@ -37,7 +37,7 @@ describe("independent Q8 global model and assembly", () => {
     const sumX = assembled.force.filter((_, i) => i % 2 === 0).reduce((sum, value) => sum + value, 0);
     expect(sumX).toBeCloseTo(200, 10);
     expect(assembled.force[2 * 6]).toBeCloseTo(1000 * 2 * 0.1 * 2 / 3, 8);
-    expect(assembled.force[2 * 2]).toBeCloseTo(-1000 * 2 * 0.1 / 3, 8);
+    expect(assembled.force[2 * 2]).toBeCloseTo(1000 * 2 * 0.1 / 6, 8);
   });
 
   it("uses the outward edge normal and compressive sign convention for pressure", () => {
