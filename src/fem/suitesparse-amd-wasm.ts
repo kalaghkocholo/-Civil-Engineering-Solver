@@ -91,9 +91,9 @@ export async function orderSparseMatrixWithSuiteSparseAmd(
       getWorker().postMessage({
         id,
         dimension: csc.dimension,
-        columnPointers: csc.columnPointers.buffer,
-        rowIndices: csc.rowIndices.buffer
-      }, [csc.columnPointers.buffer, csc.rowIndices.buffer]);
+        columnPointers: csc.columnPointers.buffer as ArrayBuffer,
+        rowIndices: csc.rowIndices.buffer as ArrayBuffer
+      }, [csc.columnPointers.buffer as ArrayBuffer, csc.rowIndices.buffer as ArrayBuffer]);
     } catch (error) {
       clearTimeout(timeout);
       pending.delete(id);
