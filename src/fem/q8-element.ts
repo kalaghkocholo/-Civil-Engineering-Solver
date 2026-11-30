@@ -214,13 +214,17 @@ export function evaluateQ8ElementStateAtPhysicalPoint(
 ): Q8PhysicalPointState {
   if (![x, y].every(Number.isFinite)) throw new Error("Q8 physical coordinates must be finite.");
   validateElement(nodes, material, formulation);
-  const geometryScale = Math.max(...nodes.map(a => Math.max(...nodes.map(b => Math.hypot(a.x - b.x, a.y - b.y)))));
+  // Translate geometry and target by one element node before inversion. This avoids
+  // loss of precision when a small element is located far from the global origin.
+  const origin = nodes[0];
+  const localNodes = nodes.map(node => ({ ...node, x: node.x - origin.x, y: node.y - origin.y })) as typeof nodes;
+  const targetX = x - origin.x, targetY = y - origin.y;
+  const geometryScale = Math.max(...localNodes.map(a => Math.max(...localNodes.map(b => Math.hypot(a.x - b.x, a.y - b.y)))));
   if (!(geometryScale > 0) || !Number.isFinite(geometryScale)) throw new Error("Q8 element has degenerate physical dimensions.");
-  const coordinateScale = Math.max(geometryScale, Math.abs(x), Math.abs(y), ...nodes.map(node => Math.max(Math.abs(node.x), Math.abs(node.y))));
-  const residualTolerance = Math.max(geometryScale * 1e-10, coordinateScale * 64 * Number.EPSILON);
+  const residualTolerance = Math.max(geometryScale * 1e-10, geometryScale * 64 * Number.EPSILON);
   const map = (xi: number, eta: number) => {
     const derivatives = q8ShapeFunctionDerivatives(xi, eta);
-    return evaluateElementGeometryMapping2D(nodes, {
+    return evaluateElementGeometryMapping2D(localNodes, {
       values: q8ShapeFunctions(xi, eta),
       dXi: derivatives.dXi,
       dEta: derivatives.dEta
@@ -232,8 +236,8 @@ export function evaluateQ8ElementStateAtPhysicalPoint(
   let residual = Number.POSITIVE_INFINITY;
   for (let iteration = 0; iteration < 40; iteration++) {
     const mapped = map(xi, eta);
-    const rx = mapped.physicalPoint.x - x;
-    const ry = mapped.physicalPoint.y - y;
+    const rx = mapped.physicalPoint.x - targetX;
+    const ry = mapped.physicalPoint.y - targetY;
     residual = Math.hypot(rx, ry);
     if (residual <= residualTolerance) {
       converged = true;
@@ -249,7 +253,7 @@ export function evaluateQ8ElementStateAtPhysicalPoint(
       const trialEta = eta - damping * deltaEta;
       try {
         const trial = map(trialXi, trialEta);
-        const trialResidual = Math.hypot(trial.physicalPoint.x - x, trial.physicalPoint.y - y);
+        const trialResidual = Math.hypot(trial.physicalPoint.x - targetX, trial.physicalPoint.y - targetY);
         if (trialResidual < residual) {
           xi = trialXi;
           eta = trialEta;
@@ -265,7 +269,7 @@ export function evaluateQ8ElementStateAtPhysicalPoint(
   }
 
   const finalMap = map(xi, eta);
-  residual = Math.hypot(finalMap.physicalPoint.x - x, finalMap.physicalPoint.y - y);
+  residual = Math.hypot(finalMap.physicalPoint.x - targetX, finalMap.physicalPoint.y - targetY);
   if (!converged && residual <= residualTolerance) converged = true;
   if (!converged) throw new Error("Q8 inverse isoparametric mapping did not converge at the requested physical point.");
   const naturalTolerance = 1e-8;
