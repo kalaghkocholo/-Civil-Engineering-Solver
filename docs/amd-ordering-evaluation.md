@@ -157,7 +157,7 @@ The Q4 sparse solver now has a shared assembly/finalization pipeline so AMD does
 - `prepareSparseQ4System` assembles element stiffness, loads, affine hanging-node MPC transformation, Dirichlet elimination and the exact free-DOF reduced matrix once.
 - `solveQ4_2DSparseWithSuiteSparseAmd` passes the lower-triangular form of that reduced matrix to the existing dedicated AMD Web Worker, then applies the returned permutation to the same reduced system and runs the existing TypeScript sparse Cholesky factor/triangular-solve kernel.
 - `solveQ4WithManagedSolverAsync` exposes the opt-in AMD route through the solver manager. The synchronous manager rejects an AMD request instead of silently choosing another ordering.
-- `solveQ4_2DSparseWithAmdOrderingResult` provides a deterministic integration seam for regression tests using a supplied validated permutation. Its unit test uses a synthetic reverse permutation; it does not claim that SuiteSparse AMD executed.
+- `solveQ4_2DSparseWithAmdOrderingResult` provides a deterministic integration seam for regression tests using a supplied validated permutation. Its unit test uses a synthetic reverse permutation on a nonconforming Q4 mesh with an explicit hanging-node MPC and Dirichlet supports; it does not claim that SuiteSparse AMD executed.
 - `solveQ4_2DSparseWithAmdNativeModule` is a synchronous integration/evidence hook for Node tests and benchmarks only. Browser application code must use the asynchronous Worker API.
 - Q4 AMD timings expose assembly, reduced-matrix conversion plus ordering, permutation/factor/solve, result recovery and full total time. The native-module evidence hook excludes Worker startup/message-transfer overhead; the asynchronous API includes it in the ordering stage.
 
