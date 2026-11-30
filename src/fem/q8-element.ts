@@ -191,3 +191,95 @@ export function evaluateQ8ElementStateAtNaturalPoint(
     vonMises
   };
 }
+
+
+export type Q8PhysicalPointState = Q8PointState & {
+  naturalCoordinates: { xi: number; eta: number };
+  physicalPoint: { x: number; y: number };
+  mappingResidual: number;
+};
+
+/**
+ * Recover Q8 strain/stress at an exact physical coordinate.
+ * The inverse isoparametric map is solved with damped Newton iterations;
+ * no nearest-Gauss-point or nodal stress extrapolation is used.
+ */
+export function evaluateQ8ElementStateAtPhysicalPoint(
+  nodes: [Node2D, Node2D, Node2D, Node2D, Node2D, Node2D, Node2D, Node2D],
+  material: PlaneStressMaterial2D,
+  displacement: [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number],
+  x: number,
+  y: number,
+  formulation: CSTFormulation = "plane-stress"
+): Q8PhysicalPointState {
+  if (![x, y].every(Number.isFinite)) throw new Error("Q8 physical coordinates must be finite.");
+  validateElement(nodes, material, formulation);
+  const geometryScale = Math.max(...nodes.map(a => Math.max(...nodes.map(b => Math.hypot(a.x - b.x, a.y - b.y)))));
+  if (!(geometryScale > 0) || !Number.isFinite(geometryScale)) throw new Error("Q8 element has degenerate physical dimensions.");
+  const coordinateScale = Math.max(geometryScale, Math.abs(x), Math.abs(y), ...nodes.map(node => Math.max(Math.abs(node.x), Math.abs(node.y))));
+  const residualTolerance = Math.max(geometryScale * 1e-10, coordinateScale * 64 * Number.EPSILON);
+  const map = (xi: number, eta: number) => {
+    const derivatives = q8ShapeFunctionDerivatives(xi, eta);
+    return evaluateElementGeometryMapping2D(nodes, {
+      values: q8ShapeFunctions(xi, eta),
+      dXi: derivatives.dXi,
+      dEta: derivatives.dEta
+    });
+  };
+
+  let xi = 0, eta = 0;
+  let converged = false;
+  let residual = Number.POSITIVE_INFINITY;
+  for (let iteration = 0; iteration < 40; iteration++) {
+    const mapped = map(xi, eta);
+    const rx = mapped.physicalPoint.x - x;
+    const ry = mapped.physicalPoint.y - y;
+    residual = Math.hypot(rx, ry);
+    if (residual <= residualTolerance) {
+      converged = true;
+      break;
+    }
+    const { j00, j01, j10, j11, determinant } = mapped.jacobian;
+    const deltaXi = (j11 * rx - j01 * ry) / determinant;
+    const deltaEta = (-j10 * rx + j00 * ry) / determinant;
+    let accepted = false;
+    let damping = 1;
+    for (let search = 0; search < 14; search++) {
+      const trialXi = xi - damping * deltaXi;
+      const trialEta = eta - damping * deltaEta;
+      try {
+        const trial = map(trialXi, trialEta);
+        const trialResidual = Math.hypot(trial.physicalPoint.x - x, trial.physicalPoint.y - y);
+        if (trialResidual < residual) {
+          xi = trialXi;
+          eta = trialEta;
+          accepted = true;
+          break;
+        }
+      } catch {
+        // A trial outside the valid mapping domain is rejected; damp the step.
+      }
+      damping *= 0.5;
+    }
+    if (!accepted) break;
+  }
+
+  const finalMap = map(xi, eta);
+  residual = Math.hypot(finalMap.physicalPoint.x - x, finalMap.physicalPoint.y - y);
+  if (!converged && residual <= residualTolerance) converged = true;
+  if (!converged) throw new Error("Q8 inverse isoparametric mapping did not converge at the requested physical point.");
+  const naturalTolerance = 1e-8;
+  if (xi < -1 - naturalTolerance || xi > 1 + naturalTolerance
+    || eta < -1 - naturalTolerance || eta > 1 + naturalTolerance) {
+    throw new Error("Requested physical point lies outside the Q8 element.");
+  }
+  const state = evaluateQ8ElementStateAtNaturalPoint(
+    nodes, material, displacement, Math.max(-1, Math.min(1, xi)), Math.max(-1, Math.min(1, eta)), formulation
+  );
+  return {
+    ...state,
+    naturalCoordinates: { xi: Math.max(-1, Math.min(1, xi)), eta: Math.max(-1, Math.min(1, eta)) },
+    physicalPoint: { x, y },
+    mappingResidual: residual
+  };
+}
