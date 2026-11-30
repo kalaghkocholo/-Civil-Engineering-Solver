@@ -32,12 +32,16 @@ describe("production Inglis adaptive evidence run", () => {
         expect(Number.isFinite(row.relativeResidual)).toBe(true);
         expect(row.relativeResidual).toBeLessThanOrEqual(1e-9);
         expect(row.forceBalanceRelative).toBeLessThan(1e-7);
-        expect(row.samples).toHaveLength(3);
+        expect(row.samples).toHaveLength(5);
+        expect(row.samples.some(sample => sample.targetX === item.comparison.definition.semiMajorAxis)).toBe(true);
+        expect(Number.isFinite(row.apexStressConcentration)).toBe(true);
+        expect(Number.isFinite(row.apexNormalizedError)).toBe(true);
+        expect(Number.isFinite(row.nearApexGradient.normalizedAbsoluteError)).toBe(true);
         expect(row.samples.every(sample => sample.mappingResidual <= 1e-9)).toBe(true);
       }
     }
     const report = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       gitCommit: process.env.GITHUB_SHA ?? "local",
       configuration: {
         meshLevels: study.cases.slice(0, 3).map(item => item.meshLevel),
@@ -46,7 +50,7 @@ describe("production Inglis adaptive evidence run", () => {
         maxCycles,
         maxDegreesOfFreedom,
         solver: "sparse-IC0-PCG",
-        quantityOfInterest: "sigma_yy at exact physical points x=a+offset, y=0",
+        quantityOfInterest: "sigma_yy at the exact ellipse apex and fixed major-axis points x=a+offset, y=0; includes apex stress concentration and one-sided near-apex secant gradient",
         analyticalReference: "Oore & Oore (2024), Eq. 37, infinite-plate elliptical-hole field"
       },
       domainBaselineHalfWidth: study.domainBaselineHalfWidth,
@@ -56,6 +60,7 @@ describe("production Inglis adaptive evidence run", () => {
         "Finite square domain is not the infinite-plate analytical domain.",
         "Ellipse boundary is represented by straight-sided Q4 elements.",
         "Exact-point recovery removes nearest-Gauss location bias, not FE interpolation or geometry error.",
+        "The near-apex gradient is a one-sided secant over [a,a+delta], not the exact point derivative."
         "Global Dörfler and critical-zone weighting are not constrained to equal DOF or runtime.",
         "Adaptive estimator is heuristic; no certified error bound or universal winner is claimed."
       ]
