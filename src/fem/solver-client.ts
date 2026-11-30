@@ -5,6 +5,7 @@ import type { SparsePlaneStressQ4Result } from "./plane-stress-q4-sparse";
 import type { SparsePlaneStressCSTResult } from "./plane-stress-cst-sparse";
 import type { KirschConvergenceRow, PlateHoleBenchmarkOptions, PlateHoleBenchmarkDefinition, PlateHoleBenchmarkEvaluation } from "./benchmarks/plate-hole";
 import type { Q4CantileverStudy } from "./benchmarks/q4-cantilever";
+import type { Q8CantileverStudy } from "./benchmarks/q8-cantilever";
 import type { Q4KirschOptions, Q4KirschConvergenceStudy, Q4KirschRecoveryRow } from "./benchmarks/q4-kirsch";
 import type { KirschRecoveryConvergenceRow } from "./benchmarks/plate-hole";
 import type { Q4ConvergenceLevelInput, Q4ConvergenceOptions, Q4MeshConvergenceStudy } from "./q4-mesh-convergence";
@@ -33,6 +34,7 @@ type WorkerTask =
   | { task: "kirsch-study" }
   | { task: "kirsch-benchmark"; method: SolverMethod; options?: PlateHoleBenchmarkOptions }
   | { task: "q4-cantilever-study" }
+  | { task: "q8-cantilever-study" }
   | { task: "q4-kirsch-study"; options?: Omit<Q4KirschOptions, "circumferentialDivisions" | "radialDivisions"> }
   | { task: "cst-recovery-study" }
   | { task: "q4-recovery-study" }
@@ -135,4 +137,10 @@ export function runQ4MeshConvergenceStudyInWorker(
   levels: Q4ConvergenceLevelInput[], options: Q4ConvergenceOptions
 ): Promise<Q4MeshConvergenceStudy> {
   return requestWorker<Q4MeshConvergenceStudy>({ task: "q4-mesh-convergence-study", levels, options });
+}
+
+
+/** Run the experimental Q8 analytical cantilever study off the UI thread. */
+export function runQ8CantileverStudyInWorker(): Promise<Q8CantileverStudy> {
+  return requestWorker<Q8CantileverStudy>({ task: "q8-cantilever-study" });
 }
