@@ -27,9 +27,10 @@ describe("production Inglis achieved-DOF budget sweep", () => {
     }
     for (const pair of study.matchedPairs) expect(pair.dofGapFraction).toBeLessThanOrEqual(0.03);
     const report = {
-      schemaVersion: 1, gitCommit: process.env.GITHUB_SHA ?? "local", study,
+      schemaVersion: 2, gitCommit: process.env.GITHUB_SHA ?? "local", study,
       limitations: [
-        "DOF ceilings generate candidate meshes; they are not prescribed exact DOF counts.",
+        "Budget ceilings are applied to nominal nodal DOFs (2 × nodes); matched pairs are formed using actual final free reduced-system dimensions.",
+        "The report separately records nodal DOFs, independent DOFs after MPC elimination, MPC-dependent DOFs, prescribed independent DOFs, and solver matrix dimension.",
         "The matching algorithm pairs only actually solved meshes and does not interpolate between them.",
         "The study uses one finite domain and one mesh family; domain and mesh sensitivity remain separate.",
         "A 3% DOF gap tolerance is an operational matching rule, not mathematical equivalence of discretizations.",
