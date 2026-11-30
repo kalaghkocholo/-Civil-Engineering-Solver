@@ -25,11 +25,18 @@ describe("matched-DOF Q4/Q8 Cook membrane benchmark", () => {
     expect(() => createMatchedCookMembraneQ8Model({ divisionsX: 2, divisionsY: 3 })).toThrow(/even Y/);
   });
 
-  it("compares standard, Pian-Sumihara and EAS5 Q4 against isoparametric Q8 at near-matched DOF budgets", () => {
+  it("compares displacement and common-physical-point stress at four near-matched DOF levels", () => {
     const study = runMatchedDofCookMembraneQ4Q8Study();
-    if (process.env.RUN_COOK_Q4_Q8_EVIDENCE === "1") console.log("COOK_Q4_Q8_JSON " + JSON.stringify({ schemaVersion: 1, commit: process.env.GITHUB_SHA ?? "local", study }));
-    expect(study.rows).toHaveLength(3);
-    const expectedGaps = [Math.abs(40 - 42) / 42, Math.abs(126 - 130) / 130, Math.abs(338 - 346) / 346];
+    if (process.env.RUN_COOK_Q4_Q8_EVIDENCE === "1") {
+      console.log("COOK_Q4_Q8_JSON " + JSON.stringify({ schemaVersion: 2, commit: process.env.GITHUB_SHA ?? "local", study }));
+    }
+    expect(study.rows).toHaveLength(4);
+    const expectedGaps = [
+      Math.abs(40 - 42) / 42,
+      Math.abs(126 - 130) / 130,
+      Math.abs(338 - 346) / 346,
+      Math.abs(2738 - 2762) / 2762
+    ];
     study.rows.forEach((row, index) => {
       expect(row.q4.map(result => result.formulation)).toEqual(["standard", "pian-sumihara", "eas5"]);
       expect(row.q8.formulation).toBe("q8-isoparametric");
@@ -47,6 +54,26 @@ describe("matched-DOF Q4/Q8 Cook membrane benchmark", () => {
         expect(result.momentBalanceRelative).toBeLessThanOrEqual(1e-8);
         expect(result.freeDofResidual).toBeLessThan(1e-6);
         expect(result.factorNonzeros).toBeGreaterThan(0);
+        expect(result.stressSamples).toHaveLength(3);
+        expect(result.stressSamples.every(sample =>
+          [sample.x, sample.y, sample.sx, sample.sy, sample.txy, sample.vonMises].every(Number.isFinite)
+        )).toBe(true);
+        expect(result.stressTensorRelativeErrorToFineQ8Reference).not.toBeNull();
+        expect(result.vonMisesRelativeErrorToFineQ8Reference).not.toBeNull();
+        expect(result.stressTensorRelativeErrorToFineQ8Reference!).toBeGreaterThanOrEqual(0);
+      }
+      expect(row.q4.every(result => result.stressSamples.map(sample => [sample.x, sample.y]).toEqual(
+        study.sampleCoordinates.map(sample => [sample.x, sample.y])
+      ))).toBe(true);
+      expect(row.q8.stressSamples.map(sample => [sample.x, sample.y])).toEqual(
+        study.sampleCoordinates.map(sample => [sample.x, sample.y])
+      );
+      if (index < study.rows.length - 1) {
+        expect(row.q8.stressChangeToNextRefinement).not.toBeNull();
+        expect(row.q4.every(result => result.stressChangeToNextRefinement !== null)).toBe(true);
+      } else {
+        expect(row.q8.stressTensorRelativeErrorToFineQ8Reference).toBe(0);
+        expect(row.q8.stressChangeToNextRefinement).toBeNull();
       }
     });
     for (let formulationIndex = 0; formulationIndex < 3; formulationIndex++) {
@@ -57,7 +84,6 @@ describe("matched-DOF Q4/Q8 Cook membrane benchmark", () => {
     }
     expect(study.rows[0].q8.relativeErrorToReference).toBeGreaterThan(study.rows[1].q8.relativeErrorToReference);
     expect(study.rows[1].q8.relativeErrorToReference).toBeGreaterThan(study.rows[2].q8.relativeErrorToReference);
-    expect(study.rows[1].dofGapByQ4Formulation.standard).toBeLessThan(0.04);
-    expect(study.rows[2].dofGapByQ4Formulation.standard).toBeLessThan(0.03);
-  }, 60_000);
+    expect(study.rows[3].dofGapByQ4Formulation.standard).toBeLessThan(0.01);
+  }, 240_000);
 });
