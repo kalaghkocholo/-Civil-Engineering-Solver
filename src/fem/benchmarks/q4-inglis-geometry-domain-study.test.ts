@@ -9,7 +9,6 @@ describe("Inglis geometry/domain/discretization sensitivity", () => {
       geometrySegmentLevels: [8],
       domainHalfWidths: [4],
       discretizationLevels: [{ circumferentialDivisions: 16, radialDivisions: 3 }],
-      maxCycles: 1,
       maxDegreesOfFreedom: 1200
     });
     expect(study.schemaVersion).toBe(1);
@@ -20,19 +19,29 @@ describe("Inglis geometry/domain/discretization sensitivity", () => {
     for (const item of study.cases) {
       expect(item.solverDofs).toBeGreaterThan(0);
       expect(item.nodalDofs).toBeGreaterThanOrEqual(item.solverDofs);
-      expect(item.cyclesCompleted).toBe(1);
+      expect(item.cyclesCompleted).toBe(0);
       expect(item.relativeResidual).toBeLessThanOrEqual(1e-9);
       expect(item.forceBalanceRelative).toBeLessThan(1e-7);
       expect(Number.isFinite(item.apexNormalizedError)).toBe(true);
       expect(Number.isFinite(item.nearApexGradientNormalizedError)).toBe(true);
       expect(Number.isFinite(item.rmsNormalizedError)).toBe(true);
     }
-    expect(study.controlledFactors.geometryApproximation).toMatch(/Fixed Q4 node\/element topology/);
+    const geometry = study.cases.filter(item => item.family === "geometry-approximation");
+    expect(new Set(geometry.map(item => item.nodes)).size).toBe(1);
+    expect(new Set(geometry.map(item => item.elements)).size).toBe(1);
+    expect(new Set(geometry.map(item => item.solverDofs)).size).toBe(1);
+    const domain = study.cases.filter(item => item.family === "finite-domain");
+    expect(new Set(domain.map(item => item.nodes)).size).toBe(1);
+    expect(new Set(domain.map(item => item.elements)).size).toBe(1);
+    const discretization = study.cases.filter(item => item.family === "discretization");
+    expect(discretization.every(item => item.geometrySegments === 8)).toBe(true);
+    expect(new Set(discretization.map(item => item.nodes)).size).toBeGreaterThan(1);
+    expect(study.controlledFactors.geometryApproximation).toMatch(/no adaptive refinement/);
     expect(study.controlledFactors.finiteDomain).toMatch(/vary only the square half-width/);
     expect(study.controlledFactors.discretization).toMatch(/vary circumferential and radial/);
   });
 
-  it("rejects geometry segment counts that do not divide the fixed angular topology", () => {
+  it("rejects adaptive cycles because they would confound controlled factors", () => {\n    expect(() => runQ4InglisGeometryDomainStudy({ maxCycles: 1 })).toThrow(/requires maxCycles=0/);\n  });\n\n  it("rejects geometry segment counts that do not divide the fixed angular topology", () => {
     expect(() => runQ4InglisGeometryDomainStudy({
       circumferentialDivisions: 32, geometrySegmentLevels: [12],
       domainHalfWidths: [6], discretizationLevels: [{ circumferentialDivisions: 32, radialDivisions: 6 }]
