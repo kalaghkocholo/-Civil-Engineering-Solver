@@ -168,6 +168,7 @@ export function recoverQ4PianSumiharaElementState(
 
 /** Recover the Pian–Sumihara hybrid stress field at one arbitrary parent-space point. */
 export function evaluateQ4PianSumiharaStateAtNaturalPoint(
+  nodes: [Node2D, Node2D, Node2D, Node2D],
   matrices: Q4PianSumiharaElementMatrices,
   displacement: [number, number, number, number, number, number, number, number],
   material: PlaneStressMaterial2D,
