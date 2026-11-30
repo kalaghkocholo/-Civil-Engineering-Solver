@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { PlaneStressQ4Model } from "../domain/model";
+import type { PlaneStressQ4Model, Q8Model2D } from "../domain/model";
 import { TypeScriptContinuumSolverAdapter } from "./typescript-solver-adapter";
 import { SOLVER_CONTRACT_VERSION, type SolverRequest } from "./solver-contract";
 
@@ -50,6 +50,53 @@ function largeAffineQ4(divisions: number): PlaneStressQ4Model {
 }
 
 describe("TypeScript continuum engine adapter", () => {
+
+  it("solves an explicitly requested Q8 model and normalizes Gauss-point stress and strain", async () => {
+    const nodes: Q8Model2D["nodes"] = [
+      { id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 },
+      { id: "C", x: 1, y: 1 }, { id: "D", x: 0, y: 1 },
+      { id: "AB", x: 0.5, y: 0 }, { id: "BC", x: 1, y: 0.5 },
+      { id: "CD", x: 0.5, y: 1 }, { id: "DA", x: 0, y: 0.5 }
+    ];
+    const ex = 1e-3, ey = -5e-4, halfGamma = 1e-4;
+    const model: Q8Model2D = {
+      nodes,
+      materials: [{ id: "steel", E: 210e9, nu: 0.3, thickness: 0.01 }],
+      elements: [{ id: "Q8-1", nodes: ["A", "B", "C", "D", "AB", "BC", "CD", "DA"], material: "steel" }],
+      loads: [],
+      supports: nodes.map(node => ({
+        node: node.id,
+        ux: ex * node.x + halfGamma * node.y,
+        uy: halfGamma * node.x + ey * node.y
+      }))
+    };
+    const q8Request: SolverRequest = {
+      ...request,
+      requestId: "adapter-q8",
+      model: {
+        contractVersion: SOLVER_CONTRACT_VERSION, modelId: "q8-affine-patch", units: "SI",
+        analysis: { type: "linear-static", elementFamily: "q8-2d", formulation: "plane-stress" },
+        model
+      },
+      resourceLimits: { maxDof: 16 }
+    };
+    const adapter = new TypeScriptContinuumSolverAdapter();
+    expect(adapter.capabilities.experimental).toBe(true);
+    expect(adapter.capabilities.elementFamilies).toContain("q8-2d");
+    const result = await adapter.solve(q8Request);
+    expect(result.status).toBe("completed");
+    expect(result.results?.displacements).toHaveLength(8);
+    expect(result.results?.stresses).toHaveLength(9);
+    expect(result.results?.strains).toHaveLength(9);
+    for (const strain of result.results!.strains!) {
+      expect(strain.components.xx).toBeCloseTo(ex, 10);
+      expect(strain.components.yy).toBeCloseTo(ey, 10);
+      expect(strain.components.xy).toBeCloseTo(2 * halfGamma, 10);
+    }
+    expect(result.results?.solverDiagnostics.method).toBe("sparse-cholesky");
+    expect(result.results?.solverDiagnostics.converged).toBe(true);
+  });
+
   it("solves a Q4 patch and emits normalized contract results with Gauss-point metadata", async () => {
     const adapter = new TypeScriptContinuumSolverAdapter();
     const result = await adapter.solve(request);
