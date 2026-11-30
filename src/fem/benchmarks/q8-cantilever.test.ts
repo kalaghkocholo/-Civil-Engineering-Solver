@@ -118,10 +118,11 @@ describe("Q8 cantilever analytical benchmark", () => {
       { divisionsX: 6, divisionsY: 2 },
       { divisionsX: 12, divisionsY: 4 },
       { divisionsX: 20, divisionsY: 8 },
+      { divisionsX: 24, divisionsY: 8 },
       { divisionsX: 30, divisionsY: 12 }
     ]);
     const evidence = {
-      schemaVersion: 5,
+      schemaVersion: 6,
       generatedAt: new Date().toISOString(),
       commit: process.env.GITHUB_SHA ?? "local",
       assumptions: study.assumptions,
@@ -141,7 +142,7 @@ describe("Q8 cantilever analytical benchmark", () => {
       [6, 2], [9, 3], [12, 4], [18, 6], [24, 8], [36, 12]
     ]);
     expect(directionalStudy.rows.map(row => [row.divisionsX, row.divisionsY])).toEqual([
-      [6, 2], [12, 4], [20, 8], [30, 12]
+      [6, 2], [12, 4], [20, 8], [24, 8], [30, 12]
     ]);
     expect(directionalStudy.rows[2].observedOrderFromPrevious).toBeNull();
     expect(directionalStudy.rows[2].stressObservedOrderFromPrevious).toBeNull();
