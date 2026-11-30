@@ -281,7 +281,7 @@ export function evaluateQ8ElementStateAtPhysicalPoint(
     throw new Error("Requested physical point lies outside the Q8 element.");
   }
   const state = evaluateQ8ElementStateAtNaturalPoint(
-    nodes, material, displacement, Math.max(-1, Math.min(1, xi)), Math.max(-1, Math.min(1, eta)), formulation
+    localNodes, material, displacement, Math.max(-1, Math.min(1, xi)), Math.max(-1, Math.min(1, eta)), formulation
   );
   return {
     ...state,
