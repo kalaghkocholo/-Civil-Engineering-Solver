@@ -264,10 +264,10 @@ export function runQ8MmsStudy(
         / Math.max(primary.relativeError, 1e-14),
       refinementRatio: null as number | null,
       stressObservedOrder: null as number | null,
-      forceBalanceRelative: result.forceBalance.resultant / Math.max(
-        Math.hypot(model.nodes.length * 0, 0), 1
-      ),
-      momentBalanceRelative: Math.abs(result.momentBalance.residual),
+      forceBalanceRelative: result.forceBalance.resultant
+        / (YOUNGS_MODULUS * AMPLITUDE * THICKNESS * LENGTH),
+      momentBalanceRelative: Math.abs(result.momentBalance.residual)
+        / (YOUNGS_MODULUS * AMPLITUDE * THICKNESS * LENGTH ** 2),
       solverRelativeResidual: result.solver.relativeResidual,
       freeDofResidual: result.freeDofResidual,
       maximumInverseMappingResidual: Math.max(coarse.maximumInverseMappingResidual, primary.maximumInverseMappingResidual),
