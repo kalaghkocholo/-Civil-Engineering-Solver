@@ -4,7 +4,9 @@
 **Branch:** main  
 **Numerical evidence commit:** d68ed92fe1ec504bfb748ee0314b1d1a6aa73063  
 **Dedicated evidence workflow:** [run 46354443984](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46354443984) — success  
-**Artifact:** [q4-q8-cook-membrane-d68ed92fe1ec504bfb748ee0314b1d1a6aa73063](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46354443984/artifacts/15347591992)
+**Artifact:** [q4-q8-cook-membrane-d68ed92fe1ec504bfb748ee0314b1d1a6aa73063](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46354443984/artifacts/15347591992)  
+**Integrated-stress + refined-reference evidence:** [run 46356487248](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46356487248) — success  
+**Latest refined-reference artifact:** [q4-q8-cook-membrane-244f417e90cfd5c53f136dab63b649f748ed85d8](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46356487248/artifacts/15347604392)
 
 ## Purpose and model
 
