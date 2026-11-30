@@ -31,6 +31,8 @@ describe("matched-DOF Q4/Q8 Cook membrane benchmark", () => {
       console.log("COOK_Q4_Q8_JSON " + JSON.stringify({ schemaVersion: 2, commit: process.env.GITHUB_SHA ?? "local", study }));
     }
     expect(study.rows).toHaveLength(4);
+    expect(study.stressIntegration).toContain("exact overlay partition");
+    expect(study.stressIntegration).toContain("4×4 Gauss");
     const expectedGaps = [
       Math.abs(40 - 42) / 42,
       Math.abs(126 - 130) / 130,
