@@ -48,7 +48,7 @@ The script:
 3. compiles and runs the native C ABI smoke test;
 4. builds the same upstream libraries for wasm32;
 5. links the C wrapper as a modularized ESM WebAssembly module;
-6. preserves the upstream AMD license and third-party notices;
+6. preserves the upstream AMD license, the SuiteSparse_config BSD license text and third-party notices;
 7. runs a Node.js smoke test against the actual generated WASM binary.
 
 The dedicated GitHub Actions workflow additionally runs two opt-in Vitest integration tests:
