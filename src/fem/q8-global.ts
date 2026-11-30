@@ -144,7 +144,7 @@ function edgeKey(element: Q8Element2D, edge: number): string {
   return [element.nodes[a], element.nodes[b]].sort().join("|");
 }
 function validateBoundaryAction(
-  id: string, elementId: string, edge: number, elementById: Map<string, Q8Element2D>, edgeUse: Map<string, number>
+  id: string, elementId: string, edge: number, elementById: Map<string, Q8Element2D>, edgeUse: Map<string, { count: number; midside: string; directions: string[] }>
 ): Q8Element2D {
   if (!id.trim() || !Number.isInteger(edge) || edge < 0 || edge > 3) throw new Error("Q8 edge action has an invalid ID or edge index.");
   const element = elementById.get(elementId);
