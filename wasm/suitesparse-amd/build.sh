@@ -4,6 +4,8 @@ set -euo pipefail
 readonly SUITESPARSE_COMMIT="e202a5bcef55f5a780c26830ebd6ff13af193baf"
 readonly EMSDK_COMMIT="9146b21a8350e85c9934cf570f7a6ceb7470623b"
 readonly EMSDK_VERSION="7.0.1"
+readonly CMAKE_VERSION="3.31.6"
+readonly NINJA_VERSION="1.11.1"
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 WORK_DIR="${CIVIL_AMD_WORK_DIR:-${TMPDIR:-/tmp}/civil-amd-build}"
 OUT_DIR="${CIVIL_AMD_WASM_OUT_DIR:-$ROOT_DIR/artifacts/amd-wasm}"
@@ -30,6 +32,8 @@ git -C "$SUITESPARSE_DIR" fetch --depth=1 origin "refs/tags/v7.14.1:refs/tags/v7
 test "$(git -C "$SUITESPARSE_DIR" rev-parse 'refs/tags/v7.14.1^{commit}')" = "$SUITESPARSE_COMMIT"
 git -C "$SUITESPARSE_DIR" checkout --detach "$SUITESPARSE_COMMIT"
 test "$(git -C "$SUITESPARSE_DIR" rev-parse HEAD)" = "$SUITESPARSE_COMMIT"
+cmake --version | grep -F "cmake version $CMAKE_VERSION" >/dev/null
+test "$(ninja --version)" = "$NINJA_VERSION"
 EMCC_VERSION="$(emcc --version | head -n 1)"
 case "$EMCC_VERSION" in *" $EMSDK_VERSION") ;; *) echo "Unexpected Emscripten version: $EMCC_VERSION" >&2; exit 21 ;; esac
 
@@ -85,8 +89,8 @@ AMD version: 3.3.4
 Emscripten SDK: $EMSDK_VERSION
 Emsdk repository commit: $EMSDK_COMMIT
 Build mode: wasm32, single-threaded, Release, static AMD + SuiteSparse_config
-CMake: $(cmake --version | head -n 1)
-Ninja: $(ninja --version)
+CMake: $CMAKE_VERSION
+Ninja: $NINJA_VERSION
 Native C compiler: $(cc --version | head -n 1)
 Node: $(node --version)
 npm: $(npm --version)
