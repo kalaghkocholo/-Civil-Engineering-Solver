@@ -4,6 +4,9 @@
 
 # Generated optional SuiteSparse AMD artifacts (build outputs, never source)
 /artifacts/amd-wasm/
+/artifacts/amd-build.log
+/artifacts/amd-integration.log
+/artifacts/suitesparse-amd-integration.json
 /public/wasm/suitesparse-amd.mjs
 /public/wasm/suitesparse-amd.wasm
 /public/wasm/AMD-LICENSE.txt
