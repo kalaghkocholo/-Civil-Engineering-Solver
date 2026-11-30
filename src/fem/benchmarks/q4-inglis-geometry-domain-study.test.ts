@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { runQ4InglisGeometryDomainStudy } from "./q4-inglis-geometry-domain-study";
 
 describe("Inglis geometry/domain/discretization sensitivity", () => {
-  it("builds three controlled families and reports solver evidence", () => {
+  it("builds four controlled families and reports solver evidence", () => {
     const study = runQ4InglisGeometryDomainStudy({
       circumferentialDivisions: 16,
       radialDivisions: 3,
@@ -34,9 +34,12 @@ describe("Inglis geometry/domain/discretization sensitivity", () => {
     const domain = study.cases.filter(item => item.family === "finite-domain");
     expect(new Set(domain.map(item => item.nodes)).size).toBe(1);
     expect(new Set(domain.map(item => item.elements)).size).toBe(1);
-    const discretization = study.cases.filter(item => item.family === "discretization");
-    expect(discretization.every(item => item.geometrySegments === 8)).toBe(true);
-    expect(new Set(discretization.map(item => item.nodes)).size).toBeGreaterThan(1);
+    const circumferential = study.cases.filter(item => item.family === "circumferential-discretization");
+    expect(circumferential.every(item => item.geometrySegments === 8)).toBe(true);
+    expect(new Set(circumferential.map(item => item.radialDivisions)).size).toBe(1);
+    const radial = study.cases.filter(item => item.family === "radial-discretization");
+    expect(radial.every(item => item.geometrySegments === 8)).toBe(true);
+    expect(new Set(radial.map(item => item.circumferentialDivisions)).size).toBe(1);
     expect(study.controlledFactors.geometryApproximation).toMatch(/no adaptive refinement/);
     expect(study.controlledFactors.finiteDomain).toMatch(/vary only the square half-width/);
     expect(study.controlledFactors.circumferentialDiscretization).toMatch(/Vary only circumferential/);
@@ -50,7 +53,7 @@ describe("Inglis geometry/domain/discretization sensitivity", () => {
   it("rejects geometry segment counts that do not divide the fixed angular topology", () => {
     expect(() => runQ4InglisGeometryDomainStudy({
       circumferentialDivisions: 32, geometrySegmentLevels: [12],
-      domainHalfWidths: [6], discretizationLevels: [{ circumferentialDivisions: 32, radialDivisions: 6 }]
+      domainHalfWidths: [6], circumferentialLevels: [32], radialLevels: [6]
     })).toThrow(/must divide/);
   });
 });
