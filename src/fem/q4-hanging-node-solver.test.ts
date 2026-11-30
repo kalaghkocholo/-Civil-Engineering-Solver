@@ -64,8 +64,8 @@ describe("Q4 hanging-node MPC enforcement", () => {
       elements: [
         ...refined.elements.filter(element => element.id !== "Q2"),
         { id: "Q2a", nodes: ["B", "E", rightQuarterNode.id, quarterNode.id], material: "m" },
-        { id: "Q2b", nodes: [quarterNode.id, rightQuarterNode.id, rightMidpointNode.id, "M"], material: "m" },
-        { id: "Q2c", nodes: ["M", rightMidpointNode.id, rightThreeQuarterNode.id, threeQuarterNode.id], material: "m" },
+        { id: "Q2b", nodes: [quarterNode.id, rightQuarterNode.id, rightMidpointNode.id, midpointConstraint.slaveNodeId], material: "m" },
+        { id: "Q2c", nodes: [midpointConstraint.slaveNodeId, rightMidpointNode.id, rightThreeQuarterNode.id, threeQuarterNode.id], material: "m" },
         { id: "Q2d", nodes: [threeQuarterNode.id, rightThreeQuarterNode.id, "F", "C"], material: "m" }
       ]
     };
