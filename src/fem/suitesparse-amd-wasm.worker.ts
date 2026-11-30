@@ -35,7 +35,10 @@ async function getNativeModule() {
       }
       const wasm = await imported.default();
       return createEmscriptenSuiteSparseAmdModule(wasm);
-    })();
+    })().catch(error => {
+      nativeModulePromise = undefined;
+      throw error;
+    });
   }
   return nativeModulePromise;
 }
@@ -54,8 +57,8 @@ self.addEventListener("message", async (event: MessageEvent<OrderRequest>) => {
       ok: true,
       version: native.version,
       status: result.status,
-      permutation: result.permutation.buffer,
-      info: result.info?.buffer ?? new Float64Array(20).buffer
+      permutation: result.permutation.buffer as ArrayBuffer,
+      info: result.info?.buffer as ArrayBuffer ?? new Float64Array(20).buffer
     };
     self.postMessage(response, [response.permutation, response.info]);
   } catch (error) {
