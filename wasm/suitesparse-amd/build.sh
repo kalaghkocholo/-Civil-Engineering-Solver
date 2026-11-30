@@ -83,5 +83,7 @@ Build mode: wasm32, single-threaded, Release, static AMD + SuiteSparse_config
 CMake: $(cmake --version | head -n 1)
 Ninja: $(ninja --version)
 Native C compiler: $(cc --version | head -n 1)
+Node: $(node --version)
+npm: $(npm --version)
 EOF
 node "$ROOT_DIR/scripts/test-suitesparse-amd-wasm.mjs" "$OUT_DIR/suitesparse-amd.mjs"
