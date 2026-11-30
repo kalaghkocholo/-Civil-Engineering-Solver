@@ -638,6 +638,18 @@ Implemented on `main` after the original homogeneous/chained hanging-node regres
 - This closes the small-fixture chained-row acceptance gap; it does not establish a general-purpose arbitrary MPC implementation.
 
 
+## 14.15 SuiteSparse AMD adapter boundary (2026-11-30)
+
+- [x] Added `src/fem/suitesparse-amd-adapter.ts`, a version-pinned TypeScript boundary for SuiteSparse AMD 3.3.4.
+- [x] Added lower-triangular row-map to sorted, duplicate-free symmetric CSC conversion with signed 32-bit bounds and diagonal/zero-pattern handling.
+- [x] Added validation for the exact module version, native status, permutation bijection/inverse and optional AMD_INFO statistics.
+- [x] Added contract tests using a stubbed native module. These tests validate the adapter boundary only; they do not execute SuiteSparse AMD.
+- [ ] Build and pin the actual SuiteSparse AMD 3.3.4 C/WASM shim; retain the exact upstream BSD-3-Clause license and verify reproducibility.
+- [ ] Integrate the validated AMD permutation into sparse Cholesky and the Q4 sparse-direct options without changing the default ordering.
+- [ ] Extend the matched benchmark to Natural/RCM/exact-minimum-degree/AMD, recording ordering and factorization separately and including an irregular topology before any default decision.
+
+**Evidence boundary:** no SuiteSparse native/WASM binary is present yet, no actual AMD ordering has run, and no AMD performance claim is made. The existing exact minimum-degree heuristic remains distinct and is not renamed. See `docs/amd-ordering-evaluation.md`.
+
 ## 14.14 Standard Q4 shear-locking diagnostic evidence (2026-11-29)
 
 - Commit: `47023b442a2de61e7b3e70e7767911a6ee823109`.
