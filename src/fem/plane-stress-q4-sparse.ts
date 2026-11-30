@@ -15,15 +15,24 @@ import type { Q4HangingNodeConstraint } from "./q4-hanging-node";
 import { solveSparseCholesky } from "./sparse-cholesky";
 import { solveSparseCholeskyWithAmdPermutation } from "./suitesparse-amd-solver";
 import { orderSparseMatrixWithSuiteSparseAmd } from "./suitesparse-amd-wasm";
-import type { SuiteSparseAmdOrderingResult } from "./suitesparse-amd-adapter";
+import { createSuiteSparseAmdAdapter, type SuiteSparseAmdNativeModule, type SuiteSparseAmdOrderingResult } from "./suitesparse-amd-adapter";
 import { assessQ4Formulation, type Q4FormulationBehavior } from "./q4-formulation-advisor";
 import { assessQ4SolutionEquilibrium } from "./q4-solution-diagnostics";
 import type { Q4FormulationSelection } from "./q4-formulation-advisor";
 
 export const MAX_SPARSE_Q4_DOF = 10_000;
 export type SparseQ4Options = { tolerance?: number; maxIterations?: number; preconditioner?: "auto" | "jacobi" | "ichol0"; linearSolver?: "pcg" | "sparse-direct"; ordering?: "natural" | "rcm" | "minimum-degree" | "amd"; elementFormulation?: Q4ElementFormulation | "auto"; formulationBehavior?: Q4FormulationBehavior };
+export type SparseQ4AmdTimings = {
+  assemblyMs: number;
+  orderingMs: number;
+  permutationFactorAndSolveMs: number;
+  resultRecoveryMs: number;
+  totalMs: number;
+};
 export type SparsePlaneStressQ4Result = PlaneStressQ4Result & {
   formulationSelection?: Q4FormulationSelection;
+  amdOrdering?: SuiteSparseAmdOrderingResult;
+  amdTimings?: SparseQ4AmdTimings;
   solver: {
     method: "jacobi-preconditioned-conjugate-gradient" | "incomplete-cholesky-zero-fill-pcg" | "sparse-direct-cholesky";
     iterations: number; relativeResidual: number; preconditionerShift: number;
@@ -746,22 +755,35 @@ export function solveQ4_2DSparse(
   return finalizeSparseQ4System(prepared, solved, preconditioner, requestedPreconditioner, fallbackReason, directDiagnostics);
 }
 
-function solvePreparedQ4WithAmdOrdering(
-  prepared: PreparedSparseQ4System,
-  amdOrdering: SuiteSparseAmdOrderingResult
-): SparsePlaneStressQ4Result {
-  const lowerRows = prepared.reducedRows.map((row, index) => new Map(
+function q4MonotonicNow(): number {
+  return typeof performance !== "undefined" && typeof performance.now === "function"
+    ? performance.now() : Date.now();
+}
+
+function q4LowerRows(prepared: PreparedSparseQ4System): SparseRows {
+  return prepared.reducedRows.map((row, index) => new Map(
     [...row].filter(([column, coefficient]) => column <= index && coefficient !== 0)
   ));
+}
+
+function solvePreparedQ4WithAmdOrdering(
+  prepared: PreparedSparseQ4System,
+  lowerRows: SparseRows,
+  amdOrdering: SuiteSparseAmdOrderingResult,
+  timingContext?: { startedAt: number; assemblyMs: number; orderingMs: number }
+): SparsePlaneStressQ4Result {
+  const factorStartedAt = q4MonotonicNow();
   const direct = solveSparseCholeskyWithAmdPermutation(
     lowerRows, prepared.rhs, amdOrdering, { maxDimension: 2_000 }
   );
+  const permutationFactorAndSolveMs = q4MonotonicNow() - factorStartedAt;
   const preconditioner: Preconditioner = {
     apply: residual => residual,
     method: "sparse-direct-cholesky",
     diagonalShift: 0
   };
-  return finalizeSparseQ4System(
+  const recoveryStartedAt = q4MonotonicNow();
+  const result = finalizeSparseQ4System(
     prepared,
     { solution: direct.solution, iterations: 0, relativeResidual: direct.relativeResidual },
     preconditioner,
@@ -769,6 +791,15 @@ function solvePreparedQ4WithAmdOrdering(
     null,
     { factorNonzeros: direct.factorNonzeros, fillInNonzeros: direct.fillInNonzeros, ordering: "amd" }
   );
+  const resultRecoveryMs = q4MonotonicNow() - recoveryStartedAt;
+  const amdTimings = timingContext ? {
+    assemblyMs: timingContext.assemblyMs,
+    orderingMs: timingContext.orderingMs,
+    permutationFactorAndSolveMs,
+    resultRecoveryMs,
+    totalMs: q4MonotonicNow() - timingContext.startedAt
+  } : undefined;
+  return { ...result, amdOrdering, ...(amdTimings ? { amdTimings } : {}) };
 }
 
 /** Solve the actual MPC/Dirichlet-reduced Q4 stiffness matrix with a supplied, validated AMD result. */
@@ -782,7 +813,7 @@ export function solveQ4_2DSparseWithAmdOrderingResult(
   const prepared = prepareSparseQ4System(model, formulation, {
     ...options, linearSolver: "sparse-direct", ordering: "amd"
   }, hangingNodeConstraints);
-  return solvePreparedQ4WithAmdOrdering(prepared, amdOrdering);
+  return solvePreparedQ4WithAmdOrdering(prepared, q4LowerRows(prepared), amdOrdering);
 }
 
 /** Asynchronous Q4 entry point: assembles once, orders the exact reduced system in WASM Worker, then factors it. */
@@ -792,13 +823,45 @@ export async function solveQ4_2DSparseWithSuiteSparseAmd(
   options: Omit<SparseQ4Options, "ordering" | "linearSolver"> & { amdTimeoutMs?: number } = {},
   hangingNodeConstraints: Q4HangingNodeConstraint[] = []
 ): Promise<SparsePlaneStressQ4Result> {
+  const startedAt = q4MonotonicNow();
+  const assemblyStartedAt = q4MonotonicNow();
   const { amdTimeoutMs, ...solverOptions } = options;
   const prepared = prepareSparseQ4System(model, formulation, {
     ...solverOptions, linearSolver: "sparse-direct", ordering: "amd"
   }, hangingNodeConstraints);
-  const lowerRows = prepared.reducedRows.map((row, index) => new Map(
-    [...row].filter(([column, coefficient]) => column <= index && coefficient !== 0)
-  ));
+  const assemblyMs = q4MonotonicNow() - assemblyStartedAt;
+  const orderingStartedAt = q4MonotonicNow();
+  const lowerRows = q4LowerRows(prepared);
   const amdOrdering = await orderSparseMatrixWithSuiteSparseAmd(lowerRows, { timeoutMs: amdTimeoutMs });
-  return solvePreparedQ4WithAmdOrdering(prepared, amdOrdering);
+  const orderingMs = q4MonotonicNow() - orderingStartedAt;
+  return solvePreparedQ4WithAmdOrdering(prepared, lowerRows, amdOrdering, {
+    startedAt, assemblyMs, orderingMs
+  });
+}
+
+/**
+ * Synchronous integration hook for native/WASM verification and benchmarks.
+ * Browser application code must use solveQ4_2DSparseWithSuiteSparseAmd so AMD
+ * runs in the dedicated Worker rather than on the UI thread.
+ */
+export function solveQ4_2DSparseWithAmdNativeModule(
+  model: PlaneStressQ4Model,
+  nativeModule: SuiteSparseAmdNativeModule,
+  formulation: CSTFormulation = "plane-stress",
+  options: Omit<SparseQ4Options, "ordering" | "linearSolver"> = {},
+  hangingNodeConstraints: Q4HangingNodeConstraint[] = []
+): SparsePlaneStressQ4Result {
+  const startedAt = q4MonotonicNow();
+  const assemblyStartedAt = q4MonotonicNow();
+  const prepared = prepareSparseQ4System(model, formulation, {
+    ...options, linearSolver: "sparse-direct", ordering: "amd"
+  }, hangingNodeConstraints);
+  const assemblyMs = q4MonotonicNow() - assemblyStartedAt;
+  const orderingStartedAt = q4MonotonicNow();
+  const lowerRows = q4LowerRows(prepared);
+  const amdOrdering = createSuiteSparseAmdAdapter(nativeModule).order(lowerRows);
+  const orderingMs = q4MonotonicNow() - orderingStartedAt;
+  return solvePreparedQ4WithAmdOrdering(prepared, lowerRows, amdOrdering, {
+    startedAt, assemblyMs, orderingMs
+  });
 }
