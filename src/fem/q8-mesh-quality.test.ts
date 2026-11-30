@@ -15,7 +15,7 @@ describe("Q8 isoparametric mesh quality diagnostics", () => {
     expect(report.sampledDeterminantDistribution.minimum).toBeGreaterThan(0);
     expect(report.samplingGrid).toBe(5);
     expect(report.certification.method).toBe("bernstein-subdivision");
-    expect(report.certification.arithmetic).toBe("IEEE-754 floating-point; not interval-certified");
+    expect(report.certification.arithmetic).toBe("outward-rounded IEEE-754 interval arithmetic");
     expect(report.minimumSampledDeterminant).toBeGreaterThan(0);
     expect(report.minimumScaledJacobian).toBeCloseTo(1, 12);
     expect(report.maximumJacobianCondition).toBeCloseTo(1, 12);
