@@ -54,7 +54,6 @@ type PreparedSparseQ4System = {
   elementFormulation: Q4ElementFormulation;
   formulationSelection?: Q4FormulationSelection;
   dofCount: number;
-  nodeIndex: Map<string, number>;
   stiffness: SparseRows;
   force: number[];
   prescribed: Map<number, number>;
@@ -74,7 +73,6 @@ type PreparedSparseQ4System = {
   requestedPreconditioner: "auto" | "jacobi" | "ichol0";
   tolerance: number;
   maxIterations: number;
-  options: SparseQ4Options;
 };
 
 type SparseQ4DirectDiagnostics = {
@@ -615,9 +613,9 @@ function prepareSparseQ4System(
     throw new Error("Sparse Q4 ordering must be natural, rcm, minimum-degree or amd.");
   }
   return {
-    model, formulation, elementFormulation, formulationSelection, dofCount, nodeIndex,
+    model, formulation, elementFormulation, formulationSelection, dofCount,
     stiffness, force, prescribed, tractionX, tractionY, bodyX, bodyY, elementData, qualityRecords, mpc, reducedSize, freeIndependent,
-    rhs, reducedRows, diagonal, multiply, requestedPreconditioner, tolerance, maxIterations, options
+    rhs, reducedRows, diagonal, multiply, requestedPreconditioner, tolerance, maxIterations
   };
 }
 
@@ -630,7 +628,7 @@ function finalizeSparseQ4System(
   directDiagnostics: SparseQ4DirectDiagnostics | null
 ): SparsePlaneStressQ4Result {
   const {
-    model, formulation, elementFormulation, formulationSelection, dofCount, nodeIndex,
+    model, formulation, elementFormulation, formulationSelection, dofCount,
     stiffness, force, prescribed, tractionX, tractionY, bodyX, bodyY, elementData, qualityRecords, mpc, reducedSize, freeIndependent
   } = prepared;
   const independentU = Array(reducedSize).fill(0) as number[];
