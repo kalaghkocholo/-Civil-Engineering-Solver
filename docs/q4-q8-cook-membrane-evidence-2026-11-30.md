@@ -159,7 +159,29 @@ The integrated error to the numerical reference decreases at each matched refine
 
 At the finest pair, Pian–Sumihara is closer to the finest Q8 stress field than EAS5 in the integrated tensor L2 metric (4.16% vs 4.73%) and energy metric (4.18% vs 4.70%). EAS5 remains closer on the midpoint displacement QoI (0.034% vs 0.129%). This is a direct example of ranking depending on the selected quantity of interest; it is not evidence of a universal winner.
 
-The finest Q8 field remains a numerical reference, not an exact solution or certified bound. These integral metrics reduce dependence on an arbitrarily selected point set, but remain sensitive to the finite reference mesh and quadrature order; they are not presented as exact stress errors.
+### Reference-mesh sensitivity check
+
+To test whether the original 18×14 Q8 reference was itself too coarse, a second, finer isoparametric Q8 solution was added at 24×20:
+- original Q8 reference: 1,642 nodal DOF;
+- refined Q8 reference: 3,058 nodal DOF (below the 4,000 nodal-DOF benchmark cap);
+- integrated difference between the two Q8 stress fields: **2.419% tensor L2** and **2.301% plane-stress energy norm**.
+
+The refined-reference errors are:
+
+| Matched level | Standard Q4 | Pian–Sumihara Q4 | EAS5 Q4 | Q8 at that level |
+|---|---:|---:|---:|---:|
+| 1 — tensor L2 | 56.74% | 22.32% | 25.48% | 23.46% |
+| 2 — tensor L2 | 30.30% | 11.43% | 14.27% | 11.16% |
+| 3 — tensor L2 | 20.17% | 8.06% | 9.13% | 6.49% |
+| 4 — tensor L2 | 9.00% | **4.04%** | 4.63% | 2.42% |
+| 1 — energy | 57.42% | 22.27% | 24.95% | 23.48% |
+| 2 — energy | 30.19% | 11.47% | 13.94% | 11.19% |
+| 3 — energy | 19.94% | 8.03% | 8.95% | 6.45% |
+| 4 — energy | 8.87% | **4.09%** | 4.61% | 2.30% |
+
+The method ranking among the Q4 formulations is unchanged: Pian–Sumihara has the smaller integrated stress difference at the finest Q4 level, while EAS5 has the smaller midpoint displacement error. The original Q8 reference does move by about 2.3–2.4% when refined, so it should not be described as an asymptotically exact stress field. This is a reference-sensitivity check, not a Richardson extrapolation or certified bound.
+
+Both Q8 fields remain finite numerical references, not exact solutions or certified bounds. These integral metrics reduce dependence on an arbitrarily selected point set, but remain sensitive to reference-mesh resolution and quadrature order; they are not presented as exact stress errors.
 
 ## Numerical health
 
