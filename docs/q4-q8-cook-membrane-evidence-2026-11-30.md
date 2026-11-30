@@ -129,7 +129,37 @@ e_E=\sqrt{\frac{\int_\Omega\Delta\boldsymbol\sigma^T\mathbf S\Delta\boldsymbol\s
 \end{bmatrix}.
 \]
 
-The artifact now records both integrated errors to the finest Q8 reference and integrated changes between adjacent refinement levels for every formulation. The finest Q8 field remains a numerical reference, not an exact solution or certified bound. These integral metrics reduce dependence on an arbitrarily selected point set, but remain sensitive to the finite reference mesh and quadrature order; they are not presented as exact stress errors.
+The artifact records both integrated errors to the finest Q8 reference and integrated changes between adjacent refinement levels for every formulation. The latest numerical run is dedicated workflow [46356106308](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46356106308), artifact [15348347670](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46356106308/artifacts/15348347670), on commit `da1fabffdeec38ae148de940921e2a8a7cdaebf6`. Full CI run [46356106312](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46356106312) also passed.
+
+### Integrated tensor L2 difference to finest Q8 reference
+
+Percent; columns are standard Q4, Pian–Sumihara Q4, EAS5 Q4, Q8.
+
+| Matched level | Q4/Q8 nodal DOF | Standard | Pian–Sumihara | EAS5 | Q8 |
+|---|---:|---:|---:|---:|---:|
+| 1 | 40 / 42 | 56.71 | 22.33 | 25.52 | 23.38 |
+| 2 | 126 / 130 | 30.24 | 11.42 | 14.31 | 10.97 |
+| 3 | 338 / 346 | 20.06 | 7.97 | 9.11 | 6.14 |
+| 4 | 1682 / 1642 | 8.99 | **4.16** | 4.73 | 0.00 |
+
+### Integrated plane-stress energy difference to finest Q8 reference
+
+| Matched level | Standard | Pian–Sumihara | EAS5 | Q8 |
+|---|---:|---:|---:|---:|
+| 1 | 57.38% | 22.25% | 24.97% | 23.38% |
+| 2 | 30.11% | 11.42% | 13.95% | 10.96% |
+| 3 | 19.82% | 7.93% | 8.92% | 6.04% |
+| 4 | 8.84% | **4.18%** | 4.70% | 0.00% |
+
+The integrated error to the numerical reference decreases at each matched refinement level for every formulation. Adjacent-level integrated L2 changes also decrease monotonically:
+- Standard Q4: 59.20%, 30.80%, 21.19%.
+- Pian–Sumihara Q4: 21.80%, 10.56%, 7.94%.
+- EAS5 Q4: 26.04%, 12.95%, 9.13%.
+- Q8: 21.18%, 9.41%, 6.14%.
+
+At the finest pair, Pian–Sumihara is closer to the finest Q8 stress field than EAS5 in the integrated tensor L2 metric (4.16% vs 4.73%) and energy metric (4.18% vs 4.70%). EAS5 remains closer on the midpoint displacement QoI (0.034% vs 0.129%). This is a direct example of ranking depending on the selected quantity of interest; it is not evidence of a universal winner.
+
+The finest Q8 field remains a numerical reference, not an exact solution or certified bound. These integral metrics reduce dependence on an arbitrarily selected point set, but remain sensitive to the finite reference mesh and quadrature order; they are not presented as exact stress errors.
 
 ## Numerical health
 
@@ -144,7 +174,7 @@ Q4 uses sparse-direct Cholesky; Q8 uses its independent sparse-Cholesky path. Al
 
 ## Interpretation and limitations
 
-1. This is one classical plane-stress benchmark and 25 interior stress samples, not a complete stress-field comparison.
+1. This is one classical plane-stress benchmark. It includes 25 interior point diagnostics and a whole-domain integrated comparison, but neither is an exact stress-field error estimate.
 2. The 23.9642 displacement value is a canonical benchmark target, not a full independent 2D reference solution.
 3. The finest Q8 solution is a numerical comparison reference only. Because the reference is itself a finite-element solution, the reported differences are not exact errors or certified bounds.
 4. The 25 samples do not establish boundary-layer accuracy, singularity behavior, or mesh-independent maximum stress.
