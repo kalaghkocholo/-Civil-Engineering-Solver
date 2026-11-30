@@ -15,7 +15,7 @@ no upstream algorithm source is forked or copied into this repository.
 - Emscripten SDK: 7.0.1
 - emsdk repository commit: a7c808831a666cc903fedb906c171a718cd97341
 - Emscripten releases toolchain revision in the 7.0.1 manifest: 9146b21a8350e85c9934cf570f7a6ceb7470623b
-- Node.js: 22.16.0 in the CI verification workflow
+- Node.js: 26.13.1 in the CI verification workflow
 - npm: 10.9.9 in the CI verification workflow
 - CMake, Ninja and native C compiler versions are recorded in build metadata
 - C ABI integer width: signed 32-bit CSC indices and permutations
