@@ -30,6 +30,19 @@ describe("Q8 cantilever analytical benchmark", () => {
       expect(Number.isFinite(row.integratedSigmaXXRelativeL2Error)).toBe(true);
       expect(Number.isFinite(row.integratedSigmaYYNormalizedL2Error)).toBe(true);
       expect(Number.isFinite(row.integratedTauXYRelativeL2Error)).toBe(true);
+      expect(row.physicalStressSamples).toHaveLength(12);
+      expect(row.maximumInverseMappingResidual).toBeLessThan(1e-8);
+      expect(row.minimumStressSampleDeterminantJ).toBeGreaterThan(0);
+      for (const sample of row.physicalStressSamples) {
+        expect(sample.elementId.length).toBeGreaterThan(0);
+        expect(Number.isFinite(sample.naturalCoordinates.xi)).toBe(true);
+        expect(Number.isFinite(sample.naturalCoordinates.eta)).toBe(true);
+        expect(Number.isFinite(sample.mappingResidual)).toBe(true);
+        expect(sample.determinantJ).toBeGreaterThan(0);
+        expect(Number.isFinite(sample.stress.sx)).toBe(true);
+        expect(Number.isFinite(sample.stress.sy)).toBe(true);
+        expect(Number.isFinite(sample.stress.txy)).toBe(true);
+      }
     }
     expect(study.rows[2].relativeDeflectionError).toBeLessThan(study.rows[0].relativeDeflectionError);
     expect(study.rows[0].refinementRatioFromPrevious).toBeNull();
