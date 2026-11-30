@@ -29,8 +29,30 @@ int civil_amd_order(int32_t n, const int32_t *ap, const int32_t *ai,
         previous = next;
     }
     if (previous != nz) return AMD_INVALID;
-    for (int32_t k = 0; k < nz; ++k)
-        if (ai[k] < 0 || ai[k] >= n) return AMD_INVALID;
+    for (int32_t column = 0; column < n; ++column) {
+        int32_t previous_row = -1;
+        for (int32_t k = ap[column]; k < ap[column + 1]; ++k) {
+            const int32_t row = ai[k];
+            if (row < 0 || row >= n || row <= previous_row) return AMD_INVALID;
+            previous_row = row;
+            if (row == column) continue;
+
+            int32_t low = ap[row];
+            int32_t high = ap[row + 1] - 1;
+            int found = 0;
+            while (low <= high) {
+                const int32_t middle = low + (high - low) / 2;
+                const int32_t candidate = ai[middle];
+                if (candidate == column) {
+                    found = 1;
+                    break;
+                }
+                if (candidate < column) low = middle + 1;
+                else high = middle - 1;
+            }
+            if (!found) return AMD_INVALID;
+        }
+    }
 
     double control[AMD_CONTROL];
     amd_defaults(control);
