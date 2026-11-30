@@ -85,8 +85,10 @@ export async function orderSparseMatrixWithSuiteSparseAmd(
   const response = await new Promise<Extract<WorkerResponse, { ok: true }>>((resolve, reject) => {
     const id = nextRequestId++;
     const timeout = setTimeout(() => {
-      pending.delete(id);
-      reject(new Error("SuiteSparse AMD WebAssembly ordering timed out."));
+      const error = new Error("SuiteSparse AMD WebAssembly ordering timed out; the worker was terminated.");
+      rejectAll(error);
+      worker?.terminate();
+      worker = undefined;
     }, timeoutMs);
     pending.set(id, { resolve, reject, timeout });
     try {
