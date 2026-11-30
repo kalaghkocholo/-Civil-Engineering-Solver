@@ -1,0 +1,42 @@
+name: Q4 Q8 Cook membrane evidence
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/fem/benchmarks/q4-q8-cook-membrane.ts"
+      - "src/fem/benchmarks/q4-q8-cook-membrane.test.ts"
+      - "src/fem/q8-global.ts"
+      - "src/fem/plane-stress-q4-sparse.ts"
+      - ".github/workflows/q4-q8-cook-membrane-evidence.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cook-membrane-study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Run matched-DOF Cook membrane study
+        env:
+          RUN_COOK_Q4_Q8_EVIDENCE: "1"
+        run: |
+          set -o pipefail
+          mkdir -p artifacts
+          npx vitest run src/fem/benchmarks/q4-q8-cook-membrane.test.ts --reporter=verbose --no-color 2>&1 | tee artifacts/cook-membrane.log | tee /dev/stderr | sed -n 's/^COOK_Q4_Q8_JSON //p' > artifacts/q4-q8-cook-membrane.json
+          test -s artifacts/q4-q8-cook-membrane.json
+      - name: Upload Cook membrane numerical evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: q4-q8-cook-membrane-${{ github.sha }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 90
