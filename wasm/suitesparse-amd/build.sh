@@ -16,6 +16,11 @@ if ! command -v emcc >/dev/null 2>&1 && [[ -n "${EMSDK:-}" && -f "$EMSDK/emsdk_e
   source "$EMSDK/emsdk_env.sh"
 fi
 
+if [[ -z "${EMSDK:-}" || ! -d "$EMSDK/upstream/emscripten" ]]; then
+  echo "EMSDK must point to the activated pinned Emscripten SDK installation." >&2
+  exit 20
+fi
+
 if [[ ! -d "$SUITESPARSE_DIR/.git" ]]; then
   git clone --filter=blob:none --no-checkout https://github.com/DrTimothyAldenDavis/SuiteSparse.git "$SUITESPARSE_DIR"
 fi
