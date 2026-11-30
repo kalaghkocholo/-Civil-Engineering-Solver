@@ -1,9 +1,9 @@
 /**
- * Natural-order sparse Cholesky factorization for symmetric positive-definite systems.
+ * Sparse Cholesky factorization for symmetric positive-definite systems.
  *
  * Input is a lower-triangular sparse matrix represented by row maps:
  * rows[i].get(j) stores A(i,j), for j <= i. Missing entries are zero.
- * Optional Reverse Cuthill-McKee (RCM) ordering reduces bandwidth before elimination.
+ * Natural, RCM, exact minimum-degree and validated precomputed AMD orderings are supported.
  * The routine performs no pivoting; it is intended for SPD systems, not as a universal solver.
  */
 export type SparseSymmetricRows = Map<number, number>[];
