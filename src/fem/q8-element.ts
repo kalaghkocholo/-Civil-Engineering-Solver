@@ -28,9 +28,15 @@ export type Q8PointState = {
   vonMises: number;
 };
 
-const G = Math.sqrt(3 / 5);
-const GAUSS = [-G, 0, G] as const;
-const WEIGHTS = [5 / 9, 8 / 9, 5 / 9] as const;
+const G3 = Math.sqrt(3 / 5);
+const GAUSS_3 = [-G3, 0, G3] as const;
+const WEIGHTS_3 = [5 / 9, 8 / 9, 5 / 9] as const;
+const G5_OUTER = Math.sqrt(5 + 2 * Math.sqrt(10 / 7)) / 3;
+const G5_INNER = Math.sqrt(5 - 2 * Math.sqrt(10 / 7)) / 3;
+const GAUSS_5 = [-G5_OUTER, -G5_INNER, 0, G5_INNER, G5_OUTER] as const;
+const W5_OUTER = (322 - 13 * Math.sqrt(70)) / 900;
+const W5_INNER = (322 + 13 * Math.sqrt(70)) / 900;
+const WEIGHTS_5 = [W5_OUTER, W5_INNER, 128 / 225, W5_INNER, W5_OUTER] as const;
 
 export function q8ShapeFunctions(xi: number, eta: number): number[] {
   if (!Number.isFinite(xi) || !Number.isFinite(eta)) {
@@ -111,13 +117,19 @@ function validateElement(nodes: readonly Node2D[], material: PlaneStressMaterial
   }
 }
 
-/** Assemble a Q8 isoparametric element using tensor-product 3x3 Gauss integration. */
+/** Assemble a Q8 isoparametric element using tensor-product 3x3 or 5x5 Gauss integration. */
 export function computeQ8ElementMatrices(
   nodes: [Node2D, Node2D, Node2D, Node2D, Node2D, Node2D, Node2D, Node2D],
   material: PlaneStressMaterial2D,
-  formulation: CSTFormulation = "plane-stress"
+  formulation: CSTFormulation = "plane-stress",
+  integrationOrder: 3 | 5 = 3
 ): Q8ElementMatrices {
   validateElement(nodes, material, formulation);
+  if (integrationOrder !== 3 && integrationOrder !== 5) {
+    throw new Error("Q8 integration order must be 3 or 5.");
+  }
+  const gauss = integrationOrder === 3 ? GAUSS_3 : GAUSS_5;
+  const weights = integrationOrder === 3 ? WEIGHTS_3 : WEIGHTS_5;
   // Check a 5x5 parent-space grid to catch folded mappings between integration points.
   for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) {
     elementB(nodes, -1 + i / 2, -1 + j / 2);
@@ -126,10 +138,10 @@ export function computeQ8ElementMatrices(
   const stiffness = Array.from({ length: 16 }, () => Array(16).fill(0) as number[]);
   const integrationPoints: Q8IntegrationPoint[] = [];
   let area = 0;
-  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
-    const xi = GAUSS[i], eta = GAUSS[j];
+  for (let i = 0; i < gauss.length; i++) for (let j = 0; j < gauss.length; j++) {
+    const xi = gauss[i], eta = gauss[j];
     const point = elementB(nodes, xi, eta);
-    const weightedJacobian = point.determinantJ * WEIGHTS[i] * WEIGHTS[j];
+    const weightedJacobian = point.determinantJ * weights[i] * weights[j];
     area += weightedJacobian;
     integrationPoints.push({ xi, eta, ...point });
     for (let row = 0; row < 16; row++) for (let col = 0; col < 16; col++) {
