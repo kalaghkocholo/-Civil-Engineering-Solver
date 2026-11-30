@@ -2,7 +2,7 @@ declare const process: { env: Record<string, string | undefined> };
 import { describe, expect, it } from "vitest";
 import { createSuiteSparseAmdAdapter } from "./suitesparse-amd-adapter";
 import { createEmscriptenSuiteSparseAmdModule, type EmscriptenSuiteSparseAmdModule } from "./suitesparse-amd-wasm-runtime";
-import { solveSparseCholesky } from "./sparse-cholesky";
+import { computeSparseCholeskyOrdering, solveSparseCholeskyWithPermutation } from "./sparse-cholesky";
 import { solveSparseCholeskyWithAmdPermutation } from "./suitesparse-amd-solver";
 
 const enabled = process.env.RUN_SUITE_SPARSE_AMD_INTEGRATION === "1";
@@ -36,19 +36,53 @@ describe("real SuiteSparse AMD 3.3.4 WebAssembly integration", () => {
     const adapter = createSuiteSparseAmdAdapter(createEmscriptenSuiteSparseAmdModule(wasm));
     const matrix = gridLaplacian(12, 12);
     const rhs = Array.from({ length: matrix.length }, (_, i) => Math.sin((i + 1) * 0.37));
-    const ordering = adapter.order(matrix);
-    expect(ordering.version).toBe("3.3.4");
-    expect(ordering.status).toBe("ok");
-    expect(ordering.permutation).toHaveLength(matrix.length);
-    expect(new Set(ordering.permutation).size).toBe(matrix.length);
-
-    const natural = solveSparseCholesky(matrix, rhs, { ordering: "natural" });
-    const rcm = solveSparseCholesky(matrix, rhs, { ordering: "rcm" });
-    const minimumDegree = solveSparseCholesky(matrix, rhs, { ordering: "minimum-degree" });
-    const amd = solveSparseCholeskyWithAmdPermutation(matrix, rhs, ordering);
-    expect(amd.ordering).toBe("amd");
-    expect(amd.relativeResidual).toBeLessThan(1e-11);
-    for (const candidate of [rcm, minimumDegree, amd]) {
+    const measure = <T>(operation: () => T) => {
+      operation(); // warm-up
+      const samples: number[] = [];
+      let value!: T;
+      for (let i = 0; i < 5; i++) {
+        const started = performance.now();
+        value = operation();
+        samples.push(performance.now() - started);
+      }
+      samples.sort((a, b) => a - b);
+      return { value, medianMs: samples[2], minMs: samples[0], maxMs: samples[4] };
+    };
+    const naturalOrder = measure(() => computeSparseCholeskyOrdering(matrix, "natural"));
+    const rcmOrder = measure(() => computeSparseCholeskyOrdering(matrix, "rcm"));
+    const minimumDegreeOrder = measure(() => computeSparseCholeskyOrdering(matrix, "minimum-degree"));
+    const amdOrder = measure(() => adapter.order(matrix));
+    const orderings = [
+      { name: "natural" as const, order: naturalOrder },
+      { name: "rcm" as const, order: rcmOrder },
+      { name: "minimum-degree" as const, order: minimumDegreeOrder },
+      { name: "amd" as const, order: amdOrder }
+    ];
+    const solutions = new Map<string, ReturnType<typeof solveSparseCholeskyWithPermutation>>();
+    const metrics = orderings.map(({ name, order }) => {
+      const permutation = name === "amd" ? order.value.permutation : order.value;
+      const solve = measure(() => solveSparseCholeskyWithPermutation(matrix, rhs, name, permutation));
+      solutions.set(name, solve.value);
+      return {
+        ordering: name,
+        orderingMs: order.medianMs,
+        orderingMinMs: order.minMs,
+        orderingMaxMs: order.maxMs,
+        permutationFactorAndSolveMs: solve.medianMs,
+        totalMs: order.medianMs + solve.medianMs,
+        factorNonzeros: solve.value.factorNonzeros,
+        fillInNonzeros: solve.value.fillInNonzeros,
+        relativeResidual: solve.value.relativeResidual,
+        amdInfo: name === "amd" ? order.value.info : undefined
+      };
+    });
+    const natural = solutions.get("natural")!;
+    const amd = solutions.get("amd")!;
+    expect(amdOrder.value.version).toBe("3.3.4");
+    expect(amdOrder.value.status).toBe("ok");
+    expect(amdOrder.value.permutation).toHaveLength(matrix.length);
+    expect(new Set(amdOrder.value.permutation).size).toBe(matrix.length);
+    for (const candidate of solutions.values()) {
       expect(candidate.relativeResidual).toBeLessThan(1e-11);
       for (let i = 0; i < rhs.length; i++) {
         expect(candidate.solution[i]).toBeCloseTo(natural.solution[i], 10);
@@ -56,25 +90,27 @@ describe("real SuiteSparse AMD 3.3.4 WebAssembly integration", () => {
     }
 
     console.log("SUITESPARSE_AMD_INTEGRATION_JSON", JSON.stringify({
-      schemaVersion: 1,
+      schemaVersion: 2,
       source: "actual SuiteSparse AMD 3.3.4 WebAssembly",
-      matrix: { type: "12x12 structured graph Laplacian plus identity", dimension: matrix.length,
-        offDiagonalEntries: ordering.inputNonzeros },
-      amd: {
-        status: ordering.status,
-        permutationBijection: true,
-        approximateFactorOffDiagonalNonzeros: ordering.info.approximateFactorOffDiagonalNonzeros,
-        memoryBytes: ordering.info.memoryBytes,
-        factorNonzeros: amd.factorNonzeros,
-        fillInNonzeros: amd.fillInNonzeros,
-        relativeResidual: amd.relativeResidual
+      matrix: {
+        type: "12x12 structured graph Laplacian plus identity",
+        dimension: matrix.length,
+        offDiagonalEntries: amdOrder.value.inputNonzeros
       },
+      repetitions: 5,
+      warmupRunsPerStage: 1,
+      metrics,
       numericalEquivalence: {
         naturalMaxDifference: Math.max(...amd.solution.map((value, i) => Math.abs(value - natural.solution[i]))),
-        rcmMaxDifference: Math.max(...amd.solution.map((value, i) => Math.abs(value - rcm.solution[i]))),
-        minimumDegreeMaxDifference: Math.max(...amd.solution.map((value, i) => Math.abs(value - minimumDegree.solution[i])))
+        rcmMaxDifference: Math.max(...amd.solution.map((value, i) => Math.abs(value - solutions.get("rcm")!.solution[i]))),
+        minimumDegreeMaxDifference: Math.max(...amd.solution.map((value, i) => Math.abs(value - solutions.get("minimum-degree")!.solution[i])))
       },
-      note: "This is a graph-level native/WASM-to-Cholesky integration check, not a production Q4 mesh benchmark."
+      interpretation: [
+        "Ordering time includes graph/CSC conversion and the ordering algorithm.",
+        "Permutation-factor-and-solve time includes applying the permutation, sparse Cholesky factorization and triangular solves.",
+        "Total time is the sum of those two measured stages; it excludes worker startup and message-transfer overhead.",
+        "This is a graph-level SPD integration benchmark, not a production Q4 mesh performance benchmark."
+      ]
     }));
   }, 60_000);
 });
