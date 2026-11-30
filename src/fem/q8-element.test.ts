@@ -208,6 +208,12 @@ describe("Q8 isoparametric reference element", () => {
     expect(state.strain.ey).toBeCloseTo(0.08, 5);
   });
 
+  it("rejects a malformed displacement vector for physical-point recovery", () => {
+    expect(() => evaluateQ8ElementStateAtPhysicalPoint(
+      nodes, material, [0, 1] as unknown as [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number], 0, 0
+    )).toThrow(/exactly 16 finite values/);
+  });
+
   it("rejects physical points outside the isoparametric element", () => {
     const displacement = Array(16).fill(0) as [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
     expect(() => evaluateQ8ElementStateAtPhysicalPoint(
