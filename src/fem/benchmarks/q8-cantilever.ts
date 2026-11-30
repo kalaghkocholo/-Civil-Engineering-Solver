@@ -1,4 +1,4 @@
-import type { Q8Model2D } from "../../domain/model";
+import type { Node2D, Q8Model2D } from "../../domain/model";
 import { generateStructuredQ8Rectangle } from "../mesh-generator";
 import { solveQ8_2D } from "../q8-global";
 import { evaluateQ8ElementStateAtPhysicalPoint } from "../q8-element";
@@ -44,6 +44,20 @@ export type Q8CantileverStudyRow = {
   stressObservedOrderFromPrevious: number | null;
   stressSampleCount: number;
   stressOverlayQuadraturePointCount: number;
+  maximumInverseMappingResidual: number;
+  minimumStressSampleDeterminantJ: number;
+  physicalStressSamples: Q8CantileverStressSample[];
+};
+
+export type Q8CantileverStressSample = {
+  x: number;
+  y: number;
+  elementId: string;
+  naturalCoordinates: { xi: number; eta: number };
+  mappingResidual: number;
+  determinantJ: number;
+  stress: { sx: number; sy: number; txy: number };
+  referenceStress: { sx: number; sy: number; txy: number };
 };
 
 export type Q8CantileverStudy = {
@@ -102,11 +116,12 @@ function createCantileverModel(
 
 
 type RecoveredQ8Element = {
-  nodes: [import("../../domain/model").Node2D, import("../../domain/model").Node2D, import("../../domain/model").Node2D,
-    import("../../domain/model").Node2D, import("../../domain/model").Node2D, import("../../domain/model").Node2D,
-    import("../../domain/model").Node2D, import("../../domain/model").Node2D];
+  nodes: [Node2D, Node2D, Node2D,
+    Node2D, Node2D, Node2D,
+    Node2D, Node2D];
   material: Q8Model2D["materials"][number];
   displacement: [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
+  elementId: string;
   minX: number; maxX: number; minY: number; maxY: number;
 };
 
@@ -127,7 +142,7 @@ function buildStressRecovery(model: Q8Model2D, result: ReturnType<typeof solveQ8
       return [value.ux, value.uy];
     }) as RecoveredQ8Element["displacement"];
     return {
-      nodes, material, displacement,
+      nodes, material, displacement, elementId: element.id,
       minX: Math.min(...nodes.map(node => node.x)), maxX: Math.max(...nodes.map(node => node.x)),
       minY: Math.min(...nodes.map(node => node.y)), maxY: Math.max(...nodes.map(node => node.y))
     };
@@ -139,9 +154,16 @@ function stressAtPhysicalPoint(elements: RecoveredQ8Element[], x: number, y: num
     if (x < element.minX - tolerance || x > element.maxX + tolerance
       || y < element.minY - tolerance || y > element.maxY + tolerance) continue;
     try {
-      return evaluateQ8ElementStateAtPhysicalPoint(
+      const state = evaluateQ8ElementStateAtPhysicalPoint(
         element.nodes, element.material, element.displacement, x, y, "plane-stress"
-      ).stress;
+      );
+      return {
+        elementId: element.elementId,
+        stress: state.stress,
+        naturalCoordinates: state.naturalCoordinates,
+        mappingResidual: state.mappingResidual,
+        determinantJ: state.determinantJ
+      };
     } catch {
       // A point inside an element's axis-aligned bounds may still lie outside
       // a curved element; continue until the containing element is found.
@@ -172,6 +194,9 @@ type CantileverStressMetrics = {
   integratedTauXYRelativeL2Error: number;
   samples: StressFieldSample[];
   stressSampleCount: number;
+  maximumInverseMappingResidual: number;
+  minimumStressSampleDeterminantJ: number;
+  physicalStressSamples: Q8CantileverStressSample[];
 };
 
 function evaluateCantileverStressMetrics(
@@ -185,13 +210,23 @@ function evaluateCantileverStressMetrics(
   const pointYs = [-0.37, -0.13, 0.13, 0.37];
   let pointErrorSquared = 0, pointReferenceSquared = 0;
   let stressSampleCount = 0;
+  let maximumInverseMappingResidual = 0;
+  let minimumStressSampleDeterminantJ = Number.POSITIVE_INFINITY;
+  const physicalStressSamples: Q8CantileverStressSample[] = [];
   for (const xRatio of pointXs) for (const yRatio of pointYs) {
     const x = xRatio * options.length;
     const y = options.height / 2 + yRatio * options.height;
     const actual = stressAtPhysicalPoint(recovery, x, y, tolerance);
     const reference = saintVenantStress(x, yRatio * options.height, options);
-    pointErrorSquared += (actual.sx - reference.sx) ** 2
-      + (actual.sy - reference.sy) ** 2 + 2 * (actual.txy - reference.txy) ** 2;
+    pointErrorSquared += (actual.stress.sx - reference.sx) ** 2
+      + (actual.stress.sy - reference.sy) ** 2 + 2 * (actual.stress.txy - reference.txy) ** 2;
+    maximumInverseMappingResidual = Math.max(maximumInverseMappingResidual, actual.mappingResidual);
+    minimumStressSampleDeterminantJ = Math.min(minimumStressSampleDeterminantJ, actual.determinantJ);
+    physicalStressSamples.push({
+      x, y, elementId: actual.elementId, naturalCoordinates: actual.naturalCoordinates,
+      mappingResidual: actual.mappingResidual, determinantJ: actual.determinantJ,
+      stress: actual.stress, referenceStress: reference
+    });
     pointReferenceSquared += tensorNormSquared(reference);
     stressSampleCount++;
   }
@@ -221,15 +256,17 @@ function evaluateCantileverStressMetrics(
       const actual = stressAtPhysicalPoint(recovery, x, options.height / 2 + yFromCentre, tolerance);
       const reference = saintVenantStress(x, yFromCentre, options);
       const weight = dx * dy / 4 * gx.weight * gy.weight;
-      integratedErrorSquared += weight * ((actual.sx - reference.sx) ** 2
-        + (actual.sy - reference.sy) ** 2 + 2 * (actual.txy - reference.txy) ** 2);
+      integratedErrorSquared += weight * ((actual.stress.sx - reference.sx) ** 2
+        + (actual.stress.sy - reference.sy) ** 2 + 2 * (actual.stress.txy - reference.txy) ** 2);
+      maximumInverseMappingResidual = Math.max(maximumInverseMappingResidual, actual.mappingResidual);
+      minimumStressSampleDeterminantJ = Math.min(minimumStressSampleDeterminantJ, actual.determinantJ);
       integratedReferenceSquared += weight * tensorNormSquared(reference);
-      sigmaXXErrorSquared += weight * (actual.sx - reference.sx) ** 2;
+      sigmaXXErrorSquared += weight * (actual.stress.sx - reference.sx) ** 2;
       sigmaXXReferenceSquared += weight * reference.sx ** 2;
-      sigmaYYErrorSquared += weight * actual.sy ** 2;
-      tauXYErrorSquared += weight * (actual.txy - reference.txy) ** 2;
+      sigmaYYErrorSquared += weight * actual.stress.sy ** 2;
+      tauXYErrorSquared += weight * (actual.stress.txy - reference.txy) ** 2;
       tauXYReferenceSquared += weight * reference.txy ** 2;
-      samples.push({ ...actual, weight });
+      samples.push({ ...actual.stress, weight });
     }
   }
   if (!(pointReferenceSquared > 0) || !(integratedReferenceSquared > 0)
@@ -243,7 +280,10 @@ function evaluateCantileverStressMetrics(
     integratedSigmaYYNormalizedL2Error: Math.sqrt(sigmaYYErrorSquared / integratedReferenceSquared),
     integratedTauXYRelativeL2Error: Math.sqrt(tauXYErrorSquared / tauXYReferenceSquared),
     samples,
-    stressSampleCount
+    stressSampleCount,
+    maximumInverseMappingResidual,
+    minimumStressSampleDeterminantJ,
+    physicalStressSamples
   };
 }
 
