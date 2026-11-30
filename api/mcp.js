@@ -104,7 +104,7 @@ async function isAuthorized(req) {
   const token = header.slice(7);
   if (!token || token.length > 8192) return false;
   try {
-    const response = await fetch(`${authUrl.replace(/\\/$/, "")}/auth/v1/user`, {
+    const response = await fetch(`${authUrl.replace(/\/$/, "")}/auth/v1/user`, {
       method: "GET",
       headers: { apikey: publishableKey, Authorization: `Bearer ${token}`, Accept: "application/json" },
       cache: "no-store"
