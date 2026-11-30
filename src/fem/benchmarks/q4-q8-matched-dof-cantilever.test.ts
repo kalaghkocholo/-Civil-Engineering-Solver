@@ -20,14 +20,20 @@ describe("matched-DOF Q4 versus Q8 cantilever evidence", () => {
     expect(study.stressReference).toBe("Euler-Bernoulli bending stress distribution");
     expect(study.rows).toHaveLength(2);
     for (const row of study.rows) {
-      expect(row.q4.family).toBe("Q4");
       expect(row.q8.family).toBe("Q8");
-      expect(row.q4.nodalDofs).toBeGreaterThan(0);
+      expect(row.q8.formulation).toBe("q8-isoparametric");
       expect(row.q8.nodalDofs).toBeGreaterThan(0);
-      expect(row.q4.solverDofs).toBeGreaterThan(0);
       expect(row.q8.solverDofs).toBeGreaterThan(0);
-      expect(row.dofGap).toBeLessThanOrEqual(0.04);
-      for (const family of [row.q4, row.q8]) {
+      expect(row.formulationComparisons).toHaveLength(3);
+      const q4Results = [row.q4Standard, row.q4PianSumihara, row.q4Eas5];
+      expect(q4Results.map(result => result.formulation)).toEqual(["standard", "pian-sumihara", "eas5"]);
+      for (const q4 of q4Results) {
+        expect(q4.family).toBe("Q4");
+        expect(q4.nodalDofs).toBe(row.q4Standard.nodalDofs);
+        expect(q4.solverDofs).toBe(row.q4Standard.solverDofs);
+      }
+      for (const comparison of row.formulationComparisons) expect(comparison.dofGap).toBeLessThanOrEqual(0.04);
+      for (const family of [...q4Results, row.q8]) {
         expect(family.tipDeflection).toBeGreaterThan(0);
         expect(family.relativeDeflectionError).toBeGreaterThanOrEqual(0);
         expect(Number.isFinite(family.stressRmsNormalizedError)).toBe(true);
