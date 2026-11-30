@@ -204,8 +204,8 @@ function solveQ4(model: PlaneStressQ4Model, resolution: MatchedCantileverPair["q
     forceBalanceRelative: result.forceBalance.resultant / options.tipLoad,
     momentBalanceRelative: Math.abs(result.momentBalance.residual) / (options.tipLoad * options.length),
     freeDofResidualRelative: result.freeDofResidual / Math.max(options.tipLoad, Number.MIN_VALUE),
-    linearSolverRelativeResidual: "solver" in result ? result.solver.relativeResidual : null,
-    solverMethod: "solver" in result ? (result.solver.method === "sparse-direct-cholesky" ? "sparse-direct" : "sparse-pcg") : "dense-direct",
+    linearSolverRelativeResidual: "solver" in result ? (result as ReturnType<typeof solveQ4_2DSparse>).solver.relativeResidual : null,
+    solverMethod: "solver" in result ? ((result as ReturnType<typeof solveQ4_2DSparse>).solver.method === "sparse-direct-cholesky" ? "sparse-direct" : "sparse-pcg") : "dense-direct",
     elapsedMs
   };
 }
