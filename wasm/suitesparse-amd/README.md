@@ -50,12 +50,14 @@ The script:
 6. preserves the upstream AMD license and third-party notices;
 7. runs a Node.js smoke test against the actual generated WASM binary.
 
-The dedicated GitHub Actions workflow additionally runs the Vitest integration test that
-loads the generated WASM module, obtains a real AMD permutation and verifies that the
-existing sparse Cholesky solver recovers the same solution as Natural, RCM and the
-TypeScript exact-minimum-degree reference.
+The dedicated GitHub Actions workflow additionally runs two opt-in Vitest integration tests:
+
+- a graph-level SPD integration test comparing the real AMD permutation with Natural, RCM and the TypeScript exact-minimum-degree reference;
+- a real 12x4 Q4 cantilever test that orders the assembled free-DOF reduced stiffness matrix and compares displacements, reactions, residuals, force balance, factor nonzeros, fill-in and total timings against the same Q4 Natural/RCM/minimum-degree solves.
 
 ## Runtime integration
+
+The production Q4 solver exposes an asynchronous managed path. It assembles the Q4 stiffness, transforms affine hanging-node MPCs, eliminates prescribed DOFs, and forms the exact free-DOF reduced matrix once. The AMD Worker orders that reduced matrix; the existing TypeScript sparse Cholesky kernel then factors and solves it. The synchronous manager rejects AMD selection and directs callers to the asynchronous manager API.
 
 The TypeScript client creates a dedicated module Worker. The worker lazily loads
 `/wasm/suitesparse-amd.mjs`, copies CSC buffers into WASM memory, calls the checked C ABI,
@@ -78,8 +80,7 @@ RCM themselves. There is no silent fallback and no change to the default orderin
 - The worker isolates the ordering operation from the UI thread.
 - Pthreads are intentionally disabled; this avoids SharedArrayBuffer and COOP/COEP
   deployment requirements until parallel benefit is demonstrated.
-- The first integration test is a graph-level SPD integration fixture, not a production
-  Q4 mesh performance benchmark.
+- The graph-level integration fixture is not a production Q4 benchmark. A separate real-WASM Q4 cantilever benchmark is now wired into CI, but it has not executed until a GitHub runner is provisioned. The synchronous native-module hook exists only for integration tests/benchmarks; browser application code must use the Worker API.
 - AMD's `AMD_LNZ` statistic is an approximate off-diagonal factor estimate, not the
   actual Cholesky factor nonzero count. Use the factorization result for actual counts.
 - Do not change the production default ordering until matched Q4 benchmarks establish
