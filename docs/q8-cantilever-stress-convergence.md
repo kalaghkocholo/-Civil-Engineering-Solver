@@ -16,7 +16,7 @@ The existing Timoshenko tip-deflection comparison is retained as a one-dimension
 3. evaluates strain and stress from the displacement-based Q8 B matrix at the recovered natural coordinate;
 4. returns stress, strain, determinant of the Jacobian, natural coordinates, requested physical coordinate and mapping residual.
 
-It does not use the nearest Gauss point or extrapolated/averaged nodal stress. The routine is element-local; the benchmark locates the containing element and invokes it.
+It does not use the nearest Gauss point or extrapolated/averaged nodal stress. The benchmark retains all 12 fixed-point records with physical coordinates, containing element ID, natural coordinates, mapping residual, determinant and signed stress/reference components; the study row also reports the maximum inverse-map residual and minimum sampled determinant over both fixed and overlay samples. The routine is element-local; the benchmark locates the containing element and invokes it.
 
 ## Stress reference and sign convention
 
