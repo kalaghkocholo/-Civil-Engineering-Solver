@@ -1,0 +1,283 @@
+# Civil Verification, Validation & Qualification Plan
+
+**Status:** Governing quality and evidence plan  
+**Adopted:** 2026-11-30  
+**Applies to:** Every solver, element, material law, analysis family and release claim  
+**Companion:** [Scientific & Engineering Requirements](civil-scientific-engineering-requirements.md)
+
+## 1. Purpose
+
+This plan establishes how Civil will earn and communicate credibility. It is informed by the computational solid mechanics V&V discipline, including ASME V&V 10, ASME VVUQ guidance, NASA simulation credibility practices, NAFEMS finite-element guidance and open scientific software quality practices such as MOOSE.
+
+The cited standards and guidance are intellectual and process references. This document does not claim that Civil is certified, accredited, compliant with every clause, or qualified merely by adopting their terminology. Exact editions, applicability, access conditions and licensing must be checked before claiming formal conformity.
+
+## 2. Three distinct evidence questions
+
+### 2.1 Code verification
+
+**Question:** Are the governing equations and numerical algorithms implemented correctly?
+
+Evidence can include:
+- element-level analytical checks;
+- shape-function partition of unity and derivative identities;
+- Jacobian and coordinate-transformation checks;
+- stiffness symmetry and rigid-body null modes where expected;
+- numerical integration checks;
+- patch tests;
+- method of manufactured solutions (MMS);
+- limiting-case tests;
+- finite-difference or automatic-differentiation checks of constitutive tangents;
+- independent code review and static analysis.
+
+Code verification is not physical validation.
+
+### 2.2 Solution verification
+
+**Question:** For this specific computed model, are discretization, iterative and other numerical errors sufficiently controlled for the stated quantity of interest (QoI)?
+
+Evidence can include:
+- mesh refinement studies;
+- observed order of convergence where mathematically meaningful;
+- Richardson extrapolation and GCI only when assumptions and data quality support them;
+- iterative residual and convergence histories;
+- force and moment balance;
+- energy checks where appropriate;
+- time-step studies for transient problems;
+- nonlinear load/time-step sensitivity;
+- estimator effectivity studies against known errors;
+- sensitivity to solver tolerance and numerical options.
+
+A small algebraic residual does not prove a small discretization error. A converged mesh study does not prove the physical model is correct. Singular quantities may not converge pointwise.
+
+### 2.3 Model validation
+
+**Question:** Does the mathematical/physical model represent observed reality for its intended use?
+
+Evidence should use experimental measurements or accepted physical observations with:
+- documented specimen and test conditions;
+- measurement uncertainty;
+- material characterization;
+- boundary/load uncertainty;
+- comparison of like-for-like quantities;
+- treatment of model-form discrepancy;
+- stated validation domain and limitations.
+
+Agreement with Abaqus, ANSYS or another code is code-to-code comparison, not experimental validation.
+
+## 3. Intended-use and qualification record
+
+Every capability must have a qualification record containing:
+- capability ID and owner;
+- intended use and excluded use;
+- physics and dimensionality;
+- element family and formulation;
+- material model and assumptions;
+- supported loads, constraints and analysis steps;
+- mesh and geometry restrictions;
+- numerical method and solver compatibility;
+- benchmark/test identifiers and exact versions;
+- acceptance metrics and tolerances fixed before examining results;
+- test environment and execution evidence;
+- known limitations and unresolved anomalies;
+- reviewer/approval record.
+
+A qualification record applies only to its declared scope. For example, evidence for linear-elastic Q4 plane stress does not qualify Q4 plane strain, nonlinear materials, 3D solids or contact automatically.
+
+## 4. Evidence hierarchy and independence
+
+Use multiple independent evidence types where feasible:
+
+1. exact analytical solution;
+2. manufactured solution with independently derived source terms;
+3. element and patch tests;
+4. published benchmark with well-defined reference data;
+5. independently implemented numerical code;
+6. experimental measurements;
+7. field data for an explicitly bounded application.
+
+No single item is sufficient for all purposes. A second software package may share algorithms, libraries or assumptions with Civil. Record such dependencies and avoid calling the comparison fully independent when it is not.
+
+Benchmark inputs, reference values, sampling coordinates, boundary assumptions and post-processing conventions must be controlled and versioned. Comparison must be made at equivalent physical locations and equivalent result definitions.
+
+## 5. Test architecture
+
+Maintain separate, reusable suites:
+
+### 5.1 Civil Verification Suite
+
+Tests implementation correctness:
+- unit and element tests;
+- analytical and MMS cases;
+- rigid-body modes;
+- patch tests;
+- constitutive integration tests;
+- constraint and assembly tests;
+- solver algebra tests.
+
+### 5.2 Civil Benchmark Suite
+
+Tests performance and solution accuracy on named problem classes:
+- analytical benchmarks;
+- NAFEMS-oriented benchmarks where licensed/available;
+- published solid mechanics benchmarks;
+- independent solver comparisons;
+- multi-mesh and multi-parameter studies.
+
+### 5.3 Civil Validation Suite
+
+Tests physical-model predictive capability using experimental/physical data. Each dataset must include provenance, units, measurement uncertainty and permitted use. Do not populate this suite with code-to-code comparisons and call it validation.
+
+### 5.4 Release Qualification Suite
+
+Runs the subset of tests required for a stated release and qualification scope. Ordinary CI, opt-in benchmarks and long-running studies must be identified separately. A skipped opt-in test is not a passing test.
+
+## 6. Metrics and comparison rules
+
+Metrics must be selected per quantity of interest and fixed before a benchmark run. Possible metrics include:
+- absolute and relative displacement error;
+- energy norm error where available;
+- stress/strain error at specified nonsingular points or over defined regions;
+- reaction/resultant error;
+- force and moment imbalance;
+- normalized algebraic residual;
+- eigenvalue/frequency error and mode correlation;
+- load-displacement curve error;
+- contact penetration and complementarity metrics;
+- time-history and phase error;
+- effectivity index for error estimators;
+- memory and wall-clock measurements.
+
+Rules:
+1. Do not use relative error when the reference is near zero without a suitable absolute or normalized metric.
+2. Do not compare pointwise stresses at mathematical singularities as though a finite convergent exact value exists.
+3. Distinguish integration-point values from extrapolated, averaged or nodal-recovered stresses.
+4. Compare the same physical idealization, geometry, loads, constraints, material law, mesh or comparable discretization, and QoI.
+5. For code-to-code comparison, document solver settings, element formulations, integration, mesh differences and post-processing.
+6. Do not choose tolerances after seeing the results. Justify tolerances from engineering relevance, reference uncertainty and numerical expectations.
+7. Report all failed cases and adverse findings; do not silently drop them.
+
+## 7. Mesh and discretization studies
+
+For each formulation and representative problem class:
+- use at least three meaningful refinement levels when estimating convergence order;
+- preserve physical geometry, material, loading and constraints;
+- report actual element counts and DOFs;
+- use comparable meshes or explain differences;
+- identify whether the QoI is expected to converge;
+- separate geometric approximation error from discretization error;
+- investigate non-monotone convergence rather than hiding it;
+- use Richardson extrapolation/GCI only when asymptotic and other assumptions are defensible;
+- report adaptive and uniform refinement with comparable DOF budgets where comparisons are made.
+
+SPR/ZZ recovery and equilibrium-jump indicators remain heuristic/practical estimators unless effectivity and mathematical bounds are established. Residual-based, equilibrated and goal-oriented methods require separate theory and evidence. Dörfler marking, spatial weighting and goal-oriented adaptivity must not be conflated.
+
+## 8. Solver verification and numerical diagnostics
+
+The solver manager must check the mathematical class of the reduced system and the compatibility of the requested algorithm.
+
+Minimum diagnostics by applicable problem:
+- matrix symmetry defect;
+- positive-definiteness evidence or factorization outcome where required;
+- singularity/near-singularity indicators;
+- rigid-body and unconstrained modes;
+- solver residual with clearly stated normalization;
+- force and moment balance;
+- convergence status and iteration count;
+- preconditioner and fallback path;
+- memory/time measurements;
+- nonlinear convergence norms and load-step history;
+- eigenpair residuals and mode normalization.
+
+A solver fallback must be visible and recorded. A solver must not report success when its stopping criteria were not met. A diagonal shift, penalty parameter or stabilization must be reported as part of the mathematical method.
+
+## 9. Qualification status labels
+
+Use the following exact vocabulary in docs and UI:
+
+- **Implemented:** source code exists.
+- **Verified for stated cases:** named code-verification tests passed.
+- **Solution-verified for stated cases:** declared solution-error criteria passed for named QoIs and configurations.
+- **Validated for stated use:** relevant physical/experimental comparisons have been assessed.
+- **Qualified for intended use:** all declared qualification gates passed for the exact documented scope.
+- **Experimental:** usable only for controlled evaluation; not generally qualified.
+- **Unsupported:** absent or outside scope.
+
+A green build is evidence of software/build health, not automatically of engineering validity. A benchmark workflow is evidence only for the configuration and artifacts it actually executed.
+
+## 10. Minimum acceptance gates by capability
+
+Before a new element/formulation is exposed as a general capability:
+1. theory/formulation note reviewed;
+2. element-level tests pass;
+3. patch/MMS or suitable analytical tests pass;
+4. rigid-body, symmetry and integration checks pass where applicable;
+5. distortion/locking/hourglass tests appropriate to the formulation pass;
+6. mesh convergence study passes declared QoI criteria;
+7. independent benchmark comparison is recorded;
+8. solver compatibility and failure modes are tested;
+9. limitations are documented;
+10. reproducibility artifacts are retained.
+
+Before an analysis family is qualified:
+1. all relevant element gates pass;
+2. material and boundary-condition models are verified;
+3. solution verification is demonstrated;
+4. independent reference comparison is complete;
+5. physical validation is performed when the intended use requires predictive claims;
+6. user guidance and report generation are complete;
+7. intended-use statement and exclusions are approved.
+
+## 11. Reproducibility and evidence retention
+
+Every benchmark/qualification run must retain:
+- source commit and release identifier;
+- workflow/run identifier and actual execution status;
+- exact input model and mesh;
+- engine, compiler, library and dependency versions;
+- solver and tolerance settings;
+- environment and relevant hardware;
+- raw numerical output;
+- post-processing scripts and output;
+- metrics and reference data;
+- logs, warnings and failures;
+- machine-readable summary (JSON or equivalent).
+
+If a runner never starts or no test steps execute, record it as infrastructure failure/no numerical evidence. Do not label it a numerical test failure or success.
+
+## 12. External standards, research and benchmark sources
+
+Use these as controlled reference sources; verify the current edition, exact title, scope, access and licensing before relying on or redistributing material:
+
+- **ASME V&V 10**, *Standard for Verification and Validation in Computational Solid Mechanics* — primary process reference for computational solid mechanics.
+- **ASME VVUQ 1** — terminology and general VVUQ concepts.
+- **ASME V&V 10.1** — illustrative examples for computational solid mechanics V&V.
+- **ASME VVUQ 10.2** — uncertainty quantification guidance relevant to solid mechanics.
+- **NASA-STD-7009B** and **NASA-HDBK-7009B** — simulation/model credibility requirements and implementation guidance; assess applicability rather than claiming automatic compliance.
+- **NAFEMS** — finite-element analysis management, verification and benchmark guidance; respect copyright/licensing of benchmark materials.
+- **Sandia National Laboratories V&V/UQ research** — MMS, code verification, benchmark design and uncertainty assessment.
+- **MOOSE Software Quality Assurance documentation** — example of requirements traceability, test plans, V&V plans and software quality artefacts.
+- **Abaqus Verification Guide, Benchmarks Guide and Example Problems Guide** — useful reference for structuring Civil's separate verification, benchmark and example libraries; do not copy proprietary content.
+- **ANSYS Verification Manual and published benchmark examples** — comparative reference, subject to access and licensing.
+- **PETSc, SLEPc, MFEM, deal.II, hypre and Gmsh documentation and peer-reviewed papers** — implementation and numerical infrastructure references.
+
+Important: Civil must not imply formal certification or conformity solely because its process is inspired by these standards or documents.
+
+## 13. Reporting template
+
+Each benchmark report should contain:
+1. benchmark identifier and purpose;
+2. source/reference provenance and license;
+3. exact geometry, material, loads and boundary conditions;
+4. analytical assumptions and expected solution features;
+5. mesh and element formulation;
+6. solver and tolerances;
+7. QoIs, sampling points and comparison conventions;
+8. results and error metrics;
+9. convergence and residual evidence;
+10. discrepancies and their interpretation;
+11. limitations and pass/fail decision;
+12. source commit, run ID and retained artifacts.
+
+## 14. Release rule
+
+No public statement that Civil is "equivalent to Abaqus/ANSYS", "industry certified", "validated for all structures" or "safe for design" may be made without a separately approved and appropriately scoped evidence basis. Qualification is always scoped to a problem class and intended use.
