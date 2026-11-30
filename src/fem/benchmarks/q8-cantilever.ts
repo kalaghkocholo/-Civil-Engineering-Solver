@@ -45,6 +45,7 @@ export type Q8CantileverStudyRow = {
   integratedStressRelativeL2Error5x5Partition4x2: number;
   integratedStressRelativeL2Error5x5Partition16x8: number;
   integratedStressRelativeL2Error5x5Partition32x16: number;
+  integratedStressRelativeL2Error5x5PhaseShifted: number;
   integratedStressRelativeL2Error7x7: number;
   integratedStressRelativeL2Error9x9: number;
   integratedStressRelativeL2Error5x5CentralRegion: number;
@@ -55,6 +56,7 @@ export type Q8CantileverStudyRow = {
   stressOverlayQuadratureRelativeDifference: number;
   stressOverlayPartitionRelativeDifference: number;
   stressOverlayPartitionDensityRelativeDifference: number;
+  stressOverlayPhaseShiftRelativeDifference: number;
   stressOverlayQuadrature7x7RelativeDifference: number;
   stressOverlayQuadrature9x9RelativeDifference: number;
   stressOverlayEndStripRelativeDifference: number;
@@ -68,6 +70,7 @@ export type Q8CantileverStudyRow = {
   stressOverlayPartition4x2QuadraturePointCount: number;
   stressOverlayPartition16x8QuadraturePointCount: number;
   stressOverlayPartition32x16QuadraturePointCount: number;
+  stressOverlayPhaseShiftQuadraturePointCount: number;
   stressOverlayQuadrature7x7PointCount: number;
   stressOverlayQuadrature9x9PointCount: number;
   maximumInverseMappingResidual: number;
@@ -294,6 +297,7 @@ type CantileverStressMetrics = {
   integratedStressRelativeL2Error5x5Partition4x2: number;
   integratedStressRelativeL2Error5x5Partition16x8: number;
   integratedStressRelativeL2Error5x5Partition32x16: number;
+  integratedStressRelativeL2Error5x5PhaseShifted: number;
   integratedStressRelativeL2Error7x7: number;
   integratedStressRelativeL2Error9x9: number;
   integratedStressRelativeL2Error5x5CentralRegion: number;
@@ -304,6 +308,7 @@ type CantileverStressMetrics = {
   stressOverlayQuadratureRelativeDifference: number;
   stressOverlayPartitionRelativeDifference: number;
   stressOverlayPartitionDensityRelativeDifference: number;
+  stressOverlayPhaseShiftRelativeDifference: number;
   stressOverlayQuadrature7x7RelativeDifference: number;
   stressOverlayQuadrature9x9RelativeDifference: number;
   stressOverlayEndStripRelativeDifference: number;
@@ -315,6 +320,7 @@ type CantileverStressMetrics = {
   stressOverlayPartition4x2QuadraturePointCount: number;
   stressOverlayPartition16x8QuadraturePointCount: number;
   stressOverlayPartition32x16QuadraturePointCount: number;
+  stressOverlayPhaseShiftQuadraturePointCount: number;
   stressOverlayQuadrature7x7PointCount: number;
   stressOverlayQuadrature9x9PointCount: number;
   maximumInverseMappingResidual: number;
@@ -367,18 +373,30 @@ function evaluateCantileverStressMetrics(
     regionXMin = xMin,
     regionXMax = xMax,
     regionYMin = yMin,
-    regionYMax = yMax
+    regionYMax = yMax,
+    phaseX = 0,
+    phaseY = 0
   ) => {
     if (!Number.isSafeInteger(overlayCellsX) || overlayCellsX < 1
       || !Number.isSafeInteger(overlayCellsY) || overlayCellsY < 1) {
       throw new Error("Q8 stress overlay requires positive integer partition counts.");
     }
-    if (![regionXMin, regionXMax, regionYMin, regionYMax].every(Number.isFinite)
-      || !(regionXMax > regionXMin) || !(regionYMax > regionYMin)) {
-      throw new Error("Q8 stress overlay requires finite, increasing physical region bounds.");
+    if (![regionXMin, regionXMax, regionYMin, regionYMax, phaseX, phaseY].every(Number.isFinite)
+      || !(regionXMax > regionXMin) || !(regionYMax > regionYMin)
+      || phaseX < 0 || phaseX >= 1 || phaseY < 0 || phaseY >= 1) {
+      throw new Error("Q8 stress overlay requires finite increasing bounds and phases in [0,1).");
     }
-    const overlayDx = (regionXMax - regionXMin) / overlayCellsX;
-    const overlayDy = (regionYMax - regionYMin) / overlayCellsY;
+    const buildEdges = (minimum: number, maximum: number, divisions: number, phase: number) => {
+      const width = (maximum - minimum) / divisions;
+      const edges = [minimum, maximum];
+      for (let index = 0; index < divisions; index++) {
+        const edge = minimum + (index + phase) * width;
+        if (edge > minimum && edge < maximum) edges.push(edge);
+      }
+      return edges.sort((a, b) => a - b);
+    };
+    const xEdges = buildEdges(regionXMin, regionXMax, overlayCellsX, phaseX);
+    const yEdges = buildEdges(regionYMin, regionYMax, overlayCellsY, phaseY);
     const rules: Record<3 | 5 | 7 | 9, { x: number[]; w: number[] }> = {
       3: { x: [-Math.sqrt(3 / 5), 0, Math.sqrt(3 / 5)], w: [5 / 9, 8 / 9, 5 / 9] },
       5: {
@@ -402,9 +420,12 @@ function evaluateCantileverStressMetrics(
     let sxErrorSquared = 0, sxReferenceSquared = 0;
     let syErrorSquared = 0, txyErrorSquared = 0, txyReferenceSquared = 0;
     let maxResidual = 0, minDeterminant = Number.POSITIVE_INFINITY;
-    for (let ix = 0; ix < overlayCellsX; ix++) for (let iy = 0; iy < overlayCellsY; iy++) {
-      const centreX = regionXMin + (ix + 0.5) * overlayDx;
-      const centreY = regionYMin + (iy + 0.5) * overlayDy;
+    for (let ix = 0; ix < xEdges.length - 1; ix++) for (let iy = 0; iy < yEdges.length - 1; iy++) {
+      const cellMinX = xEdges[ix], cellMaxX = xEdges[ix + 1];
+      const cellMinY = yEdges[iy], cellMaxY = yEdges[iy + 1];
+      const overlayDx = cellMaxX - cellMinX, overlayDy = cellMaxY - cellMinY;
+      const centreX = 0.5 * (cellMinX + cellMaxX);
+      const centreY = 0.5 * (cellMinY + cellMaxY);
       for (let gx = 0; gx < coordinates.length; gx++) for (let gy = 0; gy < coordinates.length; gy++) {
         const x = centreX + 0.5 * overlayDx * coordinates[gx];
         const yFromCentre = centreY + 0.5 * overlayDy * coordinates[gy];
@@ -444,6 +465,7 @@ function evaluateCantileverStressMetrics(
   const partitionSensitivityQuadrature = integrateOverlay(5, 7, 5);
   const partition16x8 = integrateOverlay(5, 16, 8);
   const partition32x16 = integrateOverlay(5, 32, 16);
+  const phaseShiftedQuadrature = integrateOverlay(5, 8, 4, xMin, xMax, yMin, yMax, 0.5, 0.5);
   const endStripSensitivityQuadrature = integrateOverlay(
     5, 8, 4, 0.25 * options.length, 0.75 * options.length, yMin, yMax
   );
@@ -454,12 +476,12 @@ function evaluateCantileverStressMetrics(
   maximumInverseMappingResidual = Math.max(maximumInverseMappingResidual,
     primaryQuadrature.maxResidual, quadrature7x7.maxResidual, quadrature9x9.maxResidual,
     partition4x2.maxResidual, partitionSensitivityQuadrature.maxResidual,
-    partition16x8.maxResidual, partition32x16.maxResidual,
+    partition16x8.maxResidual, partition32x16.maxResidual, phaseShiftedQuadrature.maxResidual,
     endStripSensitivityQuadrature.maxResidual, coreRegionSensitivityQuadrature.maxResidual);
   minimumStressSampleDeterminantJ = Math.min(minimumStressSampleDeterminantJ,
     primaryQuadrature.minDeterminant, quadrature7x7.minDeterminant, quadrature9x9.minDeterminant,
     partition4x2.minDeterminant, partitionSensitivityQuadrature.minDeterminant,
-    partition16x8.minDeterminant, partition32x16.minDeterminant,
+    partition16x8.minDeterminant, partition32x16.minDeterminant, phaseShiftedQuadrature.minDeterminant,
     endStripSensitivityQuadrature.minDeterminant, coreRegionSensitivityQuadrature.minDeterminant);
   return {
     pointStressRelativeL2Error: Math.sqrt(pointErrorSquared / pointReferenceSquared),
@@ -470,6 +492,7 @@ function evaluateCantileverStressMetrics(
     integratedStressRelativeL2Error5x5Partition4x2: partition4x2.relativeError,
     integratedStressRelativeL2Error5x5Partition16x8: partition16x8.relativeError,
     integratedStressRelativeL2Error5x5Partition32x16: partition32x16.relativeError,
+    integratedStressRelativeL2Error5x5PhaseShifted: phaseShiftedQuadrature.relativeError,
     integratedStressRelativeL2Error7x7: quadrature7x7.relativeError,
     integratedStressRelativeL2Error9x9: quadrature9x9.relativeError,
     integratedStressRelativeL2Error5x5CentralRegion: endStripSensitivityQuadrature.relativeError,
@@ -486,6 +509,9 @@ function evaluateCantileverStressMetrics(
     stressOverlayPartitionDensityRelativeDifference: Math.abs(
       partition4x2.relativeError - partition32x16.relativeError
     ) / Math.max(partition32x16.relativeError, 1e-14),
+    stressOverlayPhaseShiftRelativeDifference: Math.abs(
+      primaryQuadrature.relativeError - phaseShiftedQuadrature.relativeError
+    ) / Math.max(primaryQuadrature.relativeError, 1e-14),
     stressOverlayQuadrature7x7RelativeDifference: Math.abs(
       primaryQuadrature.relativeError - quadrature7x7.relativeError
     ) / Math.max(quadrature7x7.relativeError, 1e-14),
@@ -505,6 +531,7 @@ function evaluateCantileverStressMetrics(
     stressOverlayPartition4x2QuadraturePointCount: partition4x2.samples.length,
     stressOverlayPartition16x8QuadraturePointCount: partition16x8.samples.length,
     stressOverlayPartition32x16QuadraturePointCount: partition32x16.samples.length,
+    stressOverlayPhaseShiftQuadraturePointCount: phaseShiftedQuadrature.samples.length,
     stressOverlayQuadrature7x7PointCount: quadrature7x7.samples.length,
     stressOverlayQuadrature9x9PointCount: quadrature9x9.samples.length,
     maximumInverseMappingResidual,
