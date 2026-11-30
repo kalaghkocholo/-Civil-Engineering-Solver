@@ -86,7 +86,21 @@ export type Q8CantileverStressSample = {
   referenceStress: { sx: number; sy: number; txy: number };
 };
 
+export type Q8CantileverLogLogFit = {
+  sampleCount: number;
+  observedOrder: number | null;
+  coefficient: number | null;
+  rSquared: number | null;
+  monotonicallyDecreasing: boolean;
+  asymptoticCandidate: boolean;
+  diagnostic: string;
+};
+
 export type Q8CantileverStudy = {
+  convergenceDiagnostics: {
+    stressErrorLogLogFit: Q8CantileverLogLogFit;
+    displacementErrorLogLogFit: Q8CantileverLogLogFit;
+  };
   assumptions: {
     reference: "Timoshenko beam approximation";
     stressReference: "Airy/Saint-Venant far-field approximation";
@@ -95,6 +109,57 @@ export type Q8CantileverStudy = {
   };
   rows: Q8CantileverStudyRow[];
 };
+
+function fitLogLogError(
+  resolutions: Q8CantileverResolution[],
+  errors: number[],
+  options: Required<Q8CantileverOptions>
+): Q8CantileverLogLogFit {
+  const points = resolutions.map((resolution, index) => ({
+    x: Math.log(Math.sqrt(options.length * options.height
+      / (resolution.divisionsX * resolution.divisionsY))),
+    y: Math.log(errors[index])
+  })).filter(point => Number.isFinite(point.x) && Number.isFinite(point.y));
+  const monotonicallyDecreasing = errors.length >= 2
+    && errors.every((value, index) => index === 0 || value <= errors[index - 1] * (1 + 1e-10));
+  if (points.length < 3 || errors.some(value => !(value > 0) || !Number.isFinite(value))) {
+    return {
+      sampleCount: points.length, observedOrder: null, coefficient: null, rSquared: null,
+      monotonicallyDecreasing, asymptoticCandidate: false,
+      diagnostic: "At least three positive finite error samples are required for a log-log fit."
+    };
+  }
+  const meanX = points.reduce((sum, point) => sum + point.x, 0) / points.length;
+  const meanY = points.reduce((sum, point) => sum + point.y, 0) / points.length;
+  const sxx = points.reduce((sum, point) => sum + (point.x - meanX) ** 2, 0);
+  const sxy = points.reduce((sum, point) => sum + (point.x - meanX) * (point.y - meanY), 0);
+  if (!(sxx > 0)) {
+    return {
+      sampleCount: points.length, observedOrder: null, coefficient: null, rSquared: null,
+      monotonicallyDecreasing, asymptoticCandidate: false,
+      diagnostic: "The mesh-size samples do not span a usable logarithmic range."
+    };
+  }
+  const observedOrder = sxy / sxx;
+  const intercept = meanY - observedOrder * meanX;
+  const residualSquared = points.reduce((sum, point) =>
+    sum + (point.y - (intercept + observedOrder * point.x)) ** 2, 0);
+  const totalSquared = points.reduce((sum, point) => sum + (point.y - meanY) ** 2, 0);
+  const rSquared = totalSquared > 0 ? 1 - residualSquared / totalSquared : 1;
+  const coefficient = Math.exp(intercept);
+  const asymptoticCandidate = monotonicallyDecreasing && observedOrder > 0 && rSquared >= 0.98;
+  return {
+    sampleCount: points.length,
+    observedOrder: Number.isFinite(observedOrder) ? observedOrder : null,
+    coefficient: Number.isFinite(coefficient) ? coefficient : null,
+    rSquared: Number.isFinite(rSquared) ? rSquared : null,
+    monotonicallyDecreasing,
+    asymptoticCandidate,
+    diagnostic: asymptoticCandidate
+      ? "The log-log trend is monotone and has a high least-squares fit; this is only a candidate, not proof of an asymptotic regime or a GCI acceptance."
+      : "The fit is descriptive only; monotonicity and/or fit quality do not support an asymptotic-regime candidate."
+  };
+}
 
 function validateOptions(options: Required<Q8CantileverOptions>): void {
   const values = [options.length, options.height, options.thickness, options.youngsModulus,
@@ -572,6 +637,14 @@ export function runQ8CantileverStudy(
   });
 
   return {
+    convergenceDiagnostics: {
+      stressErrorLogLogFit: fitLogLogError(
+        resolutions, rows.map(row => row.integratedStressRelativeL2Error), options
+      ),
+      displacementErrorLogLogFit: fitLogLogError(
+        resolutions, rows.map(row => row.relativeDeflectionError), options
+      )
+    },
     assumptions: {
       reference: "Timoshenko beam approximation",
       stressReference: "Airy/Saint-Venant far-field approximation",
