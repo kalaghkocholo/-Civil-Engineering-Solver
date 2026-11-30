@@ -39,6 +39,8 @@ export type Q8CantileverStudyRow = {
   observedOrderFromPrevious: number | null;
   pointStressRelativeL2Error: number;
   integratedStressRelativeL2Error: number;
+  integratedStressRelativeL2Error3x3: number;
+  integratedStressRelativeL2Error5x5: number;
   integratedSigmaXXRelativeL2Error: number;
   integratedSigmaYYNormalizedL2Error: number;
   integratedTauXYRelativeL2Error: number;
@@ -47,6 +49,7 @@ export type Q8CantileverStudyRow = {
   stressObservedOrderFromPrevious: number | null;
   stressSampleCount: number;
   stressOverlayQuadraturePointCount: number;
+  stressOverlaySensitivityQuadraturePointCount: number;
   maximumInverseMappingResidual: number;
   minimumStressSampleDeterminantJ: number;
   physicalStressSamples: Q8CantileverStressSample[];
@@ -200,12 +203,15 @@ type StressFieldSample = { sx: number; sy: number; txy: number; weight: number }
 type CantileverStressMetrics = {
   pointStressRelativeL2Error: number;
   integratedStressRelativeL2Error: number;
+  integratedStressRelativeL2Error3x3: number;
+  integratedStressRelativeL2Error5x5: number;
   integratedSigmaXXRelativeL2Error: number;
   integratedSigmaYYNormalizedL2Error: number;
   integratedTauXYRelativeL2Error: number;
   stressOverlayQuadratureRelativeDifference: number;
   samples: StressFieldSample[];
   stressSampleCount: number;
+  stressOverlaySensitivityQuadraturePointCount: number;
   maximumInverseMappingResidual: number;
   minimumStressSampleDeterminantJ: number;
   physicalStressSamples: Q8CantileverStressSample[];
@@ -305,6 +311,8 @@ function evaluateCantileverStressMetrics(
   return {
     pointStressRelativeL2Error: Math.sqrt(pointErrorSquared / pointReferenceSquared),
     integratedStressRelativeL2Error: primaryQuadrature.relativeError,
+    integratedStressRelativeL2Error3x3: coarseQuadrature.relativeError,
+    integratedStressRelativeL2Error5x5: primaryQuadrature.relativeError,
     integratedSigmaXXRelativeL2Error: primaryQuadrature.sxRelativeError,
     integratedSigmaYYNormalizedL2Error: primaryQuadrature.syNormalizedError,
     integratedTauXYRelativeL2Error: primaryQuadrature.txyRelativeError,
@@ -313,6 +321,7 @@ function evaluateCantileverStressMetrics(
     ) / Math.max(primaryQuadrature.relativeError, 1e-14),
     samples: primaryQuadrature.samples,
     stressSampleCount,
+    stressOverlaySensitivityQuadraturePointCount: coarseQuadrature.samples.length,
     maximumInverseMappingResidual,
     minimumStressSampleDeterminantJ,
     physicalStressSamples
@@ -411,7 +420,7 @@ export function runQ8CantileverStudy(
   const rows: Q8CantileverStudyRow[] = rawRows.map((row, index) => {
     if (index === 0) {
       const { samples, ...publicRow } = row;
-      return { ...publicRow, refinementRatioFromPrevious: null, refinementRatioXFromPrevious: null, refinementRatioYFromPrevious: null, observedOrderFromPrevious: null, interMeshStressRelativeL2Difference: null, stressObservedOrderFromPrevious: null, stressOverlayQuadraturePointCount: samples.length };
+      return { ...publicRow, refinementRatioFromPrevious: null, refinementRatioXFromPrevious: null, refinementRatioYFromPrevious: null, observedOrderFromPrevious: null, interMeshStressRelativeL2Difference: null, stressObservedOrderFromPrevious: null, stressOverlayQuadraturePointCount: samples.length, stressOverlaySensitivityQuadraturePointCount: row.stressOverlaySensitivityQuadraturePointCount };
     }
     const previous = rawRows[index - 1];
     const refinementRatioX = row.divisionsX / previous.divisionsX;
@@ -435,7 +444,8 @@ export function runQ8CantileverStudy(
       observedOrderFromPrevious: observedOrder !== null && Number.isFinite(observedOrder) ? observedOrder : null,
       interMeshStressRelativeL2Difference: stressDifference,
       stressObservedOrderFromPrevious: stressObservedOrder !== null && Number.isFinite(stressObservedOrder) ? stressObservedOrder : null,
-      stressOverlayQuadraturePointCount: samples.length
+      stressOverlayQuadraturePointCount: samples.length,
+      stressOverlaySensitivityQuadraturePointCount: row.stressOverlaySensitivityQuadraturePointCount
     };
   });
 
