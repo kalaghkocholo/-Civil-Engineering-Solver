@@ -45,8 +45,17 @@ describe("adaptive Q4 Inglis comparison", () => {
     expect(result.interpretation.join(" ")).toMatch(/exact physical target/);
   });
 
+  it("supports a zero-cycle baseline solve without refining the initial mesh", () => {
+    const result = runQ4InglisAdaptiveComparison({
+      maxCycles: 0, circumferentialDivisions: 8, radialDivisions: 2, maxDegreesOfFreedom: 200
+    });
+    expect(result.rows.every(row => row.cyclesCompleted === 0 && row.stopReason === "max-cycles")).toBe(true);
+    expect(result.rows[0].nodes).toBe(result.rows[1].nodes);
+    expect(result.rows[0].elements).toBe(result.rows[1].elements);
+  });
+
   it("rejects invalid adaptive comparison controls", () => {
-    expect(() => runQ4InglisAdaptiveComparison({ maxCycles: 0 })).toThrow(/maxCycles/);
+    expect(() => runQ4InglisAdaptiveComparison({ maxCycles: -1 })).toThrow(/maxCycles/);
     expect(() => runQ4InglisAdaptiveComparison({ criticalZoneRadiusFactor: 0 })).toThrow(/radius factor/);
     expect(() => runQ4InglisAdaptiveComparison({ nearApexOffset: 0 })).toThrow(/near-apex offset/);
     expect(() => runQ4InglisAdaptiveComparison({ nearApexOffset: 0.3 })).toThrow(/near-apex offset/);
