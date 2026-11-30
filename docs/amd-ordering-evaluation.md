@@ -1,6 +1,6 @@
 # AMD ordering qualification plan
 
-**Status:** the TypeScript adapter boundary and its contract tests are implemented; the pinned SuiteSparse C/WASM module, sparse-Cholesky integration, and matched AMD benchmark remain pending.  
+**Status:** research selection completed; the TypeScript adapter boundary and its contract tests are implemented; the pinned SuiteSparse C/WASM module, sparse-Cholesky integration, and matched AMD benchmark remain pending.  
 **Scope:** symmetric positive-definite reduced Q4 stiffness matrices used by sparse-direct Cholesky.
 
 ## 1. Findings
@@ -44,6 +44,34 @@ The adapter must be independent of the numeric Cholesky implementation. AMD comp
 
 The next substep is to build and check in a reproducible SuiteSparse AMD 3.3.4 C/WASM shim with its exact BSD-3-Clause license, then connect the returned permutation to the sparse Cholesky solve and the existing ordering benchmark. Until that is done, production ordering choices remain Natural/RCM/exact-minimum-degree as currently implemented.
 
+
+## 2.2 Research decision (2026-11-30)
+
+**Selected candidate for this stage: SuiteSparse AMD 3.3.4 from the tagged SuiteSparse v7.14.1 release, compiled to WebAssembly and called from a dedicated Web Worker.** This is a deliberately scoped decision for the current 2D, symmetric-positive-definite Q4/Q8 reduced stiffness matrices and the existing TypeScript simplicial Cholesky path. It is not a claim that AMD is universally the best ordering for every mesh or future matrix class.
+
+Evidence and comparison:
+
+- **AMD:** a mature C implementation specifically designed to reduce fill before symmetric sparse factorization. The current upstream stable release v7.14.1 (2026-09-12) includes AMD 3.3.4. The upstream API accepts CSC structure and returns the permutation in the convention P[k] = original index at new position k. It needs SuiteSparse_config (7.11.0 or later for AMD 3.3.4), but does not require the full CHOLMOD solver, METIS, BLAS or LAPACK. Its BSD-3-Clause license is compatible with the intended integration when the exact notice is retained.
+- **METIS nested dissection:** a serious competing candidate, especially as mesh graphs grow and for future 3D problems. CHOLMOD's documented strategy tries AMD first and only attempts METIS when AMD's predicted fill/flop indicators are poor; the smaller factor is retained. This is strong evidence for an adaptive future strategy, not evidence that METIS should be bundled immediately in this browser application.
+- **NESDIS:** CHOLMOD's nested dissection followed by constrained minimum degree (CAMD/CSYMAMD). The CHOLMOD guide describes it as typically slower than METIS but often producing better orderings. It is therefore a future high-quality option for larger graphs, at the cost of METIS and additional dependencies.
+- **RCM:** retain as a low-cost existing baseline/fallback. Its primary objective is bandwidth/profile reduction, not direct minimization of Cholesky fill; it must remain in the comparison rather than be presumed inferior on every finite-element graph.
+- **Current exact minimum-degree heuristic:** retain as a labelled reference only. Its explicit clique-fill implementation is computationally expensive and is not SuiteSparse AMD; never relabel it.
+- **CHOLMOD as a complete solver:** not selected for this substep. It would replace much more than ordering and add a larger numerical backend decision. Reconsider a CHOLMOD backend only in the later sparse-direct engine comparison.
+- **Eigen and scikit-sparse:** not selected as the browser runtime. Eigen would introduce a separate C++ integration and licensing review; scikit-sparse is a Python/SciPy wrapper, useful for offline cross-checking but not a TypeScript/WebAssembly runtime dependency.
+
+The selection is intentionally conservative: integrate AMD first, measure it against the current methods, and do not change the default ordering until the same-matrix benchmark demonstrates a repeatable reduction in **total solve cost** (not merely factor nonzeros). For very large 2D or future 3D matrices, add METIS/NESDIS only after a separate WASM-size, memory, reliability and performance evaluation. Do not copy CHOLMOD's numeric thresholds blindly: those thresholds are tied to CHOLMOD's own symbolic analysis and factorization cost model.
+
+## 2.3 Selected WebAssembly integration architecture
+
+- Build only the pinned upstream AMD and SuiteSparse_config projects from the SuiteSparse v7.14.1 tag using the official CMake project selection; do not vendor or compile the complete SuiteSparse collection. Disable optional OpenMP, Fortran, Python, BLAS/LAPACK and unrelated packages for this AMD-only module.
+- Compile the C wrapper and static AMD library with the Emscripten toolchain. Pin the SuiteSparse tag, Emscripten SDK release, CMake/toolchain versions and build flags in CI; retain the upstream AMD BSD-3-Clause license and the relevant SuiteSparse_config notices.
+- Export a narrow C ABI: validated CSC input, dimension, output permutation, status and AMD_INFO. Keep allocation/ownership inside the wrapper where practical, check every allocation and integer conversion, and never expose raw WASM heap pointers to the TypeScript solver.
+- Load the generated ES-module glue asynchronously inside a dedicated Web Worker. Run the ordering off the browser UI thread and transfer/copy typed arrays through a versioned message contract. A single-threaded WASM module is the initial target.
+- Do not enable Emscripten pthreads in this phase: browser pthreads require SharedArrayBuffer and correctly deployed COOP/COEP headers. AMD ordering itself is not a parallel factorization; adding pthread packaging now would increase deployment risk without demonstrated benefit.
+- Keep a deterministic TypeScript fallback (RCM) when WASM is unavailable or initialization/ordering fails, but surface the fallback reason in solver diagnostics. Never silently report an AMD result when the WASM path did not run.
+
+This build architecture is a proposed implementation target, not a claim that a working AMD WASM binary already exists. The native/WASM shim and end-to-end browser execution remain acceptance-gated.
+
 ## 3. Benchmark protocol
 
 Compare these ordering paths on the *same assembled reduced matrices*:
@@ -80,6 +108,11 @@ Do not implement a home-grown algorithm and call it AMD. Keep the current RCM sp
 
 - SuiteSparse AMD API and permutation semantics: https://github.com/DrTimothyAldenDavis/SuiteSparse/blob/stable/AMD/Include/amd.h
 - SuiteSparse AMD BSD-3-Clause license: https://github.com/DrTimothyAldenDavis/SuiteSparse/blob/stable/AMD/Doc/License.txt
-- SuiteSparse releases and package versions: https://github.com/DrTimothyAldenDavis/SuiteSparse/releases
+- SuiteSparse v7.14.1 release and package versions: https://github.com/DrTimothyAldenDavis/SuiteSparse/releases
+- AMD 3.3.4 CMake configuration and SuiteSparse_config dependency: https://github.com/DrTimothyAldenDavis/SuiteSparse/blob/v7.14.1/AMD/CMakeLists.txt
+- AMD 3.3.4 source layout and dependency notes: https://github.com/DrTimothyAldenDavis/SuiteSparse/blob/v7.14.1/AMD/README.txt
+- CHOLMOD ordering strategy and AMD/METIS/NESDIS comparison: https://fossies.org/linux/SuiteSparse/CHOLMOD/Doc/CHOLMOD_UserGuide.tex
+- Emscripten WebAssembly compilation: https://emscripten.org/docs/compiling/WebAssembly.html
+- Emscripten pthread deployment requirements: https://emscripten.org/docs/porting/pthreads.html
 - AMD algorithm paper: Amestoy, Davis & Duff (2004), Algorithm 837, https://doi.org/10.1145/1024074.1024081
 - Eigen AMD ordering API (alternative C++ route): https://libeigen.gitlab.io/eigen/docs-master/classEigen_1_1AMDOrdering.html
