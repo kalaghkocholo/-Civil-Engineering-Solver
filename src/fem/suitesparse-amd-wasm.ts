@@ -22,7 +22,36 @@ type PendingRequest = {
   resolve: (response: Extract<WorkerResponse, { ok: true }>) => void;
   reject: (error: Error) => void;
   timeout: ReturnType<typeof setTimeout>;
+  dimension: number;
 };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function parseWorkerResponse(value: unknown, expectedDimension: number):
+  | Extract<WorkerResponse, { ok: true }>
+  | Extract<WorkerResponse, { ok: false }> {
+  if (!isRecord(value) || !Number.isSafeInteger(value.id)
+    || (value.id as number) < 1 || (value.id as number) > 0x7fffffff) {
+    throw new Error("SuiteSparse AMD worker returned a malformed response envelope.");
+  }
+  if (value.ok === false) {
+    if (typeof value.error !== "string" || value.error.length === 0) {
+      throw new Error("SuiteSparse AMD worker returned a malformed error response.");
+    }
+    return value as Extract<WorkerResponse, { ok: false }>;
+  }
+  if (value.ok !== true || value.version !== "3.3.4"
+    || !Number.isInteger(value.status)
+    || !(value.permutation instanceof ArrayBuffer)
+    || value.permutation.byteLength !== expectedDimension * Int32Array.BYTES_PER_ELEMENT
+    || !(value.info instanceof ArrayBuffer)
+    || value.info.byteLength !== 20 * Float64Array.BYTES_PER_ELEMENT) {
+    throw new Error("SuiteSparse AMD worker returned a malformed or incompatible ordering response.");
+  }
+  return value as Extract<WorkerResponse, { ok: true }>;
+}
 
 let worker: Worker | undefined;
 let nextRequestId = 1;
@@ -62,9 +91,21 @@ function getWorker(): Worker {
     name: "civil-suitesparse-amd"
   });
   instance.addEventListener("message", (event: MessageEvent<WorkerResponse>) => {
-    const response = event.data;
-    const request = pending.get(response.id);
-    if (!request) return;
+    const envelope = event.data as unknown;
+    if (!isRecord(envelope) || !Number.isSafeInteger(envelope.id)
+      || (envelope.id as number) < 1 || (envelope.id as number) > 0x7fffffff) {
+      failWorker(instance, new Error("SuiteSparse AMD worker returned a malformed response envelope."));
+      return;
+    }
+    const request = pending.get(envelope.id as number);
+    if (!request) return; // A late response from a timed-out/cancelled request.
+    let response: WorkerResponse;
+    try {
+      response = parseWorkerResponse(envelope, request.dimension);
+    } catch (error) {
+      failWorker(instance, error instanceof Error ? error : new Error(String(error)));
+      return;
+    }
     clearTimeout(request.timeout);
     pending.delete(response.id);
     if (!response.ok) request.reject(new Error(response.error));
@@ -111,7 +152,7 @@ export async function orderSparseMatrixWithSuiteSparseAmd(
       worker?.terminate();
       worker = undefined;
     }, timeoutMs);
-    pending.set(id, { resolve, reject, timeout });
+    pending.set(id, { resolve, reject, timeout, dimension });
     try {
       getWorker().postMessage({
         id,
