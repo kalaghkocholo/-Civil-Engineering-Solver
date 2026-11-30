@@ -16,6 +16,7 @@ describe("Q8 isoparametric mesh quality diagnostics", () => {
     expect(report.samplingGrid).toBe(5);
     expect(report.certification.method).toBe("bernstein-subdivision");
     expect(report.certification.arithmetic).toBe("outward-rounded IEEE-754 interval arithmetic");
+    expect(report.certification.maxBoxesPerElement).toBe(1024);
     expect(report.minimumSampledDeterminant).toBeGreaterThan(0);
     expect(report.minimumScaledJacobian).toBeCloseTo(1, 12);
     expect(report.maximumJacobianCondition).toBeCloseTo(1, 12);
@@ -60,8 +61,9 @@ describe("Q8 isoparametric mesh quality diagnostics", () => {
       nodes: nodes.map(node => node.id) as [string, string, string, string, string, string, string, string],
       material: "steel"
     }];
-    const sampled = assessQ8MeshQuality({ nodes, elements }, { maxCertificationDepth: 0 });
+    const sampled = assessQ8MeshQuality({ nodes, elements }, { maxCertificationDepth: 0, maxCertificationBoxes: 1 });
     expect(sampled.elements[0].minimumSampledDeterminant).toBeGreaterThan(0);
+    expect(sampled.elements[0].certificationBoxes).toBe(1);
     expect(sampled.jacobianStatus).toBe("uncertain");
     const certified = assessQ8MeshQuality({ nodes, elements });
     expect(certified.jacobianStatus).toBe("invalid");
