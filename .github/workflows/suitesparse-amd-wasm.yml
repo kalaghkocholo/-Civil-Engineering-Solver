@@ -10,6 +10,7 @@ on:
       - "src/fem/sparse-cholesky.ts"
       - "src/fem/plane-stress-q4-sparse.ts"
       - "src/fem/benchmarks/q4-sparse-direct-verification.test.ts"
+      - "src/fem/benchmarks/q4-suitesparse-amd.integration.test.ts"
       - "src/fem/solver-manager.ts"
       - "src/fem/solver-manager.test.ts"
       - ".github/workflows/suitesparse-amd-wasm.yml"
@@ -66,7 +67,7 @@ jobs:
           npm run typecheck
           mkdir -p artifacts
           set -o pipefail
-          npx vitest run src/fem/suitesparse-amd-adapter.test.ts src/fem/suitesparse-amd-wasm-runtime.test.ts src/fem/suitesparse-amd-solver.test.ts src/fem/sparse-cholesky.test.ts src/fem/suitesparse-amd-wasm.integration.test.ts src/fem/benchmarks/q4-sparse-direct-verification.test.ts src/fem/solver-manager.test.ts --reporter=verbose --no-color 2>&1 | tee artifacts/amd-integration.log
+          npx vitest run src/fem/suitesparse-amd-adapter.test.ts src/fem/suitesparse-amd-wasm-runtime.test.ts src/fem/suitesparse-amd-solver.test.ts src/fem/sparse-cholesky.test.ts src/fem/suitesparse-amd-wasm.integration.test.ts src/fem/benchmarks/q4-sparse-direct-verification.test.ts src/fem/benchmarks/q4-suitesparse-amd.integration.test.ts src/fem/solver-manager.test.ts --reporter=verbose --no-color 2>&1 | tee artifacts/amd-integration.log
           sed -n 's/^.*SUITESPARSE_AMD_INTEGRATION_JSON //p' artifacts/amd-integration.log > artifacts/suitesparse-amd-integration.json
           test -s artifacts/suitesparse-amd-integration.json
       - name: Upload verified WASM, licenses and integration evidence
@@ -79,5 +80,6 @@ jobs:
             artifacts/amd-build.log
             artifacts/amd-integration.log
             artifacts/suitesparse-amd-integration.json
+            artifacts/suitesparse-amd-q4-integration.json
           if-no-files-found: warn
           retention-days: 90
