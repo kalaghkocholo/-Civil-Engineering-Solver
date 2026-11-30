@@ -20,11 +20,14 @@ if [[ -z "${EMSDK:-}" || ! -d "$EMSDK/upstream/emscripten" ]]; then
   echo "EMSDK must point to the activated pinned Emscripten SDK installation." >&2
   exit 20
 fi
+test "$(git -C "$EMSDK" rev-parse HEAD)" = "$EMSDK_COMMIT"
 
 if [[ ! -d "$SUITESPARSE_DIR/.git" ]]; then
   git clone --filter=blob:none --no-checkout https://github.com/DrTimothyAldenDavis/SuiteSparse.git "$SUITESPARSE_DIR"
 fi
 git -C "$SUITESPARSE_DIR" fetch --depth=1 origin "$SUITESPARSE_COMMIT"
+git -C "$SUITESPARSE_DIR" fetch --depth=1 origin "refs/tags/v7.14.1:refs/tags/v7.14.1"
+test "$(git -C "$SUITESPARSE_DIR" rev-parse 'refs/tags/v7.14.1^{commit}')" = "$SUITESPARSE_COMMIT"
 git -C "$SUITESPARSE_DIR" checkout --detach "$SUITESPARSE_COMMIT"
 test "$(git -C "$SUITESPARSE_DIR" rev-parse HEAD)" = "$SUITESPARSE_COMMIT"
 emcc --version | grep -F "$EMSDK_VERSION" >/dev/null
