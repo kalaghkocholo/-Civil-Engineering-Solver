@@ -83,18 +83,30 @@ export function generateQ4PlateWithEllipticalHole(options:Q4InglisOptions={}):{m
       const boundary={x:(1-local)*p0.x+local*p1.x,y:(1-local)*p0.y+local*p1.y};
       const squareRadius=definition.halfWidth/Math.max(Math.abs(c),Math.abs(s));
       const outer={x:squareRadius*c,y:squareRadius*s};
-      const rayX=outer.x-boundary.x,rayY=outer.y-boundary.y;
-      const rayLength=Math.hypot(rayX,rayY);
       const fixedCount=definition.nearHoleLayerOffsets.length;
+      const boundaryRadius=Math.hypot(boundary.x,boundary.y);
+      const unitX=boundary.x/boundaryRadius,unitY=boundary.y/boundaryRadius;
       const lastFixedDistance=fixedCount===0?0:definition.nearHoleLayerOffsets[fixedCount-1];
-      if (lastFixedDistance >= rayLength) {
+      const availableDistance=(outer.x-boundary.x)*unitX+(outer.y-boundary.y)*unitY;
+      if (lastFixedDistance >= availableDistance) {
         throw new Error("Q4 Inglis near-hole layer offsets must fit inside the radial distance to the outer boundary.");
       }
-      const distance=r===0?0:r<=fixedCount
-        ? definition.nearHoleLayerOffsets[r-1]
-        : lastFixedDistance+((r-fixedCount)/(nr-fixedCount))**definition.radialBias*(rayLength-lastFixedDistance);
-      const fraction=distance/rayLength;
-      nodes.push({id:id(r,t),x:boundary.x+fraction*rayX,y:boundary.y+fraction*rayY});
+      const fixedPoint=fixedCount===0?boundary:{
+        x:boundary.x+lastFixedDistance*unitX,
+        y:boundary.y+lastFixedDistance*unitY
+      };
+      if (r===0) {
+        nodes.push({id:id(r,t),x:boundary.x,y:boundary.y});
+      } else if (r<=fixedCount) {
+        const distance=definition.nearHoleLayerOffsets[r-1];
+        nodes.push({id:id(r,t),x:boundary.x+distance*unitX,y:boundary.y+distance*unitY});
+      } else {
+        const start=fixedCount===0?boundary:fixedPoint;
+        const fraction=fixedCount===0
+          ? (r/nr)**definition.radialBias
+          : ((r-fixedCount)/(nr-fixedCount))**definition.radialBias;
+        nodes.push({id:id(r,t),x:start.x+fraction*(outer.x-start.x),y:start.y+fraction*(outer.y-start.y)});
+      }
     }
   }
   const elements:PlaneStressQ4Model["elements"]=[];
