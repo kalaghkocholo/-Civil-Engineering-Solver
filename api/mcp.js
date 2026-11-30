@@ -2,14 +2,15 @@
  * Civil read-only CircleCI MCP bridge.
  *
  * Required Vercel environment variables:
- *   MCP_ACCESS_TOKEN  - bearer token used by the MCP client (ChatGPT)
- *   CIRCLECI_TOKEN    - CircleCI personal API token
+ *   MCP_ACCESS_TOKEN - bearer token used by the MCP client (also signs OAuth session cookies)
+ *   CIRCLECI_TOKEN   - CircleCI OAuth token granted with Read scope
  *
  * This endpoint is intentionally read-only and restricted to the Civil repo.
  */
 const PROJECT_SLUG = "gh/kalaghkocholo/-Civil-Engineering-Solver";
 const CIRCLECI_API = "https://circleci.com/api/v2";
 const PROTOCOL_VERSION = "2025-03-26";
+import { timingSafeEqual } from "node:crypto";
 
 const tools = [
   {
@@ -96,12 +97,10 @@ function isAuthorized(req) {
   const expected = process.env.MCP_ACCESS_TOKEN;
   const header = req.headers.authorization || "";
   if (!expected || !header.startsWith("Bearer ")) return false;
-  const supplied = header.slice(7);
-  if (supplied.length !== expected.length) return false;
-  // Constant-time comparison without requiring a dependency.
-  let diff = 0;
-  for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ supplied.charCodeAt(i);
-  return diff === 0;
+  const supplied = Buffer.from(header.slice(7));
+  const expectedBytes = Buffer.from(expected);
+  if (supplied.length !== expectedBytes.length) return false;
+  return timingSafeEqual(supplied, expectedBytes);
 }
 
 async function circleci(path) {
@@ -109,7 +108,7 @@ async function circleci(path) {
   if (!token) throw new Error("Server configuration is incomplete: CIRCLECI_TOKEN is not set.");
   const response = await fetch(`${CIRCLECI_API}${path}`, {
     method: "GET",
-    headers: { "Circle-Token": token, "Accept": "application/json" },
+    headers: { "Authorization": `Bearer ${token}`, "Accept": "application/json" },
     cache: "no-store"
   });
   const raw = await response.text();
@@ -171,7 +170,7 @@ export default async function handler(req, res) {
   if (!isAuthorized(req)) return send(res, 401, { error: "Unauthorized." });
 
   if (!process.env.CIRCLECI_TOKEN) {
-    return send(res, 503, { error: "CircleCI bridge is not configured. Add CIRCLECI_TOKEN in Vercel environment variables." });
+    return send(res, 503, { error: "CircleCI bridge is not configured. Complete the CircleCI Read-only OAuth flow and add CIRCLECI_TOKEN in Vercel environment variables." });
   }
 
   let body = req.body;
