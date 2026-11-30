@@ -42,7 +42,9 @@ jobs:
           source "$EMSDK/emsdk_env.sh"
           export CIVIL_AMD_WASM_OUT_DIR="$GITHUB_WORKSPACE/artifacts/amd-wasm"
           export CIVIL_AMD_WORK_DIR="$RUNNER_TEMP/civil-amd-build"
-          bash wasm/suitesparse-amd/build.sh
+          mkdir -p artifacts
+          set -o pipefail
+          bash wasm/suitesparse-amd/build.sh 2>&1 | tee artifacts/amd-build.log
       - name: Run real WASM-to-Cholesky integration evidence
         env:
           RUN_SUITE_SPARSE_AMD_INTEGRATION: "1"
@@ -55,12 +57,14 @@ jobs:
           sed -n 's/^SUITESPARSE_AMD_INTEGRATION_JSON //p' artifacts/amd-integration.log > artifacts/suitesparse-amd-integration.json
           test -s artifacts/suitesparse-amd-integration.json
       - name: Upload verified WASM, licenses and integration evidence
+        if: always()
         uses: actions/upload-artifact@v6
         with:
           name: suitesparse-amd-3.3.4-wasm-${{ github.sha }}
           path: |
             artifacts/amd-wasm
+            artifacts/amd-build.log
             artifacts/amd-integration.log
             artifacts/suitesparse-amd-integration.json
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 90
