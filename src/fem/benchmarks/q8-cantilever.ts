@@ -314,7 +314,10 @@ export function runQ8CantileverStudy(
   });
 
   const rows: Q8CantileverStudyRow[] = rawRows.map((row, index) => {
-    if (index === 0) return { ...row, samples: undefined, refinementRatioFromPrevious: null, observedOrderFromPrevious: null, interMeshStressRelativeL2Difference: null, stressObservedOrderFromPrevious: null, stressIntegrationPointCount: row.samples.length };
+    if (index === 0) {
+      const { samples, ...publicRow } = row;
+      return { ...publicRow, refinementRatioFromPrevious: null, observedOrderFromPrevious: null, interMeshStressRelativeL2Difference: null, stressObservedOrderFromPrevious: null, stressIntegrationPointCount: samples.length };
+    }
     const previous = rawRows[index - 1];
     const refinementRatio = Math.sqrt(
       (row.divisionsX / previous.divisionsX) * (row.divisionsY / previous.divisionsY)
@@ -326,9 +329,9 @@ export function runQ8CantileverStudy(
       ? Math.log(previous.integratedStressRelativeL2Error / row.integratedStressRelativeL2Error) / Math.log(refinementRatio)
       : null;
     const stressDifference = interMeshStressDifference(previous.samples, row.samples);
+    const { samples, ...publicRow } = row;
     return {
-      ...row,
-      samples: undefined,
+      ...publicRow,
       refinementRatioFromPrevious: refinementRatio,
       observedOrderFromPrevious: observedOrder !== null && Number.isFinite(observedOrder) ? observedOrder : null,
       interMeshStressRelativeL2Difference: stressDifference,
