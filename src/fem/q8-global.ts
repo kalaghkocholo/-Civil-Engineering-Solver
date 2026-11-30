@@ -353,8 +353,8 @@ export function solveQ8_2D(
 ): Q8GlobalSolveResult {
   const maxDof = options.maxDof ?? 4000;
   if (!Number.isInteger(maxDof) || maxDof < 1) throw new Error("Q8 maxDof must be a positive integer.");
+  if (2 * model.nodes.length > maxDof) throw new Error("Q8 global DOF limit exceeded before assembly.");
   const assembly = assembleQ8GlobalSystem(model, formulation, options.integrationOrder ?? 3, options.boundaryIntegrationOrder ?? 3);
-  if (assembly.dofCount > maxDof) throw new Error("Q8 global DOF limit exceeded.");
   const prescribed = new Map<number, number>();
   const supportNodes = new Set<string>();
   for (const support of model.supports) {
