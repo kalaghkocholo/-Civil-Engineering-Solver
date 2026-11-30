@@ -46,6 +46,16 @@ The displacement and stress observed orders are separate quantities. Each row al
 
 The default sequence is 6×2, 12×4, 24×8 and 36×12 Q8 elements. It provides four levels while keeping the finest structured mesh at 1,393 nodes / 2,786 nodal DOFs, below the study's 4,000-DOF cap. Both directional refinement ratios are reported. A scalar observed order is emitted only when the two axes are refined by the same ratio; otherwise the order is null to avoid masking anisotropic refinement effects. The geometric-mean ratio remains a compact mesh-size diagnostic, not a substitute for directional information. The 5×5 overlay is primary and the 3×3 comparison exposes sensitivity to quadrature density; a separate overlay-partition sensitivity study remains advisable.
 
+## Reproducing the numerical evidence
+
+Run locally from the repository root:
+
+```bash
+RUN_Q8_CANTILEVER_STRESS_EVIDENCE=1 npx vitest run src/fem/benchmarks/q8-cantilever.test.ts --reporter=verbose --no-color
+```
+
+The test prints one line prefixed with `Q8_CANTILEVER_STRESS_JSON`, containing the four mesh levels, fixed physical stress samples, both quadrature estimates, inter-mesh field differences, observed-order diagnostics, equilibrium and solver residuals. The dedicated Actions workflow extracts that line to `q8-cantilever-stress.json` and retains the full log.
+
 ## Limitations and next evidence gates
 
 1. The Airy/Saint-Venant field is approximate and should not be interpreted as an exact global 2D reference.
