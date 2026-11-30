@@ -319,6 +319,8 @@ function solveQ8Cook(resolution: CookMembraneResolution): CookSolvedResult {
     integratedStressEnergyErrorToFineQ8Reference: null,
     integratedStressL2ChangeToNextRefinement: null,
     integratedStressEnergyChangeToNextRefinement: null,
+    integratedStressL2ErrorToRefinedQ8Reference: null,
+    integratedStressEnergyErrorToRefinedQ8Reference: null,
     evaluateStressAtParentPoint
   };
 }
