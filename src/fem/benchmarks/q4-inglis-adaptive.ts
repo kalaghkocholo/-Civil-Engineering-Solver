@@ -113,10 +113,10 @@ function evaluateFixedMajorAxisTargets(
   model: PlaneStressQ4Model,
   solve: ReturnType<typeof solveQ4Adaptive>["solve"],
   definition: ReturnType<typeof generateQ4PlateWithEllipticalHole>["definition"]
-): Pick<Q4InglisAdaptiveRow, "samples" | "rmsNormalizedError" | "maximumNormalizedError"> {
+  nearApexOffset: number
+): Pick<Q4InglisAdaptiveRow, "samples" | "rmsNormalizedError" | "maximumNormalizedError" | "apexStressConcentration" | "apexNormalizedError" | "nearApexGradient"> {
   const nodeById = new Map(model.nodes.map(node => [node.id, node]));
   const materialById = new Map(model.materials.map(material => [material.id, material]));
-  const nearApexOffset = Math.max(Number.EPSILON * definition.semiMajorAxis, 0.02 * definition.semiMajorAxis);
   const targetOffsets = [...new Set([0, nearApexOffset, ...definition.sampleOffsets])].sort((a, b) => a - b);
   const samples = targetOffsets.map(offset => {
     const targetX = definition.semiMajorAxis + offset;
@@ -221,7 +221,7 @@ export function runQ4InglisAdaptiveComparison(
     strategy: Q4InglisAdaptiveRow["strategy"],
     result: ReturnType<typeof solveQ4Adaptive>
   ): Q4InglisAdaptiveRow => {
-    const qoi = evaluateFixedMajorAxisTargets(result.model, result.solve, definition);
+    const qoi = evaluateFixedMajorAxisTargets(result.model, result.solve, definition, nearApexOffset);
     return {
       strategy, nodes: result.model.nodes.length, elements: result.model.elements.length,
       dofs: result.solve.dofAccounting.solverDofs,
