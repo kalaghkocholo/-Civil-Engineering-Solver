@@ -1,6 +1,7 @@
 declare const process: { env: Record<string, string | undefined> };
 import { describe, expect, it } from "vitest";
 import type { PlaneStressQ4Model } from "../../domain/model";
+import type { Q4HangingNodeConstraint } from "../q4-hanging-node";
 import {
   solveQ4_2DSparse,
   solveQ4_2DSparseWithAmdNativeModule
@@ -42,6 +43,36 @@ function loadedCantilever(): PlaneStressQ4Model {
       tx: 0, ty: -tipLoad / (height * 0.01)
     }))
   };
+}
+
+
+function hangingCantilever(): { model: PlaneStressQ4Model; constraints: Q4HangingNodeConstraint[] } {
+  const model: PlaneStressQ4Model = {
+    nodes: [
+      { id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 },
+      { id: "C", x: 1, y: 1 }, { id: "D", x: 0, y: 1 },
+      { id: "F", x: 2, y: 0 }, { id: "G", x: 2, y: 0.5 },
+      { id: "E", x: 1, y: 0.5 }, { id: "H", x: 2, y: 1 }
+    ],
+    elements: [
+      { id: "C0", nodes: ["A", "B", "C", "D"], material: "mat" },
+      { id: "R1", nodes: ["B", "F", "G", "E"], material: "mat" },
+      { id: "R2", nodes: ["E", "G", "H", "C"], material: "mat" }
+    ],
+    materials: [{ id: "mat", E: 200e9, nu: 0.3, thickness: 0.01 }],
+    loads: [],
+    supports: [{ node: "A", ux: 0, uy: 0 }, { node: "D", ux: 0, uy: 0 }],
+    edgeTractions: [
+      { id: "right-bottom", element: "R1", edge: 1, tx: 0, ty: -100_000 },
+      { id: "right-top", element: "R2", edge: 1, tx: 0, ty: -100_000 }
+    ]
+  };
+  const constraints: Q4HangingNodeConstraint[] = [{
+    slaveNodeId: "E", x: 1, y: 0.5,
+    masterNodeIds: ["B", "C"], weights: [0.5, 0.5],
+    dofs: ["ux", "uy"], refinedElementId: "R1", coarseElementId: "C0", edgeKey: "B|C"
+  }];
+  return { model, constraints };
 }
 
 function median(values: number[]): number {
@@ -143,6 +174,22 @@ describe("real SuiteSparse AMD 3.3.4 Q4 reduced-system integration", () => {
       expect(difference.maximumRelativeReactionDifference).toBeLessThan(1e-8);
     }
 
+    const { model: mpcModel, constraints } = hangingCantilever();
+    const mpcNatural = solveQ4_2DSparse(mpcModel, "plane-stress", {
+      linearSolver: "sparse-direct", ordering: "natural"
+    }, constraints);
+    const mpcAmd = solveQ4_2DSparseWithAmdNativeModule(
+      mpcModel, native, "plane-stress", {}, constraints
+    );
+    const mpcEquivalence = solutionDifferences(mpcNatural, mpcAmd, mpcModel);
+    expect(mpcAmd.dofAccounting.mpcDependentDofs).toBe(2);
+    expect(mpcAmd.solver.ordering).toBe("amd");
+    expect(mpcAmd.solver.relativeResidual).toBeLessThan(1e-9);
+    expect(mpcAmd.freeDofResidual).toBeLessThan(1e-3);
+    expect(mpcAmd.forceBalance.resultant).toBeLessThan(1e-5);
+    expect(mpcEquivalence.maximumRelativeDisplacementDifference).toBeLessThan(1e-8);
+    expect(mpcEquivalence.maximumRelativeReactionDifference).toBeLessThan(1e-8);
+
     const amdStage = {
       assemblyMs: median(amd.samples.map(sample => sample.value.amdTimings!.assemblyMs)),
       orderingMs: median(amd.samples.map(sample => sample.value.amdTimings!.orderingMs)),
@@ -179,6 +226,18 @@ describe("real SuiteSparse AMD 3.3.4 Q4 reduced-system integration", () => {
           stageMedians: amdStage, info: amd.value.amdOrdering?.info }
       },
       numericalEquivalence: equivalence,
+      mpcIntegration: {
+        fixture: "nonconforming 3-element Q4 cantilever with one hanging-node edge MPC",
+        nodes: mpcModel.nodes.length,
+        elements: mpcModel.elements.length,
+        mpcDependentDofs: mpcAmd.dofAccounting.mpcDependentDofs,
+        solverDofs: mpcAmd.dofAccounting.solverDofs,
+        amdVersion: mpcAmd.amdOrdering?.version,
+        amdStatus: mpcAmd.amdOrdering?.status,
+        numericalEquivalence: mpcEquivalence,
+        relativeResidual: mpcAmd.solver.relativeResidual,
+        forceBalanceN: mpcAmd.forceBalance.resultant
+      },
       acceptance: {
         allResidualsBelow1eMinus9: true,
         allForceImbalancesBelow1eMinus5N: true,
