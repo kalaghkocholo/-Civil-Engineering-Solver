@@ -24,9 +24,11 @@ not compile CHOLMOD, METIS, BLAS, LAPACK, Fortran or OpenMP.
 Install the pinned Emscripten SDK and native CMake/Ninja toolchain, then set:
 
 ```bash
+source "$EMSDK/emsdk_env.sh"
 export CIVIL_AMD_WORK_DIR=/tmp/civil-amd-build
 export CIVIL_AMD_WASM_OUT_DIR="$PWD/public/wasm"
-bash wasm/suitesparse-amd/build.sh
+npm run build:amd-wasm
+npm run build
 ```
 
 The script:
