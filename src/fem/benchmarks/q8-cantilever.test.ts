@@ -13,6 +13,15 @@ describe("Q8 cantilever analytical benchmark", () => {
     expect(study.assumptions.reference).toBe("Timoshenko beam approximation");
     expect(study.convergenceDiagnostics.stressErrorLogLogFit.sampleCount).toBe(4);
     expect(study.convergenceDiagnostics.displacementErrorLogLogFit.sampleCount).toBe(4);
+    expect(study.gridConvergence.tipDeflection.refinementRatio).toBe(2);
+    expect(study.gridConvergence.tipDeflection.safetyFactor).toBe(1.25);
+    expect(study.gridConvergence.tipDeflection.gridSequence).toEqual([
+      { divisionsX: 6, divisionsY: 2 },
+      { divisionsX: 12, divisionsY: 4 },
+      { divisionsX: 24, divisionsY: 8 }
+    ]);
+    expect(study.gridConvergence.tipDeflection.diagnostic.length).toBeGreaterThan(0);
+    expect(study.gridConvergence.interiorSigmaXX.diagnostic.length).toBeGreaterThan(0);
     if (study.convergenceDiagnostics.stressErrorLogLogFit.observedOrder !== null) {
       expect(Number.isFinite(study.convergenceDiagnostics.stressErrorLogLogFit.observedOrder)).toBe(true);
     }
@@ -127,6 +136,7 @@ describe("Q8 cantilever analytical benchmark", () => {
       commit: process.env.GITHUB_SHA ?? "local",
       assumptions: study.assumptions,
       convergenceDiagnostics: study.convergenceDiagnostics,
+      gridConvergence: study.gridConvergence,
       rows: study.rows,
       directionalMeshStudy: {
         interpretation: "user notation is divisionsY x divisionsX",
@@ -225,6 +235,18 @@ describe("Q8 cantilever analytical benchmark", () => {
     expect(refined.observedOrderFromPrevious).toBeNull();
     expect(refined.stressObservedOrderFromPrevious).toBeNull();
     expect(refined.interMeshStressRelativeL2Difference).not.toBeNull();
+  });
+
+  it("withholds GCI when the required nested three-grid sequence is absent", () => {
+    const study = runQ8CantileverStudy([
+      { divisionsX: 2, divisionsY: 1 },
+      { divisionsX: 4, divisionsY: 2 },
+      { divisionsX: 8, divisionsY: 4 }
+    ]);
+    expect(study.gridConvergence.tipDeflection.observedOrder).toBeNull();
+    expect(study.gridConvergence.tipDeflection.fineGridGciPercent).toBeNull();
+    expect(study.gridConvergence.tipDeflection.asymptoticCandidate).toBe(false);
+    expect(study.gridConvergence.tipDeflection.diagnostic).toMatch(/requires the nested/);
   });
 
   it("rejects invalid resolutions and invalid material or load parameters", () => {
