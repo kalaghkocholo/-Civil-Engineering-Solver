@@ -48,7 +48,7 @@ export type Q4InglisGeometryDomainCase = {
 };
 
 export type Q4InglisGeometryDomainStudy = {
-  schemaVersion: 3;
+  schemaVersion: 4;
   controlledFactors: {
     geometryApproximation: string;
     finiteDomain: string;
@@ -188,7 +188,7 @@ export function runQ4InglisGeometryDomainStudy(
   }
 
   return {
-    schemaVersion: 3,
+    schemaVersion: 4,
     controlledFactors: {
       geometryApproximation: "Fixed base Q4 node/element topology, radial layers, outer square, first three physical near-hole radial layers and physical inputs; no adaptive refinement is performed (cycle zero). Vary only the number of straight polygon segments representing the elliptical boundary. Intermediate boundary nodes lie on each polygon chord.",
       finiteDomain: "Fixed base local mesh resolution, first three physical near-hole radial layers and exact boundary segmentation; no adaptive refinement is performed (cycle zero). Vary only the square half-width and its remote-displacement boundary.",
