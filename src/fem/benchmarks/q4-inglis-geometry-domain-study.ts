@@ -16,7 +16,8 @@ export type Q4InglisGeometryDomainStudyOptions = {
   geometrySegments?: number;
   geometrySegmentLevels?: number[];
   domainHalfWidths?: number[];
-  circumferentialLevels?: number[];\n  radialLevels?: number[];
+  circumferentialLevels?: number[];
+  radialLevels?: number[];
 };
 
 export type Q4InglisGeometryDomainCase = {
@@ -41,11 +42,12 @@ export type Q4InglisGeometryDomainCase = {
 };
 
 export type Q4InglisGeometryDomainStudy = {
-  schemaVersion: 1;
+  schemaVersion: 2;
   controlledFactors: {
     geometryApproximation: string;
     finiteDomain: string;
-    circumferentialDiscretization: string;\n    radialDiscretization: string;
+    circumferentialDiscretization: string;
+    radialDiscretization: string;
   };
   fixedPhysics: {
     semiMajorAxis: number;
