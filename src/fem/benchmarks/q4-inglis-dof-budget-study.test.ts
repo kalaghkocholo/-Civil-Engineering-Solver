@@ -7,7 +7,9 @@ import {
 
 function candidate(strategy: Q4InglisDofBudgetCandidate["strategy"], dofs: number, budgetCap = dofs): Q4InglisDofBudgetCandidate {
   return {
-    budgetCap, strategy, dofs, cyclesCompleted: 2, stopReason: "max-cycles",
+    budgetCap, strategy, dofs, nodalDofs: dofs + 20, independentDofs: dofs + 10,
+    mpcDependentDofs: 10, dirichletConstrainedDofs: 10,
+    cyclesCompleted: 2, stopReason: "max-cycles",
     relativeResidual: 1e-10, forceBalanceRelative: 1e-10, iterations: 1,
     samples: [], rmsNormalizedError: 0.01, maximumNormalizedError: 0.02
   };
@@ -56,6 +58,9 @@ describe("Inglis achieved-DOF budget matching", () => {
     expect(study.globalCandidates.length).toBeGreaterThan(0);
     expect(study.criticalZoneCandidates.length).toBeGreaterThan(0);
     for (const row of [...study.globalCandidates, ...study.criticalZoneCandidates]) {
+      expect(row.dofs).toBeGreaterThan(0);
+      expect(row.independentDofs + row.mpcDependentDofs).toBe(row.nodalDofs);
+      expect(row.dofs + row.dirichletConstrainedDofs).toBe(row.independentDofs);
       expect(row.samples).toHaveLength(2);
       expect(row.samples.every(sample =>
         Number.isFinite(sample.normalizedAbsoluteError) && sample.mappingResidual <= 1e-9
