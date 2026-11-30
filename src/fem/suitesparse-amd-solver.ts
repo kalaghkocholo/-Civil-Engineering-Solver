@@ -1,4 +1,4 @@
-import { solveSparseCholesky, type SparseCholeskyOptions, type SparseCholeskyResult, type SparseSymmetricRows } from "./sparse-cholesky";
+import { solveSparseCholeskyWithPermutation, type SparseCholeskyOptions, type SparseCholeskyResult, type SparseSymmetricRows } from "./sparse-cholesky";
 import { orderSparseMatrixWithSuiteSparseAmd } from "./suitesparse-amd-wasm";
 import type { SuiteSparseAmdOrderingResult } from "./suitesparse-amd-adapter";
 
@@ -22,11 +22,9 @@ export function solveSparseCholeskyWithAmdPermutation(
   if (amdOrdering.version !== "3.3.4" || amdOrdering.status !== "ok") {
     throw new Error("Sparse Cholesky requires a successful, pinned SuiteSparse AMD 3.3.4 ordering result.");
   }
-  const result = solveSparseCholesky(matrix, rhs, {
-    ...options,
-    ordering: "amd",
-    orderingPermutation: amdOrdering.permutation
-  });
+  const result = solveSparseCholeskyWithPermutation(
+    matrix, rhs, "amd", amdOrdering.permutation, options
+  );
   return { ...result, amdOrdering };
 }
 
