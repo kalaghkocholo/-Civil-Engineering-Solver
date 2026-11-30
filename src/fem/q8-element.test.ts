@@ -186,6 +186,28 @@ describe("Q8 isoparametric reference element", () => {
   });
 
 
+  it("recovers physical points robustly when the element is far from the global origin", () => {
+    const translatedNodes = nodes.map(node => ({
+      ...node, x: node.x + 1e9, y: node.y - 1e9
+    })) as typeof nodes;
+    const displacement = nodes.flatMap(node => [
+      0.7 + 0.03 * node.x - 0.02 * node.y,
+      -0.4 + 0.05 * node.x + 0.08 * node.y
+    ]) as [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
+    const xi = 0.31, eta = -0.27;
+    const shape = q8ShapeFunctions(xi, eta);
+    const x = shape.reduce((sum, value, index) => sum + value * nodes[index].x, 0) + 1e9;
+    const y = shape.reduce((sum, value, index) => sum + value * nodes[index].y, 0) - 1e9;
+    const state = evaluateQ8ElementStateAtPhysicalPoint(
+      translatedNodes, material, displacement, x, y
+    );
+    expect(state.naturalCoordinates.xi).toBeCloseTo(xi, 5);
+    expect(state.naturalCoordinates.eta).toBeCloseTo(eta, 5);
+    expect(state.mappingResidual).toBeLessThan(1e-6);
+    expect(state.strain.ex).toBeCloseTo(0.03, 5);
+    expect(state.strain.ey).toBeCloseTo(0.08, 5);
+  });
+
   it("rejects physical points outside the isoparametric element", () => {
     const displacement = Array(16).fill(0) as [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
     expect(() => evaluateQ8ElementStateAtPhysicalPoint(
