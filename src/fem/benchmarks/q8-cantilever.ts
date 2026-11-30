@@ -211,6 +211,7 @@ type CantileverStressMetrics = {
   integratedStressRelativeL2Error3x3: number;
   integratedStressRelativeL2Error5x5: number;
   integratedStressRelativeL2Error5x5Partition7x5: number;
+  integratedStressRelativeL2Error5x5CentralRegion: number;
   integratedSigmaXXRelativeL2Error: number;
   integratedSigmaYYNormalizedL2Error: number;
   integratedTauXYRelativeL2Error: number;
@@ -396,7 +397,9 @@ function interMeshStressDifference(previous: StressFieldSample[], current: Stres
 export function runQ8CantileverStudy(
   resolutions: Q8CantileverResolution[] = [
     { divisionsX: 6, divisionsY: 2 },
+    { divisionsX: 9, divisionsY: 3 },
     { divisionsX: 12, divisionsY: 4 },
+    { divisionsX: 18, divisionsY: 6 },
     { divisionsX: 24, divisionsY: 8 },
     { divisionsX: 36, divisionsY: 12 }
   ],
