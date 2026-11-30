@@ -153,9 +153,12 @@ function buildStressRecovery(model: Q8Model2D, result: ReturnType<typeof solveQ8
 }
 
 function stressAtPhysicalPoint(elements: RecoveredQ8Element[], x: number, y: number, tolerance: number) {
+  let candidateCount = 0;
+  let lastMappingError: unknown;
   for (const element of elements) {
     if (x < element.minX - tolerance || x > element.maxX + tolerance
       || y < element.minY - tolerance || y > element.maxY + tolerance) continue;
+    candidateCount++;
     try {
       const state = evaluateQ8ElementStateAtPhysicalPoint(
         element.nodes, element.material, element.displacement, x, y, "plane-stress"
@@ -167,12 +170,17 @@ function stressAtPhysicalPoint(elements: RecoveredQ8Element[], x: number, y: num
         mappingResidual: state.mappingResidual,
         determinantJ: state.determinantJ
       };
-    } catch {
+    } catch (error) {
       // A point inside an element's axis-aligned bounds may still lie outside
-      // a curved element; continue until the containing element is found.
+      // a curved element; retain the diagnostic if no candidate contains it.
+      lastMappingError = error;
     }
   }
-  throw new Error(`No Q8 element contains physical stress sample (${x}, ${y}).`);
+  if (candidateCount > 0) {
+    const detail = lastMappingError instanceof Error ? lastMappingError.message : String(lastMappingError);
+    throw new Error(`Q8 inverse mapping failed for physical stress sample (${x}, ${y}): ${detail}`);
+  }
+  throw new Error(`No Q8 element bounds contain physical stress sample (${x}, ${y}).`);
 }
 
 function saintVenantStress(x: number, yFromCentre: number, options: Required<Q8CantileverOptions>) {
