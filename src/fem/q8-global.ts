@@ -59,6 +59,20 @@ export type Q8GlobalSolveResult = {
 
 const GAUSS = [-Math.sqrt(3 / 5), 0, Math.sqrt(3 / 5)] as const;
 const WEIGHTS = [5 / 9, 8 / 9, 5 / 9] as const;
+const GAUSS_5 = [
+  -Math.sqrt(5 + 2 * Math.sqrt(10 / 7)) / 3,
+  -Math.sqrt(5 - 2 * Math.sqrt(10 / 7)) / 3,
+  0,
+  Math.sqrt(5 - 2 * Math.sqrt(10 / 7)) / 3,
+  Math.sqrt(5 + 2 * Math.sqrt(10 / 7)) / 3
+] as const;
+const WEIGHTS_5 = [
+  (322 - 13 * Math.sqrt(70)) / 900,
+  (322 + 13 * Math.sqrt(70)) / 900,
+  128 / 225,
+  (322 + 13 * Math.sqrt(70)) / 900,
+  (322 - 13 * Math.sqrt(70)) / 900
+] as const;
 const EDGE_NODES = [[0, 1, 4], [1, 2, 5], [2, 3, 6], [3, 0, 7]] as const;
 
 function add(rows: Map<number, number>[], row: number, col: number, value: number): void {
@@ -175,12 +189,14 @@ function edgeTangent(nodes: readonly Node2D[], edge: number, s: number): { x: nu
 }
 function addEdgeLoad(
   force: number[], dofs: number[], nodes: readonly Node2D[], edge: number,
-  material: PlaneStressMaterial2D, tx: number, ty: number, pressure: number | undefined
+  material: PlaneStressMaterial2D, tx: number, ty: number, pressure: number | undefined, integrationOrder: 3 | 5
 ): { x: number; y: number } {
   let resultantX = 0, resultantY = 0;
   const [a, b, mid] = EDGE_NODES[edge];
-  for (let point = 0; point < 3; point++) {
-    const s = GAUSS[point];
+  const points = integrationOrder === 3 ? GAUSS : GAUSS_5;
+  const weights = integrationOrder === 3 ? WEIGHTS : WEIGHTS_5;
+  for (let point = 0; point < points.length; point++) {
+    const s = points[point];
     const tangent = edgeTangent(nodes, edge, s);
     const jacobian = Math.hypot(tangent.x, tangent.y);
     if (!(jacobian > 0) || !Number.isFinite(jacobian)) throw new Error("Q8 boundary edge has zero or invalid Jacobian.");
@@ -191,7 +207,7 @@ function addEdgeLoad(
       loadX = -pressure * normalX; loadY = -pressure * normalY;
     }
     const shape = [0.5 * s * (s - 1), 0.5 * s * (s + 1), 1 - s * s];
-    const scale = jacobian * WEIGHTS[point] * material.thickness;
+    const scale = jacobian * weights[point] * material.thickness;
     const fx = loadX * scale, fy = loadY * scale;
     for (const [local, node] of [[0, a], [1, b], [2, mid]] as const) {
       force[dofs[2 * node]] += shape[local] * fx;
@@ -205,9 +221,11 @@ function addEdgeLoad(
 export function assembleQ8GlobalSystem(
   model: Q8Model2D,
   formulation: CSTFormulation = "plane-stress",
-  integrationOrder: 3 | 5 = 3
+  integrationOrder: 3 | 5 = 3,
+  boundaryIntegrationOrder: 3 | 5 = 3
 ): Q8GlobalAssembly {
   if (formulation !== "plane-stress" && formulation !== "plane-strain") throw new Error("Unsupported Q8 continuum formulation.");
+  if ((integrationOrder !== 3 && integrationOrder !== 5) || (boundaryIntegrationOrder !== 3 && boundaryIntegrationOrder !== 5)) throw new Error("Q8 volume and boundary integration orders must be 3 or 5.");
   const { nodeIndex, materials, elementById, edgeUse } = validateAndIndex(model);
   const dofCount = 2 * model.nodes.length;
   const stiffness = Array.from({ length: dofCount }, () => new Map<number, number>());
@@ -228,7 +246,7 @@ export function assembleQ8GlobalSystem(
     tractionIds.add(action.id);
     const element = validateBoundaryAction(action.id, action.element, action.edge, elementById, edgeUse);
     const data = elementData.get(element.id)!;
-    const result = addEdgeLoad(force, data.dofs, data.nodes, action.edge, data.material, action.tx, action.ty, undefined);
+    const result = addEdgeLoad(force, data.dofs, data.nodes, action.edge, data.material, action.tx, action.ty, undefined, boundaryIntegrationOrder);
     externalResultant.x += result.x; externalResultant.y += result.y;
   }
   const pressureIds = new Set<string>();
@@ -237,7 +255,7 @@ export function assembleQ8GlobalSystem(
     pressureIds.add(action.id);
     const element = validateBoundaryAction(action.id, action.element, action.edge, elementById, edgeUse);
     const data = elementData.get(element.id)!;
-    const result = addEdgeLoad(force, data.dofs, data.nodes, action.edge, data.material, 0, 0, action.pressure);
+    const result = addEdgeLoad(force, data.dofs, data.nodes, action.edge, data.material, 0, 0, action.pressure, boundaryIntegrationOrder);
     externalResultant.x += result.x; externalResultant.y += result.y;
   }
   const bodyIds = new Set<string>();
@@ -331,11 +349,11 @@ function multiply(rows: Map<number, number>[], vector: number[]): number[] {
 export function solveQ8_2D(
   model: Q8Model2D,
   formulation: CSTFormulation = "plane-stress",
-  options: { integrationOrder?: 3 | 5; ordering?: "natural" | "rcm" | "minimum-degree"; maxDof?: number } = {}
+  options: { integrationOrder?: 3 | 5; boundaryIntegrationOrder?: 3 | 5; ordering?: "natural" | "rcm" | "minimum-degree"; maxDof?: number } = {}
 ): Q8GlobalSolveResult {
   const maxDof = options.maxDof ?? 4000;
   if (!Number.isInteger(maxDof) || maxDof < 1) throw new Error("Q8 maxDof must be a positive integer.");
-  const assembly = assembleQ8GlobalSystem(model, formulation, options.integrationOrder ?? 3);
+  const assembly = assembleQ8GlobalSystem(model, formulation, options.integrationOrder ?? 3, options.boundaryIntegrationOrder ?? 3);
   if (assembly.dofCount > maxDof) throw new Error("Q8 global DOF limit exceeded.");
   const prescribed = new Map<number, number>();
   const supportNodes = new Set<string>();
