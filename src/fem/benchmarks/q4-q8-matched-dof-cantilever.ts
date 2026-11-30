@@ -12,6 +12,7 @@ export type MatchedCantileverPair = {
 
 export type MatchedCantileverFamilyResult = {
   family: "Q4" | "Q8";
+  formulation: "standard" | "pian-sumihara" | "eas5" | "q8-isoparametric";
   divisionsX: number;
   divisionsY: number;
   nodes: number;
@@ -30,13 +31,20 @@ export type MatchedCantileverFamilyResult = {
   elapsedMs: number;
 };
 
-export type MatchedCantileverComparisonRow = {
-  q4: MatchedCantileverFamilyResult;
-  q8: MatchedCantileverFamilyResult;
+export type MatchedCantileverFormulationComparison = {
+  q4Formulation: "standard" | "pian-sumihara" | "eas5";
   dofGap: number;
   lowerDofFamily: "Q4" | "Q8" | "equal";
   lowerDisplacementErrorFamily: "Q4" | "Q8" | "equal";
   lowerStressErrorFamily: "Q4" | "Q8" | "equal";
+};
+
+export type MatchedCantileverComparisonRow = {
+  q4Standard: MatchedCantileverFamilyResult;
+  q4PianSumihara: MatchedCantileverFamilyResult;
+  q4Eas5: MatchedCantileverFamilyResult;
+  q8: MatchedCantileverFamilyResult;
+  formulationComparisons: MatchedCantileverFormulationComparison[];
 };
 
 export type MatchedCantileverComparison = {
@@ -168,12 +176,12 @@ function familyRank(q4: number, q8: number): "Q4" | "Q8" | "equal" {
   return Math.abs(q4 - q8) <= tolerance ? "equal" : q4 < q8 ? "Q4" : "Q8";
 }
 
-function solveQ4(model: PlaneStressQ4Model, resolution: MatchedCantileverPair["q4"], options: BeamOptions): MatchedCantileverFamilyResult {
+function solveQ4(model: PlaneStressQ4Model, resolution: MatchedCantileverPair["q4"], options: BeamOptions, formulation: "standard" | "pian-sumihara" | "eas5"): MatchedCantileverFamilyResult {
   const tip = model.nodes.find(node => Math.abs(node.x - options.length) <= 1e-12 * options.length
     && Math.abs(node.y - options.height / 2) <= 1e-12 * options.height);
   if (!tip) throw new Error("Q4 matched cantilever mesh is missing its centreline tip node.");
   const started = performance.now();
-  const result = solveQ4_2D(model, "plane-stress", [], { elementFormulation: "standard" });
+  const result = solveQ4_2D(model, "plane-stress", [], { elementFormulation: formulation });
   const elapsedMs = performance.now() - started;
   const tipDeflection = Math.abs(result.displacement[tip.id].uy);
   const area = options.height * options.thickness;
@@ -183,7 +191,7 @@ function solveQ4(model: PlaneStressQ4Model, resolution: MatchedCantileverPair["q
     + options.tipLoad * options.length / (options.shearCorrection * shearModulus * area);
   const stress = stressErrorQ4(model, result, options);
   return {
-    family: "Q4", divisionsX: resolution.divisionsX, divisionsY: resolution.divisionsY,
+    family: "Q4", formulation, divisionsX: resolution.divisionsX, divisionsY: resolution.divisionsY,
     nodes: model.nodes.length, elements: model.elements.length,
     nodalDofs: result.dofAccounting.nodalDofs, solverDofs: result.dofAccounting.solverDofs,
     tipDeflection, analyticalTimoshenkoDeflection: analytical,
@@ -212,7 +220,7 @@ function solveQ8(model: Q8Model2D, resolution: MatchedCantileverPair["q8"], opti
     + options.tipLoad * options.length / (options.shearCorrection * shearModulus * area);
   const stress = stressErrorQ8(model, result.displacement, options);
   return {
-    family: "Q8", divisionsX: resolution.divisionsX, divisionsY: resolution.divisionsY,
+    family: "Q8", formulation: "q8-isoparametric", divisionsX: resolution.divisionsX, divisionsY: resolution.divisionsY,
     nodes: model.nodes.length, elements: model.elements.length,
     nodalDofs: result.dofAccounting.nodalDofs, solverDofs: result.dofAccounting.solverDofs,
     tipDeflection, analyticalTimoshenkoDeflection: analytical,
@@ -251,23 +259,30 @@ export function runMatchedDofQ4Q8CantileverStudy(
     validatePair(pair);
     const q4Model = buildQ4Model(pair, options);
     const q8Model = buildQ8Model(pair, options);
-    const q4 = solveQ4(q4Model, pair.q4, options);
+    const q4Standard = solveQ4(q4Model, pair.q4, options, "standard");
+    const q4PianSumihara = solveQ4(q4Model, pair.q4, options, "pian-sumihara");
+    const q4Eas5 = solveQ4(q4Model, pair.q4, options, "eas5");
     const q8 = solveQ8(q8Model, pair.q8, options);
-    const dofGap = Math.abs(q4.nodalDofs - q8.nodalDofs) / Math.max(q4.nodalDofs, q8.nodalDofs);
-    return {
-      q4, q8, dofGap,
+    const formulationComparisons = [
+      { q4Formulation: "standard" as const, q4: q4Standard },
+      { q4Formulation: "pian-sumihara" as const, q4: q4PianSumihara },
+      { q4Formulation: "eas5" as const, q4: q4Eas5 }
+    ].map(({ q4Formulation, q4 }) => ({
+      q4Formulation,
+      dofGap: Math.abs(q4.nodalDofs - q8.nodalDofs) / Math.max(q4.nodalDofs, q8.nodalDofs),
       lowerDofFamily: familyRank(q4.nodalDofs, q8.nodalDofs),
       lowerDisplacementErrorFamily: familyRank(q4.relativeDeflectionError, q8.relativeDeflectionError),
       lowerStressErrorFamily: familyRank(q4.stressRmsNormalizedError, q8.stressRmsNormalizedError)
-    };
+    }));
+    return { q4Standard, q4PianSumihara, q4Eas5, q8, formulationComparisons };
   });
   return {
     reference: "Timoshenko beam approximation",
     stressReference: "Euler-Bernoulli bending stress distribution",
     assumptions: [
       "Both families use the same rectangular domain, SI material properties, plane-stress constitutive law, full left-edge clamp and uniform right-edge traction resultant.",
-      "Q4 and Q8 use their independent native interpolation and integration rules; their Gauss-point stress samples are compared against the same beam-theory field, not pointwise against one another.",
-      "The DOF gap is computed from total nodal displacement DOFs; solver DOFs are also reported separately because the current benchmark has no MPC constraints.",
+      "Standard Q4, Pian-Sumihara Q4, EAS5 Q4 and isoparametric Q8 are compared under the same physical conditions; their Gauss-point stress samples are independently compared against the same beam-theory field, not pointwise against one another.",
+      "All three Q4 formulations share one mesh and the same nodal DOF count; each Q4-to-Q8 DOF gap uses total nodal displacement DOFs. Solver DOFs are also reported separately because this benchmark has no MPC constraints.",
       "Timoshenko displacement and Euler-Bernoulli stress are 1D engineering references; end effects and 2D elasticity differences remain. No universal element-family winner is presumed."
     ],
     rows
