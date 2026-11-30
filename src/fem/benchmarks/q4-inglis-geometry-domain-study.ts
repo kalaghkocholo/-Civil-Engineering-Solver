@@ -73,7 +73,7 @@ function validateIncreasing(values: number[], label: string, minimum: number): v
  * Three orthogonal mesh families:
  * 1) vary polygonal ellipse segments while keeping the Q4 topology fixed;
  * 2) vary the outer square while keeping the near-hole mesh fixed;
- * 3) vary mesh resolution with exact boundary segmentation and domain fixed.
+ * 3) vary mesh resolution with a fixed polygonal boundary and domain fixed.
  */
 export function runQ4InglisGeometryDomainStudy(
   options: Q4InglisGeometryDomainStudyOptions = {}
@@ -119,10 +119,10 @@ export function runQ4InglisGeometryDomainStudy(
   if (discretizationLevels.length < 1 || discretizationLevels.some(level =>
     !Number.isSafeInteger(level.circumferentialDivisions) || level.circumferentialDivisions < 8
     || level.circumferentialDivisions % 8 !== 0 || !Number.isSafeInteger(level.radialDivisions)
-    || level.radialDivisions < 2 || level.circumferentialDivisions % 8 !== 0)) {
+    || level.radialDivisions < 2)) {
     throw new Error("Inglis discretization levels contain invalid mesh resolutions.");
   }
-  if (!Number.isSafeInteger(maxDegreesOfFreedom) || maxDegreesOfFreedom < 2) {
+  if (!Number.isSafeInteger(maxDegreesOfFreedom) || maxDegreesOfFreedom < 2 || maxDegreesOfFreedom % 2 !== 0) {
     throw new Error("Inglis geometry/domain study has invalid solver limits.");
   }
 
@@ -159,7 +159,7 @@ export function runQ4InglisGeometryDomainStudy(
   for (const segments of geometrySegmentLevels) run("geometry-approximation", segments, nt, nr, baseHalfWidth);
   // Same near-hole mesh; only the far-field square boundary moves.
   for (const width of domainHalfWidths) run("finite-domain", nt, nt, nr, width);
-  // Exact polygonal boundary at each level; only the Q4 discretization is changed.
+  // Fixed 8-segment polygonal boundary; only the Q4 discretization is changed.
   const fixedDiscretizationGeometrySegments = 8;
   for (const level of discretizationLevels) {
     if (level.circumferentialDivisions % fixedDiscretizationGeometrySegments !== 0) {
