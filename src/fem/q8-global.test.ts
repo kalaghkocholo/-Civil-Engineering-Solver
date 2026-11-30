@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Node2D, PlaneStressMaterial2D } from "../domain/model";
 import { assembleQ8GlobalSystem, solveQ8_2D, type Q8Model2D } from "./q8-global";
+import { evaluateQ8ElementStateAtNaturalPoint } from "./q8-element";
 
 const nodes: Node2D[] = [
   { id: "n1", x: 0, y: 0 }, { id: "n2", x: 2, y: 0 },
@@ -192,6 +193,32 @@ describe("independent Q8 global model and assembly", () => {
     for (const node of twoElementPatch.nodes) {
       expect(result.displacement[node.id].ux).toBeCloseTo(ux(node.x, node.y), 10);
       expect(result.displacement[node.id].uy).toBeCloseTo(uy(node.x, node.y), 10);
+    }
+    const expectedSx = sx, expectedSy = sy, expectedTxy = tau;
+    const nodeById = new Map(twoElementPatch.nodes.map(node => [node.id, node]));
+    for (const element of twoElementPatch.elements) {
+      const elementNodes = element.nodes.map(id => nodeById.get(id)!) as [
+        Node2D, Node2D, Node2D, Node2D, Node2D, Node2D, Node2D, Node2D
+      ];
+      const elementDisplacement = element.nodes.flatMap(id => [
+        result.displacement[id].ux, result.displacement[id].uy
+      ]) as [
+        number, number, number, number, number, number, number, number,
+        number, number, number, number, number, number, number, number
+      ];
+      for (const xi of [-Math.sqrt(3 / 5), 0, Math.sqrt(3 / 5)]) {
+        for (const eta of [-Math.sqrt(3 / 5), 0, Math.sqrt(3 / 5)]) {
+          const state = evaluateQ8ElementStateAtNaturalPoint(
+            elementNodes, material, elementDisplacement, xi, eta, "plane-stress"
+          );
+          expect(state.strain.ex).toBeCloseTo(ex, 10);
+          expect(state.strain.ey).toBeCloseTo(ey, 10);
+          expect(state.strain.gammaXY).toBeCloseTo(gamma, 10);
+          expect(state.stress.sx).toBeCloseTo(expectedSx, 1);
+          expect(state.stress.sy).toBeCloseTo(expectedSy, 1);
+          expect(state.stress.txy).toBeCloseTo(expectedTxy, 1);
+        }
+      }
     }
     expect(result.solver.dimension).toBe(23);
     expect(result.solver.relativeResidual).toBeLessThan(1e-10);
