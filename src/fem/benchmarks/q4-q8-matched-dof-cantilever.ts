@@ -25,7 +25,8 @@ export type MatchedCantileverFamilyResult = {
   stressMaximumNormalizedError: number;
   forceBalanceRelative: number;
   momentBalanceRelative: number;
-  solverRelativeResidual: number;
+  freeDofResidualRelative: number;
+  linearSolverRelativeResidual: number | null;
   elapsedMs: number;
 };
 
@@ -190,7 +191,8 @@ function solveQ4(model: PlaneStressQ4Model, resolution: MatchedCantileverPair["q
     stressRmsNormalizedError: stress.rms, stressMaximumNormalizedError: stress.maximum,
     forceBalanceRelative: result.forceBalance.resultant / options.tipLoad,
     momentBalanceRelative: Math.abs(result.momentBalance.residual) / (options.tipLoad * options.length),
-    solverRelativeResidual: result.freeDofResidual / Math.max(options.tipLoad, Number.MIN_VALUE),
+    freeDofResidualRelative: result.freeDofResidual / Math.max(options.tipLoad, Number.MIN_VALUE),
+    linearSolverRelativeResidual: null,
     elapsedMs
   };
 }
@@ -218,7 +220,8 @@ function solveQ8(model: Q8Model2D, resolution: MatchedCantileverPair["q8"], opti
     stressRmsNormalizedError: stress.rms, stressMaximumNormalizedError: stress.maximum,
     forceBalanceRelative: result.forceBalance.resultant / options.tipLoad,
     momentBalanceRelative: Math.abs(result.momentBalance.residual) / (options.tipLoad * options.length),
-    solverRelativeResidual: result.solver.relativeResidual,
+    freeDofResidualRelative: result.freeDofResidual / Math.max(options.tipLoad, Number.MIN_VALUE),
+    linearSolverRelativeResidual: result.solver.relativeResidual,
     elapsedMs
   };
 }
