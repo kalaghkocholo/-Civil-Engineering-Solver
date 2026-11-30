@@ -136,9 +136,12 @@ function certifyPositive(
   if (coefficients.every(value => value <= tolerance)) return { status: "invalid", deepest: depth };
   if (depth >= maxDepth) return { status: "uncertain", deepest: depth };
   const midXi = 0.5 * (xi0 + xi1);
+  const midEta = 0.5 * (eta0 + eta1);
   const children = [
-    certifyPositive(polynomial, [xi0, midXi, eta0, eta1], tolerance, depth + 1, maxDepth),
-    certifyPositive(polynomial, [midXi, xi1, eta0, eta1], tolerance, depth + 1, maxDepth)
+    certifyPositive(polynomial, [xi0, midXi, eta0, midEta], tolerance, depth + 1, maxDepth),
+    certifyPositive(polynomial, [midXi, xi1, eta0, midEta], tolerance, depth + 1, maxDepth),
+    certifyPositive(polynomial, [xi0, midXi, midEta, eta1], tolerance, depth + 1, maxDepth),
+    certifyPositive(polynomial, [midXi, xi1, midEta, eta1], tolerance, depth + 1, maxDepth)
   ];
   const statuses = children.map(child => child.status);
   return {
