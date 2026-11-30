@@ -6,6 +6,7 @@ import { solveQ4_2DSparse } from "./plane-stress-q4-sparse";
 import { solveQ8_2D } from "./q8-global";
 import { runKirschConvergenceStudy, generatePlateWithCircularHole, evaluateKirschBenchmark, type PlateHoleBenchmarkOptions } from "./benchmarks/plate-hole";
 import { runQ4CantileverStudy } from "./benchmarks/q4-cantilever";
+import { runQ8CantileverStudy } from "./benchmarks/q8-cantilever";
 import { runQ4KirschConvergenceStudy, runQ4KirschStressRecoveryStudy, type Q4KirschOptions } from "./benchmarks/q4-kirsch";
 import { runQ4MeshConvergenceStudy, type Q4ConvergenceLevelInput, type Q4ConvergenceOptions } from "./q4-mesh-convergence";
 import { runKirschStressRecoveryStudy } from "./benchmarks/plate-hole";
@@ -20,6 +21,7 @@ type WorkerTask =
   | { task: "kirsch-study" }
   | { task: "kirsch-benchmark"; method: SolverMethod; options?: PlateHoleBenchmarkOptions }
   | { task: "q4-cantilever-study" }
+  | { task: "q8-cantilever-study" }
   | { task: "q4-kirsch-study"; options?: Omit<Q4KirschOptions, "circumferentialDivisions" | "radialDivisions"> }
   | { task: "cst-recovery-study" }
   | { task: "q4-recovery-study" }
@@ -59,6 +61,8 @@ workerScope.onmessage = (event: MessageEvent<WorkerRequest>) => {
       data = { ...generated, result, evaluation };
     } else if (request.task === "q4-cantilever-study") {
       data = runQ4CantileverStudy();
+    } else if (request.task === "q8-cantilever-study") {
+      data = runQ8CantileverStudy();
     } else if (request.task === "q4-kirsch-study") {
       data = runQ4KirschConvergenceStudy(undefined, request.options);
     } else if (request.task === "q4-mesh-convergence-study") {
