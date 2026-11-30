@@ -60,7 +60,7 @@ describe("production Inglis adaptive evidence run", () => {
         "Finite square domain is not the infinite-plate analytical domain.",
         "Ellipse boundary is represented by straight-sided Q4 elements.",
         "Exact-point recovery removes nearest-Gauss location bias, not FE interpolation or geometry error.",
-        "The near-apex gradient is a one-sided secant over [a,a+delta], not the exact point derivative."
+        "The near-apex gradient is a one-sided secant over [a,a+delta], not the exact point derivative.",
         "Global Dörfler and critical-zone weighting are not constrained to equal DOF or runtime.",
         "Adaptive estimator is heuristic; no certified error bound or universal winner is claimed."
       ]
