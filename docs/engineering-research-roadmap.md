@@ -694,3 +694,18 @@ Implemented on `main` after the original homogeneous/chained hanging-node regres
 
 **Evidence boundary:** the implementation and test harness are committed, but no real native or WASM binary has yet been successfully built in the project's CI environment. The integration test is authored but has not executed. The current generic sparse-Cholesky integration is not yet a Q4 production integration or a performance qualification. No AMD speedup is claimed.
 
+
+
+## 14.18 Separated ordering and factor-solve evidence harness (2026-11-30)
+
+- [x] Added `computeSparseCholeskyOrdering` for Natural, RCM and exact minimum-degree ordering without running factorization.
+- [x] Added `solveSparseCholeskyWithPermutation` so all four ordering methods can be evaluated with an explicit permutation while retaining the same numeric Cholesky implementation.
+- [x] Updated the AMD integration test to benchmark Natural/RCM/exact-minimum-degree/real AMD on the same structured SPD graph. Ordering time and permutation-factor-solve time are measured separately; total time is their sum.
+- [x] Added five measured repetitions after one warm-up and JSON artifact extraction in the dedicated workflow.
+- [ ] Execute the benchmark in a real GitHub runner and review the resulting artifact. The latest run still ended before job steps with runner ID 0.
+- [ ] Add irregular graph and production Q4 reduced-matrix cases, including a Q4 async AMD path that orders the actual MPC/Dirichlet-reduced system without duplicate assembly.
+- [ ] Include Worker startup/transfer costs and, separately, factorization-only and triangular-solve-only timings in the browser benchmark.
+- [ ] Do not change the default ordering until the full Q4 and irregular-topology evidence supports it.
+
+**Evidence boundary:** the graph-level benchmark code is committed but no timing result exists yet. The separated factor-solve stage includes matrix permutation application and triangular solves; it is not pure factorization time. It excludes Worker overhead. It is not a production Q4 performance benchmark.
+
