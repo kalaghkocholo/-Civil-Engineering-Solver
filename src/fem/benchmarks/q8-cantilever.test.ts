@@ -66,6 +66,34 @@ describe("Q8 cantilever analytical benchmark", () => {
 
 
 
+
+  it("emits the full four-level physical stress convergence evidence when requested", () => {
+    if (process.env.RUN_Q8_CANTILEVER_STRESS_EVIDENCE !== "1") return;
+    const study = runQ8CantileverStudy();
+    const evidence = {
+      schemaVersion: 1,
+      generatedAt: new Date().toISOString(),
+      commit: process.env.GITHUB_SHA ?? "local",
+      assumptions: study.assumptions,
+      rows: study.rows
+    };
+    console.log("Q8_CANTILEVER_STRESS_JSON " + JSON.stringify(evidence));
+    expect(study.rows).toHaveLength(4);
+    for (const row of study.rows) {
+      expect(row.nodalDofs).toBeLessThanOrEqual(4000);
+      expect(row.forceBalanceRelative).toBeLessThan(1e-8);
+      expect(row.momentBalanceRelative).toBeLessThan(1e-8);
+      expect(row.solverRelativeResidual).toBeLessThan(1e-8);
+      expect(Number.isFinite(row.integratedStressRelativeL2Error3x3)).toBe(true);
+      expect(Number.isFinite(row.integratedStressRelativeL2Error5x5)).toBe(true);
+      expect(Number.isFinite(row.stressOverlayQuadratureRelativeDifference)).toBe(true);
+      expect(row.stressOverlayQuadraturePointCount).toBe(800);
+      expect(row.stressOverlaySensitivityQuadraturePointCount).toBe(288);
+      expect(row.maximumInverseMappingResidual).toBeLessThan(1e-8);
+      expect(row.minimumStressSampleDeterminantJ).toBeGreaterThan(0);
+    }
+  }, 240_000);
+
   it("keeps the default finest Q8 cantilever mesh below the nodal DOF cap", () => {
     const mesh = generateStructuredQ8Rectangle({
       width: 4, height: 0.2, divisionsX: 36, divisionsY: 12, materialId: "steel"
