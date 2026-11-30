@@ -258,7 +258,6 @@ function evaluateCantileverStressMetrics(
   const xMin = 0.2 * options.length, xMax = 0.8 * options.length;
   const yMin = -0.4 * options.height, yMax = 0.4 * options.height;
   const cellsX = 8, cellsY = 4;
-  const dx = (xMax - xMin) / cellsX, dy = (yMax - yMin) / cellsY;
 
   const integrateOverlay = (order: 3 | 5, overlayCellsX = cellsX, overlayCellsY = cellsY) => {
     if (!Number.isSafeInteger(overlayCellsX) || overlayCellsX < 1
@@ -473,7 +472,7 @@ export function runQ8CantileverStudy(
       reference: "Timoshenko beam approximation",
       stressReference: "Airy/Saint-Venant far-field approximation",
       shearCorrection: options.shearCorrection,
-      note: "A uniform traction resultant on the end face is compared with a 1D Timoshenko point-load estimate. Stress is additionally compared with the Airy/Saint-Venant far-field approximation sigma_xx=12P(L-x)y/(tH^3), sigma_yy=0, tau_xy=-3P(1-4y^2/H^2)/(2tH), where y is measured from the section centre. Stress metrics use 12 fixed interior physical points and a mesh-independent 8x4-cell, 5x5-Gauss overlay with a 3x3 sensitivity comparison on x/L=0.2..0.8 and |y|/H<=0.4; clamp and load-end boundary layers are excluded. The Airy field is a semi-analytical far-field reference, not an exact solution of the complete clamped 2D boundary-value problem. Inter-mesh differences compare both meshes at identical physical quadrature points. Point/field observed orders are diagnostic only; no asymptotic convergence or design-validation claim is made."
+      note: "A uniform traction resultant on the end face is compared with a 1D Timoshenko point-load estimate. Stress is additionally compared with the Airy/Saint-Venant far-field approximation sigma_xx=12P(L-x)y/(tH^3), sigma_yy=0, tau_xy=-3P(1-4y^2/H^2)/(2tH), where y is measured from the section centre. Stress metrics use 12 fixed interior physical points and a mesh-independent 8x4-cell, 5x5-Gauss overlay, a 3x3 quadrature-order sensitivity comparison, and an independent 7x5 partition-sensitivity comparison on x/L=0.2..0.8 and |y|/H<=0.4; clamp and load-end boundary layers are excluded. The Airy field is a semi-analytical far-field reference, not an exact solution of the complete clamped 2D boundary-value problem. Inter-mesh differences compare both meshes at identical physical quadrature points. Point/field observed orders are diagnostic only; no asymptotic convergence or design-validation claim is made."
     },
     rows
   };
