@@ -49,11 +49,13 @@ export function createEmscriptenSuiteSparseAmdModule(
   return {
     version: "3.3.4",
     orderCsc(input: SuiteSparseAmdCscInput): SuiteSparseAmdNativeResult {
+      if (!input || !(input.columnPointers instanceof Int32Array)
+        || !(input.rowIndices instanceof Int32Array)) {
+        throw new Error("SuiteSparse AMD WASM received malformed CSC arrays.");
+      }
       const n = input.dimension;
       const nz = input.rowIndices.length;
-      if (!input || !(input.columnPointers instanceof Int32Array)
-        || !(input.rowIndices instanceof Int32Array)
-        || !Number.isInteger(n) || n < 1 || n > INT32_MAX
+      if (!Number.isInteger(n) || n < 1 || n > INT32_MAX
         || !Number.isInteger(nz) || nz < 0
         || input.columnPointers.length !== n + 1
         || input.columnPointers[0] !== 0
@@ -76,6 +78,19 @@ export function createEmscriptenSuiteSparseAmdModule(
             throw new Error("SuiteSparse AMD WASM requires in-range, strictly increasing row indices in every CSC column.");
           }
           previousRow = row;
+          if (row !== column) {
+            let low = input.columnPointers[row];
+            let high = input.columnPointers[row + 1] - 1;
+            let found = false;
+            while (low <= high) {
+              const middle = (low + high) >>> 1;
+              const candidate = input.rowIndices[middle];
+              if (candidate === column) { found = true; break; }
+              if (candidate < column) low = middle + 1;
+              else high = middle - 1;
+            }
+            if (!found) throw new Error("SuiteSparse AMD WASM requires a structurally symmetric CSC pattern.");
+          }
         }
         previousPointer = end;
       }
