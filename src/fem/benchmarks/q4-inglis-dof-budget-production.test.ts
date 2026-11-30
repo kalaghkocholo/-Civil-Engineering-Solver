@@ -22,17 +22,22 @@ describe("production Inglis achieved-DOF budget sweep", () => {
       expect(row.relativeResidual).toBeLessThanOrEqual(1e-9);
       expect(row.forceBalanceRelative).toBeLessThan(1e-7);
       expect(row.iterations).toBeGreaterThan(0);
-      expect(row.samples).toHaveLength(3);
+      expect(row.samples).toHaveLength(5);
+      expect(row.samples.some(sample => sample.targetX === 1)).toBe(true);
+      expect(Number.isFinite(row.apexStressConcentration)).toBe(true);
+      expect(Number.isFinite(row.apexNormalizedError)).toBe(true);
+      expect(Number.isFinite(row.nearApexGradient.normalizedAbsoluteError)).toBe(true);
       expect(row.samples.every(sample => sample.mappingResidual <= 1e-9 && Number.isFinite(sample.normalizedAbsoluteError))).toBe(true);
     }
     for (const pair of study.matchedPairs) expect(pair.dofGapFraction).toBeLessThanOrEqual(0.03);
     const report = {
-      schemaVersion: 2, gitCommit: process.env.GITHUB_SHA ?? "local", study,
+      schemaVersion: 3, gitCommit: process.env.GITHUB_SHA ?? "local", study,
       limitations: [
         "Budget ceilings are applied to nominal nodal DOFs (2 × nodes); matched pairs are formed using actual final free reduced-system dimensions.",
         "The report separately records nodal DOFs, independent DOFs after MPC elimination, MPC-dependent DOFs, prescribed independent DOFs, and solver matrix dimension.",
         "The matching algorithm pairs only actually solved meshes and does not interpolate between them.",
         "The study uses one finite domain and one mesh family; domain and mesh sensitivity remain separate.",
+        "The Inglis apex and near-apex secant gradient are included in each candidate QoI report; the gradient is not an exact point derivative.",
         "A 3% DOF gap tolerance is an operational matching rule, not mathematical equivalence of discretizations.",
         "The heuristic adaptive estimator is not a certified error bound; no independent-software validation or safety certification is claimed."
       ]
