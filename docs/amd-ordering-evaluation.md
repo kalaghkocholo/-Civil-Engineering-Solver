@@ -134,3 +134,17 @@ The build pins SuiteSparse at commit `e202a5bcef55f5a780c26830ebd6ff13af193baf` 
 
 The runtime expects `suitesparse-amd.mjs` and `suitesparse-amd.wasm` under the application's public `wasm/` directory. The dedicated workflow uploads those generated artifacts; deployment integration must copy them to that location. If the artifact is missing, the AMD call rejects explicitly and the caller can deliberately select RCM.
 
+
+
+## 2.5 Matched graph-level ordering benchmark harness (2026-11-30)
+
+The real-WASM integration test now measures the same 12x12 structured SPD graph Laplacian-plus-identity matrix with Natural, RCM, the current exact minimum-degree heuristic and actual SuiteSparse AMD 3.3.4.
+
+- Ordering stage is timed separately. For AMD this includes lower-row-map to sorted CSC conversion plus the native AMD call; for the TypeScript methods it includes their graph construction and ordering.
+- The second stage times permutation application, sparse Cholesky factorization and triangular solves using the precomputed ordering. This stage is intentionally named `permutationFactorAndSolve`, not pure factorization time.
+- Total is the sum of the measured ordering and permutation/factor/solve medians. Worker startup and cross-thread message-transfer overhead are excluded from this graph-level harness.
+- One warm-up and five measured repetitions are used per stage. The workflow extracts the JSON line into a dedicated artifact.
+- Every ordering must produce a bijection and numerically equivalent displacements with relative residual below 1e-11.
+
+The harness is authored and wired into CI, but it has not executed because the latest GitHub Actions job was assigned runner ID 0 and contained no steps. No timing, fill-reduction or speedup result is currently available. This graph fixture is not a Q4 finite-element reduced matrix; the Q4 benchmark remains a separate acceptance gate.
+
