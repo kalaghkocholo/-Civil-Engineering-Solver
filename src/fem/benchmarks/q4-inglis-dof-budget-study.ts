@@ -36,6 +36,9 @@ export type Q4InglisDofBudgetCandidate = {
   }[];
   rmsNormalizedError: number;
   maximumNormalizedError: number;
+  apexStressConcentration: number;
+  apexNormalizedError: number;
+  nearApexGradient: Q4InglisAdaptiveRow["nearApexGradient"];
 };
 
 export type Q4InglisDofBudgetPair = {
@@ -77,7 +80,10 @@ function candidateFromRow(budgetCap: number, row: Q4InglisAdaptiveRow): Q4Inglis
       finiteElementSigmaY: sample.finiteElementSigmaY, analyticalSigmaY: sample.analyticalSigmaY,
       normalizedAbsoluteError: sample.normalizedAbsoluteError
     })),
-    rmsNormalizedError: row.rmsNormalizedError, maximumNormalizedError: row.maximumNormalizedError
+    rmsNormalizedError: row.rmsNormalizedError, maximumNormalizedError: row.maximumNormalizedError,
+    apexStressConcentration: row.apexStressConcentration,
+    apexNormalizedError: row.apexNormalizedError,
+    nearApexGradient: { ...row.nearApexGradient }
   };
 }
 
