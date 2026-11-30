@@ -22,7 +22,9 @@ describe("matched-DOF Q4 versus Q8 cantilever evidence", () => {
         expect(Number.isFinite(family.stressMaximumNormalizedError)).toBe(true);
         expect(family.forceBalanceRelative).toBeLessThan(1e-8);
         expect(family.momentBalanceRelative).toBeLessThan(1e-8);
-        expect(Number.isFinite(family.solverRelativeResidual)).toBe(true);
+        expect(Number.isFinite(family.freeDofResidualRelative)).toBe(true);
+        if (family.family === "Q8") expect(family.linearSolverRelativeResidual).toBeGreaterThanOrEqual(0);
+        else expect(family.linearSolverRelativeResidual).toBeNull();
       }
     }
     expect(study.assumptions.length).toBeGreaterThanOrEqual(3);
