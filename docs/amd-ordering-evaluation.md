@@ -148,3 +148,20 @@ The real-WASM integration test now measures the same 12x12 structured SPD graph 
 
 The harness is authored and wired into CI, but it has not executed because the latest GitHub Actions job was assigned runner ID 0 and contained no steps. No timing, fill-reduction or speedup result is currently available. This graph fixture is not a Q4 finite-element reduced matrix; the Q4 benchmark remains a separate acceptance gate.
 
+
+
+## 2.6 Q4 reduced-system integration (2026-11-30)
+
+The Q4 sparse solver now has a shared assembly/finalization pipeline so AMD does not require assembling the stiffness matrix twice:
+
+- `prepareSparseQ4System` assembles element stiffness, loads, affine hanging-node MPC transformation, Dirichlet elimination and the exact free-DOF reduced matrix once.
+- `solveQ4_2DSparseWithSuiteSparseAmd` passes the lower-triangular form of that reduced matrix to the existing dedicated AMD Web Worker, then applies the returned permutation to the same reduced system and runs the existing TypeScript sparse Cholesky factor/triangular-solve kernel.
+- `solveQ4WithManagedSolverAsync` exposes the opt-in AMD route through the solver manager. The synchronous manager rejects an AMD request instead of silently choosing another ordering.
+- `solveQ4_2DSparseWithAmdOrderingResult` provides a deterministic integration seam for regression tests using a supplied validated permutation. Its unit test uses a synthetic reverse permutation; it does not claim that SuiteSparse AMD executed.
+- `solveQ4_2DSparseWithAmdNativeModule` is a synchronous integration/evidence hook for Node tests and benchmarks only. Browser application code must use the asynchronous Worker API.
+- Q4 AMD timings expose assembly, reduced-matrix conversion plus ordering, permutation/factor/solve, result recovery and full total time. The native-module evidence hook excludes Worker startup/message-transfer overhead; the asynchronous API includes it in the ordering stage.
+
+A dedicated opt-in Q4 integration test now loads the actual generated SuiteSparse AMD 3.3.4 WASM module and compares Natural, RCM, the exact minimum-degree reference and AMD on the same 12x4 Q4 cantilever. It checks residuals, force balance, displacement/reaction equivalence, factor nonzeros and fill-in, and emits a separate JSON artifact.
+
+**Evidence boundary:** the Q4 API, synthetic-permutation regression and real-WASM Q4 benchmark harness are committed. The real SuiteSparse WASM binary and Q4 benchmark have not executed because GitHub Actions jobs continue to fail before any runner steps (runner ID 0, empty runner name, zero steps). No actual AMD Q4 timing or performance ranking is available. The Q4 default remains unchanged.
+
