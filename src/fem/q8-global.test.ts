@@ -1,0 +1,92 @@
+import { describe, expect, it } from "vitest";
+import type { Node2D, PlaneStressMaterial2D } from "../domain/model";
+import { assembleQ8GlobalSystem, solveQ8_2D, type Q8Model2D } from "./q8-global";
+
+const nodes: Node2D[] = [
+  { id: "n1", x: 0, y: 0 }, { id: "n2", x: 2, y: 0 },
+  { id: "n3", x: 2, y: 1 }, { id: "n4", x: 0, y: 1 },
+  { id: "n5", x: 1, y: 0 }, { id: "n6", x: 2, y: 0.5 },
+  { id: "n7", x: 1, y: 1 }, { id: "n8", x: 0, y: 0.5 }
+];
+const material: PlaneStressMaterial2D = { id: "steel", E: 200e9, nu: 0.3, thickness: 0.1 };
+const base: Q8Model2D = {
+  nodes, materials: [material],
+  elements: [{ id: "e1", nodes: ["n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8"], material: "steel" }],
+  loads: [], supports: [
+    { node: "n1", ux: 0, uy: 0 },
+    { node: "n4", ux: 0, uy: null }
+  ]
+};
+
+describe("independent Q8 global model and assembly", () => {
+  it("assembles a symmetric 16x16 element stiffness into sparse global rows", () => {
+    const assembled = assembleQ8GlobalSystem(base);
+    expect(assembled.dofCount).toBe(16);
+    expect(assembled.stiffness).toHaveLength(16);
+    for (let i = 0; i < 16; i++) for (let j = 0; j < 16; j++) {
+      expect(assembled.stiffness[i].get(j) ?? 0).toBeCloseTo(assembled.stiffness[j].get(i) ?? 0, 5);
+    }
+    expect(assembled.elementData.get("e1")?.area).toBeCloseTo(2, 12);
+  });
+
+  it("integrates a constant Q8 edge traction into a consistent three-node load vector", () => {
+    const model: Q8Model2D = { ...base, edgeTractions: [{ id: "t1", element: "e1", edge: 2, tx: 1000, ty: 0 }] };
+    const assembled = assembleQ8GlobalSystem(model);
+    expect(assembled.externalResultant.x).toBeCloseTo(200, 10);
+    expect(assembled.externalResultant.y).toBeCloseTo(0, 12);
+    const sumX = assembled.force.filter((_, i) => i % 2 === 0).reduce((sum, value) => sum + value, 0);
+    expect(sumX).toBeCloseTo(200, 10);
+    expect(assembled.force[2 * 6]).toBeCloseTo(1000 * 2 * 0.1 * 2 / 3, 8);
+    expect(assembled.force[2 * 2]).toBeCloseTo(-1000 * 2 * 0.1 / 3, 8);
+  });
+
+  it("uses the outward edge normal and compressive sign convention for pressure", () => {
+    const model: Q8Model2D = { ...base, edgePressures: [{ id: "p1", element: "e1", edge: 2, pressure: 1000 }] };
+    const assembled = assembleQ8GlobalSystem(model);
+    expect(assembled.externalResultant.x).toBeCloseTo(0, 10);
+    expect(assembled.externalResultant.y).toBeCloseTo(-200, 10);
+  });
+
+  it("integrates uniform body-force density with the element's thickness and area", () => {
+    const model: Q8Model2D = { ...base, bodyForces: [{ id: "b1", element: "e1", bx: 100, by: -50 }] };
+    const assembled = assembleQ8GlobalSystem(model);
+    expect(assembled.externalResultant.x).toBeCloseTo(20, 10);
+    expect(assembled.externalResultant.y).toBeCloseTo(-10, 10);
+    expect(assembled.force.filter((_, i) => i % 2 === 0).reduce((a, b) => a + b, 0)).toBeCloseTo(20, 10);
+    expect(assembled.force.filter((_, i) => i % 2 === 1).reduce((a, b) => a + b, 0)).toBeCloseTo(-10, 10);
+  });
+
+  it("solves a restrained Q8 model and recovers reactions with global force and moment balance", () => {
+    const model: Q8Model2D = { ...base, edgeTractions: [{ id: "t1", element: "e1", edge: 2, tx: 1000, ty: 0 }] };
+    const result = solveQ8_2D(model);
+    expect(result.solver.method).toBe("sparse-cholesky");
+    expect(result.solver.relativeResidual).toBeLessThan(1e-10);
+    expect(result.forceBalance.resultant).toBeLessThan(1e-7);
+    expect(Math.abs(result.momentBalance.residual)).toBeLessThan(1e-7);
+    expect(result.dofAccounting).toEqual({ nodalDofs: 16, dirichletConstrainedDofs: 3, solverDofs: 13 });
+    expect(result.reactions.n1.rx).toBeDefined();
+  });
+
+  it("rejects a load applied to an interior edge", () => {
+    const secondNodes: Node2D[] = [
+      { id: "n9", x: 4, y: 0 }, { id: "n10", x: 4, y: 1 },
+      { id: "n11", x: 3, y: 0 }, { id: "n12", x: 4, y: 0.5 },
+      { id: "n13", x: 3, y: 1 }, { id: "n14", x: 2, y: 0.5 }
+    ];
+    const model: Q8Model2D = {
+      ...base, nodes: [...nodes, ...secondNodes],
+      elements: [
+        base.elements[0],
+        { id: "e2", nodes: ["n2", "n9", "n10", "n3", "n11", "n12", "n13", "n6"], material: "steel" }
+      ],
+      supports: [...base.supports, { node: "n9", ux: null, uy: null }],
+      edgeTractions: [{ id: "bad", element: "e1", edge: 1, tx: 1, ty: 0 }]
+    };
+    expect(() => assembleQ8GlobalSystem(model)).toThrow(/exterior boundary edge/);
+  });
+
+  it("rejects insufficient restraints before factorization", () => {
+    const model: Q8Model2D = { ...base, supports: [{ node: "n1", ux: 0, uy: null }] };
+    expect(() => solveQ8_2D(model)).toThrow(/rigid-body modes/);
+  });
+});
