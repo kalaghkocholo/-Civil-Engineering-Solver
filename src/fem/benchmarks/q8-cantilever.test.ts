@@ -27,6 +27,9 @@ describe("Q8 cantilever analytical benchmark", () => {
       expect(row.stressOverlayQuadraturePointCount).toBe(288);
       expect(Number.isFinite(row.pointStressRelativeL2Error)).toBe(true);
       expect(Number.isFinite(row.integratedStressRelativeL2Error)).toBe(true);
+      expect(Number.isFinite(row.integratedSigmaXXRelativeL2Error)).toBe(true);
+      expect(Number.isFinite(row.integratedSigmaYYNormalizedL2Error)).toBe(true);
+      expect(Number.isFinite(row.integratedTauXYRelativeL2Error)).toBe(true);
     }
     expect(study.rows[2].relativeDeflectionError).toBeLessThan(study.rows[0].relativeDeflectionError);
     expect(study.rows[0].refinementRatioFromPrevious).toBeNull();
