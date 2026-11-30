@@ -97,7 +97,6 @@ function infoValue(info: Float64Array | undefined, index: number): number | null
   return Number.isFinite(value) ? value : null;
 }
 
-/** Wraps a version-pinned native/WASM shim and validates every returned permutation. */
 /** Validate and decode a native AMD result against the exact CSC input. */
 export function validateSuiteSparseAmdNativeResult(
   csc: SuiteSparseAmdCscInput,
