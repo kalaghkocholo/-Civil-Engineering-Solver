@@ -13,7 +13,7 @@ describe("matched-DOF Q4 versus Q8 cantilever evidence", () => {
         commit: process.env.GITHUB_SHA ?? "local",
         study
       };
-      writeFileSync("artifacts/q4-q8-matched-dof-cantilever.json", JSON.stringify(evidence, null, 2) + "\\n");
+      writeFileSync("artifacts/q4-q8-matched-dof-cantilever.json", JSON.stringify(evidence, null, 2) + "\n");
       console.log("Q4_Q8_MATCHED_DOF_JSON " + JSON.stringify(evidence));
     }
     expect(study.reference).toBe("Timoshenko beam approximation");
