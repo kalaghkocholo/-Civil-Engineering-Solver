@@ -99,21 +99,25 @@ function infoValue(info: Float64Array | undefined, index: number): number | null
 
 /** Validate and decode a native AMD result against the exact CSC input. */
 export function validateSuiteSparseAmdNativeResult(
-  csc: SuiteSparseAmdCscInput,
+  dimension: number,
+  inputNonzeros: number,
   native: SuiteSparseAmdNativeResult
 ): SuiteSparseAmdOrderingResult {
+  if (!Number.isInteger(dimension) || dimension < 1 || !Number.isInteger(inputNonzeros) || inputNonzeros < 0) {
+    throw new Error("SuiteSparse AMD result validation received invalid input dimensions.");
+  }
   if (!native || (native.status !== 0 && native.status !== 1)) {
     throw new Error("SuiteSparse AMD ordering failed with an invalid status.");
   }
-  if (!(native.permutation instanceof Int32Array) || native.permutation.length !== csc.dimension) {
+  if (!(native.permutation instanceof Int32Array) || native.permutation.length !== dimension) {
     throw new Error("SuiteSparse AMD returned a permutation with the wrong type or dimension.");
   }
   const permutation = Array.from(native.permutation);
-  const seen = new Uint8Array(csc.dimension);
+  const seen = new Uint8Array(dimension);
   const inversePermutation = Array(csc.dimension).fill(-1) as number[];
   for (let position = 0; position < permutation.length; position++) {
     const original = permutation[position];
-    if (!Number.isInteger(original) || original < 0 || original >= csc.dimension || seen[original]) {
+    if (!Number.isInteger(original) || original < 0 || original >= dimension || seen[original]) {
       throw new Error("SuiteSparse AMD returned a permutation that is not a bijection.");
     }
     seen[original] = 1;
@@ -128,7 +132,7 @@ export function validateSuiteSparseAmdNativeResult(
     status: native.status === 0 ? "ok" : "ok-but-jumbled",
     permutation,
     inversePermutation,
-    inputNonzeros: csc.rowIndices.length,
+    inputNonzeros,
     info: {
       symmetry: infoValue(info, 3),
       approximateFactorOffDiagonalNonzeros: infoValue(info, 9),
@@ -147,7 +151,7 @@ export function createSuiteSparseAmdAdapter(module: SuiteSparseAmdNativeModule) 
     version: SUITESPARSE_AMD_VERSION,
     order(matrix: SparseSymmetricRows): SuiteSparseAmdOrderingResult {
       const csc = buildSuiteSparseAmdCsc(matrix);
-      return validateSuiteSparseAmdNativeResult(csc, module.orderCsc(csc));
+      return validateSuiteSparseAmdNativeResult(csc.dimension, csc.rowIndices.length, module.orderCsc(csc));
     }
   };
 }
