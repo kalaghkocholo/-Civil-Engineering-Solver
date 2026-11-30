@@ -5,8 +5,8 @@ export type Q8JacobianStatus = "valid" | "invalid" | "uncertain";
 export type Q8ElementQuality = {
   elementId: string;
   jacobianStatus: Q8JacobianStatus;
-  minimumDeterminant: number;
-  minimumDeterminantAt: { xi: number; eta: number };
+  minimumSampledDeterminant: number;
+  minimumSampledDeterminantAt: { xi: number; eta: number };
   minimumScaledJacobian: number;
   maximumJacobianCondition: number;
   poor: boolean;
@@ -15,14 +15,14 @@ export type Q8ElementQuality = {
 export type Q8MeshQualityReport = {
   elementCount: number;
   jacobianStatus: Q8JacobianStatus;
-  minimumDeterminant: number;
-  minimumDeterminantAt: { elementId: string; xi: number; eta: number };
+  minimumSampledDeterminant: number;
+  minimumSampledDeterminantAt: { elementId: string; xi: number; eta: number };
   minimumScaledJacobian: number;
   maximumJacobianCondition: number;
   poorElementCount: number;
   invalidElementCount: number;
   uncertainElementCount: number;
-  determinantDistribution: { minimum: number; p05: number; median: number; mean: number; maximum: number };
+  sampledDeterminantDistribution: { minimum: number; p05: number; median: number; mean: number; maximum: number };
   samplingGrid: 5;
   certification: { method: "bernstein-subdivision"; maxDepth: number; tolerance: number };
   diagnosticThresholds: { minimumScaledJacobian: number; maximumJacobianCondition: number };
@@ -188,7 +188,7 @@ export function assessQ8MeshQuality(
     if (!(geometryScale > 0) || !Number.isFinite(geometryScale)) throw new Error(`Q8 element ${element.id} has degenerate geometry.`);
     const tolerance = geometryScale * geometryScale * 256 * Number.EPSILON;
     const certification = certifyPositive(polynomial, [-1, 1, -1, 1], tolerance, 0, maxDepth);
-    let minimumDeterminant = Number.POSITIVE_INFINITY;
+    let minimumSampledDeterminant = Number.POSITIVE_INFINITY;
     let minimumAt = { xi: 0, eta: 0 };
     let minimumScaledJacobian = Number.POSITIVE_INFINITY;
     let maximumJacobianCondition = 0;
@@ -202,7 +202,7 @@ export function assessQ8MeshQuality(
         j11 += derivatives.dEta[nodeIndex] * (nodes[nodeIndex].y - nodes[0].y);
       }
       const determinant = j00 * j11 - j01 * j10;
-      if (determinant < minimumDeterminant) { minimumDeterminant = determinant; minimumAt = { xi, eta }; }
+      if (determinant < minimumSampledDeterminant) { minimumSampledDeterminant = determinant; minimumAt = { xi, eta }; }
       const scale = Math.max(Math.abs(j00), Math.abs(j01), Math.abs(j10), Math.abs(j11));
       if (!(scale > 0) || !Number.isFinite(scale)) throw new Error(`Q8 element ${element.id} has a degenerate Jacobian.`);
       const a = j00 / scale, b = j01 / scale, c = j10 / scale, d = j11 / scale;
@@ -218,27 +218,27 @@ export function assessQ8MeshQuality(
       maximumJacobianCondition = Math.max(maximumJacobianCondition, condition);
     }
     return {
-      elementId: element.id, jacobianStatus: certification.status, minimumDeterminant, minimumDeterminantAt: minimumAt,
+      elementId: element.id, jacobianStatus: certification.status, minimumSampledDeterminant, minimumSampledDeterminantAt: minimumAt,
       minimumScaledJacobian, maximumJacobianCondition,
       poor: minimumScaledJacobian < minScaled || maximumJacobianCondition > maxCondition,
       certificationDepth: certification.deepest
     };
   });
-  const determinants = elements.map(element => element.minimumDeterminant).sort((a, b) => a - b);
+  const determinants = elements.map(element => element.minimumSampledDeterminant).sort((a, b) => a - b);
   const percentile = (p: number) => determinants[Math.min(determinants.length - 1, Math.floor(p * (determinants.length - 1)))];
-  const minimumElement = elements.reduce((a, b) => a.minimumDeterminant <= b.minimumDeterminant ? a : b);
+  const minimumElement = elements.reduce((a, b) => a.minimumSampledDeterminant <= b.minimumSampledDeterminant ? a : b);
   const statuses = elements.map(element => element.jacobianStatus);
   const jacobianStatus: Q8JacobianStatus = statuses.includes("invalid") ? "invalid" : statuses.every(status => status === "valid") ? "valid" : "uncertain";
   return {
     elementCount: elements.length, jacobianStatus,
-    minimumDeterminant: minimumElement.minimumDeterminant,
-    minimumDeterminantAt: { elementId: minimumElement.elementId, ...minimumElement.minimumDeterminantAt },
+    minimumSampledDeterminant: minimumElement.minimumSampledDeterminant,
+    minimumSampledDeterminantAt: { elementId: minimumElement.elementId, ...minimumElement.minimumSampledDeterminantAt },
     minimumScaledJacobian: Math.min(...elements.map(element => element.minimumScaledJacobian)),
     maximumJacobianCondition: Math.max(...elements.map(element => element.maximumJacobianCondition)),
     poorElementCount: elements.filter(element => element.poor).length,
     invalidElementCount: elements.filter(element => element.jacobianStatus === "invalid").length,
     uncertainElementCount: elements.filter(element => element.jacobianStatus === "uncertain").length,
-    determinantDistribution: {
+    sampledDeterminantDistribution: {
       minimum: determinants[0], p05: percentile(0.05), median: percentile(0.5),
       mean: determinants.reduce((sum, value) => sum + value, 0) / determinants.length,
       maximum: determinants[determinants.length - 1]
