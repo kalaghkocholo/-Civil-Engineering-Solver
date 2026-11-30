@@ -2,11 +2,9 @@
 
 **Repository:** kalaghkocholo/-Civil-Engineering-Solver  
 **Branch:** main  
-**Numerical evidence commit:** d68ed92fe1ec504bfb748ee0314b1d1a6aa73063  
-**Dedicated evidence workflow:** [run 46354443984](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46354443984) — success  
-**Artifact:** [q4-q8-cook-membrane-d68ed92fe1ec504bfb748ee0314b1d1a6aa73063](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46354443984/artifacts/15347591992)  
-**Integrated-stress + refined-reference evidence:** [run 46356487248](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46356487248) — success  
-**Latest refined-reference artifact:** [q4-q8-cook-membrane-244f417e90cfd5c53f136dab63b649f748ed85d8](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46356487248/artifacts/15347604392)
+**Initial 25-point numerical evidence:** commit `d68ed92fe1ec504bfb748ee0314b1d1a6aa73063`, [run 46354443984](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46354443984) — success  
+**Whole-domain integration, refined Q8 reference and quadrature sensitivity:** [run 46356633403](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46356633403) — success  
+**Latest numerical artifact:** [q4-q8-cook-membrane-1b9e4c22f741bd5a9b42a2833593fbcff0de16f8](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46356633403/artifacts/15348538265)
 
 ## Purpose and model
 
