@@ -183,6 +183,16 @@ The refined-reference errors are:
 
 The method ranking among the Q4 formulations is unchanged: Pian–Sumihara has the smaller integrated stress difference at the finest Q4 level, while EAS5 has the smaller midpoint displacement error. The original Q8 reference does move by about 2.3–2.4% when refined, so it should not be described as an asymptotically exact stress field. This is a reference-sensitivity check, not a Richardson extrapolation or certified bound.
 
+### Quadrature-order sensitivity
+
+The overlay integration was independently repeated with 3×3, 4×4 and 5×5 Gauss rules for every candidate against the refined Q8 reference. Across all 16 candidate fields, the maximum relative changes were:
+- 3×3 versus 4×4: tensor L2 **2.39×10⁻⁶**, energy norm **2.14×10⁻⁶**;
+- 4×4 versus 5×5: tensor L2 **5.71×10⁻¹⁰**, energy norm **5.09×10⁻¹⁰**.
+
+This indicates that the reported 4×4 overlay integral is numerically stable with respect to the tested quadrature-order increase for these particular meshes and fields. It does not remove the finite-reference discretization error or establish exact stress accuracy.
+
+The refined Q8 reference solver health was also recorded: 3,058 nodal DOF, 2,976 solver DOF, linear relative residual 1.27×10⁻¹¹, relative force balance 8.51×10⁻¹³ and relative moment balance 2.20×10⁻¹³. The latest quadrature-sensitivity evidence is [run 46356633403](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46356633403), artifact [15348538265](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46356633403/artifacts/15348538265).
+
 Both Q8 fields remain finite numerical references, not exact solutions or certified bounds. These integral metrics reduce dependence on an arbitrarily selected point set, but remain sensitive to reference-mesh resolution and quadrature order; they are not presented as exact stress errors.
 
 ## Numerical health
