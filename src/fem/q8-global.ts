@@ -15,6 +15,14 @@ import { solveSparseCholesky } from "./sparse-cholesky";
 import { computePlanarMomentBalance } from "./equilibrium";
 import type { CSTFormulation } from "./plane-stress-cst";
 
+// Preserve the original solver-module type exports while keeping their
+// canonical definitions in the engineering domain layer.
+export type {
+  Q8Model2D, Q8Element2D, Q8EdgeTraction2D as Q8TractionLoad2D,
+  Q8EdgePressure2D as Q8PressureLoad2D, Q8BodyForce2D,
+  Q8Support2D as Q8DirichletCondition2D
+} from "../domain/model";
+
 export type Q8GlobalAssembly = {
   stiffness: Map<number, number>[];
   force: number[];
