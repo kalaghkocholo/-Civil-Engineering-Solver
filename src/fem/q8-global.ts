@@ -146,18 +146,19 @@ function edgeNatural(edge: number, s: number): [number, number] {
   return [-1, -s];
 }
 function edgeTangent(nodes: readonly Node2D[], edge: number, s: number): { x: number; y: number } {
-  const h = 1e-6;
-  const [xm, ym] = edgeNatural(edge, Math.max(-1, s - h));
-  const [xp, yp] = edgeNatural(edge, Math.min(1, s + h));
-  const map = (xi: number, eta: number) => {
-    const shape = q8ShapeFunctions(xi, eta);
-    return nodes.reduce((point, node, index) => ({
-      x: point.x + shape[index] * node.x, y: point.y + shape[index] * node.y
-    }), { x: 0, y: 0 });
-  };
-  const a = map(xm, ym), b = map(xp, yp);
-  const span = Math.min(1, s + h) - Math.max(-1, s - h);
-  return { x: (b.x - a.x) / span, y: (b.y - a.y) / span };
+  const [xi, eta] = edgeNatural(edge, s);
+  const derivatives = q8ShapeFunctionDerivatives(xi, eta);
+  let dxDxi = 0, dxDeta = 0, dyDxi = 0, dyDeta = 0;
+  for (let i = 0; i < 8; i++) {
+    dxDxi += derivatives.dXi[i] * nodes[i].x;
+    dxDeta += derivatives.dEta[i] * nodes[i].x;
+    dyDxi += derivatives.dXi[i] * nodes[i].y;
+    dyDeta += derivatives.dEta[i] * nodes[i].y;
+  }
+  if (edge === 0) return { x: dxDxi, y: dyDxi };
+  if (edge === 1) return { x: dxDeta, y: dyDeta };
+  if (edge === 2) return { x: -dxDxi, y: -dyDxi };
+  return { x: -dxDeta, y: -dyDeta };
 }
 function addEdgeLoad(
   force: number[], dofs: number[], nodes: readonly Node2D[], edge: number,
