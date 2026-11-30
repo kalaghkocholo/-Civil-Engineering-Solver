@@ -31,7 +31,7 @@ Install the pinned Emscripten SDK and native CMake/Ninja toolchain. The CI-equiv
 
 ```bash
 git clone --filter=blob:none https://github.com/emscripten-core/emsdk.git "$HOME/emsdk"
-git -C "$HOME/emsdk" checkout --detach 9146b21a8350e85c9934cf570f7a6ceb7470623b
+git -C "$HOME/emsdk" checkout --detach a7c808831a666cc903fedb906c171a718cd97341
 "$HOME/emsdk/emsdk" install 7.0.1
 "$HOME/emsdk/emsdk" activate 7.0.1
 export EMSDK="$HOME/emsdk"
@@ -41,6 +41,10 @@ export CIVIL_AMD_WASM_OUT_DIR="$PWD/public/wasm"
 npm run build:amd-wasm
 npm run build
 ```
+
+The generated output includes `suitesparse-amd.mjs`, `suitesparse-amd.wasm`,
+`AMD-LICENSE.txt`, `SUITESPARSE_CONFIG-LICENSE.txt`, `THIRD_PARTY_NOTICES.txt` and
+`BUILD-METADATA.txt`.
 
 The script:
 1. fetches and checks out the exact SuiteSparse commit;
