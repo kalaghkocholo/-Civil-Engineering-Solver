@@ -5,14 +5,14 @@ describe("Inglis geometry/domain/discretization sensitivity", () => {
   it("builds four controlled families and reports solver evidence", () => {
     const study = runQ4InglisGeometryDomainStudy({
       circumferentialDivisions: 16,
-      radialDivisions: 4,
+      radialDivisions: 6,
       geometrySegmentLevels: [8],
       domainHalfWidths: [4],
       circumferentialLevels: [16],
-      radialLevels: [4],
+      radialLevels: [6],
       maxDegreesOfFreedom: 1200
     });
-    expect(study.schemaVersion).toBe(4);
+    expect(study.schemaVersion).toBe(5);
     expect(study.cases).toHaveLength(4);
     expect(study.cases.map(item => item.family)).toEqual([
       "geometry-approximation", "finite-domain", "circumferential-discretization", "radial-discretization"
