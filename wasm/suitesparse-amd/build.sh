@@ -5,12 +5,16 @@ readonly SUITESPARSE_COMMIT="e202a5bcef55f5a780c26830ebd6ff13af193baf"
 readonly EMSDK_COMMIT="9146b21a8350e85c9934cf570f7a6ceb7470623b"
 readonly EMSDK_VERSION="7.0.1"
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
-WORK_DIR="$CIVIL_AMD_WORK_DIR"
-OUT_DIR="$CIVIL_AMD_WASM_OUT_DIR"
+WORK_DIR="${CIVIL_AMD_WORK_DIR:-${TMPDIR:-/tmp}/civil-amd-build}"
+OUT_DIR="${CIVIL_AMD_WASM_OUT_DIR:-$ROOT_DIR/artifacts/amd-wasm}"
 SUITESPARSE_DIR="$WORK_DIR/SuiteSparse"
 NATIVE_BUILD_DIR="$WORK_DIR/build-native"
 WASM_BUILD_DIR="$WORK_DIR/build-wasm"
 mkdir -p "$WORK_DIR" "$OUT_DIR"
+
+if ! command -v emcc >/dev/null 2>&1 && [[ -n "${EMSDK:-}" && -f "$EMSDK/emsdk_env.sh" ]]; then
+  source "$EMSDK/emsdk_env.sh"
+fi
 
 if [[ ! -d "$SUITESPARSE_DIR/.git" ]]; then
   git clone --filter=blob:none --no-checkout https://github.com/DrTimothyAldenDavis/SuiteSparse.git "$SUITESPARSE_DIR"
