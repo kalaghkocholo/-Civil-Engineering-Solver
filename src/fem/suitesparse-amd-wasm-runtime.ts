@@ -51,11 +51,33 @@ export function createEmscriptenSuiteSparseAmdModule(
     orderCsc(input: SuiteSparseAmdCscInput): SuiteSparseAmdNativeResult {
       const n = input.dimension;
       const nz = input.rowIndices.length;
-      if (!Number.isInteger(n) || n < 1 || n > INT32_MAX
+      if (!input || !(input.columnPointers instanceof Int32Array)
+        || !(input.rowIndices instanceof Int32Array)
+        || !Number.isInteger(n) || n < 1 || n > INT32_MAX
+        || !Number.isInteger(nz) || nz < 0
         || input.columnPointers.length !== n + 1
         || input.columnPointers[0] !== 0
-        || input.columnPointers[n] !== nz) {
+        || input.columnPointers[n] !== nz
+        || input.columnPointers.byteLength > INT32_MAX
+        || input.rowIndices.byteLength > INT32_MAX) {
         throw new Error("SuiteSparse AMD WASM received malformed CSC dimensions or pointers.");
+      }
+      let previousPointer = 0;
+      for (let column = 0; column < n; column++) {
+        const start = input.columnPointers[column];
+        const end = input.columnPointers[column + 1];
+        if (start !== previousPointer || end < start || end > nz) {
+          throw new Error("SuiteSparse AMD WASM received non-monotone or out-of-range CSC column pointers.");
+        }
+        let previousRow = -1;
+        for (let index = start; index < end; index++) {
+          const row = input.rowIndices[index];
+          if (row < 0 || row >= n || row <= previousRow) {
+            throw new Error("SuiteSparse AMD WASM requires in-range, strictly increasing row indices in every CSC column.");
+          }
+          previousRow = row;
+        }
+        previousPointer = end;
       }
 
       let apPointer = 0;
