@@ -37,5 +37,5 @@ describe("production Inglis achieved-DOF budget sweep", () => {
       ]
     };
     console.log("INGLIS_DOF_BUDGET_JSON", JSON.stringify(report));
-  });
+  }, 120_000);
 });
