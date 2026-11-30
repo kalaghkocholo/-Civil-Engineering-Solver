@@ -732,3 +732,12 @@ Implemented on `main` after the original homogeneous/chained hanging-node regres
 
 **Evidence boundary:** Q4 reduced-system integration and test harnesses are implemented in source, but actual native/WASM build, real AMD execution and Q4 timing evidence remain unverified until the dedicated workflow can execute. The synchronous native-module hook is for tests/benchmarks only; production browser use is through the asynchronous Worker entry point.
 
+## 14.20 AMD WASM smoke-test audit and correction (2026-11-30)
+
+- [x] Audited the generated-WASM Node smoke script against the actual Emscripten factory variable.
+- [x] Corrected stale references so heap views and both C ABI calls use the instantiated `wasm` module.
+- [x] Re-fetched the committed script and confirmed no stale `module.` references remain.
+- [ ] Execute the smoke script against a freshly built AMD 3.3.4 WASM artifact in CI.
+- [ ] Execute the native smoke, TypeScript typecheck, production build, and opt-in Q4/MPC real-WASM integration suite.
+
+**Evidence boundary:** this correction fixes a statically identified test-harness defect. The script has not yet run against the upstream AMD build because the latest GitHub Actions jobs terminate before allocating a runner or starting a step. No native/WASM execution or numerical benchmark result is claimed.
