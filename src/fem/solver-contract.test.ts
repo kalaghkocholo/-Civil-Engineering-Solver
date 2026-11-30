@@ -16,7 +16,20 @@ const q4: PlaneStressQ4Model = {
   supports: [{ node: "A", ux: 0, uy: 0 }]
 };
 
-const request: SolverRequest = {
+
+const q8 = {
+  nodes: [
+    { id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 },
+    { id: "C", x: 1, y: 1 }, { id: "D", x: 0, y: 1 },
+    { id: "AB", x: 0.5, y: 0 }, { id: "BC", x: 1, y: 0.5 },
+    { id: "CD", x: 0.5, y: 1 }, { id: "DA", x: 0, y: 0.5 }
+  ],
+  materials: [{ id: "steel", E: 210e9, nu: 0.3, thickness: 0.01 }],
+  elements: [{ id: "Q8-1", nodes: ["A", "B", "C", "D", "AB", "BC", "CD", "DA"], material: "steel" }],
+  loads: [],
+  supports: [{ node: "A", ux: 0, uy: 0 }]
+};
+\nconst request: SolverRequest = {
   requestId: "req-001",
   model: {
     contractVersion: SOLVER_CONTRACT_VERSION, modelId: "model-001", units: "SI",
@@ -30,13 +43,36 @@ const request: SolverRequest = {
 
 const capabilities: SolverCapabilities = {
   engineId: "reference-ts", engineVersion: "0.1.0", contractVersions: [1],
-  dimensions: [2], elementFamilies: ["truss-2d", "cst-2d", "q4-2d"],
+  dimensions: [2], elementFamilies: ["truss-2d", "cst-2d", "q4-2d", "q8-2d"],
   formulations: ["plane-stress", "plane-strain"], analysisTypes: ["linear-static"],
   matrixClasses: ["spd"], maxDof: 10000,
   quantities: ["displacement", "reaction", "stress", "strain", "equilibrium"]
 };
 
 describe("versioned solver contract", () => {
+
+  it("accepts the independent Q8 model and rejects invalid Q8 edge topology/actions", () => {
+    const q8Envelope = {
+      contractVersion: SOLVER_CONTRACT_VERSION, modelId: "q8-contract", units: "SI",
+      analysis: { type: "linear-static", elementFamily: "q8-2d", formulation: "plane-stress" },
+      model: q8
+    };
+    expect(() => validateSolverModelEnvelope(q8Envelope)).not.toThrow();
+    const q8Request: SolverRequest = {
+      ...request, model: q8Envelope,
+      resourceLimits: { maxDof: 16 }
+    };
+    expect(isSolverRequestSupported(q8Request, capabilities)).toEqual({ supported: true, reasons: [] });
+    expect(() => validateSolverModelEnvelope({
+      ...q8Envelope,
+      model: { ...q8, elements: [{ ...q8.elements[0], nodes: ["A", "B", "C", "D", "AB", "BC", "CD"] }] }
+    })).toThrow(/eight-node connectivity/i);
+    expect(() => validateSolverModelEnvelope({
+      ...q8Envelope,
+      model: { ...q8, edgePressures: [{ id: "p1", element: "Q8-1", edge: 8, pressure: 100 }] }
+    })).toThrow(/invalid edge index/i);
+  });
+
   it("accepts a valid SI Q4 request and supported capability declaration", () => {
     expect(() => validateSolverRequest(request)).not.toThrow();
     expect(isSolverRequestSupported(request, capabilities)).toEqual({ supported: true, reasons: [] });
