@@ -38,12 +38,12 @@ function matrix() {
   ];
 }
 
-function successResponse(id: number, permutation = [1, 0]) {
+function successResponse(id: number, permutation = [1, 0], status = 0) {
   return {
     id,
     ok: true,
     version: "3.3.4",
-    status: 0,
+    status,
     permutation: new Int32Array(permutation).buffer,
     info: new Float64Array(20).buffer
   };
@@ -86,6 +86,18 @@ describe("SuiteSparse AMD Worker protocol", () => {
     worker.emit("message", { data: successResponse(id, [0]) });
 
     await Promise.all([firstExpectation, secondExpectation]);
+    expect(worker.terminate).toHaveBeenCalledOnce();
+  });
+
+  it("rejects an unsupported AMD status as a protocol failure", async () => {
+    vi.stubGlobal("Worker", FakeWorker as unknown as typeof Worker);
+    const pending = orderSparseMatrixWithSuiteSparseAmd(matrix());
+    const expectation = expect(pending).rejects.toThrow(/malformed or incompatible/);
+    const worker = FakeWorker.instances[0];
+    const id = (worker.sent[0].message as { id: number }).id;
+    worker.emit("message", { data: successResponse(id, [1, 0], 9) });
+
+    await expectation;
     expect(worker.terminate).toHaveBeenCalledOnce();
   });
 
