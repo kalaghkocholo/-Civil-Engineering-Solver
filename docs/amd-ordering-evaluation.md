@@ -1,6 +1,6 @@
 # AMD ordering qualification plan
 
-**Status:** research selection completed; the TypeScript adapter boundary and its contract tests are implemented; the pinned SuiteSparse C/WASM module, sparse-Cholesky integration, and matched AMD benchmark remain pending.  
+**Status:** the pinned C/WASM build, Worker bridge and generic sparse-Cholesky integration are implemented in source; execution is still pending because the observed GitHub Actions job never acquired a runner. The matched Q4 benchmark remains pending.  
 **Scope:** symmetric positive-definite reduced Q4 stiffness matrices used by sparse-direct Cholesky.
 
 ## 1. Findings
@@ -13,7 +13,7 @@
 
 ## 2. Candidate integration
 
-**Preferred candidate for a future native/WASM adapter:** SuiteSparse AMD 3.3.4, pinned to a tagged SuiteSparse release and compiled as a small C/WASM module exposing only the AMD ordering API.
+**Implemented candidate:** SuiteSparse AMD 3.3.4, pinned to SuiteSparse v7.14.1 and compiled as a small C/WASM module exposing only the AMD ordering API. Build and runtime execution remain CI-gated.
 
 Expected adapter contract:
 1. Input: reduced symmetric sparsity pattern in validated CSC form, dimension and index width.
@@ -42,7 +42,7 @@ The adapter must be independent of the numeric Cholesky implementation. AMD comp
 
 `src/fem/suitesparse-amd-adapter.test.ts` uses a contract stub to test CSC construction, invalid inputs, version pinning, permutation validation, status propagation and statistics decoding. These tests validate the TypeScript boundary only; the stub is not the SuiteSparse algorithm and does not constitute a real AMD execution.
 
-The next substep is to build and check in a reproducible SuiteSparse AMD 3.3.4 C/WASM shim with its exact BSD-3-Clause license, then connect the returned permutation to the sparse Cholesky solve and the existing ordering benchmark. Until that is done, production ordering choices remain Natural/RCM/exact-minimum-degree as currently implemented.
+The C/WASM shim, pinned build recipe, Worker bridge and generic sparse-Cholesky permutation path are now implemented. The actual generated binary and the real-WASM integration test have not yet executed in CI. The Q4 reduced-system path and matched ordering benchmark remain open. Production ordering choices remain unchanged.
 
 
 ## 2.2 Research decision (2026-11-30)
@@ -68,7 +68,7 @@ The selection is intentionally conservative: integrate AMD first, measure it aga
 - Export a narrow C ABI: validated CSC input, dimension, output permutation, status and AMD_INFO. Keep allocation/ownership inside the wrapper where practical, check every allocation and integer conversion, and never expose raw WASM heap pointers to the TypeScript solver.
 - Load the generated ES-module glue asynchronously inside a dedicated Web Worker. Run the ordering off the browser UI thread and transfer/copy typed arrays through a versioned message contract. A single-threaded WASM module is the initial target.
 - Do not enable Emscripten pthreads in this phase: browser pthreads require SharedArrayBuffer and correctly deployed COOP/COEP headers. AMD ordering itself is not a parallel factorization; adding pthread packaging now would increase deployment risk without demonstrated benefit.
-- Keep a deterministic TypeScript fallback (RCM) when WASM is unavailable or initialization/ordering fails, but surface the fallback reason in solver diagnostics. Never silently report an AMD result when the WASM path did not run.
+- Do not perform an implicit fallback when WASM is unavailable or initialization/ordering fails. The asynchronous AMD solve rejects with the underlying error; the caller may explicitly retry with RCM and report that method. Never silently report an AMD result when the WASM path did not run.
 
 This build architecture is a proposed implementation target, not a claim that a working AMD WASM binary already exists. The native/WASM shim and end-to-end browser execution remain acceptance-gated.
 
@@ -116,3 +116,21 @@ Do not implement a home-grown algorithm and call it AMD. Keep the current RCM sp
 - Emscripten pthread deployment requirements: https://emscripten.org/docs/porting/pthreads.html
 - AMD algorithm paper: Amestoy, Davis & Duff (2004), Algorithm 837, https://doi.org/10.1145/1024074.1024081
 - Eigen AMD ordering API (alternative C++ route): https://libeigen.gitlab.io/eigen/docs-master/classEigen_1_1AMDOrdering.html
+
+
+## 2.4 Implemented C/WASM and Worker path (2026-11-30)
+
+The following source files now implement the first end-to-end code path:
+
+- `wasm/suitesparse-amd/civil_amd_shim.c`: C11 ABI wrapper with compile-time version guard, embedded version code and CSC envelope checks.
+- `wasm/suitesparse-amd/build.sh`: fetches the exact upstream SuiteSparse commit, builds native and wasm32 static AMD + SuiteSparse_config, runs native and WASM smoke tests, copies license notices and writes toolchain metadata.
+- `.github/workflows/suitesparse-amd-wasm.yml`: dedicated native/WASM build and real-WASM integration workflow.
+- `src/fem/suitesparse-amd-wasm-runtime.ts`: typed Emscripten memory bridge; allocations are released in a `finally` block and heap views are re-read after the native call to account for memory growth.
+- `src/fem/suitesparse-amd-wasm.worker.ts` and `src/fem/suitesparse-amd-wasm.ts`: lazy ES-module loading in a dedicated Worker, transfer of CSC typed-array buffers, request timeout, worker error propagation and explicit disposal.
+- `src/fem/suitesparse-amd-solver.ts`: asynchronous generic sparse-Cholesky API; it waits for AMD, validates the result and then solves with the supplied permutation. There is no silent RCM fallback.
+- `src/fem/suitesparse-amd-wasm.integration.test.ts`: opt-in integration test that imports the actual generated Emscripten module and compares the resulting solution with Natural, RCM and the exact minimum-degree reference.
+
+The build pins SuiteSparse at commit `e202a5bcef55f5a780c26830ebd6ff13af193baf` and emsdk at commit `9146b21a8350e85c9934cf570f7a6ceb7470623b`. The current CI job was observed with runner ID 0, no runner name and no steps, so neither the native compiler nor Emscripten has run in this repository yet. The code must not be described as build-verified until that workflow executes.
+
+The runtime expects `suitesparse-amd.mjs` and `suitesparse-amd.wasm` under the application's public `wasm/` directory. The dedicated workflow uploads those generated artifacts; deployment integration must copy them to that location. If the artifact is missing, the AMD call rejects explicitly and the caller can deliberately select RCM.
+
