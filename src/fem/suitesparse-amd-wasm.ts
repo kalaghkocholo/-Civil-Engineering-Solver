@@ -36,6 +36,16 @@ function rejectAll(error: Error): void {
   }
 }
 
+function failWorker(instance: Worker, error: Error): void {
+  if (worker !== instance) {
+    instance.terminate();
+    return;
+  }
+  worker = undefined;
+  instance.terminate();
+  rejectAll(error);
+}
+
 function allocateRequestId(): number {
   for (let attempt = 0; attempt <= pending.size; attempt++) {
     const id = nextRequestId;
@@ -61,14 +71,10 @@ function getWorker(): Worker {
     else request.resolve(response);
   });
   instance.addEventListener("error", event => {
-    rejectAll(new Error(event.message || "SuiteSparse AMD worker failed."));
-    instance.terminate();
-    if (worker === instance) worker = undefined;
+    failWorker(instance, new Error(event.message || "SuiteSparse AMD worker failed."));
   });
   instance.addEventListener("messageerror", () => {
-    rejectAll(new Error("SuiteSparse AMD worker returned an unreadable message."));
-    instance.terminate();
-    if (worker === instance) worker = undefined;
+    failWorker(instance, new Error("SuiteSparse AMD worker returned an unreadable message."));
   });
   worker = instance;
   return instance;
