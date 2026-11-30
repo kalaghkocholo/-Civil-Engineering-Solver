@@ -6,10 +6,11 @@ describe("Q8 cantilever analytical benchmark", () => {
     const study = runQ8CantileverStudy([
       { divisionsX: 2, divisionsY: 1 },
       { divisionsX: 4, divisionsY: 2 },
-      { divisionsX: 8, divisionsY: 4 }
+      { divisionsX: 8, divisionsY: 4 },
+      { divisionsX: 12, divisionsY: 6 }
     ]);
     expect(study.assumptions.reference).toBe("Timoshenko beam approximation");
-    expect(study.rows).toHaveLength(3);
+    expect(study.rows).toHaveLength(4);
     for (const row of study.rows) {
       expect(row.nodes).toBeGreaterThan(0);
       expect(row.elements).toBe(row.divisionsX * row.divisionsY);
@@ -22,13 +23,21 @@ describe("Q8 cantilever analytical benchmark", () => {
       expect(row.momentBalanceRelative).toBeLessThan(1e-8);
       expect(row.solverRelativeResidual).toBeLessThan(1e-8);
       expect(row.freeDofResidual).toBeLessThan(1e-4);
+      expect(row.stressSampleCount).toBe(12);
+      expect(row.stressIntegrationPointCount).toBe(128);
+      expect(Number.isFinite(row.pointStressRelativeL2Error)).toBe(true);
+      expect(Number.isFinite(row.integratedStressRelativeL2Error)).toBe(true);
     }
     expect(study.rows[2].relativeDeflectionError).toBeLessThan(study.rows[0].relativeDeflectionError);
     expect(study.rows[0].refinementRatioFromPrevious).toBeNull();
     expect(study.rows[0].observedOrderFromPrevious).toBeNull();
+    expect(study.rows[0].interMeshStressRelativeL2Difference).toBeNull();
+    expect(study.rows[0].stressObservedOrderFromPrevious).toBeNull();
     for (const row of study.rows.slice(1)) {
       expect(row.refinementRatioFromPrevious).toBeGreaterThan(1);
+      expect(row.interMeshStressRelativeL2Difference).toBeGreaterThanOrEqual(0);
       if (row.observedOrderFromPrevious !== null) expect(Number.isFinite(row.observedOrderFromPrevious)).toBe(true);
+      if (row.stressObservedOrderFromPrevious !== null) expect(Number.isFinite(row.stressObservedOrderFromPrevious)).toBe(true);
     }
   });
 
