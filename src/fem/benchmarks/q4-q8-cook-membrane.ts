@@ -308,7 +308,7 @@ export function runMatchedDofCookMembraneQ4Q8Study(
       "Q8 geometry is isoparametric with corner and midside nodes sampled from the same bilinear map.",
       "Each Q4/Q8 pair is selected by global nodal displacement DOF proximity, not equal element count.",
       "The canonical 23.9642 tip displacement is a literature benchmark target; it is not a substitute for a full reference solution or independent verification.",
-      "Stress is evaluated at three identical physical points using each formulation own stress field, not by comparing unlike Gauss-point clouds.",
+      "Stress is evaluated at 25 identical physical interior points on a fixed 5×5 parametric grid using each formulation own stress field, not by comparing unlike Gauss-point clouds.",
       "The finest Q8 mesh is only a numerical stress comparison reference, not an exact 2D elasticity solution or certified stress bound.",
       "Adjacent-level stress changes are reported separately from differences to the finest numerical reference."
     ],
