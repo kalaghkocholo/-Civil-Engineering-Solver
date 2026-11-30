@@ -4,11 +4,11 @@ import { solveQ4_2DSparse } from "../plane-stress-q4-sparse";
 
 export type Q4InglisOptions = {
   semiMajorAxis?: number; semiMinorAxis?: number; halfWidth?: number;
-  circumferentialDivisions?: number; radialDivisions?: number; radialBias?: number;
+  circumferentialDivisions?: number; radialDivisions?: number; radialBias?: number; geometrySegments?: number;
   farFieldStress?: number; E?: number; nu?: number; thickness?: number; sampleOffsets?: number[];
 };
 export type Q4InglisDefinition = Required<Omit<Q4InglisOptions, "sampleOffsets">> & {
-  sampleOffsets: number[]; rootRadius: number; theoreticalStressConcentration: number;
+  sampleOffsets: number[]; geometrySegments: number; rootRadius: number; theoreticalStressConcentration: number;
 };
 export type Q4InglisSample = {
   targetX: number; targetY: 0; gaussX: number; gaussY: number; samplingDistance: number;
@@ -40,6 +40,7 @@ function validate(d:Q4InglisDefinition):void {
     ||d.halfWidth<=d.semiMajorAxis||d.radialBias<1||d.farFieldStress<=0||d.E<=0||d.thickness<=0||d.nu<=-1||d.nu>=0.5)
     throw new Error("Q4 Inglis benchmark requires finite positive geometry/material data, a>b>0 and -1<nu<0.5.");
   if (!Number.isSafeInteger(d.circumferentialDivisions)||d.circumferentialDivisions<8||d.circumferentialDivisions%8!==0
+    ||!Number.isSafeInteger(d.geometrySegments)||d.geometrySegments<8||d.geometrySegments%8!==0||d.geometrySegments>d.circumferentialDivisions||d.circumferentialDivisions%d.geometrySegments!==0
     ||!Number.isSafeInteger(d.radialDivisions)||d.radialDivisions<2
     ||d.circumferentialDivisions*(d.radialDivisions+1)>5000)
     throw new Error("Q4 Inglis mesh requires circumferential divisions multiple of 8, radial divisions >=2 and at most 5,000 nodes.");
@@ -51,7 +52,7 @@ export function generateQ4PlateWithEllipticalHole(options:Q4InglisOptions={}):{m
   const a=options.semiMajorAxis??1,b=options.semiMinorAxis??0.5;
   const definition:Q4InglisDefinition={
     semiMajorAxis:a,semiMinorAxis:b,halfWidth:options.halfWidth??6,
-    circumferentialDivisions:options.circumferentialDivisions??32,radialDivisions:options.radialDivisions??10,
+    circumferentialDivisions:options.circumferentialDivisions??32,radialDivisions:options.radialDivisions??10,geometrySegments:options.geometrySegments??options.circumferentialDivisions??32,
     radialBias:options.radialBias??2.5,farFieldStress:options.farFieldStress??1e6,
     E:options.E??210e9,nu:options.nu??0.3,thickness:options.thickness??0.01,
     sampleOffsets:[...(options.sampleOffsets??[0,0.05*a,0.1*a,0.2*a,0.4*a])],
@@ -61,14 +62,24 @@ export function generateQ4PlateWithEllipticalHole(options:Q4InglisOptions={}):{m
   const nt=definition.circumferentialDivisions,nr=definition.radialDivisions;
   const nodes:Node2D[]=[];
   const id=(r:number,t:number)=>"E"+r+"_"+t;
+  const segments=definition.geometrySegments;
+  const ratio=nt/segments;
   for(let r=0;r<=nr;r++){
     const fraction=(r/nr)**definition.radialBias;
     for(let t=0;t<nt;t++){
       const theta=2*Math.PI*t/nt,c=Math.cos(theta),s=Math.sin(theta);
-      const ellipseRadius=a*b/Math.sqrt((b*c)**2+(a*s)**2);
+      const segment=Math.floor(t/ratio),local=(t-segment*ratio)/ratio;
+      const theta0=2*Math.PI*segment/segments,theta1=2*Math.PI*(segment+1)/segments;
+      const ellipsePoint=(angle:number)=>{
+        const ca=Math.cos(angle),sa=Math.sin(angle);
+        const radius=a*b/Math.sqrt((b*ca)**2+(a*sa)**2);
+        return {x:radius*ca,y:radius*sa};
+      };
+      const p0=ellipsePoint(theta0),p1=ellipsePoint(theta1);
+      const boundary={x:(1-local)*p0.x+local*p1.x,y:(1-local)*p0.y+local*p1.y};
       const squareRadius=definition.halfWidth/Math.max(Math.abs(c),Math.abs(s));
-      const radius=ellipseRadius+fraction*(squareRadius-ellipseRadius);
-      nodes.push({id:id(r,t),x:radius*c,y:radius*s});
+      const outer={x:squareRadius*c,y:squareRadius*s};
+      nodes.push({id:id(r,t),x:boundary.x+fraction*(outer.x-boundary.x),y:boundary.y+fraction*(outer.y-boundary.y)});
     }
   }
   const elements:PlaneStressQ4Model["elements"]=[];
