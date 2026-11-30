@@ -33,6 +33,21 @@ describe("Q8 cantilever analytical benchmark", () => {
       expect(Number.isFinite(row.integratedStressRelativeL2Error3x3)).toBe(true);
       expect(Number.isFinite(row.integratedStressRelativeL2Error5x5)).toBe(true);
       expect(Number.isFinite(row.integratedStressRelativeL2Error5x5Partition7x5)).toBe(true);
+      expect(Number.isFinite(row.integratedStressRelativeL2Error5x5Partition4x2)).toBe(true);
+      expect(Number.isFinite(row.integratedStressRelativeL2Error5x5Partition16x8)).toBe(true);
+      expect(Number.isFinite(row.integratedStressRelativeL2Error5x5Partition32x16)).toBe(true);
+      expect(Number.isFinite(row.integratedStressRelativeL2Error7x7)).toBe(true);
+      expect(Number.isFinite(row.integratedStressRelativeL2Error9x9)).toBe(true);
+      expect(row.stressOverlayPartition4x2QuadraturePointCount).toBe(200);
+      expect(row.stressOverlayPartition16x8QuadraturePointCount).toBe(3200);
+      expect(row.stressOverlayPartition32x16QuadraturePointCount).toBe(12800);
+      expect(row.stressOverlayQuadrature7x7PointCount).toBe(1568);
+      expect(row.stressOverlayQuadrature9x9PointCount).toBe(2592);
+      expect(Number.isFinite(row.stressOverlayPartitionDensityRelativeDifference)).toBe(true);
+      expect(Number.isFinite(row.stressOverlayQuadrature7x7RelativeDifference)).toBe(true);
+      expect(Number.isFinite(row.stressOverlayQuadrature9x9RelativeDifference)).toBe(true);
+      expect(Number.isFinite(row.integratedStressRelativeL2Error5x5CoreRegion)).toBe(true);
+      expect(Number.isFinite(row.stressOverlayCoreRegionRelativeDifference)).toBe(true);
       expect(row.stressOverlayPartitionRelativeDifference).toBeCloseTo(
         Math.abs(row.integratedStressRelativeL2Error5x5 - row.integratedStressRelativeL2Error5x5Partition7x5)
           / Math.max(row.integratedStressRelativeL2Error5x5, 1e-14), 12
@@ -105,6 +120,21 @@ describe("Q8 cantilever analytical benchmark", () => {
       expect(Number.isFinite(row.integratedStressRelativeL2Error3x3)).toBe(true);
       expect(Number.isFinite(row.integratedStressRelativeL2Error5x5)).toBe(true);
       expect(Number.isFinite(row.integratedStressRelativeL2Error5x5Partition7x5)).toBe(true);
+      expect(Number.isFinite(row.integratedStressRelativeL2Error5x5Partition4x2)).toBe(true);
+      expect(Number.isFinite(row.integratedStressRelativeL2Error5x5Partition16x8)).toBe(true);
+      expect(Number.isFinite(row.integratedStressRelativeL2Error5x5Partition32x16)).toBe(true);
+      expect(Number.isFinite(row.integratedStressRelativeL2Error7x7)).toBe(true);
+      expect(Number.isFinite(row.integratedStressRelativeL2Error9x9)).toBe(true);
+      expect(Number.isFinite(row.stressOverlayPartitionDensityRelativeDifference)).toBe(true);
+      expect(Number.isFinite(row.stressOverlayQuadrature7x7RelativeDifference)).toBe(true);
+      expect(Number.isFinite(row.stressOverlayQuadrature9x9RelativeDifference)).toBe(true);
+      expect(Number.isFinite(row.integratedStressRelativeL2Error5x5CoreRegion)).toBe(true);
+      expect(Number.isFinite(row.stressOverlayCoreRegionRelativeDifference)).toBe(true);
+      expect(row.stressOverlayPartition4x2QuadraturePointCount).toBe(200);
+      expect(row.stressOverlayPartition16x8QuadraturePointCount).toBe(3200);
+      expect(row.stressOverlayPartition32x16QuadraturePointCount).toBe(12800);
+      expect(row.stressOverlayQuadrature7x7PointCount).toBe(1568);
+      expect(row.stressOverlayQuadrature9x9PointCount).toBe(2592);
       expect(Number.isFinite(row.stressOverlayQuadratureRelativeDifference)).toBe(true);
       expect(row.stressOverlayQuadraturePointCount).toBe(800);
       expect(row.stressOverlaySensitivityQuadraturePointCount).toBe(288);
