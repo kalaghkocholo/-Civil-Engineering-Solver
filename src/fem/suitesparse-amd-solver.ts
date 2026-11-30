@@ -12,11 +12,28 @@ export type SuiteSparseAmdCholeskyResult = SparseCholeskyResult & {
   amdOrdering: SuiteSparseAmdOrderingResult;
 };
 
+/** Solve with an already validated AMD permutation (also used by independent tests). */
+export function solveSparseCholeskyWithAmdPermutation(
+  matrix: SparseSymmetricRows,
+  rhs: number[],
+  amdOrdering: SuiteSparseAmdOrderingResult,
+  options: Omit<SparseCholeskyOptions, "ordering" | "orderingPermutation"> = {}
+): SuiteSparseAmdCholeskyResult {
+  if (amdOrdering.version !== "3.3.4" || amdOrdering.status !== "ok") {
+    throw new Error("Sparse Cholesky requires a successful, pinned SuiteSparse AMD 3.3.4 ordering result.");
+  }
+  const result = solveSparseCholesky(matrix, rhs, {
+    ...options,
+    ordering: "amd",
+    orderingPermutation: amdOrdering.permutation
+  });
+  return { ...result, amdOrdering };
+}
+
 /**
- * Asynchronous production entry point for the optional AMD ordering path.
- * AMD runs in a dedicated Worker; the existing TypeScript Cholesky kernel then
- * consumes the verified permutation. There is deliberately no silent fallback:
- * callers must explicitly choose RCM if WASM is unavailable or fails.
+ * Asynchronous entry point. AMD runs in a dedicated Worker; the TypeScript
+ * Cholesky kernel consumes the verified permutation. There is deliberately no
+ * silent fallback: callers must explicitly select RCM if WASM is unavailable.
  */
 export async function solveSparseCholeskyWithSuiteSparseAmd(
   matrix: SparseSymmetricRows,
@@ -27,10 +44,5 @@ export async function solveSparseCholeskyWithSuiteSparseAmd(
   const amdOrdering = await orderSparseMatrixWithSuiteSparseAmd(matrix, {
     timeoutMs: amdTimeoutMs
   });
-  const result = solveSparseCholesky(matrix, rhs, {
-    ...solverOptions,
-    ordering: "amd",
-    orderingPermutation: amdOrdering.permutation
-  });
-  return { ...result, amdOrdering };
+  return solveSparseCholeskyWithAmdPermutation(matrix, rhs, amdOrdering, solverOptions);
 }
