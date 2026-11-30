@@ -29,7 +29,7 @@ describe("Q4 Inglis elliptical-hole benchmark",()=>{
     expect(coarse.model.elements.map(e=>e.nodes)).toEqual(fine.model.elements.map(e=>e.nodes));
   });
   it("keeps physical near-hole radial layers fixed when the outer domain changes",()=>{
-    const offsets=[0.04,0.1,0.2];
+    const offsets=[0.04,0.1,0.2,0.5,1.0];
     const small=generateQ4PlateWithEllipticalHole({semiMajorAxis:2,semiMinorAxis:1,halfWidth:4,circumferentialDivisions:16,radialDivisions:6,geometrySegments:8,nearHoleLayerOffsets:offsets});
     const large=generateQ4PlateWithEllipticalHole({semiMajorAxis:2,semiMinorAxis:1,halfWidth:8,circumferentialDivisions:16,radialDivisions:6,geometrySegments:8,nearHoleLayerOffsets:offsets});
     for(let ring=1;ring<=offsets.length;ring++){
