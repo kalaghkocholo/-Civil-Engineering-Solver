@@ -30,7 +30,8 @@ git -C "$SUITESPARSE_DIR" fetch --depth=1 origin "refs/tags/v7.14.1:refs/tags/v7
 test "$(git -C "$SUITESPARSE_DIR" rev-parse 'refs/tags/v7.14.1^{commit}')" = "$SUITESPARSE_COMMIT"
 git -C "$SUITESPARSE_DIR" checkout --detach "$SUITESPARSE_COMMIT"
 test "$(git -C "$SUITESPARSE_DIR" rev-parse HEAD)" = "$SUITESPARSE_COMMIT"
-emcc --version | grep -Eq "(^|[^0-9])7\\.0\\.1([^0-9]|$)"
+EMCC_VERSION="$(emcc --version | head -n 1)"
+case "$EMCC_VERSION" in *" $EMSDK_VERSION") ;; *) echo "Unexpected Emscripten version: $EMCC_VERSION" >&2; exit 21 ;; esac
 
 configure_suite_sparse() {
   local build_dir="$1"
