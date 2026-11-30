@@ -5,7 +5,7 @@
  * boundary; adapters translate to/from these plain-data structures.
  */
 import type {
-  Model, PlaneStressCSTModel, PlaneStressQ4Model
+  Model, PlaneStressCSTModel, PlaneStressQ4Model, Q8Model2D
 } from "../domain/model";
 
 export const SOLVER_CONTRACT_VERSION = 1 as const;
@@ -13,12 +13,12 @@ export const SOLVER_CONTRACT_VERSION = 1 as const;
 export type SolverAnalysis =
   | { type: "linear-static"; elementFamily: "truss-2d" }
   | { type: "linear-static"; elementFamily: "cst-2d"; formulation: "plane-stress" | "plane-strain" }
-  | { type: "linear-static"; elementFamily: "q4-2d"; formulation: "plane-stress" | "plane-strain" };
+  | { type: "linear-static"; elementFamily: "q4-2d" | "q8-2d"; formulation: "plane-stress" | "plane-strain" };
 
 export type SolverModelData =
   | { analysis: Extract<SolverAnalysis, { elementFamily: "truss-2d" }>; model: Model }
   | { analysis: Extract<SolverAnalysis, { elementFamily: "cst-2d" }>; model: PlaneStressCSTModel }
-  | { analysis: Extract<SolverAnalysis, { elementFamily: "q4-2d" }>; model: PlaneStressQ4Model };
+  | { analysis: Extract<SolverAnalysis, { elementFamily: "q4-2d" }>; model: PlaneStressQ4Model }\n  | { analysis: Extract<SolverAnalysis, { elementFamily: "q8-2d" }>; model: Q8Model2D };
 
 export type SolverModelEnvelope = SolverModelData & {
   contractVersion: typeof SOLVER_CONTRACT_VERSION;
@@ -52,7 +52,7 @@ export type SolverCapabilities = {
   engineVersion: string;
   contractVersions: number[];
   dimensions: number[];
-  elementFamilies: Array<"truss-2d" | "cst-2d" | "q4-2d">;
+  elementFamilies: Array<"truss-2d" | "cst-2d" | "q4-2d" | "q8-2d">;
   formulations: Array<"plane-stress" | "plane-strain">;
   analysisTypes: Array<"linear-static">;
   matrixClasses: SolverMatrixClass[];
@@ -258,6 +258,107 @@ function validateContinuumPayload(model: Record<string, unknown>, family: "cst-2
   validateElementActions("bodyForces", ["bx", "by"]);
 }
 
+
+function validateQ8Payload(model: Record<string, unknown>): void {
+  const nodeIds = validateNodes(model.nodes, "Q8");
+  const nodeCoordinates = new Map((model.nodes as Array<{ id: string; x: number; y: number }>).map(node => [node.id, node]));
+  if (!Array.isArray(model.materials) || model.materials.length === 0
+    || !Array.isArray(model.elements) || model.elements.length === 0
+    || !Array.isArray(model.loads) || !Array.isArray(model.supports)) {
+    throw new Error("Q8 model payload is incomplete.");
+  }
+  const materialIds = new Set<string>();
+  for (const material of model.materials) {
+    if (!isRecord(material) || !validId(material.id) || !finitePositive(material.E)
+      || !finiteNumber(material.nu) || material.nu <= -1 || material.nu >= 0.5
+      || !finitePositive(material.thickness)) {
+      throw new Error("Q8 material requires a unique ID, E > 0, thickness > 0 and -1 < nu < 0.5.");
+    }
+    if (materialIds.has(material.id)) throw new Error(`Q8 model contains duplicate material ID ${material.id}.`);
+    materialIds.add(material.id);
+  }
+  const elementIds = new Set<string>();
+  const edgeUse = new Map<string, { count: number; midside: string; directions: string[] }>();
+  const attached = new Set<string>();
+  const edgeNodes = [[0, 1, 4], [1, 2, 5], [2, 3, 6], [3, 0, 7]] as const;
+  for (const element of model.elements) {
+    if (!isRecord(element) || !validId(element.id) || !Array.isArray(element.nodes)
+      || element.nodes.length !== 8 || element.nodes.some(id => !validId(id))
+      || new Set(element.nodes).size !== 8 || !validId(element.material)) {
+      throw new Error("Q8 payload contains an element with invalid eight-node connectivity.");
+    }
+    if (elementIds.has(element.id)) throw new Error(`Q8 model contains duplicate element ID ${element.id}.`);
+    if (!materialIds.has(element.material)) throw new Error(`Q8 element ${element.id} references a missing material.`);
+    const ids = element.nodes as string[];
+    for (const id of ids) {
+      if (!nodeIds.has(id)) throw new Error(`Q8 element ${element.id} references a missing node.`);
+      attached.add(id);
+    }
+    for (const [a, b, mid] of edgeNodes) {
+      const first = ids[a], second = ids[b], middle = ids[mid];
+      const key = [first, second].sort().join("|");
+      const direction = `${first}->${second}`;
+      const previous = edgeUse.get(key);
+      if (previous) {
+        if (previous.midside !== middle) throw new Error(`Q8 adjacent elements must share the same midside node on edge ${key}.`);
+        if (previous.directions.includes(direction)) throw new Error(`Q8 adjacent elements have inconsistent orientation on shared edge ${key}.`);
+        previous.count++;
+        previous.directions.push(direction);
+      } else edgeUse.set(key, { count: 1, midside: middle, directions: [direction] });
+    }
+    elementIds.add(element.id);
+  }
+  if (attached.size !== nodeIds.size) throw new Error("Q8 model contains isolated nodes not attached to an element.");
+  if ([...edgeUse.values()].some(edge => edge.count > 2)) throw new Error("Q8 topology is non-manifold.");
+  const supportNodes = new Set<string>();
+  for (const support of model.supports) {
+    if (!isRecord(support) || !validId(support.node) || !nodeIds.has(support.node)
+      || ![support.ux, support.uy].every(component => component === null || finiteNumber(component))) {
+      throw new Error("Q8 support contains an invalid node reference or prescribed displacement.");
+    }
+    if (supportNodes.has(support.node)) throw new Error(`Q8 model contains duplicate support for node ${support.node}.`);
+    supportNodes.add(support.node);
+  }
+  for (const load of model.loads) {
+    if (!isRecord(load) || !validId(load.node) || !nodeIds.has(load.node)
+      || !finiteNumber(load.fx) || !finiteNumber(load.fy)) {
+      throw new Error("Q8 nodal load contains an invalid node reference or non-finite force.");
+    }
+  }
+  const validateActions = (key: "edgeTractions" | "edgePressures" | "bodyForces") => {
+    const actions = model[key];
+    if (actions === undefined) return;
+    if (!Array.isArray(actions)) throw new Error(`Q8 ${key} must be an array when supplied.`);
+    const ids = new Set<string>();
+    for (const action of actions) {
+      if (!isRecord(action) || !validId(action.id) || !validId(action.element)
+        || !elementIds.has(action.element)) throw new Error(`Q8 ${key} contains an invalid element reference or ID.`);
+      if (ids.has(action.id)) throw new Error(`Q8 ${key} contains duplicate ID ${action.id}.`);
+      ids.add(action.id);
+      if (key === "bodyForces") {
+        if (!finiteNumber(action.bx) || !finiteNumber(action.by)) throw new Error("Q8 body force components must be finite.");
+      } else {
+        if (!Number.isInteger(action.edge) || (action.edge as number) < 0 || (action.edge as number) > 3) {
+          throw new Error(`Q8 ${key} contains an invalid edge index.`);
+        }
+        const [a, b] = edgeNodes[action.edge as 0 | 1 | 2 | 3];
+        const idsForElement = (model.elements as Array<{ id: string; nodes: string[] }>).find(item => item.id === action.element)!.nodes;
+        const edgeKey = [idsForElement[a], idsForElement[b]].sort().join("|");
+        if (edgeUse.get(edgeKey)?.count !== 1) throw new Error(`Q8 ${key} must target an exterior boundary edge.`);
+        if (key === "edgeTractions" && (!finiteNumber(action.tx) || !finiteNumber(action.ty))) {
+          throw new Error("Q8 edge traction components must be finite.");
+        }
+        if (key === "edgePressures" && !finiteNumber(action.pressure)) {
+          throw new Error("Q8 edge pressure must be finite.");
+        }
+      }
+    }
+  };
+  validateActions("edgeTractions");
+  validateActions("edgePressures");
+  validateActions("bodyForces");
+}
+
 export function validateSolverModelEnvelope(value: unknown): asserts value is SolverModelEnvelope {
   if (!isRecord(value) || value.contractVersion !== SOLVER_CONTRACT_VERSION
     || !nonEmpty(value.modelId) || value.units !== "SI" || !isRecord(value.analysis)
@@ -270,7 +371,7 @@ export function validateSolverModelEnvelope(value: unknown): asserts value is So
     validateTrussPayload(value.model);
     return;
   }
-  if (analysis.elementFamily === "cst-2d" || analysis.elementFamily === "q4-2d") {
+  if (analysis.elementFamily === "cst-2d" || analysis.elementFamily === "q4-2d" || analysis.elementFamily === "q8-2d") {
     if (analysis.formulation !== "plane-stress" && analysis.formulation !== "plane-strain") {
       throw new Error("Continuum solver model requires an explicit plane-stress or plane-strain formulation.");
     }
