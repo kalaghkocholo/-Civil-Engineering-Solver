@@ -9,7 +9,8 @@ This is a read-only remote MCP endpoint for inspecting CircleCI runs of this rep
 - Hosting: Vercel Node.js Functions
 - CircleCI API: v2, authenticated with a CircleCI OAuth token explicitly granted the **Read** scope
 - Repository scope in the bridge code: `gh/kalaghkocholo/-Civil-Engineering-Solver`
-- MCP client authentication: separate `MCP_ACCESS_TOKEN`; it is not the CircleCI token
+- MCP client authentication: Supabase OAuth 2.1 access tokens, validated against the dedicated Civil auth project and restricted to one allow-listed email
+- CircleCI OAuth helper session signing: `MCP_ACCESS_TOKEN`; it is not sent by ChatGPT and is not the CircleCI token
 
 ## Exposed read-only MCP tools
 
@@ -33,7 +34,7 @@ The Vercel project uses `npx vite build` for its static app bundle and deploys t
 
 All secrets are entered directly in Vercel. Never send them in a ChatGPT conversation, put them in GitHub, or include them in a URL.
 
-### 1. Set the MCP access secret
+### 1. Keep the CircleCI OAuth helper secret
 
 In Vercel → Project → Settings → Environment Variables, create a **Production** variable:
 
@@ -41,7 +42,7 @@ In Vercel → Project → Settings → Environment Variables, create a **Product
 |---|---|
 | `MCP_ACCESS_TOKEN` | A high-entropy random secret of at least 32 characters (prefer 32 random bytes from a password manager) |
 
-Mark it sensitive/encrypted. This secret authenticates the ChatGPT MCP client and signs the short-lived OAuth state cookie. It is not a CircleCI credential.
+Mark it sensitive/encrypted. This secret signs the short-lived CircleCI OAuth helper state. It does not authenticate ChatGPT MCP requests. It is not a CircleCI credential.
 
 ### 2. Register the CircleCI OAuth client once
 
@@ -86,7 +87,45 @@ After a successful exchange, the page displays the access token once. Copy it im
 
 Then redeploy. The bridge sends this credential to CircleCI using the standard `Authorization: Bearer` header. The token is not stored in the repository or by the OAuth helper.
 
-### 5. Token lifetime and rotation
+### 5. Configure incoming ChatGPT OAuth
+
+A separate Supabase project was created for Civil OAuth:
+
+- Project: `civil-circleci-oauth`
+- Project ref: `oiufdwhoudfwnnpszecp`
+- Region: `eu-central-1` (Frankfurt)
+- Project URL: `https://oiufdwhoudfwnnpszecp.supabase.co`
+- Plan: Free
+
+Vercel Production variables `SUPABASE_AUTH_URL` and `SUPABASE_AUTH_PUBLISHABLE_KEY` are already configured. The publishable key is public; do not create or expose a Supabase service-role key.
+
+In Supabase Dashboard for this project:
+
+1. Open **Authentication → OAuth Server** and enable OAuth 2.1.
+2. Enable Dynamic Client Registration so ChatGPT can register its public OAuth client.
+3. Set the authorization path to `/api/oauth-consent`.
+4. Under **Authentication → URL Configuration**, set Site URL to `https://civil-circleci-bridge.vercel.app`.
+5. Under **Authentication → Users**, create one user for the Civil operator with a verified email and password. Do not enable public self-signup for this dedicated project.
+
+The consent page is served by `https://civil-circleci-bridge.vercel.app/api/oauth-consent`. It authenticates the operator, displays the requesting OAuth client and scopes, and requires explicit approval or denial.
+
+Add the same operator email as a Production environment variable in Vercel:
+
+`CIVIL_MCP_ALLOWED_EMAIL`
+
+This is a strict single-account allow-list. The MCP API validates each bearer token by calling the Supabase Auth user endpoint and rejects any user whose email does not match. Never put a service-role key in Vercel or GitHub for this bridge.
+
+The MCP protected-resource metadata is published at:
+
+`https://civil-circleci-bridge.vercel.app/.well-known/oauth-protected-resource/api/mcp`
+
+The authorization server discovery endpoint is provided by Supabase at:
+
+`https://oiufdwhoudfwnnpszecp.supabase.co/.well-known/oauth-authorization-server/auth/v1`
+
+Supabase OAuth supports authorization code + PKCE and a refresh-token grant. OpenAI's current ChatGPT setup guidance requires refresh-token support and asks providers to advertise `offline_access` or an equivalent capability. Supabase's documented scopes do not include a literal `offline_access` scope; its refresh-token grant is the provider's refresh mechanism. Verify the discovery metadata and ChatGPT's actual OAuth handshake before treating the connection as complete. Do not add a fake `offline_access` scope to metadata.
+
+### 6. Token lifetime and rotation
 
 CircleCI OAuth tokens expire after 90 days and do not include refresh tokens. Before expiry, repeat the authorization flow using the same `CIRCLECI_OAUTH_CLIENT_ID` and user pairing. CircleCI atomically revokes the previous token and issues a new one. Replace the Vercel `CIRCLECI_TOKEN` value with the newly issued token and redeploy. Tokens can also be revoked from CircleCI Personal API Tokens settings.
 
@@ -106,9 +145,10 @@ OpenAI's current help documentation says custom MCP connections are configured o
 
 ## Security and operational notes
 
-- The MCP endpoint rejects requests without a valid MCP Bearer token.
+- The MCP endpoint rejects requests without a valid Supabase OAuth bearer token for the single allow-listed Civil operator.
 - The CircleCI OAuth token is stored only as a Vercel environment variable and is never returned by MCP tools.
-- OAuth authorization uses PKCE S256, a cryptographically random state value, a signed HttpOnly/Secure/SameSite cookie, a 10-minute session lifetime, and exact callback validation.
+- CircleCI's separate OAuth helper uses PKCE S256, a cryptographically random state value, a signed HttpOnly/Secure/SameSite cookie, a 10-minute session lifetime, and exact callback validation.
+- ChatGPT incoming OAuth is handled by Supabase Auth (authorization code + PKCE, refresh-token grant) with an explicit consent page.
 - The OAuth helper displays the exchanged token once so the owner can store it in Vercel. It does not persist the token.
 - The DCR-issued token is Read-scoped but covers all resources the authorizing CircleCI user can read; it is not a project-scoped token.
 - Only HTTP GET requests are made to CircleCI by the MCP bridge.
@@ -120,7 +160,12 @@ OpenAI's current help documentation says custom MCP connections are configured o
 ## Smoke-test checklist
 
 - [ ] Vercel deployment is Ready after the OAuth helper change.
-- [ ] `MCP_ACCESS_TOKEN` is set in Production.
+- [ ] `MCP_ACCESS_TOKEN` is set in Production for the CircleCI OAuth helper only.
+- [ ] Supabase OAuth 2.1 server and Dynamic Client Registration are enabled.
+- [ ] Supabase Site URL and authorization path are configured.
+- [ ] One operator user is created in Supabase; public signup is disabled.
+- [ ] `CIVIL_MCP_ALLOWED_EMAIL` matches that operator in Vercel Production.
+- [ ] Supabase OAuth discovery and refresh-token behavior are verified.
 - [ ] `CIRCLECI_OAUTH_CLIENT_ID` is registered once and set in Production.
 - [ ] OAuth consent was completed with **Read** scope only.
 - [ ] The issued `CIRCLECI_TOKEN` is set as a sensitive Production variable.
