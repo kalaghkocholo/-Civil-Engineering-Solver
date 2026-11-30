@@ -182,6 +182,12 @@ describe("real SuiteSparse AMD 3.3.4 Q4 reduced-system integration", () => {
       mpcModel, native, "plane-stress", {}, constraints
     );
     const mpcEquivalence = solutionDifferences(mpcNatural, mpcAmd, mpcModel);
+    for (const candidate of [mpcNatural, mpcAmd]) {
+      expect(candidate.solver.method).toBe("sparse-direct-cholesky");
+      expect(candidate.solver.relativeResidual).toBeLessThan(1e-9);
+      expect(candidate.freeDofResidual).toBeLessThan(1e-3);
+      expect(candidate.forceBalance.resultant).toBeLessThan(1e-5);
+    }
     expect(mpcAmd.dofAccounting.mpcDependentDofs).toBe(2);
     expect(mpcAmd.solver.ordering).toBe("amd");
     expect(mpcAmd.solver.relativeResidual).toBeLessThan(1e-9);
