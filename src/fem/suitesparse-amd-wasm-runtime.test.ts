@@ -14,7 +14,7 @@ function fakeWasm(version = 30304) {
     }),
     _free: vi.fn(),
     _civil_amd_version: () => version,
-    _civil_amd_order: vi.fn((n, ap, ai, p, info) => {
+    _civil_amd_order: vi.fn((n: number, ap: number, ai: number, p: number, info: number): number => {
       expect(module.HEAP32[ap / 4]).toBe(0);
       expect(module.HEAP32[ap / 4 + n]).toBe(4);
       expect(module.HEAP32[ai / 4]).toBe(1);
