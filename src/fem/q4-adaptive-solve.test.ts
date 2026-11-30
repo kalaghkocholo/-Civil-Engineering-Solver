@@ -71,6 +71,11 @@ describe("end-to-end adaptive Q4 solve step", () => {
     expect(step.transferAudit.difference.fx).toBeCloseTo(0, 10);
     expect(step.transferAudit.difference.fy).toBeCloseTo(0, 10);
     expect(step.solve.freeDofResidual).toBeLessThan(1e-8);
+    expect(step.solve.dofAccounting.nodalDofs).toBe(2 * step.refinedModel.nodes.length);
+    expect(step.solve.dofAccounting.independentDofs + step.solve.dofAccounting.mpcDependentDofs)
+      .toBe(step.solve.dofAccounting.nodalDofs);
+    expect(step.solve.dofAccounting.solverDofs + step.solve.dofAccounting.dirichletConstrainedDofs)
+      .toBe(step.solve.dofAccounting.independentDofs);
     expect(step.solve.forceBalance.resultant).toBeLessThan(1e-8);
     expect(step.nextErrorEstimate.elements).toHaveLength(5);
     expect(Object.keys(step.refinementLevels)).toHaveLength(5);
@@ -143,6 +148,10 @@ describe("multi-cycle adaptive Q4 solve", () => {
     expect(result.model.nodes).toHaveLength(model.nodes.length);
     expect(result.stopReason).toBe("max-dofs");
     expect(result.history[0].degreesOfFreedom).toBe(12);
+    expect(result.history[0].nodalDofs).toBe(12);
+    expect(result.history[0].independentDofs).toBe(12);
+    expect(result.history[0].dirichletConstrainedDofs).toBe(4);
+    expect(result.history[0].solverDofs).toBe(8);
   });
 
   it("runs repeated cycles and retains equilibrium and mesh history", () => {
@@ -158,6 +167,8 @@ describe("multi-cycle adaptive Q4 solve", () => {
       Array.from({ length: result.cyclesCompleted + 1 }, (_, index) => index)
     );
     expect(result.history.every(row => Number.isFinite(row.globalRelativeError))).toBe(true);
+    expect(result.history.every(row => row.independentDofs + row.mpcDependentDofs === row.nodalDofs)).toBe(true);
+    expect(result.history.every(row => row.solverDofs + row.dirichletConstrainedDofs === row.independentDofs)).toBe(true);
     expect(result.history.every(row => row.forceBalanceResultant < 1e-7)).toBe(true);
     expect(result.history.every(row => row.solverDiagnostics.backend === "dense")).toBe(true);
     expect(result.history.every(row => row.solverDiagnostics.method === "dense-direct")).toBe(true);
@@ -216,6 +227,8 @@ describe("multi-cycle adaptive Q4 solve", () => {
     expect(result.history).toHaveLength(3);
     expect(result.history[1].degreesOfFreedom).toBeGreaterThan(300);
     expect(result.history.every(row => row.solverDiagnostics.backend === "sparse")).toBe(true);
+    expect(result.history.every(row => row.independentDofs + row.mpcDependentDofs === row.nodalDofs)).toBe(true);
+    expect(result.history.every(row => row.solverDofs + row.dirichletConstrainedDofs === row.independentDofs)).toBe(true);
     expect(result.history.every(row => row.solverDiagnostics.method === "incomplete-cholesky-zero-fill-pcg")).toBe(true);
     expect(result.history.every(row => (row.solverDiagnostics.iterations ?? 0) > 0)).toBe(true);
     expect(result.history.every(row => (row.solverDiagnostics.relativeResidual ?? 1) <= 1e-8)).toBe(true);
