@@ -173,18 +173,21 @@ async function callTool(name, args) {
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Headers", "authorization, content-type, mcp-protocol-version");
-  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader("Vary", "Origin");
 
   if (req.method === "OPTIONS") {
     res.statusCode = 204;
     return res.end();
   }
-  if (req.method !== "POST") return send(res, 405, { error: "Method not allowed. Use POST." });
+  // Authenticate before rejecting unsupported methods. ChatGPT may probe the
+  // MCP endpoint with GET; an unauthenticated probe must receive the OAuth
+  // challenge so the client can discover the protected-resource metadata.
   if (!(await isAuthorized(req))) {
     res.setHeader("WWW-Authenticate", 'Bearer resource_metadata="https://civil-circleci-bridge.vercel.app/.well-known/oauth-protected-resource/api/mcp"');
     return send(res, 401, { error: "Unauthorized. Complete OAuth authorization to access this read-only MCP server." });
   }
+  if (req.method !== "POST") return send(res, 405, { error: "Method not allowed. Use POST." });
 
   if (!process.env.CIRCLECI_TOKEN) {
     return send(res, 503, { error: "CircleCI bridge is not configured. Complete the CircleCI Read-only OAuth flow and add CIRCLECI_TOKEN in Vercel environment variables." });
