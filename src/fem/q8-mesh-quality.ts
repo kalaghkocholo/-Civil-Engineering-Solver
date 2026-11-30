@@ -89,7 +89,6 @@ function zero(): Poly {
   return Array.from({ length: DEGREE + 1 }, () =>
     Array.from({ length: DEGREE + 1 }, () => point(0)));
 }
-function constant(value: number): Poly { const p = zero(); p[0][0] = point(value); return p; }
 function add(a: Poly, b: Poly, factor = 1): Poly {
   const out = zero();
   for (let i = 0; i <= DEGREE; i++) for (let j = 0; j <= DEGREE; j++) {
@@ -122,28 +121,24 @@ function derivative(p: Poly, axis: "xi" | "eta"): Poly {
   }
   return out;
 }
-function q8ShapePolynomials(): Poly[] {
-  const x = zero(), y = zero();
-  x[1][0] = point(1); y[0][1] = point(1);
-  const one = constant(1);
-  const xm = add(one, x, -1), xp = add(one, x);
-  const ym = add(one, y, -1), yp = add(one, y);
-  const x2m = add(one, scale(multiply(x, x), -1));
-  const y2m = add(one, scale(multiply(y, y), -1));
-  return [
-    scale(multiply(multiply(xm, ym), add(add(one, x), y)), -0.25),
-    scale(multiply(multiply(xp, ym), add(add(one, x, -1), y)), -0.25),
-    scale(multiply(multiply(xp, yp), add(add(one, x, -1), y, -1)), -0.25),
-    scale(multiply(multiply(xm, yp), add(add(one, x), y, -1)), -0.25),
-    scale(multiply(x2m, ym), 0.5),
-    scale(multiply(xp, y2m), 0.5),
-    scale(multiply(x2m, yp), 0.5),
-    scale(multiply(xm, y2m), 0.5)
-  ];
+function shapePolynomial(terms: [number, number, number][]): Poly {
+  const polynomial = zero();
+  for (const [xiPower, etaPower, coefficient] of terms) {
+    polynomial[xiPower][etaPower] = point(coefficient);
+  }
+  return polynomial;
 }
-const SHAPE_POLYNOMIALS = q8ShapePolynomials();
-
-/** The Q8 determinant has tensor-product polynomial degree at most (3,3). */
+// Exact binary fractions for the standard Q8 serendipity interpolation.
+const SHAPE_POLYNOMIALS: Poly[] = [
+  shapePolynomial([[2, 1, -0.25], [2, 0, 0.25], [1, 2, -0.25], [1, 1, 0.25], [0, 2, 0.25], [0, 0, -0.25]]),
+  shapePolynomial([[2, 1, -0.25], [2, 0, 0.25], [1, 2, 0.25], [1, 1, -0.25], [0, 2, 0.25], [0, 0, -0.25]]),
+  shapePolynomial([[2, 1, 0.25], [2, 0, 0.25], [1, 2, 0.25], [1, 1, 0.25], [0, 2, 0.25], [0, 0, -0.25]]),
+  shapePolynomial([[2, 1, 0.25], [2, 0, 0.25], [1, 2, -0.25], [1, 1, -0.25], [0, 2, 0.25], [0, 0, -0.25]]),
+  shapePolynomial([[2, 1, 0.5], [2, 0, -0.5], [0, 1, -0.5], [0, 0, 0.5]]),
+  shapePolynomial([[1, 2, -0.5], [1, 0, 0.5], [0, 2, -0.5], [0, 0, 0.5]]),
+  shapePolynomial([[2, 1, -0.5], [2, 0, -0.5], [0, 1, 0.5], [0, 0, 0.5]]),
+  shapePolynomial([[1, 2, 0.5], [1, 0, -0.5], [0, 2, -0.5], [0, 0, 0.5]])
+];
 function determinantPolynomial(nodes: readonly Node2D[]): Poly {
   const x = zero(), y = zero();
   const originX = nodes[0].x, originY = nodes[0].y;
