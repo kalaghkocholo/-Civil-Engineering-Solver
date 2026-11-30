@@ -60,7 +60,7 @@ A log-log least-squares fit is emitted as a descriptive trend only. It is not a 
 npx vitest run src/fem/benchmarks/q8-mms.test.ts --reporter=verbose --no-color
 ```
 
-The Q8 evidence workflow runs this test together with the cantilever stress evidence test and stores the combined execution log and cantilever JSON evidence. The MMS test currently asserts finite errors, valid mapping, equilibrium and solver residuals; it does not assert a target convergence order before the numerical results have been inspected.
+When `RUN_Q8_MMS_STRESS_EVIDENCE=1` is set, the opt-in test emits a line prefixed `Q8_MMS_STRESS_JSON`. The Q8 evidence workflow runs this test together with the cantilever stress evidence test and stores both JSON records and the combined execution log as a workflow artifact. The MMS test currently asserts finite errors, valid mapping, equilibrium and solver residuals; it does not assert a target convergence order before the numerical results have been inspected.
 
 ## Limitations
 
