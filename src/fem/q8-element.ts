@@ -1,0 +1,186 @@
+import type { Node2D, PlaneStressMaterial2D } from "../domain/model";
+import { getCSTConstitutiveMatrix, type CSTFormulation } from "./plane-stress-cst";
+
+/**
+ * Eight-node serendipity quadrilateral reference kernel.
+ * Geometry and displacement use the same Q8 interpolation (isoparametric).
+ * Node order: four counter-clockwise corners, then midsides 1-2, 2-3, 3-4, 4-1.
+ */
+export type Q8IntegrationPoint = {
+  xi: number;
+  eta: number;
+  determinantJ: number;
+  B: number[][];
+};
+
+export type Q8ElementMatrices = {
+  area: number;
+  D: number[][];
+  stiffness: number[][];
+  integrationPoints: Q8IntegrationPoint[];
+};
+
+export type Q8PointState = {
+  determinantJ: number;
+  strain: { ex: number; ey: number; gammaXY: number };
+  stress: { sx: number; sy: number; txy: number; sz: number };
+  vonMises: number;
+};
+
+const G = Math.sqrt(3 / 5);
+const GAUSS = [-G, 0, G] as const;
+const WEIGHTS = [5 / 9, 8 / 9, 5 / 9] as const;
+
+export function q8ShapeFunctions(xi: number, eta: number): number[] {
+  if (!Number.isFinite(xi) || !Number.isFinite(eta)) {
+    throw new Error("Q8 natural coordinates must be finite.");
+  }
+  return [
+    -0.25 * (1 - xi) * (1 - eta) * (1 + xi + eta),
+    -0.25 * (1 + xi) * (1 - eta) * (1 - xi + eta),
+    -0.25 * (1 + xi) * (1 + eta) * (1 - xi - eta),
+    -0.25 * (1 - xi) * (1 + eta) * (1 + xi - eta),
+    0.5 * (1 - xi * xi) * (1 - eta),
+    0.5 * (1 + xi) * (1 - eta * eta),
+    0.5 * (1 - xi * xi) * (1 + eta),
+    0.5 * (1 - xi) * (1 - eta * eta)
+  ];
+}
+
+export function q8ShapeFunctionDerivatives(xi: number, eta: number): { dXi: number[]; dEta: number[] } {
+  if (!Number.isFinite(xi) || !Number.isFinite(eta)) {
+    throw new Error("Q8 natural coordinates must be finite.");
+  }
+  return {
+    dXi: [
+      0.25 * (1 - eta) * (2 * xi + eta),
+      0.25 * (1 - eta) * (2 * xi - eta),
+      0.25 * (1 + eta) * (2 * xi + eta),
+      0.25 * (1 + eta) * (2 * xi - eta),
+      -xi * (1 - eta),
+      0.5 * (1 - eta * eta),
+      -xi * (1 + eta),
+      -0.5 * (1 - eta * eta)
+    ],
+    dEta: [
+      0.25 * (1 - xi) * (xi + 2 * eta),
+      0.25 * (1 + xi) * (-xi + 2 * eta),
+      0.25 * (1 + xi) * (xi + 2 * eta),
+      0.25 * (1 - xi) * (-xi + 2 * eta),
+      -0.5 * (1 - xi * xi),
+      -(1 + xi) * eta,
+      0.5 * (1 - xi * xi),
+      -(1 - xi) * eta
+    ]
+  };
+}
+
+function elementB(nodes: readonly Node2D[], xi: number, eta: number) {
+  const derivatives = q8ShapeFunctionDerivatives(xi, eta);
+  let j00 = 0, j01 = 0, j10 = 0, j11 = 0;
+  for (let i = 0; i < 8; i++) {
+    j00 += derivatives.dXi[i] * nodes[i].x;
+    j01 += derivatives.dEta[i] * nodes[i].x;
+    j10 += derivatives.dXi[i] * nodes[i].y;
+    j11 += derivatives.dEta[i] * nodes[i].y;
+  }
+  const determinantJ = j00 * j11 - j01 * j10;
+  if (!Number.isFinite(determinantJ) || determinantJ <= 0) {
+    throw new Error("Q8 element has a non-positive or invalid Jacobian determinant.");
+  }
+  const inv00 = j11 / determinantJ, inv01 = -j01 / determinantJ;
+  const inv10 = -j10 / determinantJ, inv11 = j00 / determinantJ;
+  const dX = derivatives.dXi.map((value, i) => inv00 * value + inv01 * derivatives.dEta[i]);
+  const dY = derivatives.dXi.map((value, i) => inv10 * value + inv11 * derivatives.dEta[i]);
+  const B = Array.from({ length: 3 }, () => Array(16).fill(0) as number[]);
+  for (let i = 0; i < 8; i++) {
+    B[0][2 * i] = dX[i];
+    B[1][2 * i + 1] = dY[i];
+    B[2][2 * i] = dY[i];
+    B[2][2 * i + 1] = dX[i];
+  }
+  return { determinantJ, B };
+}
+
+function validateElement(nodes: readonly Node2D[], material: PlaneStressMaterial2D, formulation: CSTFormulation): void {
+  if (nodes.length !== 8 || new Set(nodes.map(node => node.id)).size !== 8
+    || nodes.some(node => !Number.isFinite(node.x) || !Number.isFinite(node.y))) {
+    throw new Error("Q8 element requires eight distinct nodes with finite coordinates.");
+  }
+  if (!Number.isFinite(material.E) || material.E <= 0 || !Number.isFinite(material.nu)
+    || material.nu <= -1 || material.nu >= 0.5 || !Number.isFinite(material.thickness) || material.thickness <= 0) {
+    throw new Error("Q8 material requires E > 0, thickness > 0 and -1 < nu < 0.5.");
+  }
+  if (formulation !== "plane-stress" && formulation !== "plane-strain") {
+    throw new Error("Unsupported Q8 formulation.");
+  }
+}
+
+/** Assemble a Q8 isoparametric element using tensor-product 3x3 Gauss integration. */
+export function computeQ8ElementMatrices(
+  nodes: [Node2D, Node2D, Node2D, Node2D, Node2D, Node2D, Node2D, Node2D],
+  material: PlaneStressMaterial2D,
+  formulation: CSTFormulation = "plane-stress"
+): Q8ElementMatrices {
+  validateElement(nodes, material, formulation);
+  // Check a 5x5 parent-space grid to catch folded mappings between integration points.
+  for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) {
+    elementB(nodes, -1 + i / 2, -1 + j / 2);
+  }
+  const D = getCSTConstitutiveMatrix(material, formulation);
+  const stiffness = Array.from({ length: 16 }, () => Array(16).fill(0) as number[]);
+  const integrationPoints: Q8IntegrationPoint[] = [];
+  let area = 0;
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+    const xi = GAUSS[i], eta = GAUSS[j];
+    const point = elementB(nodes, xi, eta);
+    const weightedJacobian = point.determinantJ * WEIGHTS[i] * WEIGHTS[j];
+    area += weightedJacobian;
+    integrationPoints.push({ xi, eta, ...point });
+    for (let row = 0; row < 16; row++) for (let col = 0; col < 16; col++) {
+      let value = 0;
+      for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) {
+        value += point.B[a][row] * D[a][b] * point.B[b][col];
+      }
+      stiffness[row][col] += value * weightedJacobian * material.thickness;
+      if (!Number.isFinite(stiffness[row][col])) {
+        throw new Error("Q8 element stiffness contains non-finite values.");
+      }
+    }
+  }
+  if (!(area > 0) || !Number.isFinite(area)) throw new Error("Q8 element area is zero or non-finite.");
+  return { area, D, stiffness, integrationPoints };
+}
+
+/** Evaluate Q8 strain and stress at a parent-space point from its 16 nodal displacement values. */
+export function evaluateQ8ElementStateAtNaturalPoint(
+  nodes: [Node2D, Node2D, Node2D, Node2D, Node2D, Node2D, Node2D, Node2D],
+  material: PlaneStressMaterial2D,
+  displacement: [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number],
+  xi: number,
+  eta: number,
+  formulation: CSTFormulation = "plane-stress"
+): Q8PointState {
+  validateElement(nodes, material, formulation);
+  if (![xi, eta].every(Number.isFinite) || xi < -1 - 1e-9 || xi > 1 + 1e-9 || eta < -1 - 1e-9 || eta > 1 + 1e-9) {
+    throw new Error("Q8 natural coordinates must lie within [-1, 1].");
+  }
+  if (displacement.some(value => !Number.isFinite(value))) throw new Error("Q8 displacement vector must be finite.");
+  const point = elementB(nodes, Math.max(-1, Math.min(1, xi)), Math.max(-1, Math.min(1, eta)));
+  const strain = [0, 0, 0];
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 16; j++) strain[i] += point.B[i][j] * displacement[j];
+  const D = getCSTConstitutiveMatrix(material, formulation);
+  const stress = D.map(row => row.reduce((sum, value, index) => sum + value * strain[index], 0));
+  const [sx, sy, txy] = stress;
+  const sz = formulation === "plane-strain" ? material.nu * (sx + sy) : 0;
+  const vonMises = Math.sqrt(0.5 * ((sx - sy) ** 2 + (sy - sz) ** 2 + (sz - sx) ** 2) + 3 * txy * txy);
+  if ([...strain, ...stress, sz, vonMises].some(value => !Number.isFinite(value))) {
+    throw new Error("Q8 recovered strain or stress contains non-finite values.");
+  }
+  return {
+    determinantJ: point.determinantJ,
+    strain: { ex: strain[0], ey: strain[1], gammaXY: strain[2] },
+    stress: { sx, sy, txy, sz },
+    vonMises
+  };
+}
