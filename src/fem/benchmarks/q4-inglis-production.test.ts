@@ -45,8 +45,9 @@ describe("production Inglis adaptive evidence run", () => {
       maxDegreesOfFreedom: Math.min(maxDegreesOfFreedom, 3500)
     });
     expect(geometryDomainStudy.cases).toHaveLength(12);
-    expect(geometryDomainStudy.schemaVersion).toBe(3);
+    expect(geometryDomainStudy.schemaVersion).toBe(4);
     expect(geometryDomainStudy.fixedPhysics.maxCycles).toBe(0);
+    expect(geometryDomainStudy.fixedPhysics.nearHoleLayerOffsets).toEqual([0.02, 0.05, 0.1]);
     const geometryCases = geometryDomainStudy.cases.filter(item => item.family === "geometry-approximation");
     expect(new Set(geometryCases.map(item => item.nodes)).size).toBe(1);
     expect(new Set(geometryCases.map(item => item.elements)).size).toBe(1);
@@ -72,7 +73,7 @@ describe("production Inglis adaptive evidence run", () => {
       expect(item.forceBalanceRelative).toBeLessThan(1e-7);
     }
     const report = {
-      schemaVersion: 6,
+      schemaVersion: 7,
       gitCommit: process.env.GITHUB_SHA ?? "local",
       configuration: {
         meshLevels: study.cases.slice(0, 3).map(item => item.meshLevel),
@@ -89,7 +90,7 @@ describe("production Inglis adaptive evidence run", () => {
       geometryDomainStudy,
       interpretation: study.interpretation,
       limitations: [
-        "Finite square domain is not the infinite-plate analytical domain.",
+        "Finite square domain is not the infinite-plate analytical domain; the first three near-hole radial layers are held at fixed physical offsets across domain widths.",
         "Ellipse boundary is represented by straight-sided Q4 elements.",
         "Exact-point recovery removes nearest-Gauss location bias, not FE interpolation or geometry error.",
         "The near-apex gradient is a one-sided secant over [a,a+delta], not the exact point derivative.",
