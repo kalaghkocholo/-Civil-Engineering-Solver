@@ -140,7 +140,7 @@ function validateAndIndex(model: Q8Model2D) {
   return { nodeIndex, materials, elementById, edgeUse };
 }
 function edgeKey(element: Q8Element2D, edge: number): string {
-  const [a, b, mid] = EDGE_NODES[edge];
+  const [a, b] = EDGE_NODES[edge];
   return [element.nodes[a], element.nodes[b]].sort().join("|");
 }
 function validateBoundaryAction(
