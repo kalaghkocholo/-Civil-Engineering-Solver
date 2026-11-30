@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+
+declare const process: { env: Record<string, string | undefined> };
 import {
   createMatchedCookMembraneQ4Model,
   createMatchedCookMembraneQ8Model,
@@ -25,6 +27,7 @@ describe("matched-DOF Q4/Q8 Cook membrane benchmark", () => {
 
   it("compares standard, Pian-Sumihara and EAS5 Q4 against isoparametric Q8 at near-matched DOF budgets", () => {
     const study = runMatchedDofCookMembraneQ4Q8Study();
+    if (process.env.RUN_COOK_Q4_Q8_EVIDENCE === "1") console.log("COOK_Q4_Q8_JSON " + JSON.stringify({ schemaVersion: 1, commit: process.env.GITHUB_SHA ?? "local", study }));
     expect(study.rows).toHaveLength(3);
     const expectedGaps = [Math.abs(40 - 42) / 42, Math.abs(126 - 130) / 130, Math.abs(338 - 346) / 346];
     study.rows.forEach((row, index) => {
