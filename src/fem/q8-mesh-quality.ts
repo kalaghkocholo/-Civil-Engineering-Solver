@@ -88,6 +88,7 @@ function q8ShapePolynomials(): Poly[] {
 }
 const SHAPE_POLYNOMIALS = q8ShapePolynomials();
 
+/** Q8 isoparametric det(J) is represented exactly as a bivariate polynomial of degree <= 3 in each natural coordinate. */
 function determinantPolynomial(nodes: readonly Node2D[]): Poly {
   const x = zero(), y = zero();
   const originX = nodes[0].x, originY = nodes[0].y;
@@ -116,6 +117,7 @@ function transformedPowerCoefficients(p: Poly, xi0: number, xi1: number, eta0: n
   }
   return out;
 }
+/** Bernstein coefficients bound a polynomial over the unit square by their convex hull. */
 function powerToBernstein(p: Poly): number[][] {
   const b = zero();
   for (let i = 0; i <= DEGREE; i++) for (let j = 0; j <= DEGREE; j++) {
