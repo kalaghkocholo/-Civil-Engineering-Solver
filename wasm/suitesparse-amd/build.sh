@@ -40,14 +40,17 @@ rm -rf "$NATIVE_BUILD_DIR" "$WASM_BUILD_DIR"
 rm -f "$OUT_DIR/suitesparse-amd.mjs" "$OUT_DIR/suitesparse-amd.wasm" \
   "$OUT_DIR/AMD-LICENSE.txt" "$OUT_DIR/SUITESPARSE_CONFIG-LICENSE.txt" \
   "$OUT_DIR/THIRD_PARTY_NOTICES.txt" "$OUT_DIR/BUILD-METADATA.txt"
-CMAKE_ACTUAL="$(cmake --version | head -n 1)"
-echo "Checking CMake: expected '$CMAKE_VERSION'; found '$CMAKE_ACTUAL'"
-if [[ "$CMAKE_ACTUAL" != "cmake version $CMAKE_VERSION" ]]; then
+# Compare normalized version numbers, not complete tool banners. CMake prints a
+# descriptive first line, while Ninja may append a build identifier after its
+# numeric version (for example: "1.13.2 git...").
+CMAKE_ACTUAL="$(cmake --version | awk 'NR == 1 { if ($1 == "cmake" && $2 == "version") print $3; exit }')"
+echo "Checking CMake: expected '$CMAKE_VERSION'; found '${CMAKE_ACTUAL:-unrecognized}'"
+if [[ "$CMAKE_ACTUAL" != "$CMAKE_VERSION" ]]; then
   echo "CMake version mismatch; ensure the pinned Python-installed CMake is first on PATH." >&2
   exit 22
 fi
-NINJA_ACTUAL="$(ninja --version)"
-echo "Checking Ninja: expected '$NINJA_VERSION'; found '$NINJA_ACTUAL'"
+NINJA_ACTUAL="$(ninja --version | awk 'NR == 1 { print $1; exit }')"
+echo "Checking Ninja: expected '$NINJA_VERSION'; found '${NINJA_ACTUAL:-unrecognized}'"
 if [[ "$NINJA_ACTUAL" != "$NINJA_VERSION" ]]; then
   echo "Ninja version mismatch; ensure the pinned Python-installed Ninja is first on PATH." >&2
   exit 23
