@@ -51,6 +51,7 @@ export type CookMembraneQ4Q8Study = {
   reference: "Cook membrane canonical loaded-edge midpoint vertical displacement";
   referenceTipUy: number;
   stressReference: string;
+  stressIntegration: string;
   sampleCoordinates: Array<{ xi: number; eta: number; x: number; y: number }>;
   assumptions: string[];
   rows: CookMembraneMatchedRow[];
