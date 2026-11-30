@@ -59,7 +59,8 @@ describe("production Inglis adaptive evidence run", () => {
       expect(Number.isFinite(item.rmsNormalizedError)).toBe(true);
       expect(Number.isFinite(item.apexNormalizedError)).toBe(true);
       expect(Number.isFinite(item.nearApexGradientNormalizedError)).toBe(true);
-      expect(item.cyclesCompleted).toBe(0);\n      expect(item.relativeResidual).toBeLessThanOrEqual(1e-9);
+      expect(item.cyclesCompleted).toBe(0);
+      expect(item.relativeResidual).toBeLessThanOrEqual(1e-9);
       expect(item.forceBalanceRelative).toBeLessThan(1e-7);
     }
     const report = {
