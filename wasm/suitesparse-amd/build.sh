@@ -72,6 +72,7 @@ emcc -std=c11 -O3 -DNDEBUG --no-entry \
   -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sFILESYSTEM=0 \
   -sERROR_ON_UNDEFINED_SYMBOLS=1 \
   -sEXPORTED_FUNCTIONS='["_civil_amd_order","_civil_amd_version","_malloc","_free"]' \
+  -sEXPORTED_RUNTIME_METHODS='["HEAP32","HEAPF64"]' \
   -o "$OUT_DIR/suitesparse-amd.mjs"
 
 cmp "$SUITESPARSE_DIR/AMD/Doc/License.txt" "$ROOT_DIR/wasm/suitesparse-amd/AMD-LICENSE.txt"
