@@ -64,7 +64,7 @@ The selection is intentionally conservative: integrate AMD first, measure it aga
 ## 2.3 Selected WebAssembly integration architecture
 
 - Build only the pinned upstream AMD and SuiteSparse_config projects from the SuiteSparse v7.14.1 tag using the official CMake project selection; do not vendor or compile the complete SuiteSparse collection. Disable optional OpenMP, Fortran, Python, BLAS/LAPACK and unrelated packages for this AMD-only module.
-- Compile the C wrapper and static AMD library with the Emscripten toolchain. Pin the SuiteSparse tag, Emscripten SDK release, CMake/toolchain versions and build flags in CI; retain the upstream AMD BSD-3-Clause license and the relevant SuiteSparse_config notices.
+- Compile the C wrapper and static AMD library with the Emscripten toolchain. Pin and verify the SuiteSparse tag and Emscripten SDK checkout/version; record CMake, Ninja, native compiler, Node and npm versions. Explicitly export Emscripten `HEAP32` and `HEAPF64` runtime views because current Emscripten no longer exposes heap views by default. Retain the upstream AMD BSD-3-Clause license and the relevant SuiteSparse_config notices.
 - Export a narrow C ABI: validated CSC input, dimension, output permutation, status and AMD_INFO. Keep allocation/ownership inside the wrapper where practical, check every allocation and integer conversion, and never expose raw WASM heap pointers to the TypeScript solver.
 - Load the generated ES-module glue asynchronously inside a dedicated Web Worker. Run the ordering off the browser UI thread and transfer/copy typed arrays through a versioned message contract. A single-threaded WASM module is the initial target.
 - Do not enable Emscripten pthreads in this phase: browser pthreads require SharedArrayBuffer and correctly deployed COOP/COEP headers. AMD ordering itself is not a parallel factorization; adding pthread packaging now would increase deployment risk without demonstrated benefit.
@@ -122,7 +122,7 @@ Do not implement a home-grown algorithm and call it AMD. Keep the current RCM sp
 
 The following source files now implement the first end-to-end code path:
 
-- `wasm/suitesparse-amd/civil_amd_shim.c`: C11 ABI wrapper with compile-time version guard, embedded version code and CSC envelope checks.
+- `wasm/suitesparse-amd/civil_amd_shim.c`: C11 ABI wrapper with compile-time guards for both AMD 3.3.4 and SuiteSparse_config 7.14.1, embedded AMD version code and CSC envelope checks.
 - `wasm/suitesparse-amd/build.sh`: fetches the exact upstream SuiteSparse commit, builds native and wasm32 static AMD + SuiteSparse_config, runs native and WASM smoke tests, copies license notices and writes toolchain metadata.
 - `.github/workflows/suitesparse-amd-wasm.yml`: dedicated native/WASM build and real-WASM integration workflow.
 - `src/fem/suitesparse-amd-wasm-runtime.ts`: typed Emscripten memory bridge; allocations are released in a `finally` block and heap views are re-read after the native call to account for memory growth.
