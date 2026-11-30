@@ -269,7 +269,7 @@ export function runMatchedDofCookMembraneQ4Q8Study(
     { q4: { divisionsX: 3, divisionsY: 4 }, q8: { divisionsX: 2, divisionsY: 2 } },
     { q4: { divisionsX: 8, divisionsY: 6 }, q8: { divisionsX: 4, divisionsY: 4 } },
     { q4: { divisionsX: 12, divisionsY: 12 }, q8: { divisionsX: 8, divisionsY: 6 } },
-    { q4: { divisionsX: 36, divisionsY: 36 }, q8: { divisionsX: 24, divisionsY: 18 } }
+    { q4: { divisionsX: 28, divisionsY: 28 }, q8: { divisionsX: 18, divisionsY: 14 } }
   ]
 ): CookMembraneQ4Q8Study {
   if (!Array.isArray(pairs) || pairs.length === 0) throw new Error("Cook membrane Q4/Q8 study requires at least one matched pair.");
