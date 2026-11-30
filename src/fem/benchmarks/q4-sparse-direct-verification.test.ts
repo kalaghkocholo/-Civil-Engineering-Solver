@@ -109,7 +109,7 @@ function hangingCantilever(): { model: PlaneStressQ4Model; constraints: Q4Hangin
 }
 
 describe("Q4 sparse-direct verification across mesh sizes", () => {
-  it("applies a validated precomputed permutation to the actual Dirichlet-reduced Q4 system", () => {
+  it("applies a validated precomputed permutation to the actual MPC/Dirichlet-reduced Q4 system", () => {
     const { model, constraints } = hangingCantilever();
     const baseline = solveQ4_2DSparse(model, "plane-stress", {
       linearSolver: "sparse-direct",
