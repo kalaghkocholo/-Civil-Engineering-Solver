@@ -84,6 +84,14 @@ const tools = [
   }
 ];
 
+const OAUTH_SECURITY_SCHEMES = [{ type: "oauth2", scopes: ["openid", "email"] }];
+for (const tool of tools) {
+  // OpenAI ChatGPT reads the top-level declaration; _meta mirrors it for
+  // clients that still consume the backwards-compatible metadata location.
+  tool.securitySchemes = OAUTH_SECURITY_SCHEMES;
+  tool._meta = { securitySchemes: OAUTH_SECURITY_SCHEMES };
+}
+
 function send(res, status, payload) {
   res.statusCode = status;
   res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -180,17 +188,10 @@ export default async function handler(req, res) {
     res.statusCode = 204;
     return res.end();
   }
-  // Authenticate before rejecting unsupported methods. ChatGPT may probe the
-  // MCP endpoint with GET; an unauthenticated probe must receive the OAuth
-  // challenge so the client can discover the protected-resource metadata.
-  if (!(await isAuthorized(req))) {
+  if (req.method !== "POST") {
+    // Preserve a discovery challenge for clients that probe the endpoint with GET.
     res.setHeader("WWW-Authenticate", 'Bearer resource_metadata="https://civil-circleci-bridge.vercel.app/.well-known/oauth-protected-resource/api/mcp"');
-    return send(res, 401, { error: "Unauthorized. Complete OAuth authorization to access this read-only MCP server." });
-  }
-  if (req.method !== "POST") return send(res, 405, { error: "Method not allowed. Use POST." });
-
-  if (!process.env.CIRCLECI_TOKEN) {
-    return send(res, 503, { error: "CircleCI bridge is not configured. Complete the CircleCI Read-only OAuth flow and add CIRCLECI_TOKEN in Vercel environment variables." });
+    return send(res, 405, { error: "Method not allowed. Use POST." });
   }
 
   let body = req.body;
@@ -209,6 +210,29 @@ export default async function handler(req, res) {
   if (id === undefined) {
     res.statusCode = 202;
     return res.end();
+  }
+
+  // MCP discovery must work before the user links OAuth. Only actual tool
+  // execution is protected; the tools themselves declare their OAuth scheme.
+  if (body.method === "tools/call" && !(await isAuthorized(req))) {
+    const challenge = 'Bearer resource_metadata="https://civil-circleci-bridge.vercel.app/.well-known/oauth-protected-resource/api/mcp", error="invalid_token", error_description="Sign in to Civil to access CircleCI read-only tools."';
+    return send(res, 200, {
+      jsonrpc: "2.0",
+      id,
+      result: {
+        content: [{ type: "text", text: "Authentication required. Connect your Civil account to continue." }],
+        _meta: { "mcp/www_authenticate": [challenge] },
+        isError: true
+      }
+    });
+  }
+
+  if (body.method === "tools/call" && !process.env.CIRCLECI_TOKEN) {
+    return send(res, 200, {
+      jsonrpc: "2.0",
+      id,
+      result: { content: [{ type: "text", text: "Server configuration is incomplete: CIRCLECI_TOKEN is not set." }], isError: true }
+    });
   }
 
   try {
