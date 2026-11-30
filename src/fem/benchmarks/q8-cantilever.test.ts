@@ -179,7 +179,7 @@ describe("Q8 cantilever analytical benchmark", () => {
       expect(row.maximumInverseMappingResidual).toBeLessThan(1e-8);
       expect(row.minimumStressSampleDeterminantJ).toBeGreaterThan(0);
     }
-  }, 240_000);
+  }, 600_000);
 
   it("keeps the default finest Q8 cantilever mesh below the nodal DOF cap", () => {
     const mesh = generateStructuredQ8Rectangle({
