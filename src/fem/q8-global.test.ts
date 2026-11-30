@@ -93,6 +93,7 @@ describe("independent Q8 global model and assembly", () => {
     const model: Q8Model2D = { ...base, edgeTractions: [{ id: "t1", element: "e1", edge: 2, tx: 1000, ty: 0 }] };
     const result = solveQ8_2D(model);
     expect(result.solver.method).toBe("sparse-cholesky");
+    expect(result.meshQuality.jacobianStatus).toBe("valid");
     expect(result.solver.relativeResidual).toBeLessThan(1e-10);
     expect(result.forceBalance.resultant).toBeLessThan(1e-7);
     expect(Math.abs(result.momentBalance.residual)).toBeLessThan(1e-7);
