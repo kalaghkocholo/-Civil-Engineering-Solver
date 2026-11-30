@@ -52,6 +52,9 @@ describe("Q8 cantilever analytical benchmark", () => {
       expect(row.stressOverlayQuadrature7x7PointCount).toBe(1568);
       expect(row.stressOverlayQuadrature9x9PointCount).toBe(2592);
       expect(Number.isFinite(row.stressOverlayPartitionDensityRelativeDifference)).toBe(true);
+      expect(Number.isFinite(row.integratedStressRelativeL2Error5x5PhaseShifted)).toBe(true);
+      expect(Number.isFinite(row.stressOverlayPhaseShiftRelativeDifference)).toBe(true);
+      expect(row.stressOverlayPhaseShiftQuadraturePointCount).toBe(1125);
       expect(Number.isFinite(row.stressOverlayQuadrature7x7RelativeDifference)).toBe(true);
       expect(Number.isFinite(row.stressOverlayQuadrature9x9RelativeDifference)).toBe(true);
       expect(Number.isFinite(row.integratedStressRelativeL2Error5x5CoreRegion)).toBe(true);
@@ -137,6 +140,9 @@ describe("Q8 cantilever analytical benchmark", () => {
       expect(Number.isFinite(row.integratedStressRelativeL2Error7x7)).toBe(true);
       expect(Number.isFinite(row.integratedStressRelativeL2Error9x9)).toBe(true);
       expect(Number.isFinite(row.stressOverlayPartitionDensityRelativeDifference)).toBe(true);
+      expect(Number.isFinite(row.integratedStressRelativeL2Error5x5PhaseShifted)).toBe(true);
+      expect(Number.isFinite(row.stressOverlayPhaseShiftRelativeDifference)).toBe(true);
+      expect(row.stressOverlayPhaseShiftQuadraturePointCount).toBe(1125);
       expect(Number.isFinite(row.stressOverlayQuadrature7x7RelativeDifference)).toBe(true);
       expect(Number.isFinite(row.stressOverlayQuadrature9x9RelativeDifference)).toBe(true);
       expect(Number.isFinite(row.integratedStressRelativeL2Error5x5CoreRegion)).toBe(true);
