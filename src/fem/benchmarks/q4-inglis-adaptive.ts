@@ -57,6 +57,7 @@ export type Q4InglisAdaptiveComparison = {
   definition: {
     semiMajorAxis: number;
     semiMinorAxis: number;
+    geometrySegments: number;
     halfWidth: number;
     sampleOffsets: number[];
     maxCycles: number;
@@ -252,7 +253,7 @@ export function runQ4InglisAdaptiveComparison(
   return {
     definition: {
       semiMajorAxis: definition.semiMajorAxis, semiMinorAxis: definition.semiMinorAxis,
-      halfWidth: definition.halfWidth, sampleOffsets: [...definition.sampleOffsets],
+      geometrySegments: definition.geometrySegments, halfWidth: definition.halfWidth, sampleOffsets: [...definition.sampleOffsets],
       maxCycles, markingFraction, criticalZones, solver: "sparse-IC0-PCG"
     },
     rows,
