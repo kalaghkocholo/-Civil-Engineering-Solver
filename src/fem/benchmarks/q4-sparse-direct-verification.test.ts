@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PlaneStressQ4Model } from "../../domain/model";
-import { solveQ4_2DSparse } from "../plane-stress-q4-sparse";
+import { solveQ4_2DSparse, solveQ4_2DSparseWithAmdOrderingResult } from "../plane-stress-q4-sparse";
+import type { SuiteSparseAmdOrderingResult } from "../suitesparse-amd-adapter";
 
 const E = 200e9;
 const nu = 0.3;
@@ -71,6 +72,50 @@ function loadedCantilever(): PlaneStressQ4Model {
 }
 
 describe("Q4 sparse-direct verification across mesh sizes", () => {
+  it("applies a validated AMD permutation to the actual MPC/Dirichlet-reduced Q4 system", () => {
+    const model = loadedCantilever();
+    const baseline = solveQ4_2DSparse(model, "plane-stress", {
+      linearSolver: "sparse-direct",
+      ordering: "natural"
+    });
+    const dimension = baseline.dofAccounting.solverDofs;
+    const permutation = Array.from({ length: dimension }, (_, index) => dimension - index - 1);
+    const amdOrdering: SuiteSparseAmdOrderingResult = {
+      version: "3.3.4",
+      status: "ok",
+      permutation,
+      inversePermutation: [...permutation],
+      inputNonzeros: 0,
+      info: {
+        symmetry: null,
+        approximateFactorOffDiagonalNonzeros: null,
+        memoryBytes: null,
+        denseRowsOrColumns: null,
+        maximumFactorColumnNonzeros: null
+      }
+    };
+    const ordered = solveQ4_2DSparseWithAmdOrderingResult(
+      model, amdOrdering, "plane-stress"
+    );
+    expect(ordered.solver.method).toBe("sparse-direct-cholesky");
+    expect(ordered.solver.ordering).toBe("amd");
+    expect(ordered.dofAccounting).toEqual(baseline.dofAccounting);
+    expect(ordered.solver.relativeResidual).toBeLessThanOrEqual(1e-9);
+    expect(ordered.freeDofResidual).toBeLessThan(1e-3);
+    expect(ordered.forceBalance.resultant).toBeLessThan(1e-5);
+    expect(ordered.momentBalance.residual).toBeCloseTo(baseline.momentBalance.residual, 6);
+    for (const node of model.nodes) {
+      expect(ordered.displacement[node.id].ux).toBeCloseTo(baseline.displacement[node.id].ux, 8);
+      expect(ordered.displacement[node.id].uy).toBeCloseTo(baseline.displacement[node.id].uy, 8);
+      expect(ordered.reactions[node.id].rx).toBeCloseTo(baseline.reactions[node.id].rx, 2);
+      expect(ordered.reactions[node.id].ry).toBeCloseTo(baseline.reactions[node.id].ry, 2);
+    }
+    expect(() => solveQ4_2DSparse(model, "plane-stress", {
+      linearSolver: "sparse-direct",
+      ordering: "amd"
+    })).toThrow(/is asynchronous/);
+  });
+
   it("compares sparse-direct and PCG on a loaded cantilever with active free DOFs", () => {
     const model = loadedCantilever();
     const pcg = solveQ4_2DSparse(model, "plane-stress", {
