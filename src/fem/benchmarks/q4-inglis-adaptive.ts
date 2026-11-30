@@ -10,6 +10,8 @@ export type Q4InglisAdaptiveComparisonOptions = Q4InglisOptions & {
   markingFraction?: number;
   criticalZoneMultiplier?: number;
   criticalZoneRadiusFactor?: number;
+  /** One-sided secant interval used to assess the near-apex sigma_yy gradient; defaults to 0.02a. */
+  nearApexOffset?: number;
 };
 
 export type Q4InglisAdaptiveRow = {
@@ -29,6 +31,14 @@ export type Q4InglisAdaptiveRow = {
   iterations: number;
   rmsNormalizedError: number;
   maximumNormalizedError: number;
+  apexStressConcentration: number;
+  apexNormalizedError: number;
+  nearApexGradient: {
+    interval: number;
+    finiteElement: number;
+    analytical: number;
+    normalizedAbsoluteError: number;
+  };
   samples: {
     targetX: number;
     targetY: 0;
@@ -106,7 +116,9 @@ function evaluateFixedMajorAxisTargets(
 ): Pick<Q4InglisAdaptiveRow, "samples" | "rmsNormalizedError" | "maximumNormalizedError"> {
   const nodeById = new Map(model.nodes.map(node => [node.id, node]));
   const materialById = new Map(model.materials.map(material => [material.id, material]));
-  const samples = definition.sampleOffsets.map(offset => {
+  const nearApexOffset = Math.max(Number.EPSILON * definition.semiMajorAxis, 0.02 * definition.semiMajorAxis);
+  const targetOffsets = [...new Set([0, nearApexOffset, ...definition.sampleOffsets])].sort((a, b) => a - b);
+  const samples = targetOffsets.map(offset => {
     const targetX = definition.semiMajorAxis + offset;
     const targetY = 0 as const;
     for (const element of model.elements) {
@@ -145,8 +157,22 @@ function evaluateFixedMajorAxisTargets(
     throw new Error(`Adaptive Inglis QoI target (x=${targetX}, y=0) is not contained in the Q4 mesh.`);
   });
   const errors = samples.map(sample => sample.normalizedAbsoluteError);
+  const apex = samples.find(sample => sample.targetX === definition.semiMajorAxis);
+  const nearApex = samples.find(sample => Math.abs(sample.targetX - (definition.semiMajorAxis + nearApexOffset)) <= 1e-12 * definition.semiMajorAxis);
+  if (!apex || !nearApex) throw new Error("Adaptive Inglis study failed to evaluate the apex and near-apex QoI targets.");
+  const finiteElementGradient = (nearApex.finiteElementSigmaY - apex.finiteElementSigmaY) / nearApexOffset;
+  const analyticalGradient = (nearApex.analyticalSigmaY - apex.analyticalSigmaY) / nearApexOffset;
   return {
     samples,
+    apexStressConcentration: apex.finiteElementSigmaY / definition.farFieldStress,
+    apexNormalizedError: apex.normalizedAbsoluteError,
+    nearApexGradient: {
+      interval: nearApexOffset,
+      finiteElement: finiteElementGradient,
+      analytical: analyticalGradient,
+      normalizedAbsoluteError: Math.abs(finiteElementGradient - analyticalGradient)
+        / (definition.farFieldStress / definition.semiMajorAxis)
+    },
     rmsNormalizedError: Math.sqrt(errors.reduce((sum, value) => sum + value * value, 0) / errors.length),
     maximumNormalizedError: Math.max(...errors)
   };
@@ -165,9 +191,13 @@ export function runQ4InglisAdaptiveComparison(
   const maxCycles = options.maxCycles ?? 2;
   const markingFraction = options.markingFraction ?? 0.5;
   const radius = options.criticalZoneRadiusFactor ?? 0.75;
+  const nearApexOffset = options.nearApexOffset ?? 0.02 * definition.semiMajorAxis;
   const multiplier = options.criticalZoneMultiplier ?? 3;
   if (!Number.isSafeInteger(maxCycles) || maxCycles < 1 || maxCycles > 5) {
     throw new Error("Adaptive Inglis comparison maxCycles must be an integer from 1 to 5.");
+  }
+  if (!Number.isFinite(nearApexOffset) || nearApexOffset <= 0 || nearApexOffset > 0.25 * definition.semiMajorAxis) {
+    throw new Error("Adaptive Inglis near-apex offset must be positive and no greater than 0.25a.");
   }
   if (!Number.isFinite(radius) || radius <= 0 || !Number.isFinite(multiplier) || multiplier < 1) {
     throw new Error("Adaptive Inglis critical-zone radius factor must be positive and multiplier >= 1.");
@@ -227,7 +257,8 @@ export function runQ4InglisAdaptiveComparison(
     },
     rows,
     interpretation: [
-      "Both strategies start from the same mesh and compare sigma_yy at identical fixed physical major-axis targets against the Oore & Oore infinite-plate analytical field.",
+      "Both strategies start from the same mesh and compare sigma_yy at identical fixed physical major-axis targets against the Oore & Oore infinite-plate analytical field; the ellipse apex (x=a,y=0) is always included.",
+      "The apex stress concentration is compared with the analytical Inglis value 1+2a/b. A one-sided secant gradient over [a,a+delta] is reported separately; it is not presented as the exact point derivative.",
       "Stress is evaluated at the exact physical target by inverse isoparametric mapping and Q4 displacement-based recovery; the mapping residual is reported for audit.",
       "The finite square boundary and straight-sided Q4 ellipse approximation remain sources of discrepancy; exact-point recovery does not remove discretization or geometry error.",
       "The circular critical zones centered at the two ellipse tips are spatial-priority heuristics, not goal-oriented error estimators.",
