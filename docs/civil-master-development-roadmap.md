@@ -1,0 +1,370 @@
+# Civil Master Development Roadmap
+
+**Status:** Governing execution roadmap  
+**Adopted:** 2026-11-30  
+**Repository policy:** Single `main` branch; do not create development branches.  
+**Authority:** Read with [Scientific & Engineering Requirements](civil-scientific-engineering-requirements.md) and [V&V & Qualification Plan](civil-verification-validation-qualification-plan.md).
+
+## 1. North-star objective
+
+Build Civil into a professional computational mechanics application whose defined capabilities can be independently verified, solution-verified, validated where required, and qualified for stated intended uses.
+
+The practical milestone is to let a student/engineer submit a Civil analysis in place of a recognized FEA package **when the instructor/client permits it and the exact problem is inside Civil's documented qualified scope**. The report must let a reviewer inspect the model, assumptions, formulation, numerical settings, verification evidence, reference comparisons and limitations.
+
+This is not a promise of universal parity with Abaqus, ANSYS or MSC Nastran. Development is incremental and evidence-gated.
+
+## 2. Execution rules
+
+1. Preserve existing working capabilities and tests; do not weaken assertions to make a new feature pass.
+2. Continue directly on `main`; no feature branches.
+3. Inspect the current repository and CI evidence before each substantial change.
+4. Distinguish source implementation from actual execution evidence.
+5. If CI infrastructure fails before jobs execute, report infrastructure failure and do not claim tests passed or failed numerically.
+6. No new capability becomes a default until its acceptance gate is met.
+7. Keep Q4/CST as the current 2D baseline while broader formulations are developed.
+8. Keep experimental Q8 and alternative formulations explicitly labeled until their own gates pass.
+9. Do not select the second engine by reputation; use a comparative prototype and benchmark.
+10. Do not introduce a third-party hosted solver dependency. Local execution is the default architecture; a Civil-controlled server may be optional later.
+11. Review all third-party licenses, transitive dependencies, notices and distribution obligations before adoption.
+12. Keep numerical solver choice, element formulation and physical model choice as separate decisions.
+
+## 3. Roadmap stages and exit gates
+
+### Stage 0 — Requirements, SQA and evidence governance
+
+**Objective:** establish the quality system before expanding capability count.
+
+Work:
+- maintain the Scientific & Engineering Requirements;
+- maintain this roadmap and the V&V/Qualification Plan;
+- create requirements-to-test traceability;
+- define capability status vocabulary and intended-use records;
+- define benchmark data provenance, licenses and retention;
+- create a software quality plan, test plan, configuration management rules and release checklist;
+- establish reproducible CI and long-running benchmark workflow conventions.
+
+Exit gate:
+- every current capability has an explicit status and known limitations;
+- each supported analysis family maps to requirements and tests;
+- benchmark artifacts can be traced to source commit and exact input;
+- release claims are scoped and evidence-based.
+
+### Stage 1 — Qualify the 2D linear-elastic foundation
+
+**Objective:** make the existing CST/Q4 plane stress/plane strain domain defensible before broad expansion.
+
+Work:
+- audit CST and Q4 theory, implementation and recovery conventions;
+- retain analytical, MMS and patch tests;
+- test element matrix properties, rigid-body modes, integration and distorted-element behavior;
+- verify plane stress/plane strain assumptions and sign/unit conventions;
+- broaden benchmark families (bar/patch, cantilever, Cook membrane, Kirsch, Inglis, Lamé cylinder, L-shaped domain and mixed/interface cases as applicable);
+- separate singular QoIs from nonsingular convergence measures;
+- perform multi-level mesh convergence and observed-order studies where valid;
+- test reactions, force/moment equilibrium, residual normalization and constraint transformations;
+- qualify each formulation separately (standard Q4, B-bar, EAS5, Pian–Sumihara and CST);
+- compare with at least one independently configured reference implementation for selected cases;
+- produce repeatable reports and raw data.
+
+Exit gate:
+- a published capability matrix identifies the exact 2D problem classes that passed;
+- each claimed class has analytical/MMS/patch and benchmark evidence appropriate to it;
+- convergence and error criteria were predeclared and met;
+- discrepancies and limitations are documented;
+- no general 2D claim is based on one benchmark alone.
+
+Deliverable: first Civil academic qualification package for bounded 2D linear-elastic cases.
+
+### Stage 2 — Robust sparse algebra and solver manager
+
+**Objective:** make numerical solution selection mathematically compatible, scalable and diagnosable.
+
+Work:
+- classify system structure where evidence permits: symmetric/nonsymmetric and positive-definite/indefinite/singular;
+- retain dense direct as a small-model/reference path;
+- expand sparse direct paths with robust ordering and factorization diagnostics;
+- assess SuiteSparse components (AMD/CHOLMOD and related modules) with pinned, reproducible builds;
+- add suitable LDLᵀ and LU routes when justified;
+- implement and verify CG/PCG, MINRES and GMRES paths with compatible preconditioners;
+- evaluate AMG/hypre and PETSc integration for larger problems;
+- make fallback behavior explicit and auditable;
+- benchmark memory, fill, iterations, residuals and wall-clock time;
+- implement Auto, Assisted and Expert modes with rationale and safe override.
+
+Exit gate:
+- a solver compatibility matrix exists;
+- invalid solver/matrix combinations are rejected;
+- representative benchmark cases pass numerical acceptance criteria;
+- solver selection is deterministic or its nondeterminism is documented;
+- no backend is selected based on DOF count alone when matrix properties or resource estimates are material.
+
+### Stage 3 — Second-engine technology evaluation and integration
+
+**Objective:** add an independently replaceable, local-capable advanced engine without coupling Civil to a vendor API.
+
+Candidates to prototype:
+- MFEM as a strong C++ finite-element library candidate;
+- deal.II as a mature alternative for advanced FEM and hp methods;
+- MOOSE as an advanced multiphysics/solid-mechanics framework and QA architecture reference;
+- PETSc/hypre for scalable linear/nonlinear solver infrastructure;
+- SLEPc for eigenvalue problems;
+- Gmsh or other meshing tools only after mesh semantics and license review.
+
+Work:
+- freeze a versioned engine-neutral model/results contract;
+- define engine capability discovery and unsupported-feature rejection;
+- create a small, matched benchmark suite that both current Civil and candidate engines can run;
+- compare element formulations, physical assumptions, result locations and post-processing semantics;
+- compare accuracy, robustness, runtime, memory, parallel support, integration cost, maintainability and local/offline operation;
+- audit licenses of the library and all transitive dependencies;
+- build a local prototype and preserve the existing TypeScript engine as a reference/baseline;
+- create engine adapter, worker/process boundary, cancellation, logs and provenance;
+- implement cross-engine regression tests.
+
+Exit gate:
+- written technology decision record with evidence and trade-offs;
+- no external SaaS dependency;
+- contract tests pass;
+- candidate engine results are comparable for explicitly matched cases;
+- unsupported semantic differences are reported rather than silently normalized;
+- license and distribution review is complete.
+
+No candidate (including MFEM) is preselected as the final universal engine before this gate.
+
+### Stage 4 — 3D continuum and higher-order elements
+
+**Objective:** expand from qualified 2D cases to carefully bounded 3D solid analysis.
+
+Candidate sequence:
+1. TET4 and its limitations;
+2. TET10;
+3. HEX8 with full and appropriate reduced/selective integration variants;
+4. HEX20 and higher-order formulations;
+5. axisymmetric elements;
+6. mesh distortion and geometry representation;
+7. 3D stress recovery and visualization.
+
+Work:
+- derive and review element theory;
+- verify Jacobians, quadrature and DOF maps;
+- test rigid-body modes, patch/MMS and analytical cases;
+- examine volumetric/shear locking and hourglass modes;
+- test distorted and irregular meshes;
+- validate mesh generation and boundary mapping;
+- compare selected cases with analytical references and independent FEA software.
+
+Exit gate:
+- each element family has its own verification report;
+- no generic "3D supported" claim until representative 3D physics, mesh and solver cases pass;
+- result recovery and tensor conventions are documented.
+
+### Stage 5 — Structural elements, modal and stability analysis
+
+**Objective:** cover major structural-engineering university problem families.
+
+Work:
+- beam elements (Euler–Bernoulli and Timoshenko where applicable);
+- plate and shell elements with documented kinematics and locking controls;
+- consistent/lumped mass matrices;
+- modal/eigenvalue analysis with residual and mode-correlation checks;
+- linear buckling and its assumptions;
+- nonlinear stability only after geometric nonlinearity is verified;
+- harmonic and transient dynamics with time-step/frequency convergence.
+
+Exit gate:
+- analytical modal and structural benchmarks pass;
+- eigenpair residuals, mode shapes and normalization are checked;
+- buckling assumptions and imperfections are disclosed;
+- dynamic solution/time-step verification is documented.
+
+### Stage 6 — Nonlinear material and geometric mechanics
+
+**Objective:** implement nonlinear equilibrium and constitutive state management.
+
+Work:
+- small-strain plasticity (e.g. von Mises) with return mapping and consistent tangent;
+- finite-strain kinematics only after a separate theoretical design;
+- hyperelasticity and selected anisotropic models;
+- geometric nonlinearity and load stepping;
+- Newton, line search and robust convergence control;
+- path-dependent state variables and restart;
+- creep/viscoplasticity/damage only with model-specific tests.
+
+Exit gate:
+- constitutive integration and tangent tests pass;
+- patch and benchmark cases pass;
+- load-step and tolerance sensitivity are assessed;
+- energy and equilibrium behavior are documented;
+- comparison with independent references is available.
+
+### Stage 7 — Contact, fracture and advanced multiphysics
+
+**Objective:** add advanced capabilities only after nonlinear foundation is stable.
+
+Candidate work:
+- frictionless and frictional contact;
+- penalty, augmented-Lagrangian and mortar methods as justified;
+- cohesive zone and fracture mechanics;
+- J-integral and stress-intensity-factor evaluation;
+- XFEM only with dedicated formulation and verification;
+- thermal stress and other coupled physics with conservative interface contracts.
+
+Exit gate:
+- each method has theory, convergence, robustness and independent benchmark evidence;
+- contact constraints, penetration, complementarity and energy are checked;
+- singularity-aware QoIs and fracture assumptions are documented.
+
+### Stage 8 — Professional qualification and release operations
+
+**Objective:** turn qualified engineering capabilities into a maintainable product.
+
+Work:
+- complete Civil Verification, Benchmark and Validation suites;
+- capability qualification records and intended-use matrix;
+- technical theory manuals and user manuals;
+- automated report generation and reproducibility manifests;
+- regression and long-running performance suites;
+- dependency/license inventory and software bill of materials;
+- release qualification checklist and issue/anomaly process;
+- selected experimental validation campaigns;
+- independent technical review where feasible.
+
+Exit gate:
+- release notes enumerate qualified and experimental capabilities separately;
+- reproducibility package exists for each release benchmark;
+- unresolved anomalies and limitations are published;
+- no blanket parity or certification claims are made.
+
+## 4. First benchmark portfolio
+
+Build a controlled portfolio with analytical, manufactured, published and independent-code cases. Candidate problem families (not a claim that all are already complete):
+
+### 2D linear elasticity
+- constant-strain and patch tests;
+- axial bar/cantilever and affine displacement fields;
+- Cook membrane;
+- Kirsch circular-hole stress concentration;
+- Inglis elliptical-hole stress concentration;
+- Lamé thick cylinder;
+- L-shaped re-entrant corner (singular QoI handling);
+- material-interface and mixed-boundary cases;
+- distorted element and mesh quality studies.
+
+### 3D and structural mechanics
+- 3D patch/affine tests;
+- 3D cantilever and elasticity solutions;
+- tetrahedral/hexahedral convergence;
+- beam bending and shear tests;
+- plate/shell bending and membrane tests;
+- modal cantilever/beam/plate cases;
+- Euler buckling and selected plate buckling cases.
+
+### Nonlinear and advanced mechanics
+- one-element constitutive tests;
+- plastic bar and benchmark coupon;
+- large-displacement cantilever;
+- contact patch and Hertz-type contact;
+- frictional sliding;
+- fracture benchmark with a defined QoI.
+
+For each case, define geometry, material, boundary conditions, mesh, reference, QoI, sampling convention, tolerance and limitations before execution. Do not copy restricted benchmark data or manuals without permission.
+
+## 5. Engine and library decision criteria
+
+Evaluate candidates using the same representative models and report:
+- mathematical formulation coverage;
+- supported element families and integration schemes;
+- solver backends and matrix-class compatibility;
+- adaptive mesh and nonconforming constraint support;
+- nonlinear material/contact/dynamics capabilities;
+- accuracy against analytical and independent references;
+- runtime and peak memory;
+- parallel/GPU capabilities and actual reproducible benchmark evidence;
+- integration and maintenance cost;
+- local/offline execution;
+- version stability and community/support;
+- license compatibility, attribution and redistribution obligations.
+
+Potential roles:
+- MFEM/deal.II: finite-element discretization libraries to prototype;
+- MOOSE: multiphysics framework and QA architecture reference;
+- PETSc/hypre: linear/nonlinear algebra and scalable preconditioning;
+- SLEPc: eigenvalue problems;
+- SuiteSparse: sparse ordering/factorization components;
+- Gmsh: mesh generation, subject to license and integration review.
+
+A library's advertised feature list is not proof that Civil's chosen formulation, adapter or use case is correct.
+
+## 6. Product experience and reports
+
+The user-facing workflow should be:
+1. define/import model and units;
+2. validate geometry, materials, loads and constraints;
+3. choose Auto, Assisted or Expert mode;
+4. inspect the selected physical formulation, element and solver;
+5. solve with progress, cancellation and diagnostics;
+6. review numerical and solution-quality checks;
+7. refine/re-solve if justified;
+8. inspect contours, paths, histories and tables;
+9. export engineering report, verification evidence and reproducibility package.
+
+Every automatic decision must be reviewable. The report must state the engine, version, element formulation, solver, tolerances, result recovery convention and warnings.
+
+## 7. Near-term execution backlog (ordered)
+
+The next implementation work should follow this order:
+1. audit and reconcile current main-branch status against these requirements and existing roadmap;
+2. create a requirements-to-tests traceability matrix for current CST/Q4 features;
+3. create a capability qualification register with exact status and intended-use boundaries;
+4. consolidate current benchmark definitions and artifacts into a reproducible index;
+5. close outstanding CI/runner execution gaps and obtain fresh, verifiable test evidence;
+6. audit current solver manager and document matrix-class limitations;
+7. complete the second-engine technology decision prototype only after baseline contract tests exist;
+8. extend 2D qualification before expanding to 3D or nonlinear work.
+
+Do not skip directly to a new engine integration while current baseline evidence and CI reproducibility remain unclear.
+
+## 8. Governance and change control
+
+Any change to this roadmap must record:
+- the engineering reason;
+- evidence or research supporting it;
+- affected requirements and qualification records;
+- implementation and test impact;
+- risks and unresolved questions;
+- whether the change alters a qualified capability.
+
+A roadmap item is complete only when code, tests, execution evidence, documentation and limitations are all updated. Source implementation alone is not completion.
+
+## 9. Primary research and standards register
+
+Maintain and periodically re-check these sources:
+- ASME V&V 10 and relevant ASME VVUQ standards for computational solid mechanics;
+- NASA-STD-7009B and NASA-HDBK-7009B for model/simulation credibility processes;
+- NAFEMS guidance and benchmarks for FEA management, verification and validation;
+- Sandia National Laboratories V&V/UQ publications, including MMS and code verification;
+- MOOSE Software Quality Assurance and solid mechanics documentation;
+- Abaqus Verification, Benchmarks and Example Problems guides;
+- ANSYS Verification Manual and published benchmark examples;
+- Zienkiewicz, Taylor & Zhu, *The Finite Element Method: Its Basis and Fundamentals*;
+- Bathe, *Finite Element Procedures*;
+- Belytschko, Liu, Moran & Elkhodary, *Nonlinear Finite Elements for Continua and Structures*;
+- Wriggers, *Computational Contact Mechanics*;
+- Brenner & Scott, *The Mathematical Theory of Finite Element Methods*;
+- peer-reviewed and official documentation for MFEM, deal.II, PETSc, SLEPc, hypre, SuiteSparse and Gmsh.
+
+Check current editions, source provenance and licenses before incorporating any standard, paper, benchmark or proprietary example into the repository or product.
+
+## 10. Definition of done
+
+A roadmap task is done only when:
+- the implementation exists;
+- relevant automated tests exist and execute;
+- independent benchmark evidence is retained where required;
+- acceptance criteria are met;
+- documentation and capability status are updated;
+- limitations and failure modes are explicit;
+- the change is committed to `main`;
+- CI/workflow status is reported accurately.
+
+A queued workflow, a runner allocation failure or a skipped opt-in benchmark is not evidence that the underlying numerical task passed.
