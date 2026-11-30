@@ -9,6 +9,10 @@ describe("Q8 isoparametric mesh quality diagnostics", () => {
     });
     const report = assessQ8MeshQuality(mesh);
     expect(report.elementCount).toBe(2);
+    expect(report.jacobianStatus).toBe("valid");
+    expect(report.invalidElementCount).toBe(0);
+    expect(report.uncertainElementCount).toBe(0);
+    expect(report.determinantDistribution.minimum).toBeGreaterThan(0);
     expect(report.samplingGrid).toBe(5);
     expect(report.minimumDeterminant).toBeGreaterThan(0);
     expect(report.minimumScaledJacobian).toBeCloseTo(1, 12);
@@ -27,6 +31,7 @@ describe("Q8 isoparametric mesh quality diagnostics", () => {
     expect(report.maximumJacobianCondition).toBeGreaterThan(10);
     expect(report.poorElementCount).toBe(1);
     expect(report.diagnosticThresholds.maximumJacobianCondition).toBe(10);
+    expect(report.jacobianStatus).toBe("valid");
   });
 
   it("rejects folded or degenerate Q8 geometry instead of reporting misleading quality", () => {
@@ -34,7 +39,9 @@ describe("Q8 isoparametric mesh quality diagnostics", () => {
       width: 1, height: 1, divisionsX: 1, divisionsY: 1, materialId: "steel"
     });
     const nodes = mesh.nodes.map(node => node.id === "Q8N_1_0" ? { ...node, y: 2 } : node);
-    expect(() => assessQ8MeshQuality({ nodes, elements: mesh.elements })).toThrow(/Jacobian/);
+    const report = assessQ8MeshQuality({ nodes, elements: mesh.elements });
+    expect(report.jacobianStatus).toBe("invalid");
+    expect(report.invalidElementCount).toBe(1);
   });
 
   it("rejects missing nodes and duplicate element identifiers", () => {
@@ -51,3 +58,4 @@ describe("Q8 isoparametric mesh quality diagnostics", () => {
     })).toThrow(/unique/);
   });
 });
+
