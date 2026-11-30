@@ -29,7 +29,8 @@ const q8 = {
   loads: [],
   supports: [{ node: "A", ux: 0, uy: 0 }]
 };
-\nconst request: SolverRequest = {
+
+const request: SolverRequest = {
   requestId: "req-001",
   model: {
     contractVersion: SOLVER_CONTRACT_VERSION, modelId: "model-001", units: "SI",
