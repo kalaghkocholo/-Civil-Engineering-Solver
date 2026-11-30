@@ -5,35 +5,15 @@
  * edge traction/pressure Pa, and body-force density N/m^3.
  * Q8 connectivity: CCW corner nodes [1,2,3,4], then midsides [12,23,34,41].
  */
-import type { Node2D, PlaneStressMaterial2D, NodalLoad2D } from "../domain/model";
+import type {
+  Node2D, PlaneStressMaterial2D, NodalLoad2D, Q8Element2D, Q8TractionLoad2D,
+  Q8PressureLoad2D, Q8BodyForce2D, Q8Support2D, Q8Model2D
+} from "../domain/model";
 import { computeQ8ElementMatrices, q8ShapeFunctions, q8ShapeFunctionDerivatives } from "./q8-element";
 import { solveSparseCholesky } from "./sparse-cholesky";
 import { computePlanarMomentBalance } from "./equilibrium";
 import type { CSTFormulation } from "./plane-stress-cst";
 
-export type Q8Element2D = {
-  id: string;
-  nodes: [string, string, string, string, string, string, string, string];
-  material: string;
-};
-export type Q8TractionLoad2D = {
-  id: string; element: string; edge: 0 | 1 | 2 | 3; tx: number; ty: number;
-};
-export type Q8PressureLoad2D = {
-  id: string; element: string; edge: 0 | 1 | 2 | 3; pressure: number;
-};
-export type Q8BodyForce2D = { id: string; element: string; bx: number; by: number };
-export type Q8DirichletCondition2D = { node: string; ux: number | null; uy: number | null };
-export type Q8Model2D = {
-  nodes: Node2D[];
-  materials: PlaneStressMaterial2D[];
-  elements: Q8Element2D[];
-  loads: NodalLoad2D[];
-  supports: Q8DirichletCondition2D[];
-  edgeTractions?: Q8TractionLoad2D[];
-  edgePressures?: Q8PressureLoad2D[];
-  bodyForces?: Q8BodyForce2D[];
-};
 export type Q8GlobalAssembly = {
   stiffness: Map<number, number>[];
   force: number[];
