@@ -1,0 +1,37 @@
+import { describe, expect, it } from "vitest";
+import { runMatchedDofQ4Q8CantileverStudy } from "./q4-q8-matched-dof-cantilever";
+
+describe("matched-DOF Q4 versus Q8 cantilever evidence", () => {
+  it("compares displacement and Gauss-point stress errors under common physical conditions", () => {
+    const study = runMatchedDofQ4Q8CantileverStudy();
+    expect(study.reference).toBe("Timoshenko beam approximation");
+    expect(study.stressReference).toBe("Euler-Bernoulli bending stress distribution");
+    expect(study.rows).toHaveLength(2);
+    for (const row of study.rows) {
+      expect(row.q4.family).toBe("Q4");
+      expect(row.q8.family).toBe("Q8");
+      expect(row.q4.nodalDofs).toBeGreaterThan(0);
+      expect(row.q8.nodalDofs).toBeGreaterThan(0);
+      expect(row.q4.solverDofs).toBeGreaterThan(0);
+      expect(row.q8.solverDofs).toBeGreaterThan(0);
+      expect(row.dofGap).toBeLessThanOrEqual(0.04);
+      for (const family of [row.q4, row.q8]) {
+        expect(family.tipDeflection).toBeGreaterThan(0);
+        expect(family.relativeDeflectionError).toBeGreaterThanOrEqual(0);
+        expect(Number.isFinite(family.stressRmsNormalizedError)).toBe(true);
+        expect(Number.isFinite(family.stressMaximumNormalizedError)).toBe(true);
+        expect(family.forceBalanceRelative).toBeLessThan(1e-8);
+        expect(family.momentBalanceRelative).toBeLessThan(1e-8);
+        expect(Number.isFinite(family.solverRelativeResidual)).toBe(true);
+      }
+    }
+    expect(study.assumptions.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("rejects invalid mesh pairs and empty studies", () => {
+    expect(() => runMatchedDofQ4Q8CantileverStudy([])).toThrow(/at least one/);
+    expect(() => runMatchedDofQ4Q8CantileverStudy([
+      { q4: { divisionsX: 4, divisionsY: 3 }, q8: { divisionsX: 2, divisionsY: 2 } }
+    ])).toThrow(/even Y/);
+  });
+});
