@@ -1,0 +1,60 @@
+# Q8 cantilever: physical-point stress convergence protocol
+
+**Implementation:** `src/fem/q8-element.ts`, `src/fem/benchmarks/q8-cantilever.ts`  
+**Status:** implemented study protocol; numerical evidence must be generated and reviewed separately.
+
+## Purpose
+
+The existing Timoshenko tip-deflection comparison is retained as a one-dimensional displacement reference. It is not an exact solution of the complete two-dimensional elasticity problem. This protocol adds independent stress-recovery and mesh-convergence diagnostics; it does not replace the displacement QoI.
+
+## Physical-point stress recovery
+
+`evaluateQ8ElementStateAtPhysicalPoint` accepts one Q8 element, its material, its 16 nodal displacement components, and a physical coordinate `(x,y)`. It:
+
+1. solves the inverse isoparametric map using damped Newton iterations;
+2. checks the physical mapping residual and that the recovered natural coordinates lie in the reference square;
+3. evaluates strain and stress from the displacement-based Q8 B matrix at the recovered natural coordinate;
+4. returns stress, strain, determinant of the Jacobian, natural coordinates, requested physical coordinate and mapping residual.
+
+It does not use the nearest Gauss point or extrapolated/averaged nodal stress. The routine is element-local; the benchmark locates the containing element and invokes it.
+
+## Stress reference and sign convention
+
+For a rectangular beam of length (L), height (H), thickness (t), and downward end resultant (P), let (x) be measured from the clamp and (y) from the section centreline. The benchmark uses the Airy/Saint-Venant far-field approximation
+
+[
+\sigma_{xx}^{SV}=\frac{12P(L-x)y}{tH^3},\qquad
+\sigma_{yy}^{SV}=0,
+]
+
+[
+\tau_{xy}^{SV}=-\frac{3P}{2tH}
+\left(1-\frac{4y^2}{H^2}\right).
+]
+
+This is a semi-analytical far-field comparison, not an exact solution satisfying the complete clamped-end and loaded-end boundary conditions. The clamp and loaded-end boundary layers are therefore excluded from stress acceptance metrics. Peak stress at a clamp corner is not a convergence target.
+
+## Physical sampling and norms
+
+- Twelve fixed physical points: (x/L\in\{0.23,0.47,0.73\}) and (y/H\in\{-0.37,-0.13,0.13,0.37\}), where the transverse coordinate is centred.
+- A mesh-independent physical quadrature overlay uses 8 by 4 subcells over (0.2L\le x\le0.8L), (|y|\le0.4H), with 2 by 2 Gauss points per subcell (128 points).
+- Signed (sigma_{xx}), (sigma_{yy}), and (	au_{xy}) are retained. The tensor contraction is (Delta\sigma:\Delta\sigma=\Delta\sigma_{xx}^2+\Delta\sigma_{yy}^2+2\Delta\tau_{xy}^2); von Mises alone is not used as the convergence metric.
+- `pointStressRelativeL2Error` is the tensor-normalized error at the 12 fixed physical points.
+- `integratedStressRelativeL2Error` is the overlay-integrated tensor (L_2) error relative to the semi-analytical field.
+- `interMeshStressRelativeL2Difference` compares consecutive meshes at the same 128 physical quadrature points, not at equal Gauss-point indices.
+- `stressObservedOrderFromPrevious` is computed from successive integrated errors and the reported geometric-mean refinement ratio. It is diagnostic, not proof of an asymptotic regime.
+
+The displacement and stress observed orders are separate quantities. No universal pass threshold is encoded; tolerances require review of the resulting multi-level evidence, quadrature sensitivity, residuals, equilibrium and mapping residuals.
+
+## Default mesh sequence and resource cap
+
+The default sequence is 6×2, 12×4, 24×8 and 36×12 Q8 elements. It provides four levels while keeping the finest structured mesh at 1,393 nodes / 2,786 nodal DOFs, below the study's 4,000-DOF cap. The last refinement ratio is calculated from both axis ratios and is not assumed to be exactly two.
+
+## Limitations and next evidence gates
+
+1. The Airy/Saint-Venant field is approximate and should not be interpreted as an exact global 2D reference.
+2. The selected interior region and point set are fixed protocol choices; a sensitivity study of excluded end strips and sample placement remains useful.
+3. Four levels permit an observed-order diagnostic but do not by themselves establish asymptotic convergence.
+4. No numerical study result or pass/fail conclusion is implied by this implementation document.
+5. A separate analytical/manufactured 2D elasticity reference and an independent solver comparison would strengthen validation.
+6. Zienkiewicz–Zhu superconvergent patch recovery remains a separate future a-posteriori estimator; it is not substituted for direct displacement-based physical-point stress evaluation here.
