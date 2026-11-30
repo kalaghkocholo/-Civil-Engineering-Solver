@@ -24,6 +24,12 @@ describe("Q8 cantilever analytical benchmark", () => {
       expect(row.freeDofResidual).toBeLessThan(1e-4);
     }
     expect(study.rows[2].relativeDeflectionError).toBeLessThan(study.rows[0].relativeDeflectionError);
+    expect(study.rows[0].refinementRatioFromPrevious).toBeNull();
+    expect(study.rows[0].observedOrderFromPrevious).toBeNull();
+    for (const row of study.rows.slice(1)) {
+      expect(row.refinementRatioFromPrevious).toBeGreaterThan(1);
+      if (row.observedOrderFromPrevious !== null) expect(Number.isFinite(row.observedOrderFromPrevious)).toBe(true);
+    }
   });
 
   it("rejects invalid resolutions and invalid material or load parameters", () => {
@@ -34,5 +40,11 @@ describe("Q8 cantilever analytical benchmark", () => {
     expect(() => runQ8CantileverStudy([
       { divisionsX: 2, divisionsY: 1 }, { divisionsX: 4, divisionsY: 2 }
     ], { youngsModulus: 0 })).toThrow(/positive dimensions/);
+    expect(() => runQ8CantileverStudy([
+      { divisionsX: 4, divisionsY: 2 }, { divisionsX: 2, divisionsY: 1 }
+    ])).toThrow(/ordered from coarse to fine/);
+    expect(() => runQ8CantileverStudy([
+      { divisionsX: 4, divisionsY: 2 }, { divisionsX: 4, divisionsY: 2 }
+    ])).toThrow(/ordered from coarse to fine/);
   });
 });
