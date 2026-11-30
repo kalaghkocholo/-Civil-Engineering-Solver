@@ -7,6 +7,7 @@
 /artifacts/amd-build.log
 /artifacts/amd-integration.log
 /artifacts/suitesparse-amd-integration.json
+/artifacts/suitesparse-amd-q4-integration.json
 /public/wasm/suitesparse-amd.mjs
 /public/wasm/suitesparse-amd.wasm
 /public/wasm/AMD-LICENSE.txt
