@@ -28,6 +28,9 @@ try {
   assert.equal(info[3], 1);
   assert.ok(Number.isFinite(info[9]));
   assert.ok(Number.isFinite(info[13]));
+  // Invalid row indices must be rejected by the C ABI before entering AMD.
+  module.HEAP32[aiPtr / 4] = n;
+  assert.equal(module._civil_amd_order(n, apPtr, aiPtr, pPtr, infoPtr), -2);
 } finally {
   wasm._free(infoPtr); wasm._free(pPtr); wasm._free(aiPtr); wasm._free(apPtr);
 }
