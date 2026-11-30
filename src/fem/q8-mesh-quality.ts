@@ -1,5 +1,4 @@
 import type { Node2D, Q8Model2D } from "../domain/model";
-import { evaluateElementGeometryMapping2D } from "./element-mapping";
 import { q8ShapeFunctionDerivatives, q8ShapeFunctions } from "./q8-element";
 
 export type Q8JacobianStatus = "valid" | "invalid" | "uncertain";
@@ -193,8 +192,15 @@ export function assessQ8MeshQuality(
     let maximumJacobianCondition = 0;
     for (const xi of SAMPLE_COORDINATES) for (const eta of SAMPLE_COORDINATES) {
       const derivatives = q8ShapeFunctionDerivatives(xi, eta);
-      const mapping = evaluateElementGeometryMapping2D(nodes, { values: q8ShapeFunctions(xi, eta), dXi: derivatives.dXi, dEta: derivatives.dEta });
-      const { j00, j01, j10, j11, determinant } = mapping.jacobian;
+      const values = q8ShapeFunctions(xi, eta);
+      let j00 = 0, j01 = 0, j10 = 0, j11 = 0;
+      for (let nodeIndex = 0; nodeIndex < 8; nodeIndex++) {
+        j00 += derivatives.dXi[nodeIndex] * nodes[nodeIndex].x;
+        j01 += derivatives.dEta[nodeIndex] * nodes[nodeIndex].x;
+        j10 += derivatives.dXi[nodeIndex] * nodes[nodeIndex].y;
+        j11 += derivatives.dEta[nodeIndex] * nodes[nodeIndex].y;
+      }
+      const determinant = j00 * j11 - j01 * j10;
       if (determinant < minimumDeterminant) { minimumDeterminant = determinant; minimumAt = { xi, eta }; }
       const scale = Math.max(Math.abs(j00), Math.abs(j01), Math.abs(j10), Math.abs(j11));
       if (!(scale > 0) || !Number.isFinite(scale)) throw new Error(`Q8 element ${element.id} has a degenerate Jacobian.`);
@@ -206,7 +212,7 @@ export function assessQ8MeshQuality(
       const sigmaMax = Math.sqrt(0.5 * (frobeniusSquared + discriminant));
       const sigmaMin = Math.abs(normalizedDeterminant) / sigmaMax;
       const condition = sigmaMax / sigmaMin;
-      if (![determinant, scaledJacobian, condition].every(Number.isFinite)) throw new Error(`Q8 element ${element.id} has non-finite Jacobian quality.`);
+      if (![determinant, scaledJacobian].every(Number.isFinite) || Number.isNaN(condition)) throw new Error(`Q8 element ${element.id} has non-finite Jacobian quality.`);
       minimumScaledJacobian = Math.min(minimumScaledJacobian, scaledJacobian);
       maximumJacobianCondition = Math.max(maximumJacobianCondition, condition);
     }
