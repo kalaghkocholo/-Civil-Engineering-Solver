@@ -9,7 +9,7 @@ export type Q4InglisGeometryDomainStudyOptions = {
   nu?: number;
   thickness?: number;
   /** Controlled sensitivity cases are deliberately non-adaptive (cycle zero only). */
-  maxCycles?: 0;
+  maxCycles?: number;
   maxDegreesOfFreedom?: number;
   circumferentialDivisions?: number;
   radialDivisions?: number;
