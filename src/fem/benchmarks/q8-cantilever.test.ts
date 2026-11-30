@@ -93,7 +93,10 @@ describe("Q8 cantilever analytical benchmark", () => {
       rows: study.rows
     };
     console.log("Q8_CANTILEVER_STRESS_JSON " + JSON.stringify(evidence));
-    expect(study.rows).toHaveLength(4);
+    expect(study.rows).toHaveLength(6);
+    expect(study.rows.map(row => [row.divisionsX, row.divisionsY])).toEqual([
+      [6, 2], [9, 3], [12, 4], [18, 6], [24, 8], [36, 12]
+    ]);
     for (const row of study.rows) {
       expect(row.nodalDofs).toBeLessThanOrEqual(4000);
       expect(row.forceBalanceRelative).toBeLessThan(1e-8);
