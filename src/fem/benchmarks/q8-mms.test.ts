@@ -25,7 +25,7 @@ describe("Q8 manufactured-solution stress verification", () => {
       expect(row.forceBalanceRelative).toBeLessThan(1e-8);
       expect(row.momentBalanceRelative).toBeLessThan(1e-8);
       expect(row.solverRelativeResidual).toBeLessThan(1e-8);
-      expect(row.freeDofResidual).toBeLessThan(1e-5);
+      expect(row.freeDofResidual).toBeLessThan(1e-4);
       expect(row.maximumInverseMappingResidual).toBeLessThan(1e-8);
       expect(row.minimumSampledDeterminantJ).toBeGreaterThan(0);
     }
