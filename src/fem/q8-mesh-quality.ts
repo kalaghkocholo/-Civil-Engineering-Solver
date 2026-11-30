@@ -11,6 +11,7 @@ export type Q8ElementQuality = {
   maximumJacobianCondition: number;
   poor: boolean;
   certificationDepth: number;
+  certificationBoxes: number;
 };
 export type Q8MeshQualityReport = {
   elementCount: number;
@@ -28,6 +29,7 @@ export type Q8MeshQualityReport = {
     method: "bernstein-subdivision";
     arithmetic: "outward-rounded IEEE-754 interval arithmetic";
     maxDepth: number;
+    maxBoxesPerElement: number;
     tolerance: number;
   };
   diagnosticThresholds: { minimumScaledJacobian: number; maximumJacobianCondition: number };
@@ -41,6 +43,7 @@ const SAMPLE_COORDINATES = [-1, -0.5, 0, 0.5, 1] as const;
 const DEFAULT_MIN_SCALED_JACOBIAN = 0.2;
 const DEFAULT_MAX_JACOBIAN_CONDITION = 10;
 const DEFAULT_MAX_CERTIFICATION_DEPTH = 12;
+const DEFAULT_MAX_CERTIFICATION_BOXES = 1024;
 const BINOMIAL = [[1], [1, 1], [1, 2, 1], [1, 3, 3, 1]];
 
 const roundingBuffer = new ArrayBuffer(8);
@@ -189,8 +192,11 @@ function powerToBernstein(p: Poly): Poly {
   return b;
 }
 function certifyPositive(
-  polynomial: Poly, box: [number, number, number, number], tolerance: number, depth: number, maxDepth: number
+  polynomial: Poly, box: [number, number, number, number], tolerance: number, depth: number, maxDepth: number,
+  budget: { visited: number; maximum: number }
 ): { status: Q8JacobianStatus; deepest: number } {
+  if (budget.visited >= budget.maximum) return { status: "uncertain", deepest: depth };
+  budget.visited++;
   const [xi0, xi1, eta0, eta1] = box;
   const coefficients = powerToBernstein(transformedPowerCoefficients(polynomial, xi0, xi1, eta0, eta1)).flat();
   if (coefficients.every(value => value[0] > tolerance)) return { status: "valid", deepest: depth };
@@ -205,7 +211,7 @@ function certifyPositive(
   let allValid = true;
   let deepest = depth;
   for (const childBox of childBoxes) {
-    const child = certifyPositive(polynomial, childBox, tolerance, depth + 1, maxDepth);
+    const child = certifyPositive(polynomial, childBox, tolerance, depth + 1, maxDepth, budget);
     deepest = Math.max(deepest, child.deepest);
     if (child.status === "invalid") return { status: "invalid", deepest };
     if (child.status !== "valid") allValid = false;
@@ -217,6 +223,7 @@ export type Q8MeshQualityOptions = {
   minimumScaledJacobian?: number;
   maximumJacobianCondition?: number;
   maxCertificationDepth?: number;
+  maxCertificationBoxes?: number;
 };
 export function assessQ8MeshQuality(
   model: Pick<Q8Model2D, "nodes" | "elements">,
@@ -225,7 +232,9 @@ export function assessQ8MeshQuality(
   const minScaled = options.minimumScaledJacobian ?? DEFAULT_MIN_SCALED_JACOBIAN;
   const maxCondition = options.maximumJacobianCondition ?? DEFAULT_MAX_JACOBIAN_CONDITION;
   const maxDepth = options.maxCertificationDepth ?? DEFAULT_MAX_CERTIFICATION_DEPTH;
-  if (!(minScaled >= 0 && minScaled <= 1) || !(maxCondition >= 1) || !Number.isInteger(maxDepth) || maxDepth < 0 || maxDepth > 12) {
+  const maxBoxes = options.maxCertificationBoxes ?? DEFAULT_MAX_CERTIFICATION_BOXES;
+  if (!(minScaled >= 0 && minScaled <= 1) || !(maxCondition >= 1) || !Number.isInteger(maxDepth) || maxDepth < 0 || maxDepth > 12
+    || !Number.isInteger(maxBoxes) || maxBoxes < 1 || maxBoxes > 8191) {
     throw new Error("Q8 quality thresholds or certification depth are invalid.");
   }
   if (!model.nodes.length || !model.elements.length) throw new Error("Q8 mesh quality assessment requires nodes and elements.");
@@ -251,7 +260,8 @@ export function assessQ8MeshQuality(
     if (!(geometryScale > 0) || !Number.isFinite(geometryScale)) throw new Error(`Q8 element ${element.id} has degenerate geometry.`);
     const tolerance = geometryScale * geometryScale * 256 * Number.EPSILON;
     maximumTolerance = Math.max(maximumTolerance, tolerance);
-    const certification = certifyPositive(polynomial, [-1, 1, -1, 1], tolerance, 0, maxDepth);
+    const budget = { visited: 0, maximum: maxBoxes };
+    const certification = certifyPositive(polynomial, [-1, 1, -1, 1], tolerance, 0, maxDepth, budget);
     let minimumSampledDeterminant = Number.POSITIVE_INFINITY;
     let minimumAt = { xi: 0, eta: 0 };
     let minimumScaledJacobian = Number.POSITIVE_INFINITY;
@@ -286,7 +296,8 @@ export function assessQ8MeshQuality(
       elementId: element.id, jacobianStatus: certification.status, minimumSampledDeterminant, minimumSampledDeterminantAt: minimumAt,
       minimumScaledJacobian, maximumJacobianCondition,
       poor: minimumScaledJacobian < minScaled || maximumJacobianCondition > maxCondition,
-      certificationDepth: certification.deepest
+      certificationDepth: certification.deepest,
+      certificationBoxes: budget.visited
     };
   });
   const determinants = elements.map(element => element.minimumSampledDeterminant).sort((a, b) => a - b);
@@ -312,6 +323,7 @@ export function assessQ8MeshQuality(
       method: "bernstein-subdivision",
       arithmetic: "outward-rounded IEEE-754 interval arithmetic",
       maxDepth,
+      maxBoxesPerElement: maxBoxes,
       tolerance: maximumTolerance
     },
     diagnosticThresholds: { minimumScaledJacobian: minScaled, maximumJacobianCondition: maxCondition },
