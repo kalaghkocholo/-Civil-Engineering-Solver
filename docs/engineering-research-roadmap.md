@@ -710,3 +710,23 @@ Implemented on `main` after the original homogeneous/chained hanging-node regres
 
 **Evidence boundary:** the graph-level benchmark code is committed but no timing result exists yet. The separated factor-solve stage includes matrix permutation application and triangular solves; it is not pure factorization time. It excludes Worker overhead. It is not a production Q4 performance benchmark.
 
+
+
+## 14.19 Q4 reduced-system AMD integration and matched evidence harness (2026-11-30)
+
+- [x] Refactored Q4 sparse analysis into one shared preparation and result-recovery path; the existing PCG and sparse-direct paths retain their public synchronous API.
+- [x] Added asynchronous `solveQ4_2DSparseWithSuiteSparseAmd`: assemble once, apply the existing affine MPC transformation and Dirichlet elimination, order the exact free-DOF reduced matrix in the AMD Worker, and solve with the validated permutation.
+- [x] Added `solveQ4WithManagedSolverAsync` as the managed opt-in entry point. The synchronous manager rejects AMD selection rather than silently falling back.
+- [x] Added a deterministic Q4 regression test using a supplied reverse permutation; verifies displacement, reactions, residuals, force balance and DOF accounting against the Natural sparse-direct baseline. This is a permutation-integration test, not a real AMD algorithm test.
+- [x] Added a test-only synchronous native-module hook for running the actual generated WASM AMD implementation in Node without using a browser Worker.
+- [x] Added an opt-in real-WASM Q4 12x4 cantilever benchmark comparing Natural, RCM, exact minimum-degree and actual SuiteSparse AMD. It emits full-solve medians, AMD stage timings, factor nonzeros/fill-in and numerical-equivalence diagnostics.
+- [x] Added strict runtime validation of CSC pointer monotonicity, row-index range/order/uniqueness before WASM allocations; malformed fixtures must fail before native code is called.
+- [x] Worker timeouts terminate the worker and reject queued requests; request IDs wrap safely within the signed 31-bit space.
+- [ ] Execute native smoke tests, build the pinned WASM binary, run TypeScript typecheck and all targeted regression/integration tests on a real runner. Latest jobs still show runner ID 0, empty runner name and no steps.
+- [ ] Review the graph-level and Q4 JSON artifacts; do not infer performance from source code or stub-based tests.
+- [ ] Add an irregular/unstructured Q4 topology and larger sparse matrices before considering any production ordering default change.
+- [ ] Measure browser Worker startup/transfer overhead and browser memory on supported deployment targets.
+- [ ] Only after evidence, evaluate whether AMD should be offered in user-facing solver settings; the default remains unchanged.
+
+**Evidence boundary:** Q4 reduced-system integration and test harnesses are implemented in source, but actual native/WASM build, real AMD execution and Q4 timing evidence remain unverified until the dedicated workflow can execute. The synchronous native-module hook is for tests/benchmarks only; production browser use is through the asynchronous Worker entry point.
+
