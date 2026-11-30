@@ -1,6 +1,6 @@
 import type { Node2D, PlaneStressMaterial2D } from "../domain/model";
 import { getCSTConstitutiveMatrix, type CSTFormulation } from "./plane-stress-cst";
-import { computeQ4ElementMatrices, type Q4IntegrationPoint } from "./q4-element";
+import { computeQ4ElementMatrices, q4ShapeFunctionDerivatives, type Q4IntegrationPoint } from "./q4-element";
 
 export type Q4PianSumiharaElementMatrices = {
   area: number;
@@ -138,6 +138,7 @@ export function computeQ4PianSumiharaElementMatrices(
 }
 
 export function recoverQ4PianSumiharaElementState(
+  nodes: [Node2D, Node2D, Node2D, Node2D],
   matrices: Q4PianSumiharaElementMatrices,
   displacement: [number, number, number, number, number, number, number, number],
   material: PlaneStressMaterial2D,
@@ -193,7 +194,14 @@ export function evaluateQ4PianSumiharaStateAtNaturalPoint(
   if ([sx, sy, txy, ex, ey, gammaXY, sz, vonMises].some(value => !Number.isFinite(value))) {
     throw new Error("Pian–Sumihara point recovery produced non-finite values.");
   }
-  const integrationPoint = matrices.integrationPoints[0];
-  return { xi, eta, determinantJ: integrationPoint.determinantJ,
+  const derivatives = q4ShapeFunctionDerivatives(Math.max(-1, Math.min(1, xi)), Math.max(-1, Math.min(1, eta)));
+  let xXi = 0, xEta = 0, yXi = 0, yEta = 0;
+  for (let i = 0; i < 4; i++) {
+    xXi += derivatives.dXi[i] * nodes[i].x; xEta += derivatives.dEta[i] * nodes[i].x;
+    yXi += derivatives.dXi[i] * nodes[i].y; yEta += derivatives.dEta[i] * nodes[i].y;
+  }
+  const determinantJ = xXi * yEta - xEta * yXi;
+  if (!(determinantJ > 0) || !Number.isFinite(determinantJ)) throw new Error("Pian–Sumihara point mapping has a non-positive Jacobian.");
+  return { xi, eta, determinantJ,
     strain: { ex, ey, gammaXY }, stress: { sx, sy, txy, sz }, vonMises };
 }
