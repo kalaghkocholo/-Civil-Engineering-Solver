@@ -49,6 +49,14 @@ describe("matched-DOF Q4/Q8 Cook membrane benchmark", () => {
         expect(result.factorNonzeros).toBeGreaterThan(0);
       }
     });
+    for (let formulationIndex = 0; formulationIndex < 3; formulationIndex++) {
+      expect(study.rows[0].q4[formulationIndex].relativeErrorToReference)
+        .toBeGreaterThan(study.rows[1].q4[formulationIndex].relativeErrorToReference);
+      expect(study.rows[1].q4[formulationIndex].relativeErrorToReference)
+        .toBeGreaterThan(study.rows[2].q4[formulationIndex].relativeErrorToReference);
+    }
+    expect(study.rows[0].q8.relativeErrorToReference).toBeGreaterThan(study.rows[1].q8.relativeErrorToReference);
+    expect(study.rows[1].q8.relativeErrorToReference).toBeGreaterThan(study.rows[2].q8.relativeErrorToReference);
     expect(study.rows[1].dofGapByQ4Formulation.standard).toBeLessThan(0.04);
     expect(study.rows[2].dofGapByQ4Formulation.standard).toBeLessThan(0.03);
   }, 60_000);
