@@ -21,7 +21,7 @@ export type CookMembraneFamilyResult = {
   momentBalanceRelative: number;
   freeDofResidual: number;
   linearSolverRelativeResidual: number;
-  solverMethod: "sparse-direct-cholesky" | "sparse-cholesky";
+  solverMethod: "sparse-direct-cholesky" | "sparse-cholesky" | "jacobi-preconditioned-conjugate-gradient" | "incomplete-cholesky-zero-fill-pcg";
   factorNonzeros: number;
 };
 export type CookMembraneMatchedRow = {
