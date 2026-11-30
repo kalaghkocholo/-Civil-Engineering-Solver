@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - name: Install pinned native build tools
+      - name: Install native build prerequisites
         run: |
           sudo apt-get update
           sudo apt-get install --yes build-essential python3-venv
