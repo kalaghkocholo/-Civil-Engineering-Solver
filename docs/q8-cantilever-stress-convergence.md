@@ -41,14 +41,14 @@ This is a semi-analytical far-field comparison, not an exact solution satisfying
 - Signed (sigma_{xx}), (sigma_{yy}), and (	au_{xy}) are retained. The tensor contraction is (Delta\sigma:\Delta\sigma=\Delta\sigma_{xx}^2+\Delta\sigma_{yy}^2+2\Delta\tau_{xy}^2); von Mises alone is not used as the convergence metric.
 - `pointStressRelativeL2Error` is the tensor-normalized error at the 12 fixed physical points.
 - `integratedStressRelativeL2Error` is the overlay-integrated tensor (L_2) error relative to the semi-analytical field.
-- `interMeshStressRelativeL2Difference` compares consecutive meshes at the same 128 physical quadrature points, not at equal Gauss-point indices.
+- `interMeshStressRelativeL2Difference` compares consecutive meshes at the same 288 physical quadrature points, not at equal Gauss-point indices.
 - `stressObservedOrderFromPrevious` is computed from successive integrated errors and the reported geometric-mean refinement ratio. It is diagnostic, not proof of an asymptotic regime.
 
-The displacement and stress observed orders are separate quantities. No universal pass threshold is encoded; tolerances require review of the resulting multi-level evidence, quadrature sensitivity, residuals, equilibrium and mapping residuals.
+The displacement and stress observed orders are separate quantities. Each row also reports `refinementRatioXFromPrevious` and `refinementRatioYFromPrevious`; scalar observed orders are suppressed for non-proportional refinement. No universal pass threshold is encoded; tolerances require review of the resulting multi-level evidence, quadrature sensitivity, residuals, equilibrium and mapping residuals.
 
 ## Default mesh sequence and resource cap
 
-The default sequence is 6×2, 12×4, 24×8 and 36×12 Q8 elements. It provides four levels while keeping the finest structured mesh at 1,393 nodes / 2,786 nodal DOFs, below the study's 4,000-DOF cap. The last refinement ratio is calculated from both axis ratios and is not assumed to be exactly two.
+The default sequence is 6×2, 12×4, 24×8 and 36×12 Q8 elements. It provides four levels while keeping the finest structured mesh at 1,825 nodes / 3,650 nodal DOFs, below the study's 4,000-DOF cap. Both directional refinement ratios are reported. A scalar observed order is emitted only when the two axes are refined by the same ratio; otherwise the order is null to avoid masking anisotropic refinement effects. The geometric-mean ratio remains a compact mesh-size diagnostic, not a substitute for directional information.
 
 ## Limitations and next evidence gates
 
