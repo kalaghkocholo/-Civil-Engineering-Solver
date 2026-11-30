@@ -81,7 +81,10 @@ emcc -std=c11 -O3 -DNDEBUG --no-entry \
   -o "$OUT_DIR/suitesparse-amd.mjs"
 
 cmp "$SUITESPARSE_DIR/AMD/Doc/License.txt" "$ROOT_DIR/wasm/suitesparse-amd/AMD-LICENSE.txt"
+grep -Fq "SuiteSparse_config, Copyright (c) 2012-2023, Timothy A. Davis." "$SUITESPARSE_DIR/SuiteSparse_config/SuiteSparse_config.h"
+grep -Fq "SPDX-License-Identifier: BSD-3-clause" "$SUITESPARSE_DIR/SuiteSparse_config/SuiteSparse_config.h"
 cp "$ROOT_DIR/wasm/suitesparse-amd/AMD-LICENSE.txt" "$OUT_DIR/AMD-LICENSE.txt"
+cp "$ROOT_DIR/wasm/suitesparse-amd/SUITESPARSE_CONFIG-LICENSE.txt" "$OUT_DIR/SUITESPARSE_CONFIG-LICENSE.txt"
 cp "$ROOT_DIR/wasm/suitesparse-amd/THIRD_PARTY_NOTICES.txt" "$OUT_DIR/THIRD_PARTY_NOTICES.txt"
 cat > "$OUT_DIR/BUILD-METADATA.txt" <<EOF
 SuiteSparse tag: v7.14.1
