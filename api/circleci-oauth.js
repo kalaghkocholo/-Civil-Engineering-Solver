@@ -4,7 +4,8 @@
  * iPhone-friendly flow: CircleCI requires a loopback redirect URI. Safari may
  * be unable to connect to that local address; the user can copy the resulting
  * callback URL from the address bar and paste it into this page to complete
- * the PKCE exchange. The access token is shown once and must be stored in
+ * the PKCE exchange. Each tab carries its own signed session in the POST form,
+ * avoiding cross-tab cookie overwrites. The access token is shown once and must be stored in
  * Vercel as CIRCLECI_TOKEN. It is never written to source or a URL.
  *
  * Required Vercel Production env:
@@ -141,16 +142,18 @@ async function startAuthorization(req, res) {
   auth.searchParams.set("code_challenge_method", "S256");
   auth.searchParams.set("state", state);
   return page(res, 200, "Authorize Civil's read-only CircleCI access",
-    `<ol><li>Tap <a href="${escapeHtml(auth.toString())}" target="_blank" rel="noopener noreferrer">Continue to CircleCI authorization</a>.</li><li>On CircleCI, choose <strong>Read</strong> only. If your organization uses SSO, authorize the Civil repository's organization.</li><li>After Allow, CircleCI redirects to a local address. If Safari says it cannot open the page, copy the complete URL from the address bar, return to this tab, and paste it below.</li></ol><form method="post" action="/api/circleci-oauth?action=exchange"><label for="callback">Full redirected callback URL</label><textarea id="callback" name="callback_url" required placeholder="http://127.0.0.1:19876/callback?code=...&state=..."></textarea><button type="submit">Exchange code securely</button></form><p>This page expires in 10 minutes. If it expires, start again. The authorization code is single-use.</p>`);
+    `<ol><li>Tap <a href="${escapeHtml(auth.toString())}" target="_blank" rel="noopener noreferrer">Continue to CircleCI authorization</a>.</li><li>On CircleCI, choose <strong>Read</strong> only. If your organization uses SSO, authorize the Civil repository's organization.</li><li>After Allow, CircleCI redirects to a local address. If Safari says it cannot open the page, copy the complete URL from the address bar, return to this tab, and paste it below.</li></ol><form method="post" action="/api/circleci-oauth?action=exchange"><input type="hidden" name="session_token" value="${escapeHtml(session)}"><label for="callback">Full redirected callback URL</label><textarea id="callback" name="callback_url" required placeholder="http://127.0.0.1:19876/callback?code=...&state=..."></textarea><button type="submit">Exchange code securely</button></form><p>This page expires in 10 minutes. If it expires, start again. The authorization code is single-use.</p>`);
 }
 
 async function exchangeCode(req, res) {
   const secret = process.env.MCP_ACCESS_TOKEN;
   if (!secret) return page(res, 503, "Server not configured", "<p>MCP_ACCESS_TOKEN is missing in Vercel.</p>");
-  const session = decodeSession(getCookie(req), secret);
+  const body = parseBody(req);
+  // Prefer the signed per-tab form token. The cookie is only a backward-compatible
+  // fallback because another OAuth tab can overwrite the shared cookie.
+  const session = decodeSession(String(body.session_token || ""), secret) || decodeSession(getCookie(req), secret);
   clearCookie(res);
   if (!session) return page(res, 400, "Authorization session expired", '<p>Return to <a href="/api/circleci-oauth?action=start">start authorization</a> and try again.</p>');
-  const body = parseBody(req);
   let callback;
   try {
     callback = new URL(String(body.callback_url || ""));
