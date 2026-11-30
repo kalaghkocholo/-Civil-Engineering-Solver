@@ -16,7 +16,12 @@ export type Q4InglisAdaptiveRow = {
   strategy: "global-dorfler" | "critical-zone-weighted";
   nodes: number;
   elements: number;
+  /** Final free reduced-system dimension actually solved. */
   dofs: number;
+  nodalDofs: number;
+  independentDofs: number;
+  mpcDependentDofs: number;
+  dirichletConstrainedDofs: number;
   cyclesCompleted: number;
   stopReason: string;
   relativeResidual: number;
@@ -189,7 +194,12 @@ export function runQ4InglisAdaptiveComparison(
     const qoi = evaluateFixedMajorAxisTargets(result.model, result.solve, definition);
     return {
       strategy, nodes: result.model.nodes.length, elements: result.model.elements.length,
-      dofs: 2 * result.model.nodes.length, cyclesCompleted: result.cyclesCompleted,
+      dofs: result.solve.dofAccounting.solverDofs,
+      nodalDofs: result.solve.dofAccounting.nodalDofs,
+      independentDofs: result.solve.dofAccounting.independentDofs,
+      mpcDependentDofs: result.solve.dofAccounting.mpcDependentDofs,
+      dirichletConstrainedDofs: result.solve.dofAccounting.dirichletConstrainedDofs,
+      cyclesCompleted: result.cyclesCompleted,
       stopReason: result.stopReason, relativeResidual: result.solve.solver?.relativeResidual ?? Number.NaN,
       forceBalanceRelative: result.solve.forceBalance.resultant
         / (2 * definition.halfWidth * definition.thickness * definition.farFieldStress),
