@@ -21,7 +21,7 @@ describe("matched-DOF Q4/Q8 Cook membrane benchmark", () => {
     expect(q8Nodes.get(q8.tipNodeId)?.y).toBe(52);
     expect(q4.model.edgeTractions).toHaveLength(4);
     expect(q8.model.edgeTractions).toHaveLength(2);
-    expect(() => createMatchedCookMembraneQ4Model({ divisionsX: 4, divisionsY: 3 })).not.toThrow();
+    expect(() => createMatchedCookMembraneQ4Model({ divisionsX: 4, divisionsY: 3 })).toThrow(/even Y/);
     expect(() => createMatchedCookMembraneQ8Model({ divisionsX: 2, divisionsY: 3 })).toThrow(/even Y/);
   });
 
