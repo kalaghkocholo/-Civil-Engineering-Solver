@@ -1,4 +1,4 @@
-name: Q8 cantilever stress convergence evidence
+name: Q8 six-level cantilever stress convergence evidence
 
 on:
   push:
@@ -25,7 +25,7 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - name: Run four-level physical stress convergence study
+      - name: Run six-level physical stress convergence study
         env:
           RUN_Q8_CANTILEVER_STRESS_EVIDENCE: "1"
         run: |
