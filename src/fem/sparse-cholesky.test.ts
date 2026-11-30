@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { solveSparseCholesky, type SparseSymmetricRows } from "./sparse-cholesky";
+import { computeSparseCholeskyOrdering, solveSparseCholesky, solveSparseCholeskyWithPermutation, type SparseSymmetricRows } from "./sparse-cholesky";
 
 function matrix(entries: [number, number, number][], dimension: number): SparseSymmetricRows {
   const rows = Array.from({ length: dimension }, () => new Map<number, number>());
@@ -82,6 +82,23 @@ describe("natural-order sparse Cholesky kernel", () => {
     expect(() => solveSparseCholesky(A, [1, 1], { ordering: "amd" })).toThrow(/precomputed permutation/);
     expect(() => solveSparseCholesky(A, [1, 1], { ordering: "amd", orderingPermutation: [0, 0] })).toThrow(/bijection/);
     expect(() => solveSparseCholesky(A, [1, 1], { ordering: "natural", orderingPermutation: [0, 1] })).toThrow(/only with ordering=amd/);
+  });
+
+  it("separates deterministic ordering from the factor-and-solve stage", () => {
+    const leaves = 8;
+    const entries: [number, number, number][] = [[0, 0, leaves + 1]];
+    for (let leaf = 1; leaf <= leaves; leaf++) entries.push([leaf, 0, -1], [leaf, leaf, 2]);
+    const A = matrix(entries, leaves + 1);
+    const rhs = Array.from({ length: leaves + 1 }, (_, index) => index + 1);
+    const baseline = solveSparseCholesky(A, rhs);
+    for (const ordering of ["natural", "rcm", "minimum-degree"] as const) {
+      const permutation = computeSparseCholeskyOrdering(A, ordering);
+      const result = solveSparseCholeskyWithPermutation(A, rhs, ordering, permutation);
+      expect(permutation).toHaveLength(A.length);
+      expect(new Set(permutation).size).toBe(A.length);
+      expect(result.relativeResidual).toBeLessThan(1e-12);
+      for (let i = 0; i < rhs.length; i++) expect(result.solution[i]).toBeCloseTo(baseline.solution[i], 12);
+    }
   });
 
   it("rejects invalid ordering and malformed upper-triangular input", () => {
