@@ -53,7 +53,7 @@ jobs:
           NODE_BIN="$(dirname "$(command -v node)")"
           source "$EMSDK/emsdk_env.sh"
           export PATH="$NODE_BIN:$PATH"
-          export CIVIL_AMD_WASM_OUT_DIR="$GITHUB_WORKSPACE/artifacts/amd-wasm"
+          export CIVIL_AMD_WASM_OUT_DIR="$GITHUB_WORKSPACE/public/wasm"
           export CIVIL_AMD_WORK_DIR="$RUNNER_TEMP/civil-amd-build"
           mkdir -p artifacts
           set -o pipefail
@@ -61,10 +61,11 @@ jobs:
       - name: Run real WASM-to-Cholesky integration evidence
         env:
           RUN_SUITE_SPARSE_AMD_INTEGRATION: "1"
-          CIVIL_AMD_WASM_MODULE: ${{ github.workspace }}/artifacts/amd-wasm/suitesparse-amd.mjs
+          CIVIL_AMD_WASM_MODULE: ${{ github.workspace }}/public/wasm/suitesparse-amd.mjs
         run: |
           npm ci
           npm run typecheck
+          npm run build
           mkdir -p artifacts
           set -o pipefail
           npx vitest run src/fem/suitesparse-amd-adapter.test.ts src/fem/suitesparse-amd-wasm-runtime.test.ts src/fem/suitesparse-amd-solver.test.ts src/fem/sparse-cholesky.test.ts src/fem/suitesparse-amd-wasm.integration.test.ts src/fem/benchmarks/q4-sparse-direct-verification.test.ts src/fem/benchmarks/q4-suitesparse-amd.integration.test.ts src/fem/solver-manager.test.ts --reporter=verbose --no-color 2>&1 | tee artifacts/amd-integration.log
@@ -78,7 +79,8 @@ jobs:
         with:
           name: suitesparse-amd-3.3.4-wasm-${{ github.sha }}
           path: |
-            artifacts/amd-wasm
+            public/wasm
+            dist/wasm
             artifacts/amd-build.log
             artifacts/amd-integration.log
             artifacts/suitesparse-amd-integration.json
