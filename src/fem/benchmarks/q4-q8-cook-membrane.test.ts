@@ -62,9 +62,11 @@ describe("matched-DOF Q4/Q8 Cook membrane benchmark", () => {
         expect(result.vonMisesRelativeErrorToFineQ8Reference).not.toBeNull();
         expect(result.stressTensorRelativeErrorToFineQ8Reference!).toBeGreaterThanOrEqual(0);
       }
-      expect(row.q4.every(result => result.stressSamples.map(sample => [sample.x, sample.y]).toEqual(
-        study.sampleCoordinates.map(sample => [sample.x, sample.y])
-      ))).toBe(true);
+      for (const result of row.q4) {
+        expect(result.stressSamples.map(sample => [sample.x, sample.y])).toEqual(
+          study.sampleCoordinates.map(sample => [sample.x, sample.y])
+        );
+      }
       expect(row.q8.stressSamples.map(sample => [sample.x, sample.y])).toEqual(
         study.sampleCoordinates.map(sample => [sample.x, sample.y])
       );
