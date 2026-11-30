@@ -1,5 +1,6 @@
 #include <stdint.h>
 #include <stdio.h>
+#include "amd.h"
 #include <stdlib.h>
 int civil_amd_version(void);
 int civil_amd_order(int32_t, const int32_t *, const int32_t *, int32_t *, double *);
