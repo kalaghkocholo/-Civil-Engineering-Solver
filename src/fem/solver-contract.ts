@@ -13,7 +13,7 @@ export const SOLVER_CONTRACT_VERSION = 1 as const;
 export type SolverAnalysis =
   | { type: "linear-static"; elementFamily: "truss-2d" }
   | { type: "linear-static"; elementFamily: "cst-2d"; formulation: "plane-stress" | "plane-strain" }
-  | { type: "linear-static"; elementFamily: "q4-2d" | "q8-2d"; formulation: "plane-stress" | "plane-strain" };
+  | { type: "linear-static"; elementFamily: "q4-2d"; formulation: "plane-stress" | "plane-strain" }\n  | { type: "linear-static"; elementFamily: "q8-2d"; formulation: "plane-stress" | "plane-strain" };
 
 export type SolverModelData =
   | { analysis: Extract<SolverAnalysis, { elementFamily: "truss-2d" }>; model: Model }
@@ -375,7 +375,7 @@ export function validateSolverModelEnvelope(value: unknown): asserts value is So
     if (analysis.formulation !== "plane-stress" && analysis.formulation !== "plane-strain") {
       throw new Error("Continuum solver model requires an explicit plane-stress or plane-strain formulation.");
     }
-    validateContinuumPayload(value.model, analysis.elementFamily);
+    if (analysis.elementFamily === "q8-2d") validateQ8Payload(value.model);\n    else validateContinuumPayload(value.model, analysis.elementFamily);
     return;
   }
   throw new Error("Unsupported element family in solver model envelope.");
