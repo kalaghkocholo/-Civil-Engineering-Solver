@@ -24,7 +24,7 @@ describe("independent geometry and field mapping", () => {
   it("keeps Q8 curved geometry derivatives separate from a four-node field space", () => {
     const nodes = [
       { x: -1, y: -1 }, { x: 1, y: -1 }, { x: 1, y: 1 }, { x: -1, y: 1 },
-      { x: 0, y: -1.1 }, { x: 1.1, y: 0 }, { x: 0, y: 1.1 }, { x: -1.1, y: 0 }
+      { x: 0.05, y: -1.12 }, { x: 1.18, y: 0.08 }, { x: -0.03, y: 1.16 }, { x: -1.09, y: -0.04 }
     ];
     const xi = 0.23, eta = -0.31;
     const q8 = q8ShapeFunctionDerivatives(xi, eta);
