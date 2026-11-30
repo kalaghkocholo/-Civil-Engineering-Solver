@@ -25,7 +25,7 @@ fi
 test "$(git -C "$EMSDK" rev-parse HEAD)" = "$EMSDK_COMMIT"
 
 if [[ ! -d "$SUITESPARSE_DIR/.git" ]]; then
-  git clone --filter=blob:none --no-checkout https://github.com/DrTimothyAldenDavis/SuiteSparse.git "$SUITESPARSE_DIR"
+  git clone --filter=blob:none --no-checkout --depth=1 https://github.com/DrTimothyAldenDavis/SuiteSparse.git "$SUITESPARSE_DIR"
 fi
 git -C "$SUITESPARSE_DIR" fetch --depth=1 origin "$SUITESPARSE_COMMIT"
 git -C "$SUITESPARSE_DIR" fetch --depth=1 origin "refs/tags/v7.14.1:refs/tags/v7.14.1"
