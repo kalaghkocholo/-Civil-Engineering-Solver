@@ -221,7 +221,8 @@ export function evaluateQ8ElementStateAtPhysicalPoint(
   const targetX = x - origin.x, targetY = y - origin.y;
   const geometryScale = Math.max(...localNodes.map(a => Math.max(...localNodes.map(b => Math.hypot(a.x - b.x, a.y - b.y)))));
   if (!(geometryScale > 0) || !Number.isFinite(geometryScale)) throw new Error("Q8 element has degenerate physical dimensions.");
-  const residualTolerance = Math.max(geometryScale * 1e-10, geometryScale * 64 * Number.EPSILON);
+  const coordinateScale = Math.max(Math.abs(x), Math.abs(y), ...nodes.map(node => Math.max(Math.abs(node.x), Math.abs(node.y))));
+  const residualTolerance = Math.max(geometryScale * 1e-10, coordinateScale * 4 * Number.EPSILON);
   const map = (xi: number, eta: number) => {
     const derivatives = q8ShapeFunctionDerivatives(xi, eta);
     return evaluateElementGeometryMapping2D(localNodes, {
