@@ -1,5 +1,6 @@
 import type { Node2D, PlaneStressMaterial2D } from "../domain/model";
 import { getCSTConstitutiveMatrix, type CSTFormulation } from "./plane-stress-cst";
+import { evaluateElementGeometryMapping2D, transformFieldShapeDerivatives2D } from "./element-mapping";
 
 /**
  * Eight-node serendipity quadrilateral reference kernel.
@@ -77,31 +78,25 @@ export function q8ShapeFunctionDerivatives(xi: number, eta: number): { dXi: numb
 
 function elementB(nodes: readonly Node2D[], xi: number, eta: number) {
   const derivatives = q8ShapeFunctionDerivatives(xi, eta);
-  let j00 = 0, j01 = 0, j10 = 0, j11 = 0;
-  for (let i = 0; i < 8; i++) {
-    j00 += derivatives.dXi[i] * nodes[i].x;
-    j01 += derivatives.dEta[i] * nodes[i].x;
-    j10 += derivatives.dXi[i] * nodes[i].y;
-    j11 += derivatives.dEta[i] * nodes[i].y;
-  }
-  const determinantJ = j00 * j11 - j01 * j10;
-  if (!Number.isFinite(determinantJ) || determinantJ <= 0) {
-    throw new Error("Q8 element has a non-positive or invalid Jacobian determinant.");
-  }
-  const inv00 = j11 / determinantJ, inv01 = -j01 / determinantJ;
-  const inv10 = -j10 / determinantJ, inv11 = j00 / determinantJ;
-  const dX = derivatives.dXi.map((value, i) => inv00 * value + inv01 * derivatives.dEta[i]);
-  const dY = derivatives.dXi.map((value, i) => inv10 * value + inv11 * derivatives.dEta[i]);
+  const mapping = evaluateElementGeometryMapping2D(nodes, {
+    values: q8ShapeFunctions(xi, eta),
+    dXi: derivatives.dXi,
+    dEta: derivatives.dEta
+  });
+  const fieldDerivatives = transformFieldShapeDerivatives2D(
+    derivatives.dXi,
+    derivatives.dEta,
+    mapping.jacobian
+  );
   const B = Array.from({ length: 3 }, () => Array(16).fill(0) as number[]);
   for (let i = 0; i < 8; i++) {
-    B[0][2 * i] = dX[i];
-    B[1][2 * i + 1] = dY[i];
-    B[2][2 * i] = dY[i];
-    B[2][2 * i + 1] = dX[i];
+    B[0][2 * i] = fieldDerivatives.dX[i];
+    B[1][2 * i + 1] = fieldDerivatives.dY[i];
+    B[2][2 * i] = fieldDerivatives.dY[i];
+    B[2][2 * i + 1] = fieldDerivatives.dX[i];
   }
-  return { determinantJ, B };
+  return { determinantJ: mapping.jacobian.determinant, B };
 }
-
 function validateElement(nodes: readonly Node2D[], material: PlaneStressMaterial2D, formulation: CSTFormulation): void {
   if (nodes.length !== 8 || new Set(nodes.map(node => node.id)).size !== 8
     || nodes.some(node => !Number.isFinite(node.x) || !Number.isFinite(node.y))) {
