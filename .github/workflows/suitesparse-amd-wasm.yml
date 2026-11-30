@@ -36,8 +36,8 @@ jobs:
         shell: bash
         run: |
           git clone --filter=blob:none --no-checkout --depth=1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
-          git -C "$RUNNER_TEMP/emsdk" fetch --depth=1 origin 9146b21a8350e85c9934cf570f7a6ceb7470623b
-          git -C "$RUNNER_TEMP/emsdk" checkout --detach 9146b21a8350e85c9934cf570f7a6ceb7470623b
+          git -C "$RUNNER_TEMP/emsdk" fetch --depth=1 origin a7c808831a666cc903fedb906c171a718cd97341
+          git -C "$RUNNER_TEMP/emsdk" checkout --detach a7c808831a666cc903fedb906c171a718cd97341
           "$RUNNER_TEMP/emsdk/emsdk" install 7.0.1
           "$RUNNER_TEMP/emsdk/emsdk" activate 7.0.1
           echo "EMSDK=$RUNNER_TEMP/emsdk" >> "$GITHUB_ENV"
