@@ -1,8 +1,9 @@
-import type { PlaneStressCSTModel, PlaneStressQ4Model } from "../domain/model";
+import type { PlaneStressCSTModel, PlaneStressQ4Model, Q8Model2D } from "../domain/model";
 import { solveCST2D, type CSTFormulation } from "./plane-stress-cst";
 import { solveCST2DSparse } from "./plane-stress-cst-sparse";
 import { solveQ4_2D, type Q4ElementFormulation } from "./plane-stress-q4";
 import { solveQ4_2DSparse } from "./plane-stress-q4-sparse";
+import { solveQ8_2D } from "./q8-global";
 import { runKirschConvergenceStudy, generatePlateWithCircularHole, evaluateKirschBenchmark, type PlateHoleBenchmarkOptions } from "./benchmarks/plate-hole";
 import { runQ4CantileverStudy } from "./benchmarks/q4-cantilever";
 import { runQ4KirschConvergenceStudy, runQ4KirschStressRecoveryStudy, type Q4KirschOptions } from "./benchmarks/q4-kirsch";
@@ -15,6 +16,7 @@ type Q4SparseOrdering = "natural" | "rcm" | "minimum-degree";
 type WorkerTask =
   | { task: "solve"; model: PlaneStressCSTModel; method: SolverMethod; formulation: CSTFormulation }
   | { task: "solve-q4"; model: PlaneStressQ4Model; method: Q4SolverMethod; formulation: CSTFormulation; ordering?: Q4SparseOrdering; elementFormulation?: Q4ElementFormulation }
+  | { task: "solve-q8"; model: Q8Model2D; formulation: CSTFormulation; options?: { integrationOrder?: 3 | 5; boundaryIntegrationOrder?: 3 | 5; ordering?: "natural" | "rcm" | "minimum-degree"; maxDof?: number } }
   | { task: "kirsch-study" }
   | { task: "kirsch-benchmark"; method: SolverMethod; options?: PlateHoleBenchmarkOptions }
   | { task: "q4-cantilever-study" }
@@ -44,6 +46,8 @@ workerScope.onmessage = (event: MessageEvent<WorkerRequest>) => {
         : request.method === "sparse-direct"
           ? solveQ4_2DSparse(request.model, request.formulation, { linearSolver: "sparse-direct", ordering: request.ordering ?? "rcm", elementFormulation: request.elementFormulation ?? "standard" })
           : solveQ4_2DSparse(request.model, request.formulation, { elementFormulation: request.elementFormulation ?? "standard" });
+    } else if (request.task === "solve-q8") {
+      data = solveQ8_2D(request.model, request.formulation, request.options);
     } else if (request.task === "kirsch-study") {
       data = runKirschConvergenceStudy();
     } else if (request.task === "kirsch-benchmark") {
