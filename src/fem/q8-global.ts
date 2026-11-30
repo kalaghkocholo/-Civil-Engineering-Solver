@@ -12,6 +12,7 @@ import { computeQ8ElementMatrices, q8ShapeFunctions, q8ShapeFunctionDerivatives 
 import { solveSparseCholesky } from "./sparse-cholesky";
 import { computePlanarMomentBalance } from "./equilibrium";
 import type { CSTFormulation } from "./plane-stress-cst";
+import { assessQ8MeshQuality, type Q8MeshQualityReport } from "./q8-mesh-quality";
 
 // Preserve the original solver-module type exports while keeping their
 // canonical definitions in the engineering domain layer.
@@ -42,6 +43,7 @@ export type Q8GlobalSolveResult = {
   momentBalance: ReturnType<typeof computePlanarMomentBalance>;
   freeDofResidual: number;
   dofAccounting: { nodalDofs: number; dirichletConstrainedDofs: number; solverDofs: number };
+  meshQuality: Q8MeshQualityReport;
 };
 
 const GAUSS = [-Math.sqrt(3 / 5), 0, Math.sqrt(3 / 5)] as const;
@@ -336,11 +338,14 @@ function multiply(rows: Map<number, number>[], vector: number[]): number[] {
 export function solveQ8_2D(
   model: Q8Model2D,
   formulation: CSTFormulation = "plane-stress",
-  options: { integrationOrder?: 3 | 5; boundaryIntegrationOrder?: 3 | 5; ordering?: "natural" | "rcm" | "minimum-degree"; maxDof?: number } = {}
+  options: { integrationOrder?: 3 | 5; boundaryIntegrationOrder?: 3 | 5; ordering?: "natural" | "rcm" | "minimum-degree"; maxDof?: number; allowUncertainJacobian?: boolean } = {}
 ): Q8GlobalSolveResult {
   const maxDof = options.maxDof ?? 4000;
   if (!Number.isInteger(maxDof) || maxDof < 1) throw new Error("Q8 maxDof must be a positive integer.");
   if (2 * model.nodes.length > maxDof) throw new Error("Q8 global DOF limit exceeded before assembly.");
+  const meshQuality = assessQ8MeshQuality(model);
+  if (meshQuality.jacobianStatus === "invalid") throw new Error("Q8 mesh contains an element with a non-positive Jacobian; solve was blocked.");
+  if (meshQuality.jacobianStatus === "uncertain" && !options.allowUncertainJacobian) throw new Error("Q8 mesh Jacobian positivity could not be certified; refine the geometry or explicitly allow uncertain Jacobians.");
   const assembly = assembleQ8GlobalSystem(model, formulation, options.integrationOrder ?? 3, options.boundaryIntegrationOrder ?? 3);
   const prescribed = new Map<number, number>();
   const supportNodes = new Set<string>();
@@ -398,6 +403,7 @@ export function solveQ8_2D(
     displacement, reactions,
     solver: { method: "sparse-cholesky", relativeResidual: solved.relativeResidual, dimension: solved.dimension, factorNonzeros: solved.factorNonzeros },
     forceBalance, momentBalance, freeDofResidual,
-    dofAccounting: { nodalDofs: assembly.dofCount, dirichletConstrainedDofs: fixed.size, solverDofs: free.length }
+    dofAccounting: { nodalDofs: assembly.dofCount, dirichletConstrainedDofs: fixed.size, solverDofs: free.length },
+    meshQuality
   };
 }
