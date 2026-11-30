@@ -8,7 +8,7 @@ describe("production Inglis achieved-DOF budget sweep", () => {
   it.skipIf(!enabled)("records a two-strategy achieved-DOF sweep as JSON", () => {
     const maxCycles = Number(process.env.INGLIS_MAX_CYCLES ?? "2");
     const maxDof = Number(process.env.INGLIS_MAX_DOF ?? "3500");
-    if (!Number.isSafeInteger(maxCycles) || maxCycles < 1 || maxCycles > 2) throw new Error("INGLIS_MAX_CYCLES must be 1 or 2.");
+    if (!Number.isSafeInteger(maxCycles) || maxCycles < 1 || maxCycles > 5) throw new Error("INGLIS_MAX_CYCLES must be an integer from 1 to 5.");
     if (![3500, 5000, 8000].includes(maxDof)) throw new Error("INGLIS_MAX_DOF must be 3500, 5000 or 8000.");
     const budgetCaps = [1500, 2000, 2500, 3000, 3500, 4000, 5000, 6000, 7000, 8000].filter(cap => cap <= maxDof);
     const study = runQ4InglisDofBudgetStudy({
