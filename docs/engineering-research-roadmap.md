@@ -755,3 +755,16 @@ Implemented on `main` after the original homogeneous/chained hanging-node regres
 - [ ] Review the real WASM build logs and JSON benchmark artifacts before making any ordering performance decision.
 
 **Evidence boundary:** Worker protocol validation and test source are committed; the fake-Worker tests are not execution evidence. Native AMD, generated WASM, actual browser Worker operation, Q4 numerical equivalence and performance remain unverified until the dedicated workflow runs on a real runner. Production ordering defaults remain unchanged.
+
+
+## 14.22 Governing scientific requirements and master execution baseline (2026-11-30)
+
+The following documents are now the governing product and execution baseline for future Civil development:
+
+- [Scientific & Engineering Requirements](civil-scientific-engineering-requirements.md)
+- [Verification, Validation & Qualification Plan](civil-verification-validation-qualification-plan.md)
+- [Master Development Roadmap](civil-master-development-roadmap.md)
+
+They formalize the goal of producing independently reviewable and reproducible analyses for explicitly qualified problem classes; the distinction between code verification, solution verification and physical validation; Auto/Assisted/Expert solver-control modes; a versioned engine-neutral model/results contract; a local-first second-engine architecture; and evidence-gated development from the existing 2D linear-elastic foundation toward 3D, structural, dynamic and nonlinear capabilities.
+
+**Execution rule:** future work must be traceable to these requirements and roadmap gates. The documents define the target and method; they do not upgrade current feature status or imply that unimplemented capabilities are available. Current implementation, CI evidence and known limitations must continue to be reported separately and truthfully.
