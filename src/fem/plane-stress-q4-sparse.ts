@@ -21,6 +21,7 @@ import { assessQ4SolutionEquilibrium } from "./q4-solution-diagnostics";
 import type { Q4FormulationSelection } from "./q4-formulation-advisor";
 
 export const MAX_SPARSE_Q4_DOF = 10_000;
+export const MAX_SPARSE_Q4_DIRECT_SOLVER_DOF = 2_000;
 export type SparseQ4Options = { tolerance?: number; maxIterations?: number; preconditioner?: "auto" | "jacobi" | "ichol0"; linearSolver?: "pcg" | "sparse-direct"; ordering?: "natural" | "rcm" | "minimum-degree" | "amd"; elementFormulation?: Q4ElementFormulation | "auto"; formulationBehavior?: Q4FormulationBehavior };
 export type SparseQ4AmdTimings = {
   assemblyMs: number;
@@ -728,7 +729,7 @@ export function solveQ4_2DSparse(
     const lowerRows = reducedRows.map((row, index) => new Map(
       [...row].filter(([column, coefficient]) => column <= index && coefficient !== 0)
     ));
-    const direct = solveSparseCholesky(lowerRows, rhs, { maxDimension: 2_000, ordering: (options.ordering ?? "rcm") as "natural" | "rcm" | "minimum-degree" });
+    const direct = solveSparseCholesky(lowerRows, rhs, { maxDimension: MAX_SPARSE_Q4_DIRECT_SOLVER_DOF, ordering: (options.ordering ?? "rcm") as "natural" | "rcm" | "minimum-degree" });
     solved = { solution: direct.solution, iterations: 0, relativeResidual: direct.relativeResidual };
     preconditioner = { apply: residual => residual, method: "sparse-direct-cholesky", diagonalShift: 0 };
     directDiagnostics = { factorNonzeros: direct.factorNonzeros, fillInNonzeros: direct.fillInNonzeros, ordering: direct.ordering };
@@ -774,7 +775,7 @@ function solvePreparedQ4WithAmdOrdering(
 ): SparsePlaneStressQ4Result {
   const factorStartedAt = q4MonotonicNow();
   const direct = solveSparseCholeskyWithAmdPermutation(
-    lowerRows, prepared.rhs, amdOrdering, { maxDimension: 2_000 }
+    lowerRows, prepared.rhs, amdOrdering, { maxDimension: MAX_SPARSE_Q4_DIRECT_SOLVER_DOF }
   );
   const permutationFactorAndSolveMs = q4MonotonicNow() - factorStartedAt;
   const preconditioner: Preconditioner = {
@@ -831,6 +832,9 @@ export async function solveQ4_2DSparseWithSuiteSparseAmd(
   }, hangingNodeConstraints);
   const assemblyMs = q4MonotonicNow() - assemblyStartedAt;
   const orderingStartedAt = q4MonotonicNow();
+  if (prepared.rhs.length > MAX_SPARSE_Q4_DIRECT_SOLVER_DOF) {
+    throw new Error(`Q4 sparse-direct solver limit exceeded: maximum ${MAX_SPARSE_Q4_DIRECT_SOLVER_DOF} free DOFs, reduced system requires ${prepared.rhs.length}.`);
+  }
   const lowerRows = q4LowerRows(prepared);
   const amdOrdering = await orderSparseMatrixWithSuiteSparseAmd(lowerRows, { timeoutMs: amdTimeoutMs });
   const orderingMs = q4MonotonicNow() - orderingStartedAt;
@@ -858,6 +862,9 @@ export function solveQ4_2DSparseWithAmdNativeModule(
   }, hangingNodeConstraints);
   const assemblyMs = q4MonotonicNow() - assemblyStartedAt;
   const orderingStartedAt = q4MonotonicNow();
+  if (prepared.rhs.length > MAX_SPARSE_Q4_DIRECT_SOLVER_DOF) {
+    throw new Error(`Q4 sparse-direct solver limit exceeded: maximum ${MAX_SPARSE_Q4_DIRECT_SOLVER_DOF} free DOFs, reduced system requires ${prepared.rhs.length}.`);
+  }
   const lowerRows = q4LowerRows(prepared);
   const amdOrdering = createSuiteSparseAmdAdapter(nativeModule).order(lowerRows);
   const orderingMs = q4MonotonicNow() - orderingStartedAt;
