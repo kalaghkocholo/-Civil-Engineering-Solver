@@ -24,6 +24,7 @@ if [[ -z "${EMSDK:-}" || ! -d "$EMSDK/upstream/emscripten" ]]; then
   exit 20
 fi
 test "$(git -C "$EMSDK" rev-parse HEAD)" = "$EMSDK_COMMIT"
+grep -Fq "\"$EMSDK_VERSION\": \"$EMSCRIPTEN_RELEASES_COMMIT\"" "$EMSDK/emscripten-releases-tags.json"
 
 if [[ ! -d "$SUITESPARSE_DIR/.git" ]]; then
   git clone --filter=blob:none --no-checkout --depth=1 https://github.com/DrTimothyAldenDavis/SuiteSparse.git "$SUITESPARSE_DIR"
