@@ -71,7 +71,7 @@ describe("SuiteSparse AMD adapter boundary", () => {
     expect(result.inputNonzeros).toBe(4);
     expect(result.info).toEqual({
       symmetry: 1,
-      approximateFactorNonzeros: 9,
+      approximateFactorOffDiagonalNonzeros: 9,
       memoryBytes: 256,
       denseRowsOrColumns: 0,
       maximumFactorColumnNonzeros: 4
