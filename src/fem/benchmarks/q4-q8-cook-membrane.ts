@@ -181,7 +181,7 @@ function createQ4StressEvaluator(
     const element = model.elements[elementIndex];
     const nodes = element.nodes.map(id => nodeMap.get(id)!) as [typeof model.nodes[number], typeof model.nodes[number], typeof model.nodes[number], typeof model.nodes[number]];
     const ue = element.nodes.flatMap(id => [displacement[id].ux, displacement[id].uy]) as [number, number, number, number, number, number, number, number];
-    let state;
+    let state: { stress: { sx: number; sy: number; txy: number }; vonMises: number };
     if (formulation === "pian-sumihara") {
       let matrices = matrixCache.get(elementIndex);
       if (!matrices) {
