@@ -2,7 +2,8 @@
 set -euo pipefail
 
 readonly SUITESPARSE_COMMIT="e202a5bcef55f5a780c26830ebd6ff13af193baf"
-readonly EMSDK_COMMIT="9146b21a8350e85c9934cf570f7a6ceb7470623b"
+readonly EMSDK_COMMIT="a7c808831a666cc903fedb906c171a718cd97341"
+readonly EMSCRIPTEN_RELEASES_COMMIT="9146b21a8350e85c9934cf570f7a6ceb7470623b"
 readonly EMSDK_VERSION="7.0.1"
 readonly CMAKE_VERSION="3.31.6"
 readonly NINJA_VERSION="1.13.2"
@@ -88,6 +89,7 @@ SuiteSparse commit: $SUITESPARSE_COMMIT
 AMD version: 3.3.4
 Emscripten SDK: $EMSDK_VERSION
 Emsdk repository commit: $EMSDK_COMMIT
+Emscripten releases toolchain commit: $EMSCRIPTEN_RELEASES_COMMIT
 Build mode: wasm32, single-threaded, Release, static AMD + SuiteSparse_config
 CMake: $CMAKE_VERSION
 Ninja: $NINJA_VERSION
