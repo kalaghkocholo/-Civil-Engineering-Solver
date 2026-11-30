@@ -7,7 +7,7 @@ The registry records each benchmark's quantity of interest (QoI), independent re
 
 | Family | Current evidence | QoI / reference | Adaptive comparison |
 |---|---|---|---|
-| Cook membrane | Standard Q4, Pian–Sumihara Q4, EAS5 Q4 and isoparametric Q8; three near-matched-DOF pairs | Loaded-edge midpoint vertical displacement / canonical 23.9642 benchmark target | Not yet applicable; this is a formulation and interpolation comparison |
+| Cook membrane | Standard Q4, Pian–Sumihara Q4, EAS5 Q4 and isoparametric Q8; four near-matched-DOF pairs; three common physical-point stress samples | Loaded-edge midpoint vertical displacement / canonical 23.9642 target; sampled stress compared with finest Q8 numerical reference | Not yet applicable; formulation, displacement and sampled-stress comparison only |
 | Circular hole (Kirsch) | Q4, multi-cycle paired study | Fixed physical ring hoop stress / infinite-plate Kirsch field | Implemented; nearest-DOF pairing reports its gap |
 | Elliptical hole (Inglis/Oore) | Q4, CST cross-check, mesh/domain sensitivity, paired multi-level adaptive study | Major-axis sigma_yy at exact fixed physical targets / Oore & Oore (2024), Eq. 37 | Multi-cycle capability and a 3%-tolerance achieved-DOF matcher implemented; production evidence pending |
 | L-shaped re-entrant corner | Q4, finite-radius mesh study | Principal stress at nonzero radii / Williams asymptotic exponent | Not yet implemented |
