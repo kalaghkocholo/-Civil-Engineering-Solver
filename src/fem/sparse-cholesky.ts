@@ -110,9 +110,10 @@ function minimumDegreeOrdering(matrix: SparseSymmetricRows): number[] {
 
 function permuteLowerMatrix(matrix: SparseSymmetricRows, rhs: number[], ordering: "natural" | "rcm" | "minimum-degree" | "amd", suppliedOrder?: readonly number[]) {
   const n = matrix.length;
-  const order = ordering === "rcm" ? reverseCuthillMcKee(matrix)
+  const order = suppliedOrder ? [...suppliedOrder]
+    : ordering === "rcm" ? reverseCuthillMcKee(matrix)
     : ordering === "minimum-degree" ? minimumDegreeOrdering(matrix)
-    : ordering === "amd" ? [...(suppliedOrder ?? [])]
+    : ordering === "amd" ? []
     : Array.from({ length: n }, (_, i) => i);
   const inverse = Array(n).fill(0) as number[];
   order.forEach((original, permuted) => { inverse[original] = permuted; });
@@ -124,28 +125,35 @@ function permuteLowerMatrix(matrix: SparseSymmetricRows, rhs: number[], ordering
   return { matrix: rows, rhs: order.map(original => rhs[original]), order };
 }
 
-export function solveSparseCholesky(
+function solveSparseCholeskyInternal(
   matrix: SparseSymmetricRows,
   rhs: number[],
-  options: SparseCholeskyOptions = {}
+  options: SparseCholeskyOptions = {},
+  suppliedOrder?: readonly number[]
 ): SparseCholeskyResult {
   const n = matrix.length;
   const maxDimension = options.maxDimension ?? 2_000;
   const pivotTolerance = options.pivotTolerance ?? 1e-12;
   const ordering = options.ordering ?? "natural";
   if (ordering !== "natural" && ordering !== "rcm" && ordering !== "minimum-degree" && ordering !== "amd") throw new Error("Sparse Cholesky ordering must be natural, rcm, minimum-degree or amd.");
-  if (ordering === "amd") {
-    if (!options.orderingPermutation || options.orderingPermutation.length !== n) {
-      throw new Error("Sparse Cholesky AMD ordering requires a precomputed permutation matching the matrix dimension.");
-    }
+  const effectivePermutation = suppliedOrder ?? options.orderingPermutation;
+  if (suppliedOrder && options.orderingPermutation !== undefined) {
+    throw new Error("Sparse Cholesky received two competing precomputed permutations.");
+  }
+  if (ordering === "amd" && (!effectivePermutation || effectivePermutation.length !== n)) {
+    throw new Error("Sparse Cholesky AMD ordering requires a precomputed permutation matching the matrix dimension.");
+  }
+  if (effectivePermutation !== undefined) {
+    if (effectivePermutation.length !== n) throw new Error("Sparse Cholesky ordering permutation must match the matrix dimension.");
     const seen = new Uint8Array(n);
-    for (const original of options.orderingPermutation) {
+    for (const original of effectivePermutation) {
       if (!Number.isInteger(original) || original < 0 || original >= n || seen[original]) {
         throw new Error("Sparse Cholesky AMD ordering permutation must be a bijection.");
       }
       seen[original] = 1;
     }
-  } else if (options.orderingPermutation !== undefined) {
+  }
+  if (ordering !== "amd" && options.orderingPermutation !== undefined) {
     throw new Error("Sparse Cholesky orderingPermutation is valid only with ordering=amd.");
   }
   if (!Number.isInteger(maxDimension) || maxDimension < 1
@@ -164,7 +172,7 @@ export function solveSparseCholesky(
       throw new Error("Sparse Cholesky matrix entries must be finite lower-triangular coefficients with valid indices.");
     }
   }
-  const permuted = permuteLowerMatrix(matrix, rhs, ordering, options.orderingPermutation);
+  const permuted = permuteLowerMatrix(matrix, rhs, ordering, effectivePermutation);
   const factorInput = permuted.matrix, factorRhs = permuted.rhs;
   const work: Map<number, number>[] = Array.from({ length: n }, () => new Map<number, number>());
   let inputNonzeros = 0;
@@ -261,4 +269,47 @@ export function solveSparseCholesky(
     relativeResidual,
     ordering
   };
+}
+
+
+/** Compute a deterministic non-AMD ordering without factoring the matrix. */
+export function computeSparseCholeskyOrdering(
+  matrix: SparseSymmetricRows,
+  ordering: "natural" | "rcm" | "minimum-degree"
+): number[] {
+  if (!Array.isArray(matrix) || matrix.length < 1) {
+    throw new Error("Sparse Cholesky ordering requires a non-empty sparse matrix.");
+  }
+  for (let i = 0; i < matrix.length; i++) {
+    if (!(matrix[i] instanceof Map)) throw new Error("Sparse Cholesky ordering rows must be sparse maps.");
+    for (const [j, value] of matrix[i]) {
+      if (!Number.isInteger(j) || j < 0 || j > i || !Number.isFinite(value)) {
+        throw new Error("Sparse Cholesky ordering requires finite lower-triangular entries.");
+      }
+    }
+  }
+  if (ordering === "natural") return Array.from({ length: matrix.length }, (_, i) => i);
+  if (ordering === "rcm") return reverseCuthillMcKee(matrix);
+  if (ordering === "minimum-degree") return minimumDegreeOrdering(matrix);
+  throw new Error("Unsupported sparse Cholesky ordering.");
+}
+
+/** Factor and solve with an explicitly computed permutation, separating ordering cost. */
+export function solveSparseCholeskyWithPermutation(
+  matrix: SparseSymmetricRows,
+  rhs: number[],
+  ordering: "natural" | "rcm" | "minimum-degree" | "amd",
+  permutation: readonly number[],
+  options: Omit<SparseCholeskyOptions, "ordering" | "orderingPermutation"> = {}
+): SparseCholeskyResult {
+  return solveSparseCholeskyInternal(matrix, rhs, { ...options, ordering }, permutation);
+}
+
+/** Synchronous sparse Cholesky API; AMD requires a verified precomputed permutation. */
+export function solveSparseCholesky(
+  matrix: SparseSymmetricRows,
+  rhs: number[],
+  options: SparseCholeskyOptions = {}
+): SparseCholeskyResult {
+  return solveSparseCholeskyInternal(matrix, rhs, options);
 }
