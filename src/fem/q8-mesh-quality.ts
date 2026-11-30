@@ -1,6 +1,11 @@
 import type { Node2D, Q8Model2D } from "../domain/model";
 import { q8ShapeFunctionDerivatives } from "./q8-element";
 
+/**
+ * valid: interval Bernstein bounds prove det(J) > tolerance over every sub-box.
+ * invalid: a sub-box is proven to have det(J) < -tolerance.
+ * uncertain: zero/near-zero cannot be excluded within the configured work budget.
+ */
 export type Q8JacobianStatus = "valid" | "invalid" | "uncertain";
 export type Q8ElementQuality = {
   elementId: string;
