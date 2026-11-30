@@ -61,6 +61,10 @@ describe("matched-DOF Q4/Q8 Cook membrane benchmark", () => {
         expect(result.stressTensorRelativeErrorToFineQ8Reference).not.toBeNull();
         expect(result.vonMisesRelativeErrorToFineQ8Reference).not.toBeNull();
         expect(result.stressTensorRelativeErrorToFineQ8Reference!).toBeGreaterThanOrEqual(0);
+        expect(result.integratedStressL2ErrorToFineQ8Reference).not.toBeNull();
+        expect(result.integratedStressEnergyErrorToFineQ8Reference).not.toBeNull();
+        expect(result.integratedStressL2ErrorToFineQ8Reference!).toBeGreaterThanOrEqual(0);
+        expect(result.integratedStressEnergyErrorToFineQ8Reference!).toBeGreaterThanOrEqual(0);
       }
       for (const result of row.q4) {
         expect(result.stressSamples.map(sample => [sample.x, sample.y])).toEqual(
@@ -73,9 +77,17 @@ describe("matched-DOF Q4/Q8 Cook membrane benchmark", () => {
       if (index < study.rows.length - 1) {
         expect(row.q8.stressChangeToNextRefinement).not.toBeNull();
         expect(row.q4.every(result => result.stressChangeToNextRefinement !== null)).toBe(true);
+        expect(row.q8.integratedStressL2ChangeToNextRefinement).not.toBeNull();
+        expect(row.q8.integratedStressEnergyChangeToNextRefinement).not.toBeNull();
+        expect(row.q4.every(result => result.integratedStressL2ChangeToNextRefinement !== null
+          && result.integratedStressEnergyChangeToNextRefinement !== null)).toBe(true);
       } else {
         expect(row.q8.stressTensorRelativeErrorToFineQ8Reference).toBe(0);
         expect(row.q8.stressChangeToNextRefinement).toBeNull();
+        expect(row.q8.integratedStressL2ErrorToFineQ8Reference).toBe(0);
+        expect(row.q8.integratedStressEnergyErrorToFineQ8Reference).toBe(0);
+        expect(row.q8.integratedStressL2ChangeToNextRefinement).toBeNull();
+        expect(row.q8.integratedStressEnergyChangeToNextRefinement).toBeNull();
       }
     });
     for (let formulationIndex = 0; formulationIndex < 3; formulationIndex++) {
