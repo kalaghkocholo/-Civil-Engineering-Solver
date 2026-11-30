@@ -111,7 +111,7 @@ describe("Q8 cantilever analytical benchmark", () => {
   it("emits the full six-level physical stress convergence evidence when requested", () => {
     if (process.env.RUN_Q8_CANTILEVER_STRESS_EVIDENCE !== "1") return;
     const study = runQ8CantileverStudy();
-    // The user's 2x6, 4x12, 8x20 and 12x30 notation is interpreted as
+    // The user's 2x6, 4x12, 8x20, 8x24 and 12x30 notation is interpreted as
     // (divisionsY x divisionsX); this directional series is kept separate
     // from the proportional six-level sequence used for scalar order fitting.
     const directionalStudy = runQ8CantileverStudy([
@@ -146,6 +146,28 @@ describe("Q8 cantilever analytical benchmark", () => {
     ]);
     expect(directionalStudy.rows[2].observedOrderFromPrevious).toBeNull();
     expect(directionalStudy.rows[2].stressObservedOrderFromPrevious).toBeNull();
+    for (const [index, row] of directionalStudy.rows.entries()) {
+      expect(row.nodalDofs).toBeLessThanOrEqual(4000);
+      expect(row.forceBalanceRelative).toBeLessThan(1e-8);
+      expect(row.momentBalanceRelative).toBeLessThan(1e-8);
+      expect(row.solverRelativeResidual).toBeLessThan(1e-8);
+      expect(row.stressSampleCount).toBe(12);
+      expect(Number.isFinite(row.integratedStressRelativeL2Error5x5)).toBe(true);
+      expect(Number.isFinite(row.stressOverlayPartitionDensityRelativeDifference)).toBe(true);
+      expect(Number.isFinite(row.stressOverlayPhaseShiftRelativeDifference)).toBe(true);
+      expect(row.stressOverlayPhaseShiftQuadraturePointCount).toBe(1125);
+      if (index > 0) {
+        expect(row.refinementRatioFromPrevious).toBeGreaterThan(1);
+        // Unequal X/Y refinement ratios do not support a scalar observed order.
+        const previous = directionalStudy.rows[index - 1];
+        const ratioX = row.divisionsX / previous.divisionsX;
+        const ratioY = row.divisionsY / previous.divisionsY;
+        if (Math.abs(Math.log(ratioX / ratioY)) > 1e-8) {
+          expect(row.observedOrderFromPrevious).toBeNull();
+          expect(row.stressObservedOrderFromPrevious).toBeNull();
+        }
+      }
+    }
     for (const row of study.rows) {
       expect(row.nodalDofs).toBeLessThanOrEqual(4000);
       expect(row.forceBalanceRelative).toBeLessThan(1e-8);
