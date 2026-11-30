@@ -253,7 +253,7 @@ function vonMisesRelativeDifference(candidate: CookMembraneStressSample[], refer
 function solveQ4Cook(
   resolution: CookMembraneResolution,
   formulation: Q4ElementFormulation
-): CookMembraneFamilyResult {
+): CookSolvedResult {
   const { model, tipNodeId } = createMatchedCookMembraneQ4Model(resolution);
   const result = solveQ4_2DSparse(model, "plane-stress", {
     linearSolver: "sparse-direct", ordering: "rcm", elementFormulation: formulation
@@ -278,7 +278,7 @@ function solveQ4Cook(
   };
 }
 
-function solveQ8Cook(resolution: CookMembraneResolution): CookMembraneFamilyResult {
+function solveQ8Cook(resolution: CookMembraneResolution): CookSolvedResult {
   const { model, tipNodeId } = createMatchedCookMembraneQ8Model(resolution);
   const result = solveQ8_2D(model, "plane-stress", { maxDof: 4000 });
   const evaluateStressAtParentPoint = createQ8StressEvaluator(model, result.displacement, resolution);
