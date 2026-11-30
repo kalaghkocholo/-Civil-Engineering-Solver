@@ -34,6 +34,14 @@ const twoElementPatch: Q8Model2D = {
 };
 
 describe("independent Q8 global model and assembly", () => {
+  it("blocks Q8 analysis when the geometry Jacobian is certified invalid", () => {
+    const folded: Q8Model2D = {
+      ...base,
+      nodes: nodes.map(node => node.id === "n6" ? { ...node, x: -2 } : node)
+    };
+    expect(() => solveQ8_2D(folded)).toThrow(/non-positive Jacobian/);
+  });
+
   it("assembles a symmetric 16x16 element stiffness into sparse global rows", () => {
     const assembled = assembleQ8GlobalSystem(base);
     expect(assembled.dofCount).toBe(16);
