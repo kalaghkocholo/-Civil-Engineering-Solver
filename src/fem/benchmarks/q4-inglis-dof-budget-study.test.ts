@@ -11,7 +11,9 @@ function candidate(strategy: Q4InglisDofBudgetCandidate["strategy"], dofs: numbe
     mpcDependentDofs: 10, dirichletConstrainedDofs: 10,
     cyclesCompleted: 2, stopReason: "max-cycles",
     relativeResidual: 1e-10, forceBalanceRelative: 1e-10, iterations: 1,
-    samples: [], rmsNormalizedError: 0.01, maximumNormalizedError: 0.02
+    samples: [], rmsNormalizedError: 0.01, maximumNormalizedError: 0.02,
+    apexStressConcentration: 5, apexNormalizedError: 0.01,
+    nearApexGradient: { interval: 0.02, finiteElement: -1, analytical: -1.01, normalizedAbsoluteError: 0.01 }
   };
 }
 
@@ -61,7 +63,10 @@ describe("Inglis achieved-DOF budget matching", () => {
       expect(row.dofs).toBeGreaterThan(0);
       expect(row.independentDofs + row.mpcDependentDofs).toBe(row.nodalDofs);
       expect(row.dofs + row.dirichletConstrainedDofs).toBe(row.independentDofs);
-      expect(row.samples).toHaveLength(2);
+      expect(row.samples).toHaveLength(4);
+      expect(Number.isFinite(row.apexStressConcentration)).toBe(true);
+      expect(Number.isFinite(row.apexNormalizedError)).toBe(true);
+      expect(Number.isFinite(row.nearApexGradient.normalizedAbsoluteError)).toBe(true);
       expect(row.samples.every(sample =>
         Number.isFinite(sample.normalizedAbsoluteError) && sample.mappingResidual <= 1e-9
       )).toBe(true);
