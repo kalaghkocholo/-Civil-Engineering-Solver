@@ -1,6 +1,7 @@
 import type { PlaneStressQ4Model, Q8Model2D } from "../../domain/model";
 import { generateStructuredQ4Rectangle, generateStructuredQ8Rectangle } from "../mesh-generator";
-import { solveQ4_2D } from "../plane-stress-q4";
+import { solveQ4_2D, MAX_Q4_DENSE_DOF } from "../plane-stress-q4";
+import { solveQ4_2DSparse } from "../plane-stress-q4-sparse";
 import { q4ShapeFunctions } from "../q4-element";
 import { computeQ8ElementMatrices, evaluateQ8ElementStateAtNaturalPoint, q8ShapeFunctions } from "../q8-element";
 import { solveQ8_2D } from "../q8-global";
@@ -28,6 +29,7 @@ export type MatchedCantileverFamilyResult = {
   momentBalanceRelative: number;
   freeDofResidualRelative: number;
   linearSolverRelativeResidual: number | null;
+  solverMethod: "dense-direct" | "sparse-pcg" | "q8-sparse-cholesky";
   elapsedMs: number;
 };
 
@@ -120,7 +122,7 @@ function rms(values: number[]): number {
   return Math.sqrt(values.reduce((sum, value) => sum + value * value, 0) / values.length);
 }
 
-function stressErrorQ4(model: PlaneStressQ4Model, result: ReturnType<typeof solveQ4_2D>, options: BeamOptions): { rms: number; maximum: number } {
+function stressErrorQ4(model: PlaneStressQ4Model, result: ReturnType<typeof solveQ4_2D> | ReturnType<typeof solveQ4_2DSparse>, options: BeamOptions): { rms: number; maximum: number } {
   const nodeById = new Map(model.nodes.map(node => [node.id, node]));
   const material = model.materials[0];
   const inertia = options.thickness * options.height ** 3 / 12;
@@ -181,7 +183,9 @@ function solveQ4(model: PlaneStressQ4Model, resolution: MatchedCantileverPair["q
     && Math.abs(node.y - options.height / 2) <= 1e-12 * options.height);
   if (!tip) throw new Error("Q4 matched cantilever mesh is missing its centreline tip node.");
   const started = performance.now();
-  const result = solveQ4_2D(model, "plane-stress", [], { elementFormulation: formulation });
+  const result = model.nodes.length * 2 <= MAX_Q4_DENSE_DOF
+    ? solveQ4_2D(model, "plane-stress", [], { elementFormulation: formulation })
+    : solveQ4_2DSparse(model, "plane-stress", { tolerance: 1e-10, elementFormulation: formulation });
   const elapsedMs = performance.now() - started;
   const tipDeflection = Math.abs(result.displacement[tip.id].uy);
   const area = options.height * options.thickness;
@@ -200,7 +204,8 @@ function solveQ4(model: PlaneStressQ4Model, resolution: MatchedCantileverPair["q
     forceBalanceRelative: result.forceBalance.resultant / options.tipLoad,
     momentBalanceRelative: Math.abs(result.momentBalance.residual) / (options.tipLoad * options.length),
     freeDofResidualRelative: result.freeDofResidual / Math.max(options.tipLoad, Number.MIN_VALUE),
-    linearSolverRelativeResidual: null,
+    linearSolverRelativeResidual: "solver" in result ? result.solver.relativeResidual : null,
+    solverMethod: "solver" in result ? "sparse-pcg" : "dense-direct",
     elapsedMs
   };
 }
@@ -230,6 +235,7 @@ function solveQ8(model: Q8Model2D, resolution: MatchedCantileverPair["q8"], opti
     momentBalanceRelative: Math.abs(result.momentBalance.residual) / (options.tipLoad * options.length),
     freeDofResidualRelative: result.freeDofResidual / Math.max(options.tipLoad, Number.MIN_VALUE),
     linearSolverRelativeResidual: result.solver.relativeResidual,
+    solverMethod: "q8-sparse-cholesky",
     elapsedMs
   };
 }
@@ -243,7 +249,8 @@ function solveQ8(model: Q8Model2D, resolution: MatchedCantileverPair["q8"], opti
 export function runMatchedDofQ4Q8CantileverStudy(
   pairs: MatchedCantileverPair[] = [
     { q4: { divisionsX: 8, divisionsY: 4 }, q8: { divisionsX: 5, divisionsY: 2 } },
-    { q4: { divisionsX: 12, divisionsY: 8 }, q8: { divisionsX: 8, divisionsY: 4 } }
+    { q4: { divisionsX: 12, divisionsY: 8 }, q8: { divisionsX: 8, divisionsY: 4 } },
+    { q4: { divisionsX: 16, divisionsY: 12 }, q8: { divisionsX: 10, divisionsY: 6 } }
   ],
   suppliedOptions: Partial<BeamOptions> = {}
 ): MatchedCantileverComparison {
@@ -282,7 +289,7 @@ export function runMatchedDofQ4Q8CantileverStudy(
     assumptions: [
       "Both families use the same rectangular domain, SI material properties, plane-stress constitutive law, full left-edge clamp and uniform right-edge traction resultant.",
       "Standard Q4, Pian-Sumihara Q4, EAS5 Q4 and isoparametric Q8 are compared under the same physical conditions; their Gauss-point stress samples are independently compared against the same beam-theory field, not pointwise against one another.",
-      "All three Q4 formulations share one mesh and the same nodal DOF count; each Q4-to-Q8 DOF gap uses total nodal displacement DOFs. Solver DOFs are also reported separately because this benchmark has no MPC constraints.",
+      "All three Q4 formulations share one mesh and the same nodal DOF count; each Q4-to-Q8 DOF gap uses total nodal displacement DOFs. Solver DOFs are also reported separately because this benchmark has no MPC constraints. Q4 automatically switches from dense direct to sparse PCG above the dense solver DOF ceiling.",
       "Timoshenko displacement and Euler-Bernoulli stress are 1D engineering references; end effects and 2D elasticity differences remain. No universal element-family winner is presumed."
     ],
     rows
