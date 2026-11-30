@@ -19,6 +19,36 @@ const nodes: [Node2D, Node2D, Node2D, Node2D, Node2D, Node2D, Node2D, Node2D] = 
 ];
 const material: PlaneStressMaterial2D = { id: "steel", E: 210e9, nu: 0.3, thickness: 0.01 };
 
+function symmetricEigenvalues(matrix: number[][]): number[] {
+  const a = matrix.map(row => [...row]);
+  const n = a.length;
+  const tolerance = Math.max(...a.flat().map(Math.abs)) * 1e-13;
+  for (let iteration = 0; iteration < 100 * n * n; iteration++) {
+    let p = 0, q = 1, largest = 0;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      if (Math.abs(a[i][j]) > largest) {
+        largest = Math.abs(a[i][j]);
+        p = i;
+        q = j;
+      }
+    }
+    if (largest <= tolerance) return a.map((row, i) => row[i]).sort((x, y) => x - y);
+    const angle = 0.5 * Math.atan2(2 * a[p][q], a[q][q] - a[p][p]);
+    const c = Math.cos(angle), sn = Math.sin(angle);
+    const app = a[p][p], aqq = a[q][q], apq = a[p][q];
+    for (let k = 0; k < n; k++) {
+      if (k === p || k === q) continue;
+      const akp = a[k][p], akq = a[k][q];
+      a[k][p] = a[p][k] = c * akp - sn * akq;
+      a[k][q] = a[q][k] = sn * akp + c * akq;
+    }
+    a[p][p] = c * c * app - 2 * sn * c * apq + sn * sn * aqq;
+    a[q][q] = sn * sn * app + 2 * sn * c * apq + c * c * aqq;
+    a[p][q] = a[q][p] = 0;
+  }
+  throw new Error("Jacobi eigenvalue iteration did not converge.");
+}
+
 describe("Q8 isoparametric reference element", () => {
   it("satisfies partition of unity and derivative completeness", () => {
     for (const xi of [-0.8, -0.2, 0, 0.6]) for (const eta of [-0.7, 0.1, 0.9]) {
@@ -77,6 +107,16 @@ describe("Q8 isoparametric reference element", () => {
         sum + value * stiffness[i].reduce((rowSum, entry, j) => rowSum + entry * vector[j], 0), 0);
       expect(energy).toBeGreaterThan(0);
     }
+  });
+
+  it("has exactly three near-zero eigenvalues and thirteen positive eigenvalues", () => {
+    const { stiffness } = computeQ8ElementMatrices(nodes, material);
+    const eigenvalues = symmetricEigenvalues(stiffness);
+    const spectralScale = Math.max(...eigenvalues.map(Math.abs));
+    const zeroTolerance = spectralScale * 1e-9;
+    expect(eigenvalues.filter(value => Math.abs(value) <= zeroTolerance)).toHaveLength(3);
+    expect(eigenvalues[3]).toBeGreaterThan(zeroTolerance);
+    expect(eigenvalues[0]).toBeGreaterThan(-zeroTolerance);
   });
 
   it("compares default 3x3 integration against a 5x5 reference on curved geometry", () => {
