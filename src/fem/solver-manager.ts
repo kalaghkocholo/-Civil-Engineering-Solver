@@ -6,7 +6,7 @@ import type { PlaneStressCSTModel, PlaneStressQ4Model } from "../domain/model";
 import { MAX_CST_DENSE_DOF, solveCST2D, type CSTFormulation, type PlaneStressCSTResult } from "./plane-stress-cst";
 import { MAX_SPARSE_CST_DOF, solveCST2DSparse, type SparseCSTOptions, type SparsePlaneStressCSTResult } from "./plane-stress-cst-sparse";
 import { MAX_Q4_DENSE_DOF, solveQ4_2D, type PlaneStressQ4Result } from "./plane-stress-q4";
-import { MAX_SPARSE_Q4_DOF, solveQ4_2DSparse, type SparseQ4Options, type SparsePlaneStressQ4Result } from "./plane-stress-q4-sparse";
+import { MAX_SPARSE_Q4_DOF, solveQ4_2DSparse, solveQ4_2DSparseWithSuiteSparseAmd, type SparseQ4Options, type SparsePlaneStressQ4Result } from "./plane-stress-q4-sparse";
 import type { Q4HangingNodeConstraint } from "./q4-hanging-node";
 
 export type SolverBackend = "auto" | "dense" | "sparse";
@@ -25,6 +25,7 @@ export type SolverManagerOptions = {
   q4Preconditioner?: SparseQ4Options["preconditioner"];
   q4LinearSolver?: SparseQ4Options["linearSolver"];
   q4Ordering?: SparseQ4Options["ordering"];
+  q4AmdTimeoutMs?: number;
 };
 export type ManagedCSTResult = (PlaneStressCSTResult | SparsePlaneStressCSTResult) & { solverSelection: SolverSelection };
 export type ManagedQ4Result = (PlaneStressQ4Result | SparsePlaneStressQ4Result) & { solverSelection: SolverSelection };
@@ -89,6 +90,9 @@ export function solveQ4WithManagedSolver(
   model: PlaneStressQ4Model, formulation: CSTFormulation = "plane-stress",
   options: SolverManagerOptions = {}, hangingNodeConstraints: Q4HangingNodeConstraint[] = []
 ): ManagedQ4Result {
+  if (options.q4Ordering === "amd") {
+    throw new Error("SuiteSparse AMD is asynchronous; use solveQ4WithManagedSolverAsync.");
+  }
   if (options.q4Ordering !== undefined && options.q4LinearSolver !== "sparse-direct") {
     throw new Error("Q4 ordering can only be specified with the sparse-direct solver.");
   }
@@ -117,4 +121,49 @@ export function solveQ4WithManagedSolver(
       ordering: options.q4Ordering
     } satisfies SparseQ4Options, hangingNodeConstraints);
   return { ...result, solverSelection: selection };
+}
+
+
+/** Async manager entry point for the opt-in SuiteSparse AMD + sparse Cholesky path. */
+export async function solveQ4WithManagedSolverAsync(
+  model: PlaneStressQ4Model,
+  formulation: CSTFormulation = "plane-stress",
+  options: SolverManagerOptions = {},
+  hangingNodeConstraints: Q4HangingNodeConstraint[] = []
+): Promise<ManagedQ4Result> {
+  if (options.q4Ordering !== "amd") {
+    return solveQ4WithManagedSolver(model, formulation, options, hangingNodeConstraints);
+  }
+  if (options.backend === "dense") {
+    throw new Error("SuiteSparse AMD requires the sparse Q4 backend; dense backend was explicitly requested.");
+  }
+  if (options.q4LinearSolver !== undefined && options.q4LinearSolver !== "sparse-direct") {
+    throw new Error("SuiteSparse AMD requires Q4 sparse-direct Cholesky, not PCG.");
+  }
+  if (options.q4Preconditioner !== undefined) {
+    throw new Error("Q4 preconditioner selection applies only to PCG, not SuiteSparse AMD sparse-direct.");
+  }
+  const selection = chooseLinearSolverBackend(
+    2 * model.nodes.length,
+    "sparse",
+    configuredThreshold(options, MAX_Q4_DENSE_DOF)
+  );
+  assertBackendCapacity(selection, MAX_Q4_DENSE_DOF, MAX_SPARSE_Q4_DOF, "Q4");
+  const result = await solveQ4_2DSparseWithSuiteSparseAmd(
+    model,
+    formulation,
+    {
+      tolerance: options.sparseTolerance,
+      maxIterations: options.sparseMaxIterations,
+      amdTimeoutMs: options.q4AmdTimeoutMs
+    },
+    hangingNodeConstraints
+  );
+  return {
+    ...result,
+    solverSelection: {
+      ...selection,
+      reason: "SuiteSparse AMD 3.3.4 orders the exact MPC/Dirichlet-reduced Q4 stiffness matrix before sparse-direct Cholesky."
+    }
+  };
 }
