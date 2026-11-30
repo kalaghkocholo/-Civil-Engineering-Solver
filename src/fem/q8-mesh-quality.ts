@@ -39,7 +39,7 @@ const DEGREE = 3;
 const SAMPLE_COORDINATES = [-1, -0.5, 0, 0.5, 1] as const;
 const DEFAULT_MIN_SCALED_JACOBIAN = 0.2;
 const DEFAULT_MAX_JACOBIAN_CONDITION = 10;
-const DEFAULT_MAX_CERTIFICATION_DEPTH = 8;
+const DEFAULT_MAX_CERTIFICATION_DEPTH = 12;
 const BINOMIAL = [[1], [1, 1], [1, 2, 1], [1, 3, 3, 1]];
 
 function zero(): Poly { return Array.from({ length: DEGREE + 1 }, () => Array(DEGREE + 1).fill(0)); }
@@ -182,6 +182,7 @@ export function assessQ8MeshQuality(
     nodeMap.set(node.id, node);
   }
   const elementIds = new Set<string>();
+  let maximumTolerance = 0;
   const elements = model.elements.map(element => {
     if (!element.id.trim() || elementIds.has(element.id)) throw new Error("Q8 mesh quality assessment requires unique non-empty element IDs.");
     elementIds.add(element.id);
@@ -195,6 +196,7 @@ export function assessQ8MeshQuality(
     const geometryScale = Math.max(...nodes.map(node => Math.hypot(node.x - nodes[0].x, node.y - nodes[0].y)));
     if (!(geometryScale > 0) || !Number.isFinite(geometryScale)) throw new Error(`Q8 element ${element.id} has degenerate geometry.`);
     const tolerance = geometryScale * geometryScale * 256 * Number.EPSILON;
+    maximumTolerance = Math.max(maximumTolerance, tolerance);
     const certification = certifyPositive(polynomial, [-1, 1, -1, 1], tolerance, 0, maxDepth);
     let minimumSampledDeterminant = Number.POSITIVE_INFINITY;
     let minimumAt = { xi: 0, eta: 0 };
@@ -255,11 +257,7 @@ export function assessQ8MeshQuality(
       method: "bernstein-subdivision",
       arithmetic: "IEEE-754 floating-point; not interval-certified",
       maxDepth,
-      tolerance: Math.max(...elements.map(element => {
-      const ns = model.elements.find(candidate => candidate.id === element.elementId)!.nodes.map(id => nodeMap.get(id)!);
-      const scale = Math.max(...ns.map(node => Math.hypot(node.x - ns[0].x, node.y - ns[0].y)));
-      return scale * scale * 256 * Number.EPSILON;
-      }))
+      tolerance: maximumTolerance
     },
     diagnosticThresholds: { minimumScaledJacobian: minScaled, maximumJacobianCondition: maxCondition },
     elements
