@@ -42,19 +42,34 @@ export type Q8CantileverStudyRow = {
   integratedStressRelativeL2Error3x3: number;
   integratedStressRelativeL2Error5x5: number;
   integratedStressRelativeL2Error5x5Partition7x5: number;
+  integratedStressRelativeL2Error5x5Partition4x2: number;
+  integratedStressRelativeL2Error5x5Partition16x8: number;
+  integratedStressRelativeL2Error5x5Partition32x16: number;
+  integratedStressRelativeL2Error7x7: number;
+  integratedStressRelativeL2Error9x9: number;
   integratedStressRelativeL2Error5x5CentralRegion: number;
+  integratedStressRelativeL2Error5x5CoreRegion: number;
   integratedSigmaXXRelativeL2Error: number;
   integratedSigmaYYNormalizedL2Error: number;
   integratedTauXYRelativeL2Error: number;
   stressOverlayQuadratureRelativeDifference: number;
   stressOverlayPartitionRelativeDifference: number;
+  stressOverlayPartitionDensityRelativeDifference: number;
+  stressOverlayQuadrature7x7RelativeDifference: number;
+  stressOverlayQuadrature9x9RelativeDifference: number;
   stressOverlayEndStripRelativeDifference: number;
+  stressOverlayCoreRegionRelativeDifference: number;
   interMeshStressRelativeL2Difference: number | null;
   stressObservedOrderFromPrevious: number | null;
   stressSampleCount: number;
   stressOverlayQuadraturePointCount: number;
   stressOverlaySensitivityQuadraturePointCount: number;
   stressOverlayPartitionSensitivityQuadraturePointCount: number;
+  stressOverlayPartition4x2QuadraturePointCount: number;
+  stressOverlayPartition16x8QuadraturePointCount: number;
+  stressOverlayPartition32x16QuadraturePointCount: number;
+  stressOverlayQuadrature7x7PointCount: number;
+  stressOverlayQuadrature9x9PointCount: number;
   maximumInverseMappingResidual: number;
   minimumStressSampleDeterminantJ: number;
   physicalStressSamples: Q8CantileverStressSample[];
@@ -211,17 +226,32 @@ type CantileverStressMetrics = {
   integratedStressRelativeL2Error3x3: number;
   integratedStressRelativeL2Error5x5: number;
   integratedStressRelativeL2Error5x5Partition7x5: number;
+  integratedStressRelativeL2Error5x5Partition4x2: number;
+  integratedStressRelativeL2Error5x5Partition16x8: number;
+  integratedStressRelativeL2Error5x5Partition32x16: number;
+  integratedStressRelativeL2Error7x7: number;
+  integratedStressRelativeL2Error9x9: number;
   integratedStressRelativeL2Error5x5CentralRegion: number;
+  integratedStressRelativeL2Error5x5CoreRegion: number;
   integratedSigmaXXRelativeL2Error: number;
   integratedSigmaYYNormalizedL2Error: number;
   integratedTauXYRelativeL2Error: number;
   stressOverlayQuadratureRelativeDifference: number;
   stressOverlayPartitionRelativeDifference: number;
+  stressOverlayPartitionDensityRelativeDifference: number;
+  stressOverlayQuadrature7x7RelativeDifference: number;
+  stressOverlayQuadrature9x9RelativeDifference: number;
   stressOverlayEndStripRelativeDifference: number;
+  stressOverlayCoreRegionRelativeDifference: number;
   samples: StressFieldSample[];
   stressSampleCount: number;
   stressOverlaySensitivityQuadraturePointCount: number;
   stressOverlayPartitionSensitivityQuadraturePointCount: number;
+  stressOverlayPartition4x2QuadraturePointCount: number;
+  stressOverlayPartition16x8QuadraturePointCount: number;
+  stressOverlayPartition32x16QuadraturePointCount: number;
+  stressOverlayQuadrature7x7PointCount: number;
+  stressOverlayQuadrature9x9PointCount: number;
   maximumInverseMappingResidual: number;
   minimumStressSampleDeterminantJ: number;
   physicalStressSamples: Q8CantileverStressSample[];
@@ -266,7 +296,7 @@ function evaluateCantileverStressMetrics(
   const cellsX = 8, cellsY = 4;
 
   const integrateOverlay = (
-    order: 3 | 5,
+    order: 3 | 5 | 7 | 9,
     overlayCellsX = cellsX,
     overlayCellsY = cellsY,
     regionXMin = xMin,
@@ -284,13 +314,24 @@ function evaluateCantileverStressMetrics(
     }
     const overlayDx = (regionXMax - regionXMin) / overlayCellsX;
     const overlayDy = (regionYMax - regionYMin) / overlayCellsY;
-    const outer = order === 3 ? Math.sqrt(3 / 5) : Math.sqrt(5 + 2 * Math.sqrt(10 / 7)) / 3;
-    const inner = order === 3 ? 0 : Math.sqrt(5 - 2 * Math.sqrt(10 / 7)) / 3;
-    const coordinates = order === 3 ? [-outer, 0, outer] : [-outer, -inner, 0, inner, outer];
-    const weights = order === 3
-      ? [5 / 9, 8 / 9, 5 / 9]
-      : [(322 - 13 * Math.sqrt(70)) / 900, (322 + 13 * Math.sqrt(70)) / 900,
-        128 / 225, (322 + 13 * Math.sqrt(70)) / 900, (322 - 13 * Math.sqrt(70)) / 900];
+    const rules: Record<3 | 5 | 7 | 9, { x: number[]; w: number[] }> = {
+      3: { x: [-Math.sqrt(3 / 5), 0, Math.sqrt(3 / 5)], w: [5 / 9, 8 / 9, 5 / 9] },
+      5: {
+        x: [-Math.sqrt(5 + 2 * Math.sqrt(10 / 7)) / 3, -Math.sqrt(5 - 2 * Math.sqrt(10 / 7)) / 3, 0,
+          Math.sqrt(5 - 2 * Math.sqrt(10 / 7)) / 3, Math.sqrt(5 + 2 * Math.sqrt(10 / 7)) / 3],
+        w: [(322 - 13 * Math.sqrt(70)) / 900, (322 + 13 * Math.sqrt(70)) / 900, 128 / 225,
+          (322 + 13 * Math.sqrt(70)) / 900, (322 - 13 * Math.sqrt(70)) / 900]
+      },
+      7: {
+        x: [-0.9491079123427585, -0.7415311855993945, -0.4058451513773972, 0, 0.4058451513773972, 0.7415311855993945, 0.9491079123427585],
+        w: [0.1294849661688697, 0.2797053914892766, 0.3818300505051189, 0.4179591836734694, 0.3818300505051189, 0.2797053914892766, 0.1294849661688697]
+      },
+      9: {
+        x: [-0.9681602395076261, -0.8360311073266358, -0.6133714327005904, -0.3242534234038089, 0, 0.3242534234038089, 0.6133714327005904, 0.8360311073266358, 0.9681602395076261],
+        w: [0.0812743883615744, 0.1806481606948574, 0.2606106964029354, 0.3123470770400029, 0.3302393550012598, 0.3123470770400029, 0.2606106964029354, 0.1806481606948574, 0.0812743883615744]
+      }
+    };
+    const { x: coordinates, w: weights } = rules[order];
     const samples: StressFieldSample[] = [];
     let errorSquared = 0, referenceSquared = 0;
     let sxErrorSquared = 0, sxReferenceSquared = 0;
@@ -332,28 +373,42 @@ function evaluateCantileverStressMetrics(
 
   const coarseQuadrature = integrateOverlay(3);
   const primaryQuadrature = integrateOverlay(5);
-  // Change the overlay partition independently of the Gauss order. This
-  // isolates sensitivity to subcell boundaries rather than point density.
+  const quadrature7x7 = integrateOverlay(7);
+  const quadrature9x9 = integrateOverlay(9);
+  const partition4x2 = integrateOverlay(5, 4, 2);
   const partitionSensitivityQuadrature = integrateOverlay(5, 7, 5);
-  // Narrow the longitudinal region while holding quadrature order and partition
-  // count fixed; this isolates sensitivity to the excluded end strips.
+  const partition16x8 = integrateOverlay(5, 16, 8);
+  const partition32x16 = integrateOverlay(5, 32, 16);
   const endStripSensitivityQuadrature = integrateOverlay(
     5, 8, 4, 0.25 * options.length, 0.75 * options.length, yMin, yMax
   );
+  const coreRegionSensitivityQuadrature = integrateOverlay(
+    5, 8, 4, 0.3 * options.length, 0.7 * options.length, yMin, yMax
+  );
   if (!(pointReferenceSquared > 0)) throw new Error("Q8 cantilever point stress reference has zero norm.");
   maximumInverseMappingResidual = Math.max(maximumInverseMappingResidual,
-    primaryQuadrature.maxResidual, partitionSensitivityQuadrature.maxResidual,
-    endStripSensitivityQuadrature.maxResidual);
+    primaryQuadrature.maxResidual, quadrature7x7.maxResidual, quadrature9x9.maxResidual,
+    partition4x2.maxResidual, partitionSensitivityQuadrature.maxResidual,
+    partition16x8.maxResidual, partition32x16.maxResidual,
+    endStripSensitivityQuadrature.maxResidual, coreRegionSensitivityQuadrature.maxResidual);
   minimumStressSampleDeterminantJ = Math.min(minimumStressSampleDeterminantJ,
-    primaryQuadrature.minDeterminant, partitionSensitivityQuadrature.minDeterminant,
-    endStripSensitivityQuadrature.minDeterminant);
+    primaryQuadrature.minDeterminant, quadrature7x7.minDeterminant, quadrature9x9.minDeterminant,
+    partition4x2.minDeterminant, partitionSensitivityQuadrature.minDeterminant,
+    partition16x8.minDeterminant, partition32x16.minDeterminant,
+    endStripSensitivityQuadrature.minDeterminant, coreRegionSensitivityQuadrature.minDeterminant);
   return {
     pointStressRelativeL2Error: Math.sqrt(pointErrorSquared / pointReferenceSquared),
     integratedStressRelativeL2Error: primaryQuadrature.relativeError,
     integratedStressRelativeL2Error3x3: coarseQuadrature.relativeError,
     integratedStressRelativeL2Error5x5: primaryQuadrature.relativeError,
     integratedStressRelativeL2Error5x5Partition7x5: partitionSensitivityQuadrature.relativeError,
+    integratedStressRelativeL2Error5x5Partition4x2: partition4x2.relativeError,
+    integratedStressRelativeL2Error5x5Partition16x8: partition16x8.relativeError,
+    integratedStressRelativeL2Error5x5Partition32x16: partition32x16.relativeError,
+    integratedStressRelativeL2Error7x7: quadrature7x7.relativeError,
+    integratedStressRelativeL2Error9x9: quadrature9x9.relativeError,
     integratedStressRelativeL2Error5x5CentralRegion: endStripSensitivityQuadrature.relativeError,
+    integratedStressRelativeL2Error5x5CoreRegion: coreRegionSensitivityQuadrature.relativeError,
     integratedSigmaXXRelativeL2Error: primaryQuadrature.sxRelativeError,
     integratedSigmaYYNormalizedL2Error: primaryQuadrature.syNormalizedError,
     integratedTauXYRelativeL2Error: primaryQuadrature.txyRelativeError,
@@ -363,13 +418,30 @@ function evaluateCantileverStressMetrics(
     stressOverlayPartitionRelativeDifference: Math.abs(
       primaryQuadrature.relativeError - partitionSensitivityQuadrature.relativeError
     ) / Math.max(primaryQuadrature.relativeError, 1e-14),
+    stressOverlayPartitionDensityRelativeDifference: Math.abs(
+      partition4x2.relativeError - partition32x16.relativeError
+    ) / Math.max(partition32x16.relativeError, 1e-14),
+    stressOverlayQuadrature7x7RelativeDifference: Math.abs(
+      primaryQuadrature.relativeError - quadrature7x7.relativeError
+    ) / Math.max(quadrature7x7.relativeError, 1e-14),
+    stressOverlayQuadrature9x9RelativeDifference: Math.abs(
+      primaryQuadrature.relativeError - quadrature9x9.relativeError
+    ) / Math.max(quadrature9x9.relativeError, 1e-14),
     stressOverlayEndStripRelativeDifference: Math.abs(
       primaryQuadrature.relativeError - endStripSensitivityQuadrature.relativeError
+    ) / Math.max(primaryQuadrature.relativeError, 1e-14),
+    stressOverlayCoreRegionRelativeDifference: Math.abs(
+      primaryQuadrature.relativeError - coreRegionSensitivityQuadrature.relativeError
     ) / Math.max(primaryQuadrature.relativeError, 1e-14),
     samples: primaryQuadrature.samples,
     stressSampleCount,
     stressOverlaySensitivityQuadraturePointCount: coarseQuadrature.samples.length,
     stressOverlayPartitionSensitivityQuadraturePointCount: partitionSensitivityQuadrature.samples.length,
+    stressOverlayPartition4x2QuadraturePointCount: partition4x2.samples.length,
+    stressOverlayPartition16x8QuadraturePointCount: partition16x8.samples.length,
+    stressOverlayPartition32x16QuadraturePointCount: partition32x16.samples.length,
+    stressOverlayQuadrature7x7PointCount: quadrature7x7.samples.length,
+    stressOverlayQuadrature9x9PointCount: quadrature9x9.samples.length,
     maximumInverseMappingResidual,
     minimumStressSampleDeterminantJ,
     physicalStressSamples
