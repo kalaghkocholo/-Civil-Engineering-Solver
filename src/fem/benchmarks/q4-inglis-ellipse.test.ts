@@ -33,12 +33,15 @@ describe("Q4 Inglis elliptical-hole benchmark",()=>{
     const small=generateQ4PlateWithEllipticalHole({semiMajorAxis:2,semiMinorAxis:1,halfWidth:4,circumferentialDivisions:16,radialDivisions:6,geometrySegments:8,nearHoleLayerOffsets:offsets});
     const large=generateQ4PlateWithEllipticalHole({semiMajorAxis:2,semiMinorAxis:1,halfWidth:8,circumferentialDivisions:16,radialDivisions:6,geometrySegments:8,nearHoleLayerOffsets:offsets});
     for(let ring=1;ring<=offsets.length;ring++){
-      const smallNode=small.model.nodes.find(node=>node.id===`E${ring}_0`)!;
-      const largeNode=large.model.nodes.find(node=>node.id===`E${ring}_0`)!;
-      expect(smallNode.x).toBeCloseTo(2+offsets[ring-1],12);
-      expect(largeNode.x).toBeCloseTo(2+offsets[ring-1],12);
-      expect(smallNode.y).toBeCloseTo(0,12);
-      expect(largeNode.y).toBeCloseTo(0,12);
+      for(let t=0;t<16;t++){
+        const smallNode=small.model.nodes.find(node=>node.id===`E${ring}_${t}`)!;
+        const largeNode=large.model.nodes.find(node=>node.id===`E${ring}_${t}`)!;
+        expect(smallNode.x).toBeCloseTo(largeNode.x,12);
+        expect(smallNode.y).toBeCloseTo(largeNode.y,12);
+      }
+      const apexNode=small.model.nodes.find(node=>node.id===`E${ring}_0`)!;
+      expect(apexNode.x).toBeCloseTo(2+offsets[ring-1],12);
+      expect(apexNode.y).toBeCloseTo(0,12);
     }
     expect(small.model.nodes).toHaveLength(large.model.nodes.length);
     expect(small.model.elements.map(element=>element.nodes)).toEqual(large.model.elements.map(element=>element.nodes));
