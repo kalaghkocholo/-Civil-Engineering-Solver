@@ -153,3 +153,60 @@ export type PlaneStressQ4Analysis = {
   elementFamily: "q4-2d";
   formulation: "plane-stress" | "plane-strain";
 };
+
+
+/** Eight-node serendipity isoparametric quadrilateral for experimental 2D continuum analysis. */
+export type Q8Element2D = {
+  id: string;
+  /** CCW corners [1,2,3,4], then midsides [12,23,34,41]. */
+  nodes: [string, string, string, string, string, string, string, string];
+  material: string;
+};
+
+export type Q8EdgeTraction2D = {
+  id: string;
+  element: string;
+  /** 0: nodes 1-2, 1: nodes 2-3, 2: nodes 3-4, 3: nodes 4-1. */
+  edge: 0 | 1 | 2 | 3;
+  tx: number;
+  ty: number;
+};
+
+export type Q8EdgePressure2D = {
+  id: string;
+  element: string;
+  edge: 0 | 1 | 2 | 3;
+  /** Positive pressure is compressive and acts inward. */
+  pressure: number;
+};
+
+export type Q8BodyForce2D = {
+  id: string;
+  element: string;
+  bx: number;
+  by: number;
+};
+
+/** Prescribed in-plane displacements; null means the corresponding DOF is free. */
+export type Q8Support2D = {
+  node: string;
+  ux: number | null;
+  uy: number | null;
+};
+
+export type Q8Model2D = {
+  nodes: Node2D[];
+  materials: PlaneStressMaterial2D[];
+  elements: Q8Element2D[];
+  loads: NodalLoad2D[];
+  supports: Q8Support2D[];
+  edgeTractions?: Q8EdgeTraction2D[];
+  edgePressures?: Q8EdgePressure2D[];
+  bodyForces?: Q8BodyForce2D[];
+};
+
+export type PlaneStressQ8Analysis = {
+  type: "linear-static";
+  elementFamily: "q8-2d";
+  formulation: "plane-stress" | "plane-strain";
+};
