@@ -18,6 +18,21 @@ const base: Q8Model2D = {
   ]
 };
 
+const twoElementPatch: Q8Model2D = {
+  nodes: [
+    { id: "a", x: 0, y: 0 }, { id: "b", x: 1, y: 0 }, { id: "c", x: 1, y: 1 }, { id: "d", x: 0, y: 1 },
+    { id: "e", x: 2, y: 0 }, { id: "f", x: 2, y: 1 },
+    { id: "ab", x: 0.5, y: 0 }, { id: "bc", x: 1, y: 0.5 }, { id: "cd", x: 0.5, y: 1 }, { id: "da", x: 0, y: 0.5 },
+    { id: "be", x: 1.5, y: 0 }, { id: "ef", x: 2, y: 0.5 }, { id: "fc", x: 1.5, y: 1 }
+  ],
+  materials: [material],
+  elements: [
+    { id: "left", nodes: ["a", "b", "c", "d", "ab", "bc", "cd", "da"], material: "steel" },
+    { id: "right", nodes: ["b", "e", "f", "c", "be", "ef", "fc", "bc"], material: "steel" }
+  ],
+  loads: [], supports: []
+};
+
 describe("independent Q8 global model and assembly", () => {
   it("assembles a symmetric 16x16 element stiffness into sparse global rows", () => {
     const assembled = assembleQ8GlobalSystem(base);
@@ -67,6 +82,38 @@ describe("independent Q8 global model and assembly", () => {
     expect(result.reactions.n1.rx).toBeDefined();
   });
 
+  it("assembles a two-element Q8 patch with one shared midside node and exactly three rigid modes", () => {
+    const assembled = assembleQ8GlobalSystem(twoElementPatch);
+    expect(assembled.dofCount).toBe(26);
+    const modes = [
+      twoElementPatch.nodes.flatMap(() => [1, 0]),
+      twoElementPatch.nodes.flatMap(() => [0, 1]),
+      twoElementPatch.nodes.flatMap(node => [-node.y, node.x])
+    ];
+    for (const mode of modes) {
+      let maxResidual = 0, scale = 0;
+      for (let row = 0; row < assembled.dofCount; row++) {
+        let value = 0;
+        for (const [column, coefficient] of assembled.stiffness[row]) value += coefficient * mode[column];
+        maxResidual = Math.max(maxResidual, Math.abs(value));
+        scale = Math.max(scale, ...[...assembled.stiffness[row].values()].map(Math.abs));
+      }
+      expect(maxResidual / Math.max(1, scale * 26)).toBeLessThan(1e-12);
+    }
+  });
+
+  it("rejects adjacent Q8 elements whose common edge has duplicate midside nodes", () => {
+    const bad: Q8Model2D = {
+      ...twoElementPatch,
+      nodes: [...twoElementPatch.nodes, { id: "bc-copy", x: 1, y: 0.5 }],
+      elements: [
+        twoElementPatch.elements[0],
+        { ...twoElementPatch.elements[1], nodes: ["b", "e", "f", "c", "be", "ef", "fc", "bc-copy"] }
+      ]
+    };
+    expect(() => assembleQ8GlobalSystem(bad)).toThrow(/same midside node/);
+  });
+
   it("rejects a load applied to an interior edge", () => {
     const secondNodes: Node2D[] = [
       { id: "n9", x: 4, y: 0 }, { id: "n10", x: 4, y: 1 },
@@ -99,5 +146,20 @@ describe("independent Q8 global model and assembly", () => {
     expect(result.solver.dimension).toBe(0);
     expect(result.solver.relativeResidual).toBe(0);
     expect(result.dofAccounting.solverDofs).toBe(0);
+  });
+
+  it("assembles nodal loads and reconstructs nonzero prescribed rigid translation", () => {
+    const model: Q8Model2D = {
+      ...base,
+      loads: [{ node: "n3", fx: 12, fy: -7 }],
+      supports: nodes.map(node => ({ node: node.id, ux: 0.001, uy: -0.002 }))
+    };
+    const assembled = assembleQ8GlobalSystem(model);
+    expect(assembled.force[4]).toBe(12);
+    expect(assembled.force[5]).toBe(-7);
+    const result = solveQ8_2D(model);
+    expect(result.displacement.n3.ux).toBeCloseTo(0.001, 14);
+    expect(result.displacement.n3.uy).toBeCloseTo(-0.002, 14);
+    expect(result.forceBalance.resultant).toBeLessThan(1e-10);
   });
 });
