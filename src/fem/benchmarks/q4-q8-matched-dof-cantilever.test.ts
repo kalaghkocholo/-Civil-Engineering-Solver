@@ -17,7 +17,7 @@ describe("matched-DOF Q4 versus Q8 cantilever evidence", () => {
     }
     expect(study.reference).toBe("Timoshenko beam approximation");
     expect(study.stressReference).toBe("Euler-Bernoulli bending stress distribution");
-    expect(study.rows).toHaveLength(2);
+    expect(study.rows).toHaveLength(3);
     for (const row of study.rows) {
       expect(row.q8.family).toBe("Q8");
       expect(row.q8.formulation).toBe("q8-isoparametric");
@@ -40,8 +40,16 @@ describe("matched-DOF Q4 versus Q8 cantilever evidence", () => {
         expect(family.forceBalanceRelative).toBeLessThan(1e-8);
         expect(family.momentBalanceRelative).toBeLessThan(1e-8);
         expect(Number.isFinite(family.freeDofResidualRelative)).toBe(true);
-        if (family.family === "Q8") expect(family.linearSolverRelativeResidual).toBeGreaterThanOrEqual(0);
-        else expect(family.linearSolverRelativeResidual).toBeNull();
+        if (family.family === "Q8") {
+          expect(family.solverMethod).toBe("q8-sparse-cholesky");
+          expect(family.linearSolverRelativeResidual).toBeGreaterThanOrEqual(0);
+        } else if (family.nodalDofs <= 300) {
+          expect(family.solverMethod).toBe("dense-direct");
+          expect(family.linearSolverRelativeResidual).toBeNull();
+        } else {
+          expect(family.solverMethod).toBe("sparse-pcg");
+          expect(family.linearSolverRelativeResidual).toBeGreaterThanOrEqual(0);
+        }
       }
     }
     expect(study.assumptions.length).toBeGreaterThanOrEqual(3);
