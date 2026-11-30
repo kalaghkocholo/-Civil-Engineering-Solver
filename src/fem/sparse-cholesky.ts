@@ -131,11 +131,25 @@ function solveSparseCholeskyInternal(
   options: SparseCholeskyOptions = {},
   suppliedOrder?: readonly number[]
 ): SparseCholeskyResult {
+  if (!Array.isArray(matrix)) throw new Error("Sparse Cholesky matrix must be an array of sparse rows.");
   const n = matrix.length;
   const maxDimension = options.maxDimension ?? 2_000;
   const pivotTolerance = options.pivotTolerance ?? 1e-12;
+  if (!Number.isInteger(maxDimension) || maxDimension < 1
+    || !Number.isInteger(n) || n < 1 || n > maxDimension) {
+    throw new Error(`Sparse Cholesky dimension must be from 1 through ${maxDimension}.`);
+  }
+  if (rhs.length !== n || rhs.some(value => !Number.isFinite(value))) {
+    throw new Error("Sparse Cholesky right-hand side must match the matrix dimension and be finite.");
+  }
+  if (!Number.isFinite(pivotTolerance) || pivotTolerance <= 0 || pivotTolerance >= 1) {
+    throw new Error("Sparse Cholesky pivotTolerance must be in (0,1).");
+  }
+
   const ordering = options.ordering ?? "natural";
-  if (ordering !== "natural" && ordering !== "rcm" && ordering !== "minimum-degree" && ordering !== "amd") throw new Error("Sparse Cholesky ordering must be natural, rcm, minimum-degree or amd.");
+  if (ordering !== "natural" && ordering !== "rcm" && ordering !== "minimum-degree" && ordering !== "amd") {
+    throw new Error("Sparse Cholesky ordering must be natural, rcm, minimum-degree or amd.");
+  }
   const effectivePermutation = suppliedOrder ?? options.orderingPermutation;
   if (suppliedOrder && options.orderingPermutation !== undefined) {
     throw new Error("Sparse Cholesky received two competing precomputed permutations.");
@@ -148,7 +162,7 @@ function solveSparseCholeskyInternal(
     const seen = new Uint8Array(n);
     for (const original of effectivePermutation) {
       if (!Number.isInteger(original) || original < 0 || original >= n || seen[original]) {
-        throw new Error("Sparse Cholesky AMD ordering permutation must be a bijection.");
+        throw new Error("Sparse Cholesky ordering permutation must be a bijection.");
       }
       seen[original] = 1;
     }
@@ -156,20 +170,13 @@ function solveSparseCholeskyInternal(
   if (ordering !== "amd" && options.orderingPermutation !== undefined) {
     throw new Error("Sparse Cholesky orderingPermutation is valid only with ordering=amd.");
   }
-  if (!Number.isInteger(maxDimension) || maxDimension < 1
-    || !Number.isInteger(n) || n < 1 || n > maxDimension) {
-    throw new Error(`Sparse Cholesky dimension must be from 1 through ${maxDimension}.`);
-  }
-  if (rhs.length !== n || rhs.some(value => !Number.isFinite(value))) {
-    throw new Error("Sparse Cholesky right-hand side must match the matrix dimension and be finite.");
-  }
-  if (!Number.isFinite(pivotTolerance) || pivotTolerance <= 0 || pivotTolerance >= 1) {
-    throw new Error("Sparse Cholesky pivotTolerance must be in (0,1).");
-  }
 
-  for (let i = 0; i < n; i++) for (const [j, value] of matrix[i]) {
+  for (let i = 0; i < n; i++) {
+    if (!(matrix[i] instanceof Map)) throw new Error("Sparse Cholesky matrix rows must be sparse maps.");
+    for (const [j, value] of matrix[i]) {
     if (!Number.isInteger(j) || j < 0 || j > i || !Number.isFinite(value)) {
       throw new Error("Sparse Cholesky matrix entries must be finite lower-triangular coefficients with valid indices.");
+    }
     }
   }
   const permuted = permuteLowerMatrix(matrix, rhs, ordering, effectivePermutation);
