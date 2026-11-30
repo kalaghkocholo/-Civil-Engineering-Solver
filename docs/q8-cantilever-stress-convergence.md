@@ -37,18 +37,18 @@ This is a semi-analytical far-field comparison, not an exact solution satisfying
 ## Physical sampling and norms
 
 - Twelve fixed physical points: (x/L\in\{0.23,0.47,0.73\}) and (y/H\in\{-0.37,-0.13,0.13,0.37\}), where the transverse coordinate is centred.
-- A mesh-independent physical quadrature overlay uses 8 by 4 subcells over (0.2L\le x\le0.8L), (|y|\le0.4H), with 3 by 3 Gauss points per subcell (288 points). For the affine rectangular mapping, the recovered Q8 stress is polynomial of degree at most two per coordinate, so its squared tensor norm is integrated exactly by the three-point one-dimensional Gauss rule.
+- A mesh-independent physical quadrature overlay uses 8 by 4 subcells over (0.2L\le x\le0.8L), (|y|\le0.4H), with 5 by 5 Gauss points per subcell (800 points) as the primary result. A second 3 by 3 evaluation (288 points) is performed and the relative difference between the two integrated tensor-error values is reported as `stressOverlayQuadratureRelativeDifference`. Since fixed overlay subcells need not align with every mesh element boundary, neither rule is claimed to integrate the piecewise finite-element stress field exactly; this difference is a quadrature-sensitivity diagnostic, not a certified integration error.
 - Signed (sigma_{xx}), (sigma_{yy}), and (	au_{xy}) are retained. The tensor contraction is (Delta\sigma:\Delta\sigma=\Delta\sigma_{xx}^2+\Delta\sigma_{yy}^2+2\Delta\tau_{xy}^2); von Mises alone is not used as the convergence metric.
 - `pointStressRelativeL2Error` is the tensor-normalized error at the 12 fixed physical points.
 - `integratedStressRelativeL2Error` is the overlay-integrated tensor (L_2) error relative to the semi-analytical field.
-- `interMeshStressRelativeL2Difference` compares consecutive meshes at the same 288 physical quadrature points, not at equal Gauss-point indices.
+- `interMeshStressRelativeL2Difference` compares consecutive meshes at the same 800 physical quadrature points, not at equal Gauss-point indices. `stressOverlayQuadratureRelativeDifference` compares the 5×5 and 3×3 composite rules on each mesh.
 - `stressObservedOrderFromPrevious` is computed from successive integrated errors and the reported geometric-mean refinement ratio. It is diagnostic, not proof of an asymptotic regime.
 
 The displacement and stress observed orders are separate quantities. Each row also reports `refinementRatioXFromPrevious` and `refinementRatioYFromPrevious`; scalar observed orders are suppressed for non-proportional refinement. No universal pass threshold is encoded; tolerances require review of the resulting multi-level evidence, quadrature sensitivity, residuals, equilibrium and mapping residuals.
 
 ## Default mesh sequence and resource cap
 
-The default sequence is 6×2, 12×4, 24×8 and 36×12 Q8 elements. It provides four levels while keeping the finest structured mesh at 1,825 nodes / 3,650 nodal DOFs, below the study's 4,000-DOF cap. Both directional refinement ratios are reported. A scalar observed order is emitted only when the two axes are refined by the same ratio; otherwise the order is null to avoid masking anisotropic refinement effects. The geometric-mean ratio remains a compact mesh-size diagnostic, not a substitute for directional information.
+The default sequence is 6×2, 12×4, 24×8 and 36×12 Q8 elements. It provides four levels while keeping the finest structured mesh at 1,825 nodes / 3,650 nodal DOFs, below the study's 4,000-DOF cap. Both directional refinement ratios are reported. A scalar observed order is emitted only when the two axes are refined by the same ratio; otherwise the order is null to avoid masking anisotropic refinement effects. The geometric-mean ratio remains a compact mesh-size diagnostic, not a substitute for directional information. The 5×5 overlay is primary and the 3×3 comparison exposes sensitivity to quadrature density; a separate overlay-partition sensitivity study remains advisable.
 
 ## Limitations and next evidence gates
 
