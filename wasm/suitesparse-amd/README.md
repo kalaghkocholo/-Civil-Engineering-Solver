@@ -24,9 +24,14 @@ not compile CHOLMOD, METIS, BLAS, LAPACK, Fortran or OpenMP.
 
 ## Build and verify
 
-Install the pinned Emscripten SDK and native CMake/Ninja toolchain, then set:
+Install the pinned Emscripten SDK and native CMake/Ninja toolchain. The CI-equivalent SDK setup is:
 
 ```bash
+git clone --filter=blob:none https://github.com/emscripten-core/emsdk.git "$HOME/emsdk"
+git -C "$HOME/emsdk" checkout --detach 9146b21a8350e85c9934cf570f7a6ceb7470623b
+"$HOME/emsdk/emsdk" install 7.0.1
+"$HOME/emsdk/emsdk" activate 7.0.1
+export EMSDK="$HOME/emsdk"
 source "$EMSDK/emsdk_env.sh"
 export CIVIL_AMD_WORK_DIR=/tmp/civil-amd-build
 export CIVIL_AMD_WASM_OUT_DIR="$PWD/public/wasm"
