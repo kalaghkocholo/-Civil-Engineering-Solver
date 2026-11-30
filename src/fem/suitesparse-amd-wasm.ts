@@ -79,6 +79,8 @@ export async function orderSparseMatrixWithSuiteSparseAmd(
     throw new Error("SuiteSparse AMD worker timeout must be a positive finite duration.");
   }
   const csc = buildSuiteSparseAmdCsc(matrix);
+  const dimension = csc.dimension;
+  const inputNonzeros = csc.rowIndices.length;
 
   const response = await new Promise<Extract<WorkerResponse, { ok: true }>>((resolve, reject) => {
     const id = nextRequestId++;
@@ -104,7 +106,7 @@ export async function orderSparseMatrixWithSuiteSparseAmd(
   if (response.version !== "3.3.4") {
     throw new Error("SuiteSparse AMD worker returned a non-pinned module version.");
   }
-  return validateSuiteSparseAmdNativeResult(csc, {
+  return validateSuiteSparseAmdNativeResult(dimension, inputNonzeros, {
     status: response.status,
     permutation: new Int32Array(response.permutation),
     info: new Float64Array(response.info)
