@@ -42,19 +42,28 @@ describe("production Inglis adaptive evidence run", () => {
       }
     }
     const geometryDomainStudy = runQ4InglisGeometryDomainStudy({
-      maxCycles,
       maxDegreesOfFreedom: Math.min(maxDegreesOfFreedom, 3500)
     });
     expect(geometryDomainStudy.cases).toHaveLength(9);
+    expect(geometryDomainStudy.fixedPhysics.maxCycles).toBe(0);
+    const geometryCases = geometryDomainStudy.cases.filter(item => item.family === "geometry-approximation");
+    expect(new Set(geometryCases.map(item => item.nodes)).size).toBe(1);
+    expect(new Set(geometryCases.map(item => item.elements)).size).toBe(1);
+    expect(new Set(geometryCases.map(item => item.solverDofs)).size).toBe(1);
+    const domainCases = geometryDomainStudy.cases.filter(item => item.family === "finite-domain");
+    expect(new Set(domainCases.map(item => item.nodes)).size).toBe(1);
+    expect(new Set(domainCases.map(item => item.elements)).size).toBe(1);
+    const discretizationCases = geometryDomainStudy.cases.filter(item => item.family === "discretization");
+    expect(discretizationCases.every(item => item.geometrySegments === 8)).toBe(true);
     for (const item of geometryDomainStudy.cases) {
       expect(Number.isFinite(item.rmsNormalizedError)).toBe(true);
       expect(Number.isFinite(item.apexNormalizedError)).toBe(true);
       expect(Number.isFinite(item.nearApexGradientNormalizedError)).toBe(true);
-      expect(item.relativeResidual).toBeLessThanOrEqual(1e-9);
+      expect(item.cyclesCompleted).toBe(0);\n      expect(item.relativeResidual).toBeLessThanOrEqual(1e-9);
       expect(item.forceBalanceRelative).toBeLessThan(1e-7);
     }
     const report = {
-      schemaVersion: 3,
+      schemaVersion: 4,
       gitCommit: process.env.GITHUB_SHA ?? "local",
       configuration: {
         meshLevels: study.cases.slice(0, 3).map(item => item.meshLevel),
