@@ -1,6 +1,6 @@
 # AMD ordering qualification plan
 
-**Status:** the pinned C/WASM build, Worker bridge and generic sparse-Cholesky integration are implemented in source; execution is still pending because the observed GitHub Actions job never acquired a runner. The matched Q4 benchmark remains pending.  
+**Status:** the pinned C/WASM build, Worker bridge, generic sparse-Cholesky integration and Q4 benchmark harness are implemented in source. Worker message validation and lifecycle regression tests have been added; actual native/WASM execution remains pending because observed GitHub Actions jobs have not acquired a runner.  
 **Scope:** symmetric positive-definite reduced Q4 stiffness matrices used by sparse-direct Cholesky.
 
 ## 1. Findings
@@ -130,7 +130,7 @@ The following source files now implement the first end-to-end code path:
 - `src/fem/suitesparse-amd-solver.ts`: asynchronous generic sparse-Cholesky API; it waits for AMD, validates the result and then solves with the supplied permutation. There is no silent RCM fallback.
 - `src/fem/suitesparse-amd-wasm.integration.test.ts`: opt-in integration test that imports the actual generated Emscripten module and compares the resulting solution with Natural, RCM and the exact minimum-degree reference.
 
-The build pins SuiteSparse at commit `e202a5bcef55f5a780c26830ebd6ff13af193baf` and emsdk at commit `9146b21a8350e85c9934cf570f7a6ceb7470623b`. The current CI job was observed with runner ID 0, no runner name and no steps, so neither the native compiler nor Emscripten has run in this repository yet. The code must not be described as build-verified until that workflow executes.
+The build pins SuiteSparse at commit `e202a5bcef55f5a780c26830ebd6ff13af193baf` and the emsdk repository at commit `a7c808831a666cc903fedb906c171a718cd97341` (tag `7.0.1`). The emsdk manifest separately pins the emscripten-releases toolchain revision to `9146b21a8350e85c9934cf570f7a6ceb7470623b`. The current CI job was observed with runner ID 0, no runner name and no steps, so neither the native compiler nor Emscripten has run in this repository yet. The code must not be described as build-verified until that workflow executes.
 
 The runtime expects `suitesparse-amd.mjs` and `suitesparse-amd.wasm` under the application's public `wasm/` directory. The dedicated workflow uploads those generated artifacts; deployment integration must copy them to that location. If the artifact is missing, the AMD call rejects explicitly and the caller can deliberately select RCM.
 
@@ -165,3 +165,14 @@ A dedicated opt-in Q4 integration test now loads the actual generated SuiteSpars
 
 **Evidence boundary:** the Q4 API, synthetic-permutation regression and real-WASM Q4 benchmark harness are committed. The real SuiteSparse WASM binary and Q4 benchmark have not executed because GitHub Actions jobs continue to fail before any runner steps (runner ID 0, empty runner name, zero steps). No actual AMD Q4 timing or performance ranking is available. The Q4 default remains unchanged.
 
+
+
+## 2.7 Worker protocol hardening and lifecycle tests (2026-11-30)
+
+A static review of the browser Worker boundary found that malformed or incomplete `message` events could throw before resolving or rejecting the matching pending request. Such a request would otherwise remain pending until its timeout.
+
+The client now validates the response envelope and request ID, the pinned AMD version, status type, and exact permutation/AMD_INFO buffer sizes before resolving a request. A malformed response is treated as a worker protocol failure: the worker is terminated and every in-flight request is rejected, rather than leaving other calls hanging. Unknown IDs are ignored as late responses from requests that have already timed out or been disposed.
+
+Added `src/fem/suitesparse-amd-wasm.test.ts` with fake-Worker tests for concurrent out-of-order replies, malformed response buffers, timeout cleanup, and runtime error propagation. These are deterministic client-protocol tests; they do not execute the generated AMD WASM binary or validate the upstream AMD algorithm.
+
+The new test path is covered by the dedicated workflow's existing `src/fem/suitesparse-amd-*.ts` push filter. The GitHub commit status queried immediately after the source/test commits contained no reported statuses, so this is not a test pass. The actual native build, WASM build, typecheck, production build and opt-in real-WASM Q4 integration remain execution-gated.
