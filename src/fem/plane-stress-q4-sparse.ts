@@ -647,6 +647,13 @@ export function solveQ4_2DSparse(
   const momentBalance = computePlanarMomentBalance(model.nodes, force, residual);
   const result = {
     elementFormulation,
+    dofAccounting: {
+      nodalDofs: dofCount,
+      mpcDependentDofs: dofCount - mpc.independentDofs.length,
+      independentDofs: mpc.independentDofs.length,
+      dirichletConstrainedDofs: mpc.fixedIndependent.size,
+      solverDofs: freeIndependent.length
+    },
     displacement: displacementByNode, reactions, elements,
     maxDisplacement: Math.max(0, ...Object.values(displacementByNode).map(value => Math.hypot(value.ux, value.uy))),
     freeDofResidual: norm(freeIndependent.map(index => projectedResidual[index])),
