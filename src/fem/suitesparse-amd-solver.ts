@@ -41,6 +41,19 @@ export async function solveSparseCholeskyWithSuiteSparseAmd(
   options: SuiteSparseAmdCholeskyOptions = {}
 ): Promise<SuiteSparseAmdCholeskyResult> {
   const { amdTimeoutMs, ...solverOptions } = options;
+  const dimension = matrix.length;
+  const maxDimension = solverOptions.maxDimension ?? 2_000;
+  const pivotTolerance = solverOptions.pivotTolerance ?? 1e-12;
+  if (!Number.isInteger(maxDimension) || maxDimension < 1
+    || !Number.isInteger(dimension) || dimension < 1 || dimension > maxDimension) {
+    throw new Error(`Sparse Cholesky dimension must be from 1 through ${maxDimension}.`);
+  }
+  if (rhs.length !== dimension || rhs.some(value => !Number.isFinite(value))) {
+    throw new Error("Sparse Cholesky right-hand side must match the matrix dimension and be finite.");
+  }
+  if (!Number.isFinite(pivotTolerance) || pivotTolerance <= 0 || pivotTolerance >= 1) {
+    throw new Error("Sparse Cholesky pivotTolerance must be in (0,1).");
+  }
   const amdOrdering = await orderSparseMatrixWithSuiteSparseAmd(matrix, {
     timeoutMs: amdTimeoutMs
   });
