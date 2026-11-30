@@ -36,6 +36,8 @@ export type CookMembraneFamilyResult = {
   integratedStressEnergyErrorToFineQ8Reference: number | null;
   integratedStressL2ChangeToNextRefinement: number | null;
   integratedStressEnergyChangeToNextRefinement: number | null;
+  integratedStressL2ErrorToRefinedQ8Reference: number | null;
+  integratedStressEnergyErrorToRefinedQ8Reference: number | null;
 };
 
 type CookStressState = { sx: number; sy: number; txy: number; vonMises: number };
@@ -52,6 +54,13 @@ export type CookMembraneQ4Q8Study = {
   referenceTipUy: number;
   stressReference: string;
   stressIntegration: string;
+  refinedStressReference: {
+    divisionsX: number;
+    divisionsY: number;
+    nodalDofs: number;
+    integratedL2DifferenceFromPreviousQ8: number;
+    integratedEnergyDifferenceFromPreviousQ8: number;
+  };
   sampleCoordinates: Array<{ xi: number; eta: number; x: number; y: number }>;
   assumptions: string[];
   rows: CookMembraneMatchedRow[];
@@ -280,6 +289,8 @@ function solveQ4Cook(
     integratedStressEnergyErrorToFineQ8Reference: null,
     integratedStressL2ChangeToNextRefinement: null,
     integratedStressEnergyChangeToNextRefinement: null,
+    integratedStressL2ErrorToRefinedQ8Reference: null,
+    integratedStressEnergyErrorToRefinedQ8Reference: null,
     evaluateStressAtParentPoint
   };
 }
@@ -389,6 +400,8 @@ export function runMatchedDofCookMembraneQ4Q8Study(
     };
   });
   const finestQ8Reference = rows[rows.length - 1].q8.stressSamples;
+  const refinedQ8Reference = solveQ8Cook({ divisionsX: 24, divisionsY: 20 });
+  const referenceRefinementDifference = integratedStressDifference(rows[rows.length - 1].q8, refinedQ8Reference);
   for (let index = 0; index < rows.length; index++) {
     const row = rows[index];
     for (const result of [...row.q4, row.q8]) {
@@ -397,6 +410,9 @@ export function runMatchedDofCookMembraneQ4Q8Study(
       const integrated = integratedStressDifference(result, rows[rows.length - 1].q8);
       result.integratedStressL2ErrorToFineQ8Reference = integrated.l2;
       result.integratedStressEnergyErrorToFineQ8Reference = integrated.energy;
+      const refinedIntegrated = integratedStressDifference(result, refinedQ8Reference);
+      result.integratedStressL2ErrorToRefinedQ8Reference = refinedIntegrated.l2;
+      result.integratedStressEnergyErrorToRefinedQ8Reference = refinedIntegrated.energy;
     }
     if (index < rows.length - 1) {
       const next = rows[index + 1];
@@ -417,6 +433,13 @@ export function runMatchedDofCookMembraneQ4Q8Study(
     referenceTipUy: COOK_MEMBRANE_Q8_REFERENCE_TIP_UY,
     stressReference: "Finest matched-DOF Q8 level; numerical comparison reference, not an exact elasticity solution.",
     stressIntegration: "Area-weighted 4×4 Gauss integration on the exact overlay partition of each candidate/reference mesh pair; includes the bilinear geometry Jacobian and thickness.",
+    refinedStressReference: {
+      divisionsX: refinedQ8Reference.divisionsX,
+      divisionsY: refinedQ8Reference.divisionsY,
+      nodalDofs: refinedQ8Reference.nodalDofs,
+      integratedL2DifferenceFromPreviousQ8: referenceRefinementDifference.l2,
+      integratedEnergyDifferenceFromPreviousQ8: referenceRefinementDifference.energy
+    },
     sampleCoordinates: stressSampleCoordinates(),
     assumptions: [
       "Q4 and Q8 use the same bilinear physical trapezoid map, isotropic plane-stress material, fixed left edge and uniform right-edge traction.",
