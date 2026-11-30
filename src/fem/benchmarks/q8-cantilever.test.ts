@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { runQ8CantileverStudy } from "./q8-cantilever";
+import { generateStructuredQ8Rectangle } from "../mesh-generator";
 
 describe("Q8 cantilever analytical benchmark", () => {
   it("solves multiple conforming meshes and reports displacement and equilibrium evidence", () => {
@@ -59,6 +60,17 @@ describe("Q8 cantilever analytical benchmark", () => {
     }
   });
 
+
+
+  it("keeps the default finest Q8 cantilever mesh below the nodal DOF cap", () => {
+    const mesh = generateStructuredQ8Rectangle({
+      width: 4, height: 0.2, divisionsX: 36, divisionsY: 12, materialId: "steel"
+    });
+    expect(mesh.elements).toHaveLength(432);
+    expect(mesh.nodes).toHaveLength(1393);
+    expect(mesh.nodes.length * 2).toBe(2786);
+    expect(mesh.nodes.length * 2).toBeLessThanOrEqual(4000);
+  });
 
   it("suppresses scalar observed order for non-proportional directional refinement", () => {
     const study = runQ8CantileverStudy([
