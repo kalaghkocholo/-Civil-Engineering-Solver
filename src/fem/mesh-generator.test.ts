@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { generateStructuredCSTRectangle, generateStructuredQ4Rectangle, createStructuredQ4Model } from "./mesh-generator";
+import { generateStructuredCSTRectangle, generateStructuredQ4Rectangle, createStructuredQ4Model, generateStructuredQ8Rectangle, createStructuredQ8Model } from "./mesh-generator";
 import { assessCSTMeshQuality } from "./mesh-quality";
 
 describe("structured rectangular CST mesh generator", () => {
@@ -74,6 +74,44 @@ describe("structured rectangular Q4 mesh generator", () => {
     expect(() => generateStructuredQ4Rectangle({ width: 1, height: 1, divisionsX: 1, divisionsY: 1, materialId: " " })).toThrow(/material/);
     expect(() => generateStructuredQ4Rectangle({ width: 1, height: 1, divisionsX: 100, divisionsY: 100, materialId: "m" })).toThrow(/node limit/);
     expect(() => createStructuredQ4Model(
+      { width: 1, height: 1, divisionsX: 1, divisionsY: 1, materialId: "missing" }, []
+    )).toThrow(/does not exist/);
+  });
+});
+
+
+describe("structured rectangular Q8 mesh generator", () => {
+  it("creates CCW Q8 cells with globally shared corner and midside nodes", () => {
+    const mesh = generateStructuredQ8Rectangle({
+      width: 4, height: 2, divisionsX: 2, divisionsY: 1, materialId: "steel"
+    });
+    expect(mesh.nodes).toHaveLength(13);
+    expect(mesh.elements).toHaveLength(2);
+    expect(mesh.elements[0].nodes).toHaveLength(8);
+    const nodeById = new Map(mesh.nodes.map(node => [node.id, node]));
+    const first = mesh.elements[0].nodes.map(id => nodeById.get(id)!);
+    const [a, b, c, d] = first;
+    const twiceArea = (b.x - a.x) * (d.y - a.y) - (b.y - a.y) * (d.x - a.x);
+    expect(twiceArea).toBeGreaterThan(0);
+    expect(mesh.elements[0].nodes[5]).toBe(mesh.elements[1].nodes[7]);
+    expect(mesh.elements[0].nodes[1]).toBe(mesh.elements[1].nodes[0]);
+    expect(mesh.elements[0].nodes[2]).toBe(mesh.elements[1].nodes[3]);
+    expect(mesh.elements[0].nodes[4]).toBe(mesh.elements[1].nodes[6]);
+    const model = createStructuredQ8Model(
+      { width: 4, height: 2, divisionsX: 2, divisionsY: 1, materialId: "steel" },
+      [{ id: "steel", E: 200e9, nu: 0.3, thickness: 0.1 }]
+    );
+    expect(model.elements).toHaveLength(2);
+    expect(model.edgeTractions).toEqual([]);
+    expect(model.edgePressures).toEqual([]);
+  });
+
+  it("rejects invalid Q8 dimensions, subdivisions, materials and node budgets", () => {
+    expect(() => generateStructuredQ8Rectangle({ width: 0, height: 1, divisionsX: 1, divisionsY: 1, materialId: "m" })).toThrow(/positive/);
+    expect(() => generateStructuredQ8Rectangle({ width: 1, height: 1, divisionsX: 1, divisionsY: 1.5, materialId: "m" })).toThrow(/integers/);
+    expect(() => generateStructuredQ8Rectangle({ width: 1, height: 1, divisionsX: 1, divisionsY: 1, materialId: " " })).toThrow(/material/);
+    expect(() => generateStructuredQ8Rectangle({ width: 1, height: 1, divisionsX: 40, divisionsY: 40, materialId: "m" })).toThrow(/node limit/);
+    expect(() => createStructuredQ8Model(
       { width: 1, height: 1, divisionsX: 1, divisionsY: 1, materialId: "missing" }, []
     )).toThrow(/does not exist/);
   });
