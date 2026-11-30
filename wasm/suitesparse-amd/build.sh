@@ -65,7 +65,8 @@ emcc -std=c11 -O3 -DNDEBUG --no-entry \
   -sEXPORTED_FUNCTIONS='["_civil_amd_order","_civil_amd_version","_malloc","_free"]' \
   -o "$OUT_DIR/suitesparse-amd.mjs"
 
-cp "$SUITESPARSE_DIR/AMD/Doc/License.txt" "$OUT_DIR/AMD-LICENSE.txt"
+cmp "$SUITESPARSE_DIR/AMD/Doc/License.txt" "$ROOT_DIR/wasm/suitesparse-amd/AMD-LICENSE.txt"
+cp "$ROOT_DIR/wasm/suitesparse-amd/AMD-LICENSE.txt" "$OUT_DIR/AMD-LICENSE.txt"
 cp "$ROOT_DIR/wasm/suitesparse-amd/THIRD_PARTY_NOTICES.txt" "$OUT_DIR/THIRD_PARTY_NOTICES.txt"
 cat > "$OUT_DIR/BUILD-METADATA.txt" <<EOF
 SuiteSparse tag: v7.14.1
