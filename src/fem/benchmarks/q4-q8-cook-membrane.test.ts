@@ -35,7 +35,7 @@ describe("matched-DOF Q4/Q8 Cook membrane benchmark", () => {
       Math.abs(40 - 42) / 42,
       Math.abs(126 - 130) / 130,
       Math.abs(338 - 346) / 346,
-      Math.abs(2738 - 2762) / 2762
+      Math.abs(1682 - 1642) / 1682
     ];
     study.rows.forEach((row, index) => {
       expect(row.q4.map(result => result.formulation)).toEqual(["standard", "pian-sumihara", "eas5"]);
