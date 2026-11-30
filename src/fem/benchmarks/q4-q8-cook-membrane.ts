@@ -54,6 +54,12 @@ export type CookMembraneQ4Q8Study = {
   referenceTipUy: number;
   stressReference: string;
   stressIntegration: string;
+  stressQuadratureSensitivity: {
+    maxRelativeL2Difference3To4: number;
+    maxRelativeEnergyDifference3To4: number;
+    maxRelativeL2Difference4To5: number;
+    maxRelativeEnergyDifference4To5: number;
+  };
   refinedStressReference: {
     divisionsX: number;
     divisionsY: number;
@@ -335,6 +341,19 @@ const OVERLAY_GAUSS_4 = [
   { point: 0.3399810435848563, weight: 0.6521451548625461 },
   { point: 0.8611363115940526, weight: 0.3478548451374538 }
 ] as const;
+const OVERLAY_GAUSS_5 = [
+  { point: -0.906179845938664, weight: 0.2369268850561891 },
+  { point: -0.5384693101056831, weight: 0.4786286704993665 },
+  { point: 0, weight: 0.5688888888888889 },
+  { point: 0.5384693101056831, weight: 0.4786286704993665 },
+  { point: 0.906179845938664, weight: 0.2369268850561891 }
+] as const;
+const OVERLAY_GAUSS_3 = [
+  { point: -0.7745966692414834, weight: 0.5555555555555556 },
+  { point: 0, weight: 0.8888888888888888 },
+  { point: 0.7745966692414834, weight: 0.5555555555555556 }
+] as const;
+
 
 function mergedMeshBreakpoints(first: number, second: number): number[] {
   const values = [
@@ -346,7 +365,8 @@ function mergedMeshBreakpoints(first: number, second: number): number[] {
 
 function integratedStressDifference(
   candidate: CookSolvedResult,
-  reference: CookSolvedResult
+  reference: CookSolvedResult,
+  quadrature: readonly { point: number; weight: number }[] = OVERLAY_GAUSS_4
 ): { l2: number; energy: number } {
   // Integrate on the exact overlay partition of both structured meshes so no quadrature
   // cell crosses an element boundary in either stress field.
@@ -364,7 +384,7 @@ function integratedStressDifference(
     for (let iy = 0; iy < etaBreaks.length - 1; iy++) {
       const eta0 = etaBreaks[iy], eta1 = etaBreaks[iy + 1];
       const etaMid = (eta0 + eta1) / 2, etaHalf = (eta1 - eta0) / 2;
-      for (const gx of OVERLAY_GAUSS_4) for (const gy of OVERLAY_GAUSS_4) {
+      for (const gx of quadrature) for (const gy of quadrature) {
         const xi = xiMid + xiHalf * gx.point;
         const eta = etaMid + etaHalf * gy.point;
         const a = candidate.evaluateStressAtParentPoint(xi, eta);
@@ -408,6 +428,21 @@ export function runMatchedDofCookMembraneQ4Q8Study(
   const finestQ8Reference = rows[rows.length - 1].q8.stressSamples;
   const refinedQ8Reference = solveQ8Cook({ divisionsX: 24, divisionsY: 20 });
   const referenceRefinementDifference = integratedStressDifference(rows[rows.length - 1].q8, refinedQ8Reference);
+  const quadratureDeltas = { maxRelativeL2Difference3To4: 0, maxRelativeEnergyDifference3To4: 0,
+    maxRelativeL2Difference4To5: 0, maxRelativeEnergyDifference4To5: 0 };
+  for (const result of rows.flatMap(row => [...row.q4, row.q8])) {
+    const q3 = integratedStressDifference(result, refinedQ8Reference, OVERLAY_GAUSS_3);
+    const q4 = integratedStressDifference(result, refinedQ8Reference, OVERLAY_GAUSS_4);
+    const q5 = integratedStressDifference(result, refinedQ8Reference, OVERLAY_GAUSS_5);
+    quadratureDeltas.maxRelativeL2Difference3To4 = Math.max(quadratureDeltas.maxRelativeL2Difference3To4,
+      Math.abs(q3.l2 - q4.l2) / Math.max(Math.abs(q4.l2), 1e-14));
+    quadratureDeltas.maxRelativeEnergyDifference3To4 = Math.max(quadratureDeltas.maxRelativeEnergyDifference3To4,
+      Math.abs(q3.energy - q4.energy) / Math.max(Math.abs(q4.energy), 1e-14));
+    quadratureDeltas.maxRelativeL2Difference4To5 = Math.max(quadratureDeltas.maxRelativeL2Difference4To5,
+      Math.abs(q4.l2 - q5.l2) / Math.max(Math.abs(q4.l2), 1e-14));
+    quadratureDeltas.maxRelativeEnergyDifference4To5 = Math.max(quadratureDeltas.maxRelativeEnergyDifference4To5,
+      Math.abs(q4.energy - q5.energy) / Math.max(Math.abs(q4.energy), 1e-14));
+  }
   for (let index = 0; index < rows.length; index++) {
     const row = rows[index];
     for (const result of [...row.q4, row.q8]) {
@@ -439,6 +474,7 @@ export function runMatchedDofCookMembraneQ4Q8Study(
     referenceTipUy: COOK_MEMBRANE_Q8_REFERENCE_TIP_UY,
     stressReference: "Finest matched-DOF Q8 level; numerical comparison reference, not an exact elasticity solution.",
     stressIntegration: "Area-weighted 4×4 Gauss integration on the exact overlay partition of each candidate/reference mesh pair; includes the bilinear geometry Jacobian and thickness.",
+    stressQuadratureSensitivity: quadratureDeltas,
     refinedStressReference: {
       divisionsX: refinedQ8Reference.divisionsX,
       divisionsY: refinedQ8Reference.divisionsY,
