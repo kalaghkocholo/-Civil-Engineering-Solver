@@ -58,6 +58,10 @@ export type CookMembraneQ4Q8Study = {
     divisionsX: number;
     divisionsY: number;
     nodalDofs: number;
+    solverDofs: number;
+    linearSolverRelativeResidual: number;
+    forceBalanceRelative: number;
+    momentBalanceRelative: number;
     integratedL2DifferenceFromPreviousQ8: number;
     integratedEnergyDifferenceFromPreviousQ8: number;
   };
@@ -439,6 +443,10 @@ export function runMatchedDofCookMembraneQ4Q8Study(
       divisionsX: refinedQ8Reference.divisionsX,
       divisionsY: refinedQ8Reference.divisionsY,
       nodalDofs: refinedQ8Reference.nodalDofs,
+      solverDofs: refinedQ8Reference.solverDofs,
+      linearSolverRelativeResidual: refinedQ8Reference.linearSolverRelativeResidual,
+      forceBalanceRelative: refinedQ8Reference.forceBalanceRelative,
+      momentBalanceRelative: refinedQ8Reference.momentBalanceRelative,
       integratedL2DifferenceFromPreviousQ8: referenceRefinementDifference.l2,
       integratedEnergyDifferenceFromPreviousQ8: referenceRefinementDifference.energy
     },
