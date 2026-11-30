@@ -28,6 +28,10 @@ export type CookMembraneFamilyResult = {
   linearSolverRelativeResidual: number;
   solverMethod: "sparse-direct-cholesky" | "sparse-cholesky" | "jacobi-preconditioned-conjugate-gradient" | "incomplete-cholesky-zero-fill-pcg";
   factorNonzeros: number;
+  stressSamples: CookMembraneStressSample[];
+  stressTensorRelativeErrorToFineQ8Reference: number | null;
+  vonMisesRelativeErrorToFineQ8Reference: number | null;
+  stressChangeToNextRefinement: number | null;
 };
 export type CookMembraneMatchedRow = {
   q4: CookMembraneFamilyResult[];
@@ -37,6 +41,8 @@ export type CookMembraneMatchedRow = {
 export type CookMembraneQ4Q8Study = {
   reference: "Cook membrane canonical loaded-edge midpoint vertical displacement";
   referenceTipUy: number;
+  stressReference: string;
+  sampleCoordinates: Array<{ xi: number; eta: number; x: number; y: number }>;
   assumptions: string[];
   rows: CookMembraneMatchedRow[];
 };
@@ -228,7 +234,11 @@ function solveQ4Cook(
     freeDofResidual: result.freeDofResidual,
     linearSolverRelativeResidual: result.solver.relativeResidual,
     solverMethod: result.solver.method,
-    factorNonzeros: result.solver.factorNonzeros ?? 0
+    factorNonzeros: result.solver.factorNonzeros ?? 0,
+    stressSamples: q4StressSamples(model, result.displacement, resolution, formulation),
+    stressTensorRelativeErrorToFineQ8Reference: null,
+    vonMisesRelativeErrorToFineQ8Reference: null,
+    stressChangeToNextRefinement: null
   };
 }
 
@@ -246,7 +256,11 @@ function solveQ8Cook(resolution: CookMembraneResolution): CookMembraneFamilyResu
     freeDofResidual: result.freeDofResidual,
     linearSolverRelativeResidual: result.solver.relativeResidual,
     solverMethod: "sparse-cholesky",
-    factorNonzeros: result.solver.factorNonzeros
+    factorNonzeros: result.solver.factorNonzeros,
+    stressSamples: q8StressSamples(model, result.displacement, resolution),
+    stressTensorRelativeErrorToFineQ8Reference: null,
+    vonMisesRelativeErrorToFineQ8Reference: null,
+    stressChangeToNextRefinement: null
   };
 }
 
@@ -269,15 +283,33 @@ export function runMatchedDofCookMembraneQ4Q8Study(
       ])) as Record<"standard" | "pian-sumihara" | "eas5", number>
     };
   });
+  const finestQ8Reference = rows[rows.length - 1].q8.stressSamples;
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index];
+    for (const result of [...row.q4, row.q8]) {
+      result.stressTensorRelativeErrorToFineQ8Reference = stressTensorRelativeDifference(result.stressSamples, finestQ8Reference);
+      result.vonMisesRelativeErrorToFineQ8Reference = vonMisesRelativeDifference(result.stressSamples, finestQ8Reference);
+    }
+    if (index < rows.length - 1) {
+      const next = rows[index + 1];
+      for (let k = 0; k < 3; k++) {
+        row.q4[k].stressChangeToNextRefinement = stressTensorRelativeDifference(row.q4[k].stressSamples, next.q4[k].stressSamples);
+      }
+      row.q8.stressChangeToNextRefinement = stressTensorRelativeDifference(row.q8.stressSamples, next.q8.stressSamples);
+    }
+  }
   return {
     reference: "Cook membrane canonical loaded-edge midpoint vertical displacement",
     referenceTipUy: COOK_MEMBRANE_Q8_REFERENCE_TIP_UY,
+    stressReference: "Finest matched-DOF Q8 level; numerical comparison reference, not an exact elasticity solution.",
+    sampleCoordinates: stressSampleCoordinates(),
     assumptions: [
       "Q4 and Q8 use the same bilinear physical trapezoid map, isotropic plane-stress material, fixed left edge and uniform right-edge traction.",
       "Q8 geometry is isoparametric with corner and midside nodes sampled from the same bilinear map.",
       "Each Q4/Q8 pair is selected by global nodal displacement DOF proximity, not equal element count.",
       "The canonical 23.9642 tip displacement is a literature benchmark target; it is not a substitute for a full reference solution or independent verification.",
-      "Stress is evaluated at three identical physical points using each formulation own stress field, not by comparing unlike Gauss-point clouds.",\n      "The finest Q8 mesh is only a numerical stress comparison reference, not an exact 2D elasticity solution or certified stress bound.",\n      "Adjacent-level stress changes are reported separately from differences to the finest numerical reference."
+      "Stress is evaluated at three identical physical points using each formulation own stress field, not by comparing unlike Gauss-point clouds.",
+      "The finest Q8 mesh is only a numerical stress comparison reference, not an exact 2D elasticity solution or certified stress bound.",\n      "Adjacent-level stress changes are reported separately from differences to the finest numerical reference."
     ],
     rows
   };
