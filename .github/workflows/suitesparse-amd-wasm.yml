@@ -20,10 +20,13 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
-      - name: Install native build tools
+      - name: Install pinned native build tools
         run: |
           sudo apt-get update
-          sudo apt-get install --yes cmake ninja-build build-essential
+          sudo apt-get install --yes build-essential python3-venv
+          python3 -m venv "$RUNNER_TEMP/cmake-tools"
+          "$RUNNER_TEMP/cmake-tools/bin/python" -m pip install --disable-pip-version-check cmake==3.31.6 ninja==1.11.1.1
+          echo "$RUNNER_TEMP/cmake-tools/bin" >> "$GITHUB_PATH"
       - name: Install pinned Emscripten SDK
         shell: bash
         run: |
