@@ -48,6 +48,7 @@ jobs:
             npm install --global npm@10.9.9
             npm ci
             npm run typecheck
+            npm test
             npm run build
       - run:
           name: Run AMD WebAssembly integration and numerical verification
