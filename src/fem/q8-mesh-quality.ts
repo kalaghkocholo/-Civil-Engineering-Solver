@@ -24,7 +24,12 @@ export type Q8MeshQualityReport = {
   uncertainElementCount: number;
   sampledDeterminantDistribution: { minimum: number; p05: number; median: number; mean: number; maximum: number };
   samplingGrid: 5;
-  certification: { method: "bernstein-subdivision"; maxDepth: number; tolerance: number };
+  certification: {
+    method: "bernstein-subdivision";
+    arithmetic: "IEEE-754 floating-point; not interval-certified";
+    maxDepth: number;
+    tolerance: number;
+  };
   diagnosticThresholds: { minimumScaledJacobian: number; maximumJacobianCondition: number };
   elements: Q8ElementQuality[];
 };
@@ -136,19 +141,22 @@ function certifyPositive(
   if (coefficients.every(value => value > tolerance)) return { status: "valid", deepest: depth };
   if (coefficients.every(value => value < -tolerance)) return { status: "invalid", deepest: depth };
   if (depth >= maxDepth) return { status: "uncertain", deepest: depth };
-  const midXi = 0.5 * (xi0 + xi1);
-  const midEta = 0.5 * (eta0 + eta1);
-  const children = [
-    certifyPositive(polynomial, [xi0, midXi, eta0, midEta], tolerance, depth + 1, maxDepth),
-    certifyPositive(polynomial, [midXi, xi1, eta0, midEta], tolerance, depth + 1, maxDepth),
-    certifyPositive(polynomial, [xi0, midXi, midEta, eta1], tolerance, depth + 1, maxDepth),
-    certifyPositive(polynomial, [midXi, xi1, midEta, eta1], tolerance, depth + 1, maxDepth)
-  ];
-  const statuses = children.map(child => child.status);
-  return {
-    status: statuses.includes("invalid") ? "invalid" : statuses.every(status => status === "valid") ? "valid" : "uncertain",
-    deepest: Math.max(depth, ...children.map(child => child.deepest))
-  };
+  // Bisect one axis per level (alternating xi/eta). This bounds worst-case
+  // work by 2^maxDepth boxes instead of 4^maxDepth for quadtree subdivision.
+  const splitXi = depth % 2 === 0;
+  const mid = splitXi ? 0.5 * (xi0 + xi1) : 0.5 * (eta0 + eta1);
+  const childBoxes: [number, number, number, number][] = splitXi
+    ? [[xi0, mid, eta0, eta1], [mid, xi1, eta0, eta1]]
+    : [[xi0, xi1, eta0, mid], [xi0, xi1, mid, eta1]];
+  let allValid = true;
+  let deepest = depth;
+  for (const childBox of childBoxes) {
+    const child = certifyPositive(polynomial, childBox, tolerance, depth + 1, maxDepth);
+    deepest = Math.max(deepest, child.deepest);
+    if (child.status === "invalid") return { status: "invalid", deepest };
+    if (child.status !== "valid") allValid = false;
+  }
+  return { status: allValid ? "valid" : "uncertain", deepest };
 }
 
 export type Q8MeshQualityOptions = {
@@ -243,11 +251,16 @@ export function assessQ8MeshQuality(
       mean: determinants.reduce((sum, value) => sum + value, 0) / determinants.length,
       maximum: determinants[determinants.length - 1]
     },
-    samplingGrid: 5, certification: { method: "bernstein-subdivision", maxDepth, tolerance: Math.max(...elements.map(element => {
+    samplingGrid: 5, certification: {
+      method: "bernstein-subdivision",
+      arithmetic: "IEEE-754 floating-point; not interval-certified",
+      maxDepth,
+      tolerance: Math.max(...elements.map(element => {
       const ns = model.elements.find(candidate => candidate.id === element.elementId)!.nodes.map(id => nodeMap.get(id)!);
       const scale = Math.max(...ns.map(node => Math.hypot(node.x - ns[0].x, node.y - ns[0].y)));
       return scale * scale * 256 * Number.EPSILON;
-    })) },
+      }))
+    },
     diagnosticThresholds: { minimumScaledJacobian: minScaled, maximumJacobianCondition: maxCondition },
     elements
   };
