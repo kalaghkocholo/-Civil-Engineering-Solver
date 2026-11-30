@@ -81,12 +81,14 @@ export function transformFieldShapeDerivatives2D(
   if (![j00, j01, j10, j11, determinant].every(Number.isFinite) || determinant <= 0) {
     throw new Error("A valid positive geometry Jacobian is required for field derivative transformation.");
   }
-  const inv00 = j11 / determinant;
-  const inv01 = -j01 / determinant;
-  const inv10 = -j10 / determinant;
-  const inv11 = j00 / determinant;
+  // Chain rule: [d/dxi, d/deta]^T = J^T [d/dx, d/dy]^T.
+  // Therefore physical gradients use (J^T)^-1, not J^-1.
+  const invT00 = j11 / determinant;
+  const invT01 = -j10 / determinant;
+  const invT10 = -j01 / determinant;
+  const invT11 = j00 / determinant;
   return {
-    dX: fieldDXi.map((value, i) => inv00 * value + inv01 * fieldDEta[i]),
-    dY: fieldDXi.map((value, i) => inv10 * value + inv11 * fieldDEta[i])
+    dX: fieldDXi.map((value, i) => invT00 * value + invT01 * fieldDEta[i]),
+    dY: fieldDXi.map((value, i) => invT10 * value + invT11 * fieldDEta[i])
   };
 }
