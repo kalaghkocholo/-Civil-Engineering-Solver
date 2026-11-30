@@ -20,28 +20,24 @@ It does not use the nearest Gauss point or extrapolated/averaged nodal stress. T
 
 ## Stress reference and sign convention
 
-For a rectangular beam of length (L), height (H), thickness (t), and downward end resultant (P), let (x) be measured from the clamp and (y) from the section centreline. The benchmark uses the Airy/Saint-Venant far-field approximation
+For a rectangular beam of length L, height H, thickness t, and downward end resultant P, x is measured from the clamp and y from the section centreline. The benchmark uses the Airy/Saint-Venant far-field approximation:
 
-[
-\sigma_{xx}^{SV}=\frac{12P(L-x)y}{tH^3},\qquad
-\sigma_{yy}^{SV}=0,
-]
-
-[
-\tau_{xy}^{SV}=-\frac{3P}{2tH}
-\left(1-\frac{4y^2}{H^2}\right).
-]
+```text
+sigma_xx(SV) = 12 P (L - x) y / (t H^3)
+sigma_yy(SV) = 0
+tau_xy(SV)   = -3 P / (2 t H) * (1 - 4 y^2 / H^2)
+```
 
 This is a semi-analytical far-field comparison, not an exact solution satisfying the complete clamped-end and loaded-end boundary conditions. The clamp and loaded-end boundary layers are therefore excluded from stress acceptance metrics. Peak stress at a clamp corner is not a convergence target.
 
 ## Physical sampling and norms
 
-- Twelve fixed physical points: (x/L\in\{0.23,0.47,0.73\}) and (y/H\in\{-0.37,-0.13,0.13,0.37\}), where the transverse coordinate is centred.
-- A mesh-independent physical quadrature overlay uses 8 by 4 subcells over (0.2L\le x\le0.8L), (|y|\le0.4H), with 5 by 5 Gauss points per subcell (800 points) as the primary result. A second 3 by 3 evaluation (288 points) is performed and the relative difference between the two integrated tensor-error values is reported as `stressOverlayQuadratureRelativeDifference`. Since fixed overlay subcells need not align with every mesh element boundary, neither rule is claimed to integrate the piecewise finite-element stress field exactly; this difference is a quadrature-sensitivity diagnostic, not a certified integration error.
-- Signed (sigma_{xx}), (sigma_{yy}), and (	au_{xy}) are retained. The tensor contraction is (Delta\sigma:\Delta\sigma=\Delta\sigma_{xx}^2+\Delta\sigma_{yy}^2+2\Delta\tau_{xy}^2); von Mises alone is not used as the convergence metric.
+- Twelve fixed physical points: x/L in {0.23, 0.47, 0.73} and y/H in {-0.37, -0.13, 0.13, 0.37}, where y is measured from the section centreline.
+- A mesh-independent physical quadrature overlay uses 8 by 4 subcells over 0.2L <= x <= 0.8L and |y| <= 0.4H. The primary rule uses 5 by 5 Gauss points per subcell (800 points). A second 3 by 3 evaluation (288 points) is performed; the relative difference between the two integrated tensor-error values is reported as `stressOverlayQuadratureRelativeDifference`. Fixed overlay subcells need not align with every mesh element boundary, so neither rule is claimed to integrate the piecewise finite-element stress field exactly. This difference is a quadrature-sensitivity diagnostic, not a certified integration error.
+- Signed sigma_xx, sigma_yy, and tau_xy are retained. The tensor contraction is `delta_sigma_xx^2 + delta_sigma_yy^2 + 2*delta_tau_xy^2`; von Mises alone is not used as the convergence metric.
 - `pointStressRelativeL2Error` is the tensor-normalized error at the 12 fixed physical points.
-- `integratedStressRelativeL2Error` is the overlay-integrated tensor (L_2) error relative to the semi-analytical field.
-- `interMeshStressRelativeL2Difference` compares consecutive meshes at the same 800 physical quadrature points, not at equal Gauss-point indices. `stressOverlayQuadratureRelativeDifference` compares the 5×5 and 3×3 composite rules on each mesh.
+- `integratedStressRelativeL2Error` is the overlay-integrated tensor L2 error relative to the semi-analytical field.
+- `interMeshStressRelativeL2Difference` compares consecutive meshes at the same 800 physical quadrature points, not at equal Gauss-point indices. `stressOverlayQuadratureRelativeDifference` compares the 5x5 and 3x3 composite rules on each mesh.
 - `stressObservedOrderFromPrevious` is computed from successive integrated errors and the reported geometric-mean refinement ratio. It is diagnostic, not proof of an asymptotic regime.
 
 The displacement and stress observed orders are separate quantities. Each row also reports `refinementRatioXFromPrevious` and `refinementRatioYFromPrevious`; scalar observed orders are suppressed for non-proportional refinement. No universal pass threshold is encoded; tolerances require review of the resulting multi-level evidence, quadrature sensitivity, residuals, equilibrium and mapping residuals.
