@@ -24,11 +24,13 @@ This is a small, read-only remote MCP endpoint for inspecting CircleCI runs of t
 
 The repository is a Vite application with a Vercel Node.js function under `api/`. Link this GitHub repository to a Vercel project with the production branch set to `main`. The project can use the Vercel Hobby plan; do not enable paid features, paid usage, or auto-refill for this bridge.
 
+The Vercel project uses `npx vite build` for its static app bundle and deploys the `/api` function. This intentionally does not run the repository TypeScript check: the current `main` branch has unrelated existing Q8/test TypeScript errors. Those checks must continue to run and be fixed through CircleCI; a successful Vercel deployment is not evidence that the FEM code or CI suite passes.
+
 After the first deployment, set the following **Production-only** environment variables in Vercel → Project → Settings → Environment Variables:
 
 | Name | Value |
 |---|---|
-| `CIRCLECI_TOKEN` | A CircleCI personal API token |
+| `CIRCLECI_TOKEN` | A CircleCI personal API token (manually created personal tokens currently grant full read/write API permissions; this bridge itself only sends GET requests, but the token would have broader power if stolen) |
 | `MCP_ACCESS_TOKEN` | A separate high-entropy secret chosen by the owner (at least 32 random bytes) |
 
 Mark both variables as sensitive/encrypted where available. Do not put either token in GitHub, source files, a URL, a screenshot, or a ChatGPT message. Never reuse the CircleCI token as the MCP access token. Redeploy after setting the variables.
@@ -41,7 +43,7 @@ A request must include:
 
 `Authorization: Bearer <MCP_ACCESS_TOKEN>`
 
-The bridge then uses `CIRCLECI_TOKEN` internally with CircleCI's `Circle-Token` header. The CircleCI token is never returned by any MCP tool.
+The bridge then uses `CIRCLECI_TOKEN` internally with CircleCI's `Circle-Token` header. The CircleCI token is never returned by any MCP tool. CircleCI documents an OAuth 2.0 Dynamic Client Registration flow that can issue a user-selected Read-scoped token; adopting that flow would be preferable to a manually created full-access personal token and is a security-hardening follow-up.
 
 ## Add it to ChatGPT
 
