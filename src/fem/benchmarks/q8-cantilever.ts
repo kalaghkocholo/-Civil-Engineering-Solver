@@ -32,6 +32,8 @@ export type Q8CantileverStudyRow = {
   freeDofResidual: number;
   solverRelativeResidual: number;
   elapsedMs: number;
+  refinementRatioFromPrevious: number | null;
+  observedOrderFromPrevious: number | null;
 };
 
 export type Q8CantileverStudy = {
@@ -100,6 +102,14 @@ export function runQ8CantileverStudy(
   suppliedOptions: Q8CantileverOptions = {}
 ): Q8CantileverStudy {
   if (resolutions.length < 2) throw new Error("Q8 cantilever study requires at least two mesh resolutions.");
+  for (let index = 1; index < resolutions.length; index += 1) {
+    const previous = resolutions[index - 1];
+    const current = resolutions[index];
+    if (current.divisionsX < previous.divisionsX || current.divisionsY < previous.divisionsY
+      || (current.divisionsX === previous.divisionsX && current.divisionsY === previous.divisionsY)) {
+      throw new Error("Q8 cantilever resolutions must be ordered from coarse to fine without reducing either axis.");
+    }
+  }
   const options: Required<Q8CantileverOptions> = {
     length: suppliedOptions.length ?? 4,
     height: suppliedOptions.height ?? 0.2,
@@ -121,7 +131,7 @@ export function runQ8CantileverStudy(
     throw new Error("Q8 cantilever analytical reference is outside the finite numeric range.");
   }
 
-  const rows = resolutions.map(resolution => {
+  const rawRows = resolutions.map(resolution => {
     const model = createCantileverModel(resolution.divisionsX, resolution.divisionsY, options);
     const centerTip = model.nodes.find(node =>
       Math.abs(node.x - options.length) <= 1e-12 * options.length
@@ -151,11 +161,27 @@ export function runQ8CantileverStudy(
     };
   });
 
+  const rows: Q8CantileverStudyRow[] = rawRows.map((row, index) => {
+    if (index === 0) return { ...row, refinementRatioFromPrevious: null, observedOrderFromPrevious: null };
+    const previous = rawRows[index - 1];
+    const refinementRatio = Math.sqrt(
+      (row.divisionsX / previous.divisionsX) * (row.divisionsY / previous.divisionsY)
+    );
+    const observedOrder = previous.relativeDeflectionError > 0 && row.relativeDeflectionError > 0
+      ? Math.log(previous.relativeDeflectionError / row.relativeDeflectionError) / Math.log(refinementRatio)
+      : null;
+    return {
+      ...row,
+      refinementRatioFromPrevious: refinementRatio,
+      observedOrderFromPrevious: observedOrder !== null && Number.isFinite(observedOrder) ? observedOrder : null
+    };
+  });
+
   return {
     assumptions: {
       reference: "Timoshenko beam approximation",
       shearCorrection: options.shearCorrection,
-      note: "Uniform end traction is compared with a 1D Timoshenko beam estimate. End effects, 2D elasticity, mesh locking and discretization error remain; this is a diagnostic convergence study, not an exact-solution proof or code-compliance check."
+      note: "A uniform traction resultant on the end face is compared with a 1D Timoshenko point-load estimate. Equal resultants do not imply identical local end fields; end effects, 2D elasticity, mesh locking and discretization error remain. Reported observed orders are diagnostic only and are not accepted as asymptotic convergence proof or code-compliance validation."
     },
     rows
   };
