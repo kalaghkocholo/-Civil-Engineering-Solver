@@ -45,7 +45,7 @@ describe("production Inglis adaptive evidence run", () => {
       maxDegreesOfFreedom: Math.min(maxDegreesOfFreedom, 3500)
     });
     expect(geometryDomainStudy.cases).toHaveLength(12);
-    expect(geometryDomainStudy.schemaVersion).toBe(2);
+    expect(geometryDomainStudy.schemaVersion).toBe(3);
     expect(geometryDomainStudy.fixedPhysics.maxCycles).toBe(0);
     const geometryCases = geometryDomainStudy.cases.filter(item => item.family === "geometry-approximation");
     expect(new Set(geometryCases.map(item => item.nodes)).size).toBe(1);
@@ -65,11 +65,14 @@ describe("production Inglis adaptive evidence run", () => {
       expect(Number.isFinite(item.apexNormalizedError)).toBe(true);
       expect(Number.isFinite(item.nearApexGradientNormalizedError)).toBe(true);
       expect(item.cyclesCompleted).toBe(0);
+      expect(item.offApexSampleCount).toBe(3);
+      expect(Number.isFinite(item.offApexRmsNormalizedError)).toBe(true);
+      expect(Number.isFinite(item.offApexMaximumNormalizedError)).toBe(true);
       expect(item.relativeResidual).toBeLessThanOrEqual(1e-9);
       expect(item.forceBalanceRelative).toBeLessThan(1e-7);
     }
     const report = {
-      schemaVersion: 5,
+      schemaVersion: 6,
       gitCommit: process.env.GITHUB_SHA ?? "local",
       configuration: {
         meshLevels: study.cases.slice(0, 3).map(item => item.meshLevel),
@@ -90,7 +93,7 @@ describe("production Inglis adaptive evidence run", () => {
         "Ellipse boundary is represented by straight-sided Q4 elements.",
         "Exact-point recovery removes nearest-Gauss location bias, not FE interpolation or geometry error.",
         "The near-apex gradient is a one-sided secant over [a,a+delta], not the exact point derivative.",
-        "Geometry approximation, finite-domain sensitivity, circumferential resolution and radial resolution are assessed in separate controlled mesh families; their errors must not be conflated.",
+        "Geometry approximation, finite-domain sensitivity, circumferential resolution and radial resolution are assessed in separate controlled mesh families; off-apex field errors are the primary comparison metrics because polygon corners can make apex stress singular.",
         "Global Dörfler and critical-zone weighting are not constrained to equal DOF or runtime.",
         "Adaptive estimator is heuristic; no certified error bound or universal winner is claimed."
       ]
