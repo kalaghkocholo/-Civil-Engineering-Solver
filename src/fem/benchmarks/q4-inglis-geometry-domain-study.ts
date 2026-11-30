@@ -75,7 +75,8 @@ function validateIncreasing(values: number[], label: string, minimum: number): v
  * Four orthogonal mesh families:
  * 1) vary polygonal ellipse segments while keeping the Q4 topology fixed;
  * 2) vary the outer square while keeping the near-hole mesh fixed;
- * 3) vary circumferential resolution with radial layers fixed;\n * 4) vary radial layers with circumferential resolution fixed.
+ * 3) vary circumferential resolution with radial layers fixed;
+ * 4) vary radial layers with circumferential resolution fixed.
  */
 export function runQ4InglisGeometryDomainStudy(
   options: Q4InglisGeometryDomainStudyOptions = {}
