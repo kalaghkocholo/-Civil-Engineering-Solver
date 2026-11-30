@@ -72,6 +72,12 @@ describe("Q8 isoparametric reference element", () => {
         expect(state.strain.ex).toBeCloseTo(0.03, 11);
         expect(state.strain.ey).toBeCloseTo(0.08, 11);
         expect(state.strain.gammaXY).toBeCloseTo(0.03, 11);
+        const expectedSx = material.E / (1 - material.nu ** 2) * (0.03 + material.nu * 0.08);
+        const expectedSy = material.E / (1 - material.nu ** 2) * (material.nu * 0.03 + 0.08);
+        const expectedTxy = material.E / (2 * (1 + material.nu)) * 0.03;
+        expect(state.stress.sx).toBeCloseTo(expectedSx, 2);
+        expect(state.stress.sy).toBeCloseTo(expectedSy, 2);
+        expect(state.stress.txy).toBeCloseTo(expectedTxy, 2);
       }
     }
   });
