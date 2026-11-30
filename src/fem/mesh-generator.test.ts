@@ -90,7 +90,7 @@ describe("structured rectangular Q8 mesh generator", () => {
     expect(mesh.elements[0].nodes).toHaveLength(8);
     const nodeById = new Map(mesh.nodes.map(node => [node.id, node]));
     const first = mesh.elements[0].nodes.map(id => nodeById.get(id)!);
-    const [a, b, c, d] = first;
+    const [a, b, , d] = first;
     const twiceArea = (b.x - a.x) * (d.y - a.y) - (b.y - a.y) * (d.x - a.x);
     expect(twiceArea).toBeGreaterThan(0);
     expect(mesh.elements[0].nodes[5]).toBe(mesh.elements[1].nodes[7]);
