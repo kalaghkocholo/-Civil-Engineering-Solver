@@ -93,11 +93,14 @@ function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
 }
 
-async function registerClient(res) {
+async function registerClient(req, res) {
   const existing = process.env.CIRCLECI_OAUTH_CLIENT_ID;
   if (existing) {
     return page(res, 200, "CircleCI OAuth client already configured",
       `<p>The configured client ID is <code>${escapeHtml(existing)}</code>.</p><p>Do not register again. Continue to <a href="/api/circleci-oauth?action=start">start authorization</a>.</p>`);
+  }
+  if (req.method === "GET") {
+    return page(res, 200, "Register CircleCI OAuth client", '<p>This is a one-time action. Tap the button once, then save the returned client ID in Vercel as CIRCLECI_OAUTH_CLIENT_ID.</p><form method="post" action="/api/circleci-oauth?action=register"><button type="submit">Register OAuth client once</button></form>');
   }
   const response = await fetch(`${CIRCLECI}/oauth/register`, {
     method: "POST",
@@ -188,7 +191,7 @@ async function exchangeCode(req, res) {
 export default async function handler(req, res) {
   const action = String(req.query?.action || "");
   try {
-    if (action === "register" && req.method === "GET") return await registerClient(res);
+    if (action === "register" && (req.method === "GET" || req.method === "POST")) return await registerClient(req, res);
     if (action === "start" && req.method === "GET") return await startAuthorization(req, res);
     if (action === "exchange" && req.method === "POST") return await exchangeCode(req, res);
     res.setHeader("Allow", action === "exchange" ? "POST" : "GET");
