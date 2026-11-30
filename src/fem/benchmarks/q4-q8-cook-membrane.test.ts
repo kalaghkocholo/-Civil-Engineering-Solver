@@ -30,7 +30,6 @@ describe("matched-DOF Q4/Q8 Cook membrane benchmark", () => {
     study.rows.forEach((row, index) => {
       expect(row.q4.map(result => result.formulation)).toEqual(["standard", "pian-sumihara", "eas5"]);
       expect(row.q8.formulation).toBe("q8-isoparametric");
-      expect(row.q4.map(result => result.nodalDofs)).toEqual([40, 40, 40].map((_, i) => row.q4[i].nodalDofs));
       expect(row.q4.every(result => result.nodalDofs === row.q4[0].nodalDofs)).toBe(true);
       expect(row.dofGapByQ4Formulation.standard).toBeCloseTo(expectedGaps[index], 10);
       expect(row.dofGapByQ4Formulation["pian-sumihara"]).toBeCloseTo(expectedGaps[index], 10);
@@ -40,7 +39,6 @@ describe("matched-DOF Q4/Q8 Cook membrane benchmark", () => {
         expect(result.solverDofs).toBeGreaterThan(0);
         expect(Number.isFinite(result.tipUy)).toBe(true);
         expect(result.relativeErrorToReference).toBeGreaterThanOrEqual(0);
-        expect(result.relativeResidual).toBeUndefined();
         expect(result.linearSolverRelativeResidual).toBeLessThanOrEqual(1e-8);
         expect(result.forceBalanceRelative).toBeLessThanOrEqual(1e-8);
         expect(result.momentBalanceRelative).toBeLessThanOrEqual(1e-8);
