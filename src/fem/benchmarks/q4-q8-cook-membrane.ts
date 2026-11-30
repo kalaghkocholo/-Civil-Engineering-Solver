@@ -174,34 +174,31 @@ function createQ4StressEvaluator(
 ): (xi: number, eta: number) => CookStressState {
   const nodeMap = new Map(model.nodes.map(node => [node.id, node]));
   const material = model.materials[0];
-  const matrixCache = new Map<number, ReturnType<typeof computeQ4PianSumiharaElementMatrices> | ReturnType<typeof computeQ4EAS5ElementMatrices>>();
-  return (xi, eta) => {
-    const cell = sampleCell(xi, eta, resolution);
-    const elementIndex = cell.j * resolution.divisionsX + cell.i;
-    const element = model.elements[elementIndex];
+  const elementEvaluators = model.elements.map(element => {
     const nodes = element.nodes.map(id => nodeMap.get(id)!) as [typeof model.nodes[number], typeof model.nodes[number], typeof model.nodes[number], typeof model.nodes[number]];
     const ue = element.nodes.flatMap(id => [displacement[id].ux, displacement[id].uy]) as [number, number, number, number, number, number, number, number];
-    let state: { stress: { sx: number; sy: number; txy: number }; vonMises: number };
     if (formulation === "pian-sumihara") {
-      let matrices = matrixCache.get(elementIndex);
-      if (!matrices) {
-        matrices = computeQ4PianSumiharaElementMatrices(nodes, material, "plane-stress");
-        matrixCache.set(elementIndex, matrices);
-      }
-      state = evaluateQ4PianSumiharaStateAtNaturalPoint(nodes, matrices as ReturnType<typeof computeQ4PianSumiharaElementMatrices>,
-        ue, material, cell.localXi, cell.localEta, "plane-stress");
-    } else if (formulation === "eas5") {
-      let matrices = matrixCache.get(elementIndex);
-      if (!matrices) {
-        matrices = computeQ4EAS5ElementMatrices(nodes, material, "plane-stress");
-        matrixCache.set(elementIndex, matrices);
-      }
-      state = evaluateQ4EAS5StateAtNaturalPoint(nodes, matrices as ReturnType<typeof computeQ4EAS5ElementMatrices>,
-        ue, material, cell.localXi, cell.localEta, "plane-stress");
-    } else {
-      state = evaluateQ4ElementStateAtNaturalPoint(nodes, material, ue, cell.localXi, cell.localEta, "plane-stress");
+      const matrices = computeQ4PianSumiharaElementMatrices(nodes, material, "plane-stress");
+      return (xi: number, eta: number): CookStressState => {
+        const state = evaluateQ4PianSumiharaStateAtNaturalPoint(nodes, matrices, ue, material, xi, eta, "plane-stress");
+        return { sx: state.stress.sx, sy: state.stress.sy, txy: state.stress.txy, vonMises: state.vonMises };
+      };
     }
-    return { sx: state.stress.sx, sy: state.stress.sy, txy: state.stress.txy, vonMises: state.vonMises };
+    if (formulation === "eas5") {
+      const matrices = computeQ4EAS5ElementMatrices(nodes, material, "plane-stress");
+      return (xi: number, eta: number): CookStressState => {
+        const state = evaluateQ4EAS5StateAtNaturalPoint(nodes, matrices, ue, material, xi, eta, "plane-stress");
+        return { sx: state.stress.sx, sy: state.stress.sy, txy: state.stress.txy, vonMises: state.vonMises };
+      };
+    }
+    return (xi: number, eta: number): CookStressState => {
+      const state = evaluateQ4ElementStateAtNaturalPoint(nodes, material, ue, xi, eta, "plane-stress");
+      return { sx: state.stress.sx, sy: state.stress.sy, txy: state.stress.txy, vonMises: state.vonMises };
+    };
+  });
+  return (xi, eta) => {
+    const cell = sampleCell(xi, eta, resolution);
+    return elementEvaluators[cell.j * resolution.divisionsX + cell.i](cell.localXi, cell.localEta);
   };
 }
 function createQ8StressEvaluator(
@@ -210,10 +207,7 @@ function createQ8StressEvaluator(
   resolution: CookMembraneResolution
 ): (xi: number, eta: number) => CookStressState {
   const nodeMap = new Map(model.nodes.map(node => [node.id, node]));
-  const material = model.materials[0];
-  return (xi, eta) => {
-    const cell = sampleCell(xi, eta, resolution);
-    const element = model.elements[cell.j * resolution.divisionsX + cell.i];
+  const elementEvaluators = model.elements.map(element => {
     const nodes = element.nodes.map(id => nodeMap.get(id)!) as [
       typeof model.nodes[number], typeof model.nodes[number], typeof model.nodes[number], typeof model.nodes[number],
       typeof model.nodes[number], typeof model.nodes[number], typeof model.nodes[number], typeof model.nodes[number]
@@ -222,8 +216,14 @@ function createQ8StressEvaluator(
       number, number, number, number, number, number, number, number,
       number, number, number, number, number, number, number, number
     ];
-    const state = evaluateQ8ElementStateAtNaturalPoint(nodes, material, ue, cell.localXi, cell.localEta, "plane-stress");
-    return { sx: state.stress.sx, sy: state.stress.sy, txy: state.stress.txy, vonMises: state.vonMises };
+    return (xi: number, eta: number): CookStressState => {
+      const state = evaluateQ8ElementStateAtNaturalPoint(nodes, model.materials[0], ue, xi, eta, "plane-stress");
+      return { sx: state.stress.sx, sy: state.stress.sy, txy: state.stress.txy, vonMises: state.vonMises };
+    };
+  });
+  return (xi, eta) => {
+    const cell = sampleCell(xi, eta, resolution);
+    return elementEvaluators[cell.j * resolution.divisionsX + cell.i](cell.localXi, cell.localEta);
   };
 }
 function stressSamplesFromEvaluator(
