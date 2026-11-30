@@ -45,11 +45,13 @@ export type Q8CantileverStudyRow = {
   integratedSigmaYYNormalizedL2Error: number;
   integratedTauXYRelativeL2Error: number;
   stressOverlayQuadratureRelativeDifference: number;
+  stressOverlayPartitionRelativeDifference: number;
   interMeshStressRelativeL2Difference: number | null;
   stressObservedOrderFromPrevious: number | null;
   stressSampleCount: number;
   stressOverlayQuadraturePointCount: number;
   stressOverlaySensitivityQuadraturePointCount: number;
+  stressOverlayPartitionSensitivityQuadraturePointCount: number;
   maximumInverseMappingResidual: number;
   minimumStressSampleDeterminantJ: number;
   physicalStressSamples: Q8CantileverStressSample[];
@@ -209,9 +211,11 @@ type CantileverStressMetrics = {
   integratedSigmaYYNormalizedL2Error: number;
   integratedTauXYRelativeL2Error: number;
   stressOverlayQuadratureRelativeDifference: number;
+  stressOverlayPartitionRelativeDifference: number;
   samples: StressFieldSample[];
   stressSampleCount: number;
   stressOverlaySensitivityQuadraturePointCount: number;
+  stressOverlayPartitionSensitivityQuadraturePointCount: number;
   maximumInverseMappingResidual: number;
   minimumStressSampleDeterminantJ: number;
   physicalStressSamples: Q8CantileverStressSample[];
@@ -256,7 +260,13 @@ function evaluateCantileverStressMetrics(
   const cellsX = 8, cellsY = 4;
   const dx = (xMax - xMin) / cellsX, dy = (yMax - yMin) / cellsY;
 
-  const integrateOverlay = (order: 3 | 5) => {
+  const integrateOverlay = (order: 3 | 5, overlayCellsX = cellsX, overlayCellsY = cellsY) => {
+    if (!Number.isSafeInteger(overlayCellsX) || overlayCellsX < 1
+      || !Number.isSafeInteger(overlayCellsY) || overlayCellsY < 1) {
+      throw new Error("Q8 stress overlay requires positive integer partition counts.");
+    }
+    const overlayDx = (xMax - xMin) / overlayCellsX;
+    const overlayDy = (yMax - yMin) / overlayCellsY;
     const outer = order === 3 ? Math.sqrt(3 / 5) : Math.sqrt(5 + 2 * Math.sqrt(10 / 7)) / 3;
     const inner = order === 3 ? 0 : Math.sqrt(5 - 2 * Math.sqrt(10 / 7)) / 3;
     const coordinates = order === 3 ? [-outer, 0, outer] : [-outer, -inner, 0, inner, outer];
@@ -269,15 +279,15 @@ function evaluateCantileverStressMetrics(
     let sxErrorSquared = 0, sxReferenceSquared = 0;
     let syErrorSquared = 0, txyErrorSquared = 0, txyReferenceSquared = 0;
     let maxResidual = 0, minDeterminant = Number.POSITIVE_INFINITY;
-    for (let ix = 0; ix < cellsX; ix++) for (let iy = 0; iy < cellsY; iy++) {
-      const centreX = xMin + (ix + 0.5) * dx;
-      const centreY = yMin + (iy + 0.5) * dy;
+    for (let ix = 0; ix < overlayCellsX; ix++) for (let iy = 0; iy < overlayCellsY; iy++) {
+      const centreX = xMin + (ix + 0.5) * overlayDx;
+      const centreY = yMin + (iy + 0.5) * overlayDy;
       for (let gx = 0; gx < coordinates.length; gx++) for (let gy = 0; gy < coordinates.length; gy++) {
-        const x = centreX + 0.5 * dx * coordinates[gx];
-        const yFromCentre = centreY + 0.5 * dy * coordinates[gy];
+        const x = centreX + 0.5 * overlayDx * coordinates[gx];
+        const yFromCentre = centreY + 0.5 * overlayDy * coordinates[gy];
         const actual = stressAtPhysicalPoint(recovery, x, options.height / 2 + yFromCentre, tolerance);
         const reference = saintVenantStress(x, yFromCentre, options);
-        const weight = dx * dy / 4 * weights[gx] * weights[gy];
+        const weight = overlayDx * overlayDy / 4 * weights[gx] * weights[gy];
         errorSquared += weight * ((actual.stress.sx - reference.sx) ** 2
           + (actual.stress.sy - reference.sy) ** 2 + 2 * (actual.stress.txy - reference.txy) ** 2);
         referenceSquared += weight * tensorNormSquared(reference);
@@ -305,9 +315,14 @@ function evaluateCantileverStressMetrics(
 
   const coarseQuadrature = integrateOverlay(3);
   const primaryQuadrature = integrateOverlay(5);
+  // Change the overlay partition independently of the Gauss order. This
+  // isolates sensitivity to subcell boundaries rather than point density.
+  const partitionSensitivityQuadrature = integrateOverlay(5, 7, 5);
   if (!(pointReferenceSquared > 0)) throw new Error("Q8 cantilever point stress reference has zero norm.");
-  maximumInverseMappingResidual = Math.max(maximumInverseMappingResidual, primaryQuadrature.maxResidual);
-  minimumStressSampleDeterminantJ = Math.min(minimumStressSampleDeterminantJ, primaryQuadrature.minDeterminant);
+  maximumInverseMappingResidual = Math.max(maximumInverseMappingResidual,
+    primaryQuadrature.maxResidual, partitionSensitivityQuadrature.maxResidual);
+  minimumStressSampleDeterminantJ = Math.min(minimumStressSampleDeterminantJ,
+    primaryQuadrature.minDeterminant, partitionSensitivityQuadrature.minDeterminant);
   return {
     pointStressRelativeL2Error: Math.sqrt(pointErrorSquared / pointReferenceSquared),
     integratedStressRelativeL2Error: primaryQuadrature.relativeError,
@@ -319,9 +334,13 @@ function evaluateCantileverStressMetrics(
     stressOverlayQuadratureRelativeDifference: Math.abs(
       primaryQuadrature.relativeError - coarseQuadrature.relativeError
     ) / Math.max(primaryQuadrature.relativeError, 1e-14),
+    stressOverlayPartitionRelativeDifference: Math.abs(
+      primaryQuadrature.relativeError - partitionSensitivityQuadrature.relativeError
+    ) / Math.max(primaryQuadrature.relativeError, 1e-14),
     samples: primaryQuadrature.samples,
     stressSampleCount,
     stressOverlaySensitivityQuadraturePointCount: coarseQuadrature.samples.length,
+    stressOverlayPartitionSensitivityQuadraturePointCount: partitionSensitivityQuadrature.samples.length,
     maximumInverseMappingResidual,
     minimumStressSampleDeterminantJ,
     physicalStressSamples
