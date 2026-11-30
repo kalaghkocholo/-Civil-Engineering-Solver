@@ -7,10 +7,11 @@
  *
  * This endpoint is intentionally read-only and restricted to the Civil repo.
  */
+import { timingSafeEqual } from "node:crypto";
+
 const PROJECT_SLUG = "gh/kalaghkocholo/-Civil-Engineering-Solver";
 const CIRCLECI_API = "https://circleci.com/api/v2";
 const PROTOCOL_VERSION = "2025-03-26";
-import { timingSafeEqual } from "node:crypto";
 
 const tools = [
   {
