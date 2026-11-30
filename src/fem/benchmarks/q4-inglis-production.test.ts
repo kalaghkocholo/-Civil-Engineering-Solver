@@ -54,7 +54,7 @@ describe("production Inglis adaptive evidence run", () => {
       expect(item.forceBalanceRelative).toBeLessThan(1e-7);
     }
     const report = {
-      schemaVersion: 4,
+      schemaVersion: 3,
       gitCommit: process.env.GITHUB_SHA ?? "local",
       configuration: {
         meshLevels: study.cases.slice(0, 3).map(item => item.meshLevel),
