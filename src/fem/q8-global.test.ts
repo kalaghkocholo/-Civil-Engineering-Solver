@@ -162,6 +162,44 @@ describe("independent Q8 global model and assembly", () => {
     expect(Math.abs(result.momentBalance.residual)).toBeLessThan(1e-5);
   });
 
+  it("solves a two-element Q8 constant-strain patch with only minimal rigid-body restraints", () => {
+    const ex = 1.2e-4, ey = -0.7e-4, gamma = 0.9e-4;
+    const translationX = 2.5e-3, translationY = -1.7e-3;
+    const { E, nu } = material;
+    const sx = E / (1 - nu * nu) * (ex + nu * ey);
+    const sy = E / (1 - nu * nu) * (nu * ex + ey);
+    const tau = E / (2 * (1 + nu)) * gamma;
+    const ux = (x: number, y: number) => translationX + ex * x + 0.5 * gamma * y;
+    const uy = (x: number, y: number) => translationY + 0.5 * gamma * x + ey * y;
+
+    const edgeTractions = [
+      { id: "left-edge", element: "left", edge: 3, tx: -sx, ty: -tau },
+      { id: "bottom-left", element: "left", edge: 0, tx: -tau, ty: -sy },
+      { id: "bottom-right", element: "right", edge: 0, tx: -tau, ty: -sy },
+      { id: "top-left", element: "left", edge: 2, tx: tau, ty: sy },
+      { id: "top-right", element: "right", edge: 2, tx: tau, ty: sy },
+      { id: "right-edge", element: "right", edge: 1, tx: sx, ty: tau }
+    ];
+    const result = solveQ8_2D({
+      ...twoElementPatch,
+      edgeTractions,
+      supports: [
+        { node: "a", ux: ux(0, 0), uy: uy(0, 0) },
+        { node: "b", ux: null, uy: uy(1, 0) }
+      ]
+    });
+
+    for (const node of twoElementPatch.nodes) {
+      expect(result.displacement[node.id].ux).toBeCloseTo(ux(node.x, node.y), 10);
+      expect(result.displacement[node.id].uy).toBeCloseTo(uy(node.x, node.y), 10);
+    }
+    expect(result.solver.dimension).toBe(23);
+    expect(result.solver.relativeResidual).toBeLessThan(1e-10);
+    expect(result.freeDofResidual).toBeLessThan(1e-4);
+    expect(result.forceBalance.resultant).toBeLessThan(1e-6);
+    expect(Math.abs(result.momentBalance.residual)).toBeLessThan(1e-6);
+  });
+
   it("solves a restrained two-element Q8 patch without hidden mechanisms", () => {
     const model: Q8Model2D = {
       ...twoElementPatch,
