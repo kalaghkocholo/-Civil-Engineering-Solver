@@ -41,7 +41,11 @@ describe("Inglis geometry/domain/discretization sensitivity", () => {
     expect(study.controlledFactors.discretization).toMatch(/vary circumferential and radial/);
   });
 
-  it("rejects adaptive cycles because they would confound controlled factors", () => {\n    expect(() => runQ4InglisGeometryDomainStudy({ maxCycles: 1 })).toThrow(/requires maxCycles=0/);\n  });\n\n  it("rejects geometry segment counts that do not divide the fixed angular topology", () => {
+  it("rejects adaptive cycles because they would confound controlled factors", () => {
+    expect(() => runQ4InglisGeometryDomainStudy({ maxCycles: 1 })).toThrow(/requires maxCycles=0/);
+  });
+
+  it("rejects geometry segment counts that do not divide the fixed angular topology", () => {
     expect(() => runQ4InglisGeometryDomainStudy({
       circumferentialDivisions: 32, geometrySegmentLevels: [12],
       domainHalfWidths: [6], discretizationLevels: [{ circumferentialDivisions: 32, radialDivisions: 6 }]
