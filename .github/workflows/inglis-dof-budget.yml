@@ -12,13 +12,16 @@ on:
   workflow_dispatch:
     inputs:
       max_cycles:
-        description: Adaptive cycles per strategy (1–2)
+        description: Adaptive cycles per strategy (1–5)
         required: true
-        default: "2"
+        default: "5"
         type: choice
         options:
           - "1"
           - "2"
+          - "3"
+          - "4"
+          - "5"
       max_dof:
         description: Largest per-solve DOF ceiling in the sweep
         required: true
