@@ -44,7 +44,7 @@ describe("Inglis geometry/domain/discretization sensitivity", () => {
     expect(radial.every(item => item.geometrySegments === 8)).toBe(true);
     expect(new Set(radial.map(item => item.circumferentialDivisions)).size).toBe(1);
     expect(study.controlledFactors.geometryApproximation).toMatch(/no adaptive refinement/);
-    expect(study.controlledFactors.finiteDomain).toMatch(/vary only the square half-width/);
+    expect(study.controlledFactors.finiteDomain).toMatch(/Vary only the square half-width/);
     expect(study.controlledFactors.circumferentialDiscretization).toMatch(/Vary only circumferential/);
     expect(study.controlledFactors.radialDiscretization).toMatch(/Vary only radial/);
   });
