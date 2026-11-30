@@ -25,7 +25,7 @@ Install the pinned Emscripten SDK and native CMake/Ninja toolchain, then set:
 
 ```bash
 export CIVIL_AMD_WORK_DIR=/tmp/civil-amd-build
-export CIVIL_AMD_WASM_OUT_DIR="$PWD/artifacts/amd-wasm"
+export CIVIL_AMD_WASM_OUT_DIR="$PWD/public/wasm"
 bash wasm/suitesparse-amd/build.sh
 ```
 
@@ -51,8 +51,9 @@ copies the permutation and AMD_INFO back out, and frees every temporary allocati
 The main thread validates the version, status and permutation bijection before passing
 the permutation to sparse Cholesky.
 
-Copy the generated `suitesparse-amd.mjs` and `suitesparse-amd.wasm` files to the
-application's public `wasm/` directory during the deployment build. This backend is
+Set `CIVIL_AMD_WASM_OUT_DIR="$PWD/public/wasm"` when building the production app so the
+ES module and adjacent WASM binary are emitted directly into Vite public assets.
+This backend is
 optional and must fail explicitly when the artifact is absent; callers can then select
 RCM themselves. There is no silent fallback and no change to the default ordering.
 
