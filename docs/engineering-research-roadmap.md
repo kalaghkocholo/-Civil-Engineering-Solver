@@ -680,7 +680,7 @@ Implemented on `main` after the original homogeneous/chained hanging-node regres
 
 - [x] Added a narrow C11 ABI wrapper for upstream `amd_order`, with compile-time enforcement of AMD 3.3.4 and runtime version identification.
 - [x] Added C-side validation for dimensions, CSC pointer origin/monotonicity/end offset, strictly sorted unique row indices, and structural symmetry before crossing into SuiteSparse.
-- [x] Added a pinned build recipe using SuiteSparse v7.14.1 commit `e202a5bcef55f5a780c26830ebd6ff13af193baf`, AMD 3.3.4, SuiteSparse_config 7.14.1, and Emscripten SDK 7.0.1 pinned to emsdk commit `9146b21a8350e85c9934cf570f7a6ceb7470623b`.
+- [x] Added a pinned build recipe using SuiteSparse v7.14.1 commit `e202a5bcef55f5a780c26830ebd6ff13af193baf`, AMD 3.3.4, SuiteSparse_config 7.14.1, and Emscripten SDK 7.0.1 pinned to emsdk repository commit `a7c808831a666cc903fedb906c171a718cd97341`; the SDK manifest pins the Emscripten toolchain revision to `9146b21a8350e85c9934cf570f7a6ceb7470623b`.
 - [x] Build recipe selects only AMD and SuiteSparse_config static libraries; it does not compile CHOLMOD, METIS, BLAS/LAPACK, Fortran or OpenMP.
 - [x] Added a native C smoke fixture and an actual generated-WASM Node smoke script. Both verify the version, a real AMD permutation, AMD_INFO and malformed CSC rejection.
 - [x] Added a Worker-backed browser runtime, explicit buffer transfer, scoped WASM allocations/frees, pinned-version check, permutation validation and explicit error behavior.
