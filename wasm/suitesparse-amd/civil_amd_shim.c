@@ -54,6 +54,7 @@ int civil_amd_order(int32_t n, const int32_t *ap, const int32_t *ai,
         }
     }
 
+    for (int32_t k = 0; k < AMD_INFO; ++k) info[k] = 0.0;
     double control[AMD_CONTROL];
     amd_defaults(control);
     return amd_order(n, ap, ai, permutation, control, info);
