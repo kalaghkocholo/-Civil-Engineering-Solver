@@ -175,7 +175,7 @@ function solveQ8Cook(resolution: CookMembraneResolution): CookMembraneFamilyResu
 
 export function runMatchedDofCookMembraneQ4Q8Study(
   pairs: Array<{ q4: CookMembraneResolution; q8: CookMembraneResolution }> = [
-    { q4: { divisionsX: 4, divisionsY: 3 }, q8: { divisionsX: 2, divisionsY: 2 } },
+    { q4: { divisionsX: 3, divisionsY: 4 }, q8: { divisionsX: 2, divisionsY: 2 } },
     { q4: { divisionsX: 8, divisionsY: 6 }, q8: { divisionsX: 4, divisionsY: 4 } },
     { q4: { divisionsX: 12, divisionsY: 12 }, q8: { divisionsX: 8, divisionsY: 6 } }
   ]
