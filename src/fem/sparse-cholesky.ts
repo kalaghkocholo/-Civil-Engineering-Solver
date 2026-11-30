@@ -11,7 +11,9 @@ export type SparseSymmetricRows = Map<number, number>[];
 export type SparseCholeskyOptions = {
   pivotTolerance?: number;
   maxDimension?: number;
-  ordering?: "natural" | "rcm" | "minimum-degree";
+  ordering?: "natural" | "rcm" | "minimum-degree" | "amd";
+  /** Original DOF at each new position; required only for the precomputed AMD path. */
+  orderingPermutation?: readonly number[];
 };
 
 export type SparseCholeskyResult = {
@@ -20,7 +22,7 @@ export type SparseCholeskyResult = {
   factorNonzeros: number;
   fillInNonzeros: number;
   relativeResidual: number;
-  ordering: "natural" | "rcm" | "minimum-degree";
+  ordering: "natural" | "rcm" | "minimum-degree" | "amd";
 };
 
 function vectorNorm(values: number[]): number {
@@ -106,10 +108,11 @@ function minimumDegreeOrdering(matrix: SparseSymmetricRows): number[] {
   return order;
 }
 
-function permuteLowerMatrix(matrix: SparseSymmetricRows, rhs: number[], ordering: "natural" | "rcm" | "minimum-degree") {
+function permuteLowerMatrix(matrix: SparseSymmetricRows, rhs: number[], ordering: "natural" | "rcm" | "minimum-degree" | "amd", suppliedOrder?: readonly number[]) {
   const n = matrix.length;
   const order = ordering === "rcm" ? reverseCuthillMcKee(matrix)
     : ordering === "minimum-degree" ? minimumDegreeOrdering(matrix)
+    : ordering === "amd" ? [...(suppliedOrder ?? [])]
     : Array.from({ length: n }, (_, i) => i);
   const inverse = Array(n).fill(0) as number[];
   order.forEach((original, permuted) => { inverse[original] = permuted; });
@@ -130,7 +133,21 @@ export function solveSparseCholesky(
   const maxDimension = options.maxDimension ?? 2_000;
   const pivotTolerance = options.pivotTolerance ?? 1e-12;
   const ordering = options.ordering ?? "natural";
-  if (ordering !== "natural" && ordering !== "rcm" && ordering !== "minimum-degree") throw new Error("Sparse Cholesky ordering must be natural, rcm or minimum-degree.");
+  if (ordering !== "natural" && ordering !== "rcm" && ordering !== "minimum-degree" && ordering !== "amd") throw new Error("Sparse Cholesky ordering must be natural, rcm, minimum-degree or amd.");
+  if (ordering === "amd") {
+    if (!options.orderingPermutation || options.orderingPermutation.length !== n) {
+      throw new Error("Sparse Cholesky AMD ordering requires a precomputed permutation matching the matrix dimension.");
+    }
+    const seen = new Uint8Array(n);
+    for (const original of options.orderingPermutation) {
+      if (!Number.isInteger(original) || original < 0 || original >= n || seen[original]) {
+        throw new Error("Sparse Cholesky AMD ordering permutation must be a bijection.");
+      }
+      seen[original] = 1;
+    }
+  } else if (options.orderingPermutation !== undefined) {
+    throw new Error("Sparse Cholesky orderingPermutation is valid only with ordering=amd.");
+  }
   if (!Number.isInteger(maxDimension) || maxDimension < 1
     || !Number.isInteger(n) || n < 1 || n > maxDimension) {
     throw new Error(`Sparse Cholesky dimension must be from 1 through ${maxDimension}.`);
@@ -147,7 +164,7 @@ export function solveSparseCholesky(
       throw new Error("Sparse Cholesky matrix entries must be finite lower-triangular coefficients with valid indices.");
     }
   }
-  const permuted = permuteLowerMatrix(matrix, rhs, ordering);
+  const permuted = permuteLowerMatrix(matrix, rhs, ordering, options.orderingPermutation);
   const factorInput = permuted.matrix, factorRhs = permuted.rhs;
   const work: Map<number, number>[] = Array.from({ length: n }, () => new Map<number, number>());
   let inputNonzeros = 0;
