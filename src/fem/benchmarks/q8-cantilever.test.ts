@@ -27,6 +27,7 @@ describe("Q8 cantilever analytical benchmark", () => {
       expect(row.stressSampleCount).toBe(12);
       expect(row.stressOverlayQuadraturePointCount).toBe(800);
       expect(row.stressOverlaySensitivityQuadraturePointCount).toBe(288);
+      expect(row.stressOverlayPartitionSensitivityQuadraturePointCount).toBe(875);
       expect(Number.isFinite(row.pointStressRelativeL2Error)).toBe(true);
       expect(Number.isFinite(row.integratedStressRelativeL2Error)).toBe(true);
       expect(Number.isFinite(row.integratedStressRelativeL2Error3x3)).toBe(true);
@@ -37,6 +38,8 @@ describe("Q8 cantilever analytical benchmark", () => {
       expect(Number.isFinite(row.integratedTauXYRelativeL2Error)).toBe(true);
       expect(Number.isFinite(row.stressOverlayQuadratureRelativeDifference)).toBe(true);
       expect(row.stressOverlayQuadratureRelativeDifference).toBeGreaterThanOrEqual(0);
+      expect(Number.isFinite(row.stressOverlayPartitionRelativeDifference)).toBe(true);
+      expect(row.stressOverlayPartitionRelativeDifference).toBeGreaterThanOrEqual(0);
       expect(row.physicalStressSamples).toHaveLength(12);
       expect(row.maximumInverseMappingResidual).toBeLessThan(1e-8);
       expect(row.minimumStressSampleDeterminantJ).toBeGreaterThan(0);
@@ -89,6 +92,8 @@ describe("Q8 cantilever analytical benchmark", () => {
       expect(Number.isFinite(row.stressOverlayQuadratureRelativeDifference)).toBe(true);
       expect(row.stressOverlayQuadraturePointCount).toBe(800);
       expect(row.stressOverlaySensitivityQuadraturePointCount).toBe(288);
+      expect(row.stressOverlayPartitionSensitivityQuadraturePointCount).toBe(875);
+      expect(Number.isFinite(row.stressOverlayPartitionRelativeDifference)).toBe(true);
       expect(row.maximumInverseMappingResidual).toBeLessThan(1e-8);
       expect(row.minimumStressSampleDeterminantJ).toBeGreaterThan(0);
     }
