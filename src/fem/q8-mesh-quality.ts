@@ -1,5 +1,5 @@
 import type { Node2D, Q8Model2D } from "../domain/model";
-import { q8ShapeFunctionDerivatives, q8ShapeFunctions } from "./q8-element";
+import { q8ShapeFunctionDerivatives } from "./q8-element";
 
 export type Q8JacobianStatus = "valid" | "invalid" | "uncertain";
 export type Q8ElementQuality = {
@@ -192,7 +192,6 @@ export function assessQ8MeshQuality(
     let maximumJacobianCondition = 0;
     for (const xi of SAMPLE_COORDINATES) for (const eta of SAMPLE_COORDINATES) {
       const derivatives = q8ShapeFunctionDerivatives(xi, eta);
-      const values = q8ShapeFunctions(xi, eta);
       let j00 = 0, j01 = 0, j10 = 0, j11 = 0;
       for (let nodeIndex = 0; nodeIndex < 8; nodeIndex++) {
         j00 += derivatives.dXi[nodeIndex] * nodes[nodeIndex].x;
