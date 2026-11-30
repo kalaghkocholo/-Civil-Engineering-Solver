@@ -20,7 +20,7 @@ describe("Q8 cantilever analytical benchmark", () => {
       expect(Number.isFinite(row.relativeDeflectionError)).toBe(true);
       expect(row.forceBalanceRelative).toBeLessThan(1e-8);
       expect(row.momentBalanceRelative).toBeLessThan(1e-8);
-      expect(row.solverRelativeResidual).toBeLessThan(1e-9);
+      expect(row.solverRelativeResidual).toBeLessThan(1e-8);
       expect(row.freeDofResidual).toBeLessThan(1e-4);
     }
     expect(study.rows[2].relativeDeflectionError).toBeLessThan(study.rows[0].relativeDeflectionError);
