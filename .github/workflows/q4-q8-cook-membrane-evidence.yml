@@ -7,6 +7,10 @@ on:
       - "src/fem/benchmarks/q4-q8-cook-membrane.ts"
       - "src/fem/benchmarks/q4-q8-cook-membrane.test.ts"
       - "src/fem/q8-global.ts"
+      - "src/fem/q4-element.ts"
+      - "src/fem/q4-pian-sumihara.ts"
+      - "src/fem/q4-eas5.ts"
+      - "src/fem/q8-element.ts"
       - "src/fem/plane-stress-q4-sparse.ts"
       - ".github/workflows/q4-q8-cook-membrane-evidence.yml"
   workflow_dispatch:
@@ -17,7 +21,7 @@ permissions:
 jobs:
   cook-membrane-study:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
