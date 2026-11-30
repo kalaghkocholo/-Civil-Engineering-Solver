@@ -42,7 +42,7 @@ The CST workspace now supports simple convex/concave polygon boundaries with ear
 
 ## CI observability integration
 
-A secure, read-only CircleCI MCP bridge for ChatGPT is documented in [CircleCI MCP bridge setup](docs/circleci-chatgpt-mcp-bridge.md). It exposes pipeline, workflow, job and artifact inspection only; credentials belong in Vercel encrypted environment variables, never in the repository.
+A secure, read-only CircleCI MCP bridge for ChatGPT is documented in [CircleCI MCP bridge setup](docs/circleci-chatgpt-mcp-bridge.md). CircleCI authorization uses OAuth 2.0 DCR with PKCE and an explicit Read scope; the bridge exposes pipeline, workflow, job and artifact inspection only. Credentials belong in Vercel encrypted environment variables, never in the repository.
 
 ## Development
 
