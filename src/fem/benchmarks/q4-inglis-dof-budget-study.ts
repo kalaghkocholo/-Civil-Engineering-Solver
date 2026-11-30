@@ -16,7 +16,12 @@ export type Q4InglisDofBudgetStudyOptions = {
 export type Q4InglisDofBudgetCandidate = {
   budgetCap: number;
   strategy: Q4InglisAdaptiveRow["strategy"];
+  /** Matched quantity: final free reduced-system dimension actually solved. */
   dofs: number;
+  nodalDofs: number;
+  independentDofs: number;
+  mpcDependentDofs: number;
+  dirichletConstrainedDofs: number;
   cyclesCompleted: number;
   stopReason: string;
   relativeResidual: number;
@@ -61,6 +66,9 @@ export type Q4InglisDofBudgetStudy = {
 function candidateFromRow(budgetCap: number, row: Q4InglisAdaptiveRow): Q4InglisDofBudgetCandidate {
   return {
     budgetCap, strategy: row.strategy, dofs: row.dofs,
+    nodalDofs: row.nodalDofs, independentDofs: row.independentDofs,
+    mpcDependentDofs: row.mpcDependentDofs,
+    dirichletConstrainedDofs: row.dirichletConstrainedDofs,
     cyclesCompleted: row.cyclesCompleted, stopReason: row.stopReason,
     relativeResidual: row.relativeResidual, forceBalanceRelative: row.forceBalanceRelative,
     iterations: row.iterations,
@@ -200,7 +208,7 @@ export function runQ4InglisDofBudgetStudy(
       "A budget cap is an upper bound, not a prescribed achieved DOF count. Red refinement and 2:1 closure produce discrete mesh sizes.",
       "Matching is one-to-one and monotone: it maximizes pairs within the declared achieved-DOF gap tolerance, then minimizes their total fractional gap.",
       "Unmatched candidates are retained; no interpolation between meshes is used to manufacture equal budgets.",
-      "Read achieved DOFs, cycles, stop reason, PCG residual, force balance and QoI errors together. Different stop reasons or cycle counts remain visible.",
+      "Read solver DOFs, nodal DOFs, cycles, stop reason, PCG residual, force balance and QoI errors together. Different stop reasons or cycle counts remain visible.",
       "This is a budget-matching diagnostic for one mesh/domain family, not an equal-runtime comparison, certified error bound, independent-software validation or universal strategy ranking."
     ]
   };
