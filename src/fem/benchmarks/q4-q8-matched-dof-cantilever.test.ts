@@ -47,7 +47,7 @@ describe("matched-DOF Q4 versus Q8 cantilever evidence", () => {
           expect(family.solverMethod).toBe("dense-direct");
           expect(family.linearSolverRelativeResidual).toBeNull();
         } else {
-          expect(family.solverMethod).toBe("sparse-pcg");
+          expect(family.solverMethod).toBe("sparse-direct");
           expect(family.linearSolverRelativeResidual).toBeGreaterThanOrEqual(0);
         }
       }
