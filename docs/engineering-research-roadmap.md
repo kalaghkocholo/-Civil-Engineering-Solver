@@ -674,3 +674,23 @@ Implemented on `main` after the original homogeneous/chained hanging-node regres
 **Decision rationale:** CHOLMOD's documented ordering strategy first tries AMD and conditionally tries METIS when the AMD symbolic fill/flop indicators are poor, retaining the ordering with the smaller factor. CHOLMOD also documents NESDIS as typically slower than METIS but often producing a better ordering. This supports AMD as the lightweight first integration and METIS/NESDIS as future candidates; it does not establish a universal winner or justify copying CHOLMOD-specific thresholds into this solver.
 
 **Evidence boundary:** research and architecture selection are complete, but there is still no actual SuiteSparse AMD native/WASM execution, no AMD-Cholesky integration, no matched benchmark result and no basis to change the production default. See docs/amd-ordering-evaluation.md.
+
+
+## 14.17 SuiteSparse AMD C/WASM implementation and sparse-Cholesky integration (2026-11-30)
+
+- [x] Added a narrow C11 ABI wrapper for upstream `amd_order`, with compile-time enforcement of AMD 3.3.4 and runtime version identification.
+- [x] Added C-side validation for dimensions, CSC pointer origin/monotonicity/end offset and row-index bounds before crossing into SuiteSparse.
+- [x] Added a pinned build recipe using SuiteSparse v7.14.1 commit `e202a5bcef55f5a780c26830ebd6ff13af193baf`, AMD 3.3.4, SuiteSparse_config 7.14.1, and Emscripten SDK 7.0.1 pinned to emsdk commit `9146b21a8350e85c9934cf570f7a6ceb7470623b`.
+- [x] Build recipe selects only AMD and SuiteSparse_config static libraries; it does not compile CHOLMOD, METIS, BLAS/LAPACK, Fortran or OpenMP.
+- [x] Added a native C smoke fixture and an actual generated-WASM Node smoke script. Both verify the version, a real AMD permutation, AMD_INFO and malformed CSC rejection.
+- [x] Added a Worker-backed browser runtime, explicit buffer transfer, scoped WASM allocations/frees, pinned-version check, permutation validation and explicit error behavior.
+- [x] Connected the verified permutation to the generic sparse Cholesky solver through an asynchronous AMD entry point. The synchronous solver accepts only a supplied, validated AMD permutation when `ordering: "amd"` is requested.
+- [x] Added a real-WASM-to-Cholesky integration test for a structured SPD graph fixture, comparing numerical solutions with Natural, RCM and the existing exact minimum-degree reference.
+- [x] Added third-party license notices and build metadata capture; documented that the generated ESM and WASM files must be copied to the application's public `wasm/` directory by the deployment build.
+- [ ] Execute the native and WebAssembly build plus integration test in GitHub Actions. The observed workflow job `141842767909` had `runner_id=0`, empty runner name and no steps; therefore the run did not reach CMake, compilation or tests. This is an infrastructure execution blocker, not evidence of a source-level pass or failure.
+- [ ] Add the AMD ordering option to the Q4 reduced-system path without duplicating assembly or moving large matrices unnecessarily across the Worker boundary.
+- [ ] Extend the matched benchmark to Natural/RCM/exact-minimum-degree/AMD, separating ordering, factorization, triangular solve and total solve time on the same structured and irregular Q4 reduced matrices.
+- [ ] Do not change the production default ordering until the numerical and performance acceptance gates pass.
+
+**Evidence boundary:** the implementation and test harness are committed, but no real native or WASM binary has yet been successfully built in the project's CI environment. The integration test is authored but has not executed. The current generic sparse-Cholesky integration is not yet a Q4 production integration or a performance qualification. No AMD speedup is claimed.
+
