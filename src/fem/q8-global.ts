@@ -333,8 +333,10 @@ export function solveQ8_2D(
   formulation: CSTFormulation = "plane-stress",
   options: { integrationOrder?: 3 | 5; ordering?: "natural" | "rcm" | "minimum-degree"; maxDof?: number } = {}
 ): Q8GlobalSolveResult {
+  const maxDof = options.maxDof ?? 4000;
+  if (!Number.isInteger(maxDof) || maxDof < 1) throw new Error("Q8 maxDof must be a positive integer.");
   const assembly = assembleQ8GlobalSystem(model, formulation, options.integrationOrder ?? 3);
-  if (assembly.dofCount > (options.maxDof ?? 4000)) throw new Error("Q8 global DOF limit exceeded.");
+  if (assembly.dofCount > maxDof) throw new Error("Q8 global DOF limit exceeded.");
   const prescribed = new Map<number, number>();
   const supportNodes = new Set<string>();
   for (const support of model.supports) {
@@ -360,10 +362,12 @@ export function solveQ8_2D(
       if (j !== undefined && j <= i) reduced[i].set(j, value);
     }
   }
-  const solved = solveSparseCholesky(reduced, rhs, {
-    maxDimension: options.maxDof ?? 4000,
-    ordering: options.ordering ?? "rcm"
-  });
+  const solved = free.length === 0
+    ? { solution: [] as number[], relativeResidual: 0, dimension: 0, factorNonzeros: 0 }
+    : solveSparseCholesky(reduced, rhs, {
+      maxDimension: options.maxDof ?? 4000,
+      ordering: options.ordering ?? "rcm"
+    });
   const u = Array(assembly.dofCount).fill(0) as number[];
   fixed.forEach((value, dof) => { u[dof] = value; });
   free.forEach((dof, index) => { u[dof] = solved.solution[index]; });
