@@ -29,7 +29,7 @@ export type MatchedCantileverFamilyResult = {
   momentBalanceRelative: number;
   freeDofResidualRelative: number;
   linearSolverRelativeResidual: number | null;
-  solverMethod: "dense-direct" | "sparse-pcg" | "q8-sparse-cholesky";
+  solverMethod: "dense-direct" | "sparse-pcg" | "sparse-direct" | "q8-sparse-cholesky";
   elapsedMs: number;
 };
 
@@ -185,7 +185,7 @@ function solveQ4(model: PlaneStressQ4Model, resolution: MatchedCantileverPair["q
   const started = performance.now();
   const result = model.nodes.length * 2 <= MAX_Q4_DENSE_DOF
     ? solveQ4_2D(model, "plane-stress", [], { elementFormulation: formulation })
-    : solveQ4_2DSparse(model, "plane-stress", { tolerance: 1e-10, elementFormulation: formulation });
+    : solveQ4_2DSparse(model, "plane-stress", { linearSolver: "sparse-direct", elementFormulation: formulation });
   const elapsedMs = performance.now() - started;
   const tipDeflection = Math.abs(result.displacement[tip.id].uy);
   const area = options.height * options.thickness;
@@ -205,7 +205,7 @@ function solveQ4(model: PlaneStressQ4Model, resolution: MatchedCantileverPair["q
     momentBalanceRelative: Math.abs(result.momentBalance.residual) / (options.tipLoad * options.length),
     freeDofResidualRelative: result.freeDofResidual / Math.max(options.tipLoad, Number.MIN_VALUE),
     linearSolverRelativeResidual: "solver" in result ? result.solver.relativeResidual : null,
-    solverMethod: "solver" in result ? "sparse-pcg" : "dense-direct",
+    solverMethod: "solver" in result ? (result.solver.method === "sparse-direct-cholesky" ? "sparse-direct" : "sparse-pcg") : "dense-direct",
     elapsedMs
   };
 }
