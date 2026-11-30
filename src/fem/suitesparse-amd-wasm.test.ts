@@ -105,11 +105,13 @@ describe("SuiteSparse AMD Worker protocol", () => {
     vi.useFakeTimers();
     vi.stubGlobal("Worker", FakeWorker as unknown as typeof Worker);
     const pending = orderSparseMatrixWithSuiteSparseAmd(matrix(), { timeoutMs: 100 });
+    const queued = orderSparseMatrixWithSuiteSparseAmd(matrix(), { timeoutMs: 200 });
     const expectation = expect(pending).rejects.toThrow(/timed out/);
+    const queuedExpectation = expect(queued).rejects.toThrow(/timed out/);
     const worker = FakeWorker.instances[0];
 
     await vi.advanceTimersByTimeAsync(100);
-    await expectation;
+    await Promise.all([expectation, queuedExpectation]);
     expect(worker.terminate).toHaveBeenCalledOnce();
   });
 
