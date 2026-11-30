@@ -18,7 +18,21 @@ export const MAX_Q4_DENSE_DOF = 300;
 export type Q4ElementFormulation = "standard" | "pian-sumihara" | "eas5";
 type Matrix = number[][];
 
+export type Q4DofAccounting = {
+  /** Two displacement components for every mesh node, before constraints. */
+  nodalDofs: number;
+  /** Slave displacement components eliminated by the Q4 hanging-node MPC transformation. */
+  mpcDependentDofs: number;
+  /** Algebraically independent displacement components after MPC elimination. */
+  independentDofs: number;
+  /** Independent displacement components fixed by prescribed supports. */
+  dirichletConstrainedDofs: number;
+  /** Dimension of the final free reduced stiffness system actually solved. */
+  solverDofs: number;
+};
+
 export type PlaneStressQ4Result = {
+  dofAccounting: Q4DofAccounting;
   elementFormulation: Q4ElementFormulation;
   displacement: Record<string, { ux: number; uy: number }>;
   reactions: Record<string, { rx: number; ry: number }>;
@@ -377,6 +391,13 @@ export function solveQ4_2D(
   const momentBalance = computePlanarMomentBalance(model.nodes, F, residual);
   const result = {
     elementFormulation,
+    dofAccounting: {
+      nodalDofs: dofCount,
+      mpcDependentDofs: dofCount - independentDofs.length,
+      independentDofs: independentDofs.length,
+      dirichletConstrainedDofs: fixedIndependent.size,
+      solverDofs: freeIndependent.length
+    },
     displacement: displacementByNode, reactions, elements,
     maxDisplacement: Math.max(0, ...Object.values(displacementByNode).map(value => Math.hypot(value.ux, value.uy))),
     freeDofResidual: Math.hypot(...freeIndependent.map(index => projectedResidual[index])),
