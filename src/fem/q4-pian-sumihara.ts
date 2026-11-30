@@ -138,7 +138,6 @@ export function computeQ4PianSumiharaElementMatrices(
 }
 
 export function recoverQ4PianSumiharaElementState(
-  nodes: [Node2D, Node2D, Node2D, Node2D],
   matrices: Q4PianSumiharaElementMatrices,
   displacement: [number, number, number, number, number, number, number, number],
   material: PlaneStressMaterial2D,
