@@ -8,7 +8,7 @@
 
 Let
 
-`\u03c6(x,y)=A Re((x+i y)^5)=A(x^5-10x^3y^2+5xy^4)`
+`φ(x,y)=A Re((x+i y)^5)=A(x^5-10x^3y^2+5xy^4)`
 
 and prescribe the displacement as its gradient:
 
@@ -16,15 +16,15 @@ and prescribe the displacement as its gradient:
 
 `u_y=A(-20x^3y+20xy^3)`
 
-The potential is harmonic, so `\u0394\u03c6=0`. For homogeneous isotropic linear elasticity, `u=grad(\u03c6)` satisfies the homogeneous Navier equilibrium equation. The manufactured body force is therefore zero. Exact displacement is prescribed on all four boundaries; interior degrees of freedom are solved by the FEM model.
+The potential is harmonic, so `Δφ=0`. For homogeneous isotropic linear elasticity, `u=grad(φ)` satisfies the homogeneous Navier equilibrium equation. The manufactured body force is therefore zero. Exact displacement is prescribed on all four boundaries; interior degrees of freedom are solved by the FEM model.
 
-For plane stress, with `scale=E A/(1+\u03bd)`, the exact stress field is:
+For plane stress, with `scale=E A/(1+ν)`, the exact stress field is:
 
-`\u03c3_xx=scale(20x^3-60xy^2)`
+`σ_xx=scale(20x^3-60xy^2)`
 
-`\u03c3_yy=-\u03c3_xx`
+`σ_yy=-σ_xx`
 
-`\u03c4_xy=scale(-60x^2y+20y^3)`
+`τ_xy=scale(-60x^2y+20y^3)`
 
 The implementation uses A=1e-7, E=200 GPa, nu=0.3, thickness=0.1 and a unit square domain. The amplitude keeps the displacements and stresses in a numerically useful range; it does not change the linear verification problem.
 
@@ -34,7 +34,7 @@ Stress error is integrated element-by-element using each element's own Gauss poi
 
 The tensor contraction is:
 
-`(\u0394\u03c3_xx)^2+(\u0394\u03c3_yy)^2+2(\u0394\u03c4_xy)^2`
+`(Δσ_xx)^2+(Δσ_yy)^2+2(Δτ_xy)^2`
 
 The relative stress L2 error is the square root of the integrated tensor error divided by the integrated exact tensor norm. It is not replaced by a von Mises-only measure.
 
