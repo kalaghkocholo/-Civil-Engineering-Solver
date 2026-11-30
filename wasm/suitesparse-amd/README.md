@@ -58,7 +58,7 @@ The script:
 The dedicated GitHub Actions workflow additionally runs two opt-in Vitest integration tests:
 
 - a graph-level SPD integration test comparing the real AMD permutation with Natural, RCM and the TypeScript exact-minimum-degree reference;
-- a real 12x4 Q4 cantilever test that orders the assembled free-DOF reduced stiffness matrix and compares displacements, reactions, residuals, force balance, factor nonzeros, fill-in and total timings against the same Q4 Natural/RCM/minimum-degree solves.
+- a real 12x4 Q4 cantilever benchmark that orders the assembled free-DOF reduced stiffness matrix and compares displacements, reactions, residuals, force balance, factor nonzeros, fill-in and total timings against the same Q4 Natural/RCM/minimum-degree solves; it also exercises the actual AMD WASM module on a separate nonconforming Q4 mesh with a hanging-node MPC.
 
 ## Runtime integration
 
