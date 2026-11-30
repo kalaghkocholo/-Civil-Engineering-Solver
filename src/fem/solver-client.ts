@@ -1,4 +1,4 @@
-import type { PlaneStressCSTModel, PlaneStressQ4Model } from "../domain/model";
+import type { PlaneStressCSTModel, PlaneStressQ4Model, Q8Model2D } from "../domain/model";
 import type { PlaneStressCSTResult, CSTFormulation } from "./plane-stress-cst";
 import type { PlaneStressQ4Result, Q4ElementFormulation } from "./plane-stress-q4";
 import type { SparsePlaneStressQ4Result } from "./plane-stress-q4-sparse";
@@ -8,6 +8,7 @@ import type { Q4CantileverStudy } from "./benchmarks/q4-cantilever";
 import type { Q4KirschOptions, Q4KirschConvergenceStudy, Q4KirschRecoveryRow } from "./benchmarks/q4-kirsch";
 import type { KirschRecoveryConvergenceRow } from "./benchmarks/plate-hole";
 import type { Q4ConvergenceLevelInput, Q4ConvergenceOptions, Q4MeshConvergenceStudy } from "./q4-mesh-convergence";
+import type { Q8GlobalSolveResult } from "./q8-global";
 
 export type SolverMethod = "dense" | "sparse";
 export type Q4SolverMethod = SolverMethod | "sparse-direct";
@@ -28,6 +29,7 @@ export type KirschBenchmarkWorkerResult = {
 type WorkerTask =
   | { task: "solve"; model: PlaneStressCSTModel; method: SolverMethod; formulation: CSTFormulation }
   | { task: "solve-q4"; model: PlaneStressQ4Model; method: Q4SolverMethod; formulation: CSTFormulation; ordering?: Q4SparseOrdering; elementFormulation?: Q4ElementFormulation }
+  | { task: "solve-q8"; model: Q8Model2D; formulation: CSTFormulation; options?: { integrationOrder?: 3 | 5; boundaryIntegrationOrder?: 3 | 5; ordering?: "natural" | "rcm" | "minimum-degree"; maxDof?: number } }
   | { task: "kirsch-study" }
   | { task: "kirsch-benchmark"; method: SolverMethod; options?: PlateHoleBenchmarkOptions }
   | { task: "q4-cantilever-study" }
@@ -90,6 +92,15 @@ export function solveCST2DInWorker(
 
 export function solveQ4_2DInWorker(model: PlaneStressQ4Model, formulation: CSTFormulation, method: Q4SolverMethod = "dense", ordering: Q4SparseOrdering = "rcm", elementFormulation: Q4ElementFormulation = "standard"): Promise<WorkspaceQ4SolveResult> {
   return requestWorker<WorkspaceQ4SolveResult>({ task: "solve-q4", model, formulation, method, ordering, elementFormulation });
+}
+
+
+export function solveQ8_2DInWorker(
+  model: Q8Model2D,
+  formulation: CSTFormulation = "plane-stress",
+  options: { integrationOrder?: 3 | 5; boundaryIntegrationOrder?: 3 | 5; ordering?: "natural" | "rcm" | "minimum-degree"; maxDof?: number } = {}
+): Promise<Q8GlobalSolveResult> {
+  return requestWorker<Q8GlobalSolveResult>({ task: "solve-q8", model, formulation, options });
 }
 
 export function runKirschBenchmarkInWorker(
