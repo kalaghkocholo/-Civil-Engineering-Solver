@@ -40,6 +40,8 @@ This is a semi-analytical far-field comparison, not an exact solution satisfying
 - `interMeshStressRelativeL2Difference` compares consecutive meshes at the same 800 physical quadrature points, not at equal Gauss-point indices. `stressOverlayQuadratureRelativeDifference` compares the 5x5 and 3x3 composite rules on the 8x4 partition. `stressOverlayPartitionRelativeDifference` compares the 8x4 and 7x5 partitions at the same 5x5 rule. `stressOverlayEndStripRelativeDifference` compares two longitudinal regions at the same 8x4/5x5 rule. The row reports point counts separately: 800 primary points, 288 quadrature-order sensitivity points, and 875 partition-sensitivity points.
 - `stressObservedOrderFromPrevious` is computed from successive integrated errors and the reported geometric-mean refinement ratio. It is diagnostic, not proof of an asymptotic regime.
 
+The study also emits a multi-level log-log least-squares fit for the stress error and the displacement error. It reports the fitted order, coefficient, R-squared, monotonic-decrease flag and a conservative `asymptoticCandidate` diagnostic. That flag is descriptive only: it does not certify the asymptotic range, does not calculate GCI, and must not be used as an automatic pass/fail decision. The fit uses the effective element-area length scale; the default mesh family preserves the same aspect ratio.
+
 The displacement and stress observed orders are separate quantities. Each row also reports `refinementRatioXFromPrevious` and `refinementRatioYFromPrevious`; scalar observed orders are suppressed for non-proportional refinement. No universal pass threshold is encoded; tolerances require review of the resulting multi-level evidence, quadrature sensitivity, residuals, equilibrium and mapping residuals.
 
 ## Default mesh sequence and resource cap
@@ -61,6 +63,6 @@ The test prints one line prefixed with `Q8_CANTILEVER_STRESS_JSON`, containing s
 1. The Airy/Saint-Venant field is approximate and should not be interpreted as an exact global 2D reference.
 2. The selected interior point set and regions remain protocol choices; region sensitivity is measured but does not remove reference-model uncertainty.
 3. Six levels improve observed-order and regression diagnostics but do not by themselves establish asymptotic convergence; monotonicity, fit quality and an independent exact/manufactured reference remain necessary.
-4. The opt-in evidence test emits a schema-version-3 JSON record; the dedicated GitHub Actions workflow stores that JSON and its execution log as a 90-day artifact. No numerical study result or pass/fail conclusion is implied by this implementation document.
-5. A separate analytical/manufactured 2D elasticity reference and an independent solver comparison would strengthen validation.
+4. The opt-in evidence test emits a schema-version-4 JSON record; the dedicated GitHub Actions workflow stores that JSON and its execution log as a 90-day artifact. No numerical study result or pass/fail conclusion is implied by this implementation document.
+5. A separate analytical/manufactured 2D elasticity reference (MMS), a formally justified nonuniform-grid GCI treatment, and an independent solver comparison remain open validation gates.
 6. Zienkiewicz–Zhu superconvergent patch recovery remains a separate future a-posteriori estimator; it is not substituted for direct displacement-based physical-point stress evaluation here.
