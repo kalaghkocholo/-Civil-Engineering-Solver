@@ -1,0 +1,11 @@
+# Local application dependencies and build output
+/node_modules/
+/dist/
+
+# Generated optional SuiteSparse AMD artifacts (build outputs, never source)
+/artifacts/amd-wasm/
+/public/wasm/suitesparse-amd.mjs
+/public/wasm/suitesparse-amd.wasm
+/public/wasm/AMD-LICENSE.txt
+/public/wasm/THIRD_PARTY_NOTICES.txt
+/public/wasm/BUILD-METADATA.txt
