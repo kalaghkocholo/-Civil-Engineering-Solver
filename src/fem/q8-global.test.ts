@@ -42,6 +42,23 @@ describe("independent Q8 global model and assembly", () => {
     expect(() => solveQ8_2D(folded)).toThrow(/non-positive Jacobian/);
   });
 
+  it("requires an explicit override for a Q8 mapping with a zero-Jacobian boundary", () => {
+    // Mapping x=(xi+1)^2/2, y=eta has det(J)=xi+1:
+    // positive in the interior, zero on the left reference edge.
+    const boundaryDegenerate: Q8Model2D = {
+      ...base,
+      nodes: [
+        { id: "n1", x: 0, y: -1 }, { id: "n2", x: 2, y: -1 },
+        { id: "n3", x: 2, y: 1 }, { id: "n4", x: 0, y: 1 },
+        { id: "n5", x: 0.5, y: -1 }, { id: "n6", x: 2, y: 0 },
+        { id: "n7", x: 0.5, y: 1 }, { id: "n8", x: 0, y: 0 }
+      ]
+    };
+    expect(() => solveQ8_2D(boundaryDegenerate)).toThrow(/could not be certified/);
+    const result = solveQ8_2D(boundaryDegenerate, "plane-stress", { allowUncertainJacobian: true });
+    expect(result.meshQuality.jacobianStatus).toBe("uncertain");
+  });
+
   it("assembles a symmetric 16x16 element stiffness into sparse global rows", () => {
     const assembled = assembleQ8GlobalSystem(base);
     expect(assembled.dofCount).toBe(16);
