@@ -172,7 +172,9 @@ export function evaluateQ8ElementStateAtNaturalPoint(
   if (![xi, eta].every(Number.isFinite) || xi < -1 - 1e-9 || xi > 1 + 1e-9 || eta < -1 - 1e-9 || eta > 1 + 1e-9) {
     throw new Error("Q8 natural coordinates must lie within [-1, 1].");
   }
-  if (displacement.some(value => !Number.isFinite(value))) throw new Error("Q8 displacement vector must be finite.");
+  if (displacement.length !== 16 || displacement.some(value => !Number.isFinite(value))) {
+    throw new Error("Q8 displacement vector must contain exactly 16 finite values.");
+  }
   const point = elementB(nodes, Math.max(-1, Math.min(1, xi)), Math.max(-1, Math.min(1, eta)));
   const strain = [0, 0, 0];
   for (let i = 0; i < 3; i++) for (let j = 0; j < 16; j++) strain[i] += point.B[i][j] * displacement[j];
