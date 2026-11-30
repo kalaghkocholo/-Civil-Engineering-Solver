@@ -174,9 +174,9 @@ function solveSparseCholeskyInternal(
   for (let i = 0; i < n; i++) {
     if (!(matrix[i] instanceof Map)) throw new Error("Sparse Cholesky matrix rows must be sparse maps.");
     for (const [j, value] of matrix[i]) {
-    if (!Number.isInteger(j) || j < 0 || j > i || !Number.isFinite(value)) {
-      throw new Error("Sparse Cholesky matrix entries must be finite lower-triangular coefficients with valid indices.");
-    }
+      if (!Number.isInteger(j) || j < 0 || j > i || !Number.isFinite(value)) {
+        throw new Error("Sparse Cholesky matrix entries must be finite lower-triangular coefficients with valid indices.");
+      }
     }
   }
   const permuted = permuteLowerMatrix(matrix, rhs, ordering, effectivePermutation);
