@@ -166,7 +166,7 @@ function addEdgeLoad(
   let resultantX = 0, resultantY = 0;
   const [a, b, mid] = EDGE_NODES[edge];
   for (let point = 0; point < 3; point++) {
-    const s = GAUSS[point], [xi, eta] = edgeNatural(edge, s);
+    const s = GAUSS[point];
     const tangent = edgeTangent(nodes, edge, s);
     const jacobian = Math.hypot(tangent.x, tangent.y);
     if (!(jacobian > 0) || !Number.isFinite(jacobian)) throw new Error("Q8 boundary edge has zero or invalid Jacobian.");
@@ -200,7 +200,7 @@ export function assembleQ8GlobalSystem(
   const force = Array(dofCount).fill(0) as number[];
   const elementData = new Map<string, Q8GlobalAssembly["elementData"] extends Map<string, infer V> ? V : never>();
   for (const element of model.elements) {
-    const nodes = element.nodes.map(id => model.nodes[nodeIndex.get(id)!]) as Q8GlobalAssembly["elementData"] extends Map<string, infer V> ? V["nodes"] : never;
+    const nodes = element.nodes.map(id => model.nodes[nodeIndex.get(id)!]) as [Node2D, Node2D, Node2D, Node2D, Node2D, Node2D, Node2D, Node2D];
     const material = materials.get(element.material)!;
     const matrices = computeQ8ElementMatrices(nodes, material, formulation, integrationOrder);
     const dofs = element.nodes.flatMap(id => { const i = nodeIndex.get(id)!; return [2 * i, 2 * i + 1]; });
@@ -236,7 +236,6 @@ export function assembleQ8GlobalSystem(
     if (!data) throw new Error(`Q8 body force ${action.id} references missing element ${action.element}.`);
     // The element kernel stores its selected quadrature points; for this load
     // vector use the same tensor Gauss rule and isoparametric Jacobian.
-    const element = elementById.get(action.element)!;
     const points = integrationOrder === 3
       ? GAUSS.map((xi, i) => GAUSS.map((eta, j) => ({ xi, eta, weight: WEIGHTS[i] * WEIGHTS[j] }))).flat()
       : gauss5Points();
