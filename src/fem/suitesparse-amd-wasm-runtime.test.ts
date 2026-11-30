@@ -17,6 +17,7 @@ function fakeWasm(version = 30304) {
     _civil_amd_order: vi.fn((n, ap, ai, p, info) => {
       expect(module.HEAP32[ap / 4]).toBe(0);
       expect(module.HEAP32[ap / 4 + n]).toBe(4);
+      expect(module.HEAP32[ai / 4]).toBe(1);
       module.HEAP32.set([2, 0, 1], p / 4);
       module.HEAPF64[info / 8 + 1] = n;
       module.HEAPF64[info / 8 + 2] = 4;
