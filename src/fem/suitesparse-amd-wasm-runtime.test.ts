@@ -1,14 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { createEmscriptenSuiteSparseAmdModule, type EmscriptenSuiteSparseAmdModule } from "./suitesparse-amd-wasm-runtime";
 
+let nextPointer = 8;
 function fakeWasm(version = 30304) {
   const memory = new ArrayBuffer(64 * 1024);
   const module: EmscriptenSuiteSparseAmdModule = {
     HEAP32: new Int32Array(memory),
     HEAPF64: new Float64Array(memory),
     _malloc: vi.fn((bytes: number) => {
-      const pointer = fakeWasm.nextPointer;
-      fakeWasm.nextPointer += Math.max(bytes, 8) + 8;
+      const pointer = Math.ceil(nextPointer / 8) * 8;
+      nextPointer = pointer + Math.max(bytes, 8);
       return pointer;
     }),
     _free: vi.fn(),
@@ -27,11 +28,11 @@ function fakeWasm(version = 30304) {
   };
   return module;
 }
-fakeWasm.nextPointer = 8;
+
 
 describe("SuiteSparse AMD Emscripten memory bridge", () => {
   it("copies CSC buffers into WASM, returns owned copies and frees every allocation", () => {
-    fakeWasm.nextPointer = 8;
+    nextPointer = 8;
     const wasm = fakeWasm();
     const native = createEmscriptenSuiteSparseAmdModule(wasm);
     const result = native.orderCsc({
