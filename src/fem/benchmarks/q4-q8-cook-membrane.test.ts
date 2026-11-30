@@ -33,6 +33,8 @@ describe("matched-DOF Q4/Q8 Cook membrane benchmark", () => {
     expect(study.rows).toHaveLength(4);
     expect(study.stressIntegration).toContain("exact overlay partition");
     expect(study.stressIntegration).toContain("4×4 Gauss");
+    expect(Object.values(study.stressQuadratureSensitivity).every(Number.isFinite)).toBe(true);
+    expect(Object.values(study.stressQuadratureSensitivity).every(value => value >= 0)).toBe(true);
     expect(study.refinedStressReference.divisionsX).toBe(24);
     expect(study.refinedStressReference.divisionsY).toBe(20);
     expect(study.refinedStressReference.nodalDofs).toBeGreaterThan(1642);
