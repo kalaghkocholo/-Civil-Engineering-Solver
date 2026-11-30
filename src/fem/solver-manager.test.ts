@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PlaneStressCSTModel, PlaneStressQ4Model } from "../domain/model";
-import { chooseLinearSolverBackend, solveCSTWithManagedSolver, solveQ4WithManagedSolver } from "./solver-manager";
+import { chooseLinearSolverBackend, solveCSTWithManagedSolver, solveQ4WithManagedSolver, solveQ4WithManagedSolverAsync } from "./solver-manager";
 
 const material = { id: "mat", E: 200e9, nu: 0.3, thickness: 0.01 };
 
@@ -152,6 +152,22 @@ describe("linear FEM solver manager", () => {
     expect(result.solver.ordering).toBe("minimum-degree");
     expect(result.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
     expect(result.forceBalance.resultant).toBeLessThan(1e-3);
+  });
+
+  it("requires the asynchronous manager entry point for AMD and rejects dense/PCG conflicts", async () => {
+    const model = q4Patch(12);
+    expect(() => solveQ4WithManagedSolver(model, "plane-stress", {
+      q4Ordering: "amd"
+    })).toThrow(/is asynchronous/);
+    await expect(solveQ4WithManagedSolverAsync(model, "plane-stress", {
+      backend: "dense",
+      q4Ordering: "amd"
+    })).rejects.toThrow(/requires the sparse Q4 backend/);
+    await expect(solveQ4WithManagedSolverAsync(model, "plane-stress", {
+      backend: "sparse",
+      q4Ordering: "amd",
+      q4LinearSolver: "pcg"
+    })).rejects.toThrow(/requires Q4 sparse-direct Cholesky/);
   });
 
   it("rejects explicit dense selection above the dense kernel limit", () => {
