@@ -63,6 +63,27 @@ describe("natural-order sparse Cholesky kernel", () => {
     }
   });
 
+  it("uses a precomputed AMD permutation without changing the physical solution", () => {
+    const leaves = 8;
+    const entries: [number, number, number][] = [[0, 0, leaves + 1]];
+    for (let leaf = 1; leaf <= leaves; leaf++) entries.push([leaf, 0, -1], [leaf, leaf, 2]);
+    const A = matrix(entries, leaves + 1);
+    const rhs = Array.from({ length: leaves + 1 }, (_, index) => index + 1);
+    const natural = solveSparseCholesky(A, rhs);
+    const permutation = [1, 2, 3, 4, 5, 6, 7, 8, 0];
+    const amd = solveSparseCholesky(A, rhs, { ordering: "amd", orderingPermutation: permutation });
+    expect(amd.ordering).toBe("amd");
+    expect(amd.relativeResidual).toBeLessThan(1e-12);
+    for (let i = 0; i < rhs.length; i++) expect(amd.solution[i]).toBeCloseTo(natural.solution[i], 12);
+  });
+
+  it("requires a bijective precomputed permutation for AMD and rejects it for other orderings", () => {
+    const A = matrix([[0, 0, 2], [1, 0, -1], [1, 1, 2]], 2);
+    expect(() => solveSparseCholesky(A, [1, 1], { ordering: "amd" })).toThrow(/precomputed permutation/);
+    expect(() => solveSparseCholesky(A, [1, 1], { ordering: "amd", orderingPermutation: [0, 0] })).toThrow(/bijection/);
+    expect(() => solveSparseCholesky(A, [1, 1], { ordering: "natural", orderingPermutation: [0, 1] })).toThrow(/only with ordering=amd/);
+  });
+
   it("rejects invalid ordering and malformed upper-triangular input", () => {
     expect(() => solveSparseCholesky(matrix([[0,0,1]], 1), [1], { ordering: "bad" as "natural" })).toThrow(/ordering/);
     expect(() => solveSparseCholesky([new Map([[0, 1]])], [1], { ordering: "rcm" })).not.toThrow();
