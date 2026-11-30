@@ -32,7 +32,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p artifacts
-          npx vitest run src/fem/benchmarks/q4-q8-matched-dof-cantilever.test.ts --reporter=verbose --no-color 2>&1 | tee artifacts/q4-q8-matched-dof-cantilever.log
+          npx vitest run src/fem/benchmarks/q4-q8-matched-dof-cantilever.test.ts --reporter=verbose --no-color 2>&1 | tee artifacts/q4-q8-matched-dof-cantilever.log | tee /dev/stderr | sed -n 's/^Q4_Q8_MATCHED_DOF_JSON //p' > artifacts/q4-q8-matched-dof-cantilever.json
           test -s artifacts/q4-q8-matched-dof-cantilever.json
       - name: Upload numerical evidence and diagnostics
         if: always()
