@@ -43,7 +43,7 @@ function parseWorkerResponse(value: unknown, expectedDimension: number):
     return value as Extract<WorkerResponse, { ok: false }>;
   }
   if (value.ok !== true || value.version !== "3.3.4"
-    || !Number.isInteger(value.status)
+    || (value.status !== 0 && value.status !== 1)
     || !(value.permutation instanceof ArrayBuffer)
     || value.permutation.byteLength !== expectedDimension * Int32Array.BYTES_PER_ELEMENT
     || !(value.info instanceof ArrayBuffer)
