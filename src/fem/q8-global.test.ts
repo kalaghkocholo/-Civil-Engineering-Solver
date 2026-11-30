@@ -112,6 +112,25 @@ describe("independent Q8 global model and assembly", () => {
     }
   });
 
+
+  it("solves a restrained two-element Q8 patch without hidden mechanisms", () => {
+    const model: Q8Model2D = {
+      ...twoElementPatch,
+      loads: [{ node: "e", fx: 1000, fy: -250 }],
+      supports: [
+        { node: "a", ux: 0, uy: 0 },
+        { node: "d", ux: null, uy: 0 }
+      ]
+    };
+    const result = solveQ8_2D(model);
+    expect(result.solver.dimension).toBe(23);
+    expect(result.solver.relativeResidual).toBeLessThan(1e-10);
+    expect(result.freeDofResidual).toBeLessThan(1e-5);
+    expect(result.forceBalance.resultant).toBeLessThan(1e-7);
+    expect(Math.abs(result.momentBalance.residual)).toBeLessThan(1e-6);
+    expect(Object.keys(result.displacement)).toHaveLength(13);
+  });
+
   it("rejects adjacent Q8 elements whose common edge has duplicate midside nodes", () => {
     const bad: Q8Model2D = {
       ...twoElementPatch,
