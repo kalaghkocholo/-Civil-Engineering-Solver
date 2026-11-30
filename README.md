@@ -61,6 +61,16 @@ Node.js 20 or newer is required.
 - IndexedDB projects can be listed and reopened in the matching workspace.
 - Export is recommended as an independent backup.
 
+## Governing scientific and development documents
+
+The long-term product objective and execution policy are governed by these documents, adopted on 2026-11-30:
+
+- [Scientific & Engineering Requirements](docs/civil-scientific-engineering-requirements.md)
+- [Verification, Validation & Qualification Plan](docs/civil-verification-validation-qualification-plan.md)
+- [Master Development Roadmap](docs/civil-master-development-roadmap.md)
+
+These documents define the target, evidence rules, capability status vocabulary, second-engine strategy, local-first architecture and staged acceptance gates. Future development must follow them; existing implementation status and limitations remain governed by the current evidence in the repository.
+
 ## Engineering principles
 
 1. Separate model, analysis definition, numerical formulation, solver and post-processing.
