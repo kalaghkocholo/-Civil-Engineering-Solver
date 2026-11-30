@@ -191,9 +191,9 @@ export function runQ4InglisGeometryDomainStudy(
     schemaVersion: 5,
     controlledFactors: {
       geometryApproximation: "Fixed base Q4 node/element topology, radial layers, outer square, five physical near-hole radial layers and physical inputs; no adaptive refinement is performed (cycle zero). Vary only the number of straight polygon segments representing the elliptical boundary. Intermediate boundary nodes lie on each polygon chord.",
-      finiteDomain: "Fixed base local mesh resolution, first three physical near-hole radial layers and exact boundary segmentation; no adaptive refinement is performed (cycle zero). Vary only the square half-width and its remote-displacement boundary.",
+      finiteDomain: "Fixed base local mesh resolution, all five physical near-hole radial layers and exact boundary segmentation; no adaptive refinement is performed (cycle zero). Vary only the square half-width and its remote-displacement boundary.",
       circumferentialDiscretization: "Fixed physical geometry, outer square, radial layers, five physical near-hole layers and 8-segment polygonal ellipse boundary; no adaptive refinement is performed (cycle zero). Vary only circumferential Q4 mesh resolution.",
-      radialDiscretization: "Fixed physical geometry, outer square, circumferential divisions, first three physical near-hole layers and 8-segment polygonal ellipse boundary; no adaptive refinement is performed (cycle zero). Vary only radial Q4 mesh resolution."
+      radialDiscretization: "Fixed physical geometry, outer square, circumferential divisions, all five physical near-hole layers and 8-segment polygonal ellipse boundary; no adaptive refinement is performed (cycle zero). Vary only radial Q4 mesh resolution."
     },
     fixedPhysics: {
       semiMajorAxis: a, semiMinorAxis: b, farFieldStress, E, nu, thickness, nearHoleLayerOffsets: [...nearHoleLayerOffsets],
