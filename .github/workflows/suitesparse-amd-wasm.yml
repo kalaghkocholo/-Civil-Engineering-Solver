@@ -52,6 +52,8 @@ jobs:
           mkdir -p artifacts
           set -o pipefail
           npx vitest run src/fem/suitesparse-amd-wasm.integration.test.ts --reporter=verbose --no-color 2>&1 | tee artifacts/amd-integration.log
+          sed -n 's/^SUITESPARSE_AMD_INTEGRATION_JSON //p' artifacts/amd-integration.log > artifacts/suitesparse-amd-integration.json
+          test -s artifacts/suitesparse-amd-integration.json
       - name: Upload verified WASM, licenses and integration evidence
         uses: actions/upload-artifact@v6
         with:
@@ -59,5 +61,6 @@ jobs:
           path: |
             artifacts/amd-wasm
             artifacts/amd-integration.log
+            artifacts/suitesparse-amd-integration.json
           if-no-files-found: error
           retention-days: 90
