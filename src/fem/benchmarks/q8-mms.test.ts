@@ -35,6 +35,33 @@ describe("Q8 manufactured-solution stress verification", () => {
     }
   });
 
+  it("emits the full default five-level MMS evidence when requested", () => {
+    if (process.env.RUN_Q8_MMS_STRESS_EVIDENCE !== "1") return;
+    const study = runQ8MmsStudy();
+    const evidence = {
+      schemaVersion: 1,
+      generatedAt: new Date().toISOString(),
+      commit: process.env.GITHUB_SHA ?? "local",
+      assumptions: study.assumptions,
+      stressErrorLogLogFit: study.stressErrorLogLogFit,
+      rows: study.rows
+    };
+    console.log("Q8_MMS_STRESS_JSON " + JSON.stringify(evidence));
+    expect(study.rows).toHaveLength(5);
+    expect(study.rows.map(row => [row.divisionsX, row.divisionsY])).toEqual([
+      [4, 4], [8, 8], [12, 12], [16, 16], [24, 24]
+    ]);
+    for (const row of study.rows) {
+      expect(row.nodalDofs).toBeLessThanOrEqual(8000);
+      expect(row.forceBalanceRelative).toBeLessThan(1e-8);
+      expect(row.momentBalanceRelative).toBeLessThan(1e-8);
+      expect(row.solverRelativeResidual).toBeLessThan(1e-8);
+      expect(Number.isFinite(row.stressRelativeL2Error5x5)).toBe(true);
+      expect(row.maximumInverseMappingResidual).toBeLessThan(1e-8);
+      expect(row.minimumSampledDeterminantJ).toBeGreaterThan(0);
+    }
+  }, 240_000);
+
   it("rejects invalid and non-increasing mesh sequences", () => {
     expect(() => runQ8MmsStudy([{ divisionsX: 2, divisionsY: 2 }, { divisionsX: 4, divisionsY: 4 }]))
       .toThrow(/at least three/);
