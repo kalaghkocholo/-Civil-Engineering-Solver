@@ -191,3 +191,39 @@ export function recoverQ4EAS5ElementState(
   });
   return { area: matrices.area, integrationPoints };
 }
+
+/** Recover the EAS5 enhanced strain/stress field at an arbitrary parent-space point. */
+export function evaluateQ4EAS5StateAtNaturalPoint(
+  nodes: [Node2D, Node2D, Node2D, Node2D],
+  matrices: Q4EAS5ElementMatrices,
+  displacement: [number, number, number, number, number, number, number, number],
+  material: PlaneStressMaterial2D,
+  xi: number,
+  eta: number,
+  formulation: CSTFormulation = "plane-stress"
+): Q4ElementState["integrationPoints"][number] {
+  if (![xi, eta].every(Number.isFinite) || xi < -1 - 1e-9 || xi > 1 + 1e-9 || eta < -1 - 1e-9 || eta > 1 + 1e-9) {
+    throw new Error("Q4 EAS5 natural coordinates must lie within [-1, 1].");
+  }
+  if (displacement.some(value => !Number.isFinite(value))) throw new Error("Q4 EAS5 displacement vector must be finite.");
+  if (formulation !== "plane-stress" && formulation !== "plane-strain") throw new Error("Unsupported Q4 EAS5 recovery formulation.");
+  const localXi = Math.max(-1, Math.min(1, xi)), localEta = Math.max(-1, Math.min(1, eta));
+  const Rdu = matrices.couplingR.map(row => row.reduce((sum, value, index) => sum + value * displacement[index], 0));
+  const alpha = solveSpd(matrices.internalH, Rdu.map(value => [-value])).map(row => row[0]);
+  const point = compatiblePoint(nodes, localXi, localEta);
+  const { determinantJ0, transform } = centerCovariantToCartesian(nodes);
+  const G = eas5Modes(localXi, localEta, point.determinantJ, determinantJ0, transform);
+  const compatible = point.B.map(row => row.reduce((sum, value, dof) => sum + value * displacement[dof], 0));
+  const enhanced = G.map(row => row.reduce((sum, value, parameter) => sum + value * alpha[parameter], 0));
+  const strain = compatible.map((value, component) => value + enhanced[component]);
+  const stress = matrices.D.map(row => row.reduce((sum, value, component) => sum + value * strain[component], 0));
+  const [sx, sy, txy] = stress;
+  const sz = formulation === "plane-strain" ? material.nu * (sx + sy) : 0;
+  const vonMises = Math.sqrt(0.5 * ((sx - sy) ** 2 + (sy - sz) ** 2 + (sz - sx) ** 2) + 3 * txy * txy);
+  if ([...strain, ...stress, sz, vonMises].some(value => !Number.isFinite(value))) {
+    throw new Error("Q4 EAS5 point recovery produced non-finite strain or stress.");
+  }
+  return { xi: localXi, eta: localEta, determinantJ: point.determinantJ,
+    strain: { ex: strain[0], ey: strain[1], gammaXY: strain[2] },
+    stress: { sx, sy, txy, sz }, vonMises };
+}
