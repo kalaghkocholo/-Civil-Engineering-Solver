@@ -1,6 +1,6 @@
 # Q4 locking alternatives: formulation qualification
 
-**Status:** Pian–Sumihara Q1/PS has been implemented as a separate element formulation and integrated into dense and sparse Q4 solvers; EAS Q1/E4T remains research/design only.  
+**Status:** Pian–Sumihara Q1/PS and a separate five-parameter Simo–Rifai EAS5 Q4 formulation are implemented in dense and sparse Q4 solvers. Q1/E4 and Q1/E4T variants described below remain research/design candidates and must not be conflated with the implemented EAS5 kernel.  
 **Scope:** small-strain, isotropic 2D linear elasticity; four-node quadrilateral geometry.
 
 ## 1. Baseline evidence
@@ -69,7 +69,13 @@ A public Pian–Sumihara implementation in suanPan independently documents the s
 
 **Why this is the first linear prototype candidate:** it has an explicit small local condensation, retains the same global displacement DOFs, and is a well-established hybrid-stress alternative. It is a separate formulation, not a patch to the standard Q4 B-matrix.
 
-## 3. Candidate B — Enhanced Assumed Strain Q1/E4 and Q1/E4T
+## 3. Implemented Candidate B — five-parameter EAS5 Q4
+
+The implemented EAS5 kernel is a five-parameter Simo–Rifai enhanced-assumed-strain formulation. It constructs compatible and enhanced strain operators, performs element-local static condensation, and reports stress/strain at the existing 2×2 output points. The enhanced modes are integrated with 3×3 Gauss quadrature so the fifth mode is sampled. It is available explicitly through the dense and sparse Q4 solvers; it is not the default and the formulation advisor does not automatically select it.
+
+The Cook membrane evidence compares standard Q4, Pian–Sumihara and EAS5 at three near-matched-DOF levels against the canonical loaded-edge midpoint displacement 23.9642. In the recorded run, EAS5 errors decreased from 3.268% to 0.536% to 0.109%. The Q8 comparison is separately recorded in `docs/q4-q8-cook-membrane-evidence-2026-11-30.md`. This evidence supports this benchmark only; it does not establish universal locking immunity or superiority over Q8 for every geometry.
+
+## 4. Research candidate — Enhanced Assumed Strain Q1/E4 and Q1/E4T
 
 EAS decomposes the strain into compatible and element-local enhanced parts:
 
@@ -91,16 +97,17 @@ The element-local enhanced parameters are condensed. The physical-space transfor
 
 Literature reports that Q1/E4 can remove shear and volumetric locking for undistorted elements, but also documents instability of Q1/E4 under compression in nonlinear settings. Q1/E4T uses transposed Wilson modes to address that instability. Therefore, if EAS is implemented, qualify E4T alongside E4 rather than promoting E4 alone.
 
-## 4. Recommended implementation order
+## 5. Recommended implementation order
 
-1. Implement Q1/PS as a separate q4-assumed-stress element formulation, leaving the existing Q4 untouched.
-2. Validate local \(H_\sigma\) symmetry, positive definiteness/conditioning, rank and static-condensation equivalence.
+1. Keep Q1/PS as a separate q4-assumed-stress element formulation, leaving the existing Q4 untouched.
+2. Keep the implemented EAS5 formulation separate and explicitly selected; broaden its patch/distortion and nonlinear qualification before any promotion.
+3. Validate local \(H_\sigma\) symmetry, positive definiteness/conditioning, rank and static-condensation equivalence.
 3. Pass constant-stress patch, rigid-body, affine displacement patch and distorted two-element tests.
 4. Compare Q1/PS and standard Q4 on the same Cook and slender-cantilever matrices; include near-incompressible plane-strain cases separately.
-5. Prototype Q1/E4T only after the Q1/PS path provides a stable independent comparison.
+5. Prototype Q1/E4T only after the Q1/PS and EAS5 paths provide stable independent comparisons.
 6. Keep the formulation selector explicit. Do not auto-select Q1/PS/EAS until benchmark coverage and failure diagnostics are sufficient.
 
-## 5. Acceptance gates
+## 6. Acceptance gates
 
 - Local condensed stiffness is symmetric within scaled tolerance and positive semidefinite with exactly the expected rigid-body modes before assembly.
 - Constant-stress and affine patch tests pass on regular and distorted quadrilaterals.
