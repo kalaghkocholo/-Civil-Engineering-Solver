@@ -1,4 +1,4 @@
-name: Q8 six-level cantilever stress convergence evidence
+name: Q8 six-level stress and MMS verification evidence
 
 on:
   push:
@@ -6,6 +6,8 @@ on:
     paths:
       - "src/fem/benchmarks/q8-cantilever.ts"
       - "src/fem/benchmarks/q8-cantilever.test.ts"
+      - "src/fem/benchmarks/q8-mms.ts"
+      - "src/fem/benchmarks/q8-mms.test.ts"
       - "src/fem/q8-element.ts"
       - "src/fem/q8-global.ts"
       - "src/fem/mesh-generator.ts"
@@ -25,13 +27,13 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - name: Run six-level physical stress convergence study
+      - name: Run six-level cantilever and manufactured-solution stress studies
         env:
           RUN_Q8_CANTILEVER_STRESS_EVIDENCE: "1"
         run: |
           set -o pipefail
           mkdir -p artifacts
-          npx vitest run src/fem/benchmarks/q8-cantilever.test.ts --reporter=verbose --no-color 2>&1 | tee artifacts/q8-cantilever-stress.log | tee /dev/stderr | sed -n 's/^Q8_CANTILEVER_STRESS_JSON //p' > artifacts/q8-cantilever-stress.json
+          npx vitest run src/fem/benchmarks/q8-cantilever.test.ts src/fem/benchmarks/q8-mms.test.ts --reporter=verbose --no-color 2>&1 | tee artifacts/q8-cantilever-stress.log | tee /dev/stderr | sed -n 's/^Q8_CANTILEVER_STRESS_JSON //p' > artifacts/q8-cantilever-stress.json
           test -s artifacts/q8-cantilever-stress.json
       - name: Upload Q8 cantilever stress evidence
         if: always()
