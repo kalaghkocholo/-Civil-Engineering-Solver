@@ -125,6 +125,22 @@ describe("Q8 isoparametric reference element", () => {
     expect(eigenvalues[0]).toBeGreaterThan(-zeroTolerance);
   });
 
+  it("matches 3x3 and 5x5 stiffness integration on an affine rectangular Q8 mapping", () => {
+    const rectangle: typeof nodes = [
+      { id: "r1", x: 0, y: 0 }, { id: "r2", x: 4, y: 0 },
+      { id: "r3", x: 4, y: 2 }, { id: "r4", x: 0, y: 2 },
+      { id: "r5", x: 2, y: 0 }, { id: "r6", x: 4, y: 1 },
+      { id: "r7", x: 2, y: 2 }, { id: "r8", x: 0, y: 1 }
+    ];
+    const standard = computeQ8ElementMatrices(rectangle, material, "plane-stress", 3);
+    const reference = computeQ8ElementMatrices(rectangle, material, "plane-stress", 5);
+    expect(standard.area).toBeCloseTo(8, 12);
+    expect(reference.area).toBeCloseTo(8, 12);
+    for (let i = 0; i < 16; i++) for (let j = 0; j < 16; j++) {
+      expect(standard.stiffness[i][j]).toBeCloseTo(reference.stiffness[i][j], 5);
+    }
+  });
+
   it("compares default 3x3 integration against a 5x5 reference on curved geometry", () => {
     const standard = computeQ8ElementMatrices(nodes, material, "plane-stress", 3);
     const reference = computeQ8ElementMatrices(nodes, material, "plane-stress", 5);
