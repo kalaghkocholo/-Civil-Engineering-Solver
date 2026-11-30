@@ -58,7 +58,7 @@ self.addEventListener("message", async (event: MessageEvent<OrderRequest>) => {
       version: native.version,
       status: result.status,
       permutation: result.permutation.buffer as ArrayBuffer,
-      info: result.info?.buffer as ArrayBuffer ?? new Float64Array(20).buffer
+      info: result.info ? result.info.buffer as ArrayBuffer : new Float64Array(20).buffer
     };
     self.postMessage(response, [response.permutation, response.info]);
   } catch (error) {
