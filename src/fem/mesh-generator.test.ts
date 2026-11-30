@@ -96,7 +96,6 @@ describe("structured rectangular Q8 mesh generator", () => {
     expect(mesh.elements[0].nodes[5]).toBe(mesh.elements[1].nodes[7]);
     expect(mesh.elements[0].nodes[1]).toBe(mesh.elements[1].nodes[0]);
     expect(mesh.elements[0].nodes[2]).toBe(mesh.elements[1].nodes[3]);
-    expect(mesh.elements[0].nodes[4]).toBe(mesh.elements[1].nodes[6]);
     const model = createStructuredQ8Model(
       { width: 4, height: 2, divisionsX: 2, divisionsY: 1, materialId: "steel" },
       [{ id: "steel", E: 200e9, nu: 0.3, thickness: 0.1 }]
