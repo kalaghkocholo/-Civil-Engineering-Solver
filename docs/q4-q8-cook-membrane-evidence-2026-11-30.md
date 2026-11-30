@@ -101,6 +101,36 @@ The following is the relative tensor-norm change across the 25 fixed samples bet
 
 For this 25-point diagnostic, the adjacent-level sampled tensor change decreases at every transition for all four formulations. This supports improved sampled-field stability with refinement, but does not prove full-field convergence or provide a certified stress error bound.
 
+## Whole-domain integrated stress norms
+
+The 25-point diagnostic is retained for transparent pointwise inspection, but it is no longer the only stress comparison. The study now also computes area-weighted whole-domain differences against the finest Q8 numerical reference.
+
+For each candidate/reference pair, the integration partition is the exact overlay of both structured meshes: the union of their \\(\\xi\\)- and \\(\\eta\\)-mesh breakpoints. This prevents an integration cell from crossing an element boundary in either field. A 4×4 Gauss rule is applied on every overlay rectangle. Both stress fields are evaluated at the same physical quadrature locations through their own element interpolation/recovery. The bilinear geometry Jacobian and thickness are included:
+\\[
+\\det J = 48(44-28\\xi), \\qquad t=1.
+\\]
+
+The relative tensor (L_2) difference is:
+\\[
+e_{L_2}=\\sqrt{\\frac{\\int_\\Omega[(\\Delta\\sigma_{xx})^2+(\\Delta\\sigma_{yy})^2+2(\\Delta\\tau_{xy})^2]\\,dA}
+{\\int_\\Omega[\\sigma_{xx,ref}^2+\\sigma_{yy,ref}^2+2\\tau_{xy,ref}^2]\\,dA}}.
+\\]
+
+A second comparison uses the plane-stress compliance-weighted energy norm:
+\\[
+e_E=\\sqrt{\\frac{\\int_\\Omega\\Delta\\boldsymbol\\sigma^T\\mathbf S\\Delta\\boldsymbol\\sigma\\,dA}
+{\\int_\\Omega\\boldsymbol\\sigma_{ref}^T\\mathbf S\\boldsymbol\\sigma_{ref}\\,dA}},
+\\quad
+\\mathbf S=\\frac{1}{E}
+\\begin{bmatrix}
+1&-\\nu&0\\
+-\\nu&1&0\\
+0&0&2(1+\\nu)
+\\end{bmatrix}.
+\\]
+
+The artifact now records both integrated errors to the finest Q8 reference and integrated changes between adjacent refinement levels for every formulation. The finest Q8 field remains a numerical reference, not an exact solution or certified bound. These integral metrics reduce dependence on an arbitrarily selected point set, but remain sensitive to the finite reference mesh and quadrature order; they are not presented as exact stress errors.
+
 ## Numerical health
 
 Across all 16 solves:
