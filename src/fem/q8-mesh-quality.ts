@@ -196,10 +196,10 @@ export function assessQ8MeshQuality(
       const derivatives = q8ShapeFunctionDerivatives(xi, eta);
       let j00 = 0, j01 = 0, j10 = 0, j11 = 0;
       for (let nodeIndex = 0; nodeIndex < 8; nodeIndex++) {
-        j00 += derivatives.dXi[nodeIndex] * nodes[nodeIndex].x;
-        j01 += derivatives.dEta[nodeIndex] * nodes[nodeIndex].x;
-        j10 += derivatives.dXi[nodeIndex] * nodes[nodeIndex].y;
-        j11 += derivatives.dEta[nodeIndex] * nodes[nodeIndex].y;
+        j00 += derivatives.dXi[nodeIndex] * (nodes[nodeIndex].x - nodes[0].x);
+        j01 += derivatives.dEta[nodeIndex] * (nodes[nodeIndex].x - nodes[0].x);
+        j10 += derivatives.dXi[nodeIndex] * (nodes[nodeIndex].y - nodes[0].y);
+        j11 += derivatives.dEta[nodeIndex] * (nodes[nodeIndex].y - nodes[0].y);
       }
       const determinant = j00 * j11 - j01 * j10;
       if (determinant < minimumDeterminant) { minimumDeterminant = determinant; minimumAt = { xi, eta }; }
