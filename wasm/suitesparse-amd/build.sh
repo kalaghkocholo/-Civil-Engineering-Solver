@@ -51,7 +51,7 @@ AMD_WASM_LIB="$(find "$WASM_BUILD_DIR" -type f -name libamd.a -print -quit)"
 CONFIG_WASM_LIB="$(find "$WASM_BUILD_DIR" -type f -name libsuitesparseconfig.a -print -quit)"
 test -n "$AMD_WASM_LIB" && test -n "$CONFIG_WASM_LIB"
 
-emcc -std=c11 -O3 -DNDEBUG \
+emcc -std=c11 -O3 -DNDEBUG --no-entry \
   -I"$SUITESPARSE_DIR/AMD/Include" -I"$SUITESPARSE_DIR/SuiteSparse_config" \
   "$ROOT_DIR/wasm/suitesparse-amd/civil_amd_shim.c" \
   "$AMD_WASM_LIB" "$CONFIG_WASM_LIB" -lm \
