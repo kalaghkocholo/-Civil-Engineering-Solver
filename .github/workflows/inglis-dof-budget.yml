@@ -50,12 +50,14 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p artifacts
-          npx vitest run src/fem/benchmarks/q4-inglis-dof-budget-production.test.ts --reporter=verbose --no-color 2>&1 | tee artifacts/inglis-dof-budget.log | sed -n 's/^INGLIS_DOF_BUDGET_JSON //p' > artifacts/inglis-dof-budget.json
+          npx vitest run src/fem/benchmarks/q4-inglis-dof-budget-production.test.ts --reporter=verbose --no-color 2>&1 | tee artifacts/inglis-dof-budget.log
+          sed -n 's/^INGLIS_DOF_BUDGET_JSON //p' artifacts/inglis-dof-budget.log > artifacts/inglis-dof-budget.json
           test -s artifacts/inglis-dof-budget.json
-      - name: Upload achieved-DOF evidence
+      - name: Upload achieved-DOF diagnostics
+        if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: inglis-dof-budget-${{ github.sha }}
-          path: artifacts/inglis-dof-budget.json
-          if-no-files-found: error
+          name: inglis-dof-budget-diagnostics-${{ github.sha }}
+          path: artifacts/
+          if-no-files-found: warn
           retention-days: 90
