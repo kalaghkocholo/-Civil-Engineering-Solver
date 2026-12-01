@@ -18,6 +18,7 @@ export type Q8MmsStudyRow = {
   meshFamily: Q8MmsMeshFamily;
   meshDistortionAmplitude: number;
   meshShearParameter: number;
+  stiffnessIntegrationOrder: 3 | 5;
   effectiveMeshSize: number;
   divisionsX: number;
   divisionsY: number;
@@ -72,6 +73,7 @@ export type Q8MmsStudy = {
     meshGeometry: string;
     meshDistortionAmplitude: number;
     meshShearParameter: number;
+    stiffnessIntegrationOrder: 3 | 5;
     bodyForce: "constant nonzero; analytically derived from the quadratic displacement enrichment";
     normQuadrature: "7x7 primary; 3x3 sensitivity diagnostic";
     note: string;
@@ -405,10 +407,14 @@ export function runQ8MmsStudy(
     { divisionsX: 24, divisionsY: 24 }
   ],
   formulation: CSTFormulation = "plane-stress",
-  meshFamily: Q8MmsMeshFamily = "regular"
+  meshFamily: Q8MmsMeshFamily = "regular",
+  stiffnessIntegrationOrder: 3 | 5 = 3
 ): Q8MmsStudy {
   if (formulation !== "plane-stress" && formulation !== "plane-strain") {
     throw new Error("Q8 MMS formulation must be plane-stress or plane-strain.");
+  }
+  if (stiffnessIntegrationOrder !== 3 && stiffnessIntegrationOrder !== 5) {
+    throw new Error("Q8 MMS stiffness integration order must be 3 or 5.");
   }
   if (meshFamily !== "regular" && meshFamily !== "affine-skew"
     && meshFamily !== "bilinear-angular-checkerboard") {
@@ -430,7 +436,7 @@ export function runQ8MmsStudy(
   const rawRows = resolutions.map(resolution => {
     const model = createMmsModel(resolution.divisionsX, resolution.divisionsY, formulation, meshFamily);
     const started = performance.now();
-    const result = solveQ8_2D(model, formulation, { integrationOrder: 3, maxDof: 8000 });
+    const result = solveQ8_2D(model, formulation, { integrationOrder: stiffnessIntegrationOrder, maxDof: 8000 });
     const elapsedMs = performance.now() - started;
     const coarse = evaluateNormErrors(model, result, formulation, 3);
     const primary = evaluateNormErrors(model, result, formulation, 7);
@@ -452,6 +458,7 @@ export function runQ8MmsStudy(
       meshFamily,
       meshDistortionAmplitude: meshFamily === "bilinear-angular-checkerboard" ? ANGULAR_VERTEX_OFFSET_RATIO : 0,
       meshShearParameter: meshFamily === "affine-skew" ? AFFINE_SHEAR_PARAMETER : 0,
+      stiffnessIntegrationOrder,
       effectiveMeshSize: Math.sqrt(1 / (resolution.divisionsX * resolution.divisionsY)),
       divisionsX: resolution.divisionsX,
       divisionsY: resolution.divisionsY,
@@ -525,9 +532,10 @@ export function runQ8MmsStudy(
           : "Fixed-boundary square domain with deterministic interior checkerboard corner offsets of the same alternating sign in x and y, each equal to 0.10*h; straight midsides are reset to physical edge midpoints. This gives canonical angular parameters delta_x=delta_y=0.20 and deliberately excludes curved-side distortion.",
       meshDistortionAmplitude: meshFamily === "bilinear-angular-checkerboard" ? ANGULAR_VERTEX_OFFSET_RATIO : 0,
       meshShearParameter: meshFamily === "affine-skew" ? AFFINE_SHEAR_PARAMETER : 0,
+      stiffnessIntegrationOrder,
       bodyForce: "constant nonzero; analytically derived from the quadratic displacement enrichment",
       normQuadrature: "7x7 primary; 3x3 sensitivity diagnostic",
-      note: "The manufactured displacement is u=grad(phi)+[B*x^2,C*y^2], where phi=A*Re((x+i*y)^5), B=4*A and C=4*A. The harmonic-potential part satisfies homogeneous Navier equilibrium. The quadratic enrichment contributes constant body-force densities bx=-2*B*D11 and by=-2*C*D22 for the selected plane-stress or plane-strain constitutive matrix D. Exact displacement is prescribed on all four boundaries and the constant body force is integrated elementwise. Displacement L2, constitutive strain-energy and tensor stress L2 norms are integrated independently at 7x7 Gauss points; 3x3 is retained as a quadrature-sensitivity diagnostic. The exact nodal Q8 interpolant is also evaluated independently at 7x7 Gauss points; FEM-to-interpolant error ratios are diagnostics only and are not Céa constants or certified estimators. The log-log fits are descriptive and are not presented as GCI or proof of the asymptotic regime."
+      note: "The manufactured displacement is u=grad(phi)+[B*x^2,C*y^2], where phi=A*Re((x+i*y)^5), B=4*A and C=4*A. The harmonic-potential part satisfies homogeneous Navier equilibrium. The quadratic enrichment contributes constant body-force densities bx=-2*B*D11 and by=-2*C*D22 for the selected plane-stress or plane-strain constitutive matrix D. Exact displacement is prescribed on all four boundaries and the constant body force is integrated elementwise. Displacement L2, constitutive strain-energy and tensor stress L2 norms are integrated independently at 7x7 Gauss points; 3x3 is retained as a quadrature-sensitivity diagnostic. The exact nodal Q8 interpolant is also evaluated independently at 7x7 Gauss points; FEM-to-interpolant error ratios are diagnostics only and are not Céa constants or certified estimators. The stiffness matrix uses the explicit stiffnessIntegrationOrder setting (3x3 or 5x5). The log-log fits are descriptive and are not presented as GCI or proof of the asymptotic regime."
     },
     displacementErrorLogLogFit: fitMetric(rows, "displacementRelativeL2Error7x7"),
     strainEnergyErrorLogLogFit: fitMetric(rows, "strainEnergyRelativeL2Error7x7"),

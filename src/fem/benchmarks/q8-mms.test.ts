@@ -8,6 +8,11 @@ const resolutions = [
   { divisionsX: 8, divisionsY: 8 },
   { divisionsX: 12, divisionsY: 12 }
 ];
+const quadratureSensitivityResolutions = [
+  { divisionsX: 8, divisionsY: 8 },
+  { divisionsX: 16, divisionsY: 16 },
+  { divisionsX: 24, divisionsY: 24 }
+];
 const affineSkewEvidenceResolutions = [
   { divisionsX: 4, divisionsY: 4 },
   { divisionsX: 8, divisionsY: 8 },
@@ -42,6 +47,7 @@ describe("Q8 manufactured-solution verification", () => {
     expect(study.nodalInterpolationStressErrorLogLogFit.sampleCount).toBe(3);
     for (const row of study.rows) {
       expect(row.formulation).toBe(formulation);
+      expect(row.stiffnessIntegrationOrder).toBe(3);
       expect(row.nodes).toBeGreaterThan(0);
       expect(row.elements).toBe(row.divisionsX * row.divisionsY);
       expect(row.nodalDofs).toBe(row.nodes * 2);
@@ -84,6 +90,28 @@ describe("Q8 manufactured-solution verification", () => {
     expect(study.stressErrorLogLogFit.monotonicallyDecreasing).toBe(true);
   });
 
+  it.each(formulations)("checks 3x3 versus 5x5 stiffness quadrature sensitivity for %s", formulation => {
+    const full = runQ8MmsStudy(resolutions, formulation, "bilinear-angular-checkerboard", 3);
+    const over = runQ8MmsStudy(resolutions, formulation, "bilinear-angular-checkerboard", 5);
+    expect(full.assumptions.stiffnessIntegrationOrder).toBe(3);
+    expect(over.assumptions.stiffnessIntegrationOrder).toBe(5);
+    expect(full.rows.map(row => [row.divisionsX, row.divisionsY]))
+      .toEqual(over.rows.map(row => [row.divisionsX, row.divisionsY]));
+    for (let i = 0; i < full.rows.length; i++) {
+      const a = full.rows[i], b = over.rows[i];
+      expect(a.stiffnessIntegrationOrder).toBe(3);
+      expect(b.stiffnessIntegrationOrder).toBe(5);
+      expect(a.bodyForceX).toBe(b.bodyForceX);
+      expect(a.bodyForceY).toBe(b.bodyForceY);
+      expect(a.jacobianStatus).toBe("valid");
+      expect(b.jacobianStatus).toBe("valid");
+      expect(Number.isFinite(a.strainEnergyRelativeL2Error7x7)).toBe(true);
+      expect(Number.isFinite(b.strainEnergyRelativeL2Error7x7)).toBe(true);
+      expect(a.forceBalanceRelative).toBeLessThan(1e-8);
+      expect(b.forceBalanceRelative).toBeLessThan(1e-8);
+    }
+  });
+
   it.each(formulations)("checks the affine-skew control family for %s", formulation => {
     const study = runQ8MmsStudy(resolutions, formulation, "affine-skew");
     expect(study.assumptions.meshFamily).toBe("affine-skew");
@@ -92,6 +120,7 @@ describe("Q8 manufactured-solution verification", () => {
     expect(study.rows).toHaveLength(3);
     for (const row of study.rows) {
       expect(row.meshShearParameter).toBe(0.25);
+      expect(row.stiffnessIntegrationOrder).toBe(3);
       expect(row.meshDistortionAmplitude).toBe(0);
       expect(row.minimumSampledDeterminantJ).toBeGreaterThan(0);
       expect(row.minimumScaledJacobian).toBeGreaterThan(0);
@@ -161,6 +190,37 @@ describe("Q8 manufactured-solution verification", () => {
         expect(Number.isFinite(row.strainEnergyRelativeL2Error7x7)).toBe(true);
         expect(Number.isFinite(row.stressRelativeL2Error7x7)).toBe(true);
         expect(row.minimumSampledDeterminantJ).toBeGreaterThan(0);
+      }
+    }
+  }, 480_000);
+
+  it("emits 3x3 versus 5x5 stiffness quadrature sensitivity evidence when explicitly requested", () => {
+    if (process.env.RUN_Q8_MMS_QUADRATURE_SENSITIVITY_EVIDENCE !== "1") return;
+    for (const formulation of formulations) {
+      const full = runQ8MmsStudy(quadratureSensitivityResolutions, formulation, "bilinear-angular-checkerboard", 3);
+      const over = runQ8MmsStudy(quadratureSensitivityResolutions, formulation, "bilinear-angular-checkerboard", 5);
+      const evidence = {
+        schemaVersion: 1,
+        generatedAt: new Date().toISOString(),
+        commit: process.env.GITHUB_SHA ?? "local",
+        formulation,
+        meshFamily: "bilinear-angular-checkerboard",
+        fullIntegration3x3: full,
+        overIntegration5x5: over
+      };
+      console.log("Q8_MMS_QUADRATURE_SENSITIVITY_JSON " + JSON.stringify(evidence));
+      expect(full.rows).toHaveLength(3);
+      expect(over.rows).toHaveLength(3);
+      for (let i = 0; i < full.rows.length; i++) {
+        expect(full.rows[i].stiffnessIntegrationOrder).toBe(3);
+        expect(over.rows[i].stiffnessIntegrationOrder).toBe(5);
+        expect(full.rows[i].nodalDofs).toBe(over.rows[i].nodalDofs);
+        expect(full.rows[i].jacobianStatus).toBe("valid");
+        expect(over.rows[i].jacobianStatus).toBe("valid");
+        expect(full.rows[i].forceBalanceRelative).toBeLessThan(1e-8);
+        expect(over.rows[i].forceBalanceRelative).toBeLessThan(1e-8);
+        expect(Number.isFinite(full.rows[i].strainEnergyRelativeL2Error7x7)).toBe(true);
+        expect(Number.isFinite(over.rows[i].strainEnergyRelativeL2Error7x7)).toBe(true);
       }
     }
   }, 480_000);
