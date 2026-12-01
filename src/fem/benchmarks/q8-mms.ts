@@ -865,7 +865,6 @@ function q9MeshQuality(mesh: Q9MeshRecord): {
     const nodes = element.nodeIds.map(id => byId.get(id)!) as Node2D[];
     for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) {
       const xi = -1 + i / 4, eta = -1 + j / 4;
-      const shape = q9ShapeFunctions(xi, eta);
       const derivatives = q9ShapeFunctionDerivatives(xi, eta);
       let j00 = 0, j01 = 0, j10 = 0, j11 = 0;
       for (let n = 0; n < 9; n++) {
@@ -914,7 +913,6 @@ function solveMatchedQ9(mesh: Q9MeshRecord, formulation: CSTFormulation): Q9Solv
   };
   const D = getCSTConstitutiveMatrix(material, formulation);
   const nodeIndex = new Map(mesh.nodes.map((node, index) => [node.id, index]));
-  const elementData = new Map<string, { dofs: number[]; nodes: Node2D[]; area: number }>();
   const stiffness = Array.from({ length: mesh.nodes.length * 2 }, () => new Map<number, number>());
   const force = Array(mesh.nodes.length * 2).fill(0) as number[];
   const gauss = [-Math.sqrt(3 / 5), 0, Math.sqrt(3 / 5)];
@@ -958,7 +956,6 @@ function solveMatchedQ9(mesh: Q9MeshRecord, formulation: CSTFormulation): Q9Solv
       externalX += area * THICKNESS * body.bx;
       externalY += area * THICKNESS * body.by;
     }
-    elementData.set(element.id, { dofs, nodes, area });
     for (let i = 0; i < 18; i++) for (let j = 0; j < 18; j++) {
       if (local[i][j] === 0) continue;
       const row = dofs[i], col = dofs[j];

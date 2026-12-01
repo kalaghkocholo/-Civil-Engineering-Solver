@@ -1,6 +1,6 @@
 declare const process: { env: Record<string, string | undefined> };
 import { describe, expect, it } from "vitest";
-import { runQ8MmsStudy } from "./q8-mms";
+import { runQ8MmsStudy, runQ8Q9MmsComparison } from "./q8-mms";
 
 const formulations = ["plane-stress", "plane-strain"] as const;
 const resolutions = [
@@ -28,6 +28,13 @@ const affineSkewEvidenceResolutions = [
   { divisionsX: 24, divisionsY: 24 }
 ];
 const curvedSideEvidenceResolutions = [
+  { divisionsX: 4, divisionsY: 4 },
+  { divisionsX: 8, divisionsY: 8 },
+  { divisionsX: 12, divisionsY: 12 },
+  { divisionsX: 16, divisionsY: 16 },
+  { divisionsX: 24, divisionsY: 24 }
+];
+const q8Q9ComparisonResolutions = [
   { divisionsX: 4, divisionsY: 4 },
   { divisionsX: 8, divisionsY: 8 },
   { divisionsX: 12, divisionsY: 12 },
@@ -332,6 +339,81 @@ describe("Q8 manufactured-solution verification", () => {
       studies
     }));
   }, 720_000);
+
+  it.each(formulations)("checks tangential midside placement families for %s", formulation => {
+    for (const meshFamily of ["tangential-interior-midsides", "tangential-boundary-midsides"] as const) {
+      const study = runQ8MmsStudy(resolutions, formulation, meshFamily);
+      expect(study.assumptions.meshFamily).toBe(meshFamily);
+      expect(study.assumptions.meshDistortionAmplitude).toBe(0.06);
+      for (const row of study.rows) {
+        expect(row.meshFamily).toBe(meshFamily);
+        expect(row.meshDistortionAmplitude).toBe(0.06);
+        expect(row.minimumSampledDeterminantJ).toBeGreaterThan(0);
+        expect(row.minimumScaledJacobian).toBeGreaterThan(0);
+        expect(Number.isFinite(row.maximumJacobianCondition)).toBe(true);
+        expect(row.jacobianStatus).toBe("valid");
+        expect(row.forceBalanceRelative).toBeLessThan(1e-8);
+        expect(row.momentBalanceRelative).toBeLessThan(1e-8);
+        expect(row.solverRelativeResidual).toBeLessThan(1e-8);
+      }
+    }
+  });
+
+  it.each(formulations)("compares Q8 and Q9 on the same tangential geometry for %s", formulation => {
+    for (const meshFamily of ["tangential-interior-midsides", "tangential-boundary-midsides"] as const) {
+      const comparison = runQ8Q9MmsComparison(resolutions, formulation, meshFamily);
+      expect(comparison.meshFamily).toBe(meshFamily);
+      expect(comparison.geometryMatchingMaximumAbsoluteDifference).toBeLessThan(1e-12);
+      expect(comparison.rows).toHaveLength(3);
+      for (const row of comparison.rows) {
+        expect(row.q9Nodes).toBeGreaterThan(row.q8Nodes);
+        expect(row.q8SolverResidual).toBeLessThan(1e-8);
+        expect(row.q9SolverResidual).toBeLessThan(1e-8);
+        expect(row.q8ForceBalanceRelative).toBeLessThan(1e-8);
+        expect(row.q9ForceBalanceRelative).toBeLessThan(1e-8);
+        expect(row.q8MomentBalanceRelative).toBeLessThan(1e-8);
+        expect(row.q9MomentBalanceRelative).toBeLessThan(1e-8);
+        expect(row.q8MinimumScaledJacobian).toBeGreaterThan(0);
+        expect(row.q9MinimumScaledJacobian).toBeGreaterThan(0);
+        for (const value of [
+          row.q8DisplacementError, row.q8EnergyError, row.q8StressError,
+          row.q9DisplacementError, row.q9EnergyError, row.q9StressError
+        ]) expect(Number.isFinite(value) && value >= 0).toBe(true);
+      }
+    }
+  });
+
+  it("emits matched five-level Q8/Q9 tangential geometry evidence when explicitly requested", () => {
+    if (process.env.RUN_Q8_Q9_TANGENTIAL_EVIDENCE !== "1") return;
+    const studies = [];
+    for (const formulation of formulations) {
+      for (const meshFamily of ["tangential-interior-midsides", "tangential-boundary-midsides"] as const) {
+        const comparison = runQ8Q9MmsComparison(q8Q9ComparisonResolutions, formulation, meshFamily);
+        studies.push(comparison);
+        expect(comparison.rows).toHaveLength(5);
+        expect(comparison.geometryMatchingMaximumAbsoluteDifference).toBeLessThan(1e-12);
+        for (const row of comparison.rows) {
+          expect(row.q9Nodes).toBeGreaterThan(row.q8Nodes);
+          expect(row.q9SolverDofs).toBeLessThanOrEqual(8000);
+          expect(row.q8SolverResidual).toBeLessThan(1e-8);
+          expect(row.q9SolverResidual).toBeLessThan(1e-8);
+          expect(row.q8ForceBalanceRelative).toBeLessThan(1e-8);
+          expect(row.q9ForceBalanceRelative).toBeLessThan(1e-8);
+          expect(row.q8MomentBalanceRelative).toBeLessThan(1e-8);
+          expect(row.q9MomentBalanceRelative).toBeLessThan(1e-8);
+          expect(row.q8MinimumScaledJacobian).toBeGreaterThan(0);
+          expect(row.q9MinimumScaledJacobian).toBeGreaterThan(0);
+        }
+      }
+    }
+    console.log("Q8_Q9_TANGENTIAL_JSON " + JSON.stringify({
+      schemaVersion: 1,
+      generatedAt: new Date().toISOString(),
+      commit: process.env.GITHUB_SHA ?? "local",
+      geometryPolicy: "Q9 center node is the Q8 isoparametric image at (0,0), making both geometry maps identical; only the displacement approximation space differs.",
+      studies
+    }));
+  }, 900_000);
 
   it("emits full five-level MMS evidence for both formulations when explicitly requested", () => {
     if (process.env.RUN_Q8_MMS_STRESS_EVIDENCE !== "1") return;
