@@ -1,3 +1,4 @@
+declare const process: { env: Record<string, string | undefined> };
 import { describe, expect, it } from "vitest";
 import { runQ8CantileverStudy } from "./q8-cantilever";
 import { generateStructuredQ8Rectangle } from "../mesh-generator";
