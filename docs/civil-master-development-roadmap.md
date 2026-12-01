@@ -321,7 +321,7 @@ The next implementation work should follow this order:
 6. audit current solver manager and document matrix-class limitations;
 7. complete the second-engine technology decision prototype only after baseline contract tests exist;
 8. extend 2D qualification before expanding to 3D or nonlinear work;
-9. continue Q8/Q9 qualification after the completed tangential interior/boundary MMS comparison; add independent Q9 stiffness-quadrature sensitivity and complete the general Q9 solver contract only after dedicated element, assembly, mesh-quality and postprocessing qualification;
+9. continue Q8/Q9 qualification after the matched tangential MMS comparison and completed Q9 3×3/5×5 stiffness-quadrature sensitivity; complete the general Q9 solver contract only after dedicated element, assembly, boundary-load, mesh-quality, postprocessing and serialization qualification;
 10. extend controlled-random Q8 mesh evidence to multiple seeds and amplitude levels; add a separate curved/wavy external-boundary family and continue nodal-interpolant versus Galerkin diagnostics without treating the interpolant as a best-approximation or Céa bound.
 
 Do not skip directly to a new engine integration while current baseline evidence and CI reproducibility remain unclear.

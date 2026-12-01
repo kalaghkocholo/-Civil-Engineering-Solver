@@ -263,6 +263,10 @@ Before an analysis family is qualified:
 6. user guidance and report generation are complete;
 7. intended-use statement and exclusions are approved.
 
+## 10.1. Q9 stiffness-quadrature sensitivity status
+
+A five-level Q9 MMS comparison evaluated 3×3 versus 5×5 stiffness quadrature on matched tangential-interior and tangential-boundary meshes for plane stress and plane strain. Body-force integration was held at 3×3 and independent error norms at 7×7. All fitted error sequences decreased monotonically; the maximum relative nodal-solution difference was 7.374e-5, maximum displacement error-norm difference was 0.3176%, and energy/stress error-norm differences remained below 0.011%. Solver and equilibrium residuals remained small for the stated cases. The evidence is limited to this MMS kernel and these two mesh families; it does not qualify Q9 as a general production element, validate physical predictions, or certify quadrature adequacy for other geometries/materials/nonlinear states. See code commit `d5dd298802b7a07106a379a545043d7d36453a96`, evidence workflow [46751860421](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46751860421), and CI run [46751860419](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46751860419).
+
 ## 11. Reproducibility and evidence retention
 
 Every benchmark/qualification run must retain:

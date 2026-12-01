@@ -354,14 +354,45 @@ Across the four studies, the minimum scaled Jacobian was 0.9716 for the interior
 
 **Scope and implementation boundary:** the Q9 solver is currently an MMS comparison kernel, not yet a general-purpose Q9 production element, editor, worker-contract or serialization feature. Q9 uses 3×3 stiffness integration in this study; an independent 5×5 stiffness sensitivity remains outstanding. The Q9 Jacobian checks are sampled-grid checks, not a formal interval certificate. These results are not universal Q8/Q9 rates, nor do they establish a general superiority ranking.
 
+### Q9 stiffness-quadrature sensitivity evidence
+
+
+### Q9 stiffness-quadrature sensitivity on matched tangential meshes
+
+The Q9 comparison kernel now accepts 3×3 and 5×5 stiffness quadrature independently. The same Q9 geometry and nodal approximation space are used in each pair. Consistent body-force integration is held at 3×3 for both runs, and independent displacement, strain-energy and tensor-stress error norms are evaluated at 7×7. This isolates the stiffness-quadrature change rather than mixing it with a load-integration or error-norm change.
+
+Five mesh levels (4×4, 8×8, 12×12, 16×16, 24×24) were evaluated for both plane stress and plane strain on both tangential families. The evidence was generated at code commit `d5dd298802b7a07106a379a545043d7d36453a96`; [Q8/Q9 evidence workflow 46751860421](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46751860421) completed successfully and retained artifact `15542434518`. [Full CI run 46751860419](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46751860419) also completed successfully.
+
+| Mesh family | Formulation | Q9 displacement order 3×3 / 5×5 | Q9 energy order 3×3 / 5×5 | Q9 stress order 3×3 / 5×5 |
+|---|---|---:|---:|---:|
+| Tangential interior | Plane stress | 2.1241 / 2.1225 | 1.0160 / 1.0160 | 1.0204 / 1.0204 |
+| Tangential interior | Plane strain | 2.0953 / 2.0937 | 1.0185 / 1.0185 | 1.0269 / 1.0270 |
+| Tangential boundary | Plane stress | 2.5350 / 2.5352 | 1.5938 / 1.5938 | 1.5954 / 1.5954 |
+| Tangential boundary | Plane strain | 2.5295 / 2.5297 | 1.5947 / 1.5947 | 1.5978 / 1.5977 |
+
+All 24 fitted error sequences (four studies × three QoIs × two quadrature rules) decreased monotonically. The minimum fitted R² was 0.9997146. The maximum relative difference between the 3×3 and 5×5 nodal displacement fields was 7.374e-5 (0.007374%). Across the 20 mesh rows, the maximum relative differences in the independently evaluated error norms were 0.3176% for displacement, 0.01012% for strain energy and 0.00705% for tensor stress. The largest difference in a fitted convergence order was 0.00162 for displacement; energy and stress order differences were smaller than 4.3e-5.
+
+| Quality / residual metric | Maximum or minimum across the four studies |
+|---|---:|
+| Minimum sampled Q9 scaled Jacobian | 0.9716 |
+| Maximum sampled Q9 Jacobian condition number | 1.3158 |
+| Maximum Q9 solver relative residual | 1.93e-15 |
+| Maximum normalized force residual | 7.71e-13 |
+| Maximum normalized moment residual | 2.42e-13 |
+| Maximum Q9 free-system dimension | 4418 DOFs |
+
+**Interpretation:** for these smooth MMS fields, two tangential parameterization patterns and the tested fixed amplitude 0.06, the Q9 solution and measured convergence rates are insensitive to the choice between 3×3 and 5×5 stiffness quadrature at the reported scales. The displacement error norm shows the largest relative change, but remains below 0.32%; energy and stress norm changes are below 0.011%. This supports retaining 3×3 as the current benchmark setting for these stated cases; it does not prove that 3×3 is sufficient for all curved geometries, stronger distortion, materials, nonlinear constitutive states, loads or future production Q9 use. The 5×5 result is a sensitivity comparator, not an asserted exact or universally superior reference.
+
+**Scope and implementation boundary:** the Q9 code remains a dedicated MMS comparison kernel, not a general production Q9 element or worker/serialization capability. Geometry validity remains based on sampled Jacobian grids rather than formal interval certification. The study is code verification/sensitivity evidence only; it is not experimental validation or qualification for design use.
+
+
 ### Follow-up sequence
 
 1. Extend controlled-random Q8 distortion to multiple seeds and amplitude levels, retaining independent geometry-validity gates.
-2. Add an independent Q9 3×3 versus 5×5 stiffness-quadrature sensitivity study on the same matched meshes.
-3. Add a deliberately curved or wavy external-boundary family, distinct from the existing geometry-consistent curved top and tangentially reparameterized straight boundary.
-4. Promote Q9 from the MMS comparison kernel to a general solver contract only after element, global assembly, boundary-load, mesh-quality, postprocessing and serialization tests are complete.
-5. Prototype GCEE only as an experimental a-priori interpolation indicator; compare against exact interpolation and MMS errors before considering recovery-based estimates.
-6. Evaluate Direct Serendipity and C-GFEM as independent future formulations, not as changes to the Q8 implementation.
+2. Add a deliberately curved or wavy external-boundary family, distinct from the existing geometry-consistent curved top and tangentially reparameterized straight boundary.
+3. Promote Q9 from the MMS comparison kernel to a general solver contract only after element, global assembly, boundary-load, mesh-quality, postprocessing and serialization tests are complete.
+4. Prototype GCEE only as an experimental a-priori interpolation indicator; compare against exact interpolation and MMS errors before considering recovery-based estimates.
+5. Evaluate Direct Serendipity and C-GFEM as independent future formulations, not as changes to the Q8 implementation.
 
 ## 9. Acceptance policy
 
