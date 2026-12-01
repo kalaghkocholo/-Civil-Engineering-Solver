@@ -6,6 +6,8 @@ import {
 } from "../q8-element";
 import { getCSTConstitutiveMatrix, type CSTFormulation } from "../plane-stress-cst";
 import { solveQ8_2D } from "../q8-global";
+import { solveSparseCholesky } from "../sparse-cholesky";
+import { computePlanarMomentBalance } from "../equilibrium";
 
 export type Q8MmsResolution = { divisionsX: number; divisionsY: number };
 export type Q8MmsMeshFamily =
@@ -737,6 +739,498 @@ export function runQ8MmsStudy(
       fitMetric(rows, "nodalInterpolationStrainEnergyRelativeL2Error7x7"),
     nodalInterpolationStressErrorLogLogFit:
       fitMetric(rows, "nodalInterpolationStressRelativeL2Error7x7"),
+    rows
+  };
+}
+
+
+type Q9ElementRecord = {
+  id: string;
+  nodeIds: [string, string, string, string, string, string, string, string, string];
+  materialId: string;
+};
+type Q9MeshRecord = {
+  nodes: Node2D[];
+  elements: Q9ElementRecord[];
+  supports: Q8Model2D["supports"];
+  bodyForces: NonNullable<Q8Model2D["bodyForces"]>;
+};
+
+function q9ShapeFunctions(xi: number, eta: number): number[] {
+  const lx = [0.5 * xi * (xi - 1), 1 - xi * xi, 0.5 * xi * (xi + 1)];
+  const le = [0.5 * eta * (eta - 1), 1 - eta * eta, 0.5 * eta * (eta + 1)];
+  return [
+    lx[0] * le[0], lx[2] * le[0], lx[2] * le[2], lx[0] * le[2],
+    lx[1] * le[0], lx[2] * le[1], lx[1] * le[2], lx[0] * le[1],
+    lx[1] * le[1]
+  ];
+}
+
+function q9ShapeFunctionDerivatives(xi: number, eta: number): { dXi: number[]; dEta: number[] } {
+  const lx = [0.5 * xi * (xi - 1), 1 - xi * xi, 0.5 * xi * (xi + 1)];
+  const dlx = [xi - 0.5, -2 * xi, xi + 0.5];
+  const le = [0.5 * eta * (eta - 1), 1 - eta * eta, 0.5 * eta * (eta + 1)];
+  const dle = [eta - 0.5, -2 * eta, eta + 0.5];
+  return {
+    dXi: [
+      dlx[0] * le[0], dlx[2] * le[0], dlx[2] * le[2], dlx[0] * le[2],
+      dlx[1] * le[0], dlx[2] * le[1], dlx[1] * le[2], dlx[0] * le[1],
+      dlx[1] * le[1]
+    ],
+    dEta: [
+      lx[0] * dle[0], lx[2] * dle[0], lx[2] * dle[2], lx[0] * dle[2],
+      lx[1] * dle[0], lx[2] * dle[1], lx[1] * dle[2], lx[0] * dle[1],
+      lx[1] * dle[1]
+    ]
+  };
+}
+
+function createMatchedQ9Mesh(model: Q8Model2D): Q9MeshRecord {
+  const nodeById = new Map(model.nodes.map(node => [node.id, node]));
+  const nodes = [...model.nodes];
+  const elements: Q9ElementRecord[] = model.elements.map(element => {
+    const q8Nodes = element.nodes.map(id => {
+      const node = nodeById.get(id);
+      if (!node) throw new Error("Q9 comparison cannot find Q8 geometry node " + id + ".");
+      return node;
+    });
+    const centerShape = q8ShapeFunctions(0, 0);
+    const center = {
+      id: "Q9C_" + element.id,
+      x: centerShape.reduce((sum, value, i) => sum + value * q8Nodes[i].x, 0),
+      y: centerShape.reduce((sum, value, i) => sum + value * q8Nodes[i].y, 0)
+    };
+    nodes.push(center);
+    return {
+      id: element.id,
+      nodeIds: [...element.nodes, center.id] as Q9ElementRecord["nodeIds"],
+      materialId: element.material
+    };
+  });
+  return {
+    nodes,
+    elements,
+    supports: model.supports,
+    bodyForces: model.bodyForces ?? []
+  };
+}
+
+type Q9Point = {
+  determinantJ: number;
+  B: number[][];
+  x: number;
+  y: number;
+};
+
+function evaluateQ9Point(nodes: readonly Node2D[], xi: number, eta: number): Q9Point {
+  const shape = q9ShapeFunctions(xi, eta);
+  const derivatives = q9ShapeFunctionDerivatives(xi, eta);
+  let dxDxi = 0, dxDeta = 0, dyDxi = 0, dyDeta = 0, x = 0, y = 0;
+  for (let i = 0; i < 9; i++) {
+    x += shape[i] * nodes[i].x;
+    y += shape[i] * nodes[i].y;
+    dxDxi += derivatives.dXi[i] * nodes[i].x;
+    dxDeta += derivatives.dEta[i] * nodes[i].x;
+    dyDxi += derivatives.dXi[i] * nodes[i].y;
+    dyDeta += derivatives.dEta[i] * nodes[i].y;
+  }
+  const determinantJ = dxDxi * dyDeta - dxDeta * dyDxi;
+  if (!(determinantJ > 0) || !Number.isFinite(determinantJ)) {
+    throw new Error("Q9 comparison encountered a non-positive or non-finite Jacobian.");
+  }
+  const dX = derivatives.dXi.map((value, i) =>
+    (dyDeta * value - dyDxi * derivatives.dEta[i]) / determinantJ);
+  const dY = derivatives.dXi.map((value, i) =>
+    (-dxDeta * value + dxDxi * derivatives.dEta[i]) / determinantJ);
+  const B = Array.from({ length: 3 }, () => Array(18).fill(0) as number[]);
+  for (let i = 0; i < 9; i++) {
+    B[0][2 * i] = dX[i];
+    B[1][2 * i + 1] = dY[i];
+    B[2][2 * i] = dY[i];
+    B[2][2 * i + 1] = dX[i];
+  }
+  return { determinantJ, B, x, y };
+}
+
+function q9MeshQuality(mesh: Q9MeshRecord): {
+  minimumDeterminant: number;
+  minimumScaledJacobian: number;
+  maximumJacobianCondition: number;
+} {
+  let minimumDeterminant = Number.POSITIVE_INFINITY;
+  let minimumScaledJacobian = Number.POSITIVE_INFINITY;
+  let maximumJacobianCondition = 0;
+  const byId = new Map(mesh.nodes.map(node => [node.id, node]));
+  for (const element of mesh.elements) {
+    const nodes = element.nodeIds.map(id => byId.get(id)!) as Node2D[];
+    for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) {
+      const xi = -1 + i / 4, eta = -1 + j / 4;
+      const shape = q9ShapeFunctions(xi, eta);
+      const derivatives = q9ShapeFunctionDerivatives(xi, eta);
+      let j00 = 0, j01 = 0, j10 = 0, j11 = 0;
+      for (let n = 0; n < 9; n++) {
+        j00 += derivatives.dXi[n] * nodes[n].x;
+        j01 += derivatives.dEta[n] * nodes[n].x;
+        j10 += derivatives.dXi[n] * nodes[n].y;
+        j11 += derivatives.dEta[n] * nodes[n].y;
+      }
+      const determinant = j00 * j11 - j01 * j10;
+      if (!(determinant > 0) || !Number.isFinite(determinant)) {
+        throw new Error("Q9 comparison mesh failed the positive-Jacobian quality grid.");
+      }
+      minimumDeterminant = Math.min(minimumDeterminant, determinant);
+      minimumScaledJacobian = Math.min(
+        minimumScaledJacobian,
+        determinant / (Math.hypot(j00, j10) * Math.hypot(j01, j11))
+      );
+      const frobenius = j00 * j00 + j01 * j01 + j10 * j10 + j11 * j11;
+      const discriminant = Math.sqrt(Math.max(0, frobenius * frobenius - 4 * determinant * determinant));
+      const lambdaMax = 0.5 * (frobenius + discriminant);
+      const lambdaMin = 0.5 * (frobenius - discriminant);
+      if (!(lambdaMin > 0)) throw new Error("Q9 comparison mesh has a singular mapping Jacobian.");
+      maximumJacobianCondition = Math.max(maximumJacobianCondition, Math.sqrt(lambdaMax / lambdaMin));
+    }
+  }
+  return { minimumDeterminant, minimumScaledJacobian, maximumJacobianCondition };
+}
+
+type Q9SolveResult = {
+  displacement: Record<string, { ux: number; uy: number }>;
+  solverRelativeResidual: number;
+  freeDofResidual: number;
+  forceBalanceRelative: number;
+  momentBalanceRelative: number;
+  nodalDofs: number;
+  solverDofs: number;
+  meshQuality: ReturnType<typeof q9MeshQuality>;
+};
+
+function solveMatchedQ9(mesh: Q9MeshRecord, formulation: CSTFormulation): Q9SolveResult {
+  const material = {
+    id: "Q8 MMS isotropic material",
+    E: YOUNGS_MODULUS,
+    nu: POISSON_RATIO,
+    thickness: THICKNESS
+  };
+  const D = getCSTConstitutiveMatrix(material, formulation);
+  const nodeIndex = new Map(mesh.nodes.map((node, index) => [node.id, index]));
+  const elementData = new Map<string, { dofs: number[]; nodes: Node2D[]; area: number }>();
+  const stiffness = Array.from({ length: mesh.nodes.length * 2 }, () => new Map<number, number>());
+  const force = Array(mesh.nodes.length * 2).fill(0) as number[];
+  const gauss = [-Math.sqrt(3 / 5), 0, Math.sqrt(3 / 5)];
+  const weights = [5 / 9, 8 / 9, 5 / 9];
+  const bodyByElement = new Map(mesh.bodyForces.map(item => [item.element, item]));
+  let externalX = 0, externalY = 0;
+  for (const element of mesh.elements) {
+    const nodes = element.nodeIds.map(id => {
+      const node = mesh.nodes[nodeIndex.get(id)!];
+      if (!node) throw new Error("Q9 element references a missing node.");
+      return node;
+    });
+    const dofs = element.nodeIds.flatMap(id => {
+      const index = nodeIndex.get(id)!;
+      return [2 * index, 2 * index + 1];
+    });
+    const local = Array.from({ length: 18 }, () => Array(18).fill(0) as number[]);
+    let area = 0;
+    const body = bodyByElement.get(element.id);
+    for (let ix = 0; ix < 3; ix++) for (let iy = 0; iy < 3; iy++) {
+      const xi = gauss[ix], eta = gauss[iy], weight = weights[ix] * weights[iy];
+      const point = evaluateQ9Point(nodes, xi, eta);
+      const shape = q9ShapeFunctions(xi, eta);
+      const scale = point.determinantJ * weight * THICKNESS;
+      area += point.determinantJ * weight;
+      for (let i = 0; i < 18; i++) for (let j = 0; j < 18; j++) {
+        let value = 0;
+        for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) {
+          value += point.B[a][i] * D[a][b] * point.B[b][j];
+        }
+        local[i][j] += value * scale;
+      }
+      if (body) {
+        for (let i = 0; i < 9; i++) {
+          force[dofs[2 * i]] += shape[i] * body.bx * scale;
+          force[dofs[2 * i + 1]] += shape[i] * body.by * scale;
+        }
+      }
+    }
+    if (body) {
+      externalX += area * THICKNESS * body.bx;
+      externalY += area * THICKNESS * body.by;
+    }
+    elementData.set(element.id, { dofs, nodes, area });
+    for (let i = 0; i < 18; i++) for (let j = 0; j < 18; j++) {
+      if (local[i][j] === 0) continue;
+      const row = dofs[i], col = dofs[j];
+      stiffness[row].set(col, (stiffness[row].get(col) ?? 0) + local[i][j]);
+    }
+  }
+  const fixed = new Map<number, number>();
+  for (const support of mesh.supports) {
+    const index = nodeIndex.get(support.node);
+    if (index === undefined) throw new Error("Q9 support references a missing node.");
+    if (support.ux !== null) fixed.set(2 * index, support.ux);
+    if (support.uy !== null) fixed.set(2 * index + 1, support.uy);
+  }
+  const dofCount = force.length;
+  const free = Array.from({ length: dofCount }, (_, i) => i).filter(i => !fixed.has(i));
+  const freeIndex = new Map(free.map((dof, index) => [dof, index]));
+  const reduced: Map<number, number>[] = Array.from({ length: free.length }, () => new Map<number, number>());
+  const rhs = free.map(row => force[row] - [...fixed].reduce(
+    (sum, [col, value]) => sum + (stiffness[row].get(col) ?? 0) * value, 0
+  ));
+  for (let i = 0; i < free.length; i++) {
+    for (const [globalCol, value] of stiffness[free[i]]) {
+      const j = freeIndex.get(globalCol);
+      if (j !== undefined && j <= i) reduced[i].set(j, value);
+    }
+  }
+  const solved = free.length
+    ? solveSparseCholesky(reduced, rhs, { maxDimension: 8000, ordering: "rcm" })
+    : { solution: [], relativeResidual: 0 };
+  const u = Array(dofCount).fill(0) as number[];
+  fixed.forEach((value, dof) => { u[dof] = value; });
+  free.forEach((dof, i) => { u[dof] = solved.solution[i]; });
+  const internal = stiffness.map(row => {
+    let value = 0;
+    for (const [col, coefficient] of row) value += coefficient * u[col];
+    return value;
+  });
+  const residual = internal.map((value, i) => value - force[i]);
+  const freeDofResidual = Math.sqrt(free.reduce((sum, dof) => sum + residual[dof] ** 2, 0));
+  const displacement: Q9SolveResult["displacement"] = {};
+  let reactionX = 0, reactionY = 0;
+  mesh.nodes.forEach((node, index) => {
+    displacement[node.id] = { ux: u[2 * index], uy: u[2 * index + 1] };
+    if (fixed.has(2 * index)) reactionX += residual[2 * index];
+    if (fixed.has(2 * index + 1)) reactionY += residual[2 * index + 1];
+  });
+  const forceBalanceRelative = Math.hypot(reactionX + externalX, reactionY + externalY)
+    / (YOUNGS_MODULUS * AMPLITUDE * THICKNESS * LENGTH);
+  const moment = computePlanarMomentBalance(mesh.nodes, force, residual);
+  const momentBalanceRelative = Math.abs(moment.residual)
+    / (YOUNGS_MODULUS * AMPLITUDE * THICKNESS * LENGTH ** 2);
+  return {
+    displacement,
+    solverRelativeResidual: solved.relativeResidual,
+    freeDofResidual,
+    forceBalanceRelative,
+    momentBalanceRelative,
+    nodalDofs: dofCount,
+    solverDofs: free.length,
+    meshQuality: q9MeshQuality(mesh)
+  };
+}
+
+type Q9NormErrors = { displacementRelativeL2: number; strainEnergyRelativeL2: number; stressRelativeL2: number };
+
+function evaluateQ9NormErrors(
+  mesh: Q9MeshRecord,
+  displacement: Record<string, { ux: number; uy: number }>,
+  formulation: CSTFormulation
+): Q9NormErrors {
+  const material = {
+    id: "Q8 MMS isotropic material",
+    E: YOUNGS_MODULUS,
+    nu: POISSON_RATIO,
+    thickness: THICKNESS
+  };
+  const D = getCSTConstitutiveMatrix(material, formulation);
+  const gauss = [
+    -0.9491079123427585, -0.7415311855993945, -0.4058451513773972,
+    0, 0.4058451513773972, 0.7415311855993945, 0.9491079123427585
+  ];
+  const weights = [
+    0.1294849661688697, 0.2797053914892766, 0.3818300505051189,
+    0.4179591836734694, 0.3818300505051189, 0.2797053914892766,
+    0.1294849661688697
+  ];
+  const byId = new Map(mesh.nodes.map(node => [node.id, node]));
+  let uErr = 0, uRef = 0, eErr = 0, eRef = 0, sErr = 0, sRef = 0;
+  for (const element of mesh.elements) {
+    const nodes = element.nodeIds.map(id => byId.get(id)!);
+    const values = element.nodeIds.flatMap(id => {
+      const value = displacement[id];
+      if (!value) throw new Error("Q9 norm recovery is missing nodal displacement.");
+      return [value.ux, value.uy];
+    });
+    for (let ix = 0; ix < 7; ix++) for (let iy = 0; iy < 7; iy++) {
+      const point = evaluateQ9Point(nodes, gauss[ix], gauss[iy]);
+      const shape = q9ShapeFunctions(gauss[ix], gauss[iy]);
+      let ux = 0, uy = 0, ex = 0, ey = 0, gamma = 0;
+      for (let i = 0; i < 9; i++) {
+        ux += shape[i] * values[2 * i];
+        uy += shape[i] * values[2 * i + 1];
+        ex += point.B[0][2 * i] * values[2 * i] + point.B[0][2 * i + 1] * values[2 * i + 1];
+        ey += point.B[1][2 * i] * values[2 * i] + point.B[1][2 * i + 1] * values[2 * i + 1];
+        gamma += point.B[2][2 * i] * values[2 * i] + point.B[2][2 * i + 1] * values[2 * i + 1];
+      }
+      const exactU = exactDisplacement(point.x, point.y);
+      const exactEps = exactStrain(point.x, point.y);
+      const strainError = [ex - exactEps[0], ey - exactEps[1], gamma - exactEps[2]];
+      const stress = D.map(row => row.reduce((sum, value, i) => sum + value * [ex, ey, gamma][i], 0));
+      const exactStress = D.map(row => row.reduce((sum, value, i) => sum + value * exactEps[i], 0));
+      const stressError = stress.map((value, i) => value - exactStress[i]);
+      const weight = weights[ix] * weights[iy] * point.determinantJ * THICKNESS;
+      uErr += weight * ((ux - exactU.ux) ** 2 + (uy - exactU.uy) ** 2);
+      uRef += weight * (exactU.ux ** 2 + exactU.uy ** 2);
+      eErr += weight * quadraticForm(strainError, D);
+      eRef += weight * quadraticForm(exactEps, D);
+      sErr += weight * (stressError[0] ** 2 + stressError[1] ** 2 + 2 * stressError[2] ** 2);
+      sRef += weight * (exactStress[0] ** 2 + exactStress[1] ** 2 + 2 * exactStress[2] ** 2);
+    }
+  }
+  if (![uErr, uRef, eErr, eRef, sErr, sRef].every(Number.isFinite) || !(uRef > 0 && eRef > 0 && sRef > 0)) {
+    throw new Error("Q9 MMS norm is zero or non-finite.");
+  }
+  return {
+    displacementRelativeL2: Math.sqrt(uErr / uRef),
+    strainEnergyRelativeL2: Math.sqrt(eErr / eRef),
+    stressRelativeL2: Math.sqrt(sErr / sRef)
+  };
+}
+
+function logLogFit(xValues: number[], yValues: number[]): Q8MmsMetricFit {
+  const points = xValues.map((x, i) => ({ x: Math.log(x), y: Math.log(yValues[i]) }));
+  const n = points.length;
+  const meanX = points.reduce((sum, p) => sum + p.x, 0) / n;
+  const meanY = points.reduce((sum, p) => sum + p.y, 0) / n;
+  const sxx = points.reduce((sum, p) => sum + (p.x - meanX) ** 2, 0);
+  const sxy = points.reduce((sum, p) => sum + (p.x - meanX) * (p.y - meanY), 0);
+  const slope = sxy / sxx;
+  const intercept = meanY - slope * meanX;
+  const residual = points.reduce((sum, p) => sum + (p.y - intercept - slope * p.x) ** 2, 0);
+  const total = points.reduce((sum, p) => sum + (p.y - meanY) ** 2, 0);
+  return {
+    sampleCount: n,
+    observedOrder: Number.isFinite(slope) ? slope : null,
+    rSquared: total > 0 ? 1 - residual / total : 1,
+    monotonicallyDecreasing: yValues.every((value, i) => i === 0 || value <= yValues[i - 1] * (1 + 1e-10)),
+    diagnostic: "Descriptive log-log fit; approximation-space comparison only, not a GCI or certification."
+  };
+}
+
+export type Q8Q9MmsComparison = {
+  formulation: CSTFormulation;
+  meshFamily: "tangential-interior-midsides" | "tangential-boundary-midsides";
+  geometryMatchingMaximumAbsoluteDifference: number;
+  q8DisplacementFit: Q8MmsMetricFit;
+  q8EnergyFit: Q8MmsMetricFit;
+  q8StressFit: Q8MmsMetricFit;
+  q9DisplacementFit: Q8MmsMetricFit;
+  q9EnergyFit: Q8MmsMetricFit;
+  q9StressFit: Q8MmsMetricFit;
+  rows: Array<{
+    divisionsX: number;
+    divisionsY: number;
+    q8Nodes: number;
+    q9Nodes: number;
+    q8SolverDofs: number;
+    q9SolverDofs: number;
+    q8DisplacementError: number;
+    q8EnergyError: number;
+    q8StressError: number;
+    q9DisplacementError: number;
+    q9EnergyError: number;
+    q9StressError: number;
+    q8MinimumScaledJacobian: number;
+    q9MinimumScaledJacobian: number;
+    q8MaximumJacobianCondition: number;
+    q9MaximumJacobianCondition: number;
+    q8SolverResidual: number;
+    q9SolverResidual: number;
+    q8ForceBalanceRelative: number;
+    q9ForceBalanceRelative: number;
+    q8MomentBalanceRelative: number;
+    q9MomentBalanceRelative: number;
+  }>;
+};
+
+export function runQ8Q9MmsComparison(
+  resolutions: Q8MmsResolution[] = [
+    { divisionsX: 4, divisionsY: 4 },
+    { divisionsX: 8, divisionsY: 8 },
+    { divisionsX: 12, divisionsY: 12 },
+    { divisionsX: 16, divisionsY: 16 },
+    { divisionsX: 24, divisionsY: 24 }
+  ],
+  formulation: CSTFormulation = "plane-stress",
+  meshFamily: "tangential-interior-midsides" | "tangential-boundary-midsides" = "tangential-interior-midsides"
+): Q8Q9MmsComparison {
+  if (meshFamily !== "tangential-interior-midsides" && meshFamily !== "tangential-boundary-midsides") {
+    throw new Error("Q8/Q9 comparison requires one of the explicit tangential midside families.");
+  }
+  if (resolutions.length < 3) throw new Error("Q8/Q9 comparison requires at least three mesh levels.");
+  const rows: Q8Q9MmsComparison["rows"] = [];
+  let geometryMatchingMaximumAbsoluteDifference = 0;
+  for (const resolution of resolutions) {
+    const q8Model = createMmsModel(resolution.divisionsX, resolution.divisionsY, formulation, meshFamily);
+    const q9Mesh = createMatchedQ9Mesh(q8Model);
+    const q8Result = solveQ8_2D(q8Model, formulation, { integrationOrder: 3, maxDof: 8000 });
+    const q9Result = solveMatchedQ9(q9Mesh, formulation);
+    const q8Errors = evaluateNormErrors(q8Model, q8Result, formulation, 7);
+    const q9Errors = evaluateQ9NormErrors(q9Mesh, q9Result.displacement, formulation);
+    const q8ById = new Map(q8Model.nodes.map(node => [node.id, node]));
+    const q9ById = new Map(q9Mesh.nodes.map(node => [node.id, node]));
+    for (const element of q8Model.elements) {
+      const q8Nodes = element.nodes.map(id => q8ById.get(id)!);
+      const q9Nodes = [...element.nodes, "Q9C_" + element.id].map(id => q9ById.get(id)!);
+      for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) {
+        const xi = -1 + i / 2, eta = -1 + j / 2;
+        const n8 = q8ShapeFunctions(xi, eta), n9 = q9ShapeFunctions(xi, eta);
+        let x8 = 0, y8 = 0, x9 = 0, y9 = 0;
+        for (let n = 0; n < 8; n++) {
+          x8 += n8[n] * q8Nodes[n].x; y8 += n8[n] * q8Nodes[n].y;
+        }
+        for (let n = 0; n < 9; n++) {
+          x9 += n9[n] * q9Nodes[n].x; y9 += n9[n] * q9Nodes[n].y;
+        }
+        geometryMatchingMaximumAbsoluteDifference = Math.max(
+          geometryMatchingMaximumAbsoluteDifference, Math.hypot(x8 - x9, y8 - y9)
+        );
+      }
+    }
+    rows.push({
+      divisionsX: resolution.divisionsX,
+      divisionsY: resolution.divisionsY,
+      q8Nodes: q8Model.nodes.length,
+      q9Nodes: q9Mesh.nodes.length,
+      q8SolverDofs: q8Result.dofAccounting.solverDofs,
+      q9SolverDofs: q9Result.solverDofs,
+      q8DisplacementError: q8Errors.displacementRelativeL2,
+      q8EnergyError: q8Errors.strainEnergyRelativeL2,
+      q8StressError: q8Errors.stressRelativeL2,
+      q9DisplacementError: q9Errors.displacementRelativeL2,
+      q9EnergyError: q9Errors.strainEnergyRelativeL2,
+      q9StressError: q9Errors.stressRelativeL2,
+      q8MinimumScaledJacobian: q8Result.meshQuality.minimumScaledJacobian,
+      q9MinimumScaledJacobian: q9Result.meshQuality.minimumScaledJacobian,
+      q8MaximumJacobianCondition: q8Result.meshQuality.maximumJacobianCondition,
+      q9MaximumJacobianCondition: q9Result.meshQuality.maximumJacobianCondition,
+      q8SolverResidual: q8Result.solver.relativeResidual,
+      q9SolverResidual: q9Result.solverRelativeResidual,
+      q8ForceBalanceRelative: q8Result.forceBalance.resultant
+        / (YOUNGS_MODULUS * AMPLITUDE * THICKNESS * LENGTH),
+      q9ForceBalanceRelative: q9Result.forceBalanceRelative,
+      q8MomentBalanceRelative: Math.abs(q8Result.momentBalance.residual)
+        / (YOUNGS_MODULUS * AMPLITUDE * THICKNESS * LENGTH ** 2),
+      q9MomentBalanceRelative: q9Result.momentBalanceRelative
+    });
+  }
+  const h = rows.map(row => Math.sqrt(
+    (meshFamily === "tangential-interior-midsides" || meshFamily === "tangential-boundary-midsides"
+      ? LENGTH * HEIGHT : LENGTH * HEIGHT) / (row.divisionsX * row.divisionsY)
+  ));
+  return {
+    formulation,
+    meshFamily,
+    geometryMatchingMaximumAbsoluteDifference,
+    q8DisplacementFit: logLogFit(h, rows.map(row => row.q8DisplacementError)),
+    q8EnergyFit: logLogFit(h, rows.map(row => row.q8EnergyError)),
+    q8StressFit: logLogFit(h, rows.map(row => row.q8StressError)),
+    q9DisplacementFit: logLogFit(h, rows.map(row => row.q9DisplacementError)),
+    q9EnergyFit: logLogFit(h, rows.map(row => row.q9EnergyError)),
+    q9StressFit: logLogFit(h, rows.map(row => row.q9StressError)),
     rows
   };
 }
