@@ -1,0 +1,141 @@
+/**
+ * Top-level solver orchestration.
+ *
+ * Engine selection happens here; the selected engine remains responsible for
+ * choosing its internal dense/sparse/direct/iterative numerical algorithm.
+ */
+import {
+  SOLVER_CONTRACT_VERSION,
+  validateSolverRequest,
+  type SolverEngineAdapter,
+  type SolverRequest,
+  type SolverResultEnvelope
+} from "./solver-contract";
+import {
+  SolverEngineRegistry,
+  type SolverEngineSelection,
+  type SolverEngineSelectionOptions
+} from "./solver-registry";
+import { TypeScriptContinuumSolverAdapter } from "./typescript-solver-adapter";
+
+export type SolverExecution = {
+  selection: SolverEngineSelection;
+  result: SolverResultEnvelope;
+};
+
+const ORCHESTRATOR_ENGINE = {
+  engineId: "civil-solver-orchestrator",
+  engineVersion: "0.1.0"
+} as const;
+
+function failedResult(
+  request: SolverRequest,
+  engine: { engineId: string; engineVersion: string },
+  code: string,
+  message: string
+): SolverResultEnvelope {
+  return {
+    contractVersion: SOLVER_CONTRACT_VERSION,
+    requestId: request.requestId,
+    modelId: request.model.modelId,
+    engine,
+    status: "failed",
+    diagnostics: [{ code, severity: "error", message }]
+  };
+}
+
+function validateEngineResult(
+  result: SolverResultEnvelope,
+  request: SolverRequest,
+  adapter: SolverEngineAdapter
+): void {
+  const capabilities = adapter.capabilities;
+  if (!result || typeof result !== "object"
+    || result.contractVersion !== SOLVER_CONTRACT_VERSION
+    || result.requestId !== request.requestId
+    || result.modelId !== request.model.modelId
+    || result.engine?.engineId !== capabilities.engineId
+    || result.engine?.engineVersion !== capabilities.engineVersion
+    || !["completed", "failed", "cancelled", "resource-limit"].includes(result.status)
+    || !Array.isArray(result.diagnostics)) {
+    throw new Error("Solver engine returned an invalid or mismatched result envelope.");
+  }
+  if (result.status === "completed") {
+    const diagnostics = result.results?.solverDiagnostics;
+    if (!result.results || !diagnostics
+      || typeof diagnostics.method !== "string" || !diagnostics.method.trim()
+      || !Number.isFinite(diagnostics.relativeResidual) || diagnostics.relativeResidual < 0
+      || !Number.isFinite(diagnostics.absoluteResidual) || diagnostics.absoluteResidual < 0
+      || !Number.isFinite(diagnostics.runtimeMs) || diagnostics.runtimeMs < 0
+      || diagnostics.converged !== true) {
+      throw new Error("Solver engine marked a result completed without valid converged numerical diagnostics.");
+    }
+  }
+}
+
+export async function executeSolverRequest(
+  registry: SolverEngineRegistry,
+  request: SolverRequest,
+  options: SolverEngineSelectionOptions = {}
+): Promise<SolverExecution> {
+  validateSolverRequest(request);
+  const selection = registry.select(request, options);
+  if (!selection.selectedEngineId) {
+    return {
+      selection,
+      result: failedResult(request, ORCHESTRATOR_ENGINE, "no-compatible-solver-engine", selection.reason)
+    };
+  }
+
+  const adapter = registry.getAdapter(selection.selectedEngineId);
+  if (!adapter) {
+    return {
+      selection,
+      result: failedResult(request, ORCHESTRATOR_ENGINE, "solver-engine-unavailable",
+        `Selected solver engine ${selection.selectedEngineId} is no longer registered.`)
+    };
+  }
+
+  let engineResult: SolverResultEnvelope;
+  try {
+    engineResult = await adapter.solve(request);
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : "Unknown solver engine execution failure.";
+    return {
+      selection,
+      result: failedResult(request, adapter.capabilities, "solver-engine-execution-failed", message)
+    };
+  }
+
+  try {
+    validateEngineResult(engineResult, request, adapter);
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : "Invalid solver engine response.";
+    return {
+      selection,
+      result: failedResult(request, adapter.capabilities, "invalid-solver-engine-response", message)
+    };
+  }
+
+  return {
+    selection,
+    result: {
+      ...engineResult,
+      diagnostics: [
+        {
+          code: "solver-engine-selected",
+          severity: "info",
+          message: `Selected ${adapter.capabilities.engineId} ${adapter.capabilities.engineVersion}. ${selection.reason}`
+        },
+        ...engineResult.diagnostics
+      ]
+    }
+  };
+}
+
+/** Current Civil registry. Experimental TypeScript continuum support stays opt-in. */
+export function createCivilSolverRegistry(): SolverEngineRegistry {
+  const registry = new SolverEngineRegistry();
+  registry.register(new TypeScriptContinuumSolverAdapter(), { priority: 100 });
+  return registry;
+}

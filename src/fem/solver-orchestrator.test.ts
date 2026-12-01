@@ -1,0 +1,134 @@
+import { describe, expect, it, vi } from "vitest";
+import type { SolverEngineAdapter, SolverRequest, SolverResultEnvelope } from "./solver-contract";
+import { SOLVER_CONTRACT_VERSION } from "./solver-contract";
+import { createCivilSolverRegistry, executeSolverRequest } from "./solver-orchestrator";
+import { SolverEngineRegistry } from "./solver-registry";
+import { TypeScriptContinuumSolverAdapter } from "./typescript-solver-adapter";
+
+const model = {
+  nodes: [
+    { id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 },
+    { id: "C", x: 1, y: 1 }, { id: "D", x: 0, y: 1 }
+  ],
+  materials: [{ id: "steel", E: 210e9, nu: 0.3, thickness: 0.01 }],
+  elements: [{ id: "Q1", nodes: ["A", "B", "C", "D"] as [string, string, string, string], material: "steel" }],
+  loads: [],
+  supports: [
+    { node: "A", ux: 0, uy: 0 }, { node: "B", ux: 1e-4, uy: 0 },
+    { node: "C", ux: 1e-4, uy: -1e-4 }, { node: "D", ux: 0, uy: -1e-4 }
+  ]
+};
+
+const request: SolverRequest = {
+  requestId: "orchestrator-q4-patch",
+  model: {
+    contractVersion: SOLVER_CONTRACT_VERSION,
+    modelId: "orchestrator-patch",
+    units: "SI",
+    analysis: { type: "linear-static", elementFamily: "q4-2d", formulation: "plane-stress" },
+    model
+  },
+  quantities: ["displacement", "reaction", "stress", "strain", "equilibrium"],
+  tolerances: { relativeResidual: 1e-8, forceBalanceRelative: 1e-8 },
+  resourceLimits: { maxDof: 8 }
+};
+
+function makeAdapter(
+  engineId: string,
+  solve: (input: SolverRequest) => Promise<SolverResultEnvelope>
+): SolverEngineAdapter {
+  const base = new TypeScriptContinuumSolverAdapter();
+  return {
+    capabilities: { ...base.capabilities, engineId, experimental: false },
+    solve
+  };
+}
+
+describe("solver engine registry and orchestrator", () => {
+  it("keeps experimental engines opt-in and reports why no engine was selected", () => {
+    const registry = createCivilSolverRegistry();
+    const defaultDecision = registry.select(request);
+    expect(defaultDecision.selectedEngineId).toBeUndefined();
+    expect(defaultDecision.candidates[0].reasons).toContain("experimental-engine-not-enabled");
+
+    const optedIn = registry.select(request, { allowExperimental: true });
+    expect(optedIn.selectedEngineId).toBe("typescript-fem-continuum");
+  });
+
+  it("executes a Q4 request through the selected TypeScript engine and preserves provenance", async () => {
+    const registry = createCivilSolverRegistry();
+    const execution = await executeSolverRequest(registry, request, { allowExperimental: true });
+    expect(execution.selection.selectedEngineId).toBe("typescript-fem-continuum");
+    expect(execution.result.status).toBe("completed");
+    expect(execution.result.engine.engineId).toBe("typescript-fem-continuum");
+    expect(execution.result.diagnostics[0]).toMatchObject({
+      code: "solver-engine-selected",
+      severity: "info"
+    });
+    expect(execution.result.results?.solverDiagnostics.converged).toBe(true);
+  });
+
+  it("uses explicit engine selection and deterministic priority ordering", () => {
+    const registry = new SolverEngineRegistry();
+    const noop = vi.fn(async (): Promise<SolverResultEnvelope> => ({
+      contractVersion: SOLVER_CONTRACT_VERSION,
+      requestId: request.requestId,
+      modelId: request.model.modelId,
+      engine: { engineId: "unused", engineVersion: "1.0.0" },
+      status: "failed",
+      diagnostics: []
+    }));
+    registry.register(makeAdapter("z-engine", noop), { priority: 10 });
+    registry.register(makeAdapter("a-engine", noop), { priority: 10 });
+    expect(registry.select(request).selectedEngineId).toBe("a-engine");
+    expect(registry.select(request, { engineId: "z-engine" }).selectedEngineId).toBe("z-engine");
+    expect(registry.select(request, { engineId: "missing" }).selectedEngineId).toBeUndefined();
+  });
+
+  it("rejects duplicate engine IDs and invalid priorities", () => {
+    const registry = new SolverEngineRegistry();
+    const adapter = new TypeScriptContinuumSolverAdapter();
+    registry.register(adapter);
+    expect(() => registry.register(adapter)).toThrow(/already registered/);
+    expect(() => registry.register(makeAdapter("bad-priority", vi.fn()), { priority: Number.NaN }))
+      .toThrow(/priority must be finite/);
+  });
+
+  it("does not silently retry another engine after a numerical execution failure", async () => {
+    const registry = new SolverEngineRegistry();
+    const first = vi.fn(async () => {
+      throw new Error("factorization failed");
+    });
+    const second = vi.fn(async (): Promise<SolverResultEnvelope> => ({
+      contractVersion: SOLVER_CONTRACT_VERSION,
+      requestId: request.requestId,
+      modelId: request.model.modelId,
+      engine: { engineId: "second", engineVersion: "0.1.0" },
+      status: "failed",
+      diagnostics: []
+    }));
+    registry.register(makeAdapter("first", first), { priority: 1 });
+    registry.register(makeAdapter("second", second), { priority: 2 });
+    const execution = await executeSolverRequest(registry, request);
+    expect(execution.result.status).toBe("failed");
+    expect(execution.result.diagnostics[0].code).toBe("solver-engine-execution-failed");
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).not.toHaveBeenCalled();
+  });
+
+  it("rejects a completed response that omits converged solver diagnostics", async () => {
+    const registry = new SolverEngineRegistry();
+    const adapter = makeAdapter("malformed", async () => ({
+      contractVersion: SOLVER_CONTRACT_VERSION,
+      requestId: request.requestId,
+      modelId: request.model.modelId,
+      engine: { engineId: "malformed", engineVersion: "0.1.0" },
+      status: "completed",
+      diagnostics: []
+    }));
+    registry.register(adapter);
+    const execution = await executeSolverRequest(registry, request);
+    expect(execution.result.status).toBe("failed");
+    expect(execution.result.diagnostics[0].code).toBe("invalid-solver-engine-response");
+  });
+});
