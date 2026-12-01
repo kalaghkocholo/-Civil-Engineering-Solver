@@ -10,6 +10,8 @@ import type { Q4KirschOptions, Q4KirschConvergenceStudy, Q4KirschRecoveryRow } f
 import type { KirschRecoveryConvergenceRow } from "./benchmarks/plate-hole";
 import type { Q4ConvergenceLevelInput, Q4ConvergenceOptions, Q4MeshConvergenceStudy } from "./q4-mesh-convergence";
 import type { Q8GlobalSolveResult } from "./q8-global";
+import type { SolverRequest } from "./solver-contract";
+import type { SolverEngineSelectionOptions, SolverExecution } from "./solver-orchestrator";
 
 export type SolverMethod = "dense" | "sparse";
 export type Q4SolverMethod = SolverMethod | "sparse-direct";
@@ -31,6 +33,7 @@ type WorkerTask =
   | { task: "solve"; model: PlaneStressCSTModel; method: SolverMethod; formulation: CSTFormulation }
   | { task: "solve-q4"; model: PlaneStressQ4Model; method: Q4SolverMethod; formulation: CSTFormulation; ordering?: Q4SparseOrdering; elementFormulation?: Q4ElementFormulation }
   | { task: "solve-q8"; model: Q8Model2D; formulation: CSTFormulation; options?: { integrationOrder?: 3 | 5; boundaryIntegrationOrder?: 3 | 5; ordering?: "natural" | "rcm" | "minimum-degree"; maxDof?: number; allowUncertainJacobian?: boolean } }
+  | { task: "solve-contract"; request: SolverRequest; options?: SolverEngineSelectionOptions }
   | { task: "kirsch-study" }
   | { task: "kirsch-benchmark"; method: SolverMethod; options?: PlateHoleBenchmarkOptions }
   | { task: "q4-cantilever-study" }
@@ -145,6 +148,14 @@ export function runQ4MeshConvergenceStudyInWorker(
   return requestWorker<Q4MeshConvergenceStudy>({ task: "q4-mesh-convergence-study", levels, options });
 }
 
+
+/** Execute a versioned solver-contract request off the UI thread. */
+export function executeSolverRequestInWorker(
+  request: SolverRequest,
+  options: SolverEngineSelectionOptions = {}
+): Promise<SolverExecution> {
+  return requestWorker<SolverExecution>({ task: "solve-contract", request, options });
+}
 
 /** Run the experimental Q8 analytical cantilever study off the UI thread. */
 export function runQ8CantileverStudyInWorker(): Promise<Q8CantileverStudy> {

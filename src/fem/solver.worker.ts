@@ -10,6 +10,9 @@ import { runQ8CantileverStudy } from "./benchmarks/q8-cantilever";
 import { runQ4KirschConvergenceStudy, runQ4KirschStressRecoveryStudy, type Q4KirschOptions } from "./benchmarks/q4-kirsch";
 import { runQ4MeshConvergenceStudy, type Q4ConvergenceLevelInput, type Q4ConvergenceOptions } from "./q4-mesh-convergence";
 import { runKirschStressRecoveryStudy } from "./benchmarks/plate-hole";
+import { createCivilSolverRegistry, executeSolverRequest } from "./solver-orchestrator";
+import type { SolverRequest } from "./solver-contract";
+import type { SolverEngineSelectionOptions } from "./solver-registry";
 
 type SolverMethod = "dense" | "sparse";
 type Q4SolverMethod = SolverMethod | "sparse-direct";
@@ -18,6 +21,7 @@ type WorkerTask =
   | { task: "solve"; model: PlaneStressCSTModel; method: SolverMethod; formulation: CSTFormulation }
   | { task: "solve-q4"; model: PlaneStressQ4Model; method: Q4SolverMethod; formulation: CSTFormulation; ordering?: Q4SparseOrdering; elementFormulation?: Q4ElementFormulation }
   | { task: "solve-q8"; model: Q8Model2D; formulation: CSTFormulation; options?: { integrationOrder?: 3 | 5; boundaryIntegrationOrder?: 3 | 5; ordering?: "natural" | "rcm" | "minimum-degree"; maxDof?: number; allowUncertainJacobian?: boolean } }
+  | { task: "solve-contract"; request: SolverRequest; options?: SolverEngineSelectionOptions }
   | { task: "kirsch-study" }
   | { task: "kirsch-benchmark"; method: SolverMethod; options?: PlateHoleBenchmarkOptions }
   | { task: "q4-cantilever-study" }
@@ -34,7 +38,7 @@ const workerScope = self as unknown as {
   postMessage: (message: WorkerResponse) => void;
 };
 
-workerScope.onmessage = (event: MessageEvent<WorkerRequest>) => {
+workerScope.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   const request = event.data;
   try {
     let data: unknown;
@@ -63,6 +67,12 @@ workerScope.onmessage = (event: MessageEvent<WorkerRequest>) => {
       data = runQ4CantileverStudy();
     } else if (request.task === "q8-cantilever-study") {
       data = runQ8CantileverStudy();
+    } else if (request.task === "solve-contract") {
+      data = await executeSolverRequest(
+        createCivilSolverRegistry(),
+        request.request,
+        request.options
+      );
     } else if (request.task === "q4-kirsch-study") {
       data = runQ4KirschConvergenceStudy(undefined, request.options);
     } else if (request.task === "q4-mesh-convergence-study") {

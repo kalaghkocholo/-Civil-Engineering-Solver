@@ -59,6 +59,10 @@ Backend-specific classes, pointers, worker objects, and WASM heap views must not
 
 The current TypeScript continuum adapter declares itself experimental. It is therefore only selected when the caller explicitly passes `{ allowExperimental: true }`. This is a safety gate, not a statement that its existing verified benchmark cases are invalid.
 
+## Worker execution
+
+The browser-facing worker client now exposes `executeSolverRequestInWorker`. It accepts the v1 request plus explicit engine-selection options and returns both the selected-engine decision and normalized result. The current continuum engine is experimental, so callers must deliberately pass `{ allowExperimental: true }` to use it. Existing workspace-specific worker tasks remain available and are not silently migrated to the normalized contract until their result consumers can preserve all required post-processing data.
+
 ## Data exchange and future backends
 
 - v1 uses plain typed domain data and SI units; do not pass class instances or backend-owned memory.
