@@ -261,15 +261,28 @@ The affine-skew family applies `x'=x+0.25y`, `y'=y` to the complete reference gr
 
 All error sequences were monotone with R² greater than 0.999999 for the FEM fits. The minimum scaled Jacobian was 0.9701, maximum sampled mapping-Jacobian condition number was 1.2832, no poor elements were flagged, and solver/equilibrium residuals remained small. This control demonstrates that the observed loss on the non-affine checkerboard family is not explained by oblique orientation or affine shear alone.
 
+### Stiffness quadrature sensitivity evidence
+
+The fixed-amplitude bilinear-angular family was solved at 8×8, 16×16 and 24×24 with both 3×3 and 5×5 stiffness integration for plane stress and plane strain. The study completed at commit `e9ce48576d415704c4670c7f972d79fb60586040`; see [workflow run 46741159774](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46741159774), artifact `15537868219`.
+
+Across both formulations and all three meshes, the maximum relative difference in the reported 7×7 error norms between 3×3 and 5×5 stiffness solutions was:
+
+| Error norm | Maximum relative difference |
+|---|---:|
+| Displacement L2 | 1.624e-4 (0.01624%) |
+| Constitutive strain-energy | 1.222e-6 (0.0001222%) |
+| Tensor stress L2 | 4.521e-5 (0.004521%) |
+
+The solver residuals remained near machine precision for both rules. For this smooth manufactured field and the tested angular distortion parameter `delta_x=delta_y=0.20`, the 3×3 and 5×5 stiffness solutions are numerically very close. This is a bounded sensitivity result, not a proof that 3×3 is adequate for every material, nonlinear state, distortion severity or curved-side geometry.
+
 ### Follow-up sequence
 
-1. Add stiffness 3×3 versus 5×5 sensitivity on identical distorted meshes.
-2. Add controlled-random family with recorded seed and fixed dimensionless amplitude.
-3. Add physical curved-side and parasitic curved-side families separately.
-4. Add tangential midside-offset family.
-5. Add matched Q8/Q9 comparison on identical geometry.
-6. Prototype GCEE only as an experimental a-priori interpolation indicator; compare against exact interpolation and MMS errors before considering recovery-based estimates.
-7. Evaluate Direct Serendipity and C-GFEM as independent future formulations, not as changes to the Q8 implementation.
+1. Add controlled-random family with recorded seed and fixed dimensionless amplitude.
+2. Add physical curved-side and parasitic curved-side families separately.
+3. Add tangential midside-offset family.
+4. Add matched Q8/Q9 comparison on identical geometry.
+5. Prototype GCEE only as an experimental a-priori interpolation indicator; compare against exact interpolation and MMS errors before considering recovery-based estimates.
+6. Evaluate Direct Serendipity and C-GFEM as independent future formulations, not as changes to the Q8 implementation.
 
 ## 9. Acceptance policy
 

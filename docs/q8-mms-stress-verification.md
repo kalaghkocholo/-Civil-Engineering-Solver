@@ -3,7 +3,8 @@
 **Implementation:** `src/fem/benchmarks/q8-mms.ts`, `src/fem/benchmarks/q8-mms.test.ts`  
 **Regular-grid status:** five-level numerical evidence completed for plane stress and plane strain at commit `f851b83a3de07fd8db84cfb1153b755b32db3e9a`; see [workflow run 46730892168](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46730892168).  
 **Distorted-grid status:** six-level evidence with fixed-amplitude bilinear-angular distortion, nonzero constant body force and nodal-interpolation diagnostics completed at commit `3f1a6fff2d1cf97277d4f9c343c08eacdf208ee4`; see [workflow run 46739754270](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46739754270), artifact `15536709883`.  
-**Affine-skew status:** five-level control completed at commit `900367212debb4c30fc5303756be245f8462b248`; see [workflow run 46740450632](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46740450632), artifact `15538551701`.
+**Affine-skew status:** five-level control completed at commit `900367212debb4c30fc5303756be245f8462b248`; see [workflow run 46740450632](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46740450632), artifact `15538551701`.  
+**Stiffness quadrature status:** 3×3 versus 5×5 sensitivity completed at commit `e9ce48576d415704c4670c7f972d79fb60586040`; see [workflow run 46741159774](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46741159774), artifact `15537868219`.
 
 ## Purpose
 
@@ -130,3 +131,8 @@ The affine-skew family uses `x'=x+0.25y`, `y'=y`. Five-level fitted orders:
 | Nodal-interpolant strain-energy | 2.0069 | 2.0065 |
 
 The error sequences were monotone. Minimum scaled Jacobian was 0.9701, maximum mapping-Jacobian condition number was 1.2832, and no poor elements were flagged. The affine control retains the regular-grid orders, supporting the distinction between affine skew and non-affine angular distortion.
+
+
+## Stiffness quadrature sensitivity
+
+On identical fixed-amplitude bilinear-angular meshes (8×8, 16×16 and 24×24), the maximum relative difference between 3×3 and 5×5 stiffness solutions was 0.01624% for displacement L2, 0.0001222% for strain-energy norm and 0.004521% for tensor stress L2. This limited study supports numerical similarity for the tested smooth linear-elastic MMS and `delta_x=delta_y=0.20`; it does not establish universal sufficiency of 3×3 integration.
