@@ -190,7 +190,7 @@ describe("versioned solver contract", () => {
     expect(() => validateSolverRequest({ ...cstRequest, solverPreferences: { algorithm: "dense-direct" } })).not.toThrow();
     expect(() => validateSolverRequest({ ...cstRequest, solverPreferences: { algorithm: "sparse-pcg" } })).not.toThrow();
     expect(() => validateSolverRequest({ ...cstRequest, solverPreferences: { algorithm: "sparse-direct" } }))
-      .toThrow(/sparse-direct is Q4-only/i);
+      .toThrow(/sparse-direct is not supported/i);
   });
 
   it("rejects zero-area CST geometry before dispatching to a numerical engine", () => {
