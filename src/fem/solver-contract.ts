@@ -468,9 +468,13 @@ export function validateSolverRequest(value: unknown): asserts value is SolverRe
     if (preferences.ordering !== undefined && preferences.algorithm !== "sparse-direct") {
       throw new Error("Sparse ordering preferences apply only to sparse-direct Q4 solves.");
     }
-    if (value.model.analysis.elementFamily !== "q4-2d"
+    const family = value.model.analysis.elementFamily;
+    if (family !== "q4-2d" && family !== "cst-2d"
       && (preferences.algorithm !== "automatic" || preferences.ordering !== undefined)) {
-      throw new Error("Explicit solver algorithm preferences are currently supported only for Q4 continuum requests.");
+      throw new Error("Explicit solver algorithm preferences are currently supported only for CST and Q4 continuum requests.");
+    }
+    if (family === "cst-2d" && preferences.algorithm === "sparse-direct") {
+      throw new Error("CST currently supports dense-direct and sparse-pcg preferences; sparse-direct is Q4-only.");
     }
   }
 }

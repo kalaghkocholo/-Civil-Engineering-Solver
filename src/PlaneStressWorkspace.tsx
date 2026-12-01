@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Activity, ArrowLeft, Download, FileText, Play, Plus, Save, Trash2, Upload } from "lucide-react";
 import type { Node2D, PlaneStressCSTModel } from "./domain/model";
 import type { CSTFormulation } from "./fem/plane-stress-cst";
-import { solveCST2DInWorker, runKirschBenchmarkInWorker, runKirschStudyInWorker, runCSTKirschRecoveryStudyInWorker, type SolverMethod, type WorkspaceSolveResult } from "./fem/solver-client";
+import { solveCSTWithContractInWorker, runKirschBenchmarkInWorker, runKirschStudyInWorker, runCSTKirschRecoveryStudyInWorker, type SolverMethod, type WorkspaceSolveResult } from "./fem/solver-client";
 import { createPlaneStrainProject, createPlaneStressProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
 import { listProjectsLocally, loadProjectLocally, saveProjectLocally } from "./project-storage";
 import type { KirschConvergenceRow, KirschRecoveryConvergenceRow, PlateHoleBenchmarkDefinition, PlateHoleBenchmarkEvaluation } from "./fem/benchmarks/plate-hole";
@@ -335,7 +335,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
     setIsSolving(true);
     setError("");
     try {
-      const solved = await solveCST2DInWorker(snapshot, formulation, solverMethod);
+      const solved = await solveCSTWithContractInWorker(snapshot, formulation, solverMethod);
       if (revision !== modelRevision.current) return;
       setResult(solved);
       setSparseSolverInfo(solved.solver

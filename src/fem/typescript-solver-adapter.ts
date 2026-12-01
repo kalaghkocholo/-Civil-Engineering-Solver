@@ -56,7 +56,17 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
     let data: SolverResultData;
     if (analysis.elementFamily === "cst-2d") {
       const model = request.model.model as PlaneStressCSTModel;
-      const result = solveCSTWithManagedSolver(model, analysis.formulation, { sparseTolerance: request.tolerances.relativeResidual });
+      const preferences = request.solverPreferences;
+      const algorithm = preferences?.algorithm ?? "automatic";
+      if (algorithm === "sparse-direct") {
+        throw new Error("CST supports dense-direct and sparse-pcg; sparse-direct is Q4-only.");
+      }
+      const backend = algorithm === "dense-direct" ? "dense"
+        : algorithm === "sparse-pcg" ? "sparse" : "auto";
+      const result = solveCSTWithManagedSolver(model, analysis.formulation, {
+        backend,
+        sparseTolerance: request.tolerances.relativeResidual
+      });
       const stresses: SolverStressValue[] = Object.entries(result.elements).map(([elementId, state]) => {
         const element = model.elements.find(item => item.id === elementId)!;
         const nodes = element.nodes.map(id => model.nodes.find(node => node.id === id)!);
@@ -78,6 +88,33 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
         components: { xx: state.strain.ex, yy: state.strain.ey, xy: state.strain.gammaXY }
       }));
       data = normalizeResult(result, stresses, strains, request, startedAt);
+      data.elementResults = Object.entries(result.elements).map(([entityId, state]) => {
+        const element = model.elements.find(item => item.id === entityId)!;
+        const nodes = element.nodes.map(id => model.nodes.find(node => node.id === id)!);
+        const position = {
+          x: nodes.reduce((sum, node) => sum + node.x, 0) / 3,
+          y: nodes.reduce((sum, node) => sum + node.y, 0) / 3
+        };
+        return {
+          entityId,
+          measure: state.area,
+          integrationPoints: [{
+            naturalCoordinates: { r: 1 / 3, s: 1 / 3 },
+            jacobianDeterminant: (nodes[1].x - nodes[0].x) * (nodes[2].y - nodes[0].y)
+              - (nodes[2].x - nodes[0].x) * (nodes[1].y - nodes[0].y),
+            position,
+            stress: {
+              xx: state.stress.sx, yy: state.stress.sy,
+              zz: state.stress.sz ?? 0, xy: state.stress.txy
+            },
+            strain: {
+              xx: state.strain.ex, yy: state.strain.ey, xy: state.strain.gammaXY
+            },
+            equivalentStress: state.vonMises
+          }]
+        };
+      });
+      data.solverSelection = result.solverSelection;
     } else if (analysis.elementFamily === "q4-2d") {
       const model = request.model.model as PlaneStressQ4Model;
       const preferences = request.solverPreferences;

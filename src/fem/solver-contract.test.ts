@@ -148,6 +148,28 @@ describe("versioned solver contract", () => {
     expect(() => validateSolverModelEnvelope(trussEnvelope)).toThrow(/non-finite length/);
   });
 
+  it("accepts dense and PCG preferences for CST while rejecting sparse-direct", () => {
+    const cstModel = {
+      nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 }, { id: "C", x: 0, y: 1 }],
+      materials: [{ id: "steel", E: 200e9, nu: 0.3, thickness: 0.01 }],
+      elements: [{ id: "T1", nodes: ["A", "B", "C"], material: "steel" }],
+      loads: [],
+      supports: [{ node: "A", ux: 0, uy: 0 }]
+    };
+    const cstRequest: SolverRequest = {
+      ...request,
+      model: {
+        contractVersion: SOLVER_CONTRACT_VERSION, modelId: "cst-preferences", units: "SI",
+        analysis: { type: "linear-static", elementFamily: "cst-2d", formulation: "plane-stress" },
+        model: cstModel
+      }
+    };
+    expect(() => validateSolverRequest({ ...cstRequest, solverPreferences: { algorithm: "dense-direct" } })).not.toThrow();
+    expect(() => validateSolverRequest({ ...cstRequest, solverPreferences: { algorithm: "sparse-pcg" } })).not.toThrow();
+    expect(() => validateSolverRequest({ ...cstRequest, solverPreferences: { algorithm: "sparse-direct" } }))
+      .toThrow(/sparse-direct is Q4-only/i);
+  });
+
   it("rejects zero-area CST geometry before dispatching to a numerical engine", () => {
     const cstEnvelope = {
       contractVersion: SOLVER_CONTRACT_VERSION, modelId: "degenerate-cst", units: "SI",

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { PlaneStressQ4Model, Q8Model2D } from "../domain/model";
+import type { PlaneStressCSTModel, PlaneStressQ4Model, Q8Model2D } from "../domain/model";
+import { restoreCSTWorkspaceResult } from "./solver-client";
 import { TypeScriptContinuumSolverAdapter } from "./typescript-solver-adapter";
 import { SOLVER_CONTRACT_VERSION, type SolverRequest } from "./solver-contract";
 
@@ -50,6 +51,69 @@ function largeAffineQ4(divisions: number): PlaneStressQ4Model {
 }
 
 describe("TypeScript continuum engine adapter", () => {
+  it("solves CST through the contract and round-trips its constant-strain centroid state", async () => {
+    const ex = 1e-4, ey = -2e-4, gammaXY = 3e-4;
+    const coordinates = [
+      { id: "A", x: 0, y: 0 }, { id: "B", x: 2, y: 0 },
+      { id: "C", x: 2, y: 1 }, { id: "D", x: 0, y: 1 },
+      { id: "E", x: 1, y: 0.5 }
+    ];
+    const prescribed = (x: number, y: number) => ({
+      ux: ex * x + gammaXY * y / 2,
+      uy: ey * y + gammaXY * x / 2
+    });
+    const cstModel: PlaneStressCSTModel = {
+      nodes: coordinates,
+      materials: [{ id: "patch-material", E: 30e9, nu: 0.25, thickness: 0.2 }],
+      elements: [
+        { id: "T1", nodes: ["A", "B", "E"], material: "patch-material" },
+        { id: "T2", nodes: ["B", "C", "E"], material: "patch-material" },
+        { id: "T3", nodes: ["C", "D", "E"], material: "patch-material" },
+        { id: "T4", nodes: ["D", "A", "E"], material: "patch-material" }
+      ],
+      loads: [],
+      supports: coordinates.slice(0, 4).map(node => ({ node: node.id, ...prescribed(node.x, node.y) }))
+    };
+    const cstRequest: SolverRequest = {
+      ...request,
+      requestId: "adapter-cst-patch",
+      model: {
+        contractVersion: SOLVER_CONTRACT_VERSION, modelId: "cst-affine-patch", units: "SI",
+        analysis: { type: "linear-static", elementFamily: "cst-2d", formulation: "plane-stress" },
+        model: cstModel
+      },
+      resourceLimits: { maxDof: 10 },
+      solverPreferences: { algorithm: "dense-direct" }
+    };
+    const adapter = new TypeScriptContinuumSolverAdapter();
+    const result = await adapter.solve(cstRequest);
+    expect(result.status).toBe("completed");
+    expect(result.results?.displacements).toHaveLength(5);
+    expect(result.results?.reactions).toHaveLength(5);
+    expect(result.results?.stresses).toHaveLength(4);
+    expect(result.results?.strains).toHaveLength(4);
+    expect(result.results?.elementResults).toHaveLength(4);
+    for (const element of result.results!.elementResults!) {
+      expect(element.integrationPoints).toHaveLength(1);
+      expect(element.measure).toBeGreaterThan(0);
+      expect(element.integrationPoints?.[0].naturalCoordinates).toEqual({ r: 1 / 3, s: 1 / 3 });
+      expect(element.integrationPoints?.[0].strain?.xx).toBeCloseTo(ex, 10);
+      expect(element.integrationPoints?.[0].strain?.yy).toBeCloseTo(ey, 10);
+      expect(element.integrationPoints?.[0].strain?.xy).toBeCloseTo(gammaXY, 10);
+    }
+    expect(result.results?.solverSelection?.selectedBackend).toBe("dense");
+    expect(result.results?.solverDiagnostics.converged).toBe(true);
+    const restored = restoreCSTWorkspaceResult(cstModel, result.results!);
+    expect(Object.keys(restored.elements)).toHaveLength(4);
+    expect(restored.elements.T1.strain.ex).toBeCloseTo(ex, 10);
+    expect(restored.elements.T1.strain.ey).toBeCloseTo(ey, 10);
+    expect(restored.elements.T1.strain.gammaXY).toBeCloseTo(gammaXY, 10);
+    expect(restored.solverSelection?.selectedBackend).toBe("dense");
+    expect(restored.forceBalance.resultant).toBeLessThan(1e-5);
+    expect(Math.abs(restored.momentBalance.residual)).toBeLessThan(1e-5);
+  });
+
+
 
   it("solves an explicitly requested Q8 model and normalizes Gauss-point stress and strain", async () => {
     const nodes: Q8Model2D["nodes"] = [

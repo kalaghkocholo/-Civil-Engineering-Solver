@@ -13,6 +13,7 @@ import type { Q8GlobalSolveResult } from "./q8-global";
 import type { SolverRequest, SolverResultData } from "./solver-contract";
 import { SOLVER_CONTRACT_VERSION } from "./solver-contract";
 import { assessQ4SolutionEquilibrium } from "./q4-solution-diagnostics";
+import { assessCSTMeshQuality } from "./mesh-quality";
 import { evaluateQ4ElementQuality, summarizeQ4MeshQuality } from "./q4-mesh-quality";
 import type { Q4ElementState } from "./q4-element";
 import type { SolverSelection } from "./solver-manager";
@@ -28,6 +29,7 @@ export type WorkspaceQ4SolveResult = PlaneStressQ4Result & {
 };
 export type WorkspaceSolveResult = PlaneStressCSTResult & {
   solver?: SparsePlaneStressCSTResult["solver"];
+  solverSelection?: SolverSelection;
 };
 export type KirschBenchmarkWorkerResult = {
   model: PlaneStressCSTModel;
@@ -164,7 +166,123 @@ export function executeSolverRequestInWorker(
   return requestWorker<SolverExecution>({ task: "solve-contract", request, options });
 }
 
+let nextCSTContractRequestId = 1;
 let nextQ4ContractRequestId = 1;
+
+/**
+ * CST workspace entry point through Solver Contract v1.
+ * Each triangle's constant-strain state is carried as one centroid integration-point
+ * record and reconstructed for existing contour, recovery, diagnostics and reports.
+ */
+export async function solveCSTWithContractInWorker(
+  model: PlaneStressCSTModel,
+  formulation: CSTFormulation,
+  method: SolverMethod
+): Promise<WorkspaceSolveResult> {
+  const requestId = `cst-workspace-${Date.now()}-${nextCSTContractRequestId++}`;
+  const dofCount = 2 * model.nodes.length;
+  const request: SolverRequest = {
+    requestId,
+    model: {
+      contractVersion: SOLVER_CONTRACT_VERSION,
+      modelId: "cst-workspace-model",
+      units: "SI",
+      analysis: { type: "linear-static", elementFamily: "cst-2d", formulation },
+      model
+    },
+    quantities: ["displacement", "reaction", "stress", "strain", "equilibrium"],
+    tolerances: { relativeResidual: 1e-8, forceBalanceRelative: 1e-8 },
+    resourceLimits: { maxDof: Math.max(1, dofCount) },
+    solverPreferences: { algorithm: method === "dense" ? "dense-direct" : "sparse-pcg" }
+  };
+  const execution = await executeSolverRequestInWorker(request, {
+    allowExperimental: true,
+    engineId: "typescript-fem-continuum"
+  });
+  const envelope = execution.result;
+  if (envelope.status !== "completed" || !envelope.results) {
+    const messages = envelope.diagnostics.filter(item => item.severity === "error").map(item => item.message);
+    throw new Error(messages.join(" ") || `CST solver contract execution ended with status ${envelope.status}.`);
+  }
+  return restoreCSTWorkspaceResult(model, envelope.results);
+}
+
+export function restoreCSTWorkspaceResult(
+  model: PlaneStressCSTModel,
+  data: SolverResultData
+): WorkspaceSolveResult {
+  const requireFinite = (value: number | undefined, label: string): number => {
+    if (value === undefined || !Number.isFinite(value)) throw new Error(`CST contract result is missing finite ${label}.`);
+    return value;
+  };
+  if (!data.displacements || data.displacements.length !== model.nodes.length
+    || !data.reactions || data.reactions.length !== model.nodes.length
+    || !data.elementResults || data.elementResults.length !== model.elements.length
+    || !data.equilibrium) {
+    throw new Error("CST contract result is incomplete: displacement, reaction, element-state or equilibrium data is missing.");
+  }
+  const displacement = Object.fromEntries(data.displacements.map(item => [item.entityId, { ux: item.ux, uy: item.uy }]));
+  const reactions = Object.fromEntries(data.reactions.map(item => [item.entityId, { rx: item.rx, ry: item.ry }]));
+  if (model.nodes.some(node => !displacement[node.id] || !reactions[node.id])) {
+    throw new Error("CST contract result is missing a nodal displacement or reaction.");
+  }
+  const elements: PlaneStressCSTResult["elements"] = {};
+  for (const element of model.elements) {
+    const normalized = data.elementResults.find(item => item.entityId === element.id);
+    const point = normalized?.integrationPoints?.[0];
+    if (!normalized || normalized.integrationPoints?.length !== 1 || !point) {
+      throw new Error(`CST contract result must contain one constant-strain centroid state for element ${element.id}.`);
+    }
+    elements[element.id] = {
+      area: requireFinite(normalized.measure, `area for ${element.id}`),
+      strain: {
+        ex: requireFinite(point.strain?.xx, `ex for ${element.id}`),
+        ey: requireFinite(point.strain?.yy, `ey for ${element.id}`),
+        gammaXY: requireFinite(point.strain?.xy, `gammaXY for ${element.id}`)
+      },
+      stress: {
+        sx: requireFinite(point.stress?.xx, `sx for ${element.id}`),
+        sy: requireFinite(point.stress?.yy, `sy for ${element.id}`),
+        sz: requireFinite(point.stress?.zz, `sz for ${element.id}`),
+        txy: requireFinite(point.stress?.xy, `txy for ${element.id}`)
+      },
+      vonMises: requireFinite(point.equivalentStress, `von Mises stress for ${element.id}`)
+    };
+  }
+  const force = data.equilibrium.forceResidualComponentsN;
+  const moment = data.equilibrium.momentBalance;
+  if (!force || !moment) throw new Error("CST contract result is missing force or moment balance components.");
+  const forceBalance = {
+    x: requireFinite(force.x, "force residual X"),
+    y: requireFinite(force.y, "force residual Y"),
+    resultant: requireFinite(data.equilibrium.forceResidualN, "resultant force residual")
+  };
+  const momentBalance = {
+    appliedMoment: requireFinite(moment.appliedMomentNm, "applied moment"),
+    nodalResidualMoment: requireFinite(moment.nodalResidualMomentNm, "nodal residual moment"),
+    residual: requireFinite(moment.residualNm, "moment residual")
+  };
+  const freeDofResidual = requireFinite(data.solverDiagnostics?.absoluteResidual, "absolute solver residual");
+  const base = {
+    displacement, reactions, elements, freeDofResidual, forceBalance, momentBalance,
+    maxDisplacement: Math.max(0, ...Object.values(displacement).map(value => Math.hypot(value.ux, value.uy)))
+  };
+  const sparseSolver = data.solverDiagnostics.method === "jacobi-preconditioned-conjugate-gradient"
+    ? {
+        method: "jacobi-preconditioned-conjugate-gradient" as const,
+        iterations: data.solverDiagnostics.iterations ?? 0,
+        relativeResidual: requireFinite(data.solverDiagnostics.relativeResidual, "relative solver residual")
+      }
+    : undefined;
+  assessCSTMeshQuality(model);
+  return {
+    ...base,
+    ...(data.solverSelection ? { solverSelection: data.solverSelection as SolverSelection } : {}),
+    ...(sparseSolver ? { solver: sparseSolver } : {})
+  };
+}
+
+/**
 
 /**
  * Q4 workspace entry point through Solver Contract v1.
