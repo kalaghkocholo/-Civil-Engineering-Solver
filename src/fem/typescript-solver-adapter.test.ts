@@ -124,13 +124,16 @@ describe("TypeScript continuum engine adapter", () => {
       ...request,
       requestId: "adapter-q4-eas5",
       model: {
-        ...request.model,
+        contractVersion: SOLVER_CONTRACT_VERSION,
+        modelId: "q4-eas5-patch",
+        units: "SI",
         analysis: {
           type: "linear-static",
           elementFamily: "q4-2d",
           formulation: "plane-stress",
           elementFormulation: "eas5"
-        }
+        },
+        model
       },
       solverPreferences: { algorithm: "dense-direct" }
     });
