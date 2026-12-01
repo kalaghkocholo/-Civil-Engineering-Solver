@@ -126,7 +126,7 @@ async function isAuthorized(req) {
 }
 
 async function circleci(path) {
-  const token = process.env.CIRCLECI_TOKEN;
+  const token = (process.env.CIRCLECI_TOKEN || "").replace(/\s+/g, "");
   if (!token) throw new Error("Server configuration is incomplete: CIRCLECI_TOKEN is not set.");
   const response = await fetch(`${CIRCLECI_API}${path}`, {
     method: "GET",

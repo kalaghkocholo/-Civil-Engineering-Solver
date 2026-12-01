@@ -5,7 +5,9 @@
 const PROJECT = "gh/kalaghkocholo/-Civil-Engineering-Solver";
 const API = "https://circleci.com/api/v2";
 async function get(path) {
-  const r = await fetch(API + path, {headers:{Authorization:"Bearer " + process.env.CIRCLECI_TOKEN,Accept:"application/json"},cache:"no-store"});
+  const token = (process.env.CIRCLECI_TOKEN || "").replace(/\s+/g, "");
+  if (!token) throw new Error("CircleCI token is not configured");
+  const r = await fetch(API + path, {headers:{Authorization:"Bearer " + token,Accept:"application/json"},cache:"no-store"});
   const body = await r.text();
   let data; try { data = body ? JSON.parse(body) : {}; } catch { data = {message:body.slice(0,500)}; }
   if (!r.ok) throw new Error("CircleCI API " + r.status + ": " + (data.message || "request failed"));
@@ -19,7 +21,7 @@ export default async function handler(req,res) {
   const supplied = u.searchParams.get("key") || "";
   const expected = process.env.CIRCLECI_DIAGNOSTIC_KEY || "";
   if (!expected || supplied.length !== expected.length || supplied !== expected) { res.statusCode=404; return res.end(JSON.stringify({error:"Not found"})); }
-  if (!process.env.CIRCLECI_TOKEN) { res.statusCode=500; return res.end(JSON.stringify({error:"CircleCI token is not configured"})); }
+  if (!(process.env.CIRCLECI_TOKEN || "").replace(/\s+/g, "")) { res.statusCode=500; return res.end(JSON.stringify({error:"CircleCI token is not configured"})); }
   try {
     const p = await get("/project/" + PROJECT + "/pipeline?branch=main");
     const pipelines = (p.items || []).slice(0,6);
