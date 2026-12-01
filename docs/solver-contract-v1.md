@@ -3,7 +3,7 @@
 ## Status
 
 - Contract version: `1`
-- Implementation status: initial registry and orchestration layer
+- Implementation status: v1 registry, orchestration, worker endpoint, truss adapter, continuum adapter, and Q4 workspace migration
 - Current production posture: TypeScript truss and continuum adapters remain experimental and opt-in
 - Branch policy: changes are integrated directly on `main`; no feature branch is required
 
@@ -36,7 +36,7 @@ The existing `solver-contract.ts` is the canonical v1 boundary:
 - requested quantities and numerical tolerances
 - DOF/runtime/memory resource limits
 - declared engine capabilities
-- normalized result fields and solver diagnostics
+- normalized result fields, integration-point element states, solver diagnostics, and portable solver preferences
 - validation before dispatch
 
 Backend-specific classes, pointers, worker objects, and WASM heap views must not cross this boundary.
@@ -61,7 +61,7 @@ The current TypeScript truss and continuum adapters declare themselves experimen
 
 ## Worker execution
 
-The browser-facing worker client now exposes `executeSolverRequestInWorker`. It accepts the v1 request plus explicit engine-selection options and returns both the selected-engine decision and normalized result. The current continuum engine is experimental, so callers must deliberately pass `{ allowExperimental: true }` to use it. Existing workspace-specific worker tasks remain available and are not silently migrated to the normalized contract until their result consumers can preserve all required post-processing data.
+The browser-facing worker client exposes `executeSolverRequestInWorker`. The Q4 workspace now executes through `solveQ4WithContractInWorker`, which dispatches the v1 request and reconstructs the existing workspace result shape from normalized contract data. The contract preserves all four Gauss-point states per Q4 element, including natural coordinates, Jacobian determinant, physical position, stress, strain, and equivalent stress. It also carries the selected internal solver policy and solver diagnostics. This keeps contour plotting, stress recovery, error estimation, equilibrium checks, and engineering reports on the existing result model. The continuum engine remains experimental and is explicitly enabled by this workspace path. CST and other legacy workspace entry points are not yet migrated.
 
 ## Data exchange and future backends
 
@@ -87,8 +87,8 @@ Engineering verification remains independent: patch tests, manufactured solution
 
 ## Implementation roadmap
 
-1. **Done:** registry, deterministic capability selection, orchestration, response-envelope checks, worker endpoint, truss and continuum adapters, tests, and this decision record.
-2. Migrate the Q4/CST workspace entry points to the versioned contract without losing integration-point post-processing and report data.
+1. **Done:** registry, deterministic capability selection, orchestration, response-envelope checks, worker endpoint, truss and continuum adapters, and Q4 workspace migration with integration-point preservation.
+2. Migrate the CST workspace entry point to the versioned contract while preserving its existing post-processing and report data.
 3. Separate the operator representation from the algorithm contract where matrix-free or distributed operators require it.
 4. Add a Rust/WASM backend as a second implementation and compare against existing TypeScript reference benchmarks.
 5. Define native ABI only when a real native backend is selected.
