@@ -38,6 +38,8 @@ export type Q8MmsStudyRow = {
   momentBalanceRelative: number;
   solverRelativeResidual: number;
   freeDofResidual: number;
+  bodyForceX: number;
+  bodyForceY: number;
   minimumSampledDeterminantJ: number;
   minimumScaledJacobian: number;
   maximumJacobianCondition: number;
@@ -56,12 +58,12 @@ export type Q8MmsMetricFit = {
 
 export type Q8MmsStudy = {
   assumptions: {
-    manufacturedField: "gradient of a harmonic fifth-degree potential";
+    manufacturedField: "harmonic fifth-degree potential gradient plus quadratic displacement enrichment";
     formulation: CSTFormulation;
     meshFamily: Q8MmsMeshFamily;
     meshGeometry: string;
     meshDistortionAmplitude: number;
-    bodyForce: "zero; exact field satisfies homogeneous Navier equilibrium";
+    bodyForce: "constant nonzero; analytically derived from the quadratic displacement enrichment";
     normQuadrature: "7x7 primary; 3x3 sensitivity diagnostic";
     note: string;
   };
@@ -72,6 +74,8 @@ export type Q8MmsStudy = {
 };
 
 const AMPLITUDE = 1e-7;
+const QUADRATIC_UX_COEFFICIENT = 0.25 * AMPLITUDE;
+const QUADRATIC_UY_COEFFICIENT = 0.35 * AMPLITUDE;
 const LENGTH = 1;
 const HEIGHT = 1;
 const THICKNESS = 0.1;
@@ -79,17 +83,19 @@ const YOUNGS_MODULUS = 200e9;
 const POISSON_RATIO = 0.3;
 
 function exactDisplacement(x: number, y: number): { ux: number; uy: number } {
-  // u = grad(phi), phi = A*Re((x+i*y)^5); hence div(u)=laplacian(phi)=0.
+  // The harmonic-potential gradient is enriched by quadratic terms that generate constant body force.
   return {
-    ux: AMPLITUDE * (5 * x ** 4 - 30 * x ** 2 * y ** 2 + 5 * y ** 4),
+    ux: AMPLITUDE * (5 * x ** 4 - 30 * x ** 2 * y ** 2 + 5 * y ** 4)
+      + QUADRATIC_UX_COEFFICIENT * x ** 2,
     uy: AMPLITUDE * (-20 * x ** 3 * y + 20 * x * y ** 3)
+      + QUADRATIC_UY_COEFFICIENT * y ** 2
   };
 }
 
 function exactStrain(x: number, y: number): [number, number, number] {
   return [
-    AMPLITUDE * (20 * x ** 3 - 60 * x * y ** 2),
-    AMPLITUDE * (-20 * x ** 3 + 60 * x * y ** 2),
+    AMPLITUDE * (20 * x ** 3 - 60 * x * y ** 2) + 2 * QUADRATIC_UX_COEFFICIENT * x,
+    AMPLITUDE * (-20 * x ** 3 + 60 * x * y ** 2) + 2 * QUADRATIC_UY_COEFFICIENT * y,
     AMPLITUDE * (-120 * x ** 2 * y + 40 * y ** 3)
   ];
 }
@@ -155,9 +161,24 @@ function applyBilinearAngularCheckerboardDistortion(
   }
 }
 
+function exactBodyForce(formulation: CSTFormulation): { bx: number; by: number } {
+  const material = {
+    id: "Q8 MMS isotropic material",
+    E: YOUNGS_MODULUS,
+    nu: POISSON_RATIO,
+    thickness: THICKNESS
+  };
+  const constitutive = getCSTConstitutiveMatrix(material, formulation);
+  return {
+    bx: -2 * QUADRATIC_UX_COEFFICIENT * constitutive[0][0],
+    by: -2 * QUADRATIC_UY_COEFFICIENT * constitutive[1][1]
+  };
+}
+
 function createMmsModel(
   divisionsX: number,
   divisionsY: number,
+  formulation: CSTFormulation,
   meshFamily: Q8MmsMeshFamily
 ): Q8Model2D {
   const material = {
@@ -172,6 +193,9 @@ function createMmsModel(
   if (meshFamily === "bilinear-angular-checkerboard") {
     applyBilinearAngularCheckerboardDistortion(mesh, ANGULAR_VERTEX_OFFSET_RATIO);
   }
+  // The added quadratic displacement terms produce constant exact body-force
+  // densities: b = -div(sigma), with sigma = D * epsilon.
+  const { bx: bodyForceX, by: bodyForceY } = exactBodyForce(formulation);
   const tolerance = 1e-12;
   const supports = mesh.nodes.filter(node =>
     Math.abs(node.x) <= tolerance || Math.abs(node.x - LENGTH) <= tolerance
@@ -187,7 +211,12 @@ function createMmsModel(
     supports,
     edgeTractions: [],
     edgePressures: [],
-    bodyForces: []
+    bodyForces: mesh.elements.map(element => ({
+      id: `Q8 MMS body force ${element.id}`,
+      element: element.id,
+      bx: bodyForceX,
+      by: bodyForceY
+    }))
   };
 }
 
@@ -368,7 +397,7 @@ export function runQ8MmsStudy(
   }
 
   const rawRows = resolutions.map(resolution => {
-    const model = createMmsModel(resolution.divisionsX, resolution.divisionsY, meshFamily);
+    const model = createMmsModel(resolution.divisionsX, resolution.divisionsY, formulation, meshFamily);
     const started = performance.now();
     const result = solveQ8_2D(model, formulation, { integrationOrder: 3, maxDof: 8000 });
     const elapsedMs = performance.now() - started;
@@ -410,6 +439,8 @@ export function runQ8MmsStudy(
         / (YOUNGS_MODULUS * AMPLITUDE * THICKNESS * LENGTH ** 2),
       solverRelativeResidual: result.solver.relativeResidual,
       freeDofResidual: result.freeDofResidual,
+      bodyForceX: exactBodyForce(formulation).bx,
+      bodyForceY: exactBodyForce(formulation).by,
       minimumSampledDeterminantJ: result.meshQuality.minimumSampledDeterminant,
       minimumScaledJacobian: result.meshQuality.minimumScaledJacobian,
       maximumJacobianCondition: result.meshQuality.maximumJacobianCondition,
@@ -438,16 +469,16 @@ export function runQ8MmsStudy(
 
   return {
     assumptions: {
-      manufacturedField: "gradient of a harmonic fifth-degree potential",
+      manufacturedField: "harmonic fifth-degree potential gradient plus quadratic displacement enrichment",
       formulation,
       meshFamily,
       meshGeometry: meshFamily === "regular"
         ? "Uniform square mesh; straight-sided elements; affine element maps."
         : "Fixed-boundary square domain with deterministic interior checkerboard corner offsets of the same alternating sign in x and y, each equal to 0.10*h; straight midsides are reset to physical edge midpoints. This gives canonical angular parameters delta_x=delta_y=0.20 and deliberately excludes curved-side distortion.",
       meshDistortionAmplitude: meshFamily === "bilinear-angular-checkerboard" ? ANGULAR_VERTEX_OFFSET_RATIO : 0,
-      bodyForce: "zero; exact field satisfies homogeneous Navier equilibrium",
+      bodyForce: "constant nonzero; analytically derived from the quadratic displacement enrichment",
       normQuadrature: "7x7 primary; 3x3 sensitivity diagnostic",
-      note: "The exact displacement is grad(phi), phi=A*Re((x+i*y)^5). Since laplacian(phi)=0, both div(u)=0 and laplacian(u)=0; the homogeneous isotropic Navier operator therefore vanishes for plane stress and plane strain. Exact displacement is prescribed on all four boundaries. Displacement L2, constitutive strain-energy and tensor stress L2 norms are integrated independently at 7x7 Gauss points; 3x3 is retained as a quadrature-sensitivity diagnostic. The log-log fits are descriptive and are not presented as GCI or proof of the asymptotic regime."
+      note: "The manufactured displacement is u=grad(phi)+[B*x^2,C*y^2], where phi=A*Re((x+i*y)^5), B=0.25*A and C=0.35*A. The harmonic-potential part satisfies homogeneous Navier equilibrium. The quadratic enrichment contributes constant body-force densities bx=-2*B*D11 and by=-2*C*D22 for the selected plane-stress or plane-strain constitutive matrix D. Exact displacement is prescribed on all four boundaries and the constant body force is integrated elementwise. Displacement L2, constitutive strain-energy and tensor stress L2 norms are integrated independently at 7x7 Gauss points; 3x3 is retained as a quadrature-sensitivity diagnostic. The log-log fits are descriptive and are not presented as GCI or proof of the asymptotic regime."
     },
     displacementErrorLogLogFit: fitMetric(rows, "displacementRelativeL2Error7x7"),
     strainEnergyErrorLogLogFit: fitMetric(rows, "strainEnergyRelativeL2Error7x7"),

@@ -13,28 +13,31 @@ Let
 
 ```text
 phi(x,y) = A * Re((x + i y)^5)
-u(x,y)   = grad(phi)
+ux       = d(phi)/dx + B*x^2
+uy       = d(phi)/dy + C*y^2
 A        = 1e-7
+B        = 0.25*A
+C        = 0.35*A
 ```
 
-The real part of a complex analytic polynomial is harmonic, so `laplacian(phi)=0`. For homogeneous isotropic linear elasticity, `u=grad(phi)` satisfies the homogeneous Navier equilibrium equations; the exact body-force density is zero.
+The real part of a complex analytic polynomial is harmonic, so `laplacian(phi)=0`. The manufactured displacement adds a quadratic enrichment `[B*x^2,C*y^2]`, with `B=0.25A` and `C=0.35A`. The resulting constant body-force density is derived from the selected constitutive matrix: `bx=-2*B*D11`, `by=-2*C*D22`.
 
 The displacement field is
 
 ```text
-ux = A * (5*x^4 - 30*x^2*y^2 + 5*y^4)
-uy = A * (-20*x^3*y + 20*x*y^3)
+ux = A * (5*x^4 - 30*x^2*y^2 + 5*y^4) + B*x^2
+uy = A * (-20*x^3*y + 20*x*y^3) + C*y^2
 ```
 
 For plane stress, define `S = E*A/(1+nu)`. The exact stress is
 
 ```text
-sigma_xx = S * (20*x^3 - 60*x*y^2)
-sigma_yy = -sigma_xx
-tau_xy   = S * (-60*x^2*y + 20*y^3)
+sigma_xx = S*(20*x^3 - 60*x*y^2) + 2*E*(B*x + nu*C*y)/(1-nu^2)
+sigma_yy = -S*(20*x^3 - 60*x*y^2) + 2*E*(nu*B*x + C*y)/(1-nu^2)
+tau_xy   = S*(-60*x^2*y + 20*y^3)
 ```
 
-The exact displacement is prescribed on all four boundaries of the unit square. Interior nodes remain unknowns. No body forces or edge tractions are applied. The model uses homogeneous isotropic material properties and is solved independently in plane stress and plane strain. The displayed closed-form stress expression is the plane-stress case; for both formulations, the implementation computes exact stress from the exact strain and the selected constitutive matrix.
+The exact displacement is prescribed on all four boundaries of the unit square. Interior nodes remain unknowns. The constant nonzero body force is applied elementwise; no edge tractions are applied. The model uses homogeneous isotropic material properties and is solved independently in plane stress and plane strain. The displayed closed-form stress expression is the plane-stress case; for both formulations, the implementation computes exact stress from the exact strain and the selected constitutive matrix.
 
 ## Error integration
 

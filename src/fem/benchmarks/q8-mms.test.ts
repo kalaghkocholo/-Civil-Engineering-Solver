@@ -21,7 +21,7 @@ describe("Q8 manufactured-solution verification", () => {
   it.each(formulations)("checks displacement, strain-energy and stress convergence for %s", formulation => {
     const study = runQ8MmsStudy(resolutions, formulation);
     expect(study.assumptions.formulation).toBe(formulation);
-    expect(study.assumptions.bodyForce).toContain("zero");
+    expect(study.assumptions.bodyForce).toContain("nonzero");
     expect(study.assumptions.normQuadrature).toContain("7x7");
     expect(study.rows).toHaveLength(3);
     expect(study.displacementErrorLogLogFit.sampleCount).toBe(3);
@@ -46,6 +46,8 @@ describe("Q8 manufactured-solution verification", () => {
       expect(row.momentBalanceRelative).toBeLessThan(1e-8);
       expect(row.solverRelativeResidual).toBeLessThan(1e-8);
       expect(row.freeDofResidual).toBeLessThan(1e-4);
+      expect(Number.isFinite(row.bodyForceX) && row.bodyForceX !== 0).toBe(true);
+      expect(Number.isFinite(row.bodyForceY) && row.bodyForceY !== 0).toBe(true);
       expect(row.minimumSampledDeterminantJ).toBeGreaterThan(0);
       expect(row.jacobianStatus).toBe("valid");
     }
