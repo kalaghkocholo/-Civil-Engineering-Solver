@@ -204,7 +204,9 @@ function applyTangentialMidsideOffsets(
   // Horizontal edge midsides move along the original horizontal chord (x);
   // vertical edge midsides move along the original vertical chord (y).
   // Shared internal nodes are moved once, preserving inter-element conformity.
-  for (let j = includeBoundary ? 0 : 1; j <= (includeBoundary ? divisionsY : divisionsY - 1); j++) {
+  for (let j = 0; j <= divisionsY; j++) {
+    const isBoundaryEdge = j === 0 || j === divisionsY;
+    if (includeBoundary !== isBoundaryEdge) continue;
     for (let i = 0; i < divisionsX; i++) {
       const mid = nodeById.get(`Q8N_${2 * i + 1}_${2 * j}`);
       if (!mid) throw new Error(`Q8 MMS tangential study is missing horizontal midside node (${i}, ${j}).`);
@@ -212,8 +214,10 @@ function applyTangentialMidsideOffsets(
       mid.x += sign * amplitude * spacingX;
     }
   }
-  for (let j = 0; j < divisionsY; j++) {
-    for (let i = includeBoundary ? 0 : 1; i <= (includeBoundary ? divisionsX : divisionsX - 1); i++) {
+  for (let i = 0; i <= divisionsX; i++) {
+    const isBoundaryEdge = i === 0 || i === divisionsX;
+    if (includeBoundary !== isBoundaryEdge) continue;
+    for (let j = 0; j < divisionsY; j++) {
       const mid = nodeById.get(`Q8N_${2 * i}_${2 * j + 1}`);
       if (!mid) throw new Error(`Q8 MMS tangential study is missing vertical midside node (${i}, ${j}).`);
       const sign = (i + j) % 2 === 0 ? 1 : -1;
