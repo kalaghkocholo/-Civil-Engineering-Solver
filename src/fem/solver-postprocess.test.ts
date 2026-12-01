@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PlaneStressCSTModel, PlaneStressQ4Model, Q8Model2D } from "../domain/model";
 import type { SolverModelEnvelope, SolverResultEnvelope } from "./solver-contract";
 import {
-  createContinuumPostprocessView, getContinuumIntegrationPointScalars,
+  createContinuumPostprocessView, getContinuumElementSampleMeanScalars, getContinuumIntegrationPointScalars,
   getContinuumNodalScalarValues
 } from "./solver-postprocess";
 
@@ -83,6 +83,15 @@ describe("family-agnostic continuum post-processing view", () => {
       Array.from({ length: count }, (_, i) => 10 + i)
     );
     expect(getContinuumIntegrationPointScalars(view, "vonMises")).toHaveLength(count);
+  });
+
+  it("provides an explicitly labelled arithmetic integration-point mean for element contour display", () => {
+    const { model, result } = makeEnvelope("q8-2d", q8, 9);
+    const view = createContinuumPostprocessView(model, result);
+    const means = getContinuumElementSampleMeanScalars(view, "sx");
+    expect(means).toEqual([{
+      elementId: "Q8-1", value: 14, sampleCount: 9, reduction: "arithmetic-sample-mean"
+    }]);
   });
 
   it("provides common nodal displacement and reaction fields without inventing nodal stress", () => {

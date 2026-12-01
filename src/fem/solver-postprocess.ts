@@ -256,3 +256,28 @@ export function getContinuumIntegrationPointScalars(
     };
   }));
 }
+
+/**
+ * Explicit arithmetic sample mean for element-level colour maps.
+ * This is a display reduction, not a quadrature-integrated average or a recovered nodal value.
+ */
+export function getContinuumElementSampleMeanScalars(
+  view: ContinuumPostprocessView,
+  field: Exclude<ContinuumScalarField, "ux" | "uy" | "displacement" | "rx" | "ry" | "reaction">
+): Array<{ elementId: string; value: number; sampleCount: number; reduction: "arithmetic-sample-mean" }> {
+  return view.elements.map(element => {
+    const points = element.integrationPoints;
+    if (points.length === 0) throw new Error(`Element ${element.id} has no raw integration-point samples.`);
+    const pointView: ContinuumPostprocessView = {
+      ...view,
+      elements: [{ ...element, integrationPoints: points }]
+    };
+    const values = getContinuumIntegrationPointScalars(pointView, field).map(item => item.value);
+    return {
+      elementId: element.id,
+      value: values.reduce((sum, value) => sum + value, 0) / values.length,
+      sampleCount: values.length,
+      reduction: "arithmetic-sample-mean" as const
+    };
+  });
+}

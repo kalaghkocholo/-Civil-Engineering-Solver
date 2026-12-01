@@ -114,3 +114,16 @@ Engineering verification remains independent: patch tests, manufactured solution
 - common nodal displacement/reaction scalar fields and integration-point stress/strain scalar fields
 
 The view enforces family-specific integration-point counts (one for CST, four for Q4, and nine or twenty-five for Q8), checks entity coverage and finite values, and retains the original point order. It does **not** extrapolate, average, smooth, or recover stresses to nodes. Existing CST/Q4 recovery algorithms remain separate, explicitly labelled operations; Q8 nodal recovery is not implied by this shared projection. Arithmetic element summaries and contour interpolation are also intentionally outside this raw-data adapter until their numerical meaning and discontinuity handling are specified.
+
+
+## CST and Q4 workspace integration
+
+The CST and Q4 contract-backed solve entry points now retain the original normalized model envelope and completed result envelope alongside the backward-compatible workspace result projection. The common post-processing view is consumed by:
+
+- CST displacement contour values (from normalized nodal DOFs)
+- CST element-field contour samples (from the raw centroid integration-point record)
+- Q4 Gauss-mode element contour values (an explicitly named arithmetic sample mean over the four raw Gauss-point values)
+- a shared raw integration-point inspector in both workspaces
+- engineering report tables containing normalized raw integration-point coordinates, Jacobian determinants, stress and strain values
+
+The arithmetic sample mean is a display reduction only. It is not a quadrature-weighted element average, an extrapolated nodal field, or an error estimate. CST/Q4 extrapolation, region-aware averaging and SPR recovery remain separate algorithms with their own method labels and limitations. The shared raw inspector reports SI values and never modifies or replaces those recovery outputs.

@@ -18,6 +18,8 @@ import { diagnoseCSTStressJumps } from "./fem/stress-jump";
 import StressJumpPanel from "./StressJumpPanel";
 import StressRecoveryPanel from "./StressRecoveryPanel";
 import { recoverCSTNodalStress } from "./fem/stress-recovery";
+import ContinuumRawResultsPanel from "./ContinuumRawResultsPanel";
+import { createContinuumPostprocessView, getContinuumElementSampleMeanScalars, getContinuumNodalScalarValues } from "./fem/solver-postprocess";
 
 const initialModel: PlaneStressCSTModel = {
   nodes: [
@@ -528,6 +530,11 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
     }
   }
 
+  const continuumPostprocessView = useMemo(() => {
+    if (!result?.contractModel || !result.contractEnvelope) return null;
+    try { return createContinuumPostprocessView(result.contractModel, result.contractEnvelope); }
+    catch { return null; }
+  }, [result]);
   const maxDisplacement = result?.maxDisplacement ?? 0;
   const maxVonMises = result ? Math.max(0, ...Object.values(result.elements).map(element => element.vonMises)) : 0;
   const pathDefinition = CST_CONTOUR_FIELDS.find(field => field.value === pathField)!;
@@ -662,7 +669,17 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
     { title: "Element body-force densities", columns: ["ID", "Element", "BX (N/m³)", "BY (N/m³)"], rows: (model.bodyForces ?? []).map(load => [load.id, load.element, load.bx.toExponential(4), load.by.toExponential(4)]) },
     ...(meshQuality ? [{ title: "CST mesh quality", columns: ["Element", "Area (m²)", "Min angle (deg)", "Max angle (deg)", "Quality q", "Aspect ratio", "Flagged"], rows: meshQuality.elements.map(element => [element.elementId, element.area.toExponential(4), element.minimumAngleDegrees.toFixed(3), element.maximumAngleDegrees.toFixed(3), element.quality.toFixed(5), element.aspectRatio.toFixed(5), String(element.minimumAngleDegrees < 15 || element.quality < 0.15)]) }] : []),
     ...(benchmarkReport ? [{ title: "Kirsch analytical comparison", columns: ["Element", "Sample radius (m)", "FEM hoop stress (MPa)", "Kirsch hoop stress (MPa)", "Relative difference"], rows: [[benchmarkReport.evaluation.elementId, benchmarkReport.evaluation.radiusAtSample.toFixed(5), (benchmarkReport.evaluation.finiteElementHoopStress / 1e6).toFixed(5), (benchmarkReport.evaluation.kirschHoopStress / 1e6).toFixed(5), (benchmarkReport.evaluation.relativeError * 100).toFixed(3) + "%"]] }] : []),
-    ...(benchmarkStudy ? [{ title: "Kirsch mesh refinement study", columns: ["Mesh", "Nodes", "DOFs", "Sample radius (m)", "Samples", "RMS error", "Maximum error"], rows: benchmarkStudy.map(row => [`${row.circumferentialDivisions} × ${row.radialDivisions}`, String(row.nodes), String(row.dofs), row.sampleRadius.toFixed(4), String(row.sampleCount), (row.rmsRelativeError * 100).toFixed(3) + "%", (row.maximumRelativeError * 100).toFixed(3) + "%"]) }] : [])
+    ...(benchmarkStudy ? [{ title: "Kirsch mesh refinement study", columns: ["Mesh", "Nodes", "DOFs", "Sample radius (m)", "Samples", "RMS error", "Maximum error"], rows: benchmarkStudy.map(row => [`${row.circumferentialDivisions} × ${row.radialDivisions}`, String(row.nodes), String(row.dofs), row.sampleRadius.toFixed(4), String(row.sampleCount), (row.rmsRelativeError * 100).toFixed(3) + "%", (row.maximumRelativeError * 100).toFixed(3) + "%"]) }] : []),
+    ...(continuumPostprocessView ? [{
+      title: "Raw CST centroid integration-point states (Solver Contract v1)",
+      columns: ["Element", "Point", "X (m)", "Y (m)", "det J", "SX (Pa)", "SY (Pa)", "TXY (Pa)", "EX", "EY", "GAMMA XY", "VON MISES (Pa)"],
+      rows: continuumPostprocessView.elements.flatMap(element => element.integrationPoints.map(point => [
+        element.id, String(point.index + 1), point.position?.x.toExponential(5) ?? "—", point.position?.y.toExponential(5) ?? "—",
+        point.jacobianDeterminant?.toExponential(5) ?? "—", point.stress?.xx.toExponential(5) ?? "—", point.stress?.yy.toExponential(5) ?? "—",
+        point.stress?.xy.toExponential(5) ?? "—", point.strain?.xx.toExponential(5) ?? "—", point.strain?.yy.toExponential(5) ?? "—",
+        point.strain?.xy.toExponential(5) ?? "—", point.equivalentStress?.toExponential(5) ?? "—"
+      ]))
+    }] : [])
   ] : [];
 
   return (
@@ -1102,6 +1119,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
           {error && <p className="error">{error}</p>}
           <div className="disclaimer">EXPERIMENTAL FEM KERNEL <span>Linear isotropic {formulation} · 3-node CST · Not yet validated for safety-critical design</span></div>
         </article>
+        <ContinuumRawResultsPanel view={continuumPostprocessView} />
         <footer>CIVIL ENGINEERING SOLVER <span>CONTINUUM FEM · EXPERIMENTAL</span></footer>
         {result && <EngineeringReport
           title={`2D ${formulation === "plane-stress" ? "Plane Stress" : "Plane Strain"} — Linear Static Analysis`}
@@ -1153,6 +1171,11 @@ function ContinuumViewport({
   recoveryMethod: "element" | "averaged";
 }) {
   const fieldDefinition = CST_CONTOUR_FIELDS.find(item => item.value === field)!;
+  const contractView = useMemo(() => {
+    if (!result?.contractModel || !result.contractEnvelope) return null;
+    try { return createContinuumPostprocessView(result.contractModel, result.contractEnvelope); }
+    catch { return null; }
+  }, [result]);
   const xs = model.nodes.map(node => node.x), ys = model.nodes.map(node => node.y);
   const minX = Math.min(0, ...xs), maxX = Math.max(1, ...xs);
   const minY = Math.min(0, ...ys), maxY = Math.max(1, ...ys);
@@ -1172,7 +1195,10 @@ function ContinuumViewport({
   };
   const nodeById = new Map(model.nodes.map(node => [node.id, node]));
   const nodalValues = result && fieldDefinition.location === "nodal"
-    ? getNodalContourValues(model, result, field as "ux" | "uy" | "displacement") : null;
+    ? contractView
+      ? Object.fromEntries(getContinuumNodalScalarValues(contractView, field as "ux" | "uy" | "displacement").map(item => [item.nodeId, item.value]))
+      : getNodalContourValues(model, result, field as "ux" | "uy" | "displacement")
+    : null;
   const recoveredValue = (state: import("./fem/stress-recovery").RecoveredContinuumState): number => {
     const { sx, sy, sz, txy } = state.stress;
     switch (field) {
@@ -1189,7 +1215,10 @@ function ContinuumViewport({
   const recoveredValues = result && recoveryMethod==="averaged" && fieldDefinition.location==="element"
     ? model.elements.flatMap(element=>element.nodes.map(nodeId=>recoveredByElementNode.get(element.id+"::"+nodeId) ?? 0)) : [];
   const elementValues = result && fieldDefinition.location === "element"
-    ? model.elements.map(element => getElementContourValue(result, element.id, field as Exclude<CSTContourField, "ux" | "uy" | "displacement">)) : [];
+    ? contractView
+      ? getContinuumElementSampleMeanScalars(contractView, field as Exclude<CSTContourField, "ux" | "uy" | "displacement">).map(item => item.value)
+      : model.elements.map(element => getElementContourValue(result, element.id, field as Exclude<CSTContourField, "ux" | "uy" | "displacement">))
+    : [];
   const allValues = nodalValues ? Object.values(nodalValues) : recoveredValues.length ? recoveredValues : elementValues;
   const range = result && allValues.length ? contourRange(allValues) : null;
   const bandCount = 12;

@@ -11,7 +11,7 @@ import type { KirschRecoveryConvergenceRow } from "./benchmarks/plate-hole";
 import type { Q4ConvergenceLevelInput, Q4ConvergenceOptions, Q4MeshConvergenceStudy } from "./q4-mesh-convergence";
 import type { Q8GlobalSolveResult } from "./q8-global";
 import { assessQ8MeshQuality } from "./q8-mesh-quality";
-import type { SolverRequest, SolverResultData } from "./solver-contract";
+import type { SolverModelEnvelope, SolverRequest, SolverResultData, SolverResultEnvelope } from "./solver-contract";
 import { SOLVER_CONTRACT_VERSION } from "./solver-contract";
 import { assessQ4SolutionEquilibrium } from "./q4-solution-diagnostics";
 import { assessCSTMeshQuality } from "./mesh-quality";
@@ -27,10 +27,16 @@ export type Q4SparseOrdering = "natural" | "rcm" | "minimum-degree";
 export type WorkspaceQ4SolveResult = PlaneStressQ4Result & {
   solver?: SparsePlaneStressQ4Result["solver"];
   solverSelection?: SolverSelection;
+  /** Original normalized Solver Contract request/result retained for common post-processing and audit. */
+  contractModel?: SolverModelEnvelope;
+  contractEnvelope?: SolverResultEnvelope;
 };
 export type WorkspaceSolveResult = PlaneStressCSTResult & {
   solver?: SparsePlaneStressCSTResult["solver"];
   solverSelection?: SolverSelection;
+  /** Original normalized Solver Contract request/result retained for common post-processing and audit. */
+  contractModel?: SolverModelEnvelope;
+  contractEnvelope?: SolverResultEnvelope;
 };
 export type KirschBenchmarkWorkerResult = {
   model: PlaneStressCSTModel;
@@ -299,7 +305,7 @@ export async function solveCSTWithContractInWorker(
     const messages = envelope.diagnostics.filter(item => item.severity === "error").map(item => item.message);
     throw new Error(messages.join(" ") || `CST solver contract execution ended with status ${envelope.status}.`);
   }
-  return restoreCSTWorkspaceResult(model, envelope.results);
+  return { ...restoreCSTWorkspaceResult(model, envelope.results), contractModel: request.model, contractEnvelope: envelope };
 }
 
 export function restoreCSTWorkspaceResult(
@@ -426,7 +432,7 @@ export async function solveQ4WithContractInWorker(
     const messages = envelope.diagnostics.filter(item => item.severity === "error").map(item => item.message);
     throw new Error(messages.join(" ") || `Q4 solver contract execution ended with status ${envelope.status}.`);
   }
-  return restoreQ4WorkspaceResult(model, envelope.results);
+  return { ...restoreQ4WorkspaceResult(model, envelope.results), contractModel: request.model, contractEnvelope: envelope };
 }
 
 export function restoreQ4WorkspaceResult(
