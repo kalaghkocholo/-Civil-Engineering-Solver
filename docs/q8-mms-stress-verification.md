@@ -84,4 +84,4 @@ These are descriptive rates for this exact smooth manufactured field and regular
 
 ## Distorted-mesh evidence extension
 
-The companion research and test specification is [Q8 distorted-mesh research and verification plan](q8-distorted-mesh-research-and-verification-plan.md). The first added family is a fixed-amplitude bilinear-angular checkerboard proxy with straight midside nodes and fixed physical boundaries. Its five-level evidence is emitted separately as `Q8_MMS_DISTORTED_JSON` and extracted to `q8-mms-distorted-stress.json`. This study is deliberately kept separate from the regular-grid JSON and its convergence fit.
+The companion research and test specification is [Q8 distorted-mesh research and verification plan](q8-distorted-mesh-research-and-verification-plan.md). The first added family is a fixed-amplitude bilinear-angular checkerboard proxy with straight midside nodes and fixed physical boundaries. Its six-level evidence is emitted separately as `Q8_MMS_DISTORTED_JSON` and extracted to `q8-mms-distorted-stress.json`. This study is deliberately kept separate from the regular-grid JSON and its convergence fit.

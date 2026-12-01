@@ -216,7 +216,7 @@ An earlier exploratory proxy used different x/y sign patterns and eK/h=0.06. Its
 
 ### Follow-up sequence
 
-1. Execute and inspect the five-level fixed-amplitude bilinear-angular family.
+1. Execute and inspect the six-level fixed-amplitude bilinear-angular family (4×4 through 32×32).
 2. Add affine-skew control.
 3. Add a nonzero-body-force MMS to verify volume-load assembly.
 4. Add stiffness 3×3 versus 5×5 sensitivity on identical distorted meshes.

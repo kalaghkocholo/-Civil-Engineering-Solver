@@ -8,6 +8,14 @@ const resolutions = [
   { divisionsX: 8, divisionsY: 8 },
   { divisionsX: 12, divisionsY: 12 }
 ];
+const distortedEvidenceResolutions = [
+  { divisionsX: 4, divisionsY: 4 },
+  { divisionsX: 8, divisionsY: 8 },
+  { divisionsX: 12, divisionsY: 12 },
+  { divisionsX: 16, divisionsY: 16 },
+  { divisionsX: 24, divisionsY: 24 },
+  { divisionsX: 32, divisionsY: 32 }
+];
 
 describe("Q8 manufactured-solution verification", () => {
   it.each(formulations)("checks displacement, strain-energy and stress convergence for %s", formulation => {
@@ -112,10 +120,10 @@ describe("Q8 manufactured-solution verification", () => {
     }
   }, 480_000);
 
-  it("emits full five-level distorted-mesh evidence for both formulations when explicitly requested", () => {
+  it("emits full six-level distorted-mesh evidence for both formulations when explicitly requested", () => {
     if (process.env.RUN_Q8_MMS_DISTORTED_EVIDENCE !== "1") return;
     for (const formulation of formulations) {
-      const study = runQ8MmsStudy(undefined, formulation, "bilinear-angular-checkerboard");
+      const study = runQ8MmsStudy(distortedEvidenceResolutions, formulation, "bilinear-angular-checkerboard");
       const evidence = {
         schemaVersion: 1,
         generatedAt: new Date().toISOString(),
@@ -127,7 +135,10 @@ describe("Q8 manufactured-solution verification", () => {
         rows: study.rows
       };
       console.log("Q8_MMS_DISTORTED_JSON " + JSON.stringify(evidence));
-      expect(study.rows).toHaveLength(5);
+      expect(study.rows).toHaveLength(6);
+      expect(study.rows.map(row => [row.divisionsX, row.divisionsY])).toEqual([
+        [4, 4], [8, 8], [12, 12], [16, 16], [24, 24], [32, 32]
+      ]);
       for (const row of study.rows) {
         expect(row.nodalDofs).toBeLessThanOrEqual(8000);
         expect(row.jacobianStatus).toBe("valid");
