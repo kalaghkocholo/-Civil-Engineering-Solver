@@ -130,7 +130,7 @@ async function circleci(path) {
   if (!token) throw new Error("Server configuration is incomplete: CIRCLECI_TOKEN is not set.");
   const response = await fetch(`${CIRCLECI_API}${path}`, {
     method: "GET",
-    headers: { "Authorization": `Bearer ${token}`, "Accept": "application/json" },
+    headers: { "Circle-Token": token, "Accept": "application/json" },
     cache: "no-store"
   });
   const raw = await response.text();

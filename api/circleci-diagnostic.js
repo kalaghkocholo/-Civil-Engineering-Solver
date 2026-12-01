@@ -7,7 +7,7 @@ const API = "https://circleci.com/api/v2";
 async function get(path) {
   const token = (process.env.CIRCLECI_TOKEN || "").replace(/\s+/g, "");
   if (!token) throw new Error("CircleCI token is not configured");
-  const r = await fetch(API + path, {headers:{Authorization:"Bearer " + token,Accept:"application/json"},cache:"no-store"});
+  const r = await fetch(API + path, {headers:{"Circle-Token":token,Accept:"application/json"},cache:"no-store"});
   const body = await r.text();
   let data; try { data = body ? JSON.parse(body) : {}; } catch { data = {message:body.slice(0,500)}; }
   if (!r.ok) throw new Error("CircleCI API " + r.status + ": " + (data.message || "request failed"));
