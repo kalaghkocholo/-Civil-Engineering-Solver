@@ -2,7 +2,7 @@
 
 **Implementation:** `src/fem/benchmarks/q8-mms.ts`, `src/fem/benchmarks/q8-mms.test.ts`  
 **Regular-grid status:** five-level numerical evidence completed for plane stress and plane strain at commit `f851b83a3de07fd8db84cfb1153b755b32db3e9a`; see [workflow run 46730892168](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46730892168).  
-**Distorted-grid status:** six-level evidence with fixed-amplitude bilinear-angular distortion and nonzero constant body force completed at commit `2a1a0a0de58d0b8b7f467573c4684e63b403424e`; see [workflow run 46739065811](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46739065811).
+**Distorted-grid status:** six-level evidence with fixed-amplitude bilinear-angular distortion, nonzero constant body force and nodal-interpolation diagnostics completed at commit `3f1a6fff2d1cf97277d4f9c343c08eacdf208ee4`; see [workflow run 46739754270](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46739754270), artifact `15536709883`.
 
 ## Purpose
 
@@ -102,3 +102,16 @@ The current manufactured field uses `B=C=4A), with `A=1e-7`. The six-level fit r
 | Tensor stress relative L2 | 1.6150 | 1.6070 |
 
 The exact constant body-force densities recorded in the artifact are `(-175824.18, -175824.18)` for plane stress and `(-215384.62, -215384.62)` for plane strain, in the model's consistent force-per-volume units. All error sequences were monotone; the minimum scaled Jacobian was 0.8824, the maximum sampled mapping-Jacobian condition number was 1.6667, and no poor elements were flagged. Force balance and solver residuals remained small. These are descriptive fits, not proof of the asymptotic order.
+
+
+## Nodal interpolation versus Galerkin FEM error
+
+The same exact field is sampled at the Q8 nodes and reconstructed with the Q8 shape functions. This nodal interpolant is evaluated independently at 7×7 Gauss points and compared with the exact field. The Galerkin FEM solution and nodal interpolant therefore have separate displacement, strain-energy and tensor-stress errors and separate log-log fits.
+
+| Nodal-interpolant metric | Plane stress | Plane strain |
+|---|---:|---:|
+| Displacement L2 fitted order | 2.2340 | 2.2340 |
+| Strain-energy fitted order | 1.3065 | 1.3065 |
+| Tensor stress fitted order | 1.3065 | 1.3065 |
+
+For the final 24×24 to 32×32 refinement, nodal-interpolant energy/stress pairwise order was approximately 1.016, while Galerkin FEM energy/stress pairwise orders were approximately 1.329/1.301 (plane stress) and 1.315/1.268 (plane strain). The FEM errors were smaller than the nodal-interpolant errors; this is possible because nodal interpolation is not the best approximation in the energy norm. FEM/interpolant ratios are diagnostic only and are not Céa constants or certified effectivity indices.

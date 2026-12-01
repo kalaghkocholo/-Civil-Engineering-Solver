@@ -231,7 +231,7 @@ This first nonzero-body-force run verified the constant body-force assembly path
 
 ### Current strengthened-field six-level evidence
 
-The current eight-node Q8 implementation with B=C=4A completed the six-level distorted MMS study for both formulations at commit `2a1a0a0de58d0b8b7f467573c4684e63b403424e`; see [workflow run 46739065811](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46739065811), artifact `15535364724`.
+The current eight-node Q8 implementation with B=C=4A completed the six-level distorted MMS study for both formulations at commit `3f1a6fff2d1cf97277d4f9c343c08eacdf208ee4`; see [workflow run 46739754270](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46739754270), artifact `15536709883`.
 
 | Metric | Plane stress | Plane strain |
 |---|---:|---:|

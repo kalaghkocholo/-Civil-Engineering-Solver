@@ -142,7 +142,7 @@ describe("Q8 manufactured-solution verification", () => {
     for (const formulation of formulations) {
       const study = runQ8MmsStudy(distortedEvidenceResolutions, formulation, "bilinear-angular-checkerboard");
       const evidence = {
-        schemaVersion: 1,
+        schemaVersion: 2,
         generatedAt: new Date().toISOString(),
         commit: process.env.GITHUB_SHA ?? "local",
         assumptions: study.assumptions,

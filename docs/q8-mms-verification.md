@@ -72,6 +72,9 @@ The regular-grid study is the reference family, not evidence of general distorte
 - Every midside node is reset to the exact midpoint of its two physical corner nodes. The test therefore uses straight sides and isolates angular/bilinear geometric distortion from curved-side and parasitic midside-node effects.
 - The effective mesh size is `sqrt(area / elementCount)`; mesh-family convergence fits are never pooled.
 - The row records minimum sampled determinant, minimum scaled Jacobian, maximum sampled Jacobian condition number and poor-element count, in addition to the existing equilibrium and solver diagnostics.
+- The exact displacement is sampled at every Q8 node and reconstructed with the Q8 shape functions. This nodal interpolant is independently evaluated with 7×7 quadrature and compared against the exact field and the Galerkin FEM solution.
+- The study reports separate displacement, strain-energy and tensor-stress interpolation errors and log-log fits, plus FEM-to-nodal-interpolant ratios. These ratios are diagnostics only: the nodal interpolant is not the best approximation in the energy norm and the ratio is not a Céa constant or certified effectivity index.
+- Each row also records the exact constant body-force components `bodyForceX` and `bodyForceY` for the selected formulation.
 - The distorted family is a project-defined deterministic proxy inspired by fixed-amplitude checkerboard/hourglass distortion studies. It is not claimed to reproduce the exact canonical coordinate map in the GCEE paper.
 
 The test does **not** impose the regular-grid theoretical convergence rates on the distorted family. It first requires valid geometry, finite errors, solver convergence and equilibrium. The measured rates and monotonicity are reported as evidence and reviewed before any acceptance threshold is adopted.

@@ -322,7 +322,7 @@ The next implementation work should follow this order:
 7. complete the second-engine technology decision prototype only after baseline contract tests exist;
 8. extend 2D qualification before expanding to 3D or nonlinear work;
 9. complete the Q8 distorted-mesh MMS sequence (fixed-amplitude bilinear angular distortion first), then add separate affine-skew, curved-side, controlled-random and Q8/Q9 comparison studies;
-10. add interpolation-only error diagnostics beside the Galerkin FEM error to separate element approximation limits from the solution/Céa gap.
+10. use the newly added nodal-interpolant versus Galerkin error diagnostics to calibrate the Q8/Q9 and affine-skew comparisons; do not treat the interpolant as a best-approximation or Céa bound.
 
 Do not skip directly to a new engine integration while current baseline evidence and CI reproducibility remain unclear.
 
