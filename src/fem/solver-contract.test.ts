@@ -3,7 +3,7 @@ import {
   isSolverRequestSupported, SOLVER_CONTRACT_VERSION, validateSolverModelEnvelope,
   validateSolverRequest, type SolverCapabilities, type SolverRequest
 } from "./solver-contract";
-import type { PlaneStressQ4Model, Q8Model2D } from "../domain/model";
+import type { PlaneStressCSTModel, PlaneStressQ4Model, Q8Model2D } from "../domain/model";
 
 const q4: PlaneStressQ4Model = {
   nodes: [
@@ -149,7 +149,7 @@ describe("versioned solver contract", () => {
   });
 
   it("accepts dense and PCG preferences for CST while rejecting sparse-direct", () => {
-    const cstModel = {
+    const cstModel: PlaneStressCSTModel = {
       nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 }, { id: "C", x: 0, y: 1 }],
       materials: [{ id: "steel", E: 200e9, nu: 0.3, thickness: 0.01 }],
       elements: [{ id: "T1", nodes: ["A", "B", "C"], material: "steel" }],
