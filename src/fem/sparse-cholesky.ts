@@ -269,7 +269,8 @@ function solveSparseCholeskyInternal(
   };
   let solution = unpermute(solveWithFactor(factorRhs));
   const rhsNorm = vectorNorm(rhs);
-  let residual = rhs.map((value, index) => value - multiplyLowerSymmetric(matrix, solution)[index]);
+  let product = multiplyLowerSymmetric(matrix, solution);
+  let residual = rhs.map((value, index) => value - product[index]);
   let relativeResidual = rhsNorm === 0 ? vectorNorm(residual) : vectorNorm(residual) / rhsNorm;
 
   // Iterative refinement reuses the computed Cholesky factor. It improves
