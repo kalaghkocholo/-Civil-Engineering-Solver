@@ -187,7 +187,7 @@ function applyParasiticInteriorCurvedSides(
 }
 
 function isStructuredBoundaryNode(node: Node2D, divisionsX: number, divisionsY: number): boolean {
-  const match = /^Q8N_(\\d+)_(\\d+)$/.exec(node.id);
+  const match = /^Q8N_(\d+)_(\d+)$/.exec(node.id);
   if (!match) return false;
   const gridX = Number(match[1]);
   const gridY = Number(match[2]);
