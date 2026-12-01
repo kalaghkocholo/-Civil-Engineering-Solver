@@ -104,13 +104,6 @@ function add(a: Poly, b: Poly, factor = 1): Poly {
   }
   return out;
 }
-function scale(p: Poly, factor: number): Poly {
-  const out = zero();
-  for (let i = 0; i <= DEGREE; i++) for (let j = 0; j <= DEGREE; j++) {
-    out[i][j] = intervalMultiply(p[i][j], point(factor));
-  }
-  return out;
-}
 function multiply(a: Poly, b: Poly): Poly {
   const out = zero();
   for (let i = 0; i <= DEGREE; i++) for (let j = 0; j <= DEGREE; j++) {
