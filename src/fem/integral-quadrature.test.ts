@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {compileIntegrand,estimateGaussRefinementDifference,integrateCompositeGaussLegendre,integrateGaussLegendre} from "./integral-quadrature";
+import {compileIntegrand,estimateGaussRefinementDifference,integrateAdaptiveGaussLegendre,integrateCompositeGaussLegendre,integrateGaussLegendre} from "./integral-quadrature";
 describe("standalone Gauss-Legendre integral calculator",()=>{
 it("integrates constants and linear functions with one point",()=>{expect(integrateGaussLegendre("3",-2,4,1).value).toBeCloseTo(18,13);expect(integrateGaussLegendre("2*x+1",-1,3,1).value).toBeCloseTo(12,13);});
 it("integrates polynomials through degree three with two points",()=>{expect(integrateGaussLegendre("x^3 - 2*x + 4",-2,3,2).value).toBeCloseTo(31.25,12);});
@@ -9,5 +9,8 @@ it("supports trig functions, constants, and nested expressions",()=>{expect(inte
 it("supports composite panels and reports each panel's points",()=>{const r=integrateCompositeGaussLegendre("x^2",0,1,1,4);expect(r.subintervals).toBe(4);expect(r.evaluations).toHaveLength(4);expect(r.evaluations.map(p=>p.subinterval)).toEqual([1,2,3,4]);expect(r.value).toBeCloseTo(0.328125,13);});
 it("reports the N-to-2N refinement difference",()=>{const e=estimateGaussRefinementDifference("x^2",0,1,1,2);expect(e.coarse.subintervals).toBe(2);expect(e.refined.subintervals).toBe(4);expect(e.absoluteDifference).toBeCloseTo(0.015625,13);expect(e.relativeDifferencePercent).not.toBeNull();});
 it("validates panel counts and preserves reversed-bound orientation",()=>{expect(()=>integrateCompositeGaussLegendre("x",0,1,2,0)).toThrow(/between 1 and 1000/);const f=integrateCompositeGaussLegendre("x^2",0,1,3,4).value,r=integrateCompositeGaussLegendre("x^2",1,0,3,4).value;expect(r).toBeCloseTo(-f,13);});
+it("adaptively integrates a smooth non-polynomial function to tolerance",()=>{const r=integrateAdaptiveGaussLegendre("sin(x)",0,Math.PI,2,{absoluteTolerance:1e-10,relativeTolerance:1e-10});expect(r.method).toBe("adaptive");expect(r.value).toBeCloseTo(2,9);expect(r.estimatedAbsoluteError).toBeLessThan(1e-8);expect(r.totalEvaluations).toBeGreaterThan(0);});
+it("handles reversed limits in adaptive mode",()=>{const f=integrateAdaptiveGaussLegendre("exp(-x^2)",0,1,3),r=integrateAdaptiveGaussLegendre("exp(-x^2)",1,0,3);expect(r.value).toBeCloseTo(-f.value,12);});
+it("rejects invalid tolerances and reports a depth-limit failure",()=>{expect(()=>integrateAdaptiveGaussLegendre("x",0,1,2,{absoluteTolerance:0})).toThrow(/positive finite/);expect(()=>integrateAdaptiveGaussLegendre("sin(100*x)",0,1,1,{absoluteTolerance:1e-14,relativeTolerance:0,maxDepth:1})).toThrow(/maximum depth/);});
 it("rejects unknown symbols and non-finite evaluations",()=>{expect(()=>compileIntegrand("y+1")).toThrow(/Unknown symbol/);expect(()=>integrateGaussLegendre("1/x",-1,1,1)).toThrow(/not finite/);});
 });
