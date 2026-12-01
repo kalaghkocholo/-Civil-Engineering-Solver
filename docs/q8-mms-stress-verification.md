@@ -1,7 +1,8 @@
 # Q8 manufactured-solution stress verification
 
 **Implementation:** `src/fem/benchmarks/q8-mms.ts`, `src/fem/benchmarks/q8-mms.test.ts`  
-**Status:** five-level numerical evidence completed for plane stress and plane strain at commit `f851b83a3de07fd8db84cfb1153b755b32db3e9a`; see [workflow run 46730892168](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46730892168).
+**Regular-grid status:** five-level numerical evidence completed for plane stress and plane strain at commit `f851b83a3de07fd8db84cfb1153b755b32db3e9a`; see [workflow run 46730892168](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46730892168).  
+**Distorted-grid status:** six-level evidence with fixed-amplitude bilinear-angular distortion and nonzero constant body force completed at commit `2a1a0a0de58d0b8b7f467573c4684e63b403424e`; see [workflow run 46739065811](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46739065811).
 
 ## Purpose
 
@@ -88,3 +89,16 @@ These are descriptive rates for this exact smooth manufactured field and regular
 ## Distorted-mesh evidence extension
 
 The companion research and test specification is [Q8 distorted-mesh research and verification plan](q8-distorted-mesh-research-and-verification-plan.md). The first added family is a fixed-amplitude bilinear-angular checkerboard proxy with straight midside nodes and fixed physical boundaries. Its six-level evidence is emitted separately as `Q8_MMS_DISTORTED_JSON` and extracted to `q8-mms-distorted-stress.json`. This study is deliberately kept separate from the regular-grid JSON and its convergence fit.
+
+
+## Strengthened nonzero-body-force distorted-grid evidence
+
+The current manufactured field uses `B=C=4A), with `A=1e-7`. The six-level fit results for the bilinear-angular-checkerboard family are:
+
+| Metric | Plane stress | Plane strain |
+|---|---:|---:|
+| Displacement relative L2 | 2.7380 | 2.7403 |
+| Constitutive strain-energy norm | 1.6205 | 1.6175 |
+| Tensor stress relative L2 | 1.6150 | 1.6070 |
+
+The exact constant body-force densities recorded in the artifact are `(-175824.18, -175824.18)` for plane stress and `(-215384.62, -215384.62)` for plane strain, in the model's consistent force-per-volume units. All error sequences were monotone; the minimum scaled Jacobian was 0.8824, the maximum sampled mapping-Jacobian condition number was 1.6667, and no poor elements were flagged. Force balance and solver residuals remained small. These are descriptive fits, not proof of the asymptotic order.

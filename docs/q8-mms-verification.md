@@ -36,7 +36,7 @@ The relative stress L2 error is the square root of the integrated tensor error d
 
 The default five-level sequence is 4×4, 8×8, 12×12, 16×16 and 24×24 Q8 elements for both plane stress and plane strain. The solver uses 3×3 element stiffness integration; displacement, strain-energy and stress error norms are evaluated independently with 7×7 and 3×3 rules. Each row records:
 
-- mesh dimensions, node/element counts and nodal/solver DOFs;
+- mesh dimensions, node/element counts and nodal/solver DOFs, plus the exact constant `bodyForceX` and `bodyForceY` values used by the formulation;
 - displacement, strain-energy and relative tensor stress errors for both error-integration rules and their quadrature sensitivity;
 - pairwise observed displacement, strain-energy and stress orders (only for proportional refinement);
 - force and moment balance, solver relative residual and free-DOF residual;

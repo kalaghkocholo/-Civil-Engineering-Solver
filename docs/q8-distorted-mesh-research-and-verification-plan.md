@@ -229,9 +229,28 @@ All six error sequences decreased monotonically. At 24×24 to 32×32, pairwise e
 
 This first nonzero-body-force run verified the constant body-force assembly path, but its quadratic enrichment was still small relative to the quartic harmonic field. The current source therefore strengthens the enrichment to B=C=4A; the new workflow run is the evidence for the current formulation. Do not mix the preliminary coefficients and rates with the strengthened-field results.
 
+### Current strengthened-field six-level evidence
+
+The current eight-node Q8 implementation with B=C=4A completed the six-level distorted MMS study for both formulations at commit `2a1a0a0de58d0b8b7f467573c4684e63b403424e`; see [workflow run 46739065811](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46739065811), artifact `15535364724`.
+
+| Metric | Plane stress | Plane strain |
+|---|---:|---:|
+| Displacement L2 fitted order | 2.7380 | 2.7403 |
+| Strain-energy fitted order | 1.6205 | 1.6175 |
+| Tensor stress fitted order | 1.6150 | 1.6070 |
+
+All six error sequences decreased monotonically. At 24×24 to 32×32, the pairwise energy orders were 1.329/1.315 and stress orders 1.301/1.268 for plane stress/plane strain. The exact constant body-force densities were:
+
+| Formulation | bx | by |
+|---|---:|---:|
+| Plane stress | -175,824.18 | -175,824.18 |
+| Plane strain | -215,384.62 | -215,384.62 |
+
+The minimum scaled Jacobian was 0.8824, maximum sampled mapping-Jacobian condition number was 1.6667, and no poor elements were flagged. Force-balance residuals remained below 2.1e-12 and solver relative residuals below 3.1e-15. These fitted slopes are descriptive for this manufactured field and mesh family; they are not an asymptotic proof or a universal Q8 rate.
+
 ### Follow-up sequence
 
-1. Execute and inspect the six-level fixed-amplitude bilinear-angular family with B=C=4A (4×4 through 32×32).
+1. Add interpolation-only error diagnostics (nodal Q8 interpolant versus Galerkin FEM solution) to isolate the approximation error from the solution/Céa gap.
 2. Add affine-skew control.
 3. Add stiffness 3×3 versus 5×5 sensitivity on identical distorted meshes.
 4. Add controlled-random family with recorded seed and fixed dimensionless amplitude.
