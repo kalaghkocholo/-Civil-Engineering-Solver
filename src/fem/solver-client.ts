@@ -213,13 +213,12 @@ export async function solveQ4WithContractInWorker(
     const messages = envelope.diagnostics.filter(item => item.severity === "error").map(item => item.message);
     throw new Error(messages.join(" ") || `Q4 solver contract execution ended with status ${envelope.status}.`);
   }
-  return restoreQ4WorkspaceResult(model, envelope.results, execution.selection.selectedEngineId);
+  return restoreQ4WorkspaceResult(model, envelope.results);
 }
 
 function restoreQ4WorkspaceResult(
   model: PlaneStressQ4Model,
-  data: SolverResultData,
-  selectedEngineId?: string
+  data: SolverResultData
 ): WorkspaceQ4SolveResult {
   const requireFinite = (value: number | undefined, label: string): number => {
     if (value === undefined || !Number.isFinite(value)) throw new Error(`Q4 contract result is missing finite ${label}.`);

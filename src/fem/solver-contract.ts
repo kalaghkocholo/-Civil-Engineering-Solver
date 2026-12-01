@@ -413,7 +413,7 @@ export function validateSolverModelEnvelope(value: unknown): asserts value is So
   const analysis = value.analysis;
   if (analysis.type !== "linear-static") throw new Error("Unsupported solver analysis type.");
   if (analysis.elementFamily === "q4-2d" && analysis.elementFormulation !== undefined
-    && !["standard", "pian-sumihara", "eas5", "auto"].includes(analysis.elementFormulation)) {
+    && !["standard", "pian-sumihara", "eas5", "auto"].includes(String(analysis.elementFormulation))) {
     throw new Error("Q4 element formulation must be standard, pian-sumihara, eas5 or auto.");
   }
   if (analysis.elementFamily === "truss-2d") {

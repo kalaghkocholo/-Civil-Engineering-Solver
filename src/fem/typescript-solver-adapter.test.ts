@@ -118,6 +118,28 @@ describe("TypeScript continuum engine adapter", () => {
     expect(Math.abs(result.results?.equilibrium?.momentResidualNm ?? Infinity)).toBeLessThan(1e-8);
   });
 
+  it("honors the requested Q4 element formulation through the solver contract", async () => {
+    const adapter = new TypeScriptContinuumSolverAdapter();
+    const result = await adapter.solve({
+      ...request,
+      requestId: "adapter-q4-eas5",
+      model: {
+        ...request.model,
+        analysis: {
+          type: "linear-static",
+          elementFamily: "q4-2d",
+          formulation: "plane-stress",
+          elementFormulation: "eas5"
+        }
+      },
+      solverPreferences: { algorithm: "dense-direct" }
+    });
+    expect(result.status).toBe("completed");
+    expect(result.results?.elementFormulation).toBe("eas5");
+    expect(result.results?.solverSelection?.selectedBackend).toBe("dense");
+    expect(result.results?.elementResults?.[0].integrationPoints).toHaveLength(4);
+  });
+
   it("returns only the quantities of interest requested by the caller", async () => {
     const adapter = new TypeScriptContinuumSolverAdapter();
     const result = await adapter.solve({ ...request, quantities: ["stress"] });
