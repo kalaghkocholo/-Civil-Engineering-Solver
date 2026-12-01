@@ -1,3 +1,4 @@
+declare const process: { env: Record<string, string | undefined> };
 import { describe, expect, it } from "vitest";
 import { runQ8MmsStudy } from "./q8-mms";
 
