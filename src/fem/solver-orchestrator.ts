@@ -17,6 +17,7 @@ import {
   type SolverEngineSelectionOptions
 } from "./solver-registry";
 import { TypeScriptContinuumSolverAdapter } from "./typescript-solver-adapter";
+import { TypeScriptTrussSolverAdapter } from "./typescript-truss-solver-adapter";
 
 export type SolverExecution = {
   selection: SolverEngineSelection;
@@ -136,6 +137,7 @@ export async function executeSolverRequest(
 /** Current Civil registry. Experimental TypeScript continuum support stays opt-in. */
 export function createCivilSolverRegistry(): SolverEngineRegistry {
   const registry = new SolverEngineRegistry();
+  registry.register(new TypeScriptTrussSolverAdapter(), { priority: 100 });
   registry.register(new TypeScriptContinuumSolverAdapter(), { priority: 100 });
   return registry;
 }

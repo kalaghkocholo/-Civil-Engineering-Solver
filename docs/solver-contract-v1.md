@@ -4,7 +4,7 @@
 
 - Contract version: `1`
 - Implementation status: initial registry and orchestration layer
-- Current production posture: TypeScript continuum adapter remains experimental and opt-in
+- Current production posture: TypeScript truss and continuum adapters remain experimental and opt-in
 - Branch policy: changes are integrated directly on `main`; no feature branch is required
 
 ## Architectural decision
@@ -57,7 +57,7 @@ Backend-specific classes, pointers, worker objects, and WASM heap views must not
 
 **There is no silent retry after a numerical failure.** A second engine can produce a different numerical path and must not hide a singular model, convergence failure, or backend defect. Any future fallback policy must be explicit, constrained to well-defined failure classes, and visible in the returned provenance.
 
-The current TypeScript continuum adapter declares itself experimental. It is therefore only selected when the caller explicitly passes `{ allowExperimental: true }`. This is a safety gate, not a statement that its existing verified benchmark cases are invalid.
+The current TypeScript truss and continuum adapters declare themselves experimental. They are therefore only selected when the caller explicitly passes `{ allowExperimental: true }`. The truss adapter wraps the existing dense small-model kernel (300-DOF ceiling); the continuum adapter wraps the current CST/Q4/Q8 kernels. This is a safety gate, not a statement that existing verified benchmark cases are invalid.
 
 ## Worker execution
 
@@ -87,8 +87,8 @@ Engineering verification remains independent: patch tests, manufactured solution
 
 ## Implementation roadmap
 
-1. **Done in this increment:** registry, deterministic capability selection, orchestration, response-envelope checks, tests, and this decision record.
-2. Add a truss adapter to the language-neutral boundary without coupling it to the continuum implementation.
+1. **Done:** registry, deterministic capability selection, orchestration, response-envelope checks, worker endpoint, truss and continuum adapters, tests, and this decision record.
+2. Migrate the Q4/CST workspace entry points to the versioned contract without losing integration-point post-processing and report data.
 3. Separate the operator representation from the algorithm contract where matrix-free or distributed operators require it.
 4. Add a Rust/WASM backend as a second implementation and compare against existing TypeScript reference benchmarks.
 5. Define native ABI only when a real native backend is selected.
