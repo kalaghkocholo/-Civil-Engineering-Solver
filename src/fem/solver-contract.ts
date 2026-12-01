@@ -13,7 +13,7 @@ export const SOLVER_CONTRACT_VERSION = 1 as const;
 export type SolverAnalysis =
   | { type: "linear-static"; elementFamily: "truss-2d" }
   | { type: "linear-static"; elementFamily: "cst-2d"; formulation: "plane-stress" | "plane-strain" }
-  | { type: "linear-static"; elementFamily: "q4-2d"; formulation: "plane-stress" | "plane-strain" }
+  | { type: "linear-static"; elementFamily: "q4-2d"; formulation: "plane-stress" | "plane-strain"; elementFormulation?: "standard" | "pian-sumihara" | "eas5" | "auto" }
   | { type: "linear-static"; elementFamily: "q8-2d"; formulation: "plane-stress" | "plane-strain" };
 
 export type SolverModelData =
@@ -45,6 +45,11 @@ export type SolverRequest = {
     maxRuntimeMs?: number;
     maxMemoryBytes?: number;
   };
+  /** Optional, portable numerical preferences; engines may report when a preference is unsupported. */
+  solverPreferences?: {
+    algorithm: "automatic" | "dense-direct" | "sparse-pcg" | "sparse-direct";
+    ordering?: "natural" | "rcm" | "minimum-degree";
+  };
 };
 
 export type SolverMatrixClass = "spd" | "symmetric-indefinite" | "nonsymmetric" | "unknown";
@@ -73,13 +78,52 @@ export type SolverStressValue = {
   components: { xx: number; yy: number; zz?: number; xy: number; yz?: number; xz?: number };
 };
 
+export type SolverElementResult = {
+  entityId: string;
+  measure?: number;
+  integrationPoints?: Array<{
+    naturalCoordinates?: Record<string, number>;
+    jacobianDeterminant?: number;
+    position?: { x: number; y: number; z?: number };
+    stress?: { xx: number; yy: number; zz?: number; xy: number };
+    strain?: Record<string, number>;
+    equivalentStress?: number;
+  }>;
+};
+
 export type SolverResultData = {
   displacements?: Array<{ entityId: string; ux: number; uy: number; uz?: number }>;
   reactions?: Array<{ entityId: string; rx: number; ry: number; rz?: number }>;
   stresses?: SolverStressValue[];
   strains?: Array<{ entityId: string; location: SolverStressLocation; components: Record<string, number> }>;
+  elementResults?: SolverElementResult[];
+  elementFormulation?: "standard" | "pian-sumihara" | "eas5";
   strainEnergyJ?: number;
-  equilibrium?: { forceResidualN: number; momentResidualNm?: number; relativeForceImbalance: number };
+  solverSelection?: {
+    requestedBackend: "auto" | "dense" | "sparse";
+    selectedBackend: "dense" | "sparse";
+    dofCount: number;
+    denseThreshold: number;
+    reason: string;
+  };
+  solverDetails?: {
+    method: "jacobi-preconditioned-conjugate-gradient" | "incomplete-cholesky-zero-fill-pcg" | "sparse-direct-cholesky";
+    iterations: number;
+    relativeResidual: number;
+    preconditionerShift: number;
+    factorNonzeros?: number;
+    fillInNonzeros?: number;
+    ordering?: "natural" | "rcm" | "minimum-degree" | "amd";
+    requestedPreconditioner: "auto" | "jacobi" | "ichol0";
+    fallbackReason: string | null;
+  };
+  equilibrium?: {
+    forceResidualN: number;
+    forceResidualComponentsN?: { x: number; y: number };
+    momentResidualNm?: number;
+    momentBalance?: { appliedMomentNm: number; nodalResidualMomentNm: number; residualNm: number };
+    relativeForceImbalance: number;
+  };
   solverDiagnostics: {
     matrixClass: SolverMatrixClass;
     method: string;
@@ -368,6 +412,10 @@ export function validateSolverModelEnvelope(value: unknown): asserts value is So
   }
   const analysis = value.analysis;
   if (analysis.type !== "linear-static") throw new Error("Unsupported solver analysis type.");
+  if (analysis.elementFamily === "q4-2d" && analysis.elementFormulation !== undefined
+    && !["standard", "pian-sumihara", "eas5", "auto"].includes(analysis.elementFormulation)) {
+    throw new Error("Q4 element formulation must be standard, pian-sumihara, eas5 or auto.");
+  }
   if (analysis.elementFamily === "truss-2d") {
     validateTrussPayload(value.model);
     return;
@@ -407,6 +455,22 @@ export function validateSolverRequest(value: unknown): asserts value is SolverRe
     const limit = value.resourceLimits[key];
     if (limit !== undefined && (!Number.isInteger(limit) || (limit as number) < 1)) {
       throw new Error(`Solver request ${key} must be a positive integer when supplied.`);
+    }
+  }
+  if (value.solverPreferences !== undefined) {
+    const preferences = value.solverPreferences;
+    if (!isRecord(preferences)
+      || !["automatic", "dense-direct", "sparse-pcg", "sparse-direct"].includes(String(preferences.algorithm))
+      || (preferences.ordering !== undefined
+        && !["natural", "rcm", "minimum-degree"].includes(String(preferences.ordering)))) {
+      throw new Error("Solver preferences contain an unsupported algorithm or sparse ordering.");
+    }
+    if (preferences.ordering !== undefined && preferences.algorithm !== "sparse-direct") {
+      throw new Error("Sparse ordering preferences apply only to sparse-direct Q4 solves.");
+    }
+    if (value.model.analysis.elementFamily !== "q4-2d"
+      && (preferences.algorithm !== "automatic" || preferences.ordering !== undefined)) {
+      throw new Error("Explicit solver algorithm preferences are currently supported only for Q4 continuum requests.");
     }
   }
 }

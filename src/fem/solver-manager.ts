@@ -5,7 +5,7 @@
 import type { PlaneStressCSTModel, PlaneStressQ4Model } from "../domain/model";
 import { MAX_CST_DENSE_DOF, solveCST2D, type CSTFormulation, type PlaneStressCSTResult } from "./plane-stress-cst";
 import { MAX_SPARSE_CST_DOF, solveCST2DSparse, type SparseCSTOptions, type SparsePlaneStressCSTResult } from "./plane-stress-cst-sparse";
-import { MAX_Q4_DENSE_DOF, solveQ4_2D, type PlaneStressQ4Result } from "./plane-stress-q4";
+import { MAX_Q4_DENSE_DOF, solveQ4_2D, type PlaneStressQ4Result, type Q4ElementFormulation } from "./plane-stress-q4";
 import { MAX_SPARSE_Q4_DOF, solveQ4_2DSparse, solveQ4_2DSparseWithSuiteSparseAmd, type SparseQ4Options, type SparsePlaneStressQ4Result } from "./plane-stress-q4-sparse";
 import type { Q4HangingNodeConstraint } from "./q4-hanging-node";
 
@@ -26,6 +26,7 @@ export type SolverManagerOptions = {
   q4LinearSolver?: SparseQ4Options["linearSolver"];
   q4Ordering?: SparseQ4Options["ordering"];
   q4AmdTimeoutMs?: number;
+  q4ElementFormulation?: Q4ElementFormulation | "auto";
 };
 export type ManagedCSTResult = (PlaneStressCSTResult | SparsePlaneStressCSTResult) & { solverSelection: SolverSelection };
 export type ManagedQ4Result = (PlaneStressQ4Result | SparsePlaneStressQ4Result) & { solverSelection: SolverSelection };
@@ -113,12 +114,15 @@ export function solveQ4WithManagedSolver(
       : baseSelection;
   assertBackendCapacity(selection, MAX_Q4_DENSE_DOF, MAX_SPARSE_Q4_DOF, "Q4");
   const result = selection.selectedBackend === "dense"
-    ? solveQ4_2D(model, formulation, hangingNodeConstraints)
+    ? solveQ4_2D(model, formulation, hangingNodeConstraints, {
+      elementFormulation: options.q4ElementFormulation
+    })
     : solveQ4_2DSparse(model, formulation, {
       tolerance: options.sparseTolerance, maxIterations: options.sparseMaxIterations,
       preconditioner: options.q4Preconditioner,
       linearSolver: options.q4LinearSolver,
-      ordering: options.q4Ordering
+      ordering: options.q4Ordering,
+      elementFormulation: options.q4ElementFormulation
     } satisfies SparseQ4Options, hangingNodeConstraints);
   return { ...result, solverSelection: selection };
 }

@@ -106,6 +106,11 @@ describe("TypeScript continuum engine adapter", () => {
     expect(result.results?.reactions).toHaveLength(4);
     expect(result.results?.stresses).toHaveLength(4);
     expect(result.results?.stresses?.[0].location).toBe("gauss-point");
+    expect(result.results?.elementResults).toHaveLength(1);
+    expect(result.results?.elementResults?.[0].integrationPoints).toHaveLength(4);
+    expect(result.results?.elementResults?.[0].integrationPoints?.[0].naturalCoordinates).toEqual({ xi: -1 / Math.sqrt(3), eta: -1 / Math.sqrt(3) });
+    expect(result.results?.solverSelection?.selectedBackend).toBe("dense");
+    expect(result.results?.elementFormulation).toBe("standard");
     expect(result.results?.solverDiagnostics.matrixClass).toBe("spd");
     expect(result.results?.solverDiagnostics.converged).toBe(true);
     expect(Number.isFinite(result.results?.solverDiagnostics.absoluteResidual)).toBe(true);

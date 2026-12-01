@@ -80,37 +80,54 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
       data = normalizeResult(result, stresses, strains, request, startedAt);
     } else if (analysis.elementFamily === "q4-2d") {
       const model = request.model.model as PlaneStressQ4Model;
-      const result = solveQ4WithManagedSolver(model, analysis.formulation, { sparseTolerance: request.tolerances.relativeResidual });
+      const preferences = request.solverPreferences;
+      const algorithm = preferences?.algorithm ?? "automatic";
+      const backend = algorithm === "dense-direct" ? "dense"
+        : algorithm === "automatic" ? "auto" : "sparse";
+      const result = solveQ4WithManagedSolver(model, analysis.formulation, {
+        backend,
+        sparseTolerance: request.tolerances.relativeResidual,
+        q4LinearSolver: algorithm === "sparse-direct" ? "sparse-direct"
+          : algorithm === "sparse-pcg" ? "pcg" : undefined,
+        q4Ordering: algorithm === "sparse-direct" ? preferences?.ordering ?? "rcm" : undefined,
+        q4ElementFormulation: analysis.elementFormulation ?? "standard"
+      });
       const stresses: SolverStressValue[] = [];
       const strains: SolverResultData["strains"] = [];
+      const elementResults: NonNullable<SolverResultData["elementResults"]> = [];
       for (const [elementId, state] of Object.entries(result.elements)) {
         const element = model.elements.find(item => item.id === elementId)!;
         const nodes = element.nodes.map(id => model.nodes.find(node => node.id === id)!);
-        for (const point of state.integrationPoints) {
+        const integrationPoints = state.integrationPoints.map(point => {
           const shape = q4ShapeFunctions(point.xi, point.eta);
           const position = nodes.reduce((sum, node, index) => ({
             x: sum.x + shape[index] * node.x,
             y: sum.y + shape[index] * node.y
           }), { x: 0, y: 0 });
+          const stress = {
+            xx: point.stress.sx, yy: point.stress.sy, zz: point.stress.sz, xy: point.stress.txy
+          };
+          const strain = {
+            xx: point.strain.ex, yy: point.strain.ey, xy: point.strain.gammaXY
+          };
           stresses.push({
-            entityId: elementId,
-            location: "gauss-point",
-            position,
-            components: {
-              xx: point.stress.sx, yy: point.stress.sy, zz: point.stress.sz,
-              xy: point.stress.txy
-            }
+            entityId: elementId, location: "gauss-point", position,
+            components: stress
           });
-          strains.push({
-            entityId: elementId,
-            location: "gauss-point",
-            components: {
-              xx: point.strain.ex, yy: point.strain.ey, xy: point.strain.gammaXY
-            }
-          });
-        }
+          strains!.push({ entityId: elementId, location: "gauss-point", components: strain });
+          return {
+            naturalCoordinates: { xi: point.xi, eta: point.eta },
+            jacobianDeterminant: point.determinantJ,
+            position, stress, strain, equivalentStress: point.vonMises
+          };
+        });
+        elementResults.push({ entityId: elementId, measure: state.area, integrationPoints });
       }
-      data = normalizeResult(result, stresses, strains, request, startedAt);
+      data = normalizeResult(result, stresses, strains!, request, startedAt);
+      data.elementResults = elementResults;
+      data.elementFormulation = result.elementFormulation;
+      data.solverSelection = result.solverSelection;
+      if (result.solver) data.solverDetails = result.solver;
     } else if (analysis.elementFamily === "q8-2d") {
       const model = request.model.model as Q8Model2D;
       const result = solveQ8_2D(model, analysis.formulation, { maxDof: request.resourceLimits.maxDof });
@@ -223,7 +240,13 @@ function normalizeResult(
     strains: request.quantities.includes("strain") ? strains : undefined,
     equilibrium: request.quantities.includes("equilibrium") ? {
       forceResidualN: result.forceBalance.resultant,
+      forceResidualComponentsN: { x: result.forceBalance.x, y: result.forceBalance.y },
       momentResidualNm: result.momentBalance.residual,
+      momentBalance: {
+        appliedMomentNm: result.momentBalance.appliedMoment,
+        nodalResidualMomentNm: result.momentBalance.nodalResidualMoment,
+        residualNm: result.momentBalance.residual
+      },
       relativeForceImbalance
     } : undefined,
     solverDiagnostics: {

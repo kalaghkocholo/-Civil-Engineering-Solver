@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Activity, ArrowLeft, Download, FileText, Play, Plus, Save, Upload } from "lucide-react";
 import type { PlaneStressQ4Model } from "./domain/model";
 import type { CSTFormulation } from "./fem/plane-stress-cst";
-import { solveQ4_2DInWorker, runQ4CantileverStudyInWorker, runQ4KirschConvergenceStudyInWorker, runQ4KirschRecoveryStudyInWorker, type WorkspaceQ4SolveResult } from "./fem/solver-client";
+import { solveQ4WithContractInWorker, runQ4CantileverStudyInWorker, runQ4KirschConvergenceStudyInWorker, runQ4KirschRecoveryStudyInWorker, type WorkspaceQ4SolveResult } from "./fem/solver-client";
 import type { Q4CantileverStudy } from "./fem/benchmarks/q4-cantilever";
 import type { Q4KirschConvergenceStudy, Q4KirschRecoveryRow } from "./fem/benchmarks/q4-kirsch";
 import { MAX_Q4_DENSE_DOF, type Q4ElementFormulation } from "./fem/plane-stress-q4";
@@ -184,7 +184,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
     try {
       const dofCount = model.nodes.length * 2;
       const method = solverMode === "auto" ? (dofCount > MAX_Q4_DENSE_DOF ? "sparse" : "dense") : solverMode;
-      const solved = await solveQ4_2DInWorker(model, formulation, method, sparseOrdering, elementFormulation);
+      const solved = await solveQ4WithContractInWorker(model, formulation, method, sparseOrdering, elementFormulation);
       if (current !== revision.current) return;
       setResult(solved);
       setNotice((solved.solver

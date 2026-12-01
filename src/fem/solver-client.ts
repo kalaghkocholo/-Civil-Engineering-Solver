@@ -10,7 +10,12 @@ import type { Q4KirschOptions, Q4KirschConvergenceStudy, Q4KirschRecoveryRow } f
 import type { KirschRecoveryConvergenceRow } from "./benchmarks/plate-hole";
 import type { Q4ConvergenceLevelInput, Q4ConvergenceOptions, Q4MeshConvergenceStudy } from "./q4-mesh-convergence";
 import type { Q8GlobalSolveResult } from "./q8-global";
-import type { SolverRequest } from "./solver-contract";
+import type { SolverRequest, SolverResultData } from "./solver-contract";
+import { SOLVER_CONTRACT_VERSION } from "./solver-contract";
+import { assessQ4SolutionEquilibrium } from "./q4-solution-diagnostics";
+import { evaluateQ4ElementQuality, summarizeQ4MeshQuality } from "./q4-mesh-quality";
+import type { Q4ElementState } from "./q4-element";
+import type { SolverSelection } from "./solver-manager";
 import type { SolverExecution } from "./solver-orchestrator";
 import type { SolverEngineSelectionOptions } from "./solver-registry";
 
@@ -19,6 +24,7 @@ export type Q4SolverMethod = SolverMethod | "sparse-direct";
 export type Q4SparseOrdering = "natural" | "rcm" | "minimum-degree";
 export type WorkspaceQ4SolveResult = PlaneStressQ4Result & {
   solver?: SparsePlaneStressQ4Result["solver"];
+  solverSelection?: SolverSelection;
 };
 export type WorkspaceSolveResult = PlaneStressCSTResult & {
   solver?: SparsePlaneStressCSTResult["solver"];
@@ -156,6 +162,142 @@ export function executeSolverRequestInWorker(
   options: SolverEngineSelectionOptions = {}
 ): Promise<SolverExecution> {
   return requestWorker<SolverExecution>({ task: "solve-contract", request, options });
+}
+
+let nextQ4ContractRequestId = 1;
+
+/**
+ * Q4 workspace entry point through Solver Contract v1.
+ * It reconstructs the legacy workspace result from normalized, language-neutral data
+ * so existing contour, recovery, diagnostics and reporting code remains unchanged.
+ */
+export async function solveQ4WithContractInWorker(
+  model: PlaneStressQ4Model,
+  formulation: CSTFormulation,
+  method: Q4SolverMethod,
+  ordering: Q4SparseOrdering,
+  elementFormulation: Q4ElementFormulation
+): Promise<WorkspaceQ4SolveResult> {
+  const requestId = `q4-workspace-${Date.now()}-${nextQ4ContractRequestId++}`;
+  const dofCount = 2 * model.nodes.length;
+  const algorithm = method === "dense" ? "dense-direct"
+    : method === "sparse-direct" ? "sparse-direct" : "sparse-pcg";
+  const request: SolverRequest = {
+    requestId,
+    model: {
+      contractVersion: SOLVER_CONTRACT_VERSION,
+      modelId: "q4-workspace-model",
+      units: "SI",
+      analysis: {
+        type: "linear-static",
+        elementFamily: "q4-2d",
+        formulation,
+        elementFormulation
+      },
+      model
+    },
+    quantities: ["displacement", "reaction", "stress", "strain", "equilibrium"],
+    tolerances: { relativeResidual: 1e-8, forceBalanceRelative: 1e-8 },
+    resourceLimits: { maxDof: Math.max(1, dofCount) },
+    solverPreferences: {
+      algorithm,
+      ...(algorithm === "sparse-direct" ? { ordering } : {})
+    }
+  };
+  const execution = await executeSolverRequestInWorker(request, {
+    allowExperimental: true,
+    engineId: "typescript-fem-continuum"
+  });
+  const envelope = execution.result;
+  if (envelope.status !== "completed" || !envelope.results) {
+    const messages = envelope.diagnostics.filter(item => item.severity === "error").map(item => item.message);
+    throw new Error(messages.join(" ") || `Q4 solver contract execution ended with status ${envelope.status}.`);
+  }
+  return restoreQ4WorkspaceResult(model, envelope.results, execution.selection.selectedEngineId);
+}
+
+function restoreQ4WorkspaceResult(
+  model: PlaneStressQ4Model,
+  data: SolverResultData,
+  selectedEngineId?: string
+): WorkspaceQ4SolveResult {
+  const requireFinite = (value: number | undefined, label: string): number => {
+    if (value === undefined || !Number.isFinite(value)) throw new Error(`Q4 contract result is missing finite ${label}.`);
+    return value;
+  };
+  if (!data.displacements || !data.reactions || !data.elementResults
+    || data.elementResults.length !== model.elements.length || !data.equilibrium) {
+    throw new Error("Q4 contract result is incomplete: displacement, reaction, element-state or equilibrium data is missing.");
+  }
+  const displacement = Object.fromEntries(data.displacements.map(item => [item.entityId, { ux: item.ux, uy: item.uy }]));
+  const reactions = Object.fromEntries(data.reactions.map(item => [item.entityId, { rx: item.rx, ry: item.ry }]));
+  const elements: Record<string, Q4ElementState> = {};
+  for (const element of model.elements) {
+    const normalized = data.elementResults.find(item => item.entityId === element.id);
+    if (!normalized || normalized.measure === undefined || !normalized.integrationPoints
+      || normalized.integrationPoints.length !== 4) {
+      throw new Error(`Q4 contract result is missing four Gauss-point states for element ${element.id}.`);
+    }
+    elements[element.id] = {
+      area: requireFinite(normalized.measure, `area for ${element.id}`),
+      integrationPoints: normalized.integrationPoints.map((point, index) => ({
+        xi: requireFinite(point.naturalCoordinates?.xi, `xi for ${element.id} Gauss point ${index + 1}`),
+        eta: requireFinite(point.naturalCoordinates?.eta, `eta for ${element.id} Gauss point ${index + 1}`),
+        determinantJ: requireFinite(point.jacobianDeterminant, `Jacobian for ${element.id} Gauss point ${index + 1}`),
+        strain: {
+          ex: requireFinite(point.strain?.xx, `ex for ${element.id}`),
+          ey: requireFinite(point.strain?.yy, `ey for ${element.id}`),
+          gammaXY: requireFinite(point.strain?.xy, `gammaXY for ${element.id}`)
+        },
+        stress: {
+          sx: requireFinite(point.stress?.xx, `sx for ${element.id}`),
+          sy: requireFinite(point.stress?.yy, `sy for ${element.id}`),
+          sz: requireFinite(point.stress?.zz, `sz for ${element.id}`),
+          txy: requireFinite(point.stress?.xy, `txy for ${element.id}`)
+        },
+        vonMises: requireFinite(point.equivalentStress, `von Mises stress for ${element.id}`)
+      }))
+    };
+  }
+  const force = data.equilibrium.forceResidualComponentsN;
+  const moment = data.equilibrium.momentBalance;
+  if (!force || !moment) throw new Error("Q4 contract result is missing force or moment balance components.");
+  const forceBalance = {
+    x: requireFinite(force.x, "force residual X"),
+    y: requireFinite(force.y, "force residual Y"),
+    resultant: requireFinite(data.equilibrium.forceResidualN, "resultant force residual")
+  };
+  const momentBalance = {
+    appliedMoment: requireFinite(moment.appliedMomentNm, "applied moment"),
+    nodalResidualMoment: requireFinite(moment.nodalResidualMomentNm, "nodal residual moment"),
+    residual: requireFinite(moment.residualNm, "moment residual")
+  };
+  const freeDofResidual = requireFinite(data.solverDiagnostics?.absoluteResidual, "absolute solver residual");
+  const meshQuality = summarizeQ4MeshQuality(model.elements.map(element => {
+    const nodes = element.nodes.map(id => model.nodes.find(node => node.id === id));
+    if (nodes.some(node => !node)) throw new Error(`Q4 element ${element.id} references a missing node during result reconstruction.`);
+    return evaluateQ4ElementQuality(element.id, nodes as [PlaneStressQ4Model["nodes"][number], PlaneStressQ4Model["nodes"][number], PlaneStressQ4Model["nodes"][number], PlaneStressQ4Model["nodes"][number]]);
+  }));
+  const resultBase = { displacement, reactions, elements, freeDofResidual, forceBalance, momentBalance, meshQuality };
+  const supportDofs = model.supports.reduce((sum, support) =>
+    sum + Number(support.ux !== null) + Number(support.uy !== null), 0);
+  const nodalDofs = 2 * model.nodes.length;
+  const solver = data.solverDetails as WorkspaceQ4SolveResult["solver"];
+  return {
+    ...resultBase,
+    elementFormulation: data.elementFormulation ?? "standard",
+    dofAccounting: {
+      nodalDofs,
+      mpcDependentDofs: 0,
+      independentDofs: nodalDofs,
+      dirichletConstrainedDofs: supportDofs,
+      solverDofs: nodalDofs - supportDofs
+    },
+    maxDisplacement: Math.max(0, ...Object.values(displacement).map(value => Math.hypot(value.ux, value.uy))),
+    solutionDiagnostics: assessQ4SolutionEquilibrium(model, resultBase),
+    ...(data.solverSelection ? { solverSelection: data.solverSelection as SolverSelection } : {}),
+    ...(solver ? { solver } : {})
+  };
 }
 
 /** Run the experimental Q8 analytical cantilever study off the UI thread. */
