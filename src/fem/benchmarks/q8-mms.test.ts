@@ -8,6 +8,13 @@ const resolutions = [
   { divisionsX: 8, divisionsY: 8 },
   { divisionsX: 12, divisionsY: 12 }
 ];
+const affineSkewEvidenceResolutions = [
+  { divisionsX: 4, divisionsY: 4 },
+  { divisionsX: 8, divisionsY: 8 },
+  { divisionsX: 12, divisionsY: 12 },
+  { divisionsX: 16, divisionsY: 16 },
+  { divisionsX: 24, divisionsY: 24 }
+];
 const distortedEvidenceResolutions = [
   { divisionsX: 4, divisionsY: 4 },
   { divisionsX: 8, divisionsY: 8 },
@@ -77,6 +84,27 @@ describe("Q8 manufactured-solution verification", () => {
     expect(study.stressErrorLogLogFit.monotonicallyDecreasing).toBe(true);
   });
 
+  it.each(formulations)("checks the affine-skew control family for %s", formulation => {
+    const study = runQ8MmsStudy(resolutions, formulation, "affine-skew");
+    expect(study.assumptions.meshFamily).toBe("affine-skew");
+    expect(study.assumptions.meshShearParameter).toBe(0.25);
+    expect(study.assumptions.meshGeometry).toContain("affine parallelograms");
+    expect(study.rows).toHaveLength(3);
+    for (const row of study.rows) {
+      expect(row.meshShearParameter).toBe(0.25);
+      expect(row.meshDistortionAmplitude).toBe(0);
+      expect(row.minimumSampledDeterminantJ).toBeGreaterThan(0);
+      expect(row.minimumScaledJacobian).toBeGreaterThan(0);
+      expect(row.jacobianStatus).toBe("valid");
+      expect(row.forceBalanceRelative).toBeLessThan(1e-8);
+      expect(row.momentBalanceRelative).toBeLessThan(1e-8);
+      expect(row.solverRelativeResidual).toBeLessThan(1e-8);
+      expect(Number.isFinite(row.displacementRelativeL2Error7x7)).toBe(true);
+      expect(Number.isFinite(row.strainEnergyRelativeL2Error7x7)).toBe(true);
+      expect(Number.isFinite(row.stressRelativeL2Error7x7)).toBe(true);
+    }
+  });
+
   it.each(formulations)("checks the fixed-amplitude bilinear-angular checkerboard family for %s", formulation => {
     const study = runQ8MmsStudy(resolutions, formulation, "bilinear-angular-checkerboard");
     expect(study.assumptions.meshFamily).toBe("bilinear-angular-checkerboard");
@@ -133,6 +161,39 @@ describe("Q8 manufactured-solution verification", () => {
         expect(Number.isFinite(row.strainEnergyRelativeL2Error7x7)).toBe(true);
         expect(Number.isFinite(row.stressRelativeL2Error7x7)).toBe(true);
         expect(row.minimumSampledDeterminantJ).toBeGreaterThan(0);
+      }
+    }
+  }, 480_000);
+
+  it("emits full five-level affine-skew evidence for both formulations when explicitly requested", () => {
+    if (process.env.RUN_Q8_MMS_AFFINE_SKEW_EVIDENCE !== "1") return;
+    for (const formulation of formulations) {
+      const study = runQ8MmsStudy(affineSkewEvidenceResolutions, formulation, "affine-skew");
+      const evidence = {
+        schemaVersion: 2,
+        generatedAt: new Date().toISOString(),
+        commit: process.env.GITHUB_SHA ?? "local",
+        assumptions: study.assumptions,
+        displacementErrorLogLogFit: study.displacementErrorLogLogFit,
+        strainEnergyErrorLogLogFit: study.strainEnergyErrorLogLogFit,
+        stressErrorLogLogFit: study.stressErrorLogLogFit,
+        nodalInterpolationDisplacementErrorLogLogFit: study.nodalInterpolationDisplacementErrorLogLogFit,
+        nodalInterpolationStrainEnergyErrorLogLogFit: study.nodalInterpolationStrainEnergyErrorLogLogFit,
+        nodalInterpolationStressErrorLogLogFit: study.nodalInterpolationStressErrorLogLogFit,
+        rows: study.rows
+      };
+      console.log("Q8_MMS_AFFINE_SKEW_JSON " + JSON.stringify(evidence));
+      expect(study.rows).toHaveLength(5);
+      for (const row of study.rows) {
+        expect(row.nodalDofs).toBeLessThanOrEqual(8000);
+        expect(row.meshShearParameter).toBe(0.25);
+        expect(row.jacobianStatus).toBe("valid");
+        expect(row.minimumScaledJacobian).toBeGreaterThan(0);
+        expect(row.forceBalanceRelative).toBeLessThan(1e-8);
+        expect(row.momentBalanceRelative).toBeLessThan(1e-8);
+        expect(row.solverRelativeResidual).toBeLessThan(1e-8);
+        expect(Number.isFinite(row.displacementRelativeL2Error7x7)).toBe(true);
+        expect(Number.isFinite(row.nodalInterpolationStrainEnergyRelativeL2Error7x7)).toBe(true);
       }
     }
   }, 480_000);

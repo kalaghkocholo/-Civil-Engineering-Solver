@@ -8,14 +8,16 @@ import { getCSTConstitutiveMatrix, type CSTFormulation } from "../plane-stress-c
 import { solveQ8_2D } from "../q8-global";
 
 export type Q8MmsResolution = { divisionsX: number; divisionsY: number };
-export type Q8MmsMeshFamily = "regular" | "bilinear-angular-checkerboard";
+export type Q8MmsMeshFamily = "regular" | "affine-skew" | "bilinear-angular-checkerboard";
 
 const ANGULAR_VERTEX_OFFSET_RATIO = 0.1;
+const AFFINE_SHEAR_PARAMETER = 0.25;
 
 export type Q8MmsStudyRow = {
   formulation: CSTFormulation;
   meshFamily: Q8MmsMeshFamily;
   meshDistortionAmplitude: number;
+  meshShearParameter: number;
   effectiveMeshSize: number;
   divisionsX: number;
   divisionsY: number;
@@ -69,6 +71,7 @@ export type Q8MmsStudy = {
     meshFamily: Q8MmsMeshFamily;
     meshGeometry: string;
     meshDistortionAmplitude: number;
+    meshShearParameter: number;
     bodyForce: "constant nonzero; analytically derived from the quadratic displacement enrichment";
     normQuadrature: "7x7 primary; 3x3 sensitivity diagnostic";
     note: string;
@@ -126,6 +129,10 @@ const GAUSS_RULES = {
     ]
   }
 } as const;
+
+function applyAffineSkew(mesh: ReturnType<typeof generateStructuredQ8Rectangle>, shear: number): void {
+  for (const node of mesh.nodes) node.x += shear * node.y;
+}
 
 function applyBilinearAngularCheckerboardDistortion(
   mesh: ReturnType<typeof generateStructuredQ8Rectangle>,
@@ -199,17 +206,26 @@ function createMmsModel(
   const mesh = generateStructuredQ8Rectangle({
     width: LENGTH, height: HEIGHT, divisionsX, divisionsY, materialId: material.id
   });
-  if (meshFamily === "bilinear-angular-checkerboard") {
+  if (meshFamily === "affine-skew") {
+    applyAffineSkew(mesh, AFFINE_SHEAR_PARAMETER);
+  } else if (meshFamily === "bilinear-angular-checkerboard") {
     applyBilinearAngularCheckerboardDistortion(mesh, ANGULAR_VERTEX_OFFSET_RATIO);
   }
   // The added quadratic displacement terms produce constant exact body-force
   // densities: b = -div(sigma), with sigma = D * epsilon.
   const { bx: bodyForceX, by: bodyForceY } = exactBodyForce(formulation);
   const tolerance = 1e-12;
-  const supports = mesh.nodes.filter(node =>
-    Math.abs(node.x) <= tolerance || Math.abs(node.x - LENGTH) <= tolerance
-      || Math.abs(node.y) <= tolerance || Math.abs(node.y - HEIGHT) <= tolerance
-  ).map(node => {
+  const supports = mesh.nodes.filter(node => {
+    if (meshFamily === "affine-skew") {
+      const unshearedX = node.x - AFFINE_SHEAR_PARAMETER * node.y;
+      return Math.abs(unshearedX) <= tolerance
+        || Math.abs(unshearedX - LENGTH) <= tolerance
+        || Math.abs(node.y) <= tolerance
+        || Math.abs(node.y - HEIGHT) <= tolerance;
+    }
+    return Math.abs(node.x) <= tolerance || Math.abs(node.x - LENGTH) <= tolerance
+      || Math.abs(node.y) <= tolerance || Math.abs(node.y - HEIGHT) <= tolerance;
+  }).map(node => {
     const value = exactDisplacement(node.x, node.y);
     return { node: node.id, ux: value.ux, uy: value.uy };
   });
@@ -394,8 +410,9 @@ export function runQ8MmsStudy(
   if (formulation !== "plane-stress" && formulation !== "plane-strain") {
     throw new Error("Q8 MMS formulation must be plane-stress or plane-strain.");
   }
-  if (meshFamily !== "regular" && meshFamily !== "bilinear-angular-checkerboard") {
-    throw new Error("Q8 MMS mesh family must be regular or bilinear-angular-checkerboard.");
+  if (meshFamily !== "regular" && meshFamily !== "affine-skew"
+    && meshFamily !== "bilinear-angular-checkerboard") {
+    throw new Error("Q8 MMS mesh family must be regular, affine-skew or bilinear-angular-checkerboard.");
   }
   if (resolutions.length < 3) throw new Error("Q8 MMS study requires at least three mesh levels.");
   for (let i = 0; i < resolutions.length; i++) {
@@ -434,6 +451,7 @@ export function runQ8MmsStudy(
       formulation,
       meshFamily,
       meshDistortionAmplitude: meshFamily === "bilinear-angular-checkerboard" ? ANGULAR_VERTEX_OFFSET_RATIO : 0,
+      meshShearParameter: meshFamily === "affine-skew" ? AFFINE_SHEAR_PARAMETER : 0,
       effectiveMeshSize: Math.sqrt(1 / (resolution.divisionsX * resolution.divisionsY)),
       divisionsX: resolution.divisionsX,
       divisionsY: resolution.divisionsY,
@@ -502,8 +520,11 @@ export function runQ8MmsStudy(
       meshFamily,
       meshGeometry: meshFamily === "regular"
         ? "Uniform square mesh; straight-sided elements; affine element maps."
-        : "Fixed-boundary square domain with deterministic interior checkerboard corner offsets of the same alternating sign in x and y, each equal to 0.10*h; straight midsides are reset to physical edge midpoints. This gives canonical angular parameters delta_x=delta_y=0.20 and deliberately excludes curved-side distortion.",
+        : meshFamily === "affine-skew"
+          ? "Unit-square reference grid transformed by x'=x+0.25*y, y'=y; all elements remain affine parallelograms and the physical domain is a parallelogram."
+          : "Fixed-boundary square domain with deterministic interior checkerboard corner offsets of the same alternating sign in x and y, each equal to 0.10*h; straight midsides are reset to physical edge midpoints. This gives canonical angular parameters delta_x=delta_y=0.20 and deliberately excludes curved-side distortion.",
       meshDistortionAmplitude: meshFamily === "bilinear-angular-checkerboard" ? ANGULAR_VERTEX_OFFSET_RATIO : 0,
+      meshShearParameter: meshFamily === "affine-skew" ? AFFINE_SHEAR_PARAMETER : 0,
       bodyForce: "constant nonzero; analytically derived from the quadratic displacement enrichment",
       normQuadrature: "7x7 primary; 3x3 sensitivity diagnostic",
       note: "The manufactured displacement is u=grad(phi)+[B*x^2,C*y^2], where phi=A*Re((x+i*y)^5), B=4*A and C=4*A. The harmonic-potential part satisfies homogeneous Navier equilibrium. The quadratic enrichment contributes constant body-force densities bx=-2*B*D11 and by=-2*C*D22 for the selected plane-stress or plane-strain constitutive matrix D. Exact displacement is prescribed on all four boundaries and the constant body force is integrated elementwise. Displacement L2, constitutive strain-energy and tensor stress L2 norms are integrated independently at 7x7 Gauss points; 3x3 is retained as a quadrature-sensitivity diagnostic. The exact nodal Q8 interpolant is also evaluated independently at 7x7 Gauss points; FEM-to-interpolant error ratios are diagnostics only and are not Céa constants or certified estimators. The log-log fits are descriptive and are not presented as GCI or proof of the asymptotic regime."
