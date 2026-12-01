@@ -32,14 +32,17 @@ jobs:
         env:
           RUN_Q8_CANTILEVER_STRESS_EVIDENCE: "1"
           RUN_Q8_MMS_STRESS_EVIDENCE: "1"
+          RUN_Q8_MMS_DISTORTED_EVIDENCE: "1"
         run: |
           set -o pipefail
           mkdir -p artifacts
           npx vitest run src/fem/benchmarks/q8-cantilever.test.ts src/fem/benchmarks/q8-mms.test.ts --reporter=verbose --no-color 2>&1 | tee artifacts/q8-stress-verification.log
           sed -n 's/^Q8_CANTILEVER_STRESS_JSON //p' artifacts/q8-stress-verification.log > artifacts/q8-cantilever-stress.json
           sed -n 's/^Q8_MMS_STRESS_JSON //p' artifacts/q8-stress-verification.log > artifacts/q8-mms-stress.json
+          sed -n 's/^Q8_MMS_DISTORTED_JSON //p' artifacts/q8-stress-verification.log > artifacts/q8-mms-distorted-stress.json
           test -s artifacts/q8-cantilever-stress.json
           test -s artifacts/q8-mms-stress.json
+          test -s artifacts/q8-mms-distorted-stress.json
       - name: Upload Q8 cantilever stress evidence
         if: always()
         uses: actions/upload-artifact@v6

@@ -8,9 +8,15 @@ import { getCSTConstitutiveMatrix, type CSTFormulation } from "../plane-stress-c
 import { solveQ8_2D } from "../q8-global";
 
 export type Q8MmsResolution = { divisionsX: number; divisionsY: number };
+export type Q8MmsMeshFamily = "regular" | "bilinear-angular-checkerboard";
+
+const ANGULAR_HOURGLASS_AMPLITUDE = 0.06;
 
 export type Q8MmsStudyRow = {
   formulation: CSTFormulation;
+  meshFamily: Q8MmsMeshFamily;
+  meshDistortionAmplitude: number;
+  effectiveMeshSize: number;
   divisionsX: number;
   divisionsY: number;
   nodes: number;
@@ -33,6 +39,9 @@ export type Q8MmsStudyRow = {
   solverRelativeResidual: number;
   freeDofResidual: number;
   minimumSampledDeterminantJ: number;
+  minimumScaledJacobian: number;
+  maximumJacobianCondition: number;
+  poorElementCount: number;
   jacobianStatus: "valid" | "invalid" | "uncertain";
   elapsedMs: number;
 };
@@ -49,6 +58,9 @@ export type Q8MmsStudy = {
   assumptions: {
     manufacturedField: "gradient of a harmonic fifth-degree potential";
     formulation: CSTFormulation;
+    meshFamily: Q8MmsMeshFamily;
+    meshGeometry: string;
+    meshDistortionAmplitude: number;
     bodyForce: "zero; exact field satisfies homogeneous Navier equilibrium";
     normQuadrature: "7x7 primary; 3x3 sensitivity diagnostic";
     note: string;
@@ -100,7 +112,54 @@ const GAUSS_RULES = {
   }
 } as const;
 
-function createMmsModel(divisionsX: number, divisionsY: number): Q8Model2D {
+function applyBilinearAngularCheckerboardDistortion(
+  mesh: ReturnType<typeof generateStructuredQ8Rectangle>,
+  amplitude: number
+): void {
+  const { divisionsX, divisionsY } = mesh;
+  const spacingX = LENGTH / divisionsX;
+  const spacingY = HEIGHT / divisionsY;
+  const nodeById = new Map(mesh.nodes.map(node => [node.id, node]));
+  const corner = (i: number, j: number) => {
+    const node = nodeById.get(`Q8N_${2 * i}_${2 * j}`);
+    if (!node) throw new Error(`Q8 MMS distortion is missing corner node (${i}, ${j}).`);
+    return node;
+  };
+
+  // Keep the physical square boundary fixed. Interior corner-node offsets are
+  // O(h), with a fixed dimensionless checkerboard amplitude at every level.
+  for (let j = 1; j < divisionsY; j++) for (let i = 1; i < divisionsX; i++) {
+    const node = corner(i, j);
+    const xSign = (i + j) % 2 === 0 ? 1 : -1;
+    const ySign = i % 2 === 0 ? 1 : -1;
+    node.x += amplitude * spacingX * xSign;
+    node.y += amplitude * spacingY * ySign;
+  }
+
+  // Straight-sided Q8 geometry: every midside node remains the exact physical
+  // midpoint of its two corner nodes. This isolates angular/bilinear distortion
+  // from curved-side and parasitic midside-node effects.
+  for (let j = 0; j <= divisionsY; j++) for (let i = 0; i < divisionsX; i++) {
+    const a = corner(i, j), b = corner(i + 1, j);
+    const mid = nodeById.get(`Q8N_${2 * i + 1}_${2 * j}`);
+    if (!mid) throw new Error(`Q8 MMS distortion is missing horizontal midside node (${i}, ${j}).`);
+    mid.x = 0.5 * (a.x + b.x);
+    mid.y = 0.5 * (a.y + b.y);
+  }
+  for (let j = 0; j < divisionsY; j++) for (let i = 0; i <= divisionsX; i++) {
+    const a = corner(i, j), b = corner(i, j + 1);
+    const mid = nodeById.get(`Q8N_${2 * i}_${2 * j + 1}`);
+    if (!mid) throw new Error(`Q8 MMS distortion is missing vertical midside node (${i}, ${j}).`);
+    mid.x = 0.5 * (a.x + b.x);
+    mid.y = 0.5 * (a.y + b.y);
+  }
+}
+
+function createMmsModel(
+  divisionsX: number,
+  divisionsY: number,
+  meshFamily: Q8MmsMeshFamily
+): Q8Model2D {
   const material = {
     id: "Q8 MMS isotropic material",
     E: YOUNGS_MODULUS,
@@ -110,6 +169,9 @@ function createMmsModel(divisionsX: number, divisionsY: number): Q8Model2D {
   const mesh = generateStructuredQ8Rectangle({
     width: LENGTH, height: HEIGHT, divisionsX, divisionsY, materialId: material.id
   });
+  if (meshFamily === "bilinear-angular-checkerboard") {
+    applyBilinearAngularCheckerboardDistortion(mesh, ANGULAR_HOURGLASS_AMPLITUDE);
+  }
   const tolerance = 1e-12;
   const supports = mesh.nodes.filter(node =>
     Math.abs(node.x) <= tolerance || Math.abs(node.x - LENGTH) <= tolerance
@@ -283,10 +345,14 @@ export function runQ8MmsStudy(
     { divisionsX: 16, divisionsY: 16 },
     { divisionsX: 24, divisionsY: 24 }
   ],
-  formulation: CSTFormulation = "plane-stress"
+  formulation: CSTFormulation = "plane-stress",
+  meshFamily: Q8MmsMeshFamily = "regular"
 ): Q8MmsStudy {
   if (formulation !== "plane-stress" && formulation !== "plane-strain") {
     throw new Error("Q8 MMS formulation must be plane-stress or plane-strain.");
+  }
+  if (meshFamily !== "regular" && meshFamily !== "bilinear-angular-checkerboard") {
+    throw new Error("Q8 MMS mesh family must be regular or bilinear-angular-checkerboard.");
   }
   if (resolutions.length < 3) throw new Error("Q8 MMS study requires at least three mesh levels.");
   for (let i = 0; i < resolutions.length; i++) {
@@ -302,7 +368,7 @@ export function runQ8MmsStudy(
   }
 
   const rawRows = resolutions.map(resolution => {
-    const model = createMmsModel(resolution.divisionsX, resolution.divisionsY);
+    const model = createMmsModel(resolution.divisionsX, resolution.divisionsY, meshFamily);
     const started = performance.now();
     const result = solveQ8_2D(model, formulation, { integrationOrder: 3, maxDof: 8000 });
     const elapsedMs = performance.now() - started;
@@ -318,6 +384,9 @@ export function runQ8MmsStudy(
     ];
     return {
       formulation,
+      meshFamily,
+      meshDistortionAmplitude: meshFamily === "bilinear-angular-checkerboard" ? ANGULAR_HOURGLASS_AMPLITUDE : 0,
+      effectiveMeshSize: Math.sqrt(1 / (resolution.divisionsX * resolution.divisionsY)),
       divisionsX: resolution.divisionsX,
       divisionsY: resolution.divisionsY,
       nodes: model.nodes.length,
@@ -342,6 +411,9 @@ export function runQ8MmsStudy(
       solverRelativeResidual: result.solver.relativeResidual,
       freeDofResidual: result.freeDofResidual,
       minimumSampledDeterminantJ: result.meshQuality.minimumSampledDeterminant,
+      minimumScaledJacobian: result.meshQuality.minimumScaledJacobian,
+      maximumJacobianCondition: result.meshQuality.maximumJacobianCondition,
+      poorElementCount: result.meshQuality.poorElementCount,
       jacobianStatus: result.meshQuality.jacobianStatus,
       elapsedMs
     };
@@ -368,6 +440,11 @@ export function runQ8MmsStudy(
     assumptions: {
       manufacturedField: "gradient of a harmonic fifth-degree potential",
       formulation,
+      meshFamily,
+      meshGeometry: meshFamily === "regular"
+        ? "Uniform square mesh; straight-sided elements; affine element maps."
+        : "Fixed-boundary square domain with deterministic interior checkerboard corner offsets proportional to h; straight midsides are reset to physical edge midpoints. This creates a fixed dimensionless angular/bilinear distortion family and deliberately excludes curved-side distortion.",
+      meshDistortionAmplitude: meshFamily === "bilinear-angular-checkerboard" ? ANGULAR_HOURGLASS_AMPLITUDE : 0,
       bodyForce: "zero; exact field satisfies homogeneous Navier equilibrium",
       normQuadrature: "7x7 primary; 3x3 sensitivity diagnostic",
       note: "The exact displacement is grad(phi), phi=A*Re((x+i*y)^5). Since laplacian(phi)=0, both div(u)=0 and laplacian(u)=0; the homogeneous isotropic Navier operator therefore vanishes for plane stress and plane strain. Exact displacement is prescribed on all four boundaries. Displacement L2, constitutive strain-energy and tensor stress L2 norms are integrated independently at 7x7 Gauss points; 3x3 is retained as a quadrature-sensitivity diagnostic. The log-log fits are descriptive and are not presented as GCI or proof of the asymptotic regime."

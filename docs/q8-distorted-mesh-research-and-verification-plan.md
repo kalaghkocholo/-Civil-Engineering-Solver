@@ -1,0 +1,245 @@
+# Q8 distorted-mesh research and verification plan
+
+**Research record:** Q8-DM-2026-12-01  
+**Reviewed:** 2026-12-01  
+**Applies to:** Q8 isoparametric serendipity quadrilaterals, 2D linear elasticity, plane stress and plane strain  
+**Implementation baseline:** `f851b83a3de07fd8db84cfb1153b755b32db3e9a`  
+**Governing process:** [Civil V&V and Qualification Plan](civil-verification-validation-qualification-plan.md)
+
+## 1. Executive conclusion
+
+Q8 is neither generally unreliable nor universally optimal on arbitrary quadrilateral meshes. Its approximation behaviour depends on the reference interpolation space, the physical element map and the way geometric distortion changes under refinement.
+
+The central mathematical distinction is between:
+
+- affine maps (including parallelogram elements), for which the classical approximation properties are substantially more favourable;
+- general bilinear maps, which can pull physical polynomial fields into reference-space modes absent from the serendipity Q8 space;
+- curved-side and midside-offset geometries, which introduce additional, distinct approximation channels.
+
+The regular-grid MMS evidence already in Civil is therefore a baseline only. It must not be used to claim general distorted-mesh robustness.
+
+## 2. Mathematical basis
+
+The classical eight-node serendipity space on the reference square is
+
+```text
+S2 = span{1, xi, eta, xi*eta, xi^2, eta^2, xi^2*eta, xi*eta^2}
+```
+
+The complete biquadratic tensor-product space is
+
+```text
+Q2 = span{xi^i * eta^j : 0 <= i,j <= 2}
+```
+
+and additionally contains `xi^2*eta^2`.
+
+For a general bilinear quadrilateral map,
+
+```text
+x = a0 + a1*xi + a2*eta + a3*xi*eta
+y = b0 + b1*xi + b2*eta + b3*xi*eta
+```
+
+pullbacks of physical quadratic monomials can contain `xi^2*eta^2`. Since this mode is absent from classical Q8, exact reproduction of all such physical quadratics is not generally retained under non-affine angular distortion. This is a space/map interaction, not merely a low Jacobian-quality score.
+
+A parallelogram is still an affine map. It may be visibly skewed, but that alone does not reproduce the same non-affine mechanism. Therefore affine-skew controls and bilinear-angular-distortion families must remain separate.
+
+The approximation theory of Arnold, Boffi and Falk establishes the importance of the reference space under affine and bilinear transformations and demonstrates order degradation for serendipity spaces on quadrilateral mesh families. Lee and Bathe separately analyse angular and curved-edge distortions and compare Lagrangian and serendipity elements.
+
+## 3. Recent research findings
+
+### 3.1 Arnold, Boffi & Falk (2002)
+
+**Approximation by Quadrilateral Finite Elements**, *Mathematics of Computation*, 71(239), 909–922.  
+DOI: [10.1090/S0025-5718-02-01439-4](https://doi.org/10.1090/S0025-5718-02-01439-4)
+
+This is the principal approximation-theory reference. It shows that approximation conditions for affine maps differ from those needed for bilinear maps and provides counterexamples demonstrating order degradation on quadrilateral meshes for serendipity and other spaces. It supports the decision not to transfer regular-grid Q8 rates to arbitrary quadrilateral families.
+
+### 3.2 Lee & Bathe (1993)
+
+**Effects of Element Distortions on the Performance of Isoparametric Elements**, *International Journal for Numerical Methods in Engineering*, 36, 3553–3576.  
+DOI: [10.1002/nme.1620362009](https://doi.org/10.1002/nme.1620362009)
+
+This study treats angular and curved-edge distortions as distinct mechanisms, analyses polynomial displacement reproduction and demonstrates stress-accuracy consequences in a plane-stress problem. It is a key reason to isolate distortion modes instead of creating one generic irregular mesh test.
+
+### 3.3 Castellazzi (2026): Gram-Channel Error Estimator (GCEE)
+
+**A Gram-matrix framework for geometry-induced interpolation errors in isoparametric finite elements**, *Finite Elements in Analysis and Design*, Volume 262, Article 104664.  
+DOI: [10.1016/j.finel.2026.104664](https://doi.org/10.1016/j.finel.2026.104664)
+
+The paper decomposes geometry-induced interpolation error into physical-monomial residual channels and combines them through an element-local Gram matrix. Its key Q8 explanation is the missing `xi^2*eta^2` mode under bilinear angular distortion. It reports selective robustness of Q9 for this angular map, while also showing that Q9 can lose an order under parasitic curved-side distortion.
+
+**Critical scope limit:** GCEE is an a-priori interpolation-error framework. The paper explicitly leaves the a-posteriori counterpart, based on recovered derivatives of a computed solution, as open work. Its numerical connection to finite-element solution error is motivated and tested, but it is not a universally certified a-posteriori estimator. Civil must not label a future prototype as a certified error estimator.
+
+**Date note:** the publisher page assigns the article to the December 2026 issue. The exact online-first date should be retained from the publisher metadata when the bibliography is refreshed; do not infer a more precise publication date from issue assignment alone.
+
+### 3.4 Direct Serendipity (2022)
+
+Arbogast, Tao & Wang, **Direct serendipity and mixed finite elements on convex quadrilaterals**, *Numerische Mathematik*, 150, 929–974.  
+DOI: [10.1007/s00211-022-01274-3](https://doi.org/10.1007/s00211-022-01274-3)
+
+The authors construct finite-element spaces directly on convex physical quadrilaterals, aiming for optimal approximation with minimal local dimension. This is a distinct element formulation, not a drop-in replacement for classical isoparametric Q8. It is a research candidate for a future element family.
+
+### 3.5 Consistent GFEM for distorted meshes (2025)
+
+**Consistent generalized finite element method: An accurate and robust mesh-based method even in distorted meshes**, *Engineering Analysis with Boundary Elements*, 171 (2025), Article 106084.  
+DOI: [10.1016/j.enganabound.2024.106084](https://doi.org/10.1016/j.enganabound.2024.106084)
+
+This work addresses both displacement approximation and domain integration. It uses enrichment functions and a consistent integration strategy motivated by the Hu–Washizu three-field variational principle. It reinforces that increasing quadrature order alone cannot repair a missing approximation mode.
+
+### 3.6 Mesh-quality indicators (2023)
+
+Sorgente et al., **A Survey of Indicators for Mesh Quality Assessment**, *Computer Graphics Forum* (2023).  
+DOI: [10.1111/cgf.14779](https://doi.org/10.1111/cgf.14779)
+
+The survey compares geometric and numerical mesh indicators. It supports a multi-indicator quality report and cautions against treating one shape scalar as a complete predictor of simulation accuracy.
+
+### 3.7 MMS for elastostatics (2020)
+
+Aycock, Rebelo & Craven, **Method of manufactured solutions code verification of elastostatic solid mechanics problems in a commercial finite element solver**, *Computers & Structures*, 229 (2020), Article 106175.  
+DOI: [10.1016/j.compstruc.2019.106175](https://doi.org/10.1016/j.compstruc.2019.106175)
+
+This provides a practical model for independent analytical derivation of manufactured displacement, strain, stress, body force and convergence evidence. Civil's current harmonic-potential MMS has zero body force; a second nonzero-body-force MMS is still needed to verify that load-assembly path.
+
+### 3.8 SPR and stress recovery (1992)
+
+Zienkiewicz & Zhu, **The superconvergent patch recovery and a posteriori error estimates**, Parts 1 and 2, *International Journal for Numerical Methods in Engineering*, 33 (1992).  
+DOIs: [Part 1: 10.1002/nme.1620330702](https://doi.org/10.1002/nme.1620330702), [Part 2: 10.1002/nme.1620330703](https://doi.org/10.1002/nme.1620330703).
+
+SPR is a recovery and estimation method whose effectiveness depends on the availability and behaviour of suitable sampling points. Raw integration-point stresses, extrapolated nodal stresses and recovered stresses must remain distinct data products. Q8 superconvergence assumptions must be tested on the actual mesh families; they must not be assumed for every Gauss point.
+
+## 4. Practices observed in major FEM systems and research frameworks
+
+This section records documented design practices, not a claim that one vendor's software is universally superior.
+
+| System/framework | Documented approach relevant to this study | Civil design implication |
+|---|---|---|
+| Abaqus / SIMULIA | Distinguishes full and reduced integration element formulations, provides element verification and benchmark material, and documents limitations associated with distorted elements and reduced-integration modes. | Make element formulation and integration choice explicit; verify hourglass and distortion behaviour separately. |
+| ANSYS Mechanical | PLANE183 is an eight-node quadratic 2D element with formulation-specific integration; ANSYS theory documentation warns that a one-element model with midside nodes and 2×2 integration can exhibit spurious zero-energy modes. | Never infer reduced-integration stability from a successful patch test alone. |
+| COMSOL Multiphysics 6.4 | Exposes multiple quality measures, including skewness, maximum angle, volume/circumradius, volume/length, condition number, growth and curved skewness; supports mesh statistics and quality histograms. | Report a quality distribution and multiple metrics, not only minimum detJ. |
+| MFEM | Separates finite-element spaces, element transformations and integration rules; supports tensor-product and serendipity spaces. | Keep interpolation space, geometry map, quadrature and assembly as separate components. |
+| deal.II | Separates mappings from finite-element spaces and supports manifold-aware geometric mappings. | Future curved geometry must be represented by an explicit geometry/mapping layer, not by hidden node perturbations. |
+| MOOSE / BISON | Use verification suites and distinguish code verification from solution verification and validation. | Keep MMS, benchmark solution verification and experimental validation as different evidence classes. |
+
+Official documentation starting points:
+
+- [Abaqus 2025 verification guide: basic element verification](https://docs.software.vt.edu/abaqusv2025/English/SIMACAEVERRefMap/simaver-c-basicelemover.htm)
+- [ANSYS theory: numerical integration and quadrilateral points](https://ansyshelp.ansys.com/public/Views/Secured/corp/v242/en/ans_thry/thy_et1.html)
+- [COMSOL 6.4: mesh element quality](https://doc.comsol.com/6.4/doc/com.comsol.help.comsol/comsol_ref_mesh.24.24.html)
+- [COMSOL 6.4: mesh quality measures in API](https://doc.comsol.com/6.4/doc/com.comsol.help.comsol/comsol_api_mesh.49.026.html)
+- [MFEM documentation](https://mfem.org/)
+- [deal.II MappingManifold reference](https://dealii.org/9.2.0/doxygen/deal.II/classMappingManifold.html)
+- [MOOSE framework documentation](https://mooseframework.inl.gov/)
+- [ASME V&V 10-2019 (R2025)](https://www.asme.org/codes-standards/find-codes-standards/standard-for-verification-and-validation-in-computational-solid-mechanics/2019)
+
+## 5. Recent books and standards for the project research library
+
+1. Bathe, **Finite Element Procedures – En Plus**, Springer, catalogued in 2026. A supplement to the classic text, focusing on major developments in finite-element procedures. The publisher page has shown inconsistent release-status metadata, so verify availability and final publication metadata before treating the book as released. [Publisher page](https://link.springer.com/book/9783032103697)
+2. Oberkampf & Roy, **Verification, Validation, and Uncertainty Quantification in Scientific Computing**, 2nd edition, Cambridge University Press, 2025. Particularly relevant for code verification, solution verification and credibility management. [Publisher page](https://www.cambridge.org/core/books/verification-validation-and-uncertainty-quantification-in-scientific-computing/475235AB4076DC5F1F4FBE96D9671AF7)
+3. Kim, **Introduction to Nonlinear Finite Element Analysis**, 2nd edition, Springer, 2026. Useful for the later nonlinear mechanics roadmap. [Publisher page](https://link.springer.com/book/10.1007/978-3-032-09708-8)
+4. Chouly, **Finite Element Approximation of Boundary Value Problems**, Birkhäuser/Springer, 2025 edition. Useful for approximation theory, boundary conditions and discretization error. [Publisher page](https://link.springer.com/book/10.1007/978-3-031-72530-2)
+5. ASME **V&V 10-2019 (R2025)**, Standard for Verification and Validation in Computational Solid Mechanics. The standard is reaffirmed for 2025; this record does not claim Civil is certified or formally compliant. [ASME page](https://www.asme.org/codes-standards/find-codes-standards/standard-for-verification-and-validation-in-computational-solid-mechanics/2019)
+
+## 6. Required mesh families
+
+Each family must have its own results, fit and evidence record. Do not combine data from different families into one regression.
+
+| ID | Family | What it isolates |
+|---|---|---|
+| A | Regular square grid | Baseline affine-map convergence |
+| B | Affine skew/parallelogram grid | Orientation and affine skew without non-affine angular distortion |
+| C | Fixed-amplitude bilinear angular/checkerboard grid | Q8 serendipity loss under a non-affine bilinear map |
+| D | Controlled random interior-node perturbation | Robustness across a reproducible irregular family |
+| E | Curved-side geometry | Physical curvature versus parasitic fixed-amplitude curvature |
+| F | Tangential midside-node offset | Midside placement independent of corner angular distortion |
+
+For family D, record the seed and dimensionless displacement distribution. Boundary geometry must remain fixed unless the test explicitly concerns curved boundaries. For family E, separate geometry-consistent curvature from parasitic waviness; the two have different scaling under refinement. For family F, do not reset midside nodes to edge midpoints because their offset is the independent variable.
+
+## 7. Error measures and numerical diagnostics
+
+For each formulation and family, record:
+
+- relative displacement (L_2) error;
+- constitutive strain-energy norm error;
+- full tensor stress (L_2) error, with the shear contraction (2Delta	au_{xy}^2);
+- pairwise observed orders and a descriptive log-log least-squares fit;
+- monotonicity and (R^2), without claiming asymptotic convergence from the fit alone;
+- (h_{mathrm{eff}}=sqrt{A_Omega/N_e}), and optionally (h_{max});
+- element count, node count and solver DOFs;
+- minimum sampled determinant and certified Jacobian status;
+- minimum scaled Jacobian and maximum sampled mapping-Jacobian condition number;
+- poor-element count and determinant distribution;
+- force/moment balance, solver residual and free-DOF residual;
+- elapsed time and integration settings.
+
+Do not substitute von Mises stress error for a tensor norm. Do not use relative error alone where the exact reference quantity is near zero.
+
+### Quadrature is a separate error axis
+
+- Current Q8 stiffness baseline: 3×3.
+- Planned stiffness sensitivity: a separate 5×5 solve on the same mesh and physical model.
+- Current primary error-norm integration: 7×7.
+- Current norm sensitivity diagnostic: 3×3.
+
+The 7×7 norm does not mean the stiffness matrix was integrated with 7×7. A difference between 3×3 and 5×5 stiffness solutions is a formulation/integration sensitivity; a difference between 3×3 and 7×7 error norms for one solution is post-processing quadrature sensitivity. These must never be conflated.
+
+## 8. Civil implementation and evidence status
+
+### Existing verified baseline
+
+- Q8 multi-element Patch Test is implemented.
+- Q8 solver path is routed through Solver Contract v1.
+- Q8 MMS supports plane stress and plane strain.
+- Regular-grid five-level MMS evidence is available at commit `f851b83a3de07fd8db84cfb1153b755b32db3e9a`.
+- Dedicated evidence workflow: [run 46730892168](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46730892168).
+- The regular-grid five-level fits were approximately displacement order 3.003/3.004, energy order 2.002/2.002 and tensor stress order 2.002/2.001 for plane stress/plane strain respectively.
+
+These values are observations for the exact current MMS and regular mesh family. They are not universal element guarantees, GCI values or physical validation.
+
+### First implementation increment
+
+The first distorted family is a project-defined fixed-amplitude bilinear-angular checkerboard proxy:
+
+- fixed unit-square physical boundary;
+- deterministic interior corner offsets proportional to local (h);
+- dimensionless amplitude 0.06 held fixed under refinement;
+- midside nodes reset to exact physical edge midpoints;
+- straight-sided Q8 geometry;
+- independent plane-stress and plane-strain studies;
+- same displacement, energy and tensor stress norms as the regular study;
+- minimum sampled detJ, minimum scaled Jacobian, maximum mapping-Jacobian condition number and poor-element count retained in each row.
+
+This is an initial controlled family, not an exact reproduction of the canonical map in the GCEE paper. Numerical results must be inspected before drawing a conclusion about observed order.
+
+### Follow-up sequence
+
+1. Execute and inspect the five-level fixed-amplitude bilinear-angular family.
+2. Add affine-skew control.
+3. Add a nonzero-body-force MMS to verify volume-load assembly.
+4. Add stiffness 3×3 versus 5×5 sensitivity on identical distorted meshes.
+5. Add controlled-random family with recorded seed and fixed dimensionless amplitude.
+6. Add physical curved-side and parasitic curved-side families separately.
+7. Add tangential midside-offset family.
+8. Add matched Q8/Q9 comparison on identical geometry.
+9. Prototype GCEE only as an experimental a-priori interpolation indicator; compare against exact interpolation and MMS errors before considering recovery-based estimates.
+10. Evaluate Direct Serendipity and C-GFEM as independent future formulations, not as changes to the Q8 implementation.
+
+## 9. Acceptance policy
+
+- Geometry validity is mandatory: invalid or uncertified Jacobians block the solve unless an explicit diagnostic-only path is designed and clearly labelled.
+- Finite error norms, solver convergence and equilibrium are mandatory.
+- Regular-grid convergence must reproduce the existing baseline.
+- Affine-skew and non-affine families must be interpreted separately.
+- No fixed regular-grid convergence order is imposed on the non-affine Q8 families.
+- Non-monotone or degraded convergence is reported, not hidden.
+- A distorted mesh is not declared acceptable solely because its conventional quality scalar is above a generic threshold.
+- No Q8/Q9 superiority claim is made from a single distortion family.
+- No GCI is reported unless the refinement ratios, asymptotic regime and Richardson assumptions are justified.
+- No experimental validation or qualification claim follows from MMS or code-to-code comparison alone.
+
+## 10. Bibliography and research refresh policy
+
+Research status is time-sensitive. Before a release or a major change to element theory, refresh publisher metadata and official software manuals. Distinguish publication date, online-first date and issue date. Retain DOI and publisher URLs; do not store copyrighted full texts unless licensing permits.
+
+The sources above are the basis for the current design decisions. New findings may amend this document through a recorded engineering change; they do not silently alter acceptance thresholds or claim that a proposed method is already implemented.

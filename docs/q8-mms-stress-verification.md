@@ -1,7 +1,7 @@
 # Q8 manufactured-solution stress verification
 
 **Implementation:** `src/fem/benchmarks/q8-mms.ts`, `src/fem/benchmarks/q8-mms.test.ts`  
-**Status:** implementation and automated assertions committed; numerical execution evidence is pending CI availability.
+**Status:** five-level numerical evidence completed for plane stress and plane strain at commit `f851b83a3de07fd8db84cfb1153b755b32db3e9a`; see [workflow run 46730892168](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46730892168).
 
 ## Purpose
 
@@ -34,11 +34,11 @@ sigma_yy = -sigma_xx
 tau_xy   = S * (-60*x^2*y + 20*y^3)
 ```
 
-The exact displacement is prescribed on all four boundaries of the unit square. Interior nodes remain unknowns. No body forces or edge tractions are applied. The model uses homogeneous isotropic material properties and the plane-stress formulation.
+The exact displacement is prescribed on all four boundaries of the unit square. Interior nodes remain unknowns. No body forces or edge tractions are applied. The model uses homogeneous isotropic material properties and is solved independently in plane stress and plane strain. The displayed closed-form stress expression is the plane-stress case; for both formulations, the implementation computes exact stress from the exact strain and the selected constitutive matrix.
 
 ## Error integration
 
-The stress tensor error is integrated element-by-element, using the element's own Gauss points and physical Jacobian. This avoids integrating across discontinuous inter-element stress traces on an unrelated overlay partition. The 5×5 rule is the primary error norm; 3×3 is retained as a quadrature sensitivity diagnostic.
+The stress tensor error is integrated element-by-element, using the element's own Gauss points and physical Jacobian. This avoids integrating across discontinuous inter-element stress traces on an unrelated overlay partition. The 7×7 rule is the primary error norm; 3×3 is retained as a quadrature sensitivity diagnostic.
 
 The tensor contraction is
 
@@ -46,7 +46,7 @@ The tensor contraction is
 delta_sigma_xx^2 + delta_sigma_yy^2 + 2*delta_tau_xy^2
 ```
 
-The study reports relative tensor L2 stress error, quadrature sensitivity, observed pairwise stress order for proportional refinement, equilibrium residuals, solver residual, free-DOF residual, inverse-map residual, minimum sampled Jacobian determinant and runtime.
+The study reports relative displacement L2, constitutive strain-energy and tensor stress L2 errors, quadrature sensitivity, observed pairwise orders for proportional refinement, equilibrium residuals, solver residual, free-DOF residual, minimum sampled Jacobian determinant and runtime.
 
 ## Default mesh sequence and limits
 
@@ -65,5 +65,23 @@ When `RUN_Q8_MMS_STRESS_EVIDENCE=1` is set, the opt-in test emits a line prefixe
 ## Limitations
 
 - This verifies the Q8 displacement-to-stress path for a manufactured smooth plane-stress field. It does not validate the cantilever loading model or experimental behaviour.
-- The exact solution is polynomial and smooth; it does not exercise singularities, material interfaces, nearly incompressible locking or distorted meshes.
+- The exact solution is polynomial and smooth; it does not exercise singularities, material interfaces, nearly incompressible locking or general distorted meshes. A separate fixed-amplitude bilinear-angular-checkerboard family is the first distorted-mesh extension; it is not evidence for curved-side or random-mesh robustness.
 - The independent software cross-check and a justified nonuniform-grid GCI implementation remain future gates.
+
+
+## Completed regular-grid numerical evidence
+
+The five-level evidence artifact contains separate plane-stress and plane-strain JSON records. The observed log-log fits were approximately:
+
+| Metric | Plane stress | Plane strain |
+|---|---:|---:|
+| Displacement relative L2 | 3.003 | 3.004 |
+| Constitutive strain-energy norm | 2.002 | 2.002 |
+| Tensor stress relative L2 | 2.002 | 2.001 |
+
+These are descriptive rates for this exact smooth manufactured field and regular mesh family. They are not universal Q8 rates, a GCI, or experimental validation. The 3×3 versus 7×7 norm comparison is quadrature sensitivity for the same computed solution, not a comparison of two stiffness formulations.
+
+
+## Distorted-mesh evidence extension
+
+The companion research and test specification is [Q8 distorted-mesh research and verification plan](q8-distorted-mesh-research-and-verification-plan.md). The first added family is a fixed-amplitude bilinear-angular checkerboard proxy with straight midside nodes and fixed physical boundaries. Its five-level evidence is emitted separately as `Q8_MMS_DISTORTED_JSON` and extracted to `q8-mms-distorted-stress.json`. This study is deliberately kept separate from the regular-grid JSON and its convergence fit.

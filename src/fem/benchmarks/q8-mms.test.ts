@@ -55,6 +55,31 @@ describe("Q8 manufactured-solution verification", () => {
     expect(study.stressErrorLogLogFit.monotonicallyDecreasing).toBe(true);
   });
 
+  it.each(formulations)("checks the fixed-amplitude checkerboard hourglass mesh family for %s", formulation => {
+    const study = runQ8MmsStudy(resolutions, formulation, "bilinear-angular-checkerboard");
+    expect(study.assumptions.meshFamily).toBe("bilinear-angular-checkerboard");
+    expect(study.assumptions.meshDistortionAmplitude).toBeGreaterThan(0);
+    expect(study.assumptions.meshGeometry).toContain("straight midsides");
+    expect(study.rows).toHaveLength(3);
+    for (const row of study.rows) {
+      expect(row.meshFamily).toBe("bilinear-angular-checkerboard");
+      expect(row.meshDistortionAmplitude).toBe(0.06);
+      expect(row.effectiveMeshSize).toBeGreaterThan(0);
+      expect(row.minimumSampledDeterminantJ).toBeGreaterThan(0);
+      expect(row.minimumScaledJacobian).toBeGreaterThan(0);
+      expect(Number.isFinite(row.maximumJacobianCondition)).toBe(true);
+      expect(row.jacobianStatus).toBe("valid");
+      expect(row.forceBalanceRelative).toBeLessThan(1e-8);
+      expect(row.momentBalanceRelative).toBeLessThan(1e-8);
+      expect(row.solverRelativeResidual).toBeLessThan(1e-8);
+      for (const value of [
+        row.displacementRelativeL2Error7x7,
+        row.strainEnergyRelativeL2Error7x7,
+        row.stressRelativeL2Error7x7
+      ]) expect(Number.isFinite(value) && value >= 0).toBe(true);
+    }
+  });
+
   it("emits full five-level MMS evidence for both formulations when explicitly requested", () => {
     if (process.env.RUN_Q8_MMS_STRESS_EVIDENCE !== "1") return;
     for (const formulation of formulations) {
@@ -83,6 +108,36 @@ describe("Q8 manufactured-solution verification", () => {
         expect(Number.isFinite(row.strainEnergyRelativeL2Error7x7)).toBe(true);
         expect(Number.isFinite(row.stressRelativeL2Error7x7)).toBe(true);
         expect(row.minimumSampledDeterminantJ).toBeGreaterThan(0);
+      }
+    }
+  }, 480_000);
+
+  it("emits full five-level distorted-mesh evidence for both formulations when explicitly requested", () => {
+    if (process.env.RUN_Q8_MMS_DISTORTED_EVIDENCE !== "1") return;
+    for (const formulation of formulations) {
+      const study = runQ8MmsStudy(undefined, formulation, "bilinear-angular-checkerboard");
+      const evidence = {
+        schemaVersion: 1,
+        generatedAt: new Date().toISOString(),
+        commit: process.env.GITHUB_SHA ?? "local",
+        assumptions: study.assumptions,
+        displacementErrorLogLogFit: study.displacementErrorLogLogFit,
+        strainEnergyErrorLogLogFit: study.strainEnergyErrorLogLogFit,
+        stressErrorLogLogFit: study.stressErrorLogLogFit,
+        rows: study.rows
+      };
+      console.log("Q8_MMS_DISTORTED_JSON " + JSON.stringify(evidence));
+      expect(study.rows).toHaveLength(5);
+      for (const row of study.rows) {
+        expect(row.nodalDofs).toBeLessThanOrEqual(8000);
+        expect(row.jacobianStatus).toBe("valid");
+        expect(row.minimumScaledJacobian).toBeGreaterThan(0);
+        expect(row.forceBalanceRelative).toBeLessThan(1e-8);
+        expect(row.momentBalanceRelative).toBeLessThan(1e-8);
+        expect(row.solverRelativeResidual).toBeLessThan(1e-8);
+        expect(Number.isFinite(row.displacementRelativeL2Error7x7)).toBe(true);
+        expect(Number.isFinite(row.strainEnergyRelativeL2Error7x7)).toBe(true);
+        expect(Number.isFinite(row.stressRelativeL2Error7x7)).toBe(true);
       }
     }
   }, 480_000);

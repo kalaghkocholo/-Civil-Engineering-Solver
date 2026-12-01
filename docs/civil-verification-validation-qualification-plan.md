@@ -171,6 +171,32 @@ For each formulation and representative problem class:
 
 SPR/ZZ recovery and equilibrium-jump indicators remain heuristic/practical estimators unless effectivity and mathematical bounds are established. Residual-based, equilibrated and goal-oriented methods require separate theory and evidence. Dörfler marking, spatial weighting and goal-oriented adaptivity must not be conflated.
 
+
+## 7.1 Q8 distorted-mesh qualification protocol
+
+The Q8 evidence programme must keep mesh families separate because the serendipity Q8 approximation space does not retain every tensor-product quadratic mode under general bilinear maps.
+
+Required distinctions:
+
+- **Regular affine family:** baseline MMS convergence and reproducibility.
+- **Affine-skew control:** tests orientation and parallelogram skew without non-affine angular distortion.
+- **Fixed-amplitude bilinear angular family:** tests geometry-induced loss of Q8 polynomial reproduction. The dimensionless distortion amplitude must remain fixed under refinement.
+- **Controlled random family:** deterministic, seed-recorded interior-node perturbations with fixed dimensionless amplitude.
+- **Curved-side family:** tests geometric curvature independently from corner-angle distortion; distinguish physical curvature whose geometric sagitta scales with mesh size from parasitic fixed-amplitude waviness.
+- **Midside tangential-offset family:** isolates non-midpoint placement of Q8 midside nodes.
+
+For every family and formulation, record displacement L2, constitutive energy norm, tensor stress L2, pairwise and fitted observed orders, monotonicity, mesh size, element and DOF counts, minimum sampled determinant, certified Jacobian status, minimum scaled Jacobian, maximum sampled Jacobian condition number, poor-element count, equilibrium and solver residuals.
+
+Do not pool different mesh families into one log-log fit. Do not prescribe the regular-grid convergence order as an acceptance threshold for non-affine families. A distorted family first has to pass geometric validity, finite-error, equilibrium and solver checks; its observed convergence behaviour is then interpreted against the approximation theory for that element/map family.
+
+Stiffness quadrature sensitivity is a separate axis from error-norm quadrature sensitivity. The current Q8 baseline uses 3×3 stiffness integration. A 5×5 stiffness study must be solved as a separate model run before attributing an observed error change to interpolation rather than quadrature. A 7×7 error norm is an independent integration of the same solution; it does not imply a 7×7 stiffness solve.
+
+The current manufactured field has zero body force. It verifies the displacement-to-strain/stress path under exact boundary displacement, but does not independently verify body-force assembly. A second MMS with nonzero analytically derived body force is required before claiming that load-assembly path is verified.
+
+Do not treat GCEE as a certified a-posteriori FEM error estimator. The 2026 paper defines an a-priori, element-aware interpolation-error framework; its a-posteriori counterpart is explicitly left open. Any Civil implementation must first be reproduced against known interpolation and MMS errors and must be labelled experimental until effectivity and ranking are established.
+
+Q8/Q9 comparisons must use identical physical geometry, exact fields, boundary conditions, quadrature sensitivity protocol and QoIs. Q9's improved behaviour under a particular bilinear angular distortion does not imply immunity to curved-side or other geometric distortions.
+
 ## 8. Solver verification and numerical diagnostics
 
 The solver manager must check the mathematical class of the reduced system and the compatibility of the requested algorithm.

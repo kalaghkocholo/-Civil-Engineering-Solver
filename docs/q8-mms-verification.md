@@ -2,7 +2,7 @@
 
 **Implementation:** `src/fem/benchmarks/q8-mms.ts`, `src/fem/benchmarks/q8-mms.test.ts`  
 **Automation:** `.github/workflows/q8-cantilever-stress-evidence.yml`  
-**Purpose:** independent verification of the Q8 plane-stress displacement/stress implementation against an exact smooth elasticity field.
+**Purpose:** independent verification of the Q8 plane-stress and plane-strain displacement/stress implementation against an exact smooth elasticity field.
 
 ## Manufactured field
 
@@ -30,7 +30,7 @@ The implementation uses A=1e-7, E=200 GPa, nu=0.3, thickness=0.1 and a unit squa
 
 ## Numerical integration and error
 
-Stress error is integrated element-by-element using each element's own Gauss points and Jacobian. This avoids evaluating a discontinuous inter-element stress field through an arbitrary first-containing-element overlay. The 5×5 rule is the primary error norm; 3×3 is retained as a quadrature sensitivity diagnostic.
+Displacement, constitutive strain-energy and tensor stress errors are integrated element-by-element using each element's own Gauss points and Jacobian. This avoids evaluating a discontinuous inter-element stress field through an arbitrary first-containing-element overlay. The 7×7 rule is the primary error norm; 3×3 is retained as a quadrature sensitivity diagnostic.
 
 The tensor contraction is:
 
@@ -40,11 +40,11 @@ The relative stress L2 error is the square root of the integrated tensor error d
 
 ## Mesh sequence and evidence
 
-The default five-level sequence is 4×4, 8×8, 12×12, 16×16 and 24×24 Q8 elements. The solver uses 3×3 element stiffness integration; stress error is evaluated independently with 3×3 and 5×5 rules. Each row records:
+The default five-level sequence is 4×4, 8×8, 12×12, 16×16 and 24×24 Q8 elements for both plane stress and plane strain. The solver uses 3×3 element stiffness integration; displacement, strain-energy and stress error norms are evaluated independently with 7×7 and 3×3 rules. Each row records:
 
 - mesh dimensions, node/element counts and nodal/solver DOFs;
-- relative tensor stress errors for both error-integration rules and their difference;
-- pairwise observed stress order (only for proportional refinement);
+- displacement, strain-energy and relative tensor stress errors for both error-integration rules and their quadrature sensitivity;
+- pairwise observed displacement, strain-energy and stress orders (only for proportional refinement);
 - force and moment balance, solver relative residual and free-DOF residual;
 - maximum inverse-mapping residual, minimum sampled Jacobian determinant and elapsed solve time.
 
@@ -65,5 +65,21 @@ The opt-in test emits a line prefixed `Q8_MMS_STRESS_JSON`. The dedicated GitHub
 - This is a verification test for the implemented Q8 plane-stress equations and stress recovery under a smooth manufactured field; it is not experimental validation.
 - Exact Dirichlet data are applied on the entire boundary. This isolates the interior approximation from uncertain physical boundary loading.
 - The field is polynomial and smooth; it does not test singular stress fields, contact, plasticity, curved geometry or distorted-element robustness.
-- The 5×5 integration rule is the reported primary norm. The 3×3 comparison measures sensitivity; neither is assumed exact without numerical quadrature evidence.
+- The 7×7 integration rule is the reported primary norm. The 3×3 comparison measures sensitivity; neither is assumed exact without numerical quadrature evidence.
 - Passing this MMS does not establish that the separate cantilever's approximate Airy/Saint-Venant reference is an exact global solution.
+
+
+## Distorted-mesh extension
+
+The regular-grid study is the reference family, not evidence of general distorted-mesh robustness. A separate family named `bilinear-angular-checkerboard` is now defined for the Q8 MMS study.
+
+- The physical unit-square boundary remains fixed.
+- Interior corner nodes receive deterministic offsets proportional to the local element spacing, with a fixed dimensionless amplitude of 0.06 at every refinement level.
+- Every midside node is reset to the exact midpoint of its two physical corner nodes. The test therefore uses straight sides and isolates angular/bilinear geometric distortion from curved-side and parasitic midside-node effects.
+- The effective mesh size is `sqrt(area / elementCount)`; mesh-family convergence fits are never pooled.
+- The row records minimum sampled determinant, minimum scaled Jacobian, maximum sampled Jacobian condition number and poor-element count, in addition to the existing equilibrium and solver diagnostics.
+- The distorted family is a project-defined deterministic proxy inspired by fixed-amplitude checkerboard/hourglass distortion studies. It is not claimed to reproduce the exact canonical coordinate map in the GCEE paper.
+
+The test does **not** impose the regular-grid theoretical convergence rates on the distorted family. It first requires valid geometry, finite errors, solver convergence and equilibrium. The measured rates and monotonicity are reported as evidence and reviewed before any acceptance threshold is adopted.
+
+The first automated test set uses 4×4, 8×8 and 12×12 meshes for both plane stress and plane strain. The opt-in evidence workflow runs the five-level sequence (4×4, 8×8, 12×12, 16×16, 24×24) and stores a separate `q8-mms-distorted-stress.json` artifact. Curved-side distortion, random distortion, affine skew controls, Q9 comparison and stiffness quadrature sensitivity remain separate follow-up studies.
