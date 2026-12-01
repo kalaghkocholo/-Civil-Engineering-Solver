@@ -8,16 +8,19 @@ import { getCSTConstitutiveMatrix, type CSTFormulation } from "../plane-stress-c
 import { solveQ8_2D } from "../q8-global";
 
 export type Q8MmsResolution = { divisionsX: number; divisionsY: number };
-export type Q8MmsMeshFamily = "regular" | "affine-skew" | "bilinear-angular-checkerboard";
+export type Q8MmsMeshFamily = "regular" | "affine-skew" | "bilinear-angular-checkerboard" | "seeded-random-corner";
 
 const ANGULAR_VERTEX_OFFSET_RATIO = 0.1;
 const AFFINE_SHEAR_PARAMETER = 0.25;
+const RANDOM_CORNER_OFFSET_RATIO = 0.06;
+const RANDOM_CORNER_SEED = 20261202;
 
 export type Q8MmsStudyRow = {
   formulation: CSTFormulation;
   meshFamily: Q8MmsMeshFamily;
   meshDistortionAmplitude: number;
   meshShearParameter: number;
+  meshRandomSeed: number | null;
   stiffnessIntegrationOrder: 3 | 5;
   effectiveMeshSize: number;
   divisionsX: number;
@@ -73,6 +76,7 @@ export type Q8MmsStudy = {
     meshGeometry: string;
     meshDistortionAmplitude: number;
     meshShearParameter: number;
+    meshRandomSeed: number | null;
     stiffnessIntegrationOrder: 3 | 5;
     bodyForce: "constant nonzero; analytically derived from the quadratic displacement enrichment";
     normQuadrature: "7x7 primary; 3x3 sensitivity diagnostic";
@@ -134,6 +138,63 @@ const GAUSS_RULES = {
 
 function applyAffineSkew(mesh: ReturnType<typeof generateStructuredQ8Rectangle>, shear: number): void {
   for (const node of mesh.nodes) node.x += shear * node.y;
+}
+
+function greatestCommonDivisor(a: number, b: number): number {
+  let x = Math.abs(a), y = Math.abs(b);
+  while (y !== 0) [x, y] = [y, x % y];
+  return x || 1;
+}
+
+function stableCoordinateHash(seed: number, key: string): number {
+  let hash = (0x811c9dc5 ^ seed) >>> 0;
+  for (let i = 0; i < key.length; i++) {
+    hash ^= key.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash / 0x1_0000_0000;
+}
+
+function applySeededRandomCornerDistortion(
+  mesh: ReturnType<typeof generateStructuredQ8Rectangle>,
+  amplitude: number,
+  seed: number
+): void {
+  const { divisionsX, divisionsY } = mesh;
+  const spacingX = LENGTH / divisionsX;
+  const spacingY = HEIGHT / divisionsY;
+  const nodeById = new Map(mesh.nodes.map(node => [node.id, node]));
+  for (let j = 1; j < divisionsY; j++) for (let i = 1; i < divisionsX; i++) {
+    const node = nodeById.get(`Q8N_${2 * i}_${2 * j}`);
+    if (!node) throw new Error(`Q8 MMS random distortion is missing corner node (${i}, ${j}).`);
+    const gx = greatestCommonDivisor(i, divisionsX);
+    const gy = greatestCommonDivisor(j, divisionsY);
+    const coordinateKey = `${i / gx}/${divisionsX / gx}:${j / gy}/${divisionsY / gy}`;
+    const randomX = 2 * stableCoordinateHash(seed, `${coordinateKey}:x`) - 1;
+    const randomY = 2 * stableCoordinateHash(seed, `${coordinateKey}:y`) - 1;
+    node.x += amplitude * spacingX * randomX;
+    node.y += amplitude * spacingY * randomY;
+  }
+
+  // Keep the domain boundary fixed and retain straight physical edges. The
+  // normalized-coordinate hashing makes the pattern reproducible across
+  // resolutions; equal rational coordinates receive equal dimensionless offsets.
+  for (let j = 0; j <= divisionsY; j++) for (let i = 0; i < divisionsX; i++) {
+    const a = nodeById.get(`Q8N_${2 * i}_${2 * j}`);
+    const b = nodeById.get(`Q8N_${2 * (i + 1)}_${2 * j}`);
+    const mid = nodeById.get(`Q8N_${2 * i + 1}_${2 * j}`);
+    if (!a || !b || !mid) throw new Error(`Q8 MMS random distortion is missing horizontal edge nodes (${i}, ${j}).`);
+    mid.x = 0.5 * (a.x + b.x);
+    mid.y = 0.5 * (a.y + b.y);
+  }
+  for (let j = 0; j < divisionsY; j++) for (let i = 0; i <= divisionsX; i++) {
+    const a = nodeById.get(`Q8N_${2 * i}_${2 * j}`);
+    const b = nodeById.get(`Q8N_${2 * i}_${2 * (j + 1)}`);
+    const mid = nodeById.get(`Q8N_${2 * i}_${2 * j + 1}`);
+    if (!a || !b || !mid) throw new Error(`Q8 MMS random distortion is missing vertical edge nodes (${i}, ${j}).`);
+    mid.x = 0.5 * (a.x + b.x);
+    mid.y = 0.5 * (a.y + b.y);
+  }
 }
 
 function applyBilinearAngularCheckerboardDistortion(
@@ -212,6 +273,8 @@ function createMmsModel(
     applyAffineSkew(mesh, AFFINE_SHEAR_PARAMETER);
   } else if (meshFamily === "bilinear-angular-checkerboard") {
     applyBilinearAngularCheckerboardDistortion(mesh, ANGULAR_VERTEX_OFFSET_RATIO);
+  } else if (meshFamily === "seeded-random-corner") {
+    applySeededRandomCornerDistortion(mesh, RANDOM_CORNER_OFFSET_RATIO, RANDOM_CORNER_SEED);
   }
   // The added quadratic displacement terms produce constant exact body-force
   // densities: b = -div(sigma), with sigma = D * epsilon.
@@ -417,8 +480,8 @@ export function runQ8MmsStudy(
     throw new Error("Q8 MMS stiffness integration order must be 3 or 5.");
   }
   if (meshFamily !== "regular" && meshFamily !== "affine-skew"
-    && meshFamily !== "bilinear-angular-checkerboard") {
-    throw new Error("Q8 MMS mesh family must be regular, affine-skew or bilinear-angular-checkerboard.");
+    && meshFamily !== "bilinear-angular-checkerboard" && meshFamily !== "seeded-random-corner") {
+    throw new Error("Q8 MMS mesh family must be regular, affine-skew, bilinear-angular-checkerboard or seeded-random-corner.");
   }
   if (resolutions.length < 3) throw new Error("Q8 MMS study requires at least three mesh levels.");
   for (let i = 0; i < resolutions.length; i++) {
@@ -456,8 +519,10 @@ export function runQ8MmsStudy(
     return {
       formulation,
       meshFamily,
-      meshDistortionAmplitude: meshFamily === "bilinear-angular-checkerboard" ? ANGULAR_VERTEX_OFFSET_RATIO : 0,
+      meshDistortionAmplitude: meshFamily === "bilinear-angular-checkerboard" ? ANGULAR_VERTEX_OFFSET_RATIO
+        : meshFamily === "seeded-random-corner" ? RANDOM_CORNER_OFFSET_RATIO : 0,
       meshShearParameter: meshFamily === "affine-skew" ? AFFINE_SHEAR_PARAMETER : 0,
+      meshRandomSeed: meshFamily === "seeded-random-corner" ? RANDOM_CORNER_SEED : null,
       stiffnessIntegrationOrder,
       effectiveMeshSize: Math.sqrt(1 / (resolution.divisionsX * resolution.divisionsY)),
       divisionsX: resolution.divisionsX,
@@ -529,9 +594,13 @@ export function runQ8MmsStudy(
         ? "Uniform square mesh; straight-sided elements; affine element maps."
         : meshFamily === "affine-skew"
           ? "Unit-square reference grid transformed by x'=x+0.25*y, y'=y; all elements remain affine parallelograms and the physical domain is a parallelogram."
-          : "Fixed-boundary square domain with deterministic interior checkerboard corner offsets of the same alternating sign in x and y, each equal to 0.10*h; straight midsides are reset to physical edge midpoints. This gives canonical angular parameters delta_x=delta_y=0.20 and deliberately excludes curved-side distortion.",
-      meshDistortionAmplitude: meshFamily === "bilinear-angular-checkerboard" ? ANGULAR_VERTEX_OFFSET_RATIO : 0,
+          : meshFamily === "seeded-random-corner"
+            ? "Fixed-boundary square domain; interior corner nodes receive deterministic independent x/y offsets in [-0.06h,+0.06h], keyed by normalized rational coordinates and seed 20261202. Midside nodes are reset to physical edge midpoints; curved-side effects are excluded."
+            : "Fixed-boundary square domain with deterministic interior checkerboard corner offsets of the same alternating sign in x and y, each equal to 0.10*h; straight midsides are reset to physical edge midpoints. This gives canonical angular parameters delta_x=delta_y=0.20 and deliberately excludes curved-side distortion.",
+      meshDistortionAmplitude: meshFamily === "bilinear-angular-checkerboard" ? ANGULAR_VERTEX_OFFSET_RATIO
+        : meshFamily === "seeded-random-corner" ? RANDOM_CORNER_OFFSET_RATIO : 0,
       meshShearParameter: meshFamily === "affine-skew" ? AFFINE_SHEAR_PARAMETER : 0,
+      meshRandomSeed: meshFamily === "seeded-random-corner" ? RANDOM_CORNER_SEED : null,
       stiffnessIntegrationOrder,
       bodyForce: "constant nonzero; analytically derived from the quadratic displacement enrichment",
       normQuadrature: "7x7 primary; 3x3 sensitivity diagnostic",

@@ -13,6 +13,13 @@ const quadratureSensitivityResolutions = [
   { divisionsX: 16, divisionsY: 16 },
   { divisionsX: 24, divisionsY: 24 }
 ];
+const randomDistortionEvidenceResolutions = [
+  { divisionsX: 4, divisionsY: 4 },
+  { divisionsX: 8, divisionsY: 8 },
+  { divisionsX: 12, divisionsY: 12 },
+  { divisionsX: 16, divisionsY: 16 },
+  { divisionsX: 24, divisionsY: 24 }
+];
 const affineSkewEvidenceResolutions = [
   { divisionsX: 4, divisionsY: 4 },
   { divisionsX: 8, divisionsY: 8 },
@@ -134,6 +141,33 @@ describe("Q8 manufactured-solution verification", () => {
     }
   });
 
+  it.each(formulations)("checks seeded random corner distortion reproducibility and mesh quality for %s", formulation => {
+    const study = runQ8MmsStudy(resolutions, formulation, "seeded-random-corner");
+    const repeated = runQ8MmsStudy(resolutions, formulation, "seeded-random-corner");
+    expect(study.assumptions.meshFamily).toBe("seeded-random-corner");
+    expect(study.assumptions.meshRandomSeed).toBe(20261202);
+    expect(study.assumptions.meshDistortionAmplitude).toBe(0.06);
+    expect(study.assumptions.meshGeometry).toContain("normalized rational coordinates");
+    expect(study.rows).toHaveLength(3);
+    for (let i = 0; i < study.rows.length; i++) {
+      const row = study.rows[i], repeatRow = repeated.rows[i];
+      expect(row.meshFamily).toBe("seeded-random-corner");
+      expect(row.meshRandomSeed).toBe(20261202);
+      expect(row.meshDistortionAmplitude).toBe(0.06);
+      expect(row.minimumSampledDeterminantJ).toBeGreaterThan(0);
+      expect(row.minimumScaledJacobian).toBeGreaterThan(0);
+      expect(Number.isFinite(row.maximumJacobianCondition)).toBe(true);
+      expect(row.jacobianStatus).toBe("valid");
+      expect(row.forceBalanceRelative).toBeLessThan(1e-8);
+      expect(row.momentBalanceRelative).toBeLessThan(1e-8);
+      expect(row.solverRelativeResidual).toBeLessThan(1e-8);
+      expect(row.displacementRelativeL2Error7x7).toBe(repeatRow.displacementRelativeL2Error7x7);
+      expect(row.strainEnergyRelativeL2Error7x7).toBe(repeatRow.strainEnergyRelativeL2Error7x7);
+      expect(row.stressRelativeL2Error7x7).toBe(repeatRow.stressRelativeL2Error7x7);
+      expect(row.minimumScaledJacobian).toBe(repeatRow.minimumScaledJacobian);
+    }
+  });
+
   it.each(formulations)("checks the fixed-amplitude bilinear-angular checkerboard family for %s", formulation => {
     const study = runQ8MmsStudy(resolutions, formulation, "bilinear-angular-checkerboard");
     expect(study.assumptions.meshFamily).toBe("bilinear-angular-checkerboard");
@@ -158,6 +192,48 @@ describe("Q8 manufactured-solution verification", () => {
       ]) expect(Number.isFinite(value) && value >= 0).toBe(true);
     }
   });
+
+  it("emits five-level seeded-random distortion evidence for both formulations when explicitly requested", () => {
+    if (process.env.RUN_Q8_MMS_RANDOM_DISTORTION_EVIDENCE !== "1") return;
+    for (const formulation of formulations) {
+      const study = runQ8MmsStudy(randomDistortionEvidenceResolutions, formulation, "seeded-random-corner");
+      const evidence = {
+        schemaVersion: 1,
+        generatedAt: new Date().toISOString(),
+        commit: process.env.GITHUB_SHA ?? "local",
+        assumptions: study.assumptions,
+        displacementErrorLogLogFit: study.displacementErrorLogLogFit,
+        strainEnergyErrorLogLogFit: study.strainEnergyErrorLogLogFit,
+        stressErrorLogLogFit: study.stressErrorLogLogFit,
+        nodalInterpolationDisplacementErrorLogLogFit: study.nodalInterpolationDisplacementErrorLogLogFit,
+        nodalInterpolationStrainEnergyErrorLogLogFit: study.nodalInterpolationStrainEnergyErrorLogLogFit,
+        nodalInterpolationStressErrorLogLogFit: study.nodalInterpolationStressErrorLogLogFit,
+        rows: study.rows
+      };
+      console.log("Q8_MMS_RANDOM_DISTORTION_JSON " + JSON.stringify(evidence));
+      expect(study.rows).toHaveLength(5);
+      for (const row of study.rows) {
+        expect(row.nodalDofs).toBeLessThanOrEqual(8000);
+        expect(row.meshRandomSeed).toBe(20261202);
+        expect(row.meshDistortionAmplitude).toBe(0.06);
+        expect(row.jacobianStatus).toBe("valid");
+        expect(row.minimumSampledDeterminantJ).toBeGreaterThan(0);
+        expect(row.minimumScaledJacobian).toBeGreaterThan(0);
+        expect(Number.isFinite(row.maximumJacobianCondition)).toBe(true);
+        expect(row.forceBalanceRelative).toBeLessThan(1e-8);
+        expect(row.momentBalanceRelative).toBeLessThan(1e-8);
+        expect(row.solverRelativeResidual).toBeLessThan(1e-8);
+        for (const value of [
+          row.displacementRelativeL2Error7x7,
+          row.strainEnergyRelativeL2Error7x7,
+          row.stressRelativeL2Error7x7,
+          row.nodalInterpolationDisplacementRelativeL2Error7x7,
+          row.nodalInterpolationStrainEnergyRelativeL2Error7x7,
+          row.nodalInterpolationStressRelativeL2Error7x7
+        ]) expect(Number.isFinite(value) && value >= 0).toBe(true);
+      }
+    }
+  }, 480_000);
 
   it("emits full five-level MMS evidence for both formulations when explicitly requested", () => {
     if (process.env.RUN_Q8_MMS_STRESS_EVIDENCE !== "1") return;
