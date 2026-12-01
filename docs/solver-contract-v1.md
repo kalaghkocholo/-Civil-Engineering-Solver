@@ -102,3 +102,15 @@ Engineering verification remains independent: patch tests, manufactured solution
 - no automatic method switching after a failed solve
 - no AI/ML authority over numerical acceptance
 - no claim of industrial qualification from interface tests alone
+
+## Shared continuum post-processing
+
+`src/fem/solver-postprocess.ts` projects completed Solver Contract v1 results into a family-agnostic, read-only view for CST, Q4 and Q8:
+
+- common node, displacement and reaction records
+- common element topology and material identity
+- raw integration-point stress, strain, natural coordinates, Jacobian determinant and physical position
+- solver diagnostics, equilibrium metrics, solver details and engine provenance
+- common nodal displacement/reaction scalar fields and integration-point stress/strain scalar fields
+
+The view enforces family-specific integration-point counts (one for CST, four for Q4, and nine or twenty-five for Q8), checks entity coverage and finite values, and retains the original point order. It does **not** extrapolate, average, smooth, or recover stresses to nodes. Existing CST/Q4 recovery algorithms remain separate, explicitly labelled operations; Q8 nodal recovery is not implied by this shared projection. Arithmetic element summaries and contour interpolation are also intentionally outside this raw-data adapter until their numerical meaning and discontinuity handling are specified.
