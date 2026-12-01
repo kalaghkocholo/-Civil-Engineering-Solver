@@ -119,7 +119,7 @@ export type Q8SolverOptions = {
   integrationOrder?: 3 | 5; boundaryIntegrationOrder?: 3 | 5;
   ordering?: "natural" | "rcm" | "minimum-degree"; maxDof?: number; allowUncertainJacobian?: boolean;
 };
-export type Q8ContractSolveResult = Q8GlobalSolveResult & { contractResults: SolverResultData };
+export type Q8ContractSolveResult = Q8GlobalSolveResult & { contractResults: SolverResultData; contractModel: SolverModelEnvelope; contractEnvelope: SolverResultEnvelope };
 
 /** Backward-compatible API; Q8 execution now crosses Solver Contract v1. */
 export async function solveQ8_2DInWorker(
@@ -159,7 +159,7 @@ export async function solveQ8WithContractInWorker(
     const messages = envelope.diagnostics.filter(item => item.severity === "error").map(item => item.message);
     throw new Error(messages.join(" ") || `Q8 solver contract execution ended with status ${envelope.status}.`);
   }
-  return { ...restoreQ8GlobalSolveResult(model, envelope.results, integrationOrder), contractResults: envelope.results };
+  return { ...restoreQ8GlobalSolveResult(model, envelope.results, integrationOrder), contractResults: envelope.results, contractModel: request.model, contractEnvelope: envelope };
 }
 
 export function restoreQ8GlobalSolveResult(

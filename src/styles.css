@@ -332,3 +332,13 @@
 .contract-results-pagination div { display:flex; gap:7px; }
 .contract-results-pagination button { padding:6px 10px; border:1px solid var(--line,#43505d); border-radius:6px; background:var(--surface,#172431); color:inherit; cursor:pointer; }
 .contract-results-pagination button:disabled { opacity:.4; cursor:not-allowed; }
+
+/* Initial contract-backed Q8 workspace */
+.q8-load-editor{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;padding:12px 18px}
+.q8-load-editor label{display:grid;gap:5px;color:#8499a8;font-size:8px;letter-spacing:.7px}
+.q8-load-editor input{width:100%;min-width:0;background:#101c26;border:1px solid #344955;border-radius:4px;padding:8px;color:#e3edf2;font:inherit;font-size:10px}
+.q8-topology{display:grid;grid-template-columns:minmax(180px,1fr) minmax(200px,1fr);gap:18px;align-items:center;padding:16px 20px}
+.q8-topology svg{width:100%;max-height:270px;overflow:visible}
+.q8-topology p{color:#aab9c3;font-size:11px;line-height:1.6;margin:5px 0 14px}
+.q8-topology b{font-size:10px;color:#9bd9ca;letter-spacing:.06em}
+@media(max-width:620px){.q8-topology{grid-template-columns:1fr}.q8-topology svg{max-height:210px}}
