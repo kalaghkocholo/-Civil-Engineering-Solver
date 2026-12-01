@@ -352,7 +352,7 @@ All 24 fitted error sequences were monotonically decreasing, with every fitted R
 
 Across the four studies, the minimum scaled Jacobian was 0.9716 for the interior family and 0.9928 for the boundary family. The maximum sampled mapping-Jacobian condition number was 1.3158. Maximum Q8/Q9 solver relative residuals were below 1.93e-15, normalized force residuals below 6.38e-13, and normalized moment residuals below 4.47e-13. The largest Q9 free-system dimension was 4418 DOFs. All 9×9 sampled Q9 geometry-quality grids had positive Jacobians.
 
-**Scope and implementation boundary:** the Q9 solver is currently an MMS comparison kernel, not yet a general-purpose Q9 production element, editor, worker-contract or serialization feature. Q9 uses 3×3 stiffness integration in this study; an independent 5×5 stiffness sensitivity remains outstanding. The Q9 Jacobian checks are sampled-grid checks, not a formal interval certificate. These results are not universal Q8/Q9 rates, nor do they establish a general superiority ranking.
+**Scope and implementation boundary:** the Q9 solver is currently an MMS comparison kernel, not yet a general-purpose Q9 production element, editor, worker-contract or serialization feature. A subsequent matched 3×3 versus 5×5 stiffness-quadrature sensitivity is recorded in the next subsection; the Q9 implementation remains an MMS comparison kernel only. The Q9 Jacobian checks are sampled-grid checks, not a formal interval certificate. These results are not universal Q8/Q9 rates, nor do they establish a general superiority ranking.
 
 ### Q9 stiffness-quadrature sensitivity evidence
 
@@ -370,7 +370,7 @@ Five mesh levels (4×4, 8×8, 12×12, 16×16, 24×24) were evaluated for both pl
 | Tangential boundary | Plane stress | 2.5350 / 2.5352 | 1.5938 / 1.5938 | 1.5954 / 1.5954 |
 | Tangential boundary | Plane strain | 2.5295 / 2.5297 | 1.5947 / 1.5947 | 1.5978 / 1.5977 |
 
-All 24 fitted error sequences (four studies × three QoIs × two quadrature rules) decreased monotonically. The minimum fitted R² was 0.9997146. The maximum relative difference between the 3×3 and 5×5 nodal displacement fields was 7.374e-5 (0.007374%). Across the 20 mesh rows, the maximum relative differences in the independently evaluated error norms were 0.3176% for displacement, 0.01012% for strain energy and 0.00705% for tensor stress. The largest difference in a fitted convergence order was 0.00162 for displacement; energy and stress order differences were smaller than 4.3e-5.
+All 24 fitted error sequences (four studies × three QoIs × two quadrature rules) decreased monotonically. The minimum fitted R² was 0.9997146. The maximum relative difference between the 3×3 and 5×5 nodal displacement fields was 7.374e-5 (0.007374%). Across the 20 mesh rows, the maximum relative differences in the independently evaluated error norms were 0.3175% for displacement, 0.01012% for strain energy and 0.00705% for tensor stress. The largest difference in a fitted convergence order was 0.00162 for displacement; energy and stress order differences were smaller than 4.3e-5.
 
 | Quality / residual metric | Maximum or minimum across the four studies |
 |---|---:|
