@@ -55,12 +55,13 @@ if [[ "$NINJA_ACTUAL" != "$NINJA_VERSION" ]]; then
   echo "Ninja version mismatch; ensure the pinned Python-installed Ninja is first on PATH." >&2
   exit 23
 fi
-EMCC_VERSION="$(emcc --version | head -n 1)"
-echo "Checking Emscripten: expected suffix '$EMSDK_VERSION'; found '$EMCC_VERSION'"
-case "$EMCC_VERSION" in
-  *" $EMSDK_VERSION") ;;
-  *) echo "Unexpected Emscripten version: $EMCC_VERSION" >&2; exit 21 ;;
-esac
+EMCC_VERSION_LINE="$(emcc --version | head -n 1)"
+EMCC_ACTUAL="$(printf '%s\n' "$EMCC_VERSION_LINE" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)"
+echo "Checking Emscripten: expected '$EMSDK_VERSION'; found '${EMCC_ACTUAL:-unrecognized}' ($EMCC_VERSION_LINE)"
+if [[ "$EMCC_ACTUAL" != "$EMSDK_VERSION" ]]; then
+  echo "Unexpected Emscripten version: $EMCC_VERSION_LINE" >&2
+  exit 21
+fi
 
 configure_suite_sparse() {
   local build_dir="$1"

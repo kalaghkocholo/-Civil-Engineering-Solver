@@ -280,7 +280,10 @@ export function assessQ8MeshQuality(
       if (!(scale > 0) || !Number.isFinite(scale)) throw new Error(`Q8 element ${element.id} has a degenerate Jacobian.`);
       const a = j00 / scale, b = j01 / scale, c = j10 / scale, d = j11 / scale;
       const normalizedDeterminant = a * d - b * c;
-      const scaledJacobian = normalizedDeterminant / (Math.hypot(a, c) * Math.hypot(b, d));
+      const columnNormProduct = Math.hypot(a, c) * Math.hypot(b, d);
+      // A zero Jacobian on the reference boundary is a certifiable
+      // degeneracy/uncertainty case, not a NaN in the quality diagnostic.
+      const scaledJacobian = columnNormProduct > 0 ? normalizedDeterminant / columnNormProduct : 0;
       const frobeniusSquared = a * a + b * b + c * c + d * d;
       const discriminant = Math.sqrt(Math.max(0, frobeniusSquared ** 2 - 4 * normalizedDeterminant ** 2));
       const sigmaMax = Math.sqrt(0.5 * (frobeniusSquared + discriminant));

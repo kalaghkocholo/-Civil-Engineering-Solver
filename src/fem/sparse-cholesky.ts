@@ -241,31 +241,54 @@ function solveSparseCholeskyInternal(
     work[k].clear();
   }
 
-  const forward = Array(n).fill(0) as number[];
-  for (let i = 0; i < n; i++) {
-    let value = factorRhs[i];
-    for (const [j, coefficient] of lower[i]) {
-      if (j >= i) break;
-      value -= coefficient * forward[j];
+  const solveWithFactor = (permutedRhs: number[]): number[] => {
+    const forward = Array(n).fill(0) as number[];
+    for (let i = 0; i < n; i++) {
+      let value = permutedRhs[i];
+      for (const [j, coefficient] of lower[i]) {
+        if (j >= i) break;
+        value -= coefficient * forward[j];
+      }
+      forward[i] = value / lower[i].get(i)!;
     }
-    forward[i] = value / lower[i].get(i)!;
-  }
-  const permutedSolution = Array(n).fill(0) as number[];
-  for (let i = n - 1; i >= 0; i--) {
-    let value = forward[i];
-    for (let row = i + 1; row < n; row++) {
-      const coefficient = lower[row].get(i);
-      if (coefficient !== undefined) value -= coefficient * permutedSolution[row];
+    const result = Array(n).fill(0) as number[];
+    for (let i = n - 1; i >= 0; i--) {
+      let value = forward[i];
+      for (let row = i + 1; row < n; row++) {
+        const coefficient = lower[row].get(i);
+        if (coefficient !== undefined) value -= coefficient * result[row];
+      }
+      result[i] = value / lower[i].get(i)!;
     }
-    permutedSolution[i] = value / lower[i].get(i)!;
-  }
-  const solution = Array(n).fill(0) as number[];
-  permuted.order.forEach((original, index) => { solution[original] = permutedSolution[index]; });
-
-  const product = multiplyLowerSymmetric(matrix, solution);
-  const residual = rhs.map((value, index) => value - product[index]);
+    return result;
+  };
+  const unpermute = (values: number[]): number[] => {
+    const result = Array(n).fill(0) as number[];
+    permuted.order.forEach((original, index) => { result[original] = values[index]; });
+    return result;
+  };
+  let solution = unpermute(solveWithFactor(factorRhs));
   const rhsNorm = vectorNorm(rhs);
-  const relativeResidual = rhsNorm === 0 ? vectorNorm(residual) : vectorNorm(residual) / rhsNorm;
+  let residual = rhs.map((value, index) => value - multiplyLowerSymmetric(matrix, solution)[index]);
+  let relativeResidual = rhsNorm === 0 ? vectorNorm(residual) : vectorNorm(residual) / rhsNorm;
+
+  // Iterative refinement reuses the computed Cholesky factor. It improves
+  // backward accuracy without changing the matrix, pivot policy or ordering.
+  for (let iteration = 0; iteration < 3 && relativeResidual > 1e-12; iteration++) {
+    const correctionPermuted = solveWithFactor(permuted.order.map(original => residual[original]));
+    const correction = unpermute(correctionPermuted);
+    const candidate = solution.map((value, index) => value + correction[index]);
+    const candidateProduct = multiplyLowerSymmetric(matrix, candidate);
+    const candidateResidual = rhs.map((value, index) => value - candidateProduct[index]);
+    const candidateResidualNorm = vectorNorm(candidateResidual);
+    const candidateRelativeResidual = rhsNorm === 0
+      ? candidateResidualNorm
+      : candidateResidualNorm / rhsNorm;
+    if (!(candidateRelativeResidual < relativeResidual)) break;
+    solution = candidate;
+    residual = candidateResidual;
+    relativeResidual = candidateRelativeResidual;
+  }
   if (!Number.isFinite(relativeResidual)) throw new Error("Sparse Cholesky produced a non-finite residual.");
   const factorNonzeros = lower.reduce((sum, row) => sum + row.size, 0);
   return {

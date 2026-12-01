@@ -639,6 +639,12 @@ export function runQ8CantileverStudy(
   suppliedOptions: Q8CantileverOptions = {}
 ): Q8CantileverStudy {
   if (resolutions.length < 2) throw new Error("Q8 cantilever study requires at least two mesh resolutions.");
+  for (const resolution of resolutions) {
+    if (!Number.isSafeInteger(resolution.divisionsX) || resolution.divisionsX < 1
+      || !Number.isSafeInteger(resolution.divisionsY) || resolution.divisionsY < 1) {
+      throw new Error("Q8 cantilever mesh requires positive integer X and Y divisions.");
+    }
+  }
   for (let index = 1; index < resolutions.length; index += 1) {
     const previous = resolutions[index - 1];
     const current = resolutions[index];
