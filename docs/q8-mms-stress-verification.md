@@ -20,7 +20,7 @@ B        = 0.25*A
 C        = 0.35*A
 ```
 
-The real part of a complex analytic polynomial is harmonic, so `laplacian(phi)=0`. The manufactured displacement adds a quadratic enrichment `[B*x^2,C*y^2]`, with `B=0.25A` and `C=0.35A`. The resulting constant body-force density is derived from the selected constitutive matrix: `bx=-2*B*D11`, `by=-2*C*D22`.
+The real part of a complex analytic polynomial is harmonic, so `laplacian(phi)=0`. The manufactured displacement adds a quadratic enrichment `[B*x^2,C*y^2]`, with `B=4A` and `C=4A`. The resulting constant body-force density is derived from the selected constitutive matrix: `bx=-2*B*D11`, `by=-2*C*D22`.
 
 The displacement field is
 

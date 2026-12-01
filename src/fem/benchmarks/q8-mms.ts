@@ -74,8 +74,8 @@ export type Q8MmsStudy = {
 };
 
 const AMPLITUDE = 1e-7;
-const QUADRATIC_UX_COEFFICIENT = 0.25 * AMPLITUDE;
-const QUADRATIC_UY_COEFFICIENT = 0.35 * AMPLITUDE;
+const QUADRATIC_UX_COEFFICIENT = 4 * AMPLITUDE;
+const QUADRATIC_UY_COEFFICIENT = 4 * AMPLITUDE;
 const LENGTH = 1;
 const HEIGHT = 1;
 const THICKNESS = 0.1;
@@ -478,7 +478,7 @@ export function runQ8MmsStudy(
       meshDistortionAmplitude: meshFamily === "bilinear-angular-checkerboard" ? ANGULAR_VERTEX_OFFSET_RATIO : 0,
       bodyForce: "constant nonzero; analytically derived from the quadratic displacement enrichment",
       normQuadrature: "7x7 primary; 3x3 sensitivity diagnostic",
-      note: "The manufactured displacement is u=grad(phi)+[B*x^2,C*y^2], where phi=A*Re((x+i*y)^5), B=0.25*A and C=0.35*A. The harmonic-potential part satisfies homogeneous Navier equilibrium. The quadratic enrichment contributes constant body-force densities bx=-2*B*D11 and by=-2*C*D22 for the selected plane-stress or plane-strain constitutive matrix D. Exact displacement is prescribed on all four boundaries and the constant body force is integrated elementwise. Displacement L2, constitutive strain-energy and tensor stress L2 norms are integrated independently at 7x7 Gauss points; 3x3 is retained as a quadrature-sensitivity diagnostic. The log-log fits are descriptive and are not presented as GCI or proof of the asymptotic regime."
+      note: "The manufactured displacement is u=grad(phi)+[B*x^2,C*y^2], where phi=A*Re((x+i*y)^5), B=4*A and C=4*A. The harmonic-potential part satisfies homogeneous Navier equilibrium. The quadratic enrichment contributes constant body-force densities bx=-2*B*D11 and by=-2*C*D22 for the selected plane-stress or plane-strain constitutive matrix D. Exact displacement is prescribed on all four boundaries and the constant body force is integrated elementwise. Displacement L2, constitutive strain-energy and tensor stress L2 norms are integrated independently at 7x7 Gauss points; 3x3 is retained as a quadrature-sensitivity diagnostic. The log-log fits are descriptive and are not presented as GCI or proof of the asymptotic regime."
     },
     displacementErrorLogLogFit: fitMetric(rows, "displacementRelativeL2Error7x7"),
     strainEnergyErrorLogLogFit: fitMetric(rows, "strainEnergyRelativeL2Error7x7"),

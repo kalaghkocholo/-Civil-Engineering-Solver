@@ -16,11 +16,11 @@ and define a manufactured displacement by adding a quadratic enrichment to its g
 
 `u_y=A(-20x^3y+20xy^3)+C y^2`
 
-The potential is harmonic, so `Δφ=0`; its gradient is the zero-body-force part of the solution. The quadratic enrichment uses `B=0.25A` and `C=0.35A`. Its constant body-force density is derived analytically from the selected constitutive matrix `D`: `b_x=-2 B D_11`, `b_y=-2 C D_22`. The same exact displacement is prescribed on all four boundaries; the nonzero constant body force is integrated elementwise and interior degrees of freedom are solved by the FEM model. This verifies the Q8 body-force assembly path as well as the displacement-to-strain/stress path.
+The potential is harmonic, so `Δφ=0`; its gradient is the zero-body-force part of the solution. The quadratic enrichment uses `B=4A` and `C=4A`. Its constant body-force density is derived analytically from the selected constitutive matrix `D`: `b_x=-2 B D_11`, `b_y=-2 C D_22`. The same exact displacement is prescribed on all four boundaries; the nonzero constant body force is integrated elementwise and interior degrees of freedom are solved by the FEM model. This verifies the Q8 body-force assembly path as well as the displacement-to-strain/stress path.
 
 For plane stress, the exact stress is evaluated from the full enriched strain through the plane-stress constitutive matrix. With `S=EA/(1+ν)`, the harmonic part is `σ_xx^h=S(20x^3-60xy^2)`, `σ_yy^h=-σ_xx^h`, `τ_xy^h=S(-60x^2y+20y^3)`. The quadratic enrichment adds `σ_xx^q=2E(Bx+νCy)/(1-ν²)` and `σ_yy^q=2E(νBx+Cy)/(1-ν²)`; it adds no shear stress. Plane-strain exact stress is likewise computed from the same exact strain and the plane-strain constitutive matrix.
 
-The implementation uses A=1e-7, B=0.25A, C=0.35A, E=200 GPa, nu=0.3, thickness=0.1 and a unit square domain. The amplitude keeps the displacements and stresses in a numerically useful range; it does not change the linear verification problem.
+The implementation uses A=1e-7, B=4A, C=4A, E=200 GPa, nu=0.3, thickness=0.1 and a unit square domain. The amplitude keeps the displacements and stresses in a numerically useful range; it does not change the linear verification problem.
 
 ## Numerical integration and error
 

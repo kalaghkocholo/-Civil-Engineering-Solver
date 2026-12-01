@@ -208,24 +208,38 @@ The first distorted family is a project-defined fixed-amplitude bilinear-angular
 - straight-sided Q8 geometry;
 - independent plane-stress and plane-strain studies;
 - same displacement, energy and tensor stress norms as the regular study;
-- minimum sampled detJ, minimum scaled Jacobian, maximum mapping-Jacobian condition number and poor-element count retained in each row.
+- minimum sampled detJ, minimum scaled Jacobian, maximum mapping-Jacobian condition number and poor-element count retained in each row;
+- a harmonic fifth-degree potential field enriched by quadratic displacement terms B=C=4A, producing constant nonzero body-force densities derived separately for plane stress and plane strain.
 
 This is a fixed-boundary adaptation of the canonical checkerboard vertex mode, not a byte-for-byte reproduction of the paper's complete mesh generator. Both coordinate components use the same alternating sign, and the vertex offset eK/h=0.10 corresponds to delta_x=delta_y=0.20. The outer square boundary is held fixed to preserve one physical domain across all refinements.
 
-An earlier exploratory proxy used different x/y sign patterns and eK/h=0.06. Its five-level run (workflow 46737184762, commit a4e06ed9) showed near-optimal fitted orders (approximately 2.89 in displacement and 1.93 in the energy and stress norms). That result did not demonstrate the expected canonical angular-distortion mechanism; it exposed that the initial proxy pattern was insufficiently faithful. The current implementation corrects the vertex displacement to the same alternating sign in both coordinates and raises the offset to eK/h=0.10. The next evidence run, not the exploratory run, is the basis for judging this corrected family.
+An earlier exploratory proxy used different x/y sign patterns and eK/h=0.06. Its five-level run (workflow 46737184762, commit a4e06ed9) showed near-optimal fitted orders (approximately 2.89 in displacement and 1.93 in the energy and stress norms). That result did not demonstrate the expected canonical angular-distortion mechanism; it exposed that the initial proxy pattern was insufficiently faithful. The current implementation corrects the vertex displacement to the same alternating sign in both coordinates and raises the offset to eK/h=0.10.
+
+### Preliminary six-level evidence (initial body-force enrichment)
+
+The six-level distorted-mesh workflow at [run 46738531654](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46738531654), commit `9d366191b5471e70dec36059b78381cbb204b868`, verified the first nonzero-body-force version with B=0.25A and C=0.35A. The retained artifact was `15536946389`.
+
+| Metric | Plane stress | Plane strain |
+|---|---:|---:|
+| Displacement L2 fitted order | 2.7323 | 2.7348 |
+| Strain-energy fitted order | 1.6048 | 1.6015 |
+| Tensor stress fitted order | 1.5986 | 1.5898 |
+
+All six error sequences decreased monotonically. At 24×24 to 32×32, pairwise energy orders were 1.306 and 1.292, and stress orders were 1.279 and 1.246 for plane stress and plane strain respectively. The minimum scaled Jacobian was 0.8824, maximum sampled mapping-Jacobian condition number was 1.6667, and no poor elements were flagged. Force-balance residuals remained below 2.1e-12 and solver relative residuals below 3.1e-15.
+
+This first nonzero-body-force run verified the constant body-force assembly path, but its quadratic enrichment was still small relative to the quartic harmonic field. The current source therefore strengthens the enrichment to B=C=4A; the new workflow run is the evidence for the current formulation. Do not mix the preliminary coefficients and rates with the strengthened-field results.
 
 ### Follow-up sequence
 
-1. Execute and inspect the six-level fixed-amplitude bilinear-angular family (4×4 through 32×32).
+1. Execute and inspect the six-level fixed-amplitude bilinear-angular family with B=C=4A (4×4 through 32×32).
 2. Add affine-skew control.
-3. Add a nonzero-body-force MMS to verify volume-load assembly.
-4. Add stiffness 3×3 versus 5×5 sensitivity on identical distorted meshes.
-5. Add controlled-random family with recorded seed and fixed dimensionless amplitude.
-6. Add physical curved-side and parasitic curved-side families separately.
-7. Add tangential midside-offset family.
-8. Add matched Q8/Q9 comparison on identical geometry.
-9. Prototype GCEE only as an experimental a-priori interpolation indicator; compare against exact interpolation and MMS errors before considering recovery-based estimates.
-10. Evaluate Direct Serendipity and C-GFEM as independent future formulations, not as changes to the Q8 implementation.
+3. Add stiffness 3×3 versus 5×5 sensitivity on identical distorted meshes.
+4. Add controlled-random family with recorded seed and fixed dimensionless amplitude.
+5. Add physical curved-side and parasitic curved-side families separately.
+6. Add tangential midside-offset family.
+7. Add matched Q8/Q9 comparison on identical geometry.
+8. Prototype GCEE only as an experimental a-priori interpolation indicator; compare against exact interpolation and MMS errors before considering recovery-based estimates.
+9. Evaluate Direct Serendipity and C-GFEM as independent future formulations, not as changes to the Q8 implementation.
 
 ## 9. Acceptance policy
 
