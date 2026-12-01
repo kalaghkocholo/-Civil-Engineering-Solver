@@ -19,7 +19,7 @@ export default function handler(req, res) {
   const safeUrl = escapeHtml(authUrl), safeKey = escapeHtml(key), safeId = escapeHtml(id), safeEmail = escapeHtml(allowedEmail.trim().toLowerCase());
   res.end(`<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Authorize Civil CircleCI</title><style>body{font:16px/1.7 system-ui,sans-serif;max-width:620px;margin:36px auto;padding:0 18px;color:#17202a}input,button{box-sizing:border-box;width:100%;font:inherit;margin:8px 0;padding:12px;border:1px solid #9aa4ad;border-radius:8px}button{background:#17202a;color:white;font-weight:600;cursor:pointer}.panel{padding:16px;border:1px solid #ddd;border-radius:12px}#status{overflow-wrap:anywhere}.muted{color:#59636e;font-size:14px}</style><main><h1>Civil CircleCI — دسترسی خواندنی</h1><p>برای ورود، لینک یک‌بارمصرف به ایمیل حساب مجاز Civil فرستاده می‌شود. پس از بازکردن لینک، به همین صفحه برمی‌گردی و می‌توانی درخواست دسترسی خواندنی را بررسی و تأیید یا رد کنی. این اتصال امکان اجرای مجدد یا لغو Jobها را ندارد.</p><section class="panel"><form id="send-link"><label for="email">ایمیل حساب مجاز</label><input id="email" type="email" value="${safeEmail}" readonly autocomplete="username"><button type="submit">ارسال لینک ورود به ایمیل</button></form><div id="approval" hidden><p id="client"></p><button id="approve">تأیید دسترسی خواندنی</button><button id="deny" type="button">رد درخواست</button></div><p id="status" role="status" aria-live="polite"></p><p class="muted">لینک ورود را فقط خودت باز کن. آن را برای هیچ‌کس ارسال نکن.</p></section></main><script type="module">
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-const supabase = createClient("${safeUrl}", "${safeKey}", { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "pkce" } });
+const supabase = createClient("${safeUrl}", "${safeKey}", { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: "pkce" } });
 const authorizationId = "${safeId}";
 const allowedEmail = "${safeEmail}";
 const sendForm = document.getElementById("send-link"), approval = document.getElementById("approval"), status = document.getElementById("status"), clientText = document.getElementById("client");
@@ -53,6 +53,35 @@ supabase.auth.onAuthStateChange((event, session) => {
     void loadDetails();
   }
 });
+async function initializeAuth() {
+  const callbackUrl = new URL(window.location.href);
+  const authCode = callbackUrl.searchParams.get("code");
+  if (authCode) {
+    callbackUrl.searchParams.delete("code");
+    window.history.replaceState({}, "", callbackUrl.pathname + callbackUrl.search + callbackUrl.hash);
+    status.textContent = "در حال تکمیل ورود امن…";
+    const { data, error } = await supabase.auth.exchangeCodeForSession(authCode);
+    if (error) {
+      status.textContent = "تکمیل ورود انجام نشد: " + error.message + ". اگر لینک را در مرورگر دیگری باز کرده‌ای، اتصال را از همان مرورگری که درخواست ورود را شروع کرده‌ای دوباره آغاز کن.";
+      return;
+    }
+    if (data?.session?.user?.email?.toLowerCase() === allowedEmail) {
+      await loadDetails();
+    } else {
+      status.textContent = "ورود انجام شد، اما حساب واردشده با حساب مجاز Civil مطابقت ندارد.";
+    }
+    return;
+  }
+  const { data, error } = await supabase.auth.getSession();
+  if (error) {
+    status.textContent = "بررسی نشست ورود ناموفق بود: " + error.message;
+    return;
+  }
+  if (data?.session?.user?.email?.toLowerCase() === allowedEmail) {
+    await loadDetails();
+  }
+}
+void initializeAuth();
 document.getElementById("approve").addEventListener("click", async () => {
   status.textContent = "در حال ثبت تأیید…";
   const { data, error } = await supabase.auth.oauth.approveAuthorization(authorizationId);
