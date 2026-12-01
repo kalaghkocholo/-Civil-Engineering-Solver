@@ -352,7 +352,9 @@ function createMmsModel(
   divisionsX: number,
   divisionsY: number,
   formulation: CSTFormulation,
-  meshFamily: Q8MmsMeshFamily
+  meshFamily: Q8MmsMeshFamily,
+  randomSeed = RANDOM_CORNER_SEED,
+  randomAmplitude = RANDOM_CORNER_OFFSET_RATIO
 ): Q8Model2D {
   const material = {
     id: "Q8 MMS isotropic material",
@@ -368,7 +370,7 @@ function createMmsModel(
   } else if (meshFamily === "bilinear-angular-checkerboard") {
     applyBilinearAngularCheckerboardDistortion(mesh, ANGULAR_VERTEX_OFFSET_RATIO);
   } else if (meshFamily === "seeded-random-corner") {
-    applySeededRandomCornerDistortion(mesh, RANDOM_CORNER_OFFSET_RATIO, RANDOM_CORNER_SEED);
+    applySeededRandomCornerDistortion(mesh, randomAmplitude, randomSeed);
   } else if (meshFamily === "physical-curved-top") {
     applyPhysicalCurvedTopGeometry(mesh, PHYSICAL_CURVED_TOP_AMPLITUDE);
   } else if (meshFamily === "parasitic-interior-curved-sides") {
@@ -567,6 +569,11 @@ function fitMetric(
   };
 }
 
+export type Q8MmsStudyOptions = {
+  randomSeed?: number;
+  randomDistortionAmplitude?: number;
+};
+
 export function runQ8MmsStudy(
   resolutions: Q8MmsResolution[] = [
     { divisionsX: 4, divisionsY: 4 },
@@ -577,8 +584,19 @@ export function runQ8MmsStudy(
   ],
   formulation: CSTFormulation = "plane-stress",
   meshFamily: Q8MmsMeshFamily = "regular",
-  stiffnessIntegrationOrder: 3 | 5 = 3
+  stiffnessIntegrationOrder: 3 | 5 = 3,
+  options: Q8MmsStudyOptions = {}
 ): Q8MmsStudy {
+  const randomSeed = options.randomSeed ?? RANDOM_CORNER_SEED;
+  const randomAmplitude = options.randomDistortionAmplitude ?? RANDOM_CORNER_OFFSET_RATIO;
+  if (meshFamily === "seeded-random-corner") {
+    if (!Number.isSafeInteger(randomSeed) || randomSeed < 0 || randomSeed > 0xffffffff) {
+      throw new Error("Q8 MMS random seed must be an unsigned 32-bit integer.");
+    }
+    if (!Number.isFinite(randomAmplitude) || randomAmplitude <= 0 || randomAmplitude > 0.2) {
+      throw new Error("Q8 MMS random distortion amplitude must be in (0, 0.2].");
+    }
+  }
   if (formulation !== "plane-stress" && formulation !== "plane-strain") {
     throw new Error("Q8 MMS formulation must be plane-stress or plane-strain.");
   }
@@ -605,7 +623,9 @@ export function runQ8MmsStudy(
   }
 
   const rawRows = resolutions.map(resolution => {
-    const model = createMmsModel(resolution.divisionsX, resolution.divisionsY, formulation, meshFamily);
+    const model = createMmsModel(
+      resolution.divisionsX, resolution.divisionsY, formulation, meshFamily, randomSeed, randomAmplitude
+    );
     const started = performance.now();
     const result = solveQ8_2D(model, formulation, { integrationOrder: stiffnessIntegrationOrder, maxDof: 8000 });
     const elapsedMs = performance.now() - started;
@@ -628,13 +648,13 @@ export function runQ8MmsStudy(
       formulation,
       meshFamily,
       meshDistortionAmplitude: meshFamily === "bilinear-angular-checkerboard" ? ANGULAR_VERTEX_OFFSET_RATIO
-        : meshFamily === "seeded-random-corner" ? RANDOM_CORNER_OFFSET_RATIO
+        : meshFamily === "seeded-random-corner" ? randomAmplitude
           : meshFamily === "physical-curved-top" ? PHYSICAL_CURVED_TOP_AMPLITUDE
             : meshFamily === "parasitic-interior-curved-sides" ? PARASITIC_MIDSIDE_OFFSET_RATIO
             : meshFamily === "tangential-interior-midsides" || meshFamily === "tangential-boundary-midsides"
               ? TANGENTIAL_MIDSIDE_OFFSET_RATIO : 0,
       meshShearParameter: meshFamily === "affine-skew" ? AFFINE_SHEAR_PARAMETER : 0,
-      meshRandomSeed: meshFamily === "seeded-random-corner" ? RANDOM_CORNER_SEED : null,
+      meshRandomSeed: meshFamily === "seeded-random-corner" ? randomSeed : null,
       stiffnessIntegrationOrder,
       effectiveMeshSize: Math.sqrt(
         (meshFamily === "physical-curved-top"
@@ -711,7 +731,7 @@ export function runQ8MmsStudy(
         : meshFamily === "affine-skew"
           ? "Unit-square reference grid transformed by x'=x+0.25*y, y'=y; all elements remain affine parallelograms and the physical domain is a parallelogram."
           : meshFamily === "seeded-random-corner"
-            ? "Fixed-boundary square domain; interior corner nodes receive deterministic independent x/y offsets in [-0.06h,+0.06h], keyed by normalized rational coordinates and seed 20261202. Midside nodes are reset to physical edge midpoints; curved-side effects are excluded."
+            ? `Fixed-boundary square domain; interior corner nodes receive deterministic independent x/y offsets in [-${randomAmplitude}h,+${randomAmplitude}h], keyed by normalized rational coordinates and seed ${randomSeed}. Midside nodes are reset to physical edge midpoints; curved-side effects are excluded.`
             : meshFamily === "physical-curved-top"
               ? "Geometry-consistent curved physical domain mapped by x'=x, y'=y*(1+0.12*sin(pi*x)); the top boundary is a smooth physical curve, the other three boundaries remain straight, and Q8 boundary midsides lie on the analytic curve at their parametric locations."
               : meshFamily === "parasitic-interior-curved-sides"
@@ -722,13 +742,13 @@ export function runQ8MmsStudy(
                     ? "Unit-square physical domain; all boundary midside nodes are displaced tangentially along the same straight physical boundary segments by alternating +/-0.06h. The outer boundary remains the same square, while edge parameterization and adjacent element mappings change."
                     : "Fixed-boundary square domain with deterministic interior checkerboard corner offsets of the same alternating sign in x and y, each equal to 0.10*h; straight midsides are reset to physical edge midpoints. This gives canonical angular parameters delta_x=delta_y=0.20 and deliberately excludes curved-side distortion.",
       meshDistortionAmplitude: meshFamily === "bilinear-angular-checkerboard" ? ANGULAR_VERTEX_OFFSET_RATIO
-        : meshFamily === "seeded-random-corner" ? RANDOM_CORNER_OFFSET_RATIO
+        : meshFamily === "seeded-random-corner" ? randomAmplitude
           : meshFamily === "physical-curved-top" ? PHYSICAL_CURVED_TOP_AMPLITUDE
             : meshFamily === "parasitic-interior-curved-sides" ? PARASITIC_MIDSIDE_OFFSET_RATIO
             : meshFamily === "tangential-interior-midsides" || meshFamily === "tangential-boundary-midsides"
               ? TANGENTIAL_MIDSIDE_OFFSET_RATIO : 0,
       meshShearParameter: meshFamily === "affine-skew" ? AFFINE_SHEAR_PARAMETER : 0,
-      meshRandomSeed: meshFamily === "seeded-random-corner" ? RANDOM_CORNER_SEED : null,
+      meshRandomSeed: meshFamily === "seeded-random-corner" ? randomSeed : null,
       stiffnessIntegrationOrder,
       bodyForce: "constant nonzero; analytically derived from the quadratic displacement enrichment",
       normQuadrature: "7x7 primary; 3x3 sensitivity diagnostic",

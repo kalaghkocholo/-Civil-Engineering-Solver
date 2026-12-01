@@ -292,6 +292,67 @@ describe("Q8 manufactured-solution verification", () => {
     }
   });
 
+  it("emits a multi-seed, multi-amplitude random-distortion ensemble when explicitly requested", () => {
+    if (process.env.RUN_Q8_MMS_RANDOM_ENSEMBLE_EVIDENCE !== "1") return;
+    const seeds = [20261202, 20261203, 20261204];
+    const amplitudes = [0.03, 0.06, 0.10];
+    const studies = [];
+    for (const formulation of formulations) {
+      for (const seed of seeds) for (const amplitude of amplitudes) {
+        const study = runQ8MmsStudy(
+          randomDistortionEvidenceResolutions, formulation, "seeded-random-corner", 3,
+          { randomSeed: seed, randomDistortionAmplitude: amplitude }
+        );
+        expect(study.rows).toHaveLength(5);
+        expect(study.assumptions.meshRandomSeed).toBe(seed);
+        expect(study.assumptions.meshDistortionAmplitude).toBe(amplitude);
+        expect(study.displacementErrorLogLogFit.monotonicallyDecreasing).toBe(true);
+        expect(study.strainEnergyErrorLogLogFit.monotonicallyDecreasing).toBe(true);
+        expect(study.stressErrorLogLogFit.monotonicallyDecreasing).toBe(true);
+        for (const row of study.rows) {
+          expect(row.nodalDofs).toBeLessThanOrEqual(8000);
+          expect(row.meshRandomSeed).toBe(seed);
+          expect(row.meshDistortionAmplitude).toBe(amplitude);
+          expect(row.jacobianStatus).toBe("valid");
+          expect(row.minimumSampledDeterminantJ).toBeGreaterThan(0);
+          expect(row.minimumScaledJacobian).toBeGreaterThan(0);
+          expect(Number.isFinite(row.maximumJacobianCondition)).toBe(true);
+          expect(row.forceBalanceRelative).toBeLessThan(1e-8);
+          expect(row.momentBalanceRelative).toBeLessThan(1e-8);
+          expect(row.solverRelativeResidual).toBeLessThan(1e-8);
+          for (const value of [
+            row.displacementRelativeL2Error7x7,
+            row.strainEnergyRelativeL2Error7x7,
+            row.stressRelativeL2Error7x7
+          ]) expect(Number.isFinite(value) && value >= 0).toBe(true);
+        }
+        studies.push({
+          formulation, seed, amplitude,
+          displacementFit: study.displacementErrorLogLogFit,
+          energyFit: study.strainEnergyErrorLogLogFit,
+          stressFit: study.stressErrorLogLogFit,
+          rows: study.rows
+        });
+      }
+    }
+    const allRows = studies.flatMap(study => study.rows);
+    console.log("Q8_MMS_RANDOM_ENSEMBLE_JSON " + JSON.stringify({
+      schemaVersion: 1, generatedAt: new Date().toISOString(),
+      commit: process.env.GITHUB_SHA ?? "local",
+      seeds, amplitudes, meshLevels: randomDistortionEvidenceResolutions,
+      studyCount: studies.length, rowCount: allRows.length,
+      minimumScaledJacobian: Math.min(...allRows.map(row => row.minimumScaledJacobian)),
+      maximumJacobianCondition: Math.max(...allRows.map(row => row.maximumJacobianCondition)),
+      maximumSolverRelativeResidual: Math.max(...allRows.map(row => row.solverRelativeResidual)),
+      maximumForceBalanceRelative: Math.max(...allRows.map(row => row.forceBalanceRelative)),
+      maximumMomentBalanceRelative: Math.max(...allRows.map(row => row.momentBalanceRelative)),
+      invalidJacobianCount: allRows.filter(row => row.jacobianStatus !== "valid").length,
+      studies
+    }));
+    expect(studies).toHaveLength(18);
+    expect(allRows).toHaveLength(90);
+  }, 1_200_000);
+
   it("emits five-level physical and parasitic curved-side evidence for both formulations when explicitly requested", () => {
     if (process.env.RUN_Q8_MMS_CURVED_SIDE_EVIDENCE !== "1") return;
     const studies = [];

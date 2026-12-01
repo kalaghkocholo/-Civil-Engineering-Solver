@@ -412,3 +412,19 @@ All 24 fitted error sequences (four studies × three QoIs × two quadrature rule
 Research status is time-sensitive. Before a release or a major change to element theory, refresh publisher metadata and official software manuals. Distinguish publication date, online-first date and issue date. Retain DOI and publisher URLs; do not store copyrighted full texts unless licensing permits.
 
 The sources above are the basis for the current design decisions. New findings may amend this document through a recorded engineering change; they do not silently alter acceptance thresholds or claim that a proposed method is already implemented.
+
+
+### Multi-seed and amplitude ensemble for controlled-random Q8 distortion
+
+The random-corner study is parameterized by explicit unsigned 32-bit seed and dimensionless amplitude inputs. Defaults preserve the previously recorded baseline (seed 20261202, amplitude 0.06). The evidence workflow now evaluates a crossed ensemble of three seeds (20261202, 20261203, 20261204), three amplitudes (0.03, 0.06, 0.10), and both plane-stress and plane-strain formulations. Each combination uses the same five refinement levels (4×4, 8×8, 12×12, 16×16, 24×24), giving 18 studies and 90 mesh/solve rows.
+
+The normalized-rational-coordinate hash remains the source of deterministic node offsets. Seed and amplitude are recorded in every study's assumptions and every result row. The physical boundary remains fixed and midside nodes remain physical edge midpoints, so this ensemble continues to isolate interior-corner distortion rather than curved-side effects.
+
+Acceptance gates for each study:
+- all five mesh levels are present and each fitted displacement, energy and stress error sequence is monotonically decreasing;
+- every mesh reports valid sampled Jacobians, positive minimum determinant and positive minimum scaled Jacobian;
+- solver residual, normalized force balance and normalized moment balance remain below 1e-8;
+- all reported error norms and mesh-condition diagnostics are finite;
+- no study is silently dropped if a geometry gate fails.
+
+The ensemble is designed to expose sensitivity to both realization and distortion severity. Results must be summarized by seed and amplitude, not pooled into a single convergence slope. The fitted orders remain descriptive least-squares observations, not proof of an asymptotic regime or a universal statistical guarantee. The Jacobian validity check remains sampled-grid based rather than a formal interval certificate. This is code-verification evidence for the stated manufactured solution, not experimental validation or design qualification.
