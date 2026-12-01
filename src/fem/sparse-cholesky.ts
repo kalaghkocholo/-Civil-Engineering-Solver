@@ -31,11 +31,18 @@ function vectorNorm(values: number[]): number {
 
 function multiplyLowerSymmetric(rows: SparseSymmetricRows, vector: number[]): number[] {
   const result = Array(vector.length).fill(0) as number[];
+  const compensation = Array(vector.length).fill(0) as number[];
+  const addCompensated = (index: number, term: number) => {
+    const corrected = term - compensation[index];
+    const next = result[index] + corrected;
+    compensation[index] = (next - result[index]) - corrected;
+    result[index] = next;
+  };
   for (let i = 0; i < rows.length; i++) {
     for (const [j, value] of rows[i]) {
       if (j > i) throw new Error("Sparse Cholesky input must contain lower-triangular entries only.");
-      result[i] += value * vector[j];
-      if (j !== i) result[j] += value * vector[i];
+      addCompensated(i, value * vector[j]);
+      if (j !== i) addCompensated(j, value * vector[i]);
     }
   }
   return result;
@@ -244,21 +251,29 @@ function solveSparseCholeskyInternal(
   const solveWithFactor = (permutedRhs: number[]): number[] => {
     const forward = Array(n).fill(0) as number[];
     for (let i = 0; i < n; i++) {
-      let value = permutedRhs[i];
+      let dot = 0, compensation = 0;
       for (const [j, coefficient] of lower[i]) {
         if (j >= i) break;
-        value -= coefficient * forward[j];
+        const corrected = coefficient * forward[j] - compensation;
+        const next = dot + corrected;
+        compensation = (next - dot) - corrected;
+        dot = next;
       }
-      forward[i] = value / lower[i].get(i)!;
+      forward[i] = (permutedRhs[i] - dot) / lower[i].get(i)!;
     }
     const result = Array(n).fill(0) as number[];
     for (let i = n - 1; i >= 0; i--) {
-      let value = forward[i];
+      let dot = 0, compensation = 0;
       for (let row = i + 1; row < n; row++) {
         const coefficient = lower[row].get(i);
-        if (coefficient !== undefined) value -= coefficient * result[row];
+        if (coefficient !== undefined) {
+          const corrected = coefficient * result[row] - compensation;
+          const next = dot + corrected;
+          compensation = (next - dot) - corrected;
+          dot = next;
+        }
       }
-      result[i] = value / lower[i].get(i)!;
+      result[i] = (forward[i] - dot) / lower[i].get(i)!;
     }
     return result;
   };

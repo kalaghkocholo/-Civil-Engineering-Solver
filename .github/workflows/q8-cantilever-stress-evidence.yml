@@ -6,6 +6,7 @@ on:
     paths:
       - "src/fem/benchmarks/q8-cantilever.ts"
       - "src/fem/benchmarks/q8-cantilever.test.ts"
+      - "src/fem/sparse-cholesky.ts"
       - "src/fem/benchmarks/q8-mms.ts"
       - "src/fem/benchmarks/q8-mms.test.ts"
       - "src/fem/q8-element.ts"
