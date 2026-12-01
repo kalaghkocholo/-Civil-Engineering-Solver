@@ -321,8 +321,8 @@ The next implementation work should follow this order:
 6. audit current solver manager and document matrix-class limitations;
 7. complete the second-engine technology decision prototype only after baseline contract tests exist;
 8. extend 2D qualification before expanding to 3D or nonlinear work;
-9. continue Q8 qualification with controlled-random, curved-side, midside-offset and Q8/Q9 comparison studies;
-10. use the newly added nodal-interpolant versus Galerkin error diagnostics to calibrate the Q8/Q9 and affine-skew comparisons; do not treat the interpolant as a best-approximation or Céa bound.
+9. continue Q8 qualification with physical/parasitic curved-side, midside-offset and Q8/Q9 comparison studies;
+10. extend controlled-random Q8 mesh evidence to multiple seeds and amplitude levels, then use nodal-interpolant versus Galerkin diagnostics to calibrate Q8/Q9 comparisons; do not treat the interpolant as a best-approximation or Céa bound.
 
 Do not skip directly to a new engine integration while current baseline evidence and CI reproducibility remain unclear.
 

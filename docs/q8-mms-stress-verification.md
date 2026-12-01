@@ -136,3 +136,19 @@ The error sequences were monotone. Minimum scaled Jacobian was 0.9701, maximum m
 ## Stiffness quadrature sensitivity
 
 On identical fixed-amplitude bilinear-angular meshes (8×8, 16×16 and 24×24), the maximum relative difference between 3×3 and 5×5 stiffness solutions was 0.01624% for displacement L2, 0.0001222% for strain-energy norm and 0.004521% for tensor stress L2. This limited study supports numerical similarity for the tested smooth linear-elastic MMS and `delta_x=delta_y=0.20`; it does not establish universal sufficiency of 3×3 integration.
+
+
+## Controlled-random corner-distortion evidence
+
+Seeded random family: seed `20261202`, per-coordinate corner offsets bounded by `±0.06h`, fixed square boundary, straight midsides, five levels from 4×4 to 24×24. Evidence: commit `40ac4a39aa5ee8e727cf9850036b558deaadca1a`, [workflow run 46742584541](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46742584541), artifact `15538482470`.
+
+| Fitted order | Plane stress | Plane strain |
+|---|---:|---:|
+| FEM displacement L2 | 2.9695 | 2.9678 |
+| FEM strain-energy | 1.9788 | 1.9790 |
+| FEM tensor stress L2 | 1.9790 | 1.9796 |
+| Nodal-interpolant displacement L2 | 2.9616 | 2.9616 |
+| Nodal-interpolant strain-energy | 1.9732 | 1.9726 |
+| Nodal-interpolant tensor stress L2 | 1.9720 | 1.9711 |
+
+All errors decreased monotonically. Minimum scaled Jacobian was 0.9706, maximum mapping-Jacobian condition number 1.2783, poor-element count zero, and all mappings were valid. The maximum solver relative residual was 1.72e-15. These results apply to this one deterministic seed and mild amplitude only; they are not a statistical characterization of random meshes.

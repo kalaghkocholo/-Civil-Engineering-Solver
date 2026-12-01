@@ -275,12 +275,31 @@ Across both formulations and all three meshes, the maximum relative difference i
 
 The solver residuals remained near machine precision for both rules. For this smooth manufactured field and the tested angular distortion parameter `delta_x=delta_y=0.20`, the 3×3 and 5×5 stiffness solutions are numerically very close. This is a bounded sensitivity result, not a proof that 3×3 is adequate for every material, nonlinear state, distortion severity or curved-side geometry.
 
+### Controlled-random distortion evidence
+
+A deterministic pseudo-random interior-corner family has been added. The physical square boundary remains fixed; each interior corner receives independent x/y offsets in `[-0.06h,+0.06h]`. Midside nodes are reset to physical edge midpoints, so this study does not mix corner-angle distortion with curved-side geometry. The pattern is generated from a stable hash of the recorded seed and reduced rational coordinates, making repeated runs reproducible and preserving the same dimensionless offset at equal normalized coordinates.
+
+Five refinement levels (4×4, 8×8, 12×12, 16×16, 24×24) were evaluated for both plane stress and plane strain. Seed `20261202`, amplitude `0.06`. The evidence completed at commit `40ac4a39aa5ee8e727cf9850036b558deaadca1a`; see [workflow run 46742584541](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46742584541), artifact `15538482470`.
+
+| Metric / fitted order | Plane stress | Plane strain |
+|---|---:|---:|
+| FEM displacement L2 | 2.9695 | 2.9678 |
+| FEM strain-energy norm | 1.9788 | 1.9790 |
+| FEM tensor stress L2 | 1.9790 | 1.9796 |
+| Nodal-interpolant displacement L2 | 2.9616 | 2.9616 |
+| Nodal-interpolant strain-energy norm | 1.9732 | 1.9726 |
+| Nodal-interpolant tensor stress L2 | 1.9720 | 1.9711 |
+
+All six error sequences were monotonically decreasing, with FEM-fit R² between 0.999927 and 0.999949. Across both formulations, the minimum scaled Jacobian was 0.9706, maximum sampled mapping-Jacobian condition number was 1.2783, no poor elements were flagged, and all Jacobians were valid. Maximum solver relative residual was 1.72e-15; maximum normalized force and moment residuals were 5.09e-13 and 2.12e-13.
+
+**Interpretation and scope:** at this single seed and mild fixed amplitude, the random family retained near-optimal Q8 rates, unlike the more strongly structured checkerboard-angular family. This supports the conclusion that the spatial pattern and severity of non-affine distortion matter; it does not establish a general theorem for random meshes. One seed is one deterministic realization, not a statistical ensemble. A seed/amplitude ensemble and stronger-distortion sensitivity remain necessary before making statistical or broad robustness claims.
+
 ### Follow-up sequence
 
-1. Add controlled-random family with recorded seed and fixed dimensionless amplitude.
-2. Add physical curved-side and parasitic curved-side families separately.
-3. Add tangential midside-offset family.
-4. Add matched Q8/Q9 comparison on identical geometry.
+1. Add physical curved-side and parasitic curved-side families separately.
+2. Add tangential midside-offset family.
+3. Add matched Q8/Q9 comparison on identical geometry.
+4. Extend random distortion to multiple seeds and controlled amplitude levels, preserving geometry-validity gates.
 5. Prototype GCEE only as an experimental a-priori interpolation indicator; compare against exact interpolation and MMS errors before considering recovery-based estimates.
 6. Evaluate Direct Serendipity and C-GFEM as independent future formulations, not as changes to the Q8 implementation.
 
