@@ -11,7 +11,8 @@ import type { KirschRecoveryConvergenceRow } from "./benchmarks/plate-hole";
 import type { Q4ConvergenceLevelInput, Q4ConvergenceOptions, Q4MeshConvergenceStudy } from "./q4-mesh-convergence";
 import type { Q8GlobalSolveResult } from "./q8-global";
 import type { SolverRequest } from "./solver-contract";
-import type { SolverEngineSelectionOptions, SolverExecution } from "./solver-orchestrator";
+import type { SolverExecution } from "./solver-orchestrator";
+import type { SolverEngineSelectionOptions } from "./solver-registry";
 
 export type SolverMethod = "dense" | "sparse";
 export type Q4SolverMethod = SolverMethod | "sparse-direct";
