@@ -342,3 +342,30 @@
 .q8-topology p{color:#aab9c3;font-size:11px;line-height:1.6;margin:5px 0 14px}
 .q8-topology b{font-size:10px;color:#9bd9ca;letter-spacing:.06em}
 @media(max-width:620px){.q8-topology{grid-template-columns:1fr}.q8-topology svg{max-height:210px}}
+
+/* Dedicated numerical integration calculator */
+.integral-main{max-width:1120px}.integral-input-panel{padding-bottom:18px}
+.integral-equation{display:flex;align-items:center;gap:12px;padding:20px 22px 10px;max-width:720px}
+.integral-symbol{font-family:Georgia,serif;font-size:58px;line-height:1;color:#83cabb}
+.integral-limits{display:flex;flex-direction:column;gap:5px;width:86px}
+.integral-limits input,.integral-function input{min-width:0;width:100%;background:#101c26;border:1px solid #344955;border-radius:4px;padding:10px;color:#e3edf2;font:inherit;font-size:13px;outline:none}
+.integral-limits input{text-align:center}.integral-function{flex:1;min-width:0}.integral-function input{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:15px}
+.integral-differential{font-family:Georgia,serif;font-size:20px;color:#c6d5dc}
+.integral-help{margin:8px 22px 18px;color:#8298a6;font-size:10px;line-height:1.7}
+.integral-controls{display:flex;align-items:end;justify-content:space-between;gap:16px;padding:0 22px}
+.integral-controls>label{display:flex;flex-direction:column;gap:7px;min-width:220px}
+.integral-controls select{background:#101c26;border:1px solid #344955;border-radius:4px;padding:10px;color:#e3edf2;font:inherit;font-size:11px}
+.integral-actions{display:flex;align-items:center;gap:8px}.integral-error{padding:10px 22px 0}
+.integral-theory-panel{margin-top:16px}.integral-rule-note{padding:0 20px 16px;color:#aabac4;font-size:11px;line-height:1.65}
+.integral-rule-note p{margin:0 0 12px}.integral-rule-facts{display:flex;gap:10px;flex-wrap:wrap}
+.integral-rule-facts span{background:#13212b;border:1px solid #30434f;border-radius:4px;padding:8px 10px;color:#91a5b1;font-size:9px}
+.integral-rule-facts b{color:#8bd4c3}
+.integral-result{margin:0 18px 14px;padding:16px;background:#13212b;border:1px solid #35534f;border-radius:5px;display:flex;flex-direction:column;gap:7px}
+.integral-result label{font-size:8px;letter-spacing:1.2px}.integral-result strong{font-size:27px;font-weight:550;color:#9be0cd;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.integral-result>span{font-size:10px;color:#8298a6}.integral-table-wrap{overflow-x:auto;padding:0 18px 18px}
+.integral-table{width:100%;border-collapse:collapse;min-width:650px;font-size:10px;font-variant-numeric:tabular-nums}
+.integral-table th{text-align:right;color:#8196a4;font-weight:500;letter-spacing:.7px;font-size:8px;padding:10px 9px;border-bottom:1px solid #40515e}
+.integral-table td{text-align:right;color:#c5d2d9;padding:10px 9px;border-bottom:1px solid #2b3b47}
+.integral-empty{padding:28px 18px;text-align:center;color:#8196a4;font-size:10px}
+.integral-disclaimer{margin:15px 2px;color:#e1b27b;font-size:8px;letter-spacing:1px}.integral-disclaimer span{color:#8396a4;letter-spacing:0;margin-left:8px}
+@media(max-width:620px){.integral-equation{padding:17px 12px 8px;gap:7px}.integral-symbol{font-size:48px}.integral-limits{width:68px}.integral-controls{padding:0 12px;align-items:stretch;flex-direction:column}.integral-controls>label{min-width:0}.integral-actions{width:100%}.integral-actions .solve-button{flex:1}.integral-help{margin-left:12px;margin-right:12px}.integral-result{margin-left:10px;margin-right:10px}.integral-rule-facts{flex-direction:column}}
