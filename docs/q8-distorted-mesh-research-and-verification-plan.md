@@ -301,7 +301,28 @@ Two deliberately separate Q8 geometry families are implemented in the MMS harnes
 - **Physical curved top:** map the unit reference square by `x'=x`, `y'=y*(1+0.12*sin(pi*x))`. This defines a smooth physical top boundary while the other three boundaries remain straight. The exact manufactured displacement and strain are evaluated in physical coordinates; the constant body-force field is unchanged because the manufactured solution satisfies the same physical-coordinate Navier equation. Boundary constraints are selected topologically from the structured boundary-node indices, so every node on the curved top is constrained to its exact physical displacement. The exact domain area is `1+0.24/pi`, and this area is used in the effective mesh-size measure.
 - **Parasitic internal curved sides:** preserve the unit-square outer boundary and all corner nodes, but displace shared interior Q8 midside nodes normal to their original straight chords by alternating `+/-0.06h`. Adjacent elements share each displaced node, so their curved internal interfaces remain conforming. This is a controlled internal geometry-mapping perturbation, not a physical boundary curvature and not an external boundary-waviness experiment.
 
-The two families are not pooled. Each is evaluated independently for plane stress and plane strain, with displacement L2, constitutive strain-energy and tensor-stress L2 norms, exact nodal-interpolant diagnostics, Jacobian quality, solver residual and force/moment balance. Five refinement levels (4×4, 8×8, 12×12, 16×16, 24×24) are emitted by the opt-in evidence workflow. No regular-grid convergence order is imposed on either family. The measured rates and quality values must be taken from the completed workflow artifact; implementation alone is not evidence that the acceptance checks passed.
+The two families are not pooled. Each is evaluated independently for plane stress and plane strain, with displacement L2, constitutive strain-energy and tensor-stress L2 norms, exact nodal-interpolant diagnostics, Jacobian quality, solver residual and force/moment balance. Five refinement levels (4×4, 8×8, 12×12, 16×16, 24×24) completed for both formulations. Evidence: commit `d09f95cfccb75cb3f6bb5ce20f2a751e7aa041e5`, [Q8 evidence workflow 46744377823](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46744377823), artifact `15538808699`; the full CI run [46744377846](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46744377846) also completed successfully.
+
+| Mesh family | Formulation | FEM displacement L2 order | FEM energy order | FEM tensor-stress order | Nodal-interpolant displacement order | Nodal-interpolant energy order | Nodal-interpolant stress order |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Physical curved top | Plane stress | 3.0101 | 2.0043 | 2.0032 | 3.0448 | 2.0181 | 2.0174 |
+| Physical curved top | Plane strain | 3.0132 | 2.0037 | 2.0019 | 3.0448 | 2.0178 | 2.0169 |
+| Parasitic internal curved sides | Plane stress | 2.0741 | 1.0789 | 1.0834 | 2.0510 | 1.0734 | 1.0772 |
+| Parasitic internal curved sides | Plane strain | 2.0761 | 1.0811 | 1.0878 | 2.0510 | 1.0752 | 1.0806 |
+
+All 24 reported FEM/interpolant error sequences decreased monotonically. All fitted R² values exceeded 0.99977. The physical-curved-top family retained approximately third-order displacement and second-order energy/stress convergence in both formulations. In contrast, the fixed dimensionless parasitic internal-edge curvature (0.06h) reduced the fitted energy/stress orders to approximately 1.08, while displacement order was approximately 2.075.
+
+| Quality / residual metric | Physical curved top | Parasitic internal curved sides |
+|---|---:|---:|
+| Minimum sampled determinant J | 4.3403e-4 | 3.3611e-4 |
+| Minimum scaled Jacobian | 0.9300 | 0.8911 |
+| Maximum sampled Jacobian condition | 1.4812 | 1.6316 |
+| Maximum poor-element count | 0 | 0 |
+| Maximum solver relative residual | 1.91e-15 | 1.72e-15 |
+| Maximum normalized force residual | 4.96e-13 | 3.75e-13 |
+| Maximum normalized moment residual | 2.38e-13 | 1.69e-13 |
+
+**Interpretation:** the observed loss in the parasitic family is not explained by invalid Jacobians, flagged poor elements, or an unconverged linear solve. It is consistent with a geometry/interpolation approximation effect for this specific internal-edge pattern and amplitude. The physical curved boundary, represented isoparametrically, did not show a comparable order loss. These are bounded observations for the two defined families, not universal rates for Q8 or for all curved-side distortions. No regular-grid order was imposed as an acceptance threshold.
 
 **Scope note:** the physical curved top is represented by quadratic Q8 geometry interpolation at the mapped nodes, so the FE boundary is a convergent isoparametric approximation to the analytic sine curve, not an exact transcendental boundary representation. The parasitic case changes only internal shared geometry maps; it does not perturb the physical external domain. These two experiments do not yet cover a deliberately wavy external boundary or tangential midside offsets.
 
