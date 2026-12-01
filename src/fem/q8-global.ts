@@ -211,7 +211,8 @@ export function assembleQ8GlobalSystem(
   model: Q8Model2D,
   formulation: CSTFormulation = "plane-stress",
   integrationOrder: 3 | 5 = 3,
-  boundaryIntegrationOrder: 3 | 5 = 3
+  boundaryIntegrationOrder: 3 | 5 = 3,
+  options: { allowUncertainJacobian?: boolean } = {}
 ): Q8GlobalAssembly {
   if (formulation !== "plane-stress" && formulation !== "plane-strain") throw new Error("Unsupported Q8 continuum formulation.");
   if ((integrationOrder !== 3 && integrationOrder !== 5) || (boundaryIntegrationOrder !== 3 && boundaryIntegrationOrder !== 5)) throw new Error("Q8 volume and boundary integration orders must be 3 or 5.");
@@ -223,7 +224,7 @@ export function assembleQ8GlobalSystem(
   for (const element of model.elements) {
     const nodes = element.nodes.map(id => model.nodes[nodeIndex.get(id)!]) as [Node2D, Node2D, Node2D, Node2D, Node2D, Node2D, Node2D, Node2D];
     const material = materials.get(element.material)!;
-    const matrices = computeQ8ElementMatrices(nodes, material, formulation, integrationOrder);
+    const matrices = computeQ8ElementMatrices(nodes, material, formulation, integrationOrder, options);
     const dofs = element.nodes.flatMap(id => { const i = nodeIndex.get(id)!; return [2 * i, 2 * i + 1]; });
     for (let i = 0; i < 16; i++) for (let j = 0; j < 16; j++) add(stiffness, dofs[i], dofs[j], matrices.stiffness[i][j]);
     elementData.set(element.id, { dofs, nodes, material, area: matrices.area });
@@ -346,7 +347,10 @@ export function solveQ8_2D(
   const meshQuality = assessQ8MeshQuality(model);
   if (meshQuality.jacobianStatus === "invalid") throw new Error("Q8 mesh contains an element with a non-positive Jacobian; solve was blocked.");
   if (meshQuality.jacobianStatus === "uncertain" && !options.allowUncertainJacobian) throw new Error("Q8 mesh Jacobian positivity could not be certified; refine the geometry or explicitly allow uncertain Jacobians.");
-  const assembly = assembleQ8GlobalSystem(model, formulation, options.integrationOrder ?? 3, options.boundaryIntegrationOrder ?? 3);
+  const assembly = assembleQ8GlobalSystem(
+    model, formulation, options.integrationOrder ?? 3, options.boundaryIntegrationOrder ?? 3,
+    { allowUncertainJacobian: options.allowUncertainJacobian }
+  );
   const prescribed = new Map<number, number>();
   const supportNodes = new Set<string>();
   for (const support of model.supports) {

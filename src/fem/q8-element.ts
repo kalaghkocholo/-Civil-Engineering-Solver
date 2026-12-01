@@ -122,7 +122,8 @@ export function computeQ8ElementMatrices(
   nodes: [Node2D, Node2D, Node2D, Node2D, Node2D, Node2D, Node2D, Node2D],
   material: PlaneStressMaterial2D,
   formulation: CSTFormulation = "plane-stress",
-  integrationOrder: 3 | 5 = 3
+  integrationOrder: 3 | 5 = 3,
+  options: { allowUncertainJacobian?: boolean } = {}
 ): Q8ElementMatrices {
   validateElement(nodes, material, formulation);
   if (integrationOrder !== 3 && integrationOrder !== 5) {
@@ -131,8 +132,26 @@ export function computeQ8ElementMatrices(
   const gauss = integrationOrder === 3 ? GAUSS_3 : GAUSS_5;
   const weights = integrationOrder === 3 ? WEIGHTS_3 : WEIGHTS_5;
   // Check a 5x5 parent-space grid to catch folded mappings between integration points.
+  // A zero determinant on the reference boundary may be admitted only when the
+  // caller has explicitly accepted an uncertain (not certified-positive) map.
+  // Actual Gauss points still pass through elementB and must have det(J) > 0.
   for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) {
-    elementB(nodes, -1 + i / 2, -1 + j / 2);
+    const xi = -1 + i / 2, eta = -1 + j / 2;
+    const derivatives = q8ShapeFunctionDerivatives(xi, eta);
+    let j00 = 0, j01 = 0, j10 = 0, j11 = 0;
+    for (let node = 0; node < 8; node++) {
+      const dx = nodes[node].x - nodes[0].x;
+      const dy = nodes[node].y - nodes[0].y;
+      j00 += derivatives.dXi[node] * dx;
+      j01 += derivatives.dEta[node] * dx;
+      j10 += derivatives.dXi[node] * dy;
+      j11 += derivatives.dEta[node] * dy;
+    }
+    const determinant = j00 * j11 - j01 * j10;
+    if (!Number.isFinite(determinant) || determinant < 0
+      || (determinant === 0 && !options.allowUncertainJacobian)) {
+      throw new Error("Q8 mapping has a non-positive Jacobian on the quality-check grid; an uncertain boundary Jacobian requires an explicit override.");
+    }
   }
   const D = getCSTConstitutiveMatrix(material, formulation);
   const stiffness = Array.from({ length: 16 }, () => Array(16).fill(0) as number[]);
