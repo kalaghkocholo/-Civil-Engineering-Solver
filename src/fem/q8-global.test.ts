@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Node2D, PlaneStressMaterial2D } from "../domain/model";
+import type { Node2D, PlaneStressMaterial2D, Q8EdgeTraction2D } from "../domain/model";
 import { assembleQ8GlobalSystem, solveQ8_2D, type Q8Model2D } from "./q8-global";
 import { evaluateQ8ElementStateAtNaturalPoint } from "./q8-element";
 
@@ -173,7 +173,7 @@ describe("independent Q8 global model and assembly", () => {
     const ux = (x: number, y: number) => translationX + ex * x + 0.5 * gamma * y;
     const uy = (x: number, y: number) => translationY + 0.5 * gamma * x + ey * y;
 
-    const edgeTractions = [
+    const edgeTractions: Q8EdgeTraction2D[] = [
       { id: "left-edge", element: "left", edge: 3, tx: -sx, ty: -tau },
       { id: "bottom-left", element: "left", edge: 0, tx: -tau, ty: -sy },
       { id: "bottom-right", element: "right", edge: 0, tx: -tau, ty: -sy },
