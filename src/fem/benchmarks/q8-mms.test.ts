@@ -27,6 +27,12 @@ describe("Q8 manufactured-solution verification", () => {
     expect(study.displacementErrorLogLogFit.sampleCount).toBe(3);
     expect(study.strainEnergyErrorLogLogFit.sampleCount).toBe(3);
     expect(study.stressErrorLogLogFit.sampleCount).toBe(3);
+    expect(study.nodalInterpolationDisplacementErrorLogLogFit.sampleCount).toBe(3);
+    expect(study.nodalInterpolationStrainEnergyErrorLogLogFit.sampleCount).toBe(3);
+    expect(study.nodalInterpolationStressErrorLogLogFit.sampleCount).toBe(3);
+    expect(study.nodalInterpolationDisplacementErrorLogLogFit.sampleCount).toBe(3);
+    expect(study.nodalInterpolationStrainEnergyErrorLogLogFit.sampleCount).toBe(3);
+    expect(study.nodalInterpolationStressErrorLogLogFit.sampleCount).toBe(3);
     for (const row of study.rows) {
       expect(row.formulation).toBe(formulation);
       expect(row.nodes).toBeGreaterThan(0);
@@ -37,6 +43,12 @@ describe("Q8 manufactured-solution verification", () => {
         "displacementRelativeL2Error3x3", "displacementRelativeL2Error7x7",
         "strainEnergyRelativeL2Error3x3", "strainEnergyRelativeL2Error7x7",
         "stressRelativeL2Error3x3", "stressRelativeL2Error7x7",
+        "nodalInterpolationDisplacementRelativeL2Error7x7",
+        "nodalInterpolationStrainEnergyRelativeL2Error7x7",
+        "nodalInterpolationStressRelativeL2Error7x7",
+        "femToNodalInterpolationDisplacementRatio",
+        "femToNodalInterpolationStrainEnergyRatio",
+        "femToNodalInterpolationStressRatio",
         "quadratureRelativeDifference"
       ] as const) {
         expect(row[key]).toBeGreaterThanOrEqual(0);
@@ -102,6 +114,9 @@ describe("Q8 manufactured-solution verification", () => {
         displacementErrorLogLogFit: study.displacementErrorLogLogFit,
         strainEnergyErrorLogLogFit: study.strainEnergyErrorLogLogFit,
         stressErrorLogLogFit: study.stressErrorLogLogFit,
+        nodalInterpolationDisplacementErrorLogLogFit: study.nodalInterpolationDisplacementErrorLogLogFit,
+        nodalInterpolationStrainEnergyErrorLogLogFit: study.nodalInterpolationStrainEnergyErrorLogLogFit,
+        nodalInterpolationStressErrorLogLogFit: study.nodalInterpolationStressErrorLogLogFit,
         rows: study.rows
       };
       console.log("Q8_MMS_STRESS_JSON " + JSON.stringify(evidence));
@@ -134,6 +149,9 @@ describe("Q8 manufactured-solution verification", () => {
         displacementErrorLogLogFit: study.displacementErrorLogLogFit,
         strainEnergyErrorLogLogFit: study.strainEnergyErrorLogLogFit,
         stressErrorLogLogFit: study.stressErrorLogLogFit,
+        nodalInterpolationDisplacementErrorLogLogFit: study.nodalInterpolationDisplacementErrorLogLogFit,
+        nodalInterpolationStrainEnergyErrorLogLogFit: study.nodalInterpolationStrainEnergyErrorLogLogFit,
+        nodalInterpolationStressErrorLogLogFit: study.nodalInterpolationStressErrorLogLogFit,
         rows: study.rows
       };
       console.log("Q8_MMS_DISTORTED_JSON " + JSON.stringify(evidence));
@@ -151,6 +169,10 @@ describe("Q8 manufactured-solution verification", () => {
         expect(Number.isFinite(row.displacementRelativeL2Error7x7)).toBe(true);
         expect(Number.isFinite(row.strainEnergyRelativeL2Error7x7)).toBe(true);
         expect(Number.isFinite(row.stressRelativeL2Error7x7)).toBe(true);
+        expect(Number.isFinite(row.nodalInterpolationDisplacementRelativeL2Error7x7)).toBe(true);
+        expect(Number.isFinite(row.nodalInterpolationStrainEnergyRelativeL2Error7x7)).toBe(true);
+        expect(Number.isFinite(row.nodalInterpolationStressRelativeL2Error7x7)).toBe(true);
+        expect(Number.isFinite(row.femToNodalInterpolationStrainEnergyRatio)).toBe(true);
       }
     }
   }, 480_000);

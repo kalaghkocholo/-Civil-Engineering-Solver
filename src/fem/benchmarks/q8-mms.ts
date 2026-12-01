@@ -29,6 +29,12 @@ export type Q8MmsStudyRow = {
   strainEnergyRelativeL2Error7x7: number;
   stressRelativeL2Error3x3: number;
   stressRelativeL2Error7x7: number;
+  nodalInterpolationDisplacementRelativeL2Error7x7: number;
+  nodalInterpolationStrainEnergyRelativeL2Error7x7: number;
+  nodalInterpolationStressRelativeL2Error7x7: number;
+  femToNodalInterpolationDisplacementRatio: number;
+  femToNodalInterpolationStrainEnergyRatio: number;
+  femToNodalInterpolationStressRatio: number;
   quadratureRelativeDifference: number;
   refinementRatio: number | null;
   displacementObservedOrder: number | null;
@@ -70,6 +76,9 @@ export type Q8MmsStudy = {
   displacementErrorLogLogFit: Q8MmsMetricFit;
   strainEnergyErrorLogLogFit: Q8MmsMetricFit;
   stressErrorLogLogFit: Q8MmsMetricFit;
+  nodalInterpolationDisplacementErrorLogLogFit: Q8MmsMetricFit;
+  nodalInterpolationStrainEnergyErrorLogLogFit: Q8MmsMetricFit;
+  nodalInterpolationStressErrorLogLogFit: Q8MmsMetricFit;
   rows: Q8MmsStudyRow[];
 };
 
@@ -244,8 +253,10 @@ function evaluateNormErrors(
   model: Q8Model2D,
   result: ReturnType<typeof solveQ8_2D>,
   formulation: CSTFormulation,
-  order: 3 | 7
+  order: 3 | 7,
+  displacementOverride?: Record<string, { ux: number; uy: number }>
 ): NormErrors {
+  const displacementValues = displacementOverride ?? result.displacement;
   const nodeById = new Map(model.nodes.map(node => [node.id, node]));
   const material = model.materials[0];
   const D = getCSTConstitutiveMatrix(material, formulation);
@@ -256,7 +267,7 @@ function evaluateNormErrors(
       return node;
     }) as ElementRecovery["nodes"];
     const displacement = element.nodes.flatMap(id => {
-      const value = result.displacement[id];
+      const value = displacementValues[id];
       if (!value) throw new Error(`Q8 MMS missing displacement at node ${id}.`);
       return [value.ux, value.uy];
     }) as ElementRecovery["displacement"];
@@ -334,6 +345,9 @@ function evaluateNormErrors(
 function fitMetric(
   rows: Q8MmsStudyRow[],
   key: "displacementRelativeL2Error7x7" | "strainEnergyRelativeL2Error7x7" | "stressRelativeL2Error7x7"
+    | "nodalInterpolationDisplacementRelativeL2Error7x7"
+    | "nodalInterpolationStrainEnergyRelativeL2Error7x7"
+    | "nodalInterpolationStressRelativeL2Error7x7"
 ): Q8MmsMetricFit {
   const points = rows.map(row => ({
     x: Math.log(1 / Math.sqrt(row.divisionsX * row.divisionsY)),
@@ -403,6 +417,11 @@ export function runQ8MmsStudy(
     const elapsedMs = performance.now() - started;
     const coarse = evaluateNormErrors(model, result, formulation, 3);
     const primary = evaluateNormErrors(model, result, formulation, 7);
+    const exactNodalDisplacements: Record<string, { ux: number; uy: number }> = {};
+    for (const node of model.nodes) exactNodalDisplacements[node.id] = exactDisplacement(node.x, node.y);
+    const nodalInterpolation = evaluateNormErrors(
+      model, result, formulation, 7, exactNodalDisplacements
+    );
     const relativeDifferences = [
       Math.abs(primary.displacementRelativeL2 - coarse.displacementRelativeL2)
         / Math.max(primary.displacementRelativeL2, 1e-14),
@@ -428,6 +447,15 @@ export function runQ8MmsStudy(
       strainEnergyRelativeL2Error7x7: primary.strainEnergyRelativeL2,
       stressRelativeL2Error3x3: coarse.stressRelativeL2,
       stressRelativeL2Error7x7: primary.stressRelativeL2,
+      nodalInterpolationDisplacementRelativeL2Error7x7: nodalInterpolation.displacementRelativeL2,
+      nodalInterpolationStrainEnergyRelativeL2Error7x7: nodalInterpolation.strainEnergyRelativeL2,
+      nodalInterpolationStressRelativeL2Error7x7: nodalInterpolation.stressRelativeL2,
+      femToNodalInterpolationDisplacementRatio:
+        primary.displacementRelativeL2 / nodalInterpolation.displacementRelativeL2,
+      femToNodalInterpolationStrainEnergyRatio:
+        primary.strainEnergyRelativeL2 / nodalInterpolation.strainEnergyRelativeL2,
+      femToNodalInterpolationStressRatio:
+        primary.stressRelativeL2 / nodalInterpolation.stressRelativeL2,
       quadratureRelativeDifference: Math.max(...relativeDifferences),
       refinementRatio: null as number | null,
       displacementObservedOrder: null as number | null,
@@ -478,11 +506,17 @@ export function runQ8MmsStudy(
       meshDistortionAmplitude: meshFamily === "bilinear-angular-checkerboard" ? ANGULAR_VERTEX_OFFSET_RATIO : 0,
       bodyForce: "constant nonzero; analytically derived from the quadratic displacement enrichment",
       normQuadrature: "7x7 primary; 3x3 sensitivity diagnostic",
-      note: "The manufactured displacement is u=grad(phi)+[B*x^2,C*y^2], where phi=A*Re((x+i*y)^5), B=4*A and C=4*A. The harmonic-potential part satisfies homogeneous Navier equilibrium. The quadratic enrichment contributes constant body-force densities bx=-2*B*D11 and by=-2*C*D22 for the selected plane-stress or plane-strain constitutive matrix D. Exact displacement is prescribed on all four boundaries and the constant body force is integrated elementwise. Displacement L2, constitutive strain-energy and tensor stress L2 norms are integrated independently at 7x7 Gauss points; 3x3 is retained as a quadrature-sensitivity diagnostic. The log-log fits are descriptive and are not presented as GCI or proof of the asymptotic regime."
+      note: "The manufactured displacement is u=grad(phi)+[B*x^2,C*y^2], where phi=A*Re((x+i*y)^5), B=4*A and C=4*A. The harmonic-potential part satisfies homogeneous Navier equilibrium. The quadratic enrichment contributes constant body-force densities bx=-2*B*D11 and by=-2*C*D22 for the selected plane-stress or plane-strain constitutive matrix D. Exact displacement is prescribed on all four boundaries and the constant body force is integrated elementwise. Displacement L2, constitutive strain-energy and tensor stress L2 norms are integrated independently at 7x7 Gauss points; 3x3 is retained as a quadrature-sensitivity diagnostic. The exact nodal Q8 interpolant is also evaluated independently at 7x7 Gauss points; FEM-to-interpolant error ratios are diagnostics only and are not Céa constants or certified estimators. The log-log fits are descriptive and are not presented as GCI or proof of the asymptotic regime."
     },
     displacementErrorLogLogFit: fitMetric(rows, "displacementRelativeL2Error7x7"),
     strainEnergyErrorLogLogFit: fitMetric(rows, "strainEnergyRelativeL2Error7x7"),
     stressErrorLogLogFit: fitMetric(rows, "stressRelativeL2Error7x7"),
+    nodalInterpolationDisplacementErrorLogLogFit:
+      fitMetric(rows, "nodalInterpolationDisplacementRelativeL2Error7x7"),
+    nodalInterpolationStrainEnergyErrorLogLogFit:
+      fitMetric(rows, "nodalInterpolationStrainEnergyRelativeL2Error7x7"),
+    nodalInterpolationStressErrorLogLogFit:
+      fitMetric(rows, "nodalInterpolationStressRelativeL2Error7x7"),
     rows
   };
 }
