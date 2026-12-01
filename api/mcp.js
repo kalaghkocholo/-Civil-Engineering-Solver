@@ -3,9 +3,6 @@
  *
  * Required Vercel environment variables:
  *   MCP_ACCESS_TOKEN - signs the existing CircleCI OAuth helper's short-lived session cookies
- *   SUPABASE_AUTH_URL - dedicated Supabase OAuth 2.1 project URL
- *   SUPABASE_AUTH_PUBLISHABLE_KEY - public Supabase key used to validate user access tokens
- *   CIVIL_MCP_ALLOWED_EMAIL - single authorized Civil operator email
  *   CIRCLECI_TOKEN   - CircleCI OAuth token granted with Read scope
  *
  * This endpoint is intentionally read-only and restricted to the Civil repo.
@@ -15,11 +12,6 @@ const CIRCLECI_API = "https://circleci.com/api/v2";
 const PROTOCOL_VERSION = "2025-03-26";
 
 const tools = [
-  {
-    name: "circleci_account",
-    description: "Verify the configured CircleCI credential and return the authenticated account identity. Never returns credentials.",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false }
-  },
   {
     name: "circleci_recent_pipelines",
     description: "List recent CircleCI pipelines for Civil Engineering Solver on main (or a requested branch). Read-only.",
@@ -84,14 +76,6 @@ const tools = [
   }
 ];
 
-const OAUTH_SECURITY_SCHEMES = [{ type: "oauth2", scopes: ["openid", "email"] }];
-for (const tool of tools) {
-  // OpenAI ChatGPT reads the top-level declaration; _meta mirrors it for
-  // clients that still consume the backwards-compatible metadata location.
-  tool.securitySchemes = OAUTH_SECURITY_SCHEMES;
-  tool._meta = { securitySchemes: OAUTH_SECURITY_SCHEMES };
-}
-
 function send(res, status, payload) {
   res.statusCode = status;
   res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -101,28 +85,6 @@ function send(res, status, payload) {
 
 function rpcError(id, code, message) {
   return { jsonrpc: "2.0", id: id ?? null, error: { code, message } };
-}
-
-async function isAuthorized(req) {
-  const authUrl = process.env.SUPABASE_AUTH_URL;
-  const publishableKey = process.env.SUPABASE_AUTH_PUBLISHABLE_KEY;
-  const allowedEmail = (process.env.CIVIL_MCP_ALLOWED_EMAIL || "").trim().toLowerCase();
-  const header = req.headers.authorization || "";
-  if (!authUrl || !publishableKey || !allowedEmail || !header.startsWith("Bearer ")) return false;
-  const token = header.slice(7);
-  if (!token || token.length > 8192) return false;
-  try {
-    const response = await fetch(`${authUrl.replace(/\/$/, "")}/auth/v1/user`, {
-      method: "GET",
-      headers: { apikey: publishableKey, Authorization: `Bearer ${token}`, Accept: "application/json" },
-      cache: "no-store"
-    });
-    if (!response.ok) return false;
-    const user = await response.json();
-    return typeof user.email === "string" && user.email.toLowerCase() === allowedEmail;
-  } catch {
-    return false;
-  }
 }
 
 async function circleci(path) {
@@ -152,8 +114,6 @@ function requireUuid(value, label) {
 
 async function callTool(name, args) {
   switch (name) {
-    case "circleci_account":
-      return await circleci("/me");
     case "circleci_recent_pipelines": {
       const branch = typeof args.branch === "string" && args.branch.trim() ? args.branch.trim() : "main";
       if (branch.length > 120 || /[\r\n]/.test(branch)) throw new Error("Invalid branch name.");
@@ -189,8 +149,6 @@ export default async function handler(req, res) {
     return res.end();
   }
   if (req.method !== "POST") {
-    // Preserve a discovery challenge for clients that probe the endpoint with GET.
-    res.setHeader("WWW-Authenticate", 'Bearer resource_metadata="https://civil-circleci-bridge.vercel.app/.well-known/oauth-protected-resource/api/mcp"');
     return send(res, 405, { error: "Method not allowed. Use POST." });
   }
 
@@ -212,21 +170,6 @@ export default async function handler(req, res) {
     return res.end();
   }
 
-  // MCP discovery must work before the user links OAuth. Only actual tool
-  // execution is protected; the tools themselves declare their OAuth scheme.
-  if (body.method === "tools/call" && !(await isAuthorized(req))) {
-    const challenge = 'Bearer resource_metadata="https://civil-circleci-bridge.vercel.app/.well-known/oauth-protected-resource/api/mcp", error="invalid_token", error_description="Sign in to Civil to access CircleCI read-only tools."';
-    return send(res, 200, {
-      jsonrpc: "2.0",
-      id,
-      result: {
-        content: [{ type: "text", text: "Authentication required. Connect your Civil account to continue." }],
-        _meta: { "mcp/www_authenticate": [challenge] },
-        isError: true
-      }
-    });
-  }
-
   if (body.method === "tools/call" && !process.env.CIRCLECI_TOKEN) {
     return send(res, 200, {
       jsonrpc: "2.0",
@@ -242,7 +185,7 @@ export default async function handler(req, res) {
         protocolVersion: PROTOCOL_VERSION,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: "civil-circleci-readonly", version: "1.0.0" },
-        instructions: "Read-only CircleCI access, restricted to kalaghkocholo/-Civil-Engineering-Solver. Use recent pipelines, workflow jobs, job details and artifacts to diagnose CI. No write, rerun or cancellation operations are exposed."
+        instructions: "Public unauthenticated read-only CircleCI access, restricted to kalaghkocholo/-Civil-Engineering-Solver. Anyone with this MCP endpoint can inspect pipeline, workflow, job status and artifact metadata. Use recent pipelines, workflow jobs, job details and artifacts to diagnose CI. No write, rerun or cancellation operations are exposed. Do not return credentials or environment variables."
       };
     } else if (body.method === "ping") {
       result = {};
