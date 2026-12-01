@@ -69,7 +69,10 @@ describe("TypeScript truss solver contract adapter", () => {
       ...request,
       requestId: "unstable-truss",
       model: {
-        ...request.model,
+        contractVersion: SOLVER_CONTRACT_VERSION,
+        modelId: "unstable-truss-model",
+        units: "SI",
+        analysis: { type: "linear-static", elementFamily: "truss-2d" },
         model: { ...model, supports: [{ node: "A", ux: true, uy: false }] }
       }
     };
