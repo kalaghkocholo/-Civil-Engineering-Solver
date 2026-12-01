@@ -3,7 +3,7 @@
 ## Status
 
 - Contract version: `1`
-- Implementation status: v1 registry, orchestration, worker endpoint, truss adapter, continuum adapter, and CST/Q4 workspace migrations
+- Implementation status: v1 registry, orchestration, worker endpoint, truss adapter, continuum adapter, CST/Q4 workspace migrations and Q8 Worker migration
 - Current production posture: TypeScript truss and continuum adapters remain experimental and opt-in
 - Branch policy: changes are integrated directly on `main`; no feature branch is required
 
@@ -61,7 +61,7 @@ The current TypeScript truss and continuum adapters declare themselves experimen
 
 ## Worker execution
 
-The browser-facing worker client exposes `executeSolverRequestInWorker`. The CST and Q4 workspaces execute through `solveCSTWithContractInWorker` and `solveQ4WithContractInWorker`, respectively. CST carries one constant-strain centroid state per triangle, including its signed Jacobian determinant, physical centroid, stress, strain, area, and equivalent stress. Q4 carries all four Gauss-point states per element, including natural coordinates, Jacobian determinant, physical position, stress, strain, and equivalent stress. Both paths preserve solver selection and diagnostics, then reconstruct their existing workspace result shapes so contour plotting, stress recovery, error estimation, equilibrium checks, and engineering reports remain compatible. The continuum engine remains experimental and is explicitly enabled by these workspace paths. Q8 and other legacy workspace entry points are not yet migrated.
+The browser-facing worker client exposes `executeSolverRequestInWorker`. The CST and Q4 workspaces execute through `solveCSTWithContractInWorker` and `solveQ4WithContractInWorker`, respectively. CST carries one constant-strain centroid state per triangle, including its signed Jacobian determinant, physical centroid, stress, strain, area, and equivalent stress. Q4 carries all four Gauss-point states per element, including natural coordinates, Jacobian determinant, physical position, stress, strain, and equivalent stress. Both paths preserve solver selection and diagnostics, then reconstruct their existing workspace result shapes so contour plotting, stress recovery, error estimation, equilibrium checks, and engineering reports remain compatible. The continuum engine remains experimental and is explicitly enabled by these workspace paths. Q8 has no dedicated UI workspace yet; its existing Worker solve API now routes through the versioned contract. The Q8 kernel remains experimental.
 
 ## Data exchange and future backends
 
@@ -89,11 +89,12 @@ Engineering verification remains independent: patch tests, manufactured solution
 
 1. **Done:** registry, deterministic capability selection, orchestration, response-envelope checks, worker endpoint, truss and continuum adapters, and Q4 workspace migration with integration-point preservation.
 2. **Done:** migrate CST workspace through the versioned contract, preserving its constant-strain element state, solver selection, equilibrium diagnostics, and existing post-processing/report data.
-3. Separate the operator representation from the algorithm contract where matrix-free or distributed operators require it.
-4. Add a Rust/WASM backend as a second implementation and compare against existing TypeScript reference benchmarks.
-5. Define native ABI only when a real native backend is selected.
-6. Add multi-backend regression, reproducibility, memory, cancellation, and performance qualification.
-7. Consider GPU, PETSc, or MFEM only when measured workloads justify the additional runtime/build complexity.
+3. **Done:** route Q8 Worker solves through the versioned contract; preserve requested 3×3/5×5 quadrature, boundary quadrature, Jacobian override policy, every Gauss-point state, sparse ordering and factorization diagnostics. No dedicated Q8 UI workspace exists yet.
+4. Separate the operator representation from the algorithm contract where matrix-free or distributed operators require it.
+5. Add a Rust/WASM backend as a second implementation and compare against existing TypeScript reference benchmarks.
+6. Define native ABI only when a real native backend is selected.
+7. Add multi-backend regression, reproducibility, memory, cancellation, and performance qualification.
+8. Consider GPU, PETSc, or MFEM only when measured workloads justify the additional runtime/build complexity.
 
 ## Explicit non-goals for v1
 

@@ -167,9 +167,20 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
       if ("solver" in result && result.solver) data.solverDetails = result.solver;
     } else if (analysis.elementFamily === "q8-2d") {
       const model = request.model.model as Q8Model2D;
-      const result = solveQ8_2D(model, analysis.formulation, { maxDof: request.resourceLimits.maxDof });
+      const preferences = request.solverPreferences;
+      const algorithm = preferences?.algorithm ?? "automatic";
+      if (algorithm !== "automatic" && algorithm !== "sparse-direct") throw new Error("Q8 currently supports sparse-direct Cholesky only.");
+      const integrationOrder = analysis.integrationOrder ?? 3;
+      const boundaryIntegrationOrder = analysis.boundaryIntegrationOrder ?? 3;
+      const ordering = preferences?.ordering ?? "rcm";
+      const allowUncertainJacobian = analysis.allowUncertainJacobian ?? false;
+      const result = solveQ8_2D(model, analysis.formulation, {
+        integrationOrder, boundaryIntegrationOrder, ordering,
+        maxDof: request.resourceLimits.maxDof, allowUncertainJacobian
+      });
       const stresses: SolverStressValue[] = [];
       const strains: NonNullable<SolverResultData["strains"]> = [];
+      const elementResults: NonNullable<SolverResultData["elementResults"]> = [];
       const nodeById = new Map(model.nodes.map(node => [node.id, node]));
       for (const element of model.elements) {
         const nodes = element.nodes.map(id => nodeById.get(id)!) as [
@@ -181,31 +192,28 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
           const value = result.displacement[id];
           return [value.ux, value.uy];
         }) as [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
-        const matrices = computeQ8ElementMatrices(nodes, material, analysis.formulation, 3);
-        for (const point of matrices.integrationPoints) {
-          const state = evaluateQ8ElementStateAtNaturalPoint(
-            nodes, material, displacement, point.xi, point.eta, analysis.formulation
-          );
+        const matrices = computeQ8ElementMatrices(nodes, material, analysis.formulation, integrationOrder, { allowUncertainJacobian });
+        const integrationPoints = matrices.integrationPoints.map(point => {
+          const state = evaluateQ8ElementStateAtNaturalPoint(nodes, material, displacement, point.xi, point.eta, analysis.formulation);
           const shape = q8ShapeFunctions(point.xi, point.eta);
           const position = nodes.reduce((sum, node, index) => ({
-            x: sum.x + shape[index] * node.x,
-            y: sum.y + shape[index] * node.y
+            x: sum.x + shape[index] * node.x, y: sum.y + shape[index] * node.y
           }), { x: 0, y: 0 });
-          stresses.push({
-            entityId: element.id, location: "gauss-point", position,
-            components: { xx: state.stress.sx, yy: state.stress.sy, zz: state.stress.sz, xy: state.stress.txy }
-          });
-          strains.push({
-            entityId: element.id, location: "gauss-point",
-            components: { xx: state.strain.ex, yy: state.strain.ey, xy: state.strain.gammaXY }
-          });
-        }
+          const stress = { xx: state.stress.sx, yy: state.stress.sy, zz: state.stress.sz, xy: state.stress.txy };
+          const strain = { xx: state.strain.ex, yy: state.strain.ey, xy: state.strain.gammaXY };
+          stresses.push({ entityId: element.id, location: "gauss-point", position, components: stress });
+          strains.push({ entityId: element.id, location: "gauss-point", components: strain });
+          return { naturalCoordinates: { xi: point.xi, eta: point.eta }, jacobianDeterminant: point.determinantJ, position, stress, strain, equivalentStress: state.vonMises };
+        });
+        elementResults.push({ entityId: element.id, measure: matrices.area, integrationPoints });
       }
-      data = normalizeResult({
-        ...result,
-        solverSelection: { selectedBackend: "sparse-cholesky" },
-        solver: { method: result.solver.method, iterations: 0, relativeResidual: result.solver.relativeResidual }
-      }, stresses, strains, request, startedAt);
+      data = normalizeResult({ ...result, solver: { method: result.solver.method, iterations: 0, relativeResidual: result.solver.relativeResidual } }, stresses, strains, request, startedAt);
+      data.elementResults = elementResults;
+      data.solverDetails = {
+        method: "sparse-direct-cholesky", iterations: 0, relativeResidual: result.solver.relativeResidual,
+        preconditionerShift: 0, factorNonzeros: result.solver.factorNonzeros, ordering,
+        requestedPreconditioner: "auto", fallbackReason: null
+      };
     } else {
       throw new Error("The TypeScript continuum adapter received an unsupported element family.");
     }

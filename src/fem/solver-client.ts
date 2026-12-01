@@ -10,6 +10,7 @@ import type { Q4KirschOptions, Q4KirschConvergenceStudy, Q4KirschRecoveryRow } f
 import type { KirschRecoveryConvergenceRow } from "./benchmarks/plate-hole";
 import type { Q4ConvergenceLevelInput, Q4ConvergenceOptions, Q4MeshConvergenceStudy } from "./q4-mesh-convergence";
 import type { Q8GlobalSolveResult } from "./q8-global";
+import { assessQ8MeshQuality } from "./q8-mesh-quality";
 import type { SolverRequest, SolverResultData } from "./solver-contract";
 import { SOLVER_CONTRACT_VERSION } from "./solver-contract";
 import { assessQ4SolutionEquilibrium } from "./q4-solution-diagnostics";
@@ -41,7 +42,6 @@ export type KirschBenchmarkWorkerResult = {
 type WorkerTask =
   | { task: "solve"; model: PlaneStressCSTModel; method: SolverMethod; formulation: CSTFormulation }
   | { task: "solve-q4"; model: PlaneStressQ4Model; method: Q4SolverMethod; formulation: CSTFormulation; ordering?: Q4SparseOrdering; elementFormulation?: Q4ElementFormulation }
-  | { task: "solve-q8"; model: Q8Model2D; formulation: CSTFormulation; options?: { integrationOrder?: 3 | 5; boundaryIntegrationOrder?: 3 | 5; ordering?: "natural" | "rcm" | "minimum-degree"; maxDof?: number; allowUncertainJacobian?: boolean } }
   | { task: "solve-contract"; request: SolverRequest; options?: SolverEngineSelectionOptions }
   | { task: "kirsch-study" }
   | { task: "kirsch-benchmark"; method: SolverMethod; options?: PlateHoleBenchmarkOptions }
@@ -109,18 +109,113 @@ export function solveQ4_2DInWorker(model: PlaneStressQ4Model, formulation: CSTFo
 }
 
 
-export function solveQ8_2DInWorker(
-  model: Q8Model2D,
-  formulation: CSTFormulation = "plane-stress",
-  options: {
-    integrationOrder?: 3 | 5;
-    boundaryIntegrationOrder?: 3 | 5;
-    ordering?: "natural" | "rcm" | "minimum-degree";
-    maxDof?: number;
-    allowUncertainJacobian?: boolean;
-  } = {}
+export type Q8SolverOptions = {
+  integrationOrder?: 3 | 5; boundaryIntegrationOrder?: 3 | 5;
+  ordering?: "natural" | "rcm" | "minimum-degree"; maxDof?: number; allowUncertainJacobian?: boolean;
+};
+export type Q8ContractSolveResult = Q8GlobalSolveResult & { contractResults: SolverResultData };
+
+/** Backward-compatible API; Q8 execution now crosses Solver Contract v1. */
+export async function solveQ8_2DInWorker(
+  model: Q8Model2D, formulation: CSTFormulation = "plane-stress", options: Q8SolverOptions = {}
 ): Promise<Q8GlobalSolveResult> {
-  return requestWorker<Q8GlobalSolveResult>({ task: "solve-q8", model, formulation, options });
+  const { contractResults: _contractResults, ...legacyResult } = await solveQ8WithContractInWorker(model, formulation, options);
+  return legacyResult;
+}
+
+let nextQ8ContractRequestId = 1;
+
+/** Q8 execution through Solver Contract v1, retaining every 3x3 or 5x5 Gauss-point result. */
+export async function solveQ8WithContractInWorker(
+  model: Q8Model2D, formulation: CSTFormulation = "plane-stress", options: Q8SolverOptions = {}
+): Promise<Q8ContractSolveResult> {
+  const integrationOrder = options.integrationOrder ?? 3;
+  const boundaryIntegrationOrder = options.boundaryIntegrationOrder ?? 3;
+  const ordering = options.ordering ?? "rcm";
+  const request: SolverRequest = {
+    requestId: `q8-contract-${Date.now()}-${nextQ8ContractRequestId++}`,
+    model: {
+      contractVersion: SOLVER_CONTRACT_VERSION, modelId: "q8-continuum-model", units: "SI",
+      analysis: {
+        type: "linear-static", elementFamily: "q8-2d", formulation,
+        integrationOrder, boundaryIntegrationOrder, allowUncertainJacobian: options.allowUncertainJacobian ?? false
+      },
+      model
+    },
+    quantities: ["displacement", "reaction", "stress", "strain", "equilibrium"],
+    tolerances: { relativeResidual: 1e-8, forceBalanceRelative: 1e-8 },
+    resourceLimits: { maxDof: options.maxDof ?? 4000 },
+    solverPreferences: { algorithm: "sparse-direct", ordering }
+  };
+  const execution = await executeSolverRequestInWorker(request, { allowExperimental: true, engineId: "typescript-fem-continuum" });
+  const envelope = execution.result;
+  if (envelope.status !== "completed" || !envelope.results) {
+    const messages = envelope.diagnostics.filter(item => item.severity === "error").map(item => item.message);
+    throw new Error(messages.join(" ") || `Q8 solver contract execution ended with status ${envelope.status}.`);
+  }
+  return { ...restoreQ8GlobalSolveResult(model, envelope.results, integrationOrder), contractResults: envelope.results };
+}
+
+export function restoreQ8GlobalSolveResult(
+  model: Q8Model2D, data: SolverResultData, integrationOrder: 3 | 5 = 3
+): Q8GlobalSolveResult {
+  const finite = (value: number | undefined, label: string): number => {
+    if (value === undefined || !Number.isFinite(value)) throw new Error(`Q8 contract result is missing finite ${label}.`);
+    return value;
+  };
+  if (!data.displacements || data.displacements.length !== model.nodes.length
+    || !data.reactions || data.reactions.length !== model.nodes.length || !data.equilibrium
+    || !data.solverDiagnostics || !data.solverDetails || data.solverDetails.method !== "sparse-direct-cholesky"
+    || !data.elementResults || data.elementResults.length !== model.elements.length) {
+    throw new Error("Q8 contract result is incomplete: nodal, equilibrium, solver or integration-point data is missing.");
+  }
+  const expectedPoints = integrationOrder * integrationOrder;
+  for (const element of model.elements) {
+    const normalized = data.elementResults.find(item => item.entityId === element.id);
+    if (!normalized || normalized.integrationPoints?.length !== expectedPoints) throw new Error(`Q8 result for ${element.id} must contain ${expectedPoints} integration points.`);
+    finite(normalized.measure, `area for ${element.id}`);
+    for (let i = 0; i < expectedPoints; i++) {
+      const point = normalized.integrationPoints[i];
+      finite(point.naturalCoordinates?.xi, `xi for ${element.id} point ${i + 1}`);
+      finite(point.naturalCoordinates?.eta, `eta for ${element.id} point ${i + 1}`);
+      finite(point.jacobianDeterminant, `Jacobian for ${element.id} point ${i + 1}`);
+      finite(point.position?.x, `x position for ${element.id} point ${i + 1}`);
+      finite(point.position?.y, `y position for ${element.id} point ${i + 1}`);
+      finite(point.stress?.xx, `sigma-x for ${element.id} point ${i + 1}`);
+      finite(point.stress?.yy, `sigma-y for ${element.id} point ${i + 1}`);
+      finite(point.stress?.zz, `sigma-z for ${element.id} point ${i + 1}`);
+      finite(point.stress?.xy, `tau-xy for ${element.id} point ${i + 1}`);
+      finite(point.strain?.xx, `epsilon-x for ${element.id} point ${i + 1}`);
+      finite(point.strain?.yy, `epsilon-y for ${element.id} point ${i + 1}`);
+      finite(point.strain?.xy, `gamma-xy for ${element.id} point ${i + 1}`);
+      finite(point.equivalentStress, `von Mises for ${element.id} point ${i + 1}`);
+    }
+  }
+  const force = data.equilibrium.forceResidualComponentsN, moment = data.equilibrium.momentBalance;
+  if (!force || !moment) throw new Error("Q8 contract result is missing force/moment balance components.");
+  const nodalDofs = 2 * model.nodes.length;
+  const dirichletConstrainedDofs = model.supports.reduce((sum, support) => sum + Number(support.ux !== null) + Number(support.uy !== null), 0);
+  const solverDofs = nodalDofs - dirichletConstrainedDofs;
+  return {
+    displacement: Object.fromEntries(data.displacements.map(item => [item.entityId, { ux: item.ux, uy: item.uy }])),
+    reactions: Object.fromEntries(data.reactions.map(item => [item.entityId, { rx: item.rx, ry: item.ry }])),
+    solver: {
+      method: "sparse-cholesky", relativeResidual: finite(data.solverDiagnostics.relativeResidual, "relative residual"),
+      dimension: solverDofs, factorNonzeros: finite(data.solverDetails.factorNonzeros, "factor nonzeros")
+    },
+    forceBalance: {
+      x: finite(force.x, "force residual X"), y: finite(force.y, "force residual Y"),
+      resultant: finite(data.equilibrium.forceResidualN, "resultant force residual")
+    },
+    momentBalance: {
+      appliedMoment: finite(moment.appliedMomentNm, "applied moment"),
+      nodalResidualMoment: finite(moment.nodalResidualMomentNm, "nodal residual moment"),
+      residual: finite(moment.residualNm, "moment residual")
+    },
+    freeDofResidual: finite(data.solverDiagnostics.absoluteResidual, "absolute residual"),
+    dofAccounting: { nodalDofs, dirichletConstrainedDofs, solverDofs },
+    meshQuality: assessQ8MeshQuality(model)
+  };
 }
 
 export function runKirschBenchmarkInWorker(

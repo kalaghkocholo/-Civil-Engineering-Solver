@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PlaneStressCSTModel, PlaneStressQ4Model, Q8Model2D } from "../domain/model";
-import { restoreCSTWorkspaceResult } from "./solver-client";
+import { restoreCSTWorkspaceResult, restoreQ8GlobalSolveResult } from "./solver-client";
 import { TypeScriptContinuumSolverAdapter } from "./typescript-solver-adapter";
 import { SOLVER_CONTRACT_VERSION, type SolverRequest } from "./solver-contract";
 
@@ -142,7 +142,8 @@ describe("TypeScript continuum engine adapter", () => {
         analysis: { type: "linear-static", elementFamily: "q8-2d", formulation: "plane-stress" },
         model
       },
-      resourceLimits: { maxDof: 16 }
+      resourceLimits: { maxDof: 16 },
+      solverPreferences: { algorithm: "sparse-direct", ordering: "minimum-degree" }
     };
     const adapter = new TypeScriptContinuumSolverAdapter();
     expect(adapter.capabilities.experimental).toBe(true);
@@ -152,6 +153,20 @@ describe("TypeScript continuum engine adapter", () => {
     expect(result.results?.displacements).toHaveLength(8);
     expect(result.results?.stresses).toHaveLength(9);
     expect(result.results?.strains).toHaveLength(9);
+    expect(result.results?.elementResults).toHaveLength(1);
+    expect(result.results?.elementResults?.[0].measure).toBeCloseTo(1, 12);
+    expect(result.results?.elementResults?.[0].integrationPoints).toHaveLength(9);
+    expect(result.results?.elementResults?.[0].integrationPoints?.[0].naturalCoordinates)
+      .toEqual({ xi: -Math.sqrt(3 / 5), eta: -Math.sqrt(3 / 5) });
+    expect(result.results?.elementResults?.[0].integrationPoints?.[0].position?.x).toBeCloseTo((1 - Math.sqrt(3 / 5)) / 2, 12);
+    expect(result.results?.elementResults?.[0].integrationPoints?.[0].position?.y).toBeCloseTo((1 - Math.sqrt(3 / 5)) / 2, 12);
+    expect(result.results?.solverDetails?.method).toBe("sparse-direct-cholesky");
+    expect(result.results?.solverDetails?.ordering).toBe("minimum-degree");
+    expect(result.results?.solverDetails?.factorNonzeros).toBeGreaterThanOrEqual(0);
+    const restored = restoreQ8GlobalSolveResult(model, result.results!, 3);
+    expect(restored.solver.method).toBe("sparse-cholesky");
+    expect(restored.dofAccounting).toEqual({ nodalDofs: 16, dirichletConstrainedDofs: 16, solverDofs: 0 });
+    expect(restored.meshQuality.jacobianStatus).toBe("valid");
     for (const strain of result.results!.strains!) {
       expect(strain.components.xx).toBeCloseTo(ex, 10);
       expect(strain.components.yy).toBeCloseTo(ey, 10);
@@ -159,6 +174,33 @@ describe("TypeScript continuum engine adapter", () => {
     }
     expect(result.results?.solverDiagnostics.method).toBe("sparse-cholesky");
     expect(result.results?.solverDiagnostics.converged).toBe(true);
+  });
+
+  it("preserves all 25 Q8 integration-point states for fifth-order quadrature", async () => {
+    const nodes: Q8Model2D["nodes"] = [
+      { id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 }, { id: "C", x: 1, y: 1 }, { id: "D", x: 0, y: 1 },
+      { id: "AB", x: 0.5, y: 0 }, { id: "BC", x: 1, y: 0.5 }, { id: "CD", x: 0.5, y: 1 }, { id: "DA", x: 0, y: 0.5 }
+    ];
+    const model: Q8Model2D = {
+      nodes, materials: [{ id: "steel", E: 210e9, nu: 0.3, thickness: 0.01 }],
+      elements: [{ id: "Q8-1", nodes: ["A", "B", "C", "D", "AB", "BC", "CD", "DA"], material: "steel" }],
+      loads: [], supports: nodes.map(node => ({ node: node.id, ux: 1e-4 * node.x, uy: -2e-4 * node.y }))
+    };
+    const result = await new TypeScriptContinuumSolverAdapter().solve({
+      ...request, requestId: "adapter-q8-order-5",
+      model: {
+        contractVersion: SOLVER_CONTRACT_VERSION, modelId: "q8-order-5", units: "SI",
+        analysis: { type: "linear-static", elementFamily: "q8-2d", formulation: "plane-stress", integrationOrder: 5, boundaryIntegrationOrder: 5 },
+        model
+      },
+      resourceLimits: { maxDof: 16 }, solverPreferences: { algorithm: "sparse-direct", ordering: "rcm" }
+    });
+    expect(result.status).toBe("completed");
+    expect(result.results?.elementResults?.[0].integrationPoints).toHaveLength(25);
+    expect(result.results?.stresses).toHaveLength(25);
+    expect(result.results?.strains).toHaveLength(25);
+    expect(result.results?.solverDiagnostics.converged).toBe(true);
+    expect(restoreQ8GlobalSolveResult(model, result.results!, 5).solver.method).toBe("sparse-cholesky");
   });
 
   it("solves a Q4 patch and emits normalized contract results with Gauss-point metadata", async () => {

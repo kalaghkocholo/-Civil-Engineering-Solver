@@ -14,7 +14,14 @@ export type SolverAnalysis =
   | { type: "linear-static"; elementFamily: "truss-2d" }
   | { type: "linear-static"; elementFamily: "cst-2d"; formulation: "plane-stress" | "plane-strain" }
   | { type: "linear-static"; elementFamily: "q4-2d"; formulation: "plane-stress" | "plane-strain"; elementFormulation?: "standard" | "pian-sumihara" | "eas5" | "auto" }
-  | { type: "linear-static"; elementFamily: "q8-2d"; formulation: "plane-stress" | "plane-strain" };
+  | {
+      type: "linear-static";
+      elementFamily: "q8-2d";
+      formulation: "plane-stress" | "plane-strain";
+      integrationOrder?: 3 | 5;
+      boundaryIntegrationOrder?: 3 | 5;
+      allowUncertainJacobian?: boolean;
+    };
 
 export type SolverModelData =
   | { analysis: Extract<SolverAnalysis, { elementFamily: "truss-2d" }>; model: Model }
@@ -424,8 +431,12 @@ export function validateSolverModelEnvelope(value: unknown): asserts value is So
     if (analysis.formulation !== "plane-stress" && analysis.formulation !== "plane-strain") {
       throw new Error("Continuum solver model requires an explicit plane-stress or plane-strain formulation.");
     }
-    if (analysis.elementFamily === "q8-2d") validateQ8Payload(value.model);
-    else validateContinuumPayload(value.model, analysis.elementFamily);
+    if (analysis.elementFamily === "q8-2d") {
+      if (analysis.integrationOrder !== undefined && analysis.integrationOrder !== 3 && analysis.integrationOrder !== 5) throw new Error("Q8 integration order must be 3 or 5.");
+      if (analysis.boundaryIntegrationOrder !== undefined && analysis.boundaryIntegrationOrder !== 3 && analysis.boundaryIntegrationOrder !== 5) throw new Error("Q8 boundary integration order must be 3 or 5.");
+      if (analysis.allowUncertainJacobian !== undefined && typeof analysis.allowUncertainJacobian !== "boolean") throw new Error("Q8 uncertain-Jacobian override must be boolean.");
+      validateQ8Payload(value.model);
+    } else validateContinuumPayload(value.model, analysis.elementFamily);
     return;
   }
   throw new Error("Unsupported element family in solver model envelope.");
@@ -466,15 +477,18 @@ export function validateSolverRequest(value: unknown): asserts value is SolverRe
       throw new Error("Solver preferences contain an unsupported algorithm or sparse ordering.");
     }
     if (preferences.ordering !== undefined && preferences.algorithm !== "sparse-direct") {
-      throw new Error("Sparse ordering preferences apply only to sparse-direct Q4 solves.");
+      throw new Error("Sparse ordering preferences apply only to sparse-direct Q4 or Q8 solves.");
     }
     const family = value.model.analysis.elementFamily;
-    if (family !== "q4-2d" && family !== "cst-2d"
+    if (family !== "q4-2d" && family !== "cst-2d" && family !== "q8-2d"
       && (preferences.algorithm !== "automatic" || preferences.ordering !== undefined)) {
-      throw new Error("Explicit solver algorithm preferences are currently supported only for CST and Q4 continuum requests.");
+      throw new Error("Explicit solver algorithm preferences are currently supported only for CST, Q4 and Q8 continuum requests.");
     }
     if (family === "cst-2d" && preferences.algorithm === "sparse-direct") {
-      throw new Error("CST currently supports dense-direct and sparse-pcg preferences; sparse-direct is Q4-only.");
+      throw new Error("CST currently supports dense-direct and sparse-pcg preferences; sparse-direct is not supported.");
+    }
+    if (family === "q8-2d" && preferences.algorithm !== "automatic" && preferences.algorithm !== "sparse-direct") {
+      throw new Error("Q8 currently supports sparse-direct Cholesky only; dense-direct and sparse-pcg are unsupported.");
     }
   }
 }

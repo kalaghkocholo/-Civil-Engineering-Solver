@@ -74,6 +74,29 @@ describe("versioned solver contract", () => {
     })).toThrow(/invalid edge index/i);
   });
 
+  it("validates Q8 quadrature settings and sparse-direct-only preferences", () => {
+    const q8Envelope: SolverRequest["model"] = {
+      contractVersion: SOLVER_CONTRACT_VERSION, modelId: "q8-contract-options", units: "SI",
+      analysis: {
+        type: "linear-static", elementFamily: "q8-2d", formulation: "plane-stress",
+        integrationOrder: 5, boundaryIntegrationOrder: 3, allowUncertainJacobian: false
+      }, model: q8
+    };
+    const q8Request: SolverRequest = {
+      ...request, model: q8Envelope, resourceLimits: { maxDof: 16 },
+      solverPreferences: { algorithm: "sparse-direct", ordering: "minimum-degree" }
+    };
+    expect(() => validateSolverRequest(q8Request)).not.toThrow();
+    expect(() => validateSolverRequest({ ...q8Request, solverPreferences: { algorithm: "dense-direct" } }))
+      .toThrow(/Q8 currently supports sparse-direct Cholesky only/i);
+    expect(() => validateSolverModelEnvelope({
+      ...q8Envelope, analysis: { ...q8Envelope.analysis, integrationOrder: 4 }
+    })).toThrow(/integration order must be 3 or 5/i);
+    expect(() => validateSolverModelEnvelope({
+      ...q8Envelope, analysis: { ...q8Envelope.analysis, allowUncertainJacobian: "yes" }
+    })).toThrow(/override must be boolean/i);
+  });
+
   it("accepts a valid SI Q4 request and supported capability declaration", () => {
     expect(() => validateSolverRequest(request)).not.toThrow();
     expect(isSolverRequestSupported(request, capabilities)).toEqual({ supported: true, reasons: [] });
