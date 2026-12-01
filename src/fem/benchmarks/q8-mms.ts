@@ -1,45 +1,61 @@
 import type { Node2D, Q8Model2D } from "../../domain/model";
 import { generateStructuredQ8Rectangle } from "../mesh-generator";
-import { evaluateQ8ElementStateAtPhysicalPoint, q8ShapeFunctions } from "../q8-element";
+import {
+  evaluateQ8ElementStateAtNaturalPoint,
+  q8ShapeFunctions
+} from "../q8-element";
+import { getCSTConstitutiveMatrix, type CSTFormulation } from "../plane-stress-cst";
 import { solveQ8_2D } from "../q8-global";
 
 export type Q8MmsResolution = { divisionsX: number; divisionsY: number };
 
 export type Q8MmsStudyRow = {
+  formulation: CSTFormulation;
   divisionsX: number;
   divisionsY: number;
   nodes: number;
   elements: number;
   nodalDofs: number;
   solverDofs: number;
+  displacementRelativeL2Error3x3: number;
+  displacementRelativeL2Error7x7: number;
+  strainEnergyRelativeL2Error3x3: number;
+  strainEnergyRelativeL2Error7x7: number;
   stressRelativeL2Error3x3: number;
-  stressRelativeL2Error5x5: number;
+  stressRelativeL2Error7x7: number;
   quadratureRelativeDifference: number;
   refinementRatio: number | null;
+  displacementObservedOrder: number | null;
+  strainEnergyObservedOrder: number | null;
   stressObservedOrder: number | null;
   forceBalanceRelative: number;
   momentBalanceRelative: number;
   solverRelativeResidual: number;
   freeDofResidual: number;
-  maximumInverseMappingResidual: number;
   minimumSampledDeterminantJ: number;
+  jacobianStatus: "valid" | "invalid" | "uncertain";
   elapsedMs: number;
+};
+
+export type Q8MmsMetricFit = {
+  sampleCount: number;
+  observedOrder: number | null;
+  rSquared: number | null;
+  monotonicallyDecreasing: boolean;
+  diagnostic: string;
 };
 
 export type Q8MmsStudy = {
   assumptions: {
-    manufacturedField: "harmonic-potential polynomial displacement, degree four";
-    formulation: "plane-stress";
+    manufacturedField: "gradient of a harmonic fifth-degree potential";
+    formulation: CSTFormulation;
     bodyForce: "zero; exact field satisfies homogeneous Navier equilibrium";
+    normQuadrature: "7x7 primary; 3x3 sensitivity diagnostic";
     note: string;
   };
-  stressErrorLogLogFit: {
-    sampleCount: number;
-    observedOrder: number | null;
-    rSquared: number | null;
-    monotonicallyDecreasing: boolean;
-    diagnostic: string;
-  };
+  displacementErrorLogLogFit: Q8MmsMetricFit;
+  strainEnergyErrorLogLogFit: Q8MmsMetricFit;
+  stressErrorLogLogFit: Q8MmsMetricFit;
   rows: Q8MmsStudyRow[];
 };
 
@@ -51,26 +67,19 @@ const YOUNGS_MODULUS = 200e9;
 const POISSON_RATIO = 0.3;
 
 function exactDisplacement(x: number, y: number): { ux: number; uy: number } {
-  // u = grad(phi), phi = A * Re((x + i y)^5). Since phi is harmonic,
-  // div(sigma(u)) = 0 for homogeneous isotropic linear elasticity.
+  // u = grad(phi), phi = A*Re((x+i*y)^5); hence div(u)=laplacian(phi)=0.
   return {
     ux: AMPLITUDE * (5 * x ** 4 - 30 * x ** 2 * y ** 2 + 5 * y ** 4),
     uy: AMPLITUDE * (-20 * x ** 3 * y + 20 * x * y ** 3)
   };
 }
 
-function exactStress(x: number, y: number) {
-  const scale = YOUNGS_MODULUS * AMPLITUDE / (1 + POISSON_RATIO);
-  const sx = scale * (20 * x ** 3 - 60 * x * y ** 2);
-  return {
-    sx,
-    sy: -sx,
-    txy: scale * (-60 * x ** 2 * y + 20 * y ** 3)
-  };
-}
-
-function tensorNormSquared(value: { sx: number; sy: number; txy: number }): number {
-  return value.sx ** 2 + value.sy ** 2 + 2 * value.txy ** 2;
+function exactStrain(x: number, y: number): [number, number, number] {
+  return [
+    AMPLITUDE * (20 * x ** 3 - 60 * x * y ** 2),
+    AMPLITUDE * (-20 * x ** 3 + 60 * x * y ** 2),
+    AMPLITUDE * (-120 * x ** 2 * y + 40 * y ** 3)
+  ];
 }
 
 const GAUSS_RULES = {
@@ -78,20 +87,15 @@ const GAUSS_RULES = {
     x: [-Math.sqrt(3 / 5), 0, Math.sqrt(3 / 5)],
     w: [5 / 9, 8 / 9, 5 / 9]
   },
-  5: {
+  7: {
     x: [
-      -Math.sqrt(5 + 2 * Math.sqrt(10 / 7)) / 3,
-      -Math.sqrt(5 - 2 * Math.sqrt(10 / 7)) / 3,
-      0,
-      Math.sqrt(5 - 2 * Math.sqrt(10 / 7)) / 3,
-      Math.sqrt(5 + 2 * Math.sqrt(10 / 7)) / 3
+      -0.9491079123427585, -0.7415311855993945, -0.4058451513773972,
+      0, 0.4058451513773972, 0.7415311855993945, 0.9491079123427585
     ],
     w: [
-      (322 - 13 * Math.sqrt(70)) / 900,
-      (322 + 13 * Math.sqrt(70)) / 900,
-      128 / 225,
-      (322 + 13 * Math.sqrt(70)) / 900,
-      (322 - 13 * Math.sqrt(70)) / 900
+      0.1294849661688697, 0.2797053914892766, 0.3818300505051189,
+      0.4179591836734694, 0.3818300505051189, 0.2797053914892766,
+      0.1294849661688697
     ]
   }
 } as const;
@@ -129,16 +133,31 @@ type ElementRecovery = {
   nodes: [Node2D, Node2D, Node2D, Node2D, Node2D, Node2D, Node2D, Node2D];
   displacement: [number, number, number, number, number, number, number, number,
     number, number, number, number, number, number, number, number];
-  elementId: string;
 };
 
-function evaluateStressError(
+type NormErrors = {
+  displacementRelativeL2: number;
+  strainEnergyRelativeL2: number;
+  stressRelativeL2: number;
+};
+
+function quadraticForm(vector: readonly number[], matrix: readonly number[][]): number {
+  let value = 0;
+  for (let i = 0; i < vector.length; i++) {
+    for (let j = 0; j < vector.length; j++) value += vector[i] * matrix[i][j] * vector[j];
+  }
+  return value;
+}
+
+function evaluateNormErrors(
   model: Q8Model2D,
   result: ReturnType<typeof solveQ8_2D>,
-  order: 3 | 5
-): { relativeError: number; maximumInverseMappingResidual: number; minimumSampledDeterminantJ: number } {
+  formulation: CSTFormulation,
+  order: 3 | 7
+): NormErrors {
   const nodeById = new Map(model.nodes.map(node => [node.id, node]));
   const material = model.materials[0];
+  const D = getCSTConstitutiveMatrix(material, formulation);
   const recoveries: ElementRecovery[] = model.elements.map(element => {
     const nodes = element.nodes.map(id => {
       const node = nodeById.get(id);
@@ -150,54 +169,87 @@ function evaluateStressError(
       if (!value) throw new Error(`Q8 MMS missing displacement at node ${id}.`);
       return [value.ux, value.uy];
     }) as ElementRecovery["displacement"];
-    return { nodes, displacement, elementId: element.id };
+    return { nodes, displacement };
   });
+
   const rule = GAUSS_RULES[order];
-  let errorSquared = 0;
-  let referenceSquared = 0;
-  let maximumInverseMappingResidual = 0;
-  let minimumSampledDeterminantJ = Number.POSITIVE_INFINITY;
+  let displacementErrorSquared = 0;
+  let displacementReferenceSquared = 0;
+  let strainEnergyErrorSquared = 0;
+  let strainEnergyReferenceSquared = 0;
+  let stressErrorSquared = 0;
+  let stressReferenceSquared = 0;
+
   for (const element of recoveries) {
     for (let ix = 0; ix < rule.x.length; ix++) for (let iy = 0; iy < rule.x.length; iy++) {
       const xi = rule.x[ix], eta = rule.x[iy];
       const shape = q8ShapeFunctions(xi, eta);
-      let x = 0, y = 0;
+      let x = 0, y = 0, ux = 0, uy = 0;
       for (let node = 0; node < 8; node++) {
         x += shape[node] * element.nodes[node].x;
         y += shape[node] * element.nodes[node].y;
+        ux += shape[node] * element.displacement[2 * node];
+        uy += shape[node] * element.displacement[2 * node + 1];
       }
-      const actual = evaluateQ8ElementStateAtPhysicalPoint(
-        element.nodes, material, element.displacement, x, y, "plane-stress"
+      const state = evaluateQ8ElementStateAtNaturalPoint(
+        element.nodes, material, element.displacement, xi, eta, formulation
       );
-      const reference = exactStress(x, y);
-      const weight = rule.w[ix] * rule.w[iy] * actual.determinantJ * THICKNESS;
-      errorSquared += weight * (
-        (actual.stress.sx - reference.sx) ** 2
-        + (actual.stress.sy - reference.sy) ** 2
-        + 2 * (actual.stress.txy - reference.txy) ** 2
+      const exactU = exactDisplacement(x, y);
+      const exactEps = exactStrain(x, y);
+      const errorEps = [
+        state.strain.ex - exactEps[0],
+        state.strain.ey - exactEps[1],
+        state.strain.gammaXY - exactEps[2]
+      ];
+      const exactStress = D.map(row =>
+        row.reduce((sum, value, index) => sum + value * exactEps[index], 0)
       );
-      referenceSquared += weight * tensorNormSquared(reference);
-      maximumInverseMappingResidual = Math.max(maximumInverseMappingResidual, actual.mappingResidual);
-      minimumSampledDeterminantJ = Math.min(minimumSampledDeterminantJ, actual.determinantJ);
+      const stressError = [
+        state.stress.sx - exactStress[0],
+        state.stress.sy - exactStress[1],
+        state.stress.txy - exactStress[2]
+      ];
+      const weight = rule.w[ix] * rule.w[iy] * state.determinantJ * THICKNESS;
+      displacementErrorSquared += weight * ((ux - exactU.ux) ** 2 + (uy - exactU.uy) ** 2);
+      displacementReferenceSquared += weight * (exactU.ux ** 2 + exactU.uy ** 2);
+      strainEnergyErrorSquared += weight * quadraticForm(errorEps, D);
+      strainEnergyReferenceSquared += weight * quadraticForm(exactEps, D);
+      stressErrorSquared += weight * (
+        stressError[0] ** 2 + stressError[1] ** 2 + 2 * stressError[2] ** 2
+      );
+      stressReferenceSquared += weight * (
+        exactStress[0] ** 2 + exactStress[1] ** 2 + 2 * exactStress[2] ** 2
+      );
     }
   }
-  if (!(referenceSquared > 0) || !Number.isFinite(errorSquared)) {
-    throw new Error("Q8 MMS stress norm is zero or non-finite.");
+
+  const denominators = [
+    displacementReferenceSquared, strainEnergyReferenceSquared, stressReferenceSquared
+  ];
+  const numerators = [
+    displacementErrorSquared, strainEnergyErrorSquared, stressErrorSquared
+  ];
+  if (denominators.some(value => !(value > 0) || !Number.isFinite(value))
+    || numerators.some(value => value < 0 || !Number.isFinite(value))) {
+    throw new Error("Q8 MMS error norm is zero or non-finite.");
   }
   return {
-    relativeError: Math.sqrt(errorSquared / referenceSquared),
-    maximumInverseMappingResidual,
-    minimumSampledDeterminantJ
+    displacementRelativeL2: Math.sqrt(displacementErrorSquared / displacementReferenceSquared),
+    strainEnergyRelativeL2: Math.sqrt(strainEnergyErrorSquared / strainEnergyReferenceSquared),
+    stressRelativeL2: Math.sqrt(stressErrorSquared / stressReferenceSquared)
   };
 }
 
-function fitStressError(rows: Q8MmsStudyRow[]): Q8MmsStudy["stressErrorLogLogFit"] {
+function fitMetric(
+  rows: Q8MmsStudyRow[],
+  key: "displacementRelativeL2Error7x7" | "strainEnergyRelativeL2Error7x7" | "stressRelativeL2Error7x7"
+): Q8MmsMetricFit {
   const points = rows.map(row => ({
     x: Math.log(1 / Math.sqrt(row.divisionsX * row.divisionsY)),
-    y: Math.log(row.stressRelativeL2Error5x5)
+    y: Math.log(row[key])
   }));
   const monotonicallyDecreasing = rows.every((row, index) =>
-    index === 0 || row.stressRelativeL2Error5x5 <= rows[index - 1].stressRelativeL2Error5x5 * (1 + 1e-10)
+    index === 0 || row[key] <= rows[index - 1][key] * (1 + 1e-10)
   );
   if (points.length < 3 || points.some(point => !Number.isFinite(point.x) || !Number.isFinite(point.y))) {
     return {
@@ -219,7 +271,7 @@ function fitStressError(rows: Q8MmsStudyRow[]): Q8MmsStudy["stressErrorLogLogFit
     observedOrder: Number.isFinite(slope) ? slope : null,
     rSquared: Number.isFinite(rSquared) ? rSquared : null,
     monotonicallyDecreasing,
-    diagnostic: "Descriptive log-log least-squares fit only; it is not an asymptotic-convergence certification or GCI."
+    diagnostic: "Descriptive log-log least-squares fit only; not an asymptotic-convergence certification or GCI."
   };
 }
 
@@ -230,8 +282,12 @@ export function runQ8MmsStudy(
     { divisionsX: 12, divisionsY: 12 },
     { divisionsX: 16, divisionsY: 16 },
     { divisionsX: 24, divisionsY: 24 }
-  ]
+  ],
+  formulation: CSTFormulation = "plane-stress"
 ): Q8MmsStudy {
+  if (formulation !== "plane-stress" && formulation !== "plane-strain") {
+    throw new Error("Q8 MMS formulation must be plane-stress or plane-strain.");
+  }
   if (resolutions.length < 3) throw new Error("Q8 MMS study requires at least three mesh levels.");
   for (let i = 0; i < resolutions.length; i++) {
     const item = resolutions[i];
@@ -244,25 +300,40 @@ export function runQ8MmsStudy(
       throw new Error("Q8 MMS mesh levels must be strictly increasing in both directions.");
     }
   }
+
   const rawRows = resolutions.map(resolution => {
     const model = createMmsModel(resolution.divisionsX, resolution.divisionsY);
     const started = performance.now();
-    const result = solveQ8_2D(model, "plane-stress", { integrationOrder: 3, maxDof: 8000 });
+    const result = solveQ8_2D(model, formulation, { integrationOrder: 3, maxDof: 8000 });
     const elapsedMs = performance.now() - started;
-    const coarse = evaluateStressError(model, result, 3);
-    const primary = evaluateStressError(model, result, 5);
+    const coarse = evaluateNormErrors(model, result, formulation, 3);
+    const primary = evaluateNormErrors(model, result, formulation, 7);
+    const relativeDifferences = [
+      Math.abs(primary.displacementRelativeL2 - coarse.displacementRelativeL2)
+        / Math.max(primary.displacementRelativeL2, 1e-14),
+      Math.abs(primary.strainEnergyRelativeL2 - coarse.strainEnergyRelativeL2)
+        / Math.max(primary.strainEnergyRelativeL2, 1e-14),
+      Math.abs(primary.stressRelativeL2 - coarse.stressRelativeL2)
+        / Math.max(primary.stressRelativeL2, 1e-14)
+    ];
     return {
+      formulation,
       divisionsX: resolution.divisionsX,
       divisionsY: resolution.divisionsY,
       nodes: model.nodes.length,
       elements: model.elements.length,
       nodalDofs: result.dofAccounting.nodalDofs,
       solverDofs: result.dofAccounting.solverDofs,
-      stressRelativeL2Error3x3: coarse.relativeError,
-      stressRelativeL2Error5x5: primary.relativeError,
-      quadratureRelativeDifference: Math.abs(primary.relativeError - coarse.relativeError)
-        / Math.max(primary.relativeError, 1e-14),
+      displacementRelativeL2Error3x3: coarse.displacementRelativeL2,
+      displacementRelativeL2Error7x7: primary.displacementRelativeL2,
+      strainEnergyRelativeL2Error3x3: coarse.strainEnergyRelativeL2,
+      strainEnergyRelativeL2Error7x7: primary.strainEnergyRelativeL2,
+      stressRelativeL2Error3x3: coarse.stressRelativeL2,
+      stressRelativeL2Error7x7: primary.stressRelativeL2,
+      quadratureRelativeDifference: Math.max(...relativeDifferences),
       refinementRatio: null as number | null,
+      displacementObservedOrder: null as number | null,
+      strainEnergyObservedOrder: null as number | null,
       stressObservedOrder: null as number | null,
       forceBalanceRelative: result.forceBalance.resultant
         / (YOUNGS_MODULUS * AMPLITUDE * THICKNESS * LENGTH),
@@ -270,35 +341,40 @@ export function runQ8MmsStudy(
         / (YOUNGS_MODULUS * AMPLITUDE * THICKNESS * LENGTH ** 2),
       solverRelativeResidual: result.solver.relativeResidual,
       freeDofResidual: result.freeDofResidual,
-      maximumInverseMappingResidual: Math.max(coarse.maximumInverseMappingResidual, primary.maximumInverseMappingResidual),
-      minimumSampledDeterminantJ: Math.min(coarse.minimumSampledDeterminantJ, primary.minimumSampledDeterminantJ),
+      minimumSampledDeterminantJ: result.meshQuality.minimumSampledDeterminant,
+      jacobianStatus: result.meshQuality.jacobianStatus,
       elapsedMs
     };
   });
+
   const rows = rawRows.map((row, index) => {
     if (index === 0) return row;
     const previous = rawRows[index - 1];
     const ratioX = row.divisionsX / previous.divisionsX;
     const ratioY = row.divisionsY / previous.divisionsY;
     const ratio = Math.sqrt(ratioX * ratioY);
-    const proportional = Math.abs(Math.log(ratioX / ratioY)) <= 1e-8;
-    const order = proportional && previous.stressRelativeL2Error5x5 > 0 && row.stressRelativeL2Error5x5 > 0
-      ? Math.log(previous.stressRelativeL2Error5x5 / row.stressRelativeL2Error5x5) / Math.log(ratio)
-      : null;
+    const order = (coarse: number, fine: number) =>
+      coarse > 0 && fine > 0 ? Math.log(coarse / fine) / Math.log(ratio) : null;
     return {
       ...row,
       refinementRatio: ratio,
-      stressObservedOrder: order !== null && Number.isFinite(order) ? order : null
+      displacementObservedOrder: order(previous.displacementRelativeL2Error7x7, row.displacementRelativeL2Error7x7),
+      strainEnergyObservedOrder: order(previous.strainEnergyRelativeL2Error7x7, row.strainEnergyRelativeL2Error7x7),
+      stressObservedOrder: order(previous.stressRelativeL2Error7x7, row.stressRelativeL2Error7x7)
     };
   });
+
   return {
     assumptions: {
-      manufacturedField: "harmonic-potential polynomial displacement, degree four",
-      formulation: "plane-stress",
+      manufacturedField: "gradient of a harmonic fifth-degree potential",
+      formulation,
       bodyForce: "zero; exact field satisfies homogeneous Navier equilibrium",
-      note: "The exact displacement is the gradient of A*Re((x+i*y)^5), a harmonic potential. Exact displacement is prescribed on all four boundaries; the resulting homogeneous Navier equation has zero body force. Stress error is integrated element-by-element using each element's own Gauss points, avoiding a discontinuous cross-element overlay. The 5x5 rule is the primary error norm and 3x3 is a quadrature sensitivity diagnostic."
+      normQuadrature: "7x7 primary; 3x3 sensitivity diagnostic",
+      note: "The exact displacement is grad(phi), phi=A*Re((x+i*y)^5). Since laplacian(phi)=0, both div(u)=0 and laplacian(u)=0; the homogeneous isotropic Navier operator therefore vanishes for plane stress and plane strain. Exact displacement is prescribed on all four boundaries. Displacement L2, constitutive strain-energy and tensor stress L2 norms are integrated independently at 7x7 Gauss points; 3x3 is retained as a quadrature-sensitivity diagnostic. The log-log fits are descriptive and are not presented as GCI or proof of the asymptotic regime."
     },
-    stressErrorLogLogFit: fitStressError(rows),
+    displacementErrorLogLogFit: fitMetric(rows, "displacementRelativeL2Error7x7"),
+    strainEnergyErrorLogLogFit: fitMetric(rows, "strainEnergyRelativeL2Error7x7"),
+    stressErrorLogLogFit: fitMetric(rows, "stressRelativeL2Error7x7"),
     rows
   };
 }
