@@ -897,6 +897,23 @@ function q9MeshQuality(mesh: Q9MeshRecord): {
   return { minimumDeterminant, minimumScaledJacobian, maximumJacobianCondition };
 }
 
+const Q9_GAUSS_RULES = {
+  3: {
+    x: [-Math.sqrt(3 / 5), 0, Math.sqrt(3 / 5)],
+    w: [5 / 9, 8 / 9, 5 / 9]
+  },
+  5: {
+    x: [
+      -0.9061798459386640, -0.5384693101056831, 0,
+      0.5384693101056831, 0.9061798459386640
+    ],
+    w: [
+      0.2369268850561891, 0.4786286704993665, 0.5688888888888889,
+      0.4786286704993665, 0.2369268850561891
+    ]
+  }
+} as const;
+
 type Q9SolveResult = {
   displacement: Record<string, { ux: number; uy: number }>;
   solverRelativeResidual: number;
@@ -908,7 +925,11 @@ type Q9SolveResult = {
   meshQuality: ReturnType<typeof q9MeshQuality>;
 };
 
-function solveMatchedQ9(mesh: Q9MeshRecord, formulation: CSTFormulation): Q9SolveResult {
+function solveMatchedQ9(
+  mesh: Q9MeshRecord,
+  formulation: CSTFormulation,
+  stiffnessIntegrationOrder: 3 | 5
+): Q9SolveResult {
   const material = {
     id: "Q8 MMS isotropic material",
     E: YOUNGS_MODULUS,
@@ -919,8 +940,10 @@ function solveMatchedQ9(mesh: Q9MeshRecord, formulation: CSTFormulation): Q9Solv
   const nodeIndex = new Map(mesh.nodes.map((node, index) => [node.id, index]));
   const stiffness = Array.from({ length: mesh.nodes.length * 2 }, () => new Map<number, number>());
   const force = Array(mesh.nodes.length * 2).fill(0) as number[];
-  const gauss = [-Math.sqrt(3 / 5), 0, Math.sqrt(3 / 5)];
-  const weights = [5 / 9, 8 / 9, 5 / 9];
+  const stiffnessRule = Q9_GAUSS_RULES[stiffnessIntegrationOrder];
+  // Keep the consistent body-force integration fixed at 3x3 in both runs;
+  // only the stiffness quadrature changes in this sensitivity experiment.
+  const loadRule = Q9_GAUSS_RULES[3];
   const bodyByElement = new Map(mesh.bodyForces.map(item => [item.element, item]));
   let externalX = 0, externalY = 0;
   for (const element of mesh.elements) {
@@ -934,14 +957,12 @@ function solveMatchedQ9(mesh: Q9MeshRecord, formulation: CSTFormulation): Q9Solv
       return [2 * index, 2 * index + 1];
     });
     const local = Array.from({ length: 18 }, () => Array(18).fill(0) as number[]);
-    let area = 0;
     const body = bodyByElement.get(element.id);
-    for (let ix = 0; ix < 3; ix++) for (let iy = 0; iy < 3; iy++) {
-      const xi = gauss[ix], eta = gauss[iy], weight = weights[ix] * weights[iy];
+    for (let ix = 0; ix < stiffnessRule.x.length; ix++) for (let iy = 0; iy < stiffnessRule.x.length; iy++) {
+      const xi = stiffnessRule.x[ix], eta = stiffnessRule.x[iy];
+      const weight = stiffnessRule.w[ix] * stiffnessRule.w[iy];
       const point = evaluateQ9Point(nodes, xi, eta);
-      const shape = q9ShapeFunctions(xi, eta);
       const scale = point.determinantJ * weight * THICKNESS;
-      area += point.determinantJ * weight;
       for (let i = 0; i < 18; i++) for (let j = 0; j < 18; j++) {
         let value = 0;
         for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) {
@@ -949,11 +970,18 @@ function solveMatchedQ9(mesh: Q9MeshRecord, formulation: CSTFormulation): Q9Solv
         }
         local[i][j] += value * scale;
       }
-      if (body) {
-        for (let i = 0; i < 9; i++) {
-          force[dofs[2 * i]] += shape[i] * body.bx * scale;
-          force[dofs[2 * i + 1]] += shape[i] * body.by * scale;
-        }
+    }
+    let area = 0;
+    for (let ix = 0; ix < loadRule.x.length; ix++) for (let iy = 0; iy < loadRule.x.length; iy++) {
+      const xi = loadRule.x[ix], eta = loadRule.x[iy];
+      const weight = loadRule.w[ix] * loadRule.w[iy];
+      const point = evaluateQ9Point(nodes, xi, eta);
+      const shape = q9ShapeFunctions(xi, eta);
+      const scale = point.determinantJ * weight * THICKNESS;
+      area += point.determinantJ * weight;
+      if (body) for (let i = 0; i < 9; i++) {
+        force[dofs[2 * i]] += shape[i] * body.bx * scale;
+        force[dofs[2 * i + 1]] += shape[i] * body.by * scale;
       }
     }
     if (body) {
@@ -1168,7 +1196,7 @@ export function runQ8Q9MmsComparison(
     const q8Model = createMmsModel(resolution.divisionsX, resolution.divisionsY, formulation, meshFamily);
     const q9Mesh = createMatchedQ9Mesh(q8Model);
     const q8Result = solveQ8_2D(q8Model, formulation, { integrationOrder: 3, maxDof: 8000 });
-    const q9Result = solveMatchedQ9(q9Mesh, formulation);
+    const q9Result = solveMatchedQ9(q9Mesh, formulation, 3);
     const q8Errors = evaluateNormErrors(q8Model, q8Result, formulation, 7);
     const q9Errors = evaluateQ9NormErrors(q9Mesh, q9Result.displacement, formulation);
     const q8ById = new Map(q8Model.nodes.map(node => [node.id, node]));
@@ -1232,6 +1260,125 @@ export function runQ8Q9MmsComparison(
     q9DisplacementFit: logLogFit(h, rows.map(row => row.q9DisplacementError)),
     q9EnergyFit: logLogFit(h, rows.map(row => row.q9EnergyError)),
     q9StressFit: logLogFit(h, rows.map(row => row.q9StressError)),
+    rows
+  };
+}
+
+
+export type Q9QuadratureSensitivity = {
+  formulation: CSTFormulation;
+  meshFamily: "tangential-interior-midsides" | "tangential-boundary-midsides";
+  stiffnessQuadratureComparison: "3x3 versus 5x5; body-force integration fixed at 3x3; error norms fixed at 7x7";
+  q9ThreePointDisplacementFit: Q8MmsMetricFit;
+  q9FivePointDisplacementFit: Q8MmsMetricFit;
+  q9ThreePointEnergyFit: Q8MmsMetricFit;
+  q9FivePointEnergyFit: Q8MmsMetricFit;
+  q9ThreePointStressFit: Q8MmsMetricFit;
+  q9FivePointStressFit: Q8MmsMetricFit;
+  rows: Array<{
+    divisionsX: number;
+    divisionsY: number;
+    q9Nodes: number;
+    q9SolverDofs: number;
+    displacementError3x3: number;
+    displacementError5x5: number;
+    energyError3x3: number;
+    energyError5x5: number;
+    stressError3x3: number;
+    stressError5x5: number;
+    nodalSolutionRelativeDifference3x3Vs5x5: number;
+    displacementErrorRelativeDifference: number;
+    energyErrorRelativeDifference: number;
+    stressErrorRelativeDifference: number;
+    solverResidual3x3: number;
+    solverResidual5x5: number;
+    freeDofResidual3x3: number;
+    freeDofResidual5x5: number;
+    forceBalanceRelative3x3: number;
+    forceBalanceRelative5x5: number;
+    momentBalanceRelative3x3: number;
+    momentBalanceRelative5x5: number;
+    minimumScaledJacobian: number;
+    maximumJacobianCondition: number;
+  }>;
+};
+
+export function runQ9QuadratureSensitivity(
+  resolutions: Q8MmsResolution[] = [
+    { divisionsX: 4, divisionsY: 4 },
+    { divisionsX: 8, divisionsY: 8 },
+    { divisionsX: 12, divisionsY: 12 },
+    { divisionsX: 16, divisionsY: 16 },
+    { divisionsX: 24, divisionsY: 24 }
+  ],
+  formulation: CSTFormulation = "plane-stress",
+  meshFamily: "tangential-interior-midsides" | "tangential-boundary-midsides" = "tangential-interior-midsides"
+): Q9QuadratureSensitivity {
+  if (meshFamily !== "tangential-interior-midsides" && meshFamily !== "tangential-boundary-midsides") {
+    throw new Error("Q9 quadrature sensitivity requires an explicit tangential midside family.");
+  }
+  if (resolutions.length < 3) throw new Error("Q9 quadrature sensitivity requires at least three mesh levels.");
+  const rows: Q9QuadratureSensitivity["rows"] = [];
+  for (const resolution of resolutions) {
+    const model = createMmsModel(resolution.divisionsX, resolution.divisionsY, formulation, meshFamily);
+    const mesh = createMatchedQ9Mesh(model);
+    const three = solveMatchedQ9(mesh, formulation, 3);
+    const five = solveMatchedQ9(mesh, formulation, 5);
+    const errorsThree = evaluateQ9NormErrors(mesh, three.displacement, formulation);
+    const errorsFive = evaluateQ9NormErrors(mesh, five.displacement, formulation);
+    let solutionDifferenceSquared = 0, solutionReferenceSquared = 0;
+    for (const node of mesh.nodes) {
+      const a = three.displacement[node.id], b = five.displacement[node.id];
+      solutionDifferenceSquared += (a.ux - b.ux) ** 2 + (a.uy - b.uy) ** 2;
+      solutionReferenceSquared += b.ux ** 2 + b.uy ** 2;
+    }
+    const relativeDifference = (a: number, b: number) => Math.abs(a - b) / Math.max(Math.abs(b), Number.MIN_VALUE);
+    rows.push({
+      divisionsX: resolution.divisionsX,
+      divisionsY: resolution.divisionsY,
+      q9Nodes: mesh.nodes.length,
+      q9SolverDofs: three.solverDofs,
+      displacementError3x3: errorsThree.displacementRelativeL2,
+      displacementError5x5: errorsFive.displacementRelativeL2,
+      energyError3x3: errorsThree.strainEnergyRelativeL2,
+      energyError5x5: errorsFive.strainEnergyRelativeL2,
+      stressError3x3: errorsThree.stressRelativeL2,
+      stressError5x5: errorsFive.stressRelativeL2,
+      nodalSolutionRelativeDifference3x3Vs5x5:
+        Math.sqrt(solutionDifferenceSquared / Math.max(solutionReferenceSquared, Number.MIN_VALUE)),
+      displacementErrorRelativeDifference:
+        relativeDifference(errorsThree.displacementRelativeL2, errorsFive.displacementRelativeL2),
+      energyErrorRelativeDifference:
+        relativeDifference(errorsThree.strainEnergyRelativeL2, errorsFive.strainEnergyRelativeL2),
+      stressErrorRelativeDifference:
+        relativeDifference(errorsThree.stressRelativeL2, errorsFive.stressRelativeL2),
+      solverResidual3x3: three.solverRelativeResidual,
+      solverResidual5x5: five.solverRelativeResidual,
+      freeDofResidual3x3: three.freeDofResidual,
+      freeDofResidual5x5: five.freeDofResidual,
+      forceBalanceRelative3x3: three.forceBalanceRelative,
+      forceBalanceRelative5x5: five.forceBalanceRelative,
+      momentBalanceRelative3x3: three.momentBalanceRelative,
+      momentBalanceRelative5x5: five.momentBalanceRelative,
+      minimumScaledJacobian: Math.min(
+        three.meshQuality.minimumScaledJacobian, five.meshQuality.minimumScaledJacobian
+      ),
+      maximumJacobianCondition: Math.max(
+        three.meshQuality.maximumJacobianCondition, five.meshQuality.maximumJacobianCondition
+      )
+    });
+  }
+  const h = rows.map(row => Math.sqrt(LENGTH * HEIGHT / (row.divisionsX * row.divisionsY)));
+  return {
+    formulation,
+    meshFamily,
+    stiffnessQuadratureComparison: "3x3 versus 5x5; body-force integration fixed at 3x3; error norms fixed at 7x7",
+    q9ThreePointDisplacementFit: logLogFit(h, rows.map(row => row.displacementError3x3)),
+    q9FivePointDisplacementFit: logLogFit(h, rows.map(row => row.displacementError5x5)),
+    q9ThreePointEnergyFit: logLogFit(h, rows.map(row => row.energyError3x3)),
+    q9FivePointEnergyFit: logLogFit(h, rows.map(row => row.energyError5x5)),
+    q9ThreePointStressFit: logLogFit(h, rows.map(row => row.stressError3x3)),
+    q9FivePointStressFit: logLogFit(h, rows.map(row => row.stressError5x5)),
     rows
   };
 }

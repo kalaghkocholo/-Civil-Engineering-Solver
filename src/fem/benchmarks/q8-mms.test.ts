@@ -1,6 +1,6 @@
 declare const process: { env: Record<string, string | undefined> };
 import { describe, expect, it } from "vitest";
-import { runQ8MmsStudy, runQ8Q9MmsComparison } from "./q8-mms";
+import { runQ8MmsStudy, runQ8Q9MmsComparison, runQ9QuadratureSensitivity } from "./q8-mms";
 
 const formulations = ["plane-stress", "plane-strain"] as const;
 const resolutions = [
@@ -382,6 +382,62 @@ describe("Q8 manufactured-solution verification", () => {
       }
     }
   });
+
+  it.each(formulations)("checks Q9 stiffness quadrature sensitivity on matched tangential geometries for %s", formulation => {
+    for (const meshFamily of ["tangential-interior-midsides", "tangential-boundary-midsides"] as const) {
+      const study = runQ9QuadratureSensitivity(resolutions, formulation, meshFamily);
+      expect(study.meshFamily).toBe(meshFamily);
+      expect(study.rows).toHaveLength(3);
+      for (const row of study.rows) {
+        expect(row.q9Nodes).toBeGreaterThan(0);
+        expect(row.solverResidual3x3).toBeLessThan(1e-8);
+        expect(row.solverResidual5x5).toBeLessThan(1e-8);
+        expect(row.forceBalanceRelative3x3).toBeLessThan(1e-8);
+        expect(row.forceBalanceRelative5x5).toBeLessThan(1e-8);
+        expect(row.momentBalanceRelative3x3).toBeLessThan(1e-8);
+        expect(row.momentBalanceRelative5x5).toBeLessThan(1e-8);
+        expect(row.minimumScaledJacobian).toBeGreaterThan(0);
+        for (const value of [
+          row.displacementError3x3, row.displacementError5x5,
+          row.energyError3x3, row.energyError5x5,
+          row.stressError3x3, row.stressError5x5,
+          row.nodalSolutionRelativeDifference3x3Vs5x5,
+          row.displacementErrorRelativeDifference,
+          row.energyErrorRelativeDifference,
+          row.stressErrorRelativeDifference
+        ]) expect(Number.isFinite(value) && value >= 0).toBe(true);
+      }
+    }
+  });
+
+  it("emits five-level Q9 3x3 versus 5x5 stiffness sensitivity evidence when explicitly requested", () => {
+    if (process.env.RUN_Q9_QUADRATURE_SENSITIVITY_EVIDENCE !== "1") return;
+    const studies = [];
+    for (const formulation of formulations) {
+      for (const meshFamily of ["tangential-interior-midsides", "tangential-boundary-midsides"] as const) {
+        const study = runQ9QuadratureSensitivity(q8Q9ComparisonResolutions, formulation, meshFamily);
+        studies.push(study);
+        expect(study.rows).toHaveLength(5);
+        for (const row of study.rows) {
+          expect(row.q9SolverDofs).toBeLessThanOrEqual(8000);
+          expect(row.solverResidual3x3).toBeLessThan(1e-8);
+          expect(row.solverResidual5x5).toBeLessThan(1e-8);
+          expect(row.forceBalanceRelative3x3).toBeLessThan(1e-8);
+          expect(row.forceBalanceRelative5x5).toBeLessThan(1e-8);
+          expect(row.momentBalanceRelative3x3).toBeLessThan(1e-8);
+          expect(row.momentBalanceRelative5x5).toBeLessThan(1e-8);
+          expect(row.minimumScaledJacobian).toBeGreaterThan(0);
+        }
+      }
+    }
+    console.log("Q9_QUADRATURE_SENSITIVITY_JSON " + JSON.stringify({
+      schemaVersion: 1,
+      generatedAt: new Date().toISOString(),
+      commit: process.env.GITHUB_SHA ?? "local",
+      geometryPolicy: "Matched Q9 geometry is unchanged; only stiffness quadrature changes. Body-force integration is fixed at 3x3 and independent error norms at 7x7.",
+      studies
+    }));
+  }, 1_200_000);
 
   it("emits matched five-level Q8/Q9 tangential geometry evidence when explicitly requested", () => {
     if (process.env.RUN_Q8_Q9_TANGENTIAL_EVIDENCE !== "1") return;
