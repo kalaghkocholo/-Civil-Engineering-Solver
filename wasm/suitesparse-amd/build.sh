@@ -49,7 +49,7 @@ if [[ "$CMAKE_ACTUAL" != "$CMAKE_VERSION" ]]; then
   echo "CMake version mismatch; ensure the pinned Python-installed CMake is first on PATH." >&2
   exit 22
 fi
-NINJA_ACTUAL="$(ninja --version | awk 'NR == 1 { print $1; exit }')"
+NINJA_ACTUAL="$(ninja --version | sed -E 's/^([0-9]+\.[0-9]+\.[0-9]+).*/\1/; q')"
 echo "Checking Ninja: expected '$NINJA_VERSION'; found '${NINJA_ACTUAL:-unrecognized}'"
 if [[ "$NINJA_ACTUAL" != "$NINJA_VERSION" ]]; then
   echo "Ninja version mismatch; ensure the pinned Python-installed Ninja is first on PATH." >&2
