@@ -27,6 +27,13 @@ const affineSkewEvidenceResolutions = [
   { divisionsX: 16, divisionsY: 16 },
   { divisionsX: 24, divisionsY: 24 }
 ];
+const curvedSideEvidenceResolutions = [
+  { divisionsX: 4, divisionsY: 4 },
+  { divisionsX: 8, divisionsY: 8 },
+  { divisionsX: 12, divisionsY: 12 },
+  { divisionsX: 16, divisionsY: 16 },
+  { divisionsX: 24, divisionsY: 24 }
+];
 const distortedEvidenceResolutions = [
   { divisionsX: 4, divisionsY: 4 },
   { divisionsX: 8, divisionsY: 8 },
@@ -234,6 +241,97 @@ describe("Q8 manufactured-solution verification", () => {
       }
     }
   }, 480_000);
+
+  it.each(formulations)("checks geometry-consistent physical curved-top geometry for %s", formulation => {
+    const study = runQ8MmsStudy(resolutions, formulation, "physical-curved-top");
+    expect(study.assumptions.meshFamily).toBe("physical-curved-top");
+    expect(study.assumptions.meshGeometry).toContain("y'=y*(1+0.12*sin(pi*x))");
+    expect(study.assumptions.meshDistortionAmplitude).toBe(0.12);
+    for (const row of study.rows) {
+      expect(row.meshFamily).toBe("physical-curved-top");
+      expect(row.meshDistortionAmplitude).toBe(0.12);
+      expect(row.effectiveMeshSize).toBeGreaterThan(0);
+      expect(row.minimumSampledDeterminantJ).toBeGreaterThan(0);
+      expect(row.minimumScaledJacobian).toBeGreaterThan(0);
+      expect(Number.isFinite(row.maximumJacobianCondition)).toBe(true);
+      expect(row.jacobianStatus).toBe("valid");
+      expect(row.forceBalanceRelative).toBeLessThan(1e-8);
+      expect(row.momentBalanceRelative).toBeLessThan(1e-8);
+      expect(row.solverRelativeResidual).toBeLessThan(1e-8);
+      expect(Number.isFinite(row.displacementRelativeL2Error7x7)).toBe(true);
+      expect(Number.isFinite(row.strainEnergyRelativeL2Error7x7)).toBe(true);
+      expect(Number.isFinite(row.stressRelativeL2Error7x7)).toBe(true);
+    }
+  });
+
+  it.each(formulations)("checks parasitic internal curved-side geometry for %s", formulation => {
+    const study = runQ8MmsStudy(resolutions, formulation, "parasitic-interior-curved-sides");
+    expect(study.assumptions.meshFamily).toBe("parasitic-interior-curved-sides");
+    expect(study.assumptions.meshGeometry).toContain("shared interior Q8 midside nodes");
+    expect(study.assumptions.meshDistortionAmplitude).toBe(0.06);
+    for (const row of study.rows) {
+      expect(row.meshFamily).toBe("parasitic-interior-curved-sides");
+      expect(row.meshDistortionAmplitude).toBe(0.06);
+      expect(row.minimumSampledDeterminantJ).toBeGreaterThan(0);
+      expect(row.minimumScaledJacobian).toBeGreaterThan(0);
+      expect(Number.isFinite(row.maximumJacobianCondition)).toBe(true);
+      expect(row.jacobianStatus).toBe("valid");
+      expect(row.forceBalanceRelative).toBeLessThan(1e-8);
+      expect(row.momentBalanceRelative).toBeLessThan(1e-8);
+      expect(row.solverRelativeResidual).toBeLessThan(1e-8);
+      expect(Number.isFinite(row.displacementRelativeL2Error7x7)).toBe(true);
+      expect(Number.isFinite(row.strainEnergyRelativeL2Error7x7)).toBe(true);
+      expect(Number.isFinite(row.stressRelativeL2Error7x7)).toBe(true);
+    }
+  });
+
+  it("emits five-level physical and parasitic curved-side evidence for both formulations when explicitly requested", () => {
+    if (process.env.RUN_Q8_MMS_CURVED_SIDE_EVIDENCE !== "1") return;
+    const studies = [];
+    for (const formulation of formulations) {
+      for (const meshFamily of ["physical-curved-top", "parasitic-interior-curved-sides"] as const) {
+        const study = runQ8MmsStudy(curvedSideEvidenceResolutions, formulation, meshFamily);
+        studies.push({
+          formulation,
+          meshFamily,
+          assumptions: study.assumptions,
+          displacementErrorLogLogFit: study.displacementErrorLogLogFit,
+          strainEnergyErrorLogLogFit: study.strainEnergyErrorLogLogFit,
+          stressErrorLogLogFit: study.stressErrorLogLogFit,
+          nodalInterpolationDisplacementErrorLogLogFit: study.nodalInterpolationDisplacementErrorLogLogFit,
+          nodalInterpolationStrainEnergyErrorLogLogFit: study.nodalInterpolationStrainEnergyErrorLogLogFit,
+          nodalInterpolationStressErrorLogLogFit: study.nodalInterpolationStressErrorLogLogFit,
+          rows: study.rows
+        });
+        expect(study.rows).toHaveLength(5);
+        for (const row of study.rows) {
+          expect(row.nodalDofs).toBeLessThanOrEqual(8000);
+          expect(row.meshFamily).toBe(meshFamily);
+          expect(row.jacobianStatus).toBe("valid");
+          expect(row.minimumSampledDeterminantJ).toBeGreaterThan(0);
+          expect(row.minimumScaledJacobian).toBeGreaterThan(0);
+          expect(Number.isFinite(row.maximumJacobianCondition)).toBe(true);
+          expect(row.forceBalanceRelative).toBeLessThan(1e-8);
+          expect(row.momentBalanceRelative).toBeLessThan(1e-8);
+          expect(row.solverRelativeResidual).toBeLessThan(1e-8);
+          for (const value of [
+            row.displacementRelativeL2Error7x7,
+            row.strainEnergyRelativeL2Error7x7,
+            row.stressRelativeL2Error7x7,
+            row.nodalInterpolationDisplacementRelativeL2Error7x7,
+            row.nodalInterpolationStrainEnergyRelativeL2Error7x7,
+            row.nodalInterpolationStressRelativeL2Error7x7
+          ]) expect(Number.isFinite(value) && value >= 0).toBe(true);
+        }
+      }
+    }
+    console.log("Q8_MMS_CURVED_SIDE_JSON " + JSON.stringify({
+      schemaVersion: 1,
+      generatedAt: new Date().toISOString(),
+      commit: process.env.GITHUB_SHA ?? "local",
+      studies
+    }));
+  }, 720_000);
 
   it("emits full five-level MMS evidence for both formulations when explicitly requested", () => {
     if (process.env.RUN_Q8_MMS_STRESS_EVIDENCE !== "1") return;

@@ -8,12 +8,20 @@ import { getCSTConstitutiveMatrix, type CSTFormulation } from "../plane-stress-c
 import { solveQ8_2D } from "../q8-global";
 
 export type Q8MmsResolution = { divisionsX: number; divisionsY: number };
-export type Q8MmsMeshFamily = "regular" | "affine-skew" | "bilinear-angular-checkerboard" | "seeded-random-corner";
+export type Q8MmsMeshFamily =
+  | "regular"
+  | "affine-skew"
+  | "bilinear-angular-checkerboard"
+  | "seeded-random-corner"
+  | "physical-curved-top"
+  | "parasitic-interior-curved-sides";
 
 const ANGULAR_VERTEX_OFFSET_RATIO = 0.1;
 const AFFINE_SHEAR_PARAMETER = 0.25;
 const RANDOM_CORNER_OFFSET_RATIO = 0.06;
 const RANDOM_CORNER_SEED = 20261202;
+const PHYSICAL_CURVED_TOP_AMPLITUDE = 0.12;
+const PARASITIC_MIDSIDE_OFFSET_RATIO = 0.06;
 
 export type Q8MmsStudyRow = {
   formulation: CSTFormulation;
@@ -138,6 +146,52 @@ const GAUSS_RULES = {
 
 function applyAffineSkew(mesh: ReturnType<typeof generateStructuredQ8Rectangle>, shear: number): void {
   for (const node of mesh.nodes) node.x += shear * node.y;
+}
+
+function applyPhysicalCurvedTopGeometry(
+  mesh: ReturnType<typeof generateStructuredQ8Rectangle>,
+  amplitude: number
+): void {
+  // Map the reference square to a physical domain with y_top(x)=H*(1+a*sin(pi*x/L)).
+  // The exact MMS field and its derivatives remain defined in physical x/y coordinates.
+  for (const node of mesh.nodes) {
+    const xi = node.x / LENGTH;
+    const eta = node.y / HEIGHT;
+    node.y = eta * HEIGHT * (1 + amplitude * Math.sin(Math.PI * xi));
+  }
+}
+
+function applyParasiticInteriorCurvedSides(
+  mesh: ReturnType<typeof generateStructuredQ8Rectangle>,
+  amplitude: number
+): void {
+  const { divisionsX, divisionsY } = mesh;
+  const spacingX = LENGTH / divisionsX;
+  const spacingY = HEIGHT / divisionsY;
+  const nodeById = new Map(mesh.nodes.map(node => [node.id, node]));
+
+  // Displace only shared interior-edge midside nodes normal to their original
+  // straight chords. The external square boundary remains exactly unchanged.
+  for (let j = 1; j < divisionsY; j++) for (let i = 0; i < divisionsX; i++) {
+    const mid = nodeById.get(`Q8N_${2 * i + 1}_${2 * j}`);
+    if (!mid) throw new Error(`Q8 MMS parasitic curvature is missing horizontal midside node (${i}, ${j}).`);
+    const sign = (i + j) % 2 === 0 ? 1 : -1;
+    mid.y += sign * amplitude * spacingY;
+  }
+  for (let j = 0; j < divisionsY; j++) for (let i = 1; i < divisionsX; i++) {
+    const mid = nodeById.get(`Q8N_${2 * i}_${2 * j + 1}`);
+    if (!mid) throw new Error(`Q8 MMS parasitic curvature is missing vertical midside node (${i}, ${j}).`);
+    const sign = (i + j) % 2 === 0 ? 1 : -1;
+    mid.x += sign * amplitude * spacingX;
+  }
+}
+
+function isStructuredBoundaryNode(node: Node2D, divisionsX: number, divisionsY: number): boolean {
+  const match = /^Q8N_(\\d+)_(\\d+)$/.exec(node.id);
+  if (!match) return false;
+  const gridX = Number(match[1]);
+  const gridY = Number(match[2]);
+  return gridX === 0 || gridX === 2 * divisionsX || gridY === 0 || gridY === 2 * divisionsY;
 }
 
 function greatestCommonDivisor(a: number, b: number): number {
@@ -275,12 +329,19 @@ function createMmsModel(
     applyBilinearAngularCheckerboardDistortion(mesh, ANGULAR_VERTEX_OFFSET_RATIO);
   } else if (meshFamily === "seeded-random-corner") {
     applySeededRandomCornerDistortion(mesh, RANDOM_CORNER_OFFSET_RATIO, RANDOM_CORNER_SEED);
+  } else if (meshFamily === "physical-curved-top") {
+    applyPhysicalCurvedTopGeometry(mesh, PHYSICAL_CURVED_TOP_AMPLITUDE);
+  } else if (meshFamily === "parasitic-interior-curved-sides") {
+    applyParasiticInteriorCurvedSides(mesh, PARASITIC_MIDSIDE_OFFSET_RATIO);
   }
   // The added quadratic displacement terms produce constant exact body-force
   // densities: b = -div(sigma), with sigma = D * epsilon.
   const { bx: bodyForceX, by: bodyForceY } = exactBodyForce(formulation);
   const tolerance = 1e-12;
   const supports = mesh.nodes.filter(node => {
+    if (meshFamily === "physical-curved-top" || meshFamily === "parasitic-interior-curved-sides") {
+      return isStructuredBoundaryNode(node, divisionsX, divisionsY);
+    }
     if (meshFamily === "affine-skew") {
       const unshearedX = node.x - AFFINE_SHEAR_PARAMETER * node.y;
       return Math.abs(unshearedX) <= tolerance
@@ -431,7 +492,7 @@ function fitMetric(
     | "nodalInterpolationStressRelativeL2Error7x7"
 ): Q8MmsMetricFit {
   const points = rows.map(row => ({
-    x: Math.log(1 / Math.sqrt(row.divisionsX * row.divisionsY)),
+    x: Math.log(row.effectiveMeshSize),
     y: Math.log(row[key])
   }));
   const monotonicallyDecreasing = rows.every((row, index) =>
@@ -480,8 +541,9 @@ export function runQ8MmsStudy(
     throw new Error("Q8 MMS stiffness integration order must be 3 or 5.");
   }
   if (meshFamily !== "regular" && meshFamily !== "affine-skew"
-    && meshFamily !== "bilinear-angular-checkerboard" && meshFamily !== "seeded-random-corner") {
-    throw new Error("Q8 MMS mesh family must be regular, affine-skew, bilinear-angular-checkerboard or seeded-random-corner.");
+    && meshFamily !== "bilinear-angular-checkerboard" && meshFamily !== "seeded-random-corner"
+    && meshFamily !== "physical-curved-top" && meshFamily !== "parasitic-interior-curved-sides") {
+    throw new Error("Q8 MMS mesh family is not supported.");
   }
   if (resolutions.length < 3) throw new Error("Q8 MMS study requires at least three mesh levels.");
   for (let i = 0; i < resolutions.length; i++) {
@@ -520,11 +582,17 @@ export function runQ8MmsStudy(
       formulation,
       meshFamily,
       meshDistortionAmplitude: meshFamily === "bilinear-angular-checkerboard" ? ANGULAR_VERTEX_OFFSET_RATIO
-        : meshFamily === "seeded-random-corner" ? RANDOM_CORNER_OFFSET_RATIO : 0,
+        : meshFamily === "seeded-random-corner" ? RANDOM_CORNER_OFFSET_RATIO
+          : meshFamily === "physical-curved-top" ? PHYSICAL_CURVED_TOP_AMPLITUDE
+            : meshFamily === "parasitic-interior-curved-sides" ? PARASITIC_MIDSIDE_OFFSET_RATIO : 0,
       meshShearParameter: meshFamily === "affine-skew" ? AFFINE_SHEAR_PARAMETER : 0,
       meshRandomSeed: meshFamily === "seeded-random-corner" ? RANDOM_CORNER_SEED : null,
       stiffnessIntegrationOrder,
-      effectiveMeshSize: Math.sqrt(1 / (resolution.divisionsX * resolution.divisionsY)),
+      effectiveMeshSize: Math.sqrt(
+        (meshFamily === "physical-curved-top"
+          ? LENGTH * HEIGHT * (1 + 2 * PHYSICAL_CURVED_TOP_AMPLITUDE / Math.PI)
+          : LENGTH * HEIGHT) / (resolution.divisionsX * resolution.divisionsY)
+      ),
       divisionsX: resolution.divisionsX,
       divisionsY: resolution.divisionsY,
       nodes: model.nodes.length,
@@ -596,15 +664,21 @@ export function runQ8MmsStudy(
           ? "Unit-square reference grid transformed by x'=x+0.25*y, y'=y; all elements remain affine parallelograms and the physical domain is a parallelogram."
           : meshFamily === "seeded-random-corner"
             ? "Fixed-boundary square domain; interior corner nodes receive deterministic independent x/y offsets in [-0.06h,+0.06h], keyed by normalized rational coordinates and seed 20261202. Midside nodes are reset to physical edge midpoints; curved-side effects are excluded."
-            : "Fixed-boundary square domain with deterministic interior checkerboard corner offsets of the same alternating sign in x and y, each equal to 0.10*h; straight midsides are reset to physical edge midpoints. This gives canonical angular parameters delta_x=delta_y=0.20 and deliberately excludes curved-side distortion.",
+            : meshFamily === "physical-curved-top"
+              ? "Geometry-consistent curved physical domain mapped by x'=x, y'=y*(1+0.12*sin(pi*x)); the top boundary is a smooth physical curve, the other three boundaries remain straight, and Q8 boundary midsides lie on the analytic curve at their parametric locations."
+              : meshFamily === "parasitic-interior-curved-sides"
+                ? "Unit-square physical domain with corner nodes and all external boundary nodes fixed; shared interior Q8 midside nodes are displaced normal to their original chords by alternating +/-0.06h, creating conforming parasitic curved internal interfaces without changing the outer domain."
+                : "Fixed-boundary square domain with deterministic interior checkerboard corner offsets of the same alternating sign in x and y, each equal to 0.10*h; straight midsides are reset to physical edge midpoints. This gives canonical angular parameters delta_x=delta_y=0.20 and deliberately excludes curved-side distortion.",
       meshDistortionAmplitude: meshFamily === "bilinear-angular-checkerboard" ? ANGULAR_VERTEX_OFFSET_RATIO
-        : meshFamily === "seeded-random-corner" ? RANDOM_CORNER_OFFSET_RATIO : 0,
+        : meshFamily === "seeded-random-corner" ? RANDOM_CORNER_OFFSET_RATIO
+          : meshFamily === "physical-curved-top" ? PHYSICAL_CURVED_TOP_AMPLITUDE
+            : meshFamily === "parasitic-interior-curved-sides" ? PARASITIC_MIDSIDE_OFFSET_RATIO : 0,
       meshShearParameter: meshFamily === "affine-skew" ? AFFINE_SHEAR_PARAMETER : 0,
       meshRandomSeed: meshFamily === "seeded-random-corner" ? RANDOM_CORNER_SEED : null,
       stiffnessIntegrationOrder,
       bodyForce: "constant nonzero; analytically derived from the quadratic displacement enrichment",
       normQuadrature: "7x7 primary; 3x3 sensitivity diagnostic",
-      note: "The manufactured displacement is u=grad(phi)+[B*x^2,C*y^2], where phi=A*Re((x+i*y)^5), B=4*A and C=4*A. The harmonic-potential part satisfies homogeneous Navier equilibrium. The quadratic enrichment contributes constant body-force densities bx=-2*B*D11 and by=-2*C*D22 for the selected plane-stress or plane-strain constitutive matrix D. Exact displacement is prescribed on all four boundaries and the constant body force is integrated elementwise. Displacement L2, constitutive strain-energy and tensor stress L2 norms are integrated independently at 7x7 Gauss points; 3x3 is retained as a quadrature-sensitivity diagnostic. The exact nodal Q8 interpolant is also evaluated independently at 7x7 Gauss points; FEM-to-interpolant error ratios are diagnostics only and are not Céa constants or certified estimators. The stiffness matrix uses the explicit stiffnessIntegrationOrder setting (3x3 or 5x5). The log-log fits are descriptive and are not presented as GCI or proof of the asymptotic regime."
+      note: "The manufactured displacement is u=grad(phi)+[B*x^2,C*y^2], where phi=A*Re((x+i*y)^5), B=4*A and C=4*A. The harmonic-potential part satisfies homogeneous Navier equilibrium in physical coordinates. The quadratic enrichment contributes constant body-force densities bx=-2*B*D11 and by=-2*C*D22 for the selected plane-stress or plane-strain constitutive matrix D. Exact displacement is prescribed on the complete physical boundary and the constant body force is integrated elementwise. For physical-curved-top, the domain map is x'=x, y'=y*(1+0.12*sin(pi*x)); its exact area is 1+0.24/pi and this area is used in effective mesh size. For parasitic-interior-curved-sides, only shared internal midside nodes are offset and the external square boundary remains fixed. Displacement L2, constitutive strain-energy and tensor stress L2 norms are integrated independently at 7x7 Gauss points; 3x3 is retained as a quadrature-sensitivity diagnostic. The exact nodal Q8 interpolant is also evaluated independently at 7x7 Gauss points; FEM-to-interpolant error ratios are diagnostics only and are not Céa constants or certified estimators. The stiffness matrix uses the explicit stiffnessIntegrationOrder setting (3x3 or 5x5). The log-log fits are descriptive and are not presented as GCI or proof of the asymptotic regime."
     },
     displacementErrorLogLogFit: fitMetric(rows, "displacementRelativeL2Error7x7"),
     strainEnergyErrorLogLogFit: fitMetric(rows, "strainEnergyRelativeL2Error7x7"),

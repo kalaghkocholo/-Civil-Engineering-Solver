@@ -294,14 +294,24 @@ All six error sequences were monotonically decreasing, with FEM-fit R² between 
 
 **Interpretation and scope:** at this single seed and mild fixed amplitude, the random family retained near-optimal Q8 rates, unlike the more strongly structured checkerboard-angular family. This supports the conclusion that the spatial pattern and severity of non-affine distortion matter; it does not establish a general theorem for random meshes. One seed is one deterministic realization, not a statistical ensemble. A seed/amplitude ensemble and stronger-distortion sensitivity remain necessary before making statistical or broad robustness claims.
 
+### Physical versus parasitic curved-side implementation
+
+Two deliberately separate Q8 geometry families are implemented in the MMS harness:
+
+- **Physical curved top:** map the unit reference square by `x'=x`, `y'=y*(1+0.12*sin(pi*x))`. This defines a smooth physical top boundary while the other three boundaries remain straight. The exact manufactured displacement and strain are evaluated in physical coordinates; the constant body-force field is unchanged because the manufactured solution satisfies the same physical-coordinate Navier equation. Boundary constraints are selected topologically from the structured boundary-node indices, so every node on the curved top is constrained to its exact physical displacement. The exact domain area is `1+0.24/pi`, and this area is used in the effective mesh-size measure.
+- **Parasitic internal curved sides:** preserve the unit-square outer boundary and all corner nodes, but displace shared interior Q8 midside nodes normal to their original straight chords by alternating `+/-0.06h`. Adjacent elements share each displaced node, so their curved internal interfaces remain conforming. This is a controlled internal geometry-mapping perturbation, not a physical boundary curvature and not an external boundary-waviness experiment.
+
+The two families are not pooled. Each is evaluated independently for plane stress and plane strain, with displacement L2, constitutive strain-energy and tensor-stress L2 norms, exact nodal-interpolant diagnostics, Jacobian quality, solver residual and force/moment balance. Five refinement levels (4×4, 8×8, 12×12, 16×16, 24×24) are emitted by the opt-in evidence workflow. No regular-grid convergence order is imposed on either family. The measured rates and quality values must be taken from the completed workflow artifact; implementation alone is not evidence that the acceptance checks passed.
+
+**Scope note:** the physical curved top is represented by quadratic Q8 geometry interpolation at the mapped nodes, so the FE boundary is a convergent isoparametric approximation to the analytic sine curve, not an exact transcendental boundary representation. The parasitic case changes only internal shared geometry maps; it does not perturb the physical external domain. These two experiments do not yet cover a deliberately wavy external boundary or tangential midside offsets.
+
 ### Follow-up sequence
 
-1. Add physical curved-side and parasitic curved-side families separately.
-2. Add tangential midside-offset family.
-3. Add matched Q8/Q9 comparison on identical geometry.
-4. Extend random distortion to multiple seeds and controlled amplitude levels, preserving geometry-validity gates.
-5. Prototype GCEE only as an experimental a-priori interpolation indicator; compare against exact interpolation and MMS errors before considering recovery-based estimates.
-6. Evaluate Direct Serendipity and C-GFEM as independent future formulations, not as changes to the Q8 implementation.
+1. Add the separate tangential midside-offset family, including boundary-tangential and interior-edge variants with an explicit physical-geometry interpretation.
+2. Add matched Q8/Q9 comparisons on identical geometry for both curved-side families.
+3. Extend random distortion to multiple seeds and controlled amplitude levels, preserving geometry-validity gates.
+4. Prototype GCEE only as an experimental a-priori interpolation indicator; compare against exact interpolation and MMS errors before considering recovery-based estimates.
+5. Evaluate Direct Serendipity and C-GFEM as independent future formulations, not as changes to the Q8 implementation.
 
 ## 9. Acceptance policy
 

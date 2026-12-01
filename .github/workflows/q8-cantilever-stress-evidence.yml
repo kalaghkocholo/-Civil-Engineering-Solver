@@ -36,6 +36,7 @@ jobs:
           RUN_Q8_MMS_AFFINE_SKEW_EVIDENCE: "1"
           RUN_Q8_MMS_QUADRATURE_SENSITIVITY_EVIDENCE: "1"
           RUN_Q8_MMS_RANDOM_DISTORTION_EVIDENCE: "1"
+          RUN_Q8_MMS_CURVED_SIDE_EVIDENCE: "1"
         run: |
           set -o pipefail
           mkdir -p artifacts
@@ -46,12 +47,14 @@ jobs:
           sed -n 's/^Q8_MMS_AFFINE_SKEW_JSON //p' artifacts/q8-stress-verification.log > artifacts/q8-mms-affine-skew.json
           sed -n 's/^Q8_MMS_QUADRATURE_SENSITIVITY_JSON //p' artifacts/q8-stress-verification.log > artifacts/q8-mms-quadrature-sensitivity.json
           sed -n 's/^Q8_MMS_RANDOM_DISTORTION_JSON //p' artifacts/q8-stress-verification.log > artifacts/q8-mms-random-distortion.json
+          sed -n 's/^Q8_MMS_CURVED_SIDE_JSON //p' artifacts/q8-stress-verification.log > artifacts/q8-mms-curved-side.json
           test -s artifacts/q8-cantilever-stress.json
           test -s artifacts/q8-mms-stress.json
           test -s artifacts/q8-mms-distorted-stress.json
           test -s artifacts/q8-mms-affine-skew.json
           test -s artifacts/q8-mms-quadrature-sensitivity.json
           test -s artifacts/q8-mms-random-distortion.json
+          test -s artifacts/q8-mms-curved-side.json
       - name: Upload Q8 cantilever stress evidence
         if: always()
         uses: actions/upload-artifact@v6
