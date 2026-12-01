@@ -2,7 +2,8 @@
 
 **Implementation:** `src/fem/benchmarks/q8-mms.ts`, `src/fem/benchmarks/q8-mms.test.ts`  
 **Regular-grid status:** five-level numerical evidence completed for plane stress and plane strain at commit `f851b83a3de07fd8db84cfb1153b755b32db3e9a`; see [workflow run 46730892168](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46730892168).  
-**Distorted-grid status:** six-level evidence with fixed-amplitude bilinear-angular distortion, nonzero constant body force and nodal-interpolation diagnostics completed at commit `3f1a6fff2d1cf97277d4f9c343c08eacdf208ee4`; see [workflow run 46739754270](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46739754270), artifact `15536709883`.
+**Distorted-grid status:** six-level evidence with fixed-amplitude bilinear-angular distortion, nonzero constant body force and nodal-interpolation diagnostics completed at commit `3f1a6fff2d1cf97277d4f9c343c08eacdf208ee4`; see [workflow run 46739754270](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46739754270), artifact `15536709883`.  
+**Affine-skew status:** five-level control completed at commit `900367212debb4c30fc5303756be245f8462b248`; see [workflow run 46740450632](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46740450632), artifact `15538551701`.
 
 ## Purpose
 
@@ -115,3 +116,17 @@ The same exact field is sampled at the Q8 nodes and reconstructed with the Q8 sh
 | Tensor stress fitted order | 1.3065 | 1.3065 |
 
 For the final 24×24 to 32×32 refinement, nodal-interpolant energy/stress pairwise order was approximately 1.016, while Galerkin FEM energy/stress pairwise orders were approximately 1.329/1.301 (plane stress) and 1.315/1.268 (plane strain). The FEM errors were smaller than the nodal-interpolant errors; this is possible because nodal interpolation is not the best approximation in the energy norm. FEM/interpolant ratios are diagnostic only and are not Céa constants or certified effectivity indices.
+
+
+## Affine-skew control evidence
+
+The affine-skew family uses `x'=x+0.25y`, `y'=y`. Five-level fitted orders:
+
+| Metric | Plane stress | Plane strain |
+|---|---:|---:|
+| Displacement L2 | 3.0014 | 3.0020 |
+| Strain-energy norm | 2.0006 | 2.0004 |
+| Tensor stress L2 | 2.0002 | 1.9997 |
+| Nodal-interpolant strain-energy | 2.0069 | 2.0065 |
+
+The error sequences were monotone. Minimum scaled Jacobian was 0.9701, maximum mapping-Jacobian condition number was 1.2832, and no poor elements were flagged. The affine control retains the regular-grid orders, supporting the distinction between affine skew and non-affine angular distortion.

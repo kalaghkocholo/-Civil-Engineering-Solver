@@ -248,17 +248,28 @@ All six error sequences decreased monotonically. At 24×24 to 32×32, the pairwi
 
 The minimum scaled Jacobian was 0.8824, maximum sampled mapping-Jacobian condition number was 1.6667, and no poor elements were flagged. Force-balance residuals remained below 2.1e-12 and solver relative residuals below 3.1e-15. These fitted slopes are descriptive for this manufactured field and mesh family; they are not an asymptotic proof or a universal Q8 rate.
 
+### Affine-skew control evidence
+
+The affine-skew family applies `x'=x+0.25y`, `y'=y` to the complete reference grid. It preserves affine element maps while making the physical domain a parallelogram. Five-level evidence for both formulations completed at commit `900367212debb4c30fc5303756be245f8462b248`; see [workflow run 46740450632](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46740450632), artifact `15538551701`.
+
+| Metric | Plane stress | Plane strain |
+|---|---:|---:|
+| Displacement L2 fitted order | 3.0014 | 3.0020 |
+| Strain-energy fitted order | 2.0006 | 2.0004 |
+| Tensor stress fitted order | 2.0002 | 1.9997 |
+| Nodal-interpolant strain-energy fitted order | 2.0069 | 2.0065 |
+
+All error sequences were monotone with R² greater than 0.999999 for the FEM fits. The minimum scaled Jacobian was 0.9701, maximum sampled mapping-Jacobian condition number was 1.2832, no poor elements were flagged, and solver/equilibrium residuals remained small. This control demonstrates that the observed loss on the non-affine checkerboard family is not explained by oblique orientation or affine shear alone.
+
 ### Follow-up sequence
 
-1. Add interpolation-only error diagnostics (nodal Q8 interpolant versus Galerkin FEM solution) to isolate the approximation error from the solution/Céa gap.
-2. Add affine-skew control.
-3. Add stiffness 3×3 versus 5×5 sensitivity on identical distorted meshes.
-4. Add controlled-random family with recorded seed and fixed dimensionless amplitude.
-5. Add physical curved-side and parasitic curved-side families separately.
-6. Add tangential midside-offset family.
-7. Add matched Q8/Q9 comparison on identical geometry.
-8. Prototype GCEE only as an experimental a-priori interpolation indicator; compare against exact interpolation and MMS errors before considering recovery-based estimates.
-9. Evaluate Direct Serendipity and C-GFEM as independent future formulations, not as changes to the Q8 implementation.
+1. Add stiffness 3×3 versus 5×5 sensitivity on identical distorted meshes.
+2. Add controlled-random family with recorded seed and fixed dimensionless amplitude.
+3. Add physical curved-side and parasitic curved-side families separately.
+4. Add tangential midside-offset family.
+5. Add matched Q8/Q9 comparison on identical geometry.
+6. Prototype GCEE only as an experimental a-priori interpolation indicator; compare against exact interpolation and MMS errors before considering recovery-based estimates.
+7. Evaluate Direct Serendipity and C-GFEM as independent future formulations, not as changes to the Q8 implementation.
 
 ## 9. Acceptance policy
 
