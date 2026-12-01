@@ -127,7 +127,7 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
       data.elementResults = elementResults;
       data.elementFormulation = result.elementFormulation;
       data.solverSelection = result.solverSelection;
-      if (result.solver) data.solverDetails = result.solver;
+      if ("solver" in result && result.solver) data.solverDetails = result.solver;
     } else if (analysis.elementFamily === "q8-2d") {
       const model = request.model.model as Q8Model2D;
       const result = solveQ8_2D(model, analysis.formulation, { maxDof: request.resourceLimits.maxDof });
