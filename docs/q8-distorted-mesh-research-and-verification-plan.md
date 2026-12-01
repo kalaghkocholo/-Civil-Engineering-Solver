@@ -326,13 +326,42 @@ All 24 reported FEM/interpolant error sequences decreased monotonically. All fit
 
 **Scope note:** the physical curved top is represented by quadratic Q8 geometry interpolation at the mapped nodes, so the FE boundary is a convergent isoparametric approximation to the analytic sine curve, not an exact transcendental boundary representation. The parasitic case changes only internal shared geometry maps; it does not perturb the physical external domain. These two experiments do not yet cover a deliberately wavy external boundary or tangential midside offsets.
 
+### Tangential midside offsets and matched Q8/Q9 evidence
+
+Two tangential families were added and kept separate from normal midside curvature:
+
+- **Tangential interior midsides:** shared internal horizontal-edge midside nodes move along their original horizontal chords and shared vertical-edge midsides move along their original vertical chords. The external square boundary remains fixed. Alternating signs and dimensionless amplitude 0.06 are held fixed under refinement.
+- **Tangential boundary midsides:** only midside nodes on the four external boundary edges move tangentially along their original straight boundary segments. Interior midsides remain at their edge midpoints. The physical domain remains the same square; only the boundary parameterization changes.
+
+A nine-node tensor-product Lagrange Q9 MMS solver was implemented in the benchmark harness for a matched approximation-space comparison. Each Q9 element receives a center geometry node equal to the Q8 isoparametric image at (0,0). Because the Q8 geometry polynomial is contained in the Q9 tensor-product geometry space, this construction gives the same element geometry while enriching only the displacement approximation. The maximum sampled Q8/Q9 physical-coordinate difference over all elements and both tangential families was 3.51e-16.
+
+Five levels (4×4, 8×8, 12×12, 16×16, 24×24) were solved for plane stress and plane strain. Both elements used 3×3 stiffness integration and independent 7×7 error-norm integration. The exact manufactured field, physical domain, body force, prescribed boundary displacement and error definitions were held fixed. The evidence completed at commit 44b6c9194ca1c412ee7c788056d5eccd02eb1937; see [workflow run 46750309099](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46750309099), artifact 15541254232. The full CI run [46750309105](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46750309105) also completed successfully.
+
+| Mesh family | Formulation | Element | Displacement order | Energy order | Tensor-stress order |
+|---|---|---|---:|---:|---:|
+| Tangential interior | Plane stress | Q8 | 1.8005 | 0.8811 | 0.9084 |
+| Tangential interior | Plane stress | Q9 | 2.1241 | 1.0160 | 1.0204 |
+| Tangential interior | Plane strain | Q8 | 1.8018 | 0.8942 | 0.9457 |
+| Tangential interior | Plane strain | Q9 | 2.0953 | 1.0185 | 1.0269 |
+| Tangential boundary | Plane stress | Q8 | 2.5520 | 1.5890 | 1.5941 |
+| Tangential boundary | Plane stress | Q9 | 2.5350 | 1.5938 | 1.5954 |
+| Tangential boundary | Plane strain | Q8 | 2.5492 | 1.5917 | 1.6005 |
+| Tangential boundary | Plane strain | Q9 | 2.5295 | 1.5947 | 1.5978 |
+
+All 24 fitted error sequences were monotonically decreasing, with every fitted R² above 0.99878. For the interior-tangential family, Q9 improved the measured displacement, energy and stress orders relative to Q8, but the energy/stress orders remained near 1.02 rather than returning to the regular-grid second-order range. For the boundary-tangential family, Q8 and Q9 produced very similar orders; Q9 did not show a material convergence-rate advantage. This is direct evidence that a richer displacement space does not automatically remove every geometry-mapping or parameterization effect.
+
+Across the four studies, the minimum scaled Jacobian was 0.9716 for the interior family and 0.9928 for the boundary family. The maximum sampled mapping-Jacobian condition number was 1.3158. Maximum Q8/Q9 solver relative residuals were below 1.93e-15, normalized force residuals below 6.38e-13, and normalized moment residuals below 4.47e-13. The largest Q9 free-system dimension was 4418 DOFs. All 9×9 sampled Q9 geometry-quality grids had positive Jacobians.
+
+**Scope and implementation boundary:** the Q9 solver is currently an MMS comparison kernel, not yet a general-purpose Q9 production element, editor, worker-contract or serialization feature. Q9 uses 3×3 stiffness integration in this study; an independent 5×5 stiffness sensitivity remains outstanding. The Q9 Jacobian checks are sampled-grid checks, not a formal interval certificate. These results are not universal Q8/Q9 rates, nor do they establish a general superiority ranking.
+
 ### Follow-up sequence
 
-1. Add the separate tangential midside-offset family, including boundary-tangential and interior-edge variants with an explicit physical-geometry interpretation.
-2. Add matched Q8/Q9 comparisons on identical geometry for both curved-side families.
-3. Extend random distortion to multiple seeds and controlled amplitude levels, preserving geometry-validity gates.
-4. Prototype GCEE only as an experimental a-priori interpolation indicator; compare against exact interpolation and MMS errors before considering recovery-based estimates.
-5. Evaluate Direct Serendipity and C-GFEM as independent future formulations, not as changes to the Q8 implementation.
+1. Extend controlled-random Q8 distortion to multiple seeds and amplitude levels, retaining independent geometry-validity gates.
+2. Add an independent Q9 3×3 versus 5×5 stiffness-quadrature sensitivity study on the same matched meshes.
+3. Add a deliberately curved or wavy external-boundary family, distinct from the existing geometry-consistent curved top and tangentially reparameterized straight boundary.
+4. Promote Q9 from the MMS comparison kernel to a general solver contract only after element, global assembly, boundary-load, mesh-quality, postprocessing and serialization tests are complete.
+5. Prototype GCEE only as an experimental a-priori interpolation indicator; compare against exact interpolation and MMS errors before considering recovery-based estimates.
+6. Evaluate Direct Serendipity and C-GFEM as independent future formulations, not as changes to the Q8 implementation.
 
 ## 9. Acceptance policy
 
