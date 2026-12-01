@@ -37,7 +37,7 @@ export function integrateAdaptiveGaussLegendre(integrand:string,a:number,b:numbe
  if(!Number.isFinite(absoluteTolerance)||absoluteTolerance<=0)throw new Error("Absolute tolerance must be a positive finite number.");
  if(!Number.isFinite(relativeTolerance)||relativeTolerance<0)throw new Error("Relative tolerance must be a finite non-negative number.");
  if(!Number.isInteger(maxDepth)||maxDepth<1||maxDepth>24)throw new Error("Maximum adaptive depth must be an integer between 1 and 24.");
- const minimumEvaluations=Math.max(5,order*3);if(!Number.isInteger(maxEvaluations)||maxEvaluations<minimumEvaluations||maxEvaluations>200000)throw new Error(`Evaluation budget must be an integer between ${minimumEvaluations} and 200000.`);
+ const minimumEvaluations=34+order*3;if(!Number.isInteger(maxEvaluations)||maxEvaluations<minimumEvaluations||maxEvaluations>200000)throw new Error(`Evaluation budget must be an integer between ${minimumEvaluations} and 200000.`);
  const evaluate=compileIntegrand(integrand),rule=RULES[order];let totalEvaluations=0,validationEvaluations=0,acceptedError=0,leafCount=0;const validationWarnings:string[]=[];
  const panel=(left:number,right:number):{value:number;points:GaussEvaluationPoint[]}=>{
   const mid=(left+right)/2,half=(right-left)/2,points=rule.nodes.map((xi,index)=>{
@@ -48,7 +48,7 @@ export function integrateAdaptiveGaussLegendre(integrand:string,a:number,b:numbe
   return{value:points.reduce((sum,p)=>sum+p.weightedValue,0),points};
  };
  const validatePanel=(left:number,right:number)=>{
-  const samples=[0,0.25,0.5,0.75,1].map(fraction=>{
+  const samples=Array.from({length:17},(_,index)=>index/16).map(fraction=>{
    if(totalEvaluations>=maxEvaluations)throw new Error(`Adaptive integration stopped: evaluation budget (${maxEvaluations}) exhausted during independent validation.`);
    const x=left+(right-left)*fraction;
    let value:number;
@@ -59,8 +59,8 @@ export function integrateAdaptiveGaussLegendre(integrand:string,a:number,b:numbe
   const magnitudes=samples.map(sample=>Math.abs(sample.value)).sort((x,y)=>x-y),medianMagnitude=magnitudes[2];
   for(let i=1;i<samples.length;i++){
    const jump=Math.abs(samples[i].value-samples[i-1].value);
-   if(jump>1e4*Math.max(1,medianMagnitude)){
-    const warning=`Rapid variation detected by independent samples in [${left.toPrecision(5)}, ${right.toPrecision(5)}]. Check for a narrow spike, discontinuity, or singularity.`;
+   if(jump>0.5*Math.max(medianMagnitude,1e-12)){
+    const warning=`Abrupt change detected by 17 independent samples in [${left.toPrecision(5)}, ${right.toPrecision(5)}]. Check for a narrow spike, discontinuity, or singularity.`;
     if(!validationWarnings.includes(warning))validationWarnings.push(warning);
     break;
    }

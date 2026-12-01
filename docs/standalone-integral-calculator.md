@@ -10,7 +10,7 @@ The calculator implements Gauss–Legendre rules with 1, 2, or 3 points on the p
 
 Composite integration divides [a,b] into a user-selected number of equal panels and applies the same rule independently on each panel. The current UI limits the panel count to 1–1000.
 
-Composite mode reports the absolute and relative difference between an N-panel result and a 2N-panel result. Adaptive mode compares one panel against two half-panels, recursively bisecting where the difference exceeds a mixed absolute/relative tolerance. Defaults are 1e-8 absolute and 1e-6 relative tolerance, with a maximum recursion depth of 16 and a 50,000-function-evaluation budget. The summed local differences are diagnostic estimates, not mathematically guaranteed error bounds. Adaptive mode also performs independent five-point sampling over the initial interval and every accepted leaf panel. Non-finite samples cause an explicit error for sampled singularities or endpoint discontinuities; unusually large isolated sample jumps are reported as heuristic warnings. These checks improve screening but cannot prove continuity or guarantee detection of every narrow singularity or discontinuity. Validation samples count against the same function-evaluation budget.
+Composite mode reports the absolute and relative difference between an N-panel result and a 2N-panel result. Adaptive mode compares one panel against two half-panels, recursively bisecting where the difference exceeds a mixed absolute/relative tolerance. Defaults are 1e-8 absolute and 1e-6 relative tolerance, with a maximum recursion depth of 16 and a 50,000-function-evaluation budget. The summed local differences are diagnostic estimates, not mathematically guaranteed error bounds. Adaptive mode also performs independent 17-point uniform sampling over the initial interval and every accepted leaf panel. A sampled adjacent-value jump larger than half the sampled median magnitude produces a heuristic warning. Non-finite samples cause an explicit error for sampled singularities or endpoint discontinuities; unusually large isolated sample jumps are reported as heuristic warnings. These checks improve screening and can expose some finite jumps and narrow peaks missed by the Gauss nodes, but they cannot prove continuity or guarantee detection of every narrow singularity or discontinuity. A feature narrower than the sampling spacing can still be missed. Validation samples count against the same function-evaluation budget.
 
 ## Expression syntax
 
@@ -18,7 +18,7 @@ The independent variable is x. Supported arithmetic operators are +, -, *, /, an
 
 ## Validation
 
-Automated tests cover polynomial exactness for the supported Gauss rules, reversed integration bounds, expression parsing, finite-value checks, composite panel accounting, refinement-difference reporting, adaptive integration of smooth functions, reversed bounds, tolerance validation, and maximum-depth handling.
+Automated tests cover polynomial exactness for the supported Gauss rules, reversed integration bounds, expression parsing, finite-value checks, composite panel accounting, refinement-difference reporting, adaptive integration of smooth functions, reversed bounds, singularity screening, finite-jump and narrow-peak warning cases, tolerance validation, and maximum-depth handling.
 
 ## Known limitations
 
