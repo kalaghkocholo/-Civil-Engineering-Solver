@@ -208,7 +208,6 @@ export function runQ8PatchTest(options: Q8PatchTestOptions): Q8PatchTestResult {
     }
   }
 
-  const strainScale = maxAbs(exactStrain);
   const stressScale = maxAbs(exactStress);
   const lengthScale = Math.max(width, height);
   const displacementScale = Math.max(maximumExactDisplacement, 1e-12);
