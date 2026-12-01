@@ -10,7 +10,7 @@ import { solveQ8_2D } from "../q8-global";
 export type Q8MmsResolution = { divisionsX: number; divisionsY: number };
 export type Q8MmsMeshFamily = "regular" | "bilinear-angular-checkerboard";
 
-const ANGULAR_HOURGLASS_AMPLITUDE = 0.06;
+const ANGULAR_VERTEX_OFFSET_RATIO = 0.1;
 
 export type Q8MmsStudyRow = {
   formulation: CSTFormulation;
@@ -131,7 +131,7 @@ function applyBilinearAngularCheckerboardDistortion(
   for (let j = 1; j < divisionsY; j++) for (let i = 1; i < divisionsX; i++) {
     const node = corner(i, j);
     const xSign = (i + j) % 2 === 0 ? 1 : -1;
-    const ySign = i % 2 === 0 ? 1 : -1;
+    const ySign = xSign;
     node.x += amplitude * spacingX * xSign;
     node.y += amplitude * spacingY * ySign;
   }
@@ -170,7 +170,7 @@ function createMmsModel(
     width: LENGTH, height: HEIGHT, divisionsX, divisionsY, materialId: material.id
   });
   if (meshFamily === "bilinear-angular-checkerboard") {
-    applyBilinearAngularCheckerboardDistortion(mesh, ANGULAR_HOURGLASS_AMPLITUDE);
+    applyBilinearAngularCheckerboardDistortion(mesh, ANGULAR_VERTEX_OFFSET_RATIO);
   }
   const tolerance = 1e-12;
   const supports = mesh.nodes.filter(node =>
@@ -385,7 +385,7 @@ export function runQ8MmsStudy(
     return {
       formulation,
       meshFamily,
-      meshDistortionAmplitude: meshFamily === "bilinear-angular-checkerboard" ? ANGULAR_HOURGLASS_AMPLITUDE : 0,
+      meshDistortionAmplitude: meshFamily === "bilinear-angular-checkerboard" ? ANGULAR_VERTEX_OFFSET_RATIO : 0,
       effectiveMeshSize: Math.sqrt(1 / (resolution.divisionsX * resolution.divisionsY)),
       divisionsX: resolution.divisionsX,
       divisionsY: resolution.divisionsY,
@@ -443,8 +443,8 @@ export function runQ8MmsStudy(
       meshFamily,
       meshGeometry: meshFamily === "regular"
         ? "Uniform square mesh; straight-sided elements; affine element maps."
-        : "Fixed-boundary square domain with deterministic interior checkerboard corner offsets proportional to h; straight midsides are reset to physical edge midpoints. This creates a fixed dimensionless angular/bilinear distortion family and deliberately excludes curved-side distortion.",
-      meshDistortionAmplitude: meshFamily === "bilinear-angular-checkerboard" ? ANGULAR_HOURGLASS_AMPLITUDE : 0,
+        : "Fixed-boundary square domain with deterministic interior checkerboard corner offsets of the same alternating sign in x and y, each equal to 0.10*h; straight midsides are reset to physical edge midpoints. This gives canonical angular parameters delta_x=delta_y=0.20 and deliberately excludes curved-side distortion.",
+      meshDistortionAmplitude: meshFamily === "bilinear-angular-checkerboard" ? ANGULAR_VERTEX_OFFSET_RATIO : 0,
       bodyForce: "zero; exact field satisfies homogeneous Navier equilibrium",
       normQuadrature: "7x7 primary; 3x3 sensitivity diagnostic",
       note: "The exact displacement is grad(phi), phi=A*Re((x+i*y)^5). Since laplacian(phi)=0, both div(u)=0 and laplacian(u)=0; the homogeneous isotropic Navier operator therefore vanishes for plane stress and plane strain. Exact displacement is prescribed on all four boundaries. Displacement L2, constitutive strain-energy and tensor stress L2 norms are integrated independently at 7x7 Gauss points; 3x3 is retained as a quadrature-sensitivity diagnostic. The log-log fits are descriptive and are not presented as GCI or proof of the asymptotic regime."

@@ -55,7 +55,7 @@ describe("Q8 manufactured-solution verification", () => {
     expect(study.stressErrorLogLogFit.monotonicallyDecreasing).toBe(true);
   });
 
-  it.each(formulations)("checks the fixed-amplitude checkerboard hourglass mesh family for %s", formulation => {
+  it.each(formulations)("checks the fixed-amplitude bilinear-angular checkerboard family for %s", formulation => {
     const study = runQ8MmsStudy(resolutions, formulation, "bilinear-angular-checkerboard");
     expect(study.assumptions.meshFamily).toBe("bilinear-angular-checkerboard");
     expect(study.assumptions.meshDistortionAmplitude).toBeGreaterThan(0);
@@ -63,7 +63,7 @@ describe("Q8 manufactured-solution verification", () => {
     expect(study.rows).toHaveLength(3);
     for (const row of study.rows) {
       expect(row.meshFamily).toBe("bilinear-angular-checkerboard");
-      expect(row.meshDistortionAmplitude).toBe(0.06);
+      expect(row.meshDistortionAmplitude).toBe(0.1);
       expect(row.effectiveMeshSize).toBeGreaterThan(0);
       expect(row.minimumSampledDeterminantJ).toBeGreaterThan(0);
       expect(row.minimumScaledJacobian).toBeGreaterThan(0);

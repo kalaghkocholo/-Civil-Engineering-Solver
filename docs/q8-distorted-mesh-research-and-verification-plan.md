@@ -202,15 +202,17 @@ These values are observations for the exact current MMS and regular mesh family.
 The first distorted family is a project-defined fixed-amplitude bilinear-angular checkerboard proxy:
 
 - fixed unit-square physical boundary;
-- deterministic interior corner offsets proportional to local (h);
-- dimensionless amplitude 0.06 held fixed under refinement;
+- deterministic interior corner offsets proportional to local h, with the same alternating sign in both coordinate components;
+- vertex-offset amplitude eK/h = 0.10 held fixed under refinement;
 - midside nodes reset to exact physical edge midpoints;
 - straight-sided Q8 geometry;
 - independent plane-stress and plane-strain studies;
 - same displacement, energy and tensor stress norms as the regular study;
 - minimum sampled detJ, minimum scaled Jacobian, maximum mapping-Jacobian condition number and poor-element count retained in each row.
 
-This is an initial controlled family, not an exact reproduction of the canonical map in the GCEE paper. Numerical results must be inspected before drawing a conclusion about observed order.
+This is a fixed-boundary adaptation of the canonical checkerboard vertex mode, not a byte-for-byte reproduction of the paper's complete mesh generator. Both coordinate components use the same alternating sign, and the vertex offset eK/h=0.10 corresponds to delta_x=delta_y=0.20. The outer square boundary is held fixed to preserve one physical domain across all refinements.
+
+An earlier exploratory proxy used different x/y sign patterns and eK/h=0.06. Its five-level run (workflow 46737184762, commit a4e06ed9) showed near-optimal fitted orders (approximately 2.89 in displacement and 1.93 in the energy and stress norms). That result did not demonstrate the expected canonical angular-distortion mechanism; it exposed that the initial proxy pattern was insufficiently faithful. The current implementation corrects the vertex displacement to the same alternating sign in both coordinates and raises the offset to eK/h=0.10. The next evidence run, not the exploratory run, is the basis for judging this corrected family.
 
 ### Follow-up sequence
 

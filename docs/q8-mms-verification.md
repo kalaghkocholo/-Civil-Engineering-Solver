@@ -74,7 +74,7 @@ The opt-in test emits a line prefixed `Q8_MMS_STRESS_JSON`. The dedicated GitHub
 The regular-grid study is the reference family, not evidence of general distorted-mesh robustness. A separate family named `bilinear-angular-checkerboard` is now defined for the Q8 MMS study.
 
 - The physical unit-square boundary remains fixed.
-- Interior corner nodes receive deterministic offsets proportional to the local element spacing, with a fixed dimensionless amplitude of 0.06 at every refinement level.
+- Interior corner nodes receive deterministic offsets proportional to the local element spacing, with a vertex offset amplitude eK/h = 0.10 at every refinement level (equivalent to the canonical angular parameter δx = δy = 0.20).
 - Every midside node is reset to the exact midpoint of its two physical corner nodes. The test therefore uses straight sides and isolates angular/bilinear geometric distortion from curved-side and parasitic midside-node effects.
 - The effective mesh size is `sqrt(area / elementCount)`; mesh-family convergence fits are never pooled.
 - The row records minimum sampled determinant, minimum scaled Jacobian, maximum sampled Jacobian condition number and poor-element count, in addition to the existing equilibrium and solver diagnostics.
