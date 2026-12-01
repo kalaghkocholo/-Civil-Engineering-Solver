@@ -17,21 +17,27 @@ export default function handler(req, res) {
     return res.end("<!doctype html><meta charset=utf-8><title>Civil authorization</title><p>Missing or invalid authorization request. Restart OAuth from ChatGPT.</p>");
   }
   const safeUrl = escapeHtml(authUrl), safeKey = escapeHtml(key), safeId = escapeHtml(id), safeEmail = escapeHtml(allowedEmail.trim().toLowerCase());
-  res.end(`<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Authorize Civil CircleCI</title><style>body{font:16px/1.7 system-ui,sans-serif;max-width:620px;margin:36px auto;padding:0 18px;color:#17202a}input,button{box-sizing:border-box;width:100%;font:inherit;margin:8px 0;padding:12px;border:1px solid #9aa4ad;border-radius:8px}button{background:#17202a;color:white;font-weight:600;cursor:pointer}.panel{padding:16px;border:1px solid #ddd;border-radius:12px}#status{overflow-wrap:anywhere}.muted{color:#59636e;font-size:14px}</style><main><h1>Civil CircleCI — دسترسی خواندنی</h1><p>برای ورود، لینک یک‌بارمصرف به ایمیل حساب مجاز Civil فرستاده می‌شود. پس از بازکردن لینک، به همین صفحه برمی‌گردی و می‌توانی درخواست دسترسی خواندنی را بررسی و تأیید یا رد کنی. این اتصال امکان اجرای مجدد یا لغو Jobها را ندارد.</p><section class="panel"><form id="send-link"><label for="email">ایمیل حساب مجاز</label><input id="email" type="email" value="${safeEmail}" readonly autocomplete="username"><button type="submit">ارسال لینک ورود به ایمیل</button></form><div id="approval" hidden><p id="client"></p><button id="approve">تأیید دسترسی خواندنی</button><button id="deny" type="button">رد درخواست</button></div><p id="status" role="status" aria-live="polite"></p><p class="muted">لینک ورود را فقط خودت باز کن. آن را برای هیچ‌کس ارسال نکن.</p></section></main><script type="module">
+  res.end(`<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Authorize Civil CircleCI</title><style>body{font:16px/1.7 system-ui,sans-serif;max-width:620px;margin:36px auto;padding:0 18px;color:#17202a}input,button{box-sizing:border-box;width:100%;font:inherit;margin:8px 0;padding:12px;border:1px solid #9aa4ad;border-radius:8px}button{background:#17202a;color:white;font-weight:600;cursor:pointer}.panel{padding:16px;border:1px solid #ddd;border-radius:12px}#status{overflow-wrap:anywhere}.muted{color:#59636e;font-size:14px}</style><main><h1>Civil CircleCI — دسترسی خواندنی</h1><p>برای ورود، رمز عبور حساب مجاز Civil را وارد کن؛ هیچ ایمیل یا لینک یک‌بارمصرفی ارسال نمی‌شود. پس از ورود، درخواست دسترسی خواندنی را بررسی و تأیید یا رد کن. این اتصال امکان اجرای مجدد یا لغو Jobها را ندارد.</p><section class="panel"><form id="login-form"><label for="password">رمز عبور حساب مجاز Civil</label><input id="password" type="password" required minlength="8" autocomplete="current-password" placeholder="رمز عبور"><button type="submit">ورود و ادامه</button></form><div id="approval" hidden><p id="client"></p><button id="approve">تأیید دسترسی خواندنی</button><button id="deny" type="button">رد درخواست</button></div><p id="status" role="status" aria-live="polite"></p><p class="muted">رمز عبور فقط به Supabase ارسال می‌شود و در CircleCI یا گزارش‌ها ذخیره نمی‌شود.</p></section></main><script type="module">
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const supabase = createClient("${safeUrl}", "${safeKey}", { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: "pkce" } });
 const authorizationId = "${safeId}";
 const allowedEmail = "${safeEmail}";
-const sendForm = document.getElementById("send-link"), approval = document.getElementById("approval"), status = document.getElementById("status"), clientText = document.getElementById("client");
+const sendForm = document.getElementById("login-form"), approval = document.getElementById("approval"), status = document.getElementById("status"), clientText = document.getElementById("client"), passwordInput = document.getElementById("password");
 let detailsLoading = false, detailsLoaded = false;
-async function sendLink() {
-  status.textContent = "در حال ارسال لینک ورود…";
-  const callback = new URL(window.location.href);
-  callback.hash = "";
-  const { error } = await supabase.auth.signInWithOtp({ email: allowedEmail, options: { shouldCreateUser: false, emailRedirectTo: callback.toString() } });
-  if (error) { const reason = [error.message, error.code ? "کد: " + error.code : "", error.status ? "HTTP: " + error.status : ""].filter(Boolean).join(" — "); status.textContent = "Supabase لینک را ارسال نکرد: " + (reason || "علت مشخص نشد"); return; }
-  sendForm.hidden = true;
-  status.textContent = "لینک ورود ارسال شد. ایمیل را باز کن و روی لینک ورود بزن؛ پس از بازگشت به این صفحه، درخواست تأیید نمایش داده می‌شود.";
+async function signIn() {
+  const password = passwordInput.value;
+  if (!password) { status.textContent = "رمز عبور را وارد کن."; return; }
+  status.textContent = "در حال بررسی رمز عبور…";
+  const { data, error } = await supabase.auth.signInWithPassword({ email: allowedEmail, password });
+  if (error) {
+    status.textContent = error.message === "Invalid login credentials"
+      ? "رمز عبور نادرست است. اگر هنوز برای حساب رمز تعیین نکرده‌ای، یک‌بار در داشبورد Supabase برای همان کاربر رمز تنظیم کن و دوباره وارد شو."
+      : "ورود انجام نشد: " + error.message;
+    return;
+  }
+  passwordInput.value = "";
+  if (data?.user?.email?.toLowerCase() === allowedEmail) await loadDetails();
+  else status.textContent = "حساب واردشده مجاز نیست.";
 }
 async function loadDetails() {
   if (detailsLoading || detailsLoaded) return;
@@ -47,7 +53,7 @@ async function loadDetails() {
     status.textContent = "ورود انجام شد، اما جزئیات درخواست در دسترس نیست؛ اتصال را از ChatGPT دوباره آغاز کن.";
   } finally { detailsLoading = false; }
 }
-sendForm.addEventListener("submit", async (event) => { event.preventDefault(); await sendLink(); });
+sendForm.addEventListener("submit", async (event) => { event.preventDefault(); await signIn(); });
 supabase.auth.onAuthStateChange((event, session) => {
   if (session?.user?.email?.toLowerCase() === allowedEmail && (event === "INITIAL_SESSION" || event === "SIGNED_IN" || event === "TOKEN_REFRESHED")) {
     void loadDetails();
