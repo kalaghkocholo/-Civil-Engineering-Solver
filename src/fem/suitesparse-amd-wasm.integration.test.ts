@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { createSuiteSparseAmdAdapter } from "./suitesparse-amd-adapter";
 import { createEmscriptenSuiteSparseAmdModule, type EmscriptenSuiteSparseAmdModule } from "./suitesparse-amd-wasm-runtime";
 import { computeSparseCholeskyOrdering, solveSparseCholeskyWithPermutation } from "./sparse-cholesky";
-import { solveSparseCholeskyWithAmdPermutation } from "./suitesparse-amd-solver";
 
 const enabled = process.env.RUN_SUITE_SPARSE_AMD_INTEGRATION === "1";
 
