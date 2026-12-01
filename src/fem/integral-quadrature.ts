@@ -37,7 +37,7 @@ export function integrateAdaptiveGaussLegendre(integrand:string,a:number,b:numbe
  if(!Number.isFinite(absoluteTolerance)||absoluteTolerance<=0)throw new Error("Absolute tolerance must be a positive finite number.");
  if(!Number.isFinite(relativeTolerance)||relativeTolerance<0)throw new Error("Relative tolerance must be a finite non-negative number.");
  if(!Number.isInteger(maxDepth)||maxDepth<1||maxDepth>24)throw new Error("Maximum adaptive depth must be an integer between 1 and 24.");
- if(!Number.isInteger(maxEvaluations)||maxEvaluations<order*3||maxEvaluations>200000)throw new Error("Evaluation budget must be an integer between 3×rule order and 200000.");
+ const minimumEvaluations=Math.max(5,order*3);if(!Number.isInteger(maxEvaluations)||maxEvaluations<minimumEvaluations||maxEvaluations>200000)throw new Error(`Evaluation budget must be an integer between ${minimumEvaluations} and 200000.`);
  const evaluate=compileIntegrand(integrand),rule=RULES[order];let totalEvaluations=0,validationEvaluations=0,acceptedError=0,leafCount=0;const validationWarnings:string[]=[];
  const panel=(left:number,right:number):{value:number;points:GaussEvaluationPoint[]}=>{
   const mid=(left+right)/2,half=(right-left)/2,points=rule.nodes.map((xi,index)=>{
