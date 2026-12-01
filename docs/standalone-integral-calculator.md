@@ -10,7 +10,7 @@ The calculator implements Gauss–Legendre rules with 1, 2, or 3 points on the p
 
 Composite integration divides [a,b] into a user-selected number of equal panels and applies the same rule independently on each panel. The current UI limits the panel count to 1–1000.
 
-Composite mode reports the absolute and relative difference between an N-panel result and a 2N-panel result. Adaptive mode compares one panel against two half-panels, recursively bisecting where the difference exceeds a mixed absolute/relative tolerance. Defaults are 1e-8 absolute and 1e-6 relative tolerance, with a maximum recursion depth of 16 and a 50,000-function-evaluation budget. The summed local differences are diagnostic estimates, not mathematically guaranteed error bounds.
+Composite mode reports the absolute and relative difference between an N-panel result and a 2N-panel result. Adaptive mode compares one panel against two half-panels, recursively bisecting where the difference exceeds a mixed absolute/relative tolerance. Defaults are 1e-8 absolute and 1e-6 relative tolerance, with a maximum recursion depth of 16 and a 50,000-function-evaluation budget. The summed local differences are diagnostic estimates, not mathematically guaranteed error bounds. Adaptive mode also performs independent five-point sampling over the initial interval and every accepted leaf panel. Non-finite samples cause an explicit error for sampled singularities or endpoint discontinuities; unusually large isolated sample jumps are reported as heuristic warnings. These checks improve screening but cannot prove continuity or guarantee detection of every narrow singularity or discontinuity. Validation samples count against the same function-evaluation budget.
 
 ## Expression syntax
 

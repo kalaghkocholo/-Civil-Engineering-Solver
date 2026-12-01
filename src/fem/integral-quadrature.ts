@@ -1,7 +1,7 @@
 export type GaussRuleOrder = 1 | 2 | 3;
 export type GaussEvaluationPoint = { subinterval:number; naturalCoordinate:number; physicalCoordinate:number; weight:number; functionValue:number; weightedValue:number };
 export type GaussIntegralResult = { method:"composite"; order:GaussRuleOrder; lowerBound:number; upperBound:number; subintervals:number; value:number; evaluations:GaussEvaluationPoint[] };
-export type AdaptiveGaussIntegralResult = Omit<GaussIntegralResult,"method"> & { method:"adaptive"; estimatedAbsoluteError:number; estimatedRelativeErrorPercent:number|null; totalEvaluations:number; absoluteTolerance:number; relativeTolerance:number; maxDepth:number };
+export type AdaptiveGaussIntegralResult = Omit<GaussIntegralResult,"method"> & { method:"adaptive"; estimatedAbsoluteError:number; estimatedRelativeErrorPercent:number|null; totalEvaluations:number; validationEvaluations:number; validationWarnings:string[]; absoluteTolerance:number; relativeTolerance:number; maxDepth:number };
 type Token={type:"number"|"identifier"|"operator"|"left-paren"|"right-paren"|"comma";value:string};
 const FUNCTIONS:Record<string,(v:number)=>number>={sin:Math.sin,cos:Math.cos,tan:Math.tan,asin:Math.asin,acos:Math.acos,atan:Math.atan,sinh:Math.sinh,cosh:Math.cosh,tanh:Math.tanh,exp:Math.exp,log:Math.log,ln:Math.log,log10:Math.log10,sqrt:Math.sqrt,abs:Math.abs,floor:Math.floor,ceil:Math.ceil};
 function tokenize(source:string):Token[]{const out:Token[]=[];let i=0;while(i<source.length){if(/\s/.test(source[i])){i++;continue;}const rest=source.slice(i),num=rest.match(/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/);if(num){out.push({type:"number",value:num[0]});i+=num[0].length;continue;}const id=rest.match(/^[a-zA-Z_][a-zA-Z_0-9]*/);if(id){out.push({type:"identifier",value:id[0].toLowerCase()});i+=id[0].length;continue;}const c=source[i];if("+-*/^".includes(c))out.push({type:"operator",value:c});else if(c==="(")out.push({type:"left-paren",value:c});else if(c===")")out.push({type:"right-paren",value:c});else if(c===",")out.push({type:"comma",value:c});else throw new Error(`Unsupported character "${c}" in the integrand.`);i++;}if(!out.length)throw new Error("Enter an integrand before calculating.");return out;}
@@ -38,7 +38,7 @@ export function integrateAdaptiveGaussLegendre(integrand:string,a:number,b:numbe
  if(!Number.isFinite(relativeTolerance)||relativeTolerance<0)throw new Error("Relative tolerance must be a finite non-negative number.");
  if(!Number.isInteger(maxDepth)||maxDepth<1||maxDepth>24)throw new Error("Maximum adaptive depth must be an integer between 1 and 24.");
  if(!Number.isInteger(maxEvaluations)||maxEvaluations<order*3||maxEvaluations>200000)throw new Error("Evaluation budget must be an integer between 3×rule order and 200000.");
- const evaluate=compileIntegrand(integrand),rule=RULES[order];let totalEvaluations=0,acceptedError=0,leafCount=0;
+ const evaluate=compileIntegrand(integrand),rule=RULES[order];let totalEvaluations=0,validationEvaluations=0,acceptedError=0,leafCount=0;const validationWarnings:string[]=[];
  const panel=(left:number,right:number):{value:number;points:GaussEvaluationPoint[]}=>{
   const mid=(left+right)/2,half=(right-left)/2,points=rule.nodes.map((xi,index)=>{
    if(totalEvaluations>=maxEvaluations)throw new Error(`Adaptive integration stopped: evaluation budget (${maxEvaluations}) exhausted before meeting tolerance.`);
@@ -47,16 +47,36 @@ export function integrateAdaptiveGaussLegendre(integrand:string,a:number,b:numbe
   });
   return{value:points.reduce((sum,p)=>sum+p.weightedValue,0),points};
  };
+ const validatePanel=(left:number,right:number)=>{
+  const samples=[0,0.25,0.5,0.75,1].map(fraction=>{
+   if(totalEvaluations>=maxEvaluations)throw new Error(`Adaptive integration stopped: evaluation budget (${maxEvaluations}) exhausted during independent validation.`);
+   const x=left+(right-left)*fraction;
+   let value:number;
+   try{value=evaluate(x);}catch{throw new Error(`Adaptive validation found a non-finite integrand value at x = ${x.toPrecision(6)}. The interval may contain a singularity or endpoint discontinuity; improper integrals are not supported.`);}
+   totalEvaluations++;validationEvaluations++;
+   return{x,value};
+  });
+  const magnitudes=samples.map(sample=>Math.abs(sample.value)).sort((x,y)=>x-y),medianMagnitude=magnitudes[2];
+  for(let i=1;i<samples.length;i++){
+   const jump=Math.abs(samples[i].value-samples[i-1].value);
+   if(jump>1e4*Math.max(1,medianMagnitude)){
+    const warning=`Rapid variation detected by independent samples in [${left.toPrecision(5)}, ${right.toPrecision(5)}]. Check for a narrow spike, discontinuity, or singularity.`;
+    if(!validationWarnings.includes(warning))validationWarnings.push(warning);
+    break;
+   }
+  }
+ };
  const recurse=(left:number,right:number,localAbsTolerance:number,depth:number):{value:number;points:GaussEvaluationPoint[]}=>{
   const coarse=panel(left,right),mid=(left+right)/2,leftFine=panel(left,mid),rightFine=panel(mid,right),fineValue=leftFine.value+rightFine.value;
   const errorIndicator=Math.abs(fineValue-coarse.value),localTolerance=localAbsTolerance+relativeTolerance*Math.abs(fineValue);
-  if(errorIndicator<=localTolerance){acceptedError+=errorIndicator;leafCount+=2;return{value:fineValue,points:[...leftFine.points,...rightFine.points]};}
+  if(errorIndicator<=localTolerance){validatePanel(left,right);acceptedError+=errorIndicator;leafCount+=2;return{value:fineValue,points:[...leftFine.points,...rightFine.points]};}
   if(depth>=maxDepth)throw new Error(`Adaptive integration did not meet tolerance at maximum depth ${maxDepth}. Estimated local difference: ${errorIndicator.toExponential(3)}; allowed: ${localTolerance.toExponential(3)}. Increase depth or relax tolerance.`);
   const leftResult=recurse(left,mid,localAbsTolerance/2,depth+1),rightResult=recurse(mid,right,localAbsTolerance/2,depth+1);
   return{value:leftResult.value+rightResult.value,points:[...leftResult.points,...rightResult.points]};
  };
+ validatePanel(a,b);
  const result=recurse(a,b,absoluteTolerance,0),value=result.value;
  if(!Number.isFinite(value)||!Number.isFinite(acceptedError))throw new Error("Adaptive integral result is not finite.");
  const evaluations=result.points.map((point,index)=>({...point,subinterval:Math.floor(index/order)+1}));
- return{method:"adaptive",order,lowerBound:a,upperBound:b,subintervals:leafCount,value,evaluations,estimatedAbsoluteError:acceptedError,estimatedRelativeErrorPercent:Math.abs(value)>Number.EPSILON?acceptedError/Math.abs(value)*100:null,totalEvaluations,absoluteTolerance,relativeTolerance,maxDepth};
+ return{method:"adaptive",order,lowerBound:a,upperBound:b,subintervals:leafCount,value,evaluations,estimatedAbsoluteError:acceptedError,estimatedRelativeErrorPercent:Math.abs(value)>Number.EPSILON?acceptedError/Math.abs(value)*100:null,totalEvaluations,validationEvaluations,validationWarnings,absoluteTolerance,relativeTolerance,maxDepth};
 }
