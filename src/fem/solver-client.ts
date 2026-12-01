@@ -216,7 +216,7 @@ export async function solveQ4WithContractInWorker(
   return restoreQ4WorkspaceResult(model, envelope.results);
 }
 
-function restoreQ4WorkspaceResult(
+export function restoreQ4WorkspaceResult(
   model: PlaneStressQ4Model,
   data: SolverResultData
 ): WorkspaceQ4SolveResult {
