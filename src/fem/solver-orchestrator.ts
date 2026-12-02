@@ -78,6 +78,13 @@ function validateEngineResult(
         `Solver engine reported matrix class ${String(diagnostics.matrixClass)} outside its declared capabilities.`
       );
     }
+    const validMatrixClassBases = [
+      "formulation-assumption", "factorization-observed", "structural-verification", "unknown"
+    ];
+    if (diagnostics.matrixClassBasis !== undefined
+      && !validMatrixClassBases.includes(diagnostics.matrixClassBasis)) {
+      throw new Error("Solver engine reported an invalid matrix-class evidence basis.");
+    }
   }
 }
 

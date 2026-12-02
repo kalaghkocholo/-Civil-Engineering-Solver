@@ -68,6 +68,7 @@ export class TypeScriptTrussSolverAdapter implements SolverEngineAdapter {
       const results: SolverResultData = {
         solverDiagnostics: {
           matrixClass: "spd",
+      matrixClassBasis: "formulation-assumption",
           method: "dense-scaled-partial-pivoting",
           relativeResidual,
           absoluteResidual,

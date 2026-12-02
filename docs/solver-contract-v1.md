@@ -134,3 +134,10 @@ The arithmetic sample mean is a display reduction only. It is not a quadrature-w
 Version 1 keeps matrix-class selection inside the engine because the actual reduced operator is not known at request construction time. An engine declares the matrix classes it can return in `SolverCapabilities.matrixClasses`; a completed result reports the observed/claimed class in `results.solverDiagnostics.matrixClass`. The registry validates that the declaration is non-empty and uses supported class labels. The orchestrator now rejects a completed result if its reported class is invalid or is not included in that engine's declared capability set.
 
 This is a **result/capability consistency check**, not a pre-dispatch matrix classifier and not proof that the engine's classification is mathematically correct. The current TypeScript adapter declares and reports `spd`; its numerical limitations and runtime checks are documented in [solver-manager matrix-class audit](solver-manager-matrix-class-audit-2026-12-02.md). A future engine that supports additional classes must declare them and provide its own compatible algorithm and verification evidence.
+
+
+## Matrix-class evidence basis
+
+The `solverDiagnostics.matrixClassBasis` field is additive and optional in contract v1 to preserve compatibility with existing external adapters. Built-in TypeScript continuum and truss adapters now report `formulation-assumption` alongside `matrixClass: "spd"`. This explicitly records that SPD is the expected operator class under the supported linear-elastic formulation and restraint assumptions; it is **not** a global positive-definiteness certificate or an independent structural verification.
+
+The orchestrator validates the basis label when it is present. Reserved labels `factorization-observed` and `structural-verification` must not be used until the corresponding checks are implemented and documented. Engines that do not provide the optional field remain accepted for v1 compatibility, but their evidence basis is unreported and must not be inferred.

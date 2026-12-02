@@ -61,6 +61,17 @@ export type SolverRequest = {
 
 export type SolverMatrixClass = "spd" | "symmetric-indefinite" | "nonsymmetric" | "unknown";
 
+/**
+ * Basis for the reported matrix class. Formulation assumptions are not a
+ * numerical certificate; stronger bases must only be reported when the
+ * corresponding independent check has actually been performed.
+ */
+export type SolverMatrixClassBasis =
+  | "formulation-assumption"
+  | "factorization-observed"
+  | "structural-verification"
+  | "unknown";
+
 export type SolverCapabilities = {
   engineId: string;
   engineVersion: string;
@@ -133,6 +144,8 @@ export type SolverResultData = {
   };
   solverDiagnostics: {
     matrixClass: SolverMatrixClass;
+    /** Optional in contract v1 for backward compatibility; built-in engines populate it. */
+    matrixClassBasis?: SolverMatrixClassBasis;
     method: string;
     relativeResidual: number;
     absoluteResidual: number;

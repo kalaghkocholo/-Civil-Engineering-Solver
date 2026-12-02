@@ -118,3 +118,10 @@ The follow-up implementation is committed as `edba753b34e10281f5bab95af397a183d9
 - returns an explicit `invalid-solver-engine-response` failure when the declaration and result disagree.
 
 This closes a contract-consistency gap only. It does not add matrix classification, positive-definiteness certification or new numerical algorithms. Those remain the next solver-architecture tasks.
+
+
+## 8. Matrix-class evidence provenance
+
+The built-in TypeScript continuum and truss adapters previously emitted `matrixClass: "spd"` without recording whether this was observed or assumed. They now add the optional v1 field `matrixClassBasis: "formulation-assumption"`. The label describes the expected operator class for the supported linear-elastic formulation under adequate restraint and valid material assumptions; it does not certify positive definiteness of the assembled/reduced matrix.
+
+The orchestrator validates recognized basis labels when supplied. The field remains optional in v1 for external-adapter compatibility. `factorization-observed` and `structural-verification` are reserved vocabulary only; no built-in solver currently claims either. The next step, if required, is an actual independent symmetric/positive-definiteness verification mechanism with defined scaling and failure semantics.

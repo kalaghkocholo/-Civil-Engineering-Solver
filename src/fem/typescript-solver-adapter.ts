@@ -296,6 +296,7 @@ function normalizeResult(
     } : undefined,
     solverDiagnostics: {
       matrixClass: "spd",
+      matrixClassBasis: "formulation-assumption",
       method: result.solver?.method ?? "dense-scaled-pivoting",
       relativeResidual,
       absoluteResidual,

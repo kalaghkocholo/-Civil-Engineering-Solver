@@ -66,6 +66,8 @@ describe("solver engine registry and orchestrator", () => {
       severity: "info"
     });
     expect(execution.result.results?.solverDiagnostics.converged).toBe(true);
+    expect(execution.result.results?.solverDiagnostics.matrixClass).toBe("spd");
+    expect(execution.result.results?.solverDiagnostics.matrixClassBasis).toBe("formulation-assumption");
   });
 
   it("uses explicit engine selection and deterministic priority ordering", () => {
@@ -160,6 +162,36 @@ describe("solver engine registry and orchestrator", () => {
     expect(execution.result.status).toBe("failed");
     expect(execution.result.diagnostics[0].code).toBe("invalid-solver-engine-response");
     expect(execution.result.diagnostics[0].message).toMatch(/matrix class.*declared capabilities/i);
+  });
+
+  it("rejects an invalid matrix-class evidence basis", async () => {
+    const base = new TypeScriptContinuumSolverAdapter();
+    const adapter = makeAdapter("invalid-matrix-class-basis", async input => {
+      const result = await base.solve(input);
+      if (result.status !== "completed" || !result.results) {
+        return {
+          ...result,
+          engine: { engineId: "invalid-matrix-class-basis", engineVersion: base.capabilities.engineVersion }
+        };
+      }
+      return {
+        ...result,
+        engine: { engineId: "invalid-matrix-class-basis", engineVersion: base.capabilities.engineVersion },
+        results: {
+          ...result.results,
+          solverDiagnostics: {
+            ...result.results.solverDiagnostics,
+            matrixClassBasis: "formal-proof" as never
+          }
+        }
+      };
+    });
+    const registry = new SolverEngineRegistry();
+    registry.register(adapter);
+    const execution = await executeSolverRequest(registry, request);
+    expect(execution.result.status).toBe("failed");
+    expect(execution.result.diagnostics[0].code).toBe("invalid-solver-engine-response");
+    expect(execution.result.diagnostics[0].message).toMatch(/invalid matrix-class evidence basis/i);
   });
 
   it("rejects empty or invalid matrix-class capability declarations", () => {
