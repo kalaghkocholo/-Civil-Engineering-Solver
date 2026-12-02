@@ -716,7 +716,7 @@ mod tests {
         snake_case["model"]["model"]["edge_tractions"] = json!([]);
         let error = serde_json::from_str::<ContractRequest>(
             &serde_json::to_string(&snake_case).unwrap()
-        ).expect_err("snake_case field must not be silently ignored");
+        ).err().expect("snake_case field must not be silently ignored");
         assert!(error.to_string().contains("edge_tractions"));
 
         let mut misspelled_action = valid_request_json();
@@ -728,7 +728,7 @@ mod tests {
         }]);
         let error = serde_json::from_str::<ContractRequest>(
             &serde_json::to_string(&misspelled_action).unwrap()
-        ).expect_err("misspelled body-force component must be rejected");
+        ).err().expect("misspelled body-force component must be rejected");
         assert!(error.to_string().contains("b_y"));
     }
 
