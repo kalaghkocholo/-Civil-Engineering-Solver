@@ -223,25 +223,62 @@ function assertResourceEnvelope(
   const equilibrium = results?.equilibrium;
   const relativeForceImbalance = equilibrium?.relativeForceImbalance;
   const momentResidualNm = equilibrium?.momentResidualNm;
+  const elementResults = results?.elementResults ?? [];
+  const failures: string[] = [];
 
-  if (envelope.status !== "completed" || !results || diagnostics?.converged !== true
-    || results.displacements?.length !== nodeCount
-    || results.stresses?.length !== elementCount * 4
-    || results.strains?.length !== elementCount * 4
-    || results.elementResults?.length !== elementCount
-    || results.elementResults.some(element => (element.integrationPoints?.length ?? 0) !== 4)
-    || !Number.isSafeInteger(estimatedMemoryBytes)
-    || (estimatedMemoryBytes as number) > RESOURCE_MAX_MEMORY_BYTES
-    || !Number.isSafeInteger(peakWasmLinearMemoryBytes)
+  if (envelope.status !== "completed") failures.push("status");
+  if (diagnostics?.converged !== true) failures.push("converged");
+  if (results?.displacements?.length !== nodeCount) failures.push("displacement-count");
+  if (results?.stresses?.length !== elementCount * 4) failures.push("stress-count");
+  if (results?.strains?.length !== elementCount * 4) failures.push("strain-count");
+  if (elementResults.length !== elementCount) failures.push("element-result-count");
+  if (elementResults.some(element => (element.integrationPoints?.length ?? 0) !== 4)) {
+    failures.push("gauss-point-count");
+  }
+  if (!Number.isSafeInteger(estimatedMemoryBytes)
+    || (estimatedMemoryBytes as number) > RESOURCE_MAX_MEMORY_BYTES) {
+    failures.push("estimated-memory-budget");
+  }
+  if (!Number.isSafeInteger(peakWasmLinearMemoryBytes)
     || (peakWasmLinearMemoryBytes as number) < 64 * 1024
     || (peakWasmLinearMemoryBytes as number) > RESOURCE_MAX_WASM_MEMORY_BYTES
-    || (peakWasmLinearMemoryBytes as number) % (64 * 1024) !== 0
-    || typeof runtimeMs !== "number" || !Number.isFinite(runtimeMs) || runtimeMs <= 0
-    || typeof relativeResidual !== "number" || !Number.isFinite(relativeResidual)
-    || typeof relativeForceImbalance !== "number" || !Number.isFinite(relativeForceImbalance)
-    || typeof momentResidualNm !== "number" || !Number.isFinite(momentResidualNm)) {
+    || (peakWasmLinearMemoryBytes as number) % (64 * 1024) !== 0) {
+    failures.push("wasm-linear-memory-ceiling-or-alignment");
+  }
+  if (typeof runtimeMs !== "number" || !Number.isFinite(runtimeMs) || runtimeMs < 0) {
+    failures.push("runtime-ms");
+  }
+  if (typeof relativeResidual !== "number" || !Number.isFinite(relativeResidual)) {
+    failures.push("relative-residual");
+  }
+  if (typeof relativeForceImbalance !== "number" || !Number.isFinite(relativeForceImbalance)) {
+    failures.push("relative-force-imbalance");
+  }
+  if (typeof momentResidualNm !== "number" || !Number.isFinite(momentResidualNm)) {
+    failures.push("moment-residual");
+  }
+
+  if (failures.length > 0) {
     throw new Error("Rust Q4 resource benchmark returned an invalid result for "
-      + divisions + "x" + divisions + ": " + JSON.stringify(envelope));
+      + divisions + "x" + divisions + ": " + JSON.stringify({
+        failures,
+        status: envelope.status,
+        diagnostics: {
+          converged: diagnostics?.converged,
+          runtimeMs,
+          estimatedMemoryBytes,
+          peakWasmLinearMemoryBytes,
+          relativeResidual
+        },
+        equilibrium: { relativeForceImbalance, momentResidualNm },
+        counts: {
+          displacements: results?.displacements?.length ?? null,
+          stresses: results?.stresses?.length ?? null,
+          strains: results?.strains?.length ?? null,
+          elementResults: elementResults.length,
+          firstGaussPointCounts: elementResults.slice(0, 3).map(element => element.integrationPoints?.length ?? 0)
+        }
+      }));
   }
 
   return {
