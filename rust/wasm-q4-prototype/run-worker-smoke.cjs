@@ -4,6 +4,13 @@ const { Worker } = require("node:worker_threads");
 
 const worker = new Worker(path.join(__dirname, "smoke-worker.cjs"));
 let receivedResult = false;
+const timeout = setTimeout(() => {
+  if (!receivedResult) {
+    console.error("WASM Worker did not respond within 15 seconds.");
+    process.exitCode = 1;
+    worker.terminate();
+  }
+}, 15000);
 
 worker.once("message", payload => {
   try {
@@ -14,21 +21,23 @@ worker.once("message", payload => {
     assert.ok(Math.abs(payload.values[1] - 7 / 11) < 1e-12, "second solution component differs from reference");
     assert.ok(Number.isFinite(payload.values[2]) && payload.values[2] < 1e-12, "residual is not within tolerance");
     receivedResult = true;
+    clearTimeout(timeout);
     console.log("Node Worker WASM sparse-LLT ABI smoke passed.");
   } catch (error) {
     console.error(error);
     process.exitCode = 1;
-  } finally {
-    worker.terminate();
+    clearTimeout(timeout);
   }
 });
 
 worker.once("error", error => {
   console.error(error);
+  clearTimeout(timeout);
   process.exitCode = 1;
 });
 
 worker.once("exit", code => {
+  clearTimeout(timeout);
   if (!receivedResult && process.exitCode === undefined) {
     console.error("WASM Worker exited without returning a result.");
     process.exitCode = code || 1;
