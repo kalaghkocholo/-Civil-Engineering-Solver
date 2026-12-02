@@ -114,12 +114,24 @@ describe("Rust Q4 browser Worker bridge", () => {
     vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
     const input = request();
     input.resourceLimits.maxDof = 10_000;
-    const squareCorners = [[0, 0], [1, 0], [1, 1], [0, 1]] as const;
-    input.model.model.nodes = Array.from({ length: 4_000 }, (_, index) => ({
+    const side = 63;
+    input.model.model.nodes = Array.from({ length: side * side }, (_, index) => ({
       id: `n${index + 1}`,
-      x: squareCorners[index]?.[0] ?? index,
-      y: squareCorners[index]?.[1] ?? index % 7
+      x: index % side,
+      y: Math.floor(index / side)
     }));
+    input.model.model.elements = Array.from({ length: (side - 1) * (side - 1) }, (_, index) => {
+      const x = index % (side - 1);
+      const y = Math.floor(index / (side - 1));
+      const nodeId = (row: number, column: number) => `n${row * side + column + 1}`;
+      const nodes: [string, string, string, string] = [
+        nodeId(y, x),
+        nodeId(y, x + 1),
+        nodeId(y + 1, x + 1),
+        nodeId(y + 1, x)
+      ];
+      return { id: `e${index + 1}`, nodes, material: "m1" };
+    });
     const promise = solveQ4WithRustWasm(input);
     await Promise.resolve();
     const worker = MockWorker.instances[0];

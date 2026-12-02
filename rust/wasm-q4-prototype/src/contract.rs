@@ -824,11 +824,29 @@ mod tests {
     fn contract_v1_adapter_rejects_working_sets_above_the_compiled_wasm_memory_ceiling() {
         let mut request = valid_request();
         request.resource_limits.max_dof = 10_000;
-        request.model.model.nodes = (0..4_000)
+        let side = 63usize;
+        request.model.model.nodes = (0..side * side)
             .map(|index| ContractNode {
                 id: format!("n{}", index + 1),
-                x: index as f64,
-                y: (index % 7) as f64,
+                x: (index % side) as f64,
+                y: (index / side) as f64,
+            })
+            .collect();
+        request.model.model.elements = (0..(side - 1) * (side - 1))
+            .map(|index| {
+                let x = index % (side - 1);
+                let y = index / (side - 1);
+                let node_id = |row: usize, column: usize| format!("n{}", row * side + column + 1);
+                ContractElement {
+                    id: format!("e{}", index + 1),
+                    nodes: [
+                        node_id(y, x),
+                        node_id(y, x + 1),
+                        node_id(y + 1, x + 1),
+                        node_id(y + 1, x),
+                    ],
+                    material: "m1".to_string(),
+                }
             })
             .collect();
         let response = execute_contract_request(request);
