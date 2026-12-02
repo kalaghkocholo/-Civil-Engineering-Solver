@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use faer::sparse::linalg::solvers::{Llt, SymbolicLlt};
 use faer::sparse::{SparseColMat, Triplet};
+use faer::prelude::Solve;
 use faer::{Mat, Side};
 
 use crate::q4_plane_stress_stiffness;
