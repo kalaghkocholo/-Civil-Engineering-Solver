@@ -24,6 +24,7 @@
 | RUST-03 | اسناد مختلف از نظر وضعیت Plane-Strain MMS هماهنگ نبودند؛ fixture و آزمون مقایسه وجود داشت ولی برخی اسناد آن را هنوز «باز» می‌دانستند. | Benchmark Evidence Index، Capability Register، Traceability و Roadmap با شواهد موجود به‌روز شدند. | اصلاح اسناد ثبت شده است. |
 | RUST-04 | مستندات می‌گفتند `maxRuntimeMs` پس از حل بررسی می‌شود؛ کد فعلی در واقع درخواست دارای `maxRuntimeMs` یا `maxMemoryBytes` را پیش از شروع حل رد می‌کند. | README و اسناد شواهد با رفتار واقعی کد هم‌راستا شدند. | اصلاح اسناد ثبت شده است. |
 | RUST-05 | وجود Worker و قرارداد می‌توانست با «ادغام Production» اشتباه گرفته شود. | صریحاً ثبت شد که Rust در Registry تولیدی ثبت نشده و فقط API آزمایشی opt-in دارد. | مرز معماری حفظ و در اسناد روشن شد. |
+| RUST-06 | دو اختلاف قرارداد میان TypeScript و Rust وجود داشت: پذیرش toleranceهای نسبی خارج از `(0,1)` و quantity تکراری در Rust. | Rust اکنون همان بازه‌ی tolerance و یکتایی quantityهای TypeScript را enforce می‌کند؛ آزمون‌های منفی برای residual، force-balance، absolute residual و quantity تکراری اضافه شد. | کد و آزمون ثبت شد؛ Rust CI جدید لازم است. |
 
 ## ۳. نقشه‌ی دروازه‌های فنی و شواهد
 
@@ -64,7 +65,7 @@
 2. **هندسه‌ی اعوجاج‌یافته:** MMS و بررسی حساسیت روی خانواده‌های مستقل هندسه‌ی skew، trapezoidal، شدیداً اعوجاج‌یافته و نزدیک وارونگی؛ با ثبت کیفیت ژاکوبین، خطای جابه‌جایی، تنش، انرژی و تعادل.
 3. **B-bar:** آزمون رتبه/مدهای انرژی روی خانواده‌ی گسترده‌تری از هندسه‌ها و نسبت پواسون؛ آزمون‌های فعلی نبود مود اضافی را فقط برای موارد آزموده‌شده پشتیبانی می‌کنند.
 4. **QoI مستقل:** مقایسه‌ی stress tensor و strain energy با مرجع مستقل و قرارداد یکسان؛ مقایسه‌ی جابه‌جایی به‌تنهایی کافی نیست.
-5. **قرارداد بین دو موتور:** آزمون differential برای validation ورودی، بار مونتاژشده، واکنش، residual، formulation، Gauss state، واحدها و خطاهای ساختاریافته؛ از جمله edge numbering و معنای traction سراسری.
+5. **قرارداد بین دو موتور:** آزمون differential برای validation ورودی، بار مونتاژشده، واکنش، residual، formulation، Gauss state، واحدها و خطاهای ساختاریافته؛ از جمله edge numbering و معنای traction سراسری. بازه‌ی tolerance و یکتایی quantity اکنون در Rust با TypeScript هم‌راستا شده و تست منفی دارد؛ پوشش differential کامل هنوز لازم است.
 6. **استقرار مرورگر:** اجرای Preview/Production واقعی با CSP و base path غیرریشه‌ای؛ صرف Vite dev-server کافی نیست.
 7. **منابع:** benchmark اندازه‌های کوچک/متوسط/بزرگ، median و P95 زمان، حافظه‌ی اوج، WASM linear memory، JS heap، bridge overhead و کیفیت پاسخ. محدودیت حافظه‌ی داخلی و cancellation مشارکتی هنوز پیاده‌سازی نشده‌اند.
 8. **مدیریت وابستگی — بسته شد:** `Cargo.lock` در commit `c7bdeedbc512c8fb452b03b55b8481e5f3367c41` ثبت شد؛ Rust run 46935220132 هر دو `cargo test --locked` و `cargo build --locked` را اجرا کرد. SHA-256: `4b90f28eaaf295c4a930ae16aca3c24db05463d2442db03ad067e5a9c0febec4`. اسکریپت build محلی نیز اصلاح شد تا lockfile را بازتولید یا بازنویسی نکند.
