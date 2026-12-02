@@ -125,3 +125,15 @@ Prototype ID: RUST-WASM-Q4-PS-01
 - Verify the upstream faer repository location and release source at dependency-update time.
 - Keep this prototype isolated from production solver paths until acceptance gates pass.
 - Update the capability register and evidence index after each gate; do not promote the Rust engine based on compilation alone.
+
+
+### P0 execution record — 2026-12-02
+
+The isolated crate's native sparse-LLT probe and `wasm32-unknown-unknown` release build both passed in [workflow run 46830894398](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46830894398). The artifact `15580371525` contains the generated Cargo.lock and a 404,734-byte WASM binary. The workflow's feature-tree check also passed with faer Rayon disabled. The native TypeScript CI at the same source commit passed in [run 46830894347](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46830894347).
+
+**Scope qualification:** this closes the native sparse probe and WASM compilation subgates only. A browser Worker load/call smoke test remains outstanding, so P0 as defined in the gate table is not yet fully closed. A repository lockfile was trialled, but the locked build exposed a transcribed transitive checksum mismatch; the repository reverted to generating and retaining the exact lockfile as a workflow artifact until a verified, reproducible pinning procedure is established.
+
+
+## P1 implementation checkpoint — 2026-12-02
+
+The isolated Rust crate now contains independent Q4 bilinear shape functions, natural-coordinate derivatives, physical-gradient/Jacobian evaluation and 2×2 Gauss integration for the 8×8 isotropic plane-stress element stiffness. Geometry validation checks the four reference corners and four integration points against a scale-relative positive-Jacobian threshold. Native tests cover partition of unity, derivative identities, Jacobian mapping identities, stiffness symmetry, positive energy for a non-rigid deformation, reversed/degenerate/folded geometry and invalid material parameters. P1 remains **pending CI execution** until the native tests and WASM compile complete successfully. No global assembly or solver integration is implied.

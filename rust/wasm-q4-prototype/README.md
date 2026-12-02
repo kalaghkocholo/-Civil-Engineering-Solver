@@ -1,8 +1,12 @@
-# Rust/WASM Q4 prototype — P0 sparse solver smoke
+# Rust/WASM Q4 prototype — P1 element verification
 
-This directory contains an isolated feasibility spike only. It is not registered in the Civil production solver registry and does not implement a finite-element model.
+This directory contains an isolated feasibility spike only. It is not registered in the Civil production solver registry.
 
-The crate currently verifies one narrow property: faer 0.24.4 can assemble a 2×2 sparse symmetric matrix, perform sparse LLT, solve a known right-hand side, and expose a wasm-bindgen function. The default faer features are disabled; only std and sparse-linalg are enabled, so Rayon is not pulled in for the browser target.
+## Implemented scope
+
+- **P0 sparse-solver/WASM build probe:** faer 0.24.4 solves a 2×2 sparse SPD system using LLᵀ; the crate exposes a wasm-bindgen smoke endpoint. Default faer features are disabled and the Rayon feature is excluded.
+- **P1 Q4 element kernel:** independent four-node bilinear shape functions, natural derivatives, physical gradients/Jacobian validation and 2×2 Gauss integration of the plane-stress 8×8 element stiffness matrix.
+- Native tests check shape-function partition of unity, derivative sums, Jacobian mapping identities, stiffness symmetry, positive strain energy for a non-rigid deformation, invalid/folded geometry rejection and material-parameter rejection.
 
 ## Local reproduction
 
@@ -13,12 +17,13 @@ From the repository root:
     cargo test --locked --manifest-path rust/wasm-q4-prototype/Cargo.toml
     cargo build --locked --release --manifest-path rust/wasm-q4-prototype/Cargo.toml --target wasm32-unknown-unknown
 
-The dedicated GitHub Actions workflow generates Cargo.lock from the pinned direct dependencies, runs the native test and WASM build with that lock, and uploads the exact lockfile and WASM binary as a 30-day artifact. The P0 lockfile is intentionally retained as workflow evidence rather than manually transcribed into the repository; commit an exact generated lockfile before any production-engine adoption.
+The dedicated GitHub Actions workflow generates Cargo.lock from the pinned direct dependencies, runs the native tests and WASM build with that lock, and uploads the exact lockfile and WASM binary as a 30-day artifact. Commit an exact generated lockfile before any production-engine adoption.
 
 ## Strict limits
 
-- No Q4 element formulation, mesh, assembly, constraints or engineering result recovery is implemented.
-- The small matrix probe does not establish sparse solver performance or robustness on FEM systems.
-- No browser Worker call has been qualified yet.
-- No automatic fallback to TypeScript exists.
-- Keep this crate experimental and isolated until the P0/P1–P8 gates in the technology screening record are completed.
+- No global Q4 mesh assembly, prescribed displacement elimination, load integration or solver/result recovery is implemented.
+- The P1 stiffness kernel has not yet passed the affine patch test (P2) or manufactured-solution comparison (P3).
+- The WASM artifact has not yet been loaded and called from a browser Worker.
+- No production contract adapter or automatic fallback to TypeScript exists.
+- The sparse LLT probe does not establish sparse solver performance or robustness on FEM systems.
+- Keep this crate experimental and isolated until P0/P1–P8 gates in the technology screening record are completed.
