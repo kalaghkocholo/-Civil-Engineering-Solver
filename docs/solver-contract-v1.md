@@ -75,7 +75,7 @@ The browser-facing worker client exposes `executeSolverRequestInWorker`. The CST
 
 - v1 uses plain typed domain data and SI units; do not pass class instances or backend-owned memory.
 - Keep large numerical buffers out of JSON where possible. A future binary transport may use typed arrays and explicit ownership/lifetime rules.
-- A Rust/WASM adapter should implement the same request/result boundary and own its internal WASM memory.
+- The isolated Rust/WASM Q4 prototype implements the same request/result boundary for the named plane-stress standard-Q4 and plane-strain B-bar cases and owns its internal WASM memory. It remains experimental, opt-in and outside the production engine registry; unsupported features are rejected rather than silently approximated.
 - A native C/C++ adapter should use a narrow, versioned ABI with explicit ownership and status codes.
 - PETSc/MFEM integration remains a later backend decision after representative benchmark and licensing/build assessment.
 - WASI and browser WebAssembly are distinct deployment targets; do not assume a server-side WASI component is directly callable from the browser.
@@ -99,7 +99,7 @@ Engineering verification remains independent: patch tests, manufactured solution
 2. **Done:** migrate CST workspace through the versioned contract, preserving its constant-strain element state, solver selection, equilibrium diagnostics, and existing post-processing/report data.
 3. **Done:** route Q8 Worker solves through the versioned contract; preserve requested 3×3/5×5 quadrature, boundary quadrature, Jacobian override policy, every Gauss-point state, sparse ordering and factorization diagnostics. No dedicated Q8 UI workspace exists yet.
 4. Separate the operator representation from the algorithm contract where matrix-free or distributed operators require it.
-5. Add a Rust/WASM backend as a second implementation and compare against existing TypeScript reference benchmarks.
+5. **Partially complete:** the isolated Rust/WASM Q4 prototype implements the contract-v1 adapter and has passed named element/global, load, patch, plane-stress/plane-strain B-bar MMS, Node Worker, Chromium Worker and cross-engine convergence checks. Remaining qualification includes deployed CSP/non-root base path, distorted-mesh MMS, independent stress/energy QoI comparisons, measured memory/performance, enforceable resource budgets and cancellation semantics. Do not register it as a production engine until those gates and independent review pass.
 6. Define native ABI only when a real native backend is selected.
 7. Add multi-backend regression, reproducibility, memory, cancellation, and performance qualification.
 8. Consider GPU, PETSc, or MFEM only when measured workloads justify the additional runtime/build complexity.
