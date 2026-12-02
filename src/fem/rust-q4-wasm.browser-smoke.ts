@@ -105,7 +105,6 @@ function assertCrossEngineParity(
   }
   const model = q4Model(request);
   const typescript = solveQ4_2D(model, "plane-stress");
-  const relativeDifferences: number[] = [];
   const normalizedDifferences: number[] = [];
   const compare = (
     rustValue: number,
@@ -120,7 +119,6 @@ function assertCrossEngineParity(
     const difference = Math.abs(rustValue - typescriptValue);
     const scale = Math.max(Math.abs(rustValue), Math.abs(typescriptValue));
     const tolerance = Math.max(absoluteTolerance, relativeTolerance * scale);
-    relativeDifferences.push(difference / Math.max(scale, 1e-30));
     normalizedDifferences.push(difference / tolerance);
     if (difference > tolerance) {
       throw new Error(`Cross-engine ${caseName} mismatch for ${quantity}: Rust=${rustValue}, TypeScript=${typescriptValue}, difference=${difference}, tolerance=${tolerance}.`);
@@ -200,8 +198,7 @@ function assertCrossEngineParity(
     "global moment balance (N·m)", 1e-9);
   return {
     case: caseName,
-    comparedQuantities: relativeDifferences.length,
-    maximumRelativeDifference: Math.max(...relativeDifferences),
+    comparedQuantities: normalizedDifferences.length,
     maximumNormalizedDifference: Math.max(...normalizedDifferences)
   };
 }
