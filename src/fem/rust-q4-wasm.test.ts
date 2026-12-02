@@ -154,6 +154,10 @@ describe("Rust Q4 browser Worker bridge", () => {
     const missingRejection = expect(missingPromise).rejects.toThrow(/missing or invalid linear-memory high-water/);
     await Promise.resolve();
     const missingWorker = MockWorker.instances[0];
+    if (!missingWorker) {
+      await missingRejection;
+      throw new Error("Expected a Rust Q4 Worker for the missing-memory diagnostic test.");
+    }
     const missingPosted = missingWorker.posted as { id: number };
     const missing = result(input);
     if (!missing.results) throw new Error("Expected test result payload.");
@@ -164,7 +168,12 @@ describe("Rust Q4 browser Worker bridge", () => {
     const overLimitPromise = solveQ4WithRustWasm(request());
     const overLimitRejection = expect(overLimitPromise).rejects.toThrow(/compiled 512 MiB ceiling/);
     await Promise.resolve();
+    await Promise.resolve();
     const overLimitWorker = MockWorker.instances[1];
+    if (!overLimitWorker) {
+      await overLimitRejection;
+      throw new Error("Expected a fresh queue slot for the over-limit WASM memory diagnostic test.");
+    }
     const overLimitPosted = overLimitWorker.posted as { id: number };
     const overLimit = result();
     if (!overLimit.results) throw new Error("Expected test result payload.");
