@@ -299,10 +299,10 @@ describe("versioned solver contract", () => {
     })).toThrow(/resource limits must be finite and positive/i);
     expect(() => validateSolverRequest({
       ...request, resourceLimits: { maxDof: 1000, maxRuntimeMs: Number.MAX_SAFE_INTEGER + 1 }
-    })).toThrow(/resource limits must be finite and positive/i);
+    })).toThrow(/maxRuntimeMs must be a positive integer/i);
     expect(() => validateSolverRequest({
       ...request, resourceLimits: { maxDof: 1000, maxMemoryBytes: Number.MAX_SAFE_INTEGER + 1 }
-    })).toThrow(/resource limits must be finite and positive/i);
+    })).toThrow(/maxMemoryBytes must be a positive integer/i);
   });
 
   it("rejects non-positive or non-relative tolerances and invalid resource limits", () => {
