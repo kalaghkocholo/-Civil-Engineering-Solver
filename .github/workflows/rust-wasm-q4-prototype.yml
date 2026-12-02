@@ -6,6 +6,7 @@ on:
     paths:
       - "rust/wasm-q4-prototype/**"
       - ".github/workflows/rust-wasm-q4-prototype.yml"
+      - "!rust/wasm-q4-prototype/**/*.md"
   workflow_dispatch:
 
 permissions:
@@ -23,6 +24,11 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
 
+      - name: Set up Node.js for isolated Worker smoke
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
       - name: Generate dependency lockfile
         run: cargo generate-lockfile --manifest-path rust/wasm-q4-prototype/Cargo.toml
 
@@ -31,6 +37,15 @@ jobs:
 
       - name: Verify WASM target build
         run: cargo build --locked --release --manifest-path rust/wasm-q4-prototype/Cargo.toml --target wasm32-unknown-unknown
+
+      - name: Install matching wasm-bindgen CLI
+        run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+
+      - name: Generate Node.js bindings
+        run: wasm-bindgen --target nodejs --out-dir rust/wasm-q4-prototype/pkg rust/wasm-q4-prototype/target/wasm32-unknown-unknown/release/civil_rust_wasm_q4_prototype.wasm
+
+      - name: Execute WASM from an isolated Node Worker
+        run: node rust/wasm-q4-prototype/run-worker-smoke.cjs
 
       - name: Ensure faer Rayon feature is disabled
         shell: bash
@@ -47,5 +62,6 @@ jobs:
           path: |
             rust/wasm-q4-prototype/Cargo.lock
             rust/wasm-q4-prototype/target/wasm32-unknown-unknown/release/civil_rust_wasm_q4_prototype.wasm
+            rust/wasm-q4-prototype/pkg/
           if-no-files-found: error
           retention-days: 30
