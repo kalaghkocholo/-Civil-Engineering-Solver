@@ -70,6 +70,12 @@ jobs:
       - name: Generate Node.js bindings
         run: wasm-bindgen --target nodejs --out-dir rust/wasm-q4-prototype/pkg rust/wasm-q4-prototype/target/wasm32-unknown-unknown/release/civil_rust_wasm_q4_prototype.wasm
 
+      - name: Generate browser ES module bindings
+        run: |
+          wasm-bindgen --target web --out-dir rust/wasm-q4-prototype/web-pkg rust/wasm-q4-prototype/target/wasm32-unknown-unknown/release/civil_rust_wasm_q4_prototype.wasm
+          test -s rust/wasm-q4-prototype/web-pkg/civil_rust_wasm_q4_prototype.js
+          test -s rust/wasm-q4-prototype/web-pkg/civil_rust_wasm_q4_prototype_bg.wasm
+
       - name: Mark generated bindings as CommonJS inside the ESM application
         run: printf '{"type":"commonjs"}\n' > rust/wasm-q4-prototype/pkg/package.json
 
@@ -84,13 +90,14 @@ jobs:
             exit 1
           fi
 
-      - name: Upload P2 outputs and lockfile
+      - name: Upload contract-v1 Node and browser WASM outputs
         uses: actions/upload-artifact@v4
         with:
-          name: rust-wasm-q4-p2-${{ github.sha }}
+          name: rust-wasm-q4-contract-v1-${{ github.sha }}
           path: |
             rust/wasm-q4-prototype/Cargo.lock
             rust/wasm-q4-prototype/target/wasm32-unknown-unknown/release/civil_rust_wasm_q4_prototype.wasm
             rust/wasm-q4-prototype/pkg/
+            rust/wasm-q4-prototype/web-pkg/
           if-no-files-found: error
           retention-days: 30
