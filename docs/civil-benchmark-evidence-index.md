@@ -135,6 +135,29 @@ The current CI workflow ignores Markdown/documentation-only changes. This index 
 ## 6. SuiteSparse AMD C/WASM ordering evidence (separate from Rust Q4)
 
 - Dedicated workflow [46936225955](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955) passed native C smoke, Emscripten WASM smoke, 9 Vitest files/53 tests, actual SuiteSparse AMD 3.3.4 Node integration, Q4 reduced-system benchmark and real Chromium module-Worker smoke. Artifact: [15637094800](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955/artifacts/15637094800).
+- A second independent workflow execution [46936832825](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936832825) also passed the full build, Node integration, Q4 benchmark and Chromium Worker smoke. Artifact: [15638815487](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936832825/artifacts/15638815487).
+- The first CMake failure was caused by upstream `SuiteSparse__blas_threading.cmake` requiring `BLA_VENDOR` even with `SUITESPARSE_REQUIRE_BLAS=OFF`; `wasm/suitesparse-amd/build.sh` now sets metadata-only `BLA_VENDOR=Generic`. BLAS remains disabled and unlinked. See upstream issue https://github.com/DrTimothyAldenDavis/SuiteSparse/issues/1013.
+
+### Q4 12×4 cantilever (5 measured repetitions, 1 warm-up per run)
+
+| Ordering | Run 46936225955 median total (ms) | Run 46936832825 median total (ms) | Factor nonzeros | Fill-in nonzeros |
+|---|---:|---:|---:|---:|
+| Natural | 17.869 | 27.138 | 2704 | 1775 |
+| RCM | 10.022 | 7.066 | 1528 | 599 |
+| Exact minimum degree | 13.696 | 19.332 | 1507 | 578 |
+| SuiteSparse AMD 3.3.4 | 13.664 | 12.405 | 1607 | 678 |
+
+In both Q4 runs AMD was slower than RCM and had more fill. AMD was about 36% slower than RCM in run 46936225955 and about 76% slower in run 46936832825. The absolute timing spread across runs also shows why one short benchmark is not a universal performance claim. Relative displacement/reaction differences versus Natural in the first run were 5.55e-11/6.34e-11; the second run reported the same numerical differences and passed all residual/equilibrium gates. The separate nonconforming 3-element MPC fixture had relative residual 1.53e-14 and force imbalance 1.50e-11 N. This is one representative 2D fixture, not a universal ordering ranking.
+
+### Graph-only SPD fixture
+
+For a 144-DOF structured graph Laplacian plus identity, AMD total time was 2.712 ms versus RCM 4.960 ms in run 46936225955, but 4.295 ms versus RCM 3.691 ms in run 46936832825. The apparent AMD timing advantage was therefore not stable across these two runs. This graph fixture is not a finite-element Q4 matrix and cannot decide Q4 default ordering.
+
+**Decision:** retain the current ordering default; AMD remains optional/experimental. Production CSP/non-root base path, larger and irregular meshes, memory, cross-run stability and broad performance qualification remain open.
+
+
+
+- Dedicated workflow [46936225955](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955) passed native C smoke, Emscripten WASM smoke, 9 Vitest files/53 tests, actual SuiteSparse AMD 3.3.4 Node integration, Q4 reduced-system benchmark and real Chromium module-Worker smoke. Artifact: [15637094800](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955/artifacts/15637094800).
 - The first CMake failure was caused by upstream `SuiteSparse__blas_threading.cmake` requiring `BLA_VENDOR` even with `SUITESPARSE_REQUIRE_BLAS=OFF`; `wasm/suitesparse-amd/build.sh` now sets metadata-only `BLA_VENDOR=Generic`. BLAS remains disabled and unlinked. See upstream issue https://github.com/DrTimothyAldenDavis/SuiteSparse/issues/1013.
 
 ### Q4 12×4 cantilever (5 measured repetitions, 1 warm-up)
@@ -154,7 +177,7 @@ For a 144-DOF structured graph Laplacian plus identity, AMD total time was 2.712
 
 **Decision:** retain the current ordering default; AMD remains optional/experimental. Production CSP/non-root base path, larger and irregular meshes, memory, cross-run stability and broad performance qualification remain open.
 
-## 6. Reproduction entry points
+## 7. Reproduction entry points
 
 Run the standard code-health gate from the repository root:
 
