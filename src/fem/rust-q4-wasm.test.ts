@@ -164,6 +164,7 @@ describe("Rust Q4 browser Worker bridge", () => {
     delete missing.results.solverDiagnostics.peakWasmLinearMemoryBytes;
     missingWorker.emit("message", { data: { id: missingPosted.id, ok: true, result: missing } });
     await missingRejection;
+    expect(missingWorker.terminated).toBe(true);
 
     const overLimitPromise = solveQ4WithRustWasm(request());
     const overLimitRejection = expect(overLimitPromise).rejects.toThrow(/compiled 512 MiB ceiling/);

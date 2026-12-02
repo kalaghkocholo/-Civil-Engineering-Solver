@@ -310,9 +310,9 @@ function getWorker(): Worker {
     try {
       response = parseWorkerResponse(envelope, request);
     } catch (error) {
-      clearTimeout(request.timeout);
-      pending.delete(envelope.id as number);
-      request.reject(error instanceof Error ? error : new Error(String(error)));
+      // A contract-invalid response quarantines the Worker; never reuse an instance
+      // whose result or resource telemetry failed independent validation.
+      failWorker(instance, error instanceof Error ? error : new Error(String(error)));
       return;
     }
     clearTimeout(request.timeout);
