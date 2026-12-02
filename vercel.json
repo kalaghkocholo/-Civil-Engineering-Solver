@@ -1,1 +1,3 @@
-{}
+{
+  "buildCommand": "npm run build:rust-q4-wasm && npm run build"
+}

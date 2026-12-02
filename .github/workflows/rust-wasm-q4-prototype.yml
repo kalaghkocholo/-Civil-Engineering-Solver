@@ -10,6 +10,9 @@ on:
       - "src/fem/rust-q4-wasm.ts"
       - "src/fem/rust-q4-wasm.worker.ts"
       - "src/fem/rust-q4-wasm.browser-smoke.ts"
+      - "package.json"
+      - "package-lock.json"
+      - "vercel.json"
       - "rust-toolchain.toml"
       - ".github/workflows/rust-wasm-q4-prototype.yml"
       - "!rust/wasm-q4-prototype/**/*.md"
@@ -96,14 +99,19 @@ jobs:
       - name: Generate Node.js bindings
         run: wasm-bindgen --target nodejs --out-dir rust/wasm-q4-prototype/pkg rust/wasm-q4-prototype/target/wasm32-unknown-unknown/release/civil_rust_wasm_q4_prototype.wasm
 
-      - name: Verify the local browser build script with the committed lockfile
+      - name: Install application dependencies for the Vercel-style build
+        run: npm ci
+
+      - name: Verify Vercel-style Rust/WASM and Vite production build
+        env:
+          VERCEL: "1"
         run: |
-          export CIVIL_RUST_Q4_WASM_OUT_DIR="$RUNNER_TEMP/rust-q4-browser-build"
-          bash rust/wasm-q4-prototype/build-browser.sh
+          npm run build:rust-q4-wasm
           mkdir -p rust/wasm-q4-prototype/web-pkg
-          cp -R "$CIVIL_RUST_Q4_WASM_OUT_DIR/." rust/wasm-q4-prototype/web-pkg/
-          test -s rust/wasm-q4-prototype/web-pkg/civil_rust_wasm_q4_prototype.js
-          test -s rust/wasm-q4-prototype/web-pkg/civil_rust_wasm_q4_prototype_bg.wasm
+          cp -R public/wasm/rust-q4/. rust/wasm-q4-prototype/web-pkg/
+          npm run build
+          test -s dist/wasm/rust-q4/civil_rust_wasm_q4_prototype.js
+          test -s dist/wasm/rust-q4/civil_rust_wasm_q4_prototype_bg.wasm
 
       - name: Mark generated bindings as CommonJS inside the ESM application
         run: printf '{"type":"commonjs"}\n' > rust/wasm-q4-prototype/pkg/package.json
