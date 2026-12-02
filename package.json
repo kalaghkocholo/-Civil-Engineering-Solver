@@ -10,6 +10,7 @@
     "dev": "vite --host 0.0.0.0",
     "build": "tsc -b && vite build",
     "build:amd-wasm": "bash wasm/suitesparse-amd/build.sh",
+    "build:rust-q4-wasm": "bash rust/wasm-q4-prototype/build-browser.sh",
     "typecheck": "tsc -b --pretty",
     "test": "vitest run",
     "check": "npm run typecheck && npm test && npm run build",
