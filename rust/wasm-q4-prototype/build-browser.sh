@@ -4,6 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 MANIFEST="$ROOT/rust/wasm-q4-prototype/Cargo.toml"
 OUT_DIR="${CIVIL_RUST_Q4_WASM_OUT_DIR:-$ROOT/public/wasm/rust-q4}"
+LOCKFILE="$ROOT/rust/wasm-q4-prototype/Cargo.lock"
 
 if ! command -v cargo >/dev/null 2>&1; then
   echo "Rust cargo is required to build the experimental Q4 WebAssembly module." >&2
@@ -19,7 +20,10 @@ if [[ "$version" != "wasm-bindgen 0.2.130" ]]; then
   exit 1
 fi
 
-cargo generate-lockfile --manifest-path "$MANIFEST"
+if [[ ! -s "$LOCKFILE" ]]; then
+  echo "The committed Rust Q4 Cargo.lock is required; do not regenerate dependencies during a local build." >&2
+  exit 1
+fi
 rustup target add wasm32-unknown-unknown
 cargo build --locked --release --manifest-path "$MANIFEST" --target wasm32-unknown-unknown
 mkdir -p "$OUT_DIR"
