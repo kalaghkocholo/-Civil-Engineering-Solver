@@ -326,7 +326,7 @@ async function runResourceBenchmark() {
         pageJsHeapUsedBytesAfterLastSample: pageJsHeapUsedBytes(),
         relativeResidualMax: Math.max(...residualSamples),
         relativeForceImbalanceMax: Math.max(...forceBalanceSamples),
-        momentResidualNmMax: Math.max(...momentResidualSamples)
+        momentResidualNmAbsMax: Math.max(...momentResidualSamples.map(value => Math.abs(value)))
       });
     } finally {
       window.clearInterval(heapSampler);
