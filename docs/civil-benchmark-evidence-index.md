@@ -137,11 +137,12 @@ The current CI workflow ignores Markdown/documentation-only changes. This index 
 - Dedicated workflow [46936225955](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955) passed native C smoke, Emscripten WASM smoke, 9 Vitest files/53 tests, actual SuiteSparse AMD 3.3.4 Node integration, Q4 reduced-system benchmark and real Chromium module-Worker smoke. Artifact: [15637094800](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955/artifacts/15637094800).
 - A second independent workflow execution [46936832825](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936832825) also passed the full build, Node integration, Q4 benchmark and Chromium Worker smoke. Artifact: [15638815487](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936832825/artifacts/15638815487).
 - A third execution [46937591606](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46937591606) passed after the workflow explicitly included worker-boundary tests; it also passed the 9-file/53-test suite, actual WASM integration and Chromium Worker. Artifact: [15638936266](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46937591606/artifacts/15638936266).
+- A fourth run [46938409389](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46938409389), artifact [15638557274](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46938409389/artifacts/15638557274), passed 10 Vitest files/56 tests including the three malformed Worker-request tests, actual WASM Q4/MPC integration and real Chromium Worker smoke.
 - The first CMake failure was caused by upstream `SuiteSparse__blas_threading.cmake` requiring `BLA_VENDOR` even with `SUITESPARSE_REQUIRE_BLAS=OFF`; `wasm/suitesparse-amd/build.sh` now sets metadata-only `BLA_VENDOR=Generic`. BLAS remains disabled and unlinked. See upstream issue https://github.com/DrTimothyAldenDavis/SuiteSparse/issues/1013.
 
 ### Q4 12×4 cantilever (5 measured repetitions, 1 warm-up per run)
 
-| Ordering | Run 46936225955 median total (ms) | Run 46936832825 median total (ms) | Run 46937591606 median total (ms) | Factor nonzeros | Fill-in nonzeros |
+| Ordering | Run 46936225955 (ms) | Run 46936832825 (ms) | Run 46937591606 (ms) | Run 46938409389 (ms) | Factor nonzeros | Fill-in nonzeros |
 |---|---:|---:|---:|---:|
 | Natural | 17.869 | 27.138 | 28.414 | 2704 | 1775 |
 | RCM | 10.022 | 7.066 | 8.983 | 1528 | 599 |
