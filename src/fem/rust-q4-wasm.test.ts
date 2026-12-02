@@ -117,9 +117,10 @@ describe("Rust Q4 browser Worker bridge", () => {
     vi.useFakeTimers();
     vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
     const promise = solveQ4WithRustWasm(request(), { timeoutMs: 10 });
+    const assertion = expect(promise).rejects.toThrow(/timed out/);
     const worker = MockWorker.instances[0];
     await vi.advanceTimersByTimeAsync(10);
-    await expect(promise).rejects.toThrow(/timed out/);
+    await assertion;
     expect(worker.terminated).toBe(true);
   });
 
