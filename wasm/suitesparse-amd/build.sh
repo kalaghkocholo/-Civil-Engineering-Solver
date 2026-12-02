@@ -63,6 +63,9 @@ if [[ "$EMCC_ACTUAL" != "$EMSDK_VERSION" ]]; then
   exit 21
 fi
 
+# SuiteSparse 7.14.1 includes SuiteSparse__blas_threading.cmake even when
+# SUITESPARSE_REQUIRE_BLAS=OFF. Its regex expects BLA_VENDOR to be defined;
+# Generic is a metadata-only selection here (BLAS remains disabled/unlinked).
 configure_suite_sparse() {
   local build_dir="$1"
   local toolchain="$2"
@@ -73,8 +76,8 @@ configure_suite_sparse() {
     -DSUITESPARSE_ENABLE_PROJECTS=amd \
     -DBUILD_STATIC_LIBS=ON -DBUILD_SHARED_LIBS=OFF \
     -DSUITESPARSE_USE_OPENMP=OFF -DSUITESPARSE_CONFIG_USE_OPENMP=OFF \
-    -DSUITESPARSE_REQUIRE_BLAS=OFF -DSUITESPARSE_DEMOS=OFF \
-    -DSUITESPARSE_HAS_FORTRAN=OFF
+    -DSUITESPARSE_REQUIRE_BLAS=OFF -DBLA_VENDOR=Generic \
+    -DSUITESPARSE_DEMOS=OFF -DSUITESPARSE_HAS_FORTRAN=OFF
   cmake --build "$build_dir" --target AMD_static --parallel 2
 }
 
