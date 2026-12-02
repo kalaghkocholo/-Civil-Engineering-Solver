@@ -53,30 +53,44 @@ function request(): SolverRequest {
         ]
       }
     },
-    quantities: ["displacement"],
+    quantities: ["displacement", "reaction", "stress", "strain", "strain-energy", "equilibrium"],
     tolerances: { relativeResidual: 1e-8, forceBalanceRelative: 1e-8 },
     resourceLimits: { maxDof: 100 }
   };
 }
 
 function result(requestValue = request()): SolverResultEnvelope {
+  const g = 1 / Math.sqrt(3);
+  const points = [
+    { xi: -g, eta: -g, x: 0.2113248654, y: 0.2113248654 },
+    { xi: -g, eta: g, x: 0.2113248654, y: 0.7886751346 },
+    { xi: g, eta: -g, x: 0.7886751346, y: 0.2113248654 },
+    { xi: g, eta: g, x: 0.7886751346, y: 0.7886751346 }
+  ];
+  const stresses = points.map(p => ({ entityId: "e1", location: "gauss-point" as const, position: { x: p.x, y: p.y }, components: { xx: 0, yy: 0, zz: 0, xy: 0 } }));
+  const strains = points.map(() => ({ entityId: "e1", location: "gauss-point" as const, components: { xx: 0, yy: 0, zz: 0, xy: 0 } }));
   return {
-    contractVersion: 1,
-    requestId: requestValue.requestId,
-    modelId: requestValue.model.modelId,
-    engine: { engineId: "rust-faer-q4", engineVersion: "0.1.0" },
-    status: "completed",
-    diagnostics: [],
+    contractVersion: 1, requestId: requestValue.requestId, modelId: requestValue.model.modelId,
+    engine: { engineId: "rust-faer-q4", engineVersion: "0.1.0" }, status: "completed", diagnostics: [],
     results: {
       elementFormulation: "standard",
+      displacements: ["n1", "n2", "n3", "n4"].map(entityId => ({ entityId, ux: 0, uy: 0 })),
+      reactions: ["n1", "n4"].map(entityId => ({ entityId, rx: 0, ry: 0 })),
+      stresses, strains,
+      elementResults: [{
+        entityId: "e1", measure: 1,
+        integrationPoints: points.map(p => ({
+          naturalCoordinates: { xi: p.xi, eta: p.eta }, jacobianDeterminant: 0.25,
+          position: { x: p.x, y: p.y }, stress: { xx: 0, yy: 0, zz: 0, xy: 0 },
+          strain: { xx: 0, yy: 0, zz: 0, xy: 0 }, equivalentStress: 0
+        }))
+      }],
+      strainEnergyJ: 0,
+      equilibrium: { forceResidualN: 0, forceResidualComponentsN: { x: 0, y: 0 }, momentResidualNm: 0, relativeForceImbalance: 0 },
       solverDiagnostics: {
-        matrixClass: "spd",
-        matrixClassBasis: "factorization-observed",
-        method: "faer-sparse-llt",
-        relativeResidual: 0,
-        absoluteResidual: 0,
-        runtimeMs: 1,
-        converged: true
+        matrixClass: "spd", matrixClassBasis: "factorization-observed", method: "faer-sparse-llt",
+        relativeResidual: 0, absoluteResidual: 0, runtimeMs: 1, estimatedMemoryBytes: 2_000_000,
+        memoryEstimateMethod: "conservative-q4-preflight-estimate-v1", converged: true
       }
     }
   };
@@ -97,12 +111,43 @@ describe("Rust Q4 browser Worker bridge", () => {
     await Promise.resolve();
     const worker = MockWorker.instances[0];
     const posted = worker.posted as { id: number; requestJson: string };
-    expect(JSON.parse(posted.requestJson)).toEqual(input);
+    const dispatched = JSON.parse(posted.requestJson);
+    expect(dispatched).toEqual(input);
+    input.model.model.nodes[0].id = "mutated-after-submit";
+    expect(dispatched.model.model.nodes[0].id).toBe("n1");
 
     const response = result(input);
     worker.emit("message", { data: { id: posted.id, ok: true, result: response } });
     await expect(promise).resolves.toEqual(response);
     expect(worker.terminated).toBe(false);
+  });
+
+  it("rejects incomplete or non-finite completed result arrays", async () => {
+    vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
+    const input = request();
+    const promise = solveQ4WithRustWasm(input);
+    await Promise.resolve();
+    const worker = MockWorker.instances[0];
+    const posted = worker.posted as { id: number };
+    const malformed = result(input);
+    if (!malformed.results) throw new Error("Expected test result payload.");
+    malformed.results.displacements = [{ entityId: "missing-node", ux: 0, uy: 0 }];
+    worker.emit("message", { data: { id: posted.id, ok: true, result: malformed } });
+    await expect(promise).rejects.toThrow(/displacements/);
+  });
+
+  it("rejects incomplete Q4 integration-point output", async () => {
+    vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
+    const input = request();
+    const promise = solveQ4WithRustWasm(input);
+    await Promise.resolve();
+    const worker = MockWorker.instances[0];
+    const posted = worker.posted as { id: number };
+    const malformed = result(input);
+    if (!malformed.results?.elementResults?.[0]?.integrationPoints) throw new Error("Expected integration-point test payload.");
+    malformed.results.elementResults[0].integrationPoints.pop();
+    worker.emit("message", { data: { id: posted.id, ok: true, result: malformed } });
+    await expect(promise).rejects.toThrow(/exactly four integration points/);
   });
 
   it("rejects malformed or mismatched contract responses", async () => {
