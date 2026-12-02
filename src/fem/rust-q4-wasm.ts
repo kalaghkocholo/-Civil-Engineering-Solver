@@ -217,6 +217,9 @@ let nextRequestId = 1;
 const pending = new Map<number, PendingRequest>();
 let solveQueue: Promise<void> = Promise.resolve();
 let workerGeneration = 0;
+// One active solve plus two waiting solves bounds retained request snapshots and JSON payloads.
+const MAX_OUTSTANDING_SOLVES = 3;
+let outstandingSolveCount = 0;
 
 function rejectAll(error: Error): void {
   for (const [id, request] of pending) {
@@ -342,6 +345,9 @@ export async function solveQ4WithRustWasm(
   request: SolverRequest,
   options: { timeoutMs?: number } = {}
 ): Promise<SolverResultEnvelope> {
+  if (outstandingSolveCount >= MAX_OUTSTANDING_SOLVES) {
+    throw new Error("Rust Q4 WASM solve queue is full (maximum 1 active and 2 waiting requests).");
+  }
   const requestJson = JSON.stringify(request);
   const requestSnapshot = JSON.parse(requestJson) as SolverRequest;
   validateSolverRequest(requestSnapshot);
@@ -367,9 +373,12 @@ export async function solveQ4WithRustWasm(
     requestSnapshot.resourceLimits.maxRuntimeMs ?? requestedTimeoutMs
   );
   const generation = workerGeneration;
+  outstandingSolveCount++;
   const scheduled = solveQueue.then(() =>
     executeRustQ4Request(requestSnapshot, timeoutMs, expectedElementFormulation, requestJson, generation)
-  );
+  ).finally(() => {
+    outstandingSolveCount--;
+  });
   solveQueue = scheduled.then(() => undefined, () => undefined);
   return scheduled;
 }

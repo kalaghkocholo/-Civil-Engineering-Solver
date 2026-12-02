@@ -186,6 +186,43 @@ describe("Rust Q4 browser Worker bridge", () => {
     await expect(second).resolves.toEqual(response);
   });
 
+  it("bounds active and queued solves and recovers after disposal", async () => {
+    vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
+    const firstInput = request();
+    const secondInput = request();
+    secondInput.requestId = "rust-worker-queued-2";
+    const thirdInput = request();
+    thirdInput.requestId = "rust-worker-queued-3";
+
+    const first = solveQ4WithRustWasm(firstInput);
+    const second = solveQ4WithRustWasm(secondInput);
+    const third = solveQ4WithRustWasm(thirdInput);
+    await Promise.resolve();
+    const activeWorker = MockWorker.instances[0];
+    expect(activeWorker).toBeDefined();
+
+    const overflowInput = request();
+    overflowInput.requestId = "rust-worker-overflow";
+    await expect(solveQ4WithRustWasm(overflowInput))
+      .rejects.toThrow(/queue is full.*1 active and 2 waiting/);
+
+    const firstRejection = expect(first).rejects.toThrow(/disposed/);
+    const secondRejection = expect(second).rejects.toThrow(/disposed before execution/);
+    const thirdRejection = expect(third).rejects.toThrow(/disposed before execution/);
+    disposeRustQ4WasmWorker();
+    await Promise.all([firstRejection, secondRejection, thirdRejection]);
+    expect(activeWorker.terminated).toBe(true);
+
+    const recoveryInput = request();
+    recoveryInput.requestId = "rust-worker-after-queue-drain";
+    const recovery = solveQ4WithRustWasm(recoveryInput);
+    await Promise.resolve();
+    const recoveryWorker = MockWorker.instances[1];
+    const posted = recoveryWorker.posted as { id: number };
+    recoveryWorker.emit("message", { data: { id: posted.id, ok: true, result: result(recoveryInput) } });
+    await expect(recovery).resolves.toEqual(result(recoveryInput));
+  });
+
   it("rejects browser timeout values that overflow the platform timer range", async () => {
     vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
     await expect(solveQ4WithRustWasm(request(), { timeoutMs: 2_147_483_648 }))
