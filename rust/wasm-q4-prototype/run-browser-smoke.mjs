@@ -8,12 +8,12 @@ const browser = await chromium.launch({
   headless: true,
   args: ["--no-sandbox", "--disable-dev-shm-usage", "--enable-precise-memory-info"]
 });
+let chromiumSampleTimer = null;
 try {
   const page = await browser.newPage();
   const pageErrors = [];
   const chromiumMemorySamples = new Map();
   let activeChromiumSample = null;
-  let chromiumSampleTimer = null;
 
   function sampleChromiumProcessMemory() {
     const listing = execFileSync("ps", ["-eo", "pid=,rss=,args="], { encoding: "utf8" });
