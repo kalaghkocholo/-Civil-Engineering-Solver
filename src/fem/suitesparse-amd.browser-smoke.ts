@@ -5,7 +5,7 @@ if (!resultElement) throw new Error("AMD browser smoke result element is missing
 
 function finish(status: "passed" | "failed", payload: unknown): void {
   document.body.dataset.status = status;
-  resultElement.textContent = JSON.stringify(payload);
+  resultElement!.textContent = JSON.stringify(payload);
 }
 
 const matrix = [
