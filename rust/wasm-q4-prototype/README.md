@@ -8,13 +8,12 @@ This crate is an isolated experimental numerical kernel. It is not registered as
 - **P0b:** wasm-bindgen Node wrapper executed in a separate Node Worker. This currently tests only the exported sparse 2×2 probe, not the global Q4 solve.
 - **P1:** independent four-node bilinear Q4 plane-stress element stiffness kernel: shape functions, natural derivatives, physical gradients, positive-Jacobian validation and 2×2 Gauss integration. Tests cover nodal interpolation, partition/derivative identities, symmetry, positive energy, three rigid-body modes, analytic stiffness-row reference and invalid geometry/material rejection.
 - **P2:** one-element affine displacement patch with constant Gauss-point strain/stress and consistent nodal internal forces.
-- **P3:** `solve_q4_plane_stress_global` assembles multiple Q4 elements into a sparse global matrix, eliminates prescribed displacement DOFs, solves the reduced SPD system with faer LLT, and returns nodal displacements, support reactions, residual, strain energy and force/moment balance. A two-element/six-node affine patch with nonzero prescribed displacements passes.
+- **P3:** `solve_q4_plane_stress_global` assembles multiple Q4 elements into a sparse global matrix, eliminates prescribed displacement DOFs, solves the reduced SPD system with faer LLT, and returns nodal displacements, support reactions, residual, strain energy, force/moment balance and per-element four-point Gauss stress/strain/energy records. A two-element/six-node affine patch with nonzero prescribed displacements passes.
 
 ## Current limitations
 
 - Standard 2D plane stress only; no plane strain, EAS5, Pian–Sumihara, B-bar, Q8/Q9 or other element families.
 - Nodal loads and prescribed nodal displacements only. Body-force and edge-traction integration are not implemented.
-- No Gauss-point stress/strain recovery from the global solution yet.
 - No contract-v1 JSON request/result adapter; the global solve is a pure Rust API and is not exported through wasm-bindgen.
 - Node Worker smoke calls only the sparse LLT probe. Actual browser Worker integration, cancellation and app bundling are still open.
 - No arbitrary MPC/hanging-node constraints, contact, nonlinear response, modal/dynamic analysis or 3D.
