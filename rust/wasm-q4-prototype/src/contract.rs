@@ -253,14 +253,29 @@ fn execute_contract_request(request: ContractRequest) -> Value {
                 format!("Rust plane-stress Q4 supports standard or auto; received {value}."));
         }
     }
+    let mut unique_quantities = std::collections::HashSet::with_capacity(request.quantities.len());
     if request.quantities.is_empty()
-        || request.quantities.iter().any(|quantity| !matches!(
-            quantity.as_str(),
-            "displacement" | "reaction" | "stress" | "strain" | "strain-energy" | "equilibrium"
-        ))
+        || request.quantities.iter().any(|quantity| {
+            !matches!(
+                quantity.as_str(),
+                "displacement" | "reaction" | "stress" | "strain" | "strain-energy" | "equilibrium"
+            ) || !unique_quantities.insert(quantity.as_str())
+        })
     {
         return failure(request_id, model_id, "failed", "invalid-quantities",
-            "At least one valid contract-v1 quantity is required.");
+            "Contract-v1 quantities must be non-empty, unique and supported.");
+    }
+    if !request.tolerances.relative_residual.is_finite()
+        || request.tolerances.relative_residual <= 0.0
+        || request.tolerances.relative_residual >= 1.0
+        || !request.tolerances.force_balance_relative.is_finite()
+        || request.tolerances.force_balance_relative <= 0.0
+        || request.tolerances.force_balance_relative >= 1.0
+        || request.tolerances.absolute_residual
+            .is_some_and(|value| !value.is_finite() || value <= 0.0)
+    {
+        return failure(request_id, model_id, "failed", "invalid-tolerances",
+            "Relative residual and force-balance tolerances must be in (0, 1); absolute residual tolerance must be finite and positive.");
     }
     if let Some(preferences) = request.solver_preferences.as_ref() {
         if preferences.algorithm != "automatic" && preferences.algorithm != "sparse-direct" {
@@ -643,6 +658,33 @@ mod tests {
             .err()
             .expect("missing ux must be rejected during deserialization");
         assert!(error.to_string().contains("ux"));
+    }
+
+    #[test]
+    fn contract_v1_rejects_duplicate_quantities_and_out_of_range_tolerances() {
+        let mut duplicate_quantity = valid_request();
+        duplicate_quantity.quantities.push("stress".to_string());
+        let response = execute_contract_request(duplicate_quantity);
+        assert_eq!(response["status"], "failed");
+        assert_eq!(response["diagnostics"][0]["code"], "invalid-quantities");
+
+        let mut invalid_relative = valid_request();
+        invalid_relative.tolerances.relative_residual = 1.0;
+        let response = execute_contract_request(invalid_relative);
+        assert_eq!(response["status"], "failed");
+        assert_eq!(response["diagnostics"][0]["code"], "invalid-tolerances");
+
+        let mut invalid_force_balance = valid_request();
+        invalid_force_balance.tolerances.force_balance_relative = 1.0;
+        let response = execute_contract_request(invalid_force_balance);
+        assert_eq!(response["status"], "failed");
+        assert_eq!(response["diagnostics"][0]["code"], "invalid-tolerances");
+
+        let mut invalid_absolute = valid_request();
+        invalid_absolute.tolerances.absolute_residual = Some(0.0);
+        let response = execute_contract_request(invalid_absolute);
+        assert_eq!(response["status"], "failed");
+        assert_eq!(response["diagnostics"][0]["code"], "invalid-tolerances");
     }
 
     #[test]
