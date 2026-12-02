@@ -2,6 +2,8 @@
 
 This crate is an isolated experimental numerical kernel. It is not registered as a production solver and does not replace the TypeScript engine.
 
+The consolidated remediation and qualification status is tracked in [`docs/rust-wasm-remediation-and-qualification-register-fa.md`](../../docs/rust-wasm-remediation-and-qualification-register-fa.md), with the detailed engineering audit in [`docs/rust-q4-wasm-verification-audit-fa.md`](../../docs/rust-q4-wasm-verification-audit-fa.md).
+
 ## Implemented gates
 
 - **P0:** native sparse LLT smoke, wasm32 release build and no-Rayon feature check.
