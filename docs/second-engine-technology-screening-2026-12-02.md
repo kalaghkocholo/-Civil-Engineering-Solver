@@ -68,9 +68,8 @@ Prototype ID: RUST-WASM-Q4-PS-01
 
 ### Included
 
-- Contract-v1 input validation for a Q4 plane-stress, linear-static model.
 - **Implemented experimentally:** independent Q4 plane-stress element stiffness kernel plus sparse global assembly and prescribed-displacement elimination/solve using faer LLT. The global kernel supports standard plane stress, nodal loads and prescribed nodal displacements; it returns displacements, support reactions, residual, strain energy and force/moment balance. A two-element, six-node affine patch with nonzero prescribed values passes in [workflow 46836102450](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46836102450), artifact [15583030647](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46836102450/artifacts/15583030647).
-- **Still to implement:** Gauss-point stress/strain recovery, body-force and edge-traction integration, contract-v1 JSON input/output adapter, exported WASM solve function, actual browser Worker invocation and explicit experimental registry entry.
+- **Still to implement:** contract-v1 request validation and JSON input/output adapter, Gauss-point stress/strain recovery, body-force and edge-traction integration, exported WASM solve function, actual browser Worker invocation and explicit experimental registry entry.
 - P0 native/WASM build and P0b Node Worker ABI smoke are complete; the Node Worker currently calls only the sparse LLT probe, not the global Q4 solver. P0c browser Worker integration remains open.
 - No arbitrary MPC/hanging-node support is planned for the first spike.
 
