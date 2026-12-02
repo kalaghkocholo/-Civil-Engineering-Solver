@@ -1,6 +1,6 @@
 # AMD ordering qualification plan
 
-**Status:** the pinned C/WASM build, Worker bridge, generic sparse-Cholesky integration, Q4 benchmark harness and real Chromium Worker smoke are implemented. The dedicated workflow now acquires an Ubuntu runner and installs the pinned Emscripten SDK. Initial executions reached SuiteSparse CMake and failed because the optional no-BLAS configuration left `BLA_VENDOR` unset in upstream `SuiteSparse__blas_threading.cmake`; `build.sh` now supplies metadata-only `BLA_VENDOR=Generic` while BLAS remains disabled. Runs [46936225955](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955) and [46936832825](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936832825), artifacts [15637094800](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955/artifacts/15637094800) and [15638815487](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936832825/artifacts/15638815487), passed native/WASM smoke, actual Node integration, Q4 cantilever integration and real Chromium Worker. The first run passed 9 Vitest files/53 tests. Two Q4 timing samples both show AMD slower than RCM; the graph-only AMD advantage was not repeatable. Qualification remains limited to named fixtures; no production/default-ordering promotion is justified.  
+**Status:** the pinned C/WASM build, Worker bridge, generic sparse-Cholesky integration, Q4 benchmark harness and real Chromium Worker smoke are implemented. The dedicated workflow now acquires an Ubuntu runner and installs the pinned Emscripten SDK. Initial executions reached SuiteSparse CMake and failed because the optional no-BLAS configuration left `BLA_VENDOR` unset in upstream `SuiteSparse__blas_threading.cmake`; `build.sh` now supplies metadata-only `BLA_VENDOR=Generic` while BLAS remains disabled. Runs [46936225955](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955), [46936832825](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936832825) and [46937591606](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46937591606), artifacts [15637094800](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955/artifacts/15637094800), [15638815487](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936832825/artifacts/15638815487) and [15638936266](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46937591606/artifacts/15638936266), passed native/WASM smoke, actual Node integration, Q4 cantilever integration and real Chromium Worker. All three runs passed the 9 Vitest files/53 tests. Across three Q4 timing samples AMD was slower than RCM in two and within about 0.4% in the third, while factor fill remained higher; graph-only timings varied across runs. Qualification remains limited to named fixtures; no production/default-ordering promotion is justified. Qualification remains limited to named fixtures; no production/default-ordering promotion is justified.  
 **Scope:** symmetric positive-definite reduced Q4 stiffness matrices used by sparse-direct Cholesky.
 
 ## 1. Findings
@@ -42,7 +42,7 @@ The adapter must be independent of the numeric Cholesky implementation. AMD comp
 
 `src/fem/suitesparse-amd-adapter.test.ts` uses a contract stub to test CSC construction, invalid inputs, version pinning, permutation validation, status propagation and statistics decoding. These tests validate the TypeScript boundary only; the stub is not the SuiteSparse algorithm and does not constitute a real AMD execution.
 
-The C/WASM shim, pinned build recipe, Worker bridge and generic sparse-Cholesky permutation path are implemented. The actual generated SuiteSparse AMD 3.3.4 WASM binary, Node integration, Q4 reduced-system benchmark and real Chromium Worker smoke passed in run 46936225955 (artifact 15637094800). The remaining qualification scope is broader meshes, production deployment and repeatability; production ordering choices remain unchanged.
+The C/WASM shim, pinned build recipe, Worker bridge and generic sparse-Cholesky permutation path are implemented. The actual generated SuiteSparse AMD 3.3.4 WASM binary, Node integration, Q4 reduced-system benchmark and real Chromium Worker smoke passed in runs 46936225955, 46936832825 and 46937591606. The remaining qualification scope is broader meshes, production deployment and repeatability; production ordering choices remain unchanged.
 
 
 ## 2.2 Research decision (2026-11-30)
@@ -102,7 +102,7 @@ Use at least the existing five structured sizes and both affine-patch/cantilever
 
 ## 5. Decision
 
-Do not implement a home-grown algorithm and call it AMD. Keep the current RCM sparse-direct path and IC(0)-PCG baseline unchanged. The pinned SuiteSparse AMD 3.3.4 C/WASM prototype and matched graph/Q4 benchmarks now exist and pass their named execution gates, but the two Q4 runs show AMD slower than RCM and the graph-only timing advantage is not repeatable. Retain AMD only as an explicit experimental option. No solver default changes until Worker-inclusive total-time and memory benefits are repeatable across representative structured and irregular Q4 topologies.
+Do not implement a home-grown algorithm and call it AMD. Keep the current RCM sparse-direct path and IC(0)-PCG baseline unchanged. The pinned SuiteSparse AMD 3.3.4 C/WASM prototype and matched graph/Q4 benchmarks now exist and pass their named execution gates, but the three Q4 runs show AMD slower than RCM in two and nearly tied in one, with consistently higher factor fill; the graph-only timing advantage is not repeatable. Retain AMD only as an explicit experimental option. No solver default changes until Worker-inclusive total-time and memory benefits are repeatable across representative structured and irregular Q4 topologies.
 
 ## Sources
 
@@ -163,7 +163,7 @@ The Q4 sparse solver now has a shared assembly/finalization pipeline so AMD does
 
 A dedicated opt-in Q4 integration test now loads the actual generated SuiteSparse AMD 3.3.4 WASM module and compares Natural, RCM, the exact minimum-degree reference and AMD on the same 12x4 Q4 cantilever. It also executes real AMD on a separate nonconforming Q4 mesh with an explicit hanging-node MPC, verifying the actual MPC/Dirichlet-reduced system. It checks residuals, force balance, displacement/reaction equivalence, factor nonzeros and fill-in, and emits a separate JSON artifact.
 
-**Evidence boundary:** the Q4 API, synthetic-permutation regression, real-WASM Q4 benchmark and actual Chromium Worker smoke executed in run 46936225955. Across both 12×4 cantilever runs, AMD was slower than RCM (13.664 vs 10.022 ms; 12.405 vs 7.066 ms) and produced more factor nonzeros/fill than RCM (1607/678 vs 1528/599). The second run also confirms substantial runner/timing variability. Thus these results do not justify changing the default; keep RCM/default policy unchanged. No universal ordering ranking or 3D performance conclusion is claimed.
+**Evidence boundary:** the Q4 API, synthetic-permutation regression, real-WASM Q4 benchmark and actual Chromium Worker smoke executed in run 46936225955. Across three 12×4 cantilever runs, AMD median total times were 13.664, 12.405 and 9.023 ms, versus RCM at 10.022, 7.066 and 8.983 ms. AMD was slower in the first two and about 0.4% slower in the third; factor nonzeros/fill remained 1607/678 versus RCM 1528/599. The spread confirms substantial runner/timing variability. Thus these results do not justify changing the default; keep RCM/default policy unchanged. No universal ordering ranking or 3D performance conclusion is claimed.
 
 
 
@@ -179,20 +179,20 @@ The dedicated workflow now uses the `src/fem/suitesparse-amd*.ts` path filter an
 
 ## 2.8 Actual build, browser and Q4 evidence (2026-12-02)
 
-Runs [46936225955](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955), artifact [15637094800](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955/artifacts/15637094800), and [46936832825](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936832825), artifact [15638815487](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936832825/artifacts/15638815487), both passed the native C build/smoke, Emscripten WASM build/smoke, actual SuiteSparse AMD 3.3.4 ordering in Node and a real Chromium module Worker. The first run executed 9 Vitest files/53 tests.
+Runs [46936225955](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955), artifact [15637094800](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955/artifacts/15637094800), [46936832825](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936832825), artifact [15638815487](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936832825/artifacts/15638815487), and [46937591606](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46937591606), artifact [15638936266](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46937591606/artifacts/15638936266), all passed the native C build/smoke, Emscripten WASM build/smoke, actual SuiteSparse AMD 3.3.4 ordering in Node and a real Chromium module Worker. Each run executed 9 Vitest files/53 tests.
 
 ### Q4 12×4 cantilever
 
-| Ordering | Run 46936225955 median total (ms) | Run 46936832825 median total (ms) | Factor nonzeros | Fill-in nonzeros |
+| Ordering | Run 46936225955 median total (ms) | Run 46936832825 median total (ms) | Run 46937591606 median total (ms) | Factor nonzeros | Fill-in nonzeros |
 |---|---:|---:|---:|---:|
-| Natural | 17.869 | 27.138 | 2704 | 1775 |
-| RCM | 10.022 | 7.066 | 1528 | 599 |
-| Exact minimum degree | 13.696 | 19.332 | 1507 | 578 |
-| SuiteSparse AMD 3.3.4 | 13.664 | 12.405 | 1607 | 678 |
+| Natural | 17.869 | 27.138 | 28.414 | 2704 | 1775 |
+| RCM | 10.022 | 7.066 | 8.983 | 1528 | 599 |
+| Exact minimum degree | 13.696 | 19.332 | 19.723 | 1507 | 578 |
+| SuiteSparse AMD 3.3.4 | 13.664 | 12.405 | 9.023 | 1607 | 678 |
 
 - AMD displacement and reaction relative differences versus Natural were 5.55e-11 and 6.34e-11; all residual/equilibrium acceptance checks passed.
 - On the separate nonconforming 3-element Q4 mesh with one hanging-node MPC, AMD and Natural relative displacement/reaction differences were below 6e-15, relative residual was 1.53e-14, and force imbalance was 1.50e-11 N.
-- On the graph-only 144-DOF SPD fixture, AMD was 2.712 ms versus RCM 4.960 ms in run 46936225955, but 4.295 ms versus RCM 3.691 ms in run 46936832825; the apparent timing advantage was not stable. This is not a finite-element Q4 matrix.
+- On the graph-only 144-DOF SPD fixture, AMD/RCM totals were 2.712/4.960 ms, 4.295/3.691 ms and 3.578/3.893 ms across the three runs; the apparent timing advantage was not stable. This is not a finite-element Q4 matrix.
 - The Q4 cantilever result is decisive for policy: RCM was faster than AMD and had lower factor fill on this fixture. Do not promote AMD to default; keep it an explicit optional ordering.
 
 ### Build workaround
