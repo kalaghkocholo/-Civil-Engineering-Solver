@@ -82,7 +82,18 @@ The latest Q8 crossed random ensemble artifact was confirmed present and unexpir
 
 The current CI workflow ignores Markdown/documentation-only changes. This index and the other governance documents therefore do not require a new numerical CI run.
 
-## 5. Reproduction entry points
+## 5. Rust/WASM second-engine P0 smoke
+
+- P0 source commit: d9211331aca679f4f53a91cec1eb061c9151209f; latest revalidation commit: 5980e4fb2b233c9c3bd43b93853be768149cd079.
+- First successful workflow: [46830894398](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46830894398). Latest regenerated-lock revalidation: [46832031626](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46832031626) — completed successfully.
+- Latest artifact: [15580278712](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46832031626/artifacts/15580278712), expires 2027-01-01; 120,092 bytes compressed.
+- Artifact contents: workflow-generated Cargo.lock (18,095 bytes) and wasm32-unknown-unknown release module (404,734 bytes). The lockfile is archived in the artifact but is not committed in the repository.
+- WASM binary SHA-256: 2fd462a18652575a5ba5ea111aa6e596b2e3925a08f475165ab50553ada2263f.
+- Native sparse LLT test passed; wasm32 release build passed; Cargo feature check confirmed faer Rayon was not enabled.
+- A manual Cargo.lock transcription was attempted and rejected by checksum verification in runs [46831482910](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46831482910) and [46831637123](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46831637123). That file was removed; the workflow again generates the lockfile and the latest run passed.
+- This is only a 2×2 sparse SPD library/target smoke. It does not implement a Q4 element, FEM assembly, a solver-contract adapter or a browser Worker call.
+
+## 6. Reproduction entry points
 
 Run the standard code-health gate from the repository root:
 
@@ -102,7 +113,7 @@ Primary reproduction specifications:
 - `docs/q4-q8-cook-membrane-evidence-2026-11-30.md`
 - `docs/benchmark-comparison-matrix.md`
 
-## 6. Evidence retention and release packaging
+## 7. Evidence retention and release packaging
 
 1. Preserve the exact source commit, workflow run, artifact ID, input parameters, mesh family, material, boundary conditions, solver/preconditioner and tolerances.
 2. Download artifacts before their 90-day expiry when they are required for a release or qualification record.
@@ -112,7 +123,7 @@ Primary reproduction specifications:
 6. Re-run a benchmark only when source, input, dependency, runner or protocol changes materially, or when the artifact is missing/expired and the evidence is needed.
 7. Do not repeatedly poll completed runs or launch CI for documentation-only changes.
 
-## 7. Open evidence gaps
+## 8. Open evidence gaps
 
 - A single controlled archive/reproducibility manifest that bundles input model, mesh, dependencies, environment, solver settings, raw results and hashes is not yet implemented.
 - Some benchmark documents have workflow/artifact references but do not yet share one machine-readable metadata schema.
@@ -122,7 +133,7 @@ Primary reproduction specifications:
 - Q9 remains a comparison kernel; its evidence does not establish a general Q9 solver.
 - No controlled experimental validation dataset is indexed.
 
-## 8. Change control
+## 9. Change control
 
 Whenever a new benchmark or evidence workflow is added:
 - add its problem definition and QoI to the catalogue;

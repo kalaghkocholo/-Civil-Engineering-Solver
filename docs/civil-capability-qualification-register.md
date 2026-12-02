@@ -190,7 +190,7 @@ A green CI run establishes software/build health for the tested commit. It does 
 - **Evidence:** `src/fem/solver-contract.test.ts`, `src/fem/solver-orchestrator.test.ts`, `src/fem/typescript-solver-adapter.test.ts`, `src/fem/typescript-truss-solver-adapter.test.ts`, `src/fem/q4-contract-result.test.ts`, `src/fem/solver-postprocess.test.ts`, `docs/solver-contract-v1.md`.
 - **Acceptance gates:** Contract stability and schema migration policy; second independent conforming backend; cross-engine contract tests; matched benchmark comparison; cancellation/resource/provenance tests; dependency/license review.
 - **Known limitations:** One conforming TypeScript implementation; no Rust/WASM or native engine integrated.
-- **Open anomalies/risks:** Operator representation and algorithm contract are not yet fully separated for matrix-free/distributed cases.
+- **Open anomalies/risks:** Operator representation and algorithm contract are not yet fully separated for matrix-free/distributed cases. Rust/WASM P0 sparse LLT smoke passed in run 46832031626 (artifact 15580278712), but it is only a library/target feasibility check; it is not a FEM engine or a conforming second adapter.
 - **Owner/reviewer:** Civil project; architecture reviewer TBD.
 - **Promotion decision:** Keep contract as internal v1 boundary; do not claim multi-engine production.
 

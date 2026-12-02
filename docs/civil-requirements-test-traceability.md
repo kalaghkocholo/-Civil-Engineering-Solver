@@ -74,7 +74,7 @@ A test file's existence is not itself proof that the test executed. The latest c
 | SOL-07 | Deterministic engine registry, experimental gating, matrix-class declaration validation and failure transparency | `src/fem/solver-orchestrator.test.ts` | Covered for priority, pinning, opt-in, valid matrix-class capability declarations, result/capability consistency and no silent retry | Current registered numerical engine is TypeScript; matrix classification remains engine-internal and unverified as a general service |
 | SOL-08 | TypeScript adapters and normalized result/provenance | `src/fem/typescript-solver-adapter.test.ts`, `src/fem/typescript-truss-solver-adapter.test.ts`, `src/fem/q4-contract-result.test.ts` | Covered for named adapter paths | Adapters remain experimental; no cross-engine conformance |
 | SOL-09 | Common raw continuum post-processing | `src/fem/solver-postprocess.test.ts` | Covered for entity coverage, integration-point counts and finite raw fields | No implicit nodal stress extrapolation/recovery |
-| SOL-10 | Rust/WASM or native second-engine integration | No backend implementation or cross-engine test identified | Gap | Deferred until contract and matched baseline suite are ready |
+| SOL-10 | Rust/WASM or native second-engine integration | `rust/wasm-q4-prototype/src/lib.rs`, `.github/workflows/rust-wasm-q4-prototype.yml` | Partial — P0 sparse LLT smoke builds and solves a known 2×2 SPD system natively and for wasm32; run [46832031626](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46832031626), artifact 15580278712 | No FEM element/assembly, contract adapter, browser Worker runtime or cross-engine comparison yet; not a second FEM engine |
 
 ## 6. Mesh adaptivity and error assessment
 
