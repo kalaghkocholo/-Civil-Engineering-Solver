@@ -210,7 +210,7 @@ fn validate_model(
             || !material.thickness_m.is_finite()
             || material.thickness_m <= 0.0
         {
-            return Err(format!("invalid plane-stress material {}", material.id));
+            return Err(format!("invalid isotropic elastic material {}", material.id));
         }
         if material_indices.insert(material.id.clone(), index).is_some() {
             return Err(format!("duplicate material ID {}", material.id));
@@ -247,6 +247,23 @@ fn validate_model(
         return Err("orphan nodes are not supported by the initial Q4 global solver".to_string());
     }
 
+    // External traction is only defined on the exterior boundary in this
+    // contract. Internal-interface traction/contact requires a paired-face
+    // formulation and is deliberately not inferred from a one-sided load.
+    const EDGE_PAIRS: [[usize; 2]; 4] = [[0, 1], [1, 2], [2, 3], [3, 0]];
+    let mut edge_use_counts: HashMap<(String, String), usize> = HashMap::new();
+    for element in &model.elements {
+        for [local_a, local_b] in EDGE_PAIRS {
+            let a = &element.node_ids[local_a];
+            let b = &element.node_ids[local_b];
+            let key = if a < b { (a.clone(), b.clone()) } else { (b.clone(), a.clone()) };
+            *edge_use_counts.entry(key).or_insert(0) += 1;
+        }
+    }
+    if edge_use_counts.values().any(|count| *count > 2) {
+        return Err("Q4 mesh contains a non-manifold edge shared by more than two elements".to_string());
+    }
+
     let mut edge_traction_ids = HashSet::with_capacity(model.edge_tractions.len());
     for traction in &model.edge_tractions {
         if traction.id.trim().is_empty() || !edge_traction_ids.insert(traction.id.as_str()) {
@@ -257,6 +274,17 @@ fn validate_model(
         }
         if traction.edge > 3 || !traction.tx_pa.is_finite() || !traction.ty_pa.is_finite() {
             return Err(format!("edge traction {} has invalid edge or traction components", traction.id));
+        }
+        let element = model.elements.iter().find(|element| element.id == traction.element_id).unwrap();
+        let [local_a, local_b] = EDGE_PAIRS[traction.edge as usize];
+        let a = &element.node_ids[local_a];
+        let b = &element.node_ids[local_b];
+        let key = if a < b { (a.clone(), b.clone()) } else { (b.clone(), a.clone()) };
+        if edge_use_counts.get(&key) != Some(&1) {
+            return Err(format!(
+                "edge traction {} must be applied to an exterior boundary edge; internal-edge traction is unsupported",
+                traction.id
+            ));
         }
     }
 
@@ -1077,6 +1105,54 @@ mod tests {
     }
 
     #[test]
+    fn body_force_resultant_and_moment_are_exact_on_a_distorted_q4() {
+        let mut model = single_element_load_test_model();
+        model.nodes[1].x_m = 2.0;
+        model.nodes[2].x_m = 1.7;
+        model.nodes[2].y_m = 1.2;
+        model.nodes[3].x_m = -0.2;
+        model.nodes[3].y_m = 0.8;
+        model.body_forces.push(Q4GlobalBodyForce {
+            id: "bf-distorted".into(),
+            element_id: "e1".into(),
+            bx_n_per_m3: 2.0,
+            by_n_per_m3: -3.0,
+        });
+
+        let polygon = model.nodes.iter().map(|node| [node.x_m, node.y_m]).collect::<Vec<_>>();
+        let mut twice_area = 0.0;
+        let mut centroid_x_numerator = 0.0;
+        let mut centroid_y_numerator = 0.0;
+        for index in 0..polygon.len() {
+            let next = (index + 1) % polygon.len();
+            let cross = polygon[index][0] * polygon[next][1]
+                - polygon[next][0] * polygon[index][1];
+            twice_area += cross;
+            centroid_x_numerator += (polygon[index][0] + polygon[next][0]) * cross;
+            centroid_y_numerator += (polygon[index][1] + polygon[next][1]) * cross;
+        }
+        let area = 0.5 * twice_area;
+        let centroid_x = centroid_x_numerator / (3.0 * twice_area);
+        let centroid_y = centroid_y_numerator / (3.0 * twice_area);
+        let thickness = model.materials[0].thickness_m;
+        let expected_fx = 2.0 * area * thickness;
+        let expected_fy = -3.0 * area * thickness;
+        let expected_moment = centroid_x * expected_fy - centroid_y * expected_fx;
+
+        let (node_indices, material_indices) = validate_model(&model, load_test_options()).unwrap();
+        let loads = assemble_external_loads(&model, &node_indices, &material_indices).unwrap();
+        let resultant_x = loads.iter().step_by(2).sum::<f64>();
+        let resultant_y = loads.iter().skip(1).step_by(2).sum::<f64>();
+        let moment = model.nodes.iter().enumerate().map(|(index, node)| {
+            node.x_m * loads[2 * index + 1] - node.y_m * loads[2 * index]
+        }).sum::<f64>();
+
+        assert!((resultant_x - expected_fx).abs() < 1.0e-13);
+        assert!((resultant_y - expected_fy).abs() < 1.0e-13);
+        assert!((moment - expected_moment).abs() < 1.0e-13);
+    }
+
+    #[test]
     fn constant_edge_tractions_integrate_on_all_four_q4_edges() {
         let expected_moments = [-0.025, -0.1, -0.125, -0.05];
         for edge in 0..4_u8 {
@@ -1104,6 +1180,27 @@ mod tests {
             assert!(result.force_residual_n < 1.0e-10);
             assert!(result.moment_residual_nm.abs() < 1.0e-10);
         }
+    }
+
+    #[test]
+    fn global_solver_rejects_traction_on_an_internal_edge() {
+        let mut model = single_element_load_test_model();
+        model.nodes.push(Q4GlobalNode { id: "n5".into(), x_m: 2.0, y_m: 0.0 });
+        model.nodes.push(Q4GlobalNode { id: "n6".into(), x_m: 2.0, y_m: 1.0 });
+        model.elements.push(Q4GlobalElement {
+            id: "e2".into(),
+            node_ids: ["n2", "n5", "n6", "n3"].map(str::to_string),
+            material_id: "m1".into(),
+        });
+        model.edge_tractions.push(Q4GlobalEdgeTraction {
+            id: "internal-traction".into(),
+            element_id: "e1".into(),
+            edge: 1,
+            tx_pa: 1.0,
+            ty_pa: 0.0,
+        });
+        let error = validate_model(&model, load_test_options()).unwrap_err();
+        assert!(error.contains("exterior boundary edge"));
     }
 
     #[test]
