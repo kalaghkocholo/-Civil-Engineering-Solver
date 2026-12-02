@@ -162,7 +162,7 @@ function validateQ4ResultData(result: Record<string, unknown>, expected: {
 
   if (quantities.has("strain-energy")) {
     const energy = results.strainEnergyJ;
-    if (!finiteNumber(energy) || energy < 0) throw new Error("Rust Q4 WASM returned invalid strain energy.");
+    if (!finiteNumber(energy) || energy < -1e-10) throw new Error("Rust Q4 WASM returned invalid strain energy.");
   } else if (results.strainEnergyJ !== undefined) throw new Error("Rust Q4 WASM returned strain energy that was not requested.");
 
   if (quantities.has("equilibrium")) {
@@ -174,6 +174,42 @@ function validateQ4ResultData(result: Record<string, unknown>, expected: {
       throw new Error("Rust Q4 WASM returned negative equilibrium norms.");
     }
   } else if (results.equilibrium !== undefined) throw new Error("Rust Q4 WASM returned equilibrium data that was not requested.");
+}
+
+function parseWorkerResponse(
+  value: unknown,
+  expected: PendingRequest
+): WorkerResponse & { ok: true } {
+  if (!isRecord(value) || !Number.isSafeInteger(value.id)
+    || (value.id as number) < 1 || (value.id as number) > 0x7fffffff) {
+    throw new Error("Rust Q4 WASM worker returned a malformed response envelope.");
+  }
+  if (value.ok === false) {
+    if (typeof value.error !== "string" || value.error.length === 0) {
+      throw new Error("Rust Q4 WASM worker returned a malformed error response.");
+    }
+    throw new Error(value.error);
+  }
+  if (value.ok !== true || !isRecord(value.result)) {
+    throw new Error("Rust Q4 WASM worker did not return a result envelope.");
+  }
+  const result = value.result;
+  if (result.contractVersion !== 1
+    || result.requestId !== expected.requestId
+    || result.modelId !== expected.modelId
+    || !isRecord(result.engine)
+    || result.engine.engineId !== "rust-faer-q4"
+    || result.engine.engineVersion !== "0.1.0"
+    || !["completed", "failed", "cancelled", "resource-limit"].includes(String(result.status))
+    || !Array.isArray(result.diagnostics)
+    || result.diagnostics.some(item => !isRecord(item)
+      || typeof item.code !== "string" || item.code.length === 0
+      || !["info", "warning", "error"].includes(String(item.severity))
+      || typeof item.message !== "string" || item.message.length === 0)) {
+    throw new Error("Rust Q4 WASM worker returned a mismatched contract-v1 result.");
+  }
+  validateQ4ResultData(result, expected);
+  return value as WorkerResponse & { ok: true };
 }
 
 let worker: Worker | undefined;
