@@ -47,12 +47,34 @@ pub struct Q4GlobalSupport {
 }
 
 #[derive(Clone, Debug)]
+pub struct Q4GlobalEdgeTraction {
+    pub id: String,
+    pub element_id: String,
+    /// 0: edge 1-2, 1: edge 2-3, 2: edge 3-4, 3: edge 4-1.
+    pub edge: u8,
+    /// Global traction components in Pa (N/m²).
+    pub tx_pa: f64,
+    pub ty_pa: f64,
+}
+
+#[derive(Clone, Debug)]
+pub struct Q4GlobalBodyForce {
+    pub id: String,
+    pub element_id: String,
+    /// Global body-force density components in N/m³.
+    pub bx_n_per_m3: f64,
+    pub by_n_per_m3: f64,
+}
+
+#[derive(Clone, Debug)]
 pub struct Q4GlobalModel {
     pub nodes: Vec<Q4GlobalNode>,
     pub materials: Vec<Q4GlobalMaterial>,
     pub elements: Vec<Q4GlobalElement>,
     pub nodal_loads: Vec<Q4GlobalNodalLoad>,
     pub supports: Vec<Q4GlobalSupport>,
+    pub edge_tractions: Vec<Q4GlobalEdgeTraction>,
+    pub body_forces: Vec<Q4GlobalBodyForce>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -214,6 +236,32 @@ fn validate_model(
         return Err("orphan nodes are not supported by the initial Q4 global solver".to_string());
     }
 
+    let mut edge_traction_ids = HashSet::with_capacity(model.edge_tractions.len());
+    for traction in &model.edge_tractions {
+        if traction.id.trim().is_empty() || !edge_traction_ids.insert(traction.id.as_str()) {
+            return Err(format!("empty or duplicate edge-traction ID {}", traction.id));
+        }
+        if !element_ids.contains(traction.element_id.as_str()) {
+            return Err(format!("edge traction {} references missing element {}", traction.id, traction.element_id));
+        }
+        if traction.edge > 3 || !traction.tx_pa.is_finite() || !traction.ty_pa.is_finite() {
+            return Err(format!("edge traction {} has invalid edge or traction components", traction.id));
+        }
+    }
+
+    let mut body_force_ids = HashSet::with_capacity(model.body_forces.len());
+    for body_force in &model.body_forces {
+        if body_force.id.trim().is_empty() || !body_force_ids.insert(body_force.id.as_str()) {
+            return Err(format!("empty or duplicate body-force ID {}", body_force.id));
+        }
+        if !element_ids.contains(body_force.element_id.as_str()) {
+            return Err(format!("body force {} references missing element {}", body_force.id, body_force.element_id));
+        }
+        if !body_force.bx_n_per_m3.is_finite() || !body_force.by_n_per_m3.is_finite() {
+            return Err(format!("body force {} has non-finite density components", body_force.id));
+        }
+    }
+
     for load in &model.nodal_loads {
         if !node_indices.contains_key(&load.node_id)
             || !load.fx_n.is_finite()
@@ -366,6 +414,87 @@ fn recover_element_result(
     })
 }
 
+fn assemble_external_loads(
+    model: &Q4GlobalModel,
+    node_indices: &HashMap<String, usize>,
+    material_indices: &HashMap<String, usize>,
+) -> Result<Vec<f64>, String> {
+    let mut external_loads = vec![0.0; model.nodes.len() * 2];
+
+    // Constant traction on a straight Q4 edge has a consistent two-node
+    // equivalent load: t * thickness * edge_length / 2 at each endpoint.
+    const EDGE_PAIRS: [[usize; 2]; 4] = [[0, 1], [1, 2], [2, 3], [3, 0]];
+    for traction in &model.edge_tractions {
+        let element = model.elements.iter()
+            .find(|element| element.id == traction.element_id)
+            .ok_or_else(|| format!("edge traction {} references missing element {}", traction.id, traction.element_id))?;
+        let [local_a, local_b] = EDGE_PAIRS[traction.edge as usize];
+        let node_a = &model.nodes[node_indices[&element.node_ids[local_a]]];
+        let node_b = &model.nodes[node_indices[&element.node_ids[local_b]]];
+        let length_m = (node_b.x_m - node_a.x_m).hypot(node_b.y_m - node_a.y_m);
+        if !length_m.is_finite() || length_m <= 0.0 {
+            return Err(format!("edge traction {} is applied to a zero-length or invalid edge", traction.id));
+        }
+        let material = &model.materials[material_indices[&element.material_id]];
+        let scale = 0.5 * length_m * material.thickness_m;
+        let dof_a = 2 * node_indices[&node_a.id];
+        let dof_b = 2 * node_indices[&node_b.id];
+        external_loads[dof_a] += scale * traction.tx_pa;
+        external_loads[dof_a + 1] += scale * traction.ty_pa;
+        external_loads[dof_b] += scale * traction.tx_pa;
+        external_loads[dof_b + 1] += scale * traction.ty_pa;
+    }
+
+    // Constant body-force density is integrated with the same 2x2 Gauss
+    // rule as the Q4 stiffness, including shape functions, det(J) and thickness.
+    for body_force in &model.body_forces {
+        let element = model.elements.iter()
+            .find(|element| element.id == body_force.element_id)
+            .ok_or_else(|| format!("body force {} references missing element {}", body_force.id, body_force.element_id))?;
+        let element_node_indices = [
+            node_indices[&element.node_ids[0]],
+            node_indices[&element.node_ids[1]],
+            node_indices[&element.node_ids[2]],
+            node_indices[&element.node_ids[3]],
+        ];
+        let coordinates = element_node_indices.map(|index| {
+            let node = &model.nodes[index];
+            [node.x_m, node.y_m]
+        });
+        let material = &model.materials[material_indices[&element.material_id]];
+        let length = characteristic_length(&coordinates)
+            .map_err(|error| format!("body force {}: {error}", body_force.id))?;
+        let determinant_tolerance = JACOBIAN_RELATIVE_TOLERANCE * length * length;
+        if !determinant_tolerance.is_finite() || determinant_tolerance <= 0.0 {
+            return Err(format!("body force {} has unsupported element scale", body_force.id));
+        }
+        for xi in [-GAUSS_POINT, GAUSS_POINT] {
+            for eta in [-GAUSS_POINT, GAUSS_POINT] {
+                let (_, determinant) = q4_physical_gradients(
+                    &coordinates, xi, eta, determinant_tolerance
+                ).map_err(|error| format!("body force {}: {error}", body_force.id))?;
+                let shape = q4_shape_functions(xi, eta);
+                let scale = determinant * material.thickness_m;
+                for local_node in 0..4 {
+                    let dof = 2 * element_node_indices[local_node];
+                    external_loads[dof] += shape[local_node] * body_force.bx_n_per_m3 * scale;
+                    external_loads[dof + 1] += shape[local_node] * body_force.by_n_per_m3 * scale;
+                }
+            }
+        }
+    }
+
+    for load in &model.nodal_loads {
+        let node_index = node_indices[&load.node_id];
+        external_loads[2 * node_index] += load.fx_n;
+        external_loads[2 * node_index + 1] += load.fy_n;
+    }
+    if external_loads.iter().any(|value| !value.is_finite()) {
+        return Err("assembled global load vector contains a non-finite value or overflow".to_string());
+    }
+    Ok(external_loads)
+}
+
 pub fn solve_q4_plane_stress_global(
     model: &Q4GlobalModel,
     options: Q4GlobalSolveOptions,
@@ -408,15 +537,7 @@ pub fn solve_q4_plane_stress_global(
         }
     }
 
-    let mut external_loads = vec![0.0; dof_count];
-    for load in &model.nodal_loads {
-        let node_index = node_indices[&load.node_id];
-        external_loads[2 * node_index] += load.fx_n;
-        external_loads[2 * node_index + 1] += load.fy_n;
-    }
-    if external_loads.iter().any(|value| !value.is_finite()) {
-        return Err("nodal load accumulation overflowed the supported numeric range".to_string());
-    }
+    let external_loads = assemble_external_loads(model, &node_indices, &material_indices)?;
 
     let mut fixed_values = vec![None; dof_count];
     for support in &model.supports {
@@ -763,9 +884,132 @@ mod tests {
                 elements,
                 nodal_loads,
                 supports,
+                edge_tractions: Vec::new(),
+                body_forces: Vec::new(),
             },
             expected_internal,
         )
+    }
+
+    fn single_element_load_test_model() -> Q4GlobalModel {
+        Q4GlobalModel {
+            nodes: vec![
+                Q4GlobalNode { id: "n1".into(), x_m: 0.0, y_m: 0.0 },
+                Q4GlobalNode { id: "n2".into(), x_m: 1.0, y_m: 0.0 },
+                Q4GlobalNode { id: "n3".into(), x_m: 1.0, y_m: 1.0 },
+                Q4GlobalNode { id: "n4".into(), x_m: 0.0, y_m: 1.0 },
+            ],
+            materials: vec![Q4GlobalMaterial {
+                id: "m1".into(),
+                youngs_modulus_pa: 1.0e3,
+                poisson_ratio: 0.25,
+                thickness_m: 0.01,
+            }],
+            elements: vec![Q4GlobalElement {
+                id: "e1".into(),
+                node_ids: ["n1", "n2", "n3", "n4"].map(str::to_string),
+                material_id: "m1".into(),
+            }],
+            nodal_loads: Vec::new(),
+            supports: vec![
+                Q4GlobalSupport { node_id: "n1".into(), ux_m: Some(0.0), uy_m: Some(0.0) },
+                Q4GlobalSupport { node_id: "n2".into(), ux_m: None, uy_m: Some(0.0) },
+                Q4GlobalSupport { node_id: "n3".into(), ux_m: Some(0.0), uy_m: Some(0.0) },
+                Q4GlobalSupport { node_id: "n4".into(), ux_m: Some(0.0), uy_m: Some(0.0) },
+            ],
+            edge_tractions: Vec::new(),
+            body_forces: Vec::new(),
+        }
+    }
+
+    fn load_test_options() -> Q4GlobalSolveOptions {
+        Q4GlobalSolveOptions {
+            max_dof: 100,
+            relative_residual_tolerance: 1.0e-10,
+            absolute_residual_tolerance_n: 1.0e-9,
+            force_balance_relative_tolerance: 1.0e-10,
+            moment_balance_relative_tolerance: 1.0e-10,
+        }
+    }
+
+    #[test]
+    fn constant_body_force_is_integrated_consistently_and_balances_reactions() {
+        let mut model = single_element_load_test_model();
+        model.body_forces.push(Q4GlobalBodyForce {
+            id: "bf1".into(),
+            element_id: "e1".into(),
+            bx_n_per_m3: 2.0,
+            by_n_per_m3: -3.0,
+        });
+        let (node_indices, material_indices) = validate_model(&model, load_test_options()).unwrap();
+        let loads = assemble_external_loads(&model, &node_indices, &material_indices).unwrap();
+        let resultant_x = loads.iter().step_by(2).sum::<f64>();
+        let resultant_y = loads.iter().skip(1).step_by(2).sum::<f64>();
+        let moment = model.nodes.iter().enumerate().map(|(index, node)| {
+            node.x_m * loads[2 * index + 1] - node.y_m * loads[2 * index]
+        }).sum::<f64>();
+        assert!((resultant_x - 0.02).abs() < 1.0e-14);
+        assert!((resultant_y + 0.03).abs() < 1.0e-14);
+        assert!((moment + 0.025).abs() < 1.0e-14);
+
+        let result = solve_q4_plane_stress_global(&model, load_test_options()).unwrap();
+        assert!(result.converged);
+        assert!((result.reactions.iter().map(|value| value.rx_n).sum::<f64>() + 0.02).abs() < 1.0e-10);
+        assert!((result.reactions.iter().map(|value| value.ry_n).sum::<f64>() - 0.03).abs() < 1.0e-10);
+        assert!(result.force_residual_n < 1.0e-10);
+        assert!(result.moment_residual_nm.abs() < 1.0e-10);
+    }
+
+    #[test]
+    fn constant_edge_tractions_integrate_on_all_four_q4_edges() {
+        let expected_moments = [-0.025, -0.1, -0.125, -0.05];
+        for edge in 0..4_u8 {
+            let mut model = single_element_load_test_model();
+            model.edge_tractions.push(Q4GlobalEdgeTraction {
+                id: format!("tr-{edge}"),
+                element_id: "e1".into(),
+                edge,
+                tx_pa: 10.0,
+                ty_pa: -5.0,
+            });
+            let (node_indices, material_indices) = validate_model(&model, load_test_options()).unwrap();
+            let loads = assemble_external_loads(&model, &node_indices, &material_indices).unwrap();
+            let resultant_x = loads.iter().step_by(2).sum::<f64>();
+            let resultant_y = loads.iter().skip(1).step_by(2).sum::<f64>();
+            let moment = model.nodes.iter().enumerate().map(|(index, node)| {
+                node.x_m * loads[2 * index + 1] - node.y_m * loads[2 * index]
+            }).sum::<f64>();
+            assert!((resultant_x - 0.1).abs() < 1.0e-14);
+            assert!((resultant_y + 0.05).abs() < 1.0e-14);
+            assert!((moment - expected_moments[edge as usize]).abs() < 1.0e-14);
+
+            let result = solve_q4_plane_stress_global(&model, load_test_options()).unwrap();
+            assert!(result.converged);
+            assert!(result.force_residual_n < 1.0e-10);
+            assert!(result.moment_residual_nm.abs() < 1.0e-10);
+        }
+    }
+
+    #[test]
+    fn global_solver_rejects_invalid_edge_and_body_load_references() {
+        let mut model = single_element_load_test_model();
+        model.edge_tractions.push(Q4GlobalEdgeTraction {
+            id: "bad-edge".into(),
+            element_id: "e1".into(),
+            edge: 4,
+            tx_pa: 1.0,
+            ty_pa: 0.0,
+        });
+        assert!(validate_model(&model, load_test_options()).unwrap_err().contains("invalid edge"));
+
+        let mut model = single_element_load_test_model();
+        model.body_forces.push(Q4GlobalBodyForce {
+            id: "bad-body".into(),
+            element_id: "missing".into(),
+            bx_n_per_m3: 0.0,
+            by_n_per_m3: 1.0,
+        });
+        assert!(validate_model(&model, load_test_options()).unwrap_err().contains("missing element"));
     }
 
     #[test]
