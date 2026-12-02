@@ -109,6 +109,14 @@ The current CI workflow ignores Markdown/documentation-only changes. This index 
 - Earlier attempts exposed three harness issues: CommonJS output under the root ESM package (runs 46832658407 and 46832953961), the release checksum's gh-release/ path (run 46833555693), and an ambiguous float type in the new analytic-reference test (run 46834675351). The workflow and test code were corrected; the latest run passed.
 - This validates Node Worker ABI/isolation only, not a browser Worker.
 
+### P3 — global sparse Q4 assembly and solve
+
+- Implementation: `rust/wasm-q4-prototype/src/q4_global.rs`; public API `solve_q4_plane_stress_global`.
+- The prototype assembles full element triplets, forms the reduced upper-triangular sparse matrix after prescribed-displacement elimination, and solves it with faer sparse LLT. Duplicate element contributions are coalesced by the sparse triplet constructor.
+- The two-element affine patch uses six nodes, two adjacent Q4 elements, nonzero prescribed displacements on the left edge, and equivalent nodal loads on every free boundary node. It checks all nodal displacements, support reactions, free-DOF residual, strain energy and global force/moment balance.
+- Passed in [run 46836102450](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46836102450), artifact [15583030647](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46836102450/artifacts/15583030647), expires 2027-01-01; 230,472 bytes compressed. Native test, wasm32 build, Node sparse-probe Worker smoke and no-Rayon check passed.
+- The global Q4 function is currently a pure Rust API; it is not yet exported through wasm-bindgen or called by the Node Worker. Supported scope is standard plane stress, nodal loads and prescribed nodal displacements. Body forces, edge tractions, Gauss-point stress/strain recovery and contract-v1 JSON are not implemented.
+
 ### P0c — browser Worker integration
 
 - Still open: load the generated module in the actual browser Worker used by the app; verify CSP, module loading, cancellation, message transfer and deterministic output.

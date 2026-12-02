@@ -1,34 +1,39 @@
-# Rust/WASM Q4 prototype — P1 element verification
+# Rust/WASM Q4 prototype — P3 global sparse solve
 
-This directory contains an isolated feasibility spike only. It is not registered in the Civil production solver registry.
+This crate is an isolated experimental numerical kernel. It is not registered as a production solver and does not replace the TypeScript engine.
 
-## Implemented scope
+## Implemented gates
 
-- **P0 sparse-solver/WASM build probe:** faer 0.24.4 solves a 2×2 sparse SPD system using LLᵀ; the crate exposes a wasm-bindgen smoke endpoint. Default faer features are disabled and the Rayon feature is excluded.
-- **P1 Q4 element kernel:** independent four-node bilinear shape functions, natural derivatives, physical gradients/Jacobian validation and 2×2 Gauss integration of the plane-stress 8×8 element stiffness matrix.
-- Native tests check shape-function partition of unity, derivative sums, Jacobian mapping identities, stiffness symmetry, positive strain energy, an affine displacement patch with constant stress and closed-form nodal reactions, equilibrium, invalid/folded geometry and material-parameter rejection.
+- **P0:** native sparse LLT smoke, wasm32 release build and no-Rayon feature check.
+- **P0b:** wasm-bindgen Node wrapper executed in a separate Node Worker. This currently tests only the exported sparse 2×2 probe, not the global Q4 solve.
+- **P1:** independent four-node bilinear Q4 plane-stress element stiffness kernel: shape functions, natural derivatives, physical gradients, positive-Jacobian validation and 2×2 Gauss integration. Tests cover nodal interpolation, partition/derivative identities, symmetry, positive energy, three rigid-body modes, analytic stiffness-row reference and invalid geometry/material rejection.
+- **P2:** one-element affine displacement patch with constant Gauss-point strain/stress and consistent nodal internal forces.
+- **P3:** `solve_q4_plane_stress_global` assembles multiple Q4 elements into a sparse global matrix, eliminates prescribed displacement DOFs, solves the reduced SPD system with faer LLT, and returns nodal displacements, support reactions, residual, strain energy and force/moment balance. A two-element/six-node affine patch with nonzero prescribed displacements passes.
+
+## Current limitations
+
+- Standard 2D plane stress only; no plane strain, EAS5, Pian–Sumihara, B-bar, Q8/Q9 or other element families.
+- Nodal loads and prescribed nodal displacements only. Body-force and edge-traction integration are not implemented.
+- No Gauss-point stress/strain recovery from the global solution yet.
+- No contract-v1 JSON request/result adapter; the global solve is a pure Rust API and is not exported through wasm-bindgen.
+- Node Worker smoke calls only the sparse LLT probe. Actual browser Worker integration, cancellation and app bundling are still open.
+- No arbitrary MPC/hanging-node constraints, contact, nonlinear response, modal/dynamic analysis or 3D.
+- The sparse LLT path requires an SPD reduced stiffness matrix. Underconstrained/non-SPD systems fail explicitly; there is no silent dense fallback or TypeScript retry.
+- Keep this crate experimental until global MMS, TypeScript cross-engine comparison, resource qualification and contract conformance pass.
 
 ## Local reproduction
 
 From the repository root:
 
-    rustup target add wasm32-unknown-unknown
-    cargo generate-lockfile --manifest-path rust/wasm-q4-prototype/Cargo.toml
-    cargo test --locked --manifest-path rust/wasm-q4-prototype/Cargo.toml
-    cargo build --locked --release --manifest-path rust/wasm-q4-prototype/Cargo.toml --target wasm32-unknown-unknown
-    cargo install wasm-bindgen-cli --version 0.2.130 --locked
-    wasm-bindgen --target nodejs --out-dir rust/wasm-q4-prototype/pkg rust/wasm-q4-prototype/target/wasm32-unknown-unknown/release/civil_rust_wasm_q4_prototype.wasm
-    printf '{\"type\":\"commonjs\"}\\n' > rust/wasm-q4-prototype/pkg/package.json
-    node rust/wasm-q4-prototype/run-worker-smoke.cjs
+```sh
+cargo generate-lockfile --manifest-path rust/wasm-q4-prototype/Cargo.toml
+cargo test --locked --manifest-path rust/wasm-q4-prototype/Cargo.toml
+rustup target add wasm32-unknown-unknown
+cargo build --locked --release --manifest-path rust/wasm-q4-prototype/Cargo.toml --target wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.130 --locked
+wasm-bindgen --target nodejs --out-dir rust/wasm-q4-prototype/pkg rust/wasm-q4-prototype/target/wasm32-unknown-unknown/release/civil_rust_wasm_q4_prototype.wasm
+printf '{"type":"commonjs"}\n' > rust/wasm-q4-prototype/pkg/package.json
+node rust/wasm-q4-prototype/run-worker-smoke.cjs
+```
 
-The dedicated GitHub Actions workflow generates Cargo.lock from the pinned direct dependencies, runs the native tests and WASM build with that lock, and uploads the exact lockfile and WASM binary as a 30-day artifact. Commit an exact generated lockfile before any production-engine adoption.
-
-## Strict limits
-
-- No global Q4 mesh assembly, prescribed displacement elimination, load integration or solver/result recovery is implemented.
-- The P2 one-element affine patch is bounded to a rectangular Q4 with all nodal displacements prescribed; it is not a multi-element assembly or a free-DOF solve.
-- The prototype has not yet passed the manufactured-solution comparison (P3).
-- The WASM artifact has not yet been loaded and called from a browser Worker.
-- No production contract adapter or automatic fallback to TypeScript exists.
-- The sparse LLT probe does not establish sparse solver performance or robustness on FEM systems.
-- Keep this crate experimental and isolated until P0/P1–P8 gates in the technology screening record are completed.
+The GitHub Actions workflow uses the official pinned wasm-bindgen release asset and verifies its SHA-256 checksum. It retains the generated Cargo.lock, WASM binary and Node binding glue as a 30-day artifact.
