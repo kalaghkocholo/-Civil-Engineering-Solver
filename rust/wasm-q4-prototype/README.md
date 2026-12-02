@@ -13,7 +13,7 @@ From the repository root:
     cargo test --locked --manifest-path rust/wasm-q4-prototype/Cargo.toml
     cargo build --locked --release --manifest-path rust/wasm-q4-prototype/Cargo.toml --target wasm32-unknown-unknown
 
-The dedicated GitHub Actions workflow generates Cargo.lock from the pinned direct dependencies, runs the native test and WASM build with that lock, and uploads the exact lockfile and WASM binary as a 30-day artifact. Commit the lockfile before any production-engine adoption.
+The dedicated GitHub Actions workflow generates Cargo.lock from the pinned direct dependencies, runs the native test and WASM build with that lock, and uploads the exact lockfile and WASM binary as a 30-day artifact. The P0 lockfile is intentionally retained as workflow evidence rather than manually transcribed into the repository; commit an exact generated lockfile before any production-engine adoption.
 
 ## Strict limits
 
