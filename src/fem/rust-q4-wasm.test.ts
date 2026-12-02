@@ -113,6 +113,9 @@ describe("Rust Q4 browser Worker bridge", () => {
   it("rejects completed results above the compiled Rust Q4 working-set ceiling", async () => {
     vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
     const input = request();
+    if (input.model.analysis.elementFamily !== "q4-2d") {
+      throw new Error("Expected a Q4 model for the memory-ceiling test.");
+    }
     input.resourceLimits.maxDof = 10_000;
     const side = 63;
     input.model.model.nodes = Array.from({ length: side * side }, (_, index) => ({
