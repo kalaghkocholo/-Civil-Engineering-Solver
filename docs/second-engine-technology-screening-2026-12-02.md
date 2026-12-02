@@ -1,0 +1,124 @@
+# Second-engine technology screening — 2026-12-02
+
+**Decision type:** architecture screening and prototype recommendation, not production-engine adoption.  
+**Project constraints:** preserve the versioned solver contract; keep the TypeScript implementation as the reference; work directly on main; no branches; avoid unnecessary CI runs; do not promote experimental kernels to production.
+
+## 1. Executive decision
+
+Proceed with an **isolated Rust + WebAssembly feasibility prototype using faer for sparse linear algebra**, while retaining **MFEM as the future native/HPC candidate**. Do not integrate either as a production engine yet.
+
+The first prototype should independently implement one bounded Civil use case — standard Q4, 2D linear elasticity, plane stress — and exchange plain contract-v1 request/result data with the existing TypeScript orchestrator. It must not merely call the TypeScript element or assembly kernels. The Rust implementation should own Q4 element evaluation, sparse assembly, constraint reduction, solve, Gauss-point result recovery and numerical diagnostics.
+
+Why this sequence:
+- Rust/WASM fits the browser-first product and the existing engine-neutral adapter boundary.
+- faer supplies sparse factorization options that directly address the current no-pivot Cholesky / SPD-only limitations: sparse LLᵀ, LDLᵀ/LBLᵀ variants, sparse LU and AMD ordering are documented.
+- A single Q4 plane-stress case keeps the prototype small enough to compare against the current TypeScript Q4 baseline without opening a new physics family.
+- MFEM is a stronger broad finite-element platform for later native/high-performance work, but its C++ build and native dependencies make it a less direct first browser/WASM spike.
+
+This is a **prototype recommendation**. WASM compatibility, runtime, binary size, numerical agreement and complete license/dependency inventory remain unverified in this repository.
+
+## 2. Candidate comparison
+
+| Candidate | What it provides | Advantages for Civil | Main costs/risks | Screening decision |
+|---|---|---|---|---|
+| Rust + faer | Linear-algebra library, not a FEM discretization package | Pure Rust; sparse LLᵀ and LBLᵀ/LDLT paths, sparse LU and AMD ordering; MIT license; can be compiled toward the browser WASM target | Civil must implement and verify its own Q4 element/assembly/constraints; wasm32 target compatibility and feature configuration must be tested; default parallel features are not appropriate to assume on browser WASM | **First feasibility prototype** |
+| MFEM 4.10 | General C++ finite-element discretization library | High-order elements, nonconforming AMR, assembled/matrix-free operators, PCG/MINRES/GMRES and integrations with SuiteSparse/hypre/PETSc; BSD-3-Clause | C++ toolchain and external solver integration; browser/WASM deployment is not the straightforward path; larger integration surface | **Preferred future native/HPC candidate** |
+| deal.II 9.8 | Broad C++ finite-element library | Mature finite-element abstractions; expanded mixed-mesh support and GPU/matrix-free improvements | Large source/dependency/build surface; dual licensing requires careful per-file and distribution review | Keep as research alternative; not first prototype |
+| PETSc 3.26 | General linear/nonlinear solver infrastructure (KSP/PC), not a FEM element library | Broad sequential/parallel, direct/iterative and matrix-free operator support; useful for robust solver algorithms | Does not replace Civil's FEM formulation, meshing, loads, constraints or post-processing; native integration and packaging cost | Consider as a solver layer for a future native engine, not as the first standalone FEM engine |
+
+## 3. Technical basis
+
+### 3.1 Rust and faer
+
+The current faer documentation describes sparse Cholesky-family factorization and sparse LU/QR modules. Its sparse Cholesky interface includes LLᵀ and LDLᵀ paths and examples using AMD ordering. The project is MIT-licensed; its current documentation links the upstream repository on Codeberg, so dependency pinning and source-of-truth checks must use the upstream project rather than assume the GitHub mirror is authoritative.
+
+Important WASM caveat: Rust's wasm32-unknown-unknown target supports core/alloc and the standard library, but std::thread::spawn panics on this target. The faer docs list Rayon as a default feature. Therefore the first build must disable default parallel features and explicitly use sequential execution; do not assume the default Rayon configuration is browser-compatible. A browser Worker can isolate the computation without requiring Rust threads.
+
+References:
+- [faer sparse Cholesky module](https://docs.rs/faer/0.24.4/faer/sparse/linalg/cholesky/index.html)
+- [faer crate documentation and feature flags](https://docs.rs/faer/0.24.4/faer/)
+- [faer project repository](https://codeberg.org/faer-rs/faer)
+- [Rust wasm32-unknown-unknown target limitations](https://doc.rust-lang.org/rustc/platform-support/wasm32-unknown-unknown.html)
+- [Rust and WebAssembly / wasm-bindgen / wasm-pack documentation](https://rustwasm.github.io/docs.html)
+
+### 3.2 MFEM
+
+MFEM 4.10 is a current C++ finite-element library with arbitrary high-order finite-element meshes/spaces, nonconforming adaptive refinement, and serial-to-parallel/GPU paths. Its documented linear solver set includes PCG, MINRES, GMRES and SuiteSparse support; the project repository declares BSD-3-Clause. This makes it attractive as a broad native engine when Civil is ready for more element families and larger systems.
+
+References:
+- [MFEM project and capabilities](https://mfem.org/)
+- [MFEM 4.10 release/download page](https://mfem.org/download/)
+- [MFEM 4.10 code documentation](https://docs.mfem.org/4.10/index.html)
+- [MFEM repository license and solver overview](https://github.com/mfem/mfem)
+
+### 3.3 deal.II and PETSc
+
+deal.II 9.8 was released in August 2026 and reports expanded mixed-mesh support and improved GPU/matrix-free functionality. Its licensing is dual: Apache-2.0 with LLVM Exception and LGPL-2.1-or-later, with file-specific notices to be respected. PETSc KSP provides a unified interface to sequential/parallel, direct/iterative and matrix-free linear-operator solves, but it is a solver framework rather than an FEM discretization engine.
+
+References:
+- [deal.II 9.8 release](https://dealii.org/current_release/download/)
+- [deal.II 9.8 software paper and license description](https://doi.org/10.1515/jnma-2026-0118)
+- [PETSc KSP manual](https://petsc.org/main/manual/ksp/)
+
+## 4. Proposed prototype boundary
+
+Prototype ID: RUST-WASM-Q4-PS-01
+
+### Included
+
+- Contract-v1 input validation for a Q4 plane-stress, linear-static model.
+- Independent four-node bilinear isoparametric Q4 shape functions and 2×2 Gauss stiffness integration.
+- Sparse triplet/CSC assembly using a documented sparse representation.
+- Prescribed-displacement elimination for the initial prototype; no arbitrary MPC/hanging-node support in the first spike.
+- Sparse SPD factorization using faer LLᵀ; report factorization failure explicitly.
+- Recover nodal displacements, support reactions, four Gauss-point stress/strain records per Q4, algebraic residual and global equilibrium diagnostics.
+- Contract-v1 result envelope with engine ID/version, method, matrix class, residuals, runtime and explicit stop reason.
+- A Rust native test target and a browser-WASM compile/smoke target.
+- Experimental engine registration, explicit opt-in only.
+
+### Excluded
+
+- Q4 EAS5/Pian–Sumihara, B-bar, Q8/Q9, CST and truss.
+- General MPC/hanging nodes, adaptive refinement, contact, nonlinear response, modal/dynamic analysis and 3D.
+- Automatic fallback to TypeScript after a numerical failure.
+- Claim of production speed, universal sparse robustness or engineering qualification.
+
+## 5. Prototype verification gates
+
+| Gate | Required evidence | Acceptance rule |
+|---|---|---|
+| P0 — build and ABI | Native cargo test; WASM target build; Worker load/call smoke test | Both targets build; no thread/OS dependency on browser target; deterministic contract envelope |
+| P1 — element verification | Q4 shape-function partition, derivative/Jacobian identities, stiffness symmetry and positive energy for valid element | Predeclared numerical tolerances; invalid Jacobian rejected |
+| P2 — patch test | One-element affine displacement patch with prescribed boundary values | Displacement/strain/stress/reaction match analytical values within fixed tolerance |
+| P3 — MMS | Same Q4 plane-stress manufactured-solution mesh sequence and QoIs used by TypeScript | Same observed L2 displacement order and compatible error levels; compare raw results, not just displayed contours |
+| P4 — solver cross-check | Same model, mesh, material, loads, constraints and tolerances in TypeScript and Rust | Compare displacement vector, reactions, Gauss-point stress/strain, residual and force/moment balance |
+| P5 — benchmark | Cook membrane after P1–P4 pass | Same geometry and QoI definitions; report warm-up and repeated medians; no post-hoc tolerance changes |
+| P6 — resource behavior | WASM binary size, load time, wall time, peak linear memory if measurable, cancellation behavior | Record actual measurements; do not infer peak memory from elapsed time |
+| P7 — contract conformance | Request/result validation, unsupported features, malformed inputs, failed factorization | Explicit errors and no silent retry or result substitution |
+| P8 — release decision | Reproducible artifact, source/dependency hashes, license notices, test results | Remains experimental until a separate qualification review approves the exact scope |
+
+## 6. Data exchange and numerical conventions
+
+- Contract values remain SI.
+- Rust/WASM owns its internal sparse matrix and factorization memory; only plain request/result data cross the JavaScript boundary.
+- Use explicit array/object serialization; do not expose Rust pointers or faer types to TypeScript.
+- Preserve node/element IDs and deterministic ordering in result arrays.
+- Do not silently average Gauss-point stresses into nodal stresses.
+- Residual and equilibrium conventions must match the TypeScript adapter exactly.
+- The prototype reports matrixClass = spd only after the selected factorization succeeds; this remains a numerical-path classification, not a universal proof for all possible operators.
+
+## 7. Go / no-go decision
+
+**Go:** build the isolated Rust/WASM Q4 plane-stress feasibility spike using faer with default parallel features disabled, and keep it opt-in behind the existing engine contract.
+
+**No-go:** do not add the crate to the production application bundle, change the default engine, migrate the TypeScript solver, or add additional element families until P0–P8 are evidenced.
+
+**Fallback decision:** if faer cannot compile and execute reliably for wasm32-unknown-unknown without unsupported threading/OS assumptions, stop the browser path and reassess a native MFEM/PETSc engine rather than forcing an unstable WASM port.
+
+## 8. Review and maintenance
+
+- Pin exact crate/toolchain versions only after the first reproducible build.
+- Generate and review a complete third-party license inventory before distribution.
+- Verify the upstream faer repository location and release source at dependency-update time.
+- Keep this prototype isolated from production solver paths until acceptance gates pass.
+- Update the capability register and evidence index after each gate; do not promote the Rust engine based on compilation alone.
