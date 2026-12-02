@@ -1,0 +1,240 @@
+# Civil capability qualification register
+
+**Register version:** 1.0  
+**Review date:** 2026-12-02  
+**Branch:** `main`  
+**Authority:** Scientific & Engineering Requirements, V&V & Qualification Plan, Master Development Roadmap, Known Limitations and Requirements-to-Test Traceability Matrix.
+
+## 1. Purpose and rules
+
+This register defines the current capability boundary and the evidence required before Civil makes stronger engineering claims. Each record applies only to its stated physics, formulation, numerical settings, mesh family, quantities of interest (QoIs) and intended use.
+
+No capability in this initial register is declared **Qualified for intended use**. The project currently has code-verification and selected solution-verification evidence, but no controlled experimental validation campaign establishing a general structural-design intended use.
+
+The exact status vocabulary is:
+
+- **Implemented**
+- **Verified for stated cases**
+- **Solution-verified for stated cases**
+- **Validated for stated use**
+- **Qualified for intended use**
+- **Experimental**
+- **Unsupported**
+
+A green CI run establishes software/build health for the tested commit. It does not automatically advance a capability's engineering status.
+
+## 2. Register summary
+
+| Capability ID | Capability | Current status | Bounded intended use | Promotion blocked by |
+|---|---|---|---|---|
+| TRUSS-2D-LS | 2D pin-jointed linear-static truss | Verified for stated cases | Educational/small-model analysis of explicitly idealized axial-member systems | Broader independent comparison, report/reproducibility qualification |
+| CST-2D-PS | CST plane stress | Solution-verified for stated cases | 2D small-strain isotropic linear elasticity for the named patch/MMS/benchmark configurations | Broader distorted-mesh and independent-code evidence; intended-use approval |
+| CST-2D-PE | CST plane strain | Solution-verified for stated cases | 2D small-strain isotropic plane-strain configurations in named tests | Near-incompressible formulation, broader benchmark and independent comparison |
+| Q4-2D-PS | Standard fully integrated Q4 plane stress | Solution-verified for stated cases | Named affine/MMS/Cook/Kirsch/Inglis and other documented configurations | Locking-sensitive cases, wider mesh/geometry coverage, independent comparison |
+| Q4-2D-PE-BBAR | Q4 plane strain with element-averaged volumetric B-bar | Solution-verified for stated cases | Named affine/MMS and Lamé-cylinder configurations | Broader topology/distortion/material evidence and independent comparison |
+| Q4-ALT | Q4 EAS5 and Pian–Sumihara Q1/PS | Experimental | Controlled comparison only; explicit user selection | Broader distortion, topology, near-incompressibility, robustness and independent evidence |
+| CST-PCG | Sparse CST PCG | Experimental | Controlled sparse-solver evaluation for admissible SPD reduced systems | Robust preconditioning, larger-scale memory/performance and broader solver verification |
+| Q4-PCG | Sparse Q4 PCG | Experimental | Controlled evaluation for admissible SPD reduced systems | Conditioning robustness, broader fallback tests and resource qualification |
+| Q4-CHOL | Sparse Q4 Cholesky | Experimental | Explicit comparison path for supported SPD systems | Production-grade ordering/factorization, resource and wider numerical evidence |
+| Q4-ADAPT | Q4 refinement and adaptive solve utilities | Implemented; verified for stated cases | Controlled h-refinement studies on supported Q4 mesh topologies | Estimator effectivity, material-interface behavior, broader transfer and independent study |
+| Q8-2D | Q8 continuum kernel | Experimental | Research/benchmark runs through the documented kernel and contract-backed Worker API | Dedicated workspace, complete distorted-mesh evidence, broader solver/post-processing qualification |
+| Q9-MMS | Q9 MMS/quadrature comparison kernel | Experimental | Named Q9 MMS and 3×3/5×5 sensitivity studies only | Complete Q9 element/assembly/loads/mesh-quality/post-processing/project/UI qualification |
+| SOLVER-V1 | Versioned solver contract and TypeScript adapters | Verified for stated interface cases; numerical adapters remain experimental | Internal engine-neutral request/result boundary for current 2D kernels | Second conforming backend, cross-engine conformance and reproducibility |
+| PROJECT-IO | CESPROJ schemas and local project persistence | Implemented; verified for stated schema cases | Local save/open/import/export for supported versions | Browser/device lifecycle, migration, backup/restore and offline acceptance |
+| REPORT-RAW | Shared raw post-processing and printable reports | Implemented; partially verified | Inspection of documented raw result fields and printable reports | End-to-end report acceptance and machine-readable reproducibility manifest |
+| VALIDATION-2D | Experimental/physical validation of 2D continuum models | Unsupported / not established | None claimed | Controlled physical dataset, uncertainty, model-discrepancy and validation-domain review |
+| FEM-3D-NL | General 3D and nonlinear analysis families | Unsupported | None claimed | Separate formulation, implementation and qualification programs |
+
+## 3. Individual qualification records
+
+### TRUSS-2D-LS — 2D pin-jointed linear-static truss
+
+- **Status:** Verified for stated cases.
+- **Intended use:** Educational and research analysis of small, explicitly idealized 2D pin-jointed systems in which members carry axial force only.
+- **Excluded use:** Frame action, bending, shear deformation, geometric/material nonlinearity, dynamics, buckling, contact, fatigue, design-code checks and safety-critical decisions.
+- **Physics/model:** Small-displacement, linear-elastic, constant member properties; SI units.
+- **Element/formulation:** Existing 2D axial truss member.
+- **Solver:** Dense direct TypeScript kernel; small-model capacity limit applies.
+- **Evidence:** `src/solver.test.ts`, `src/fem/typescript-truss-solver-adapter.test.ts`, `src/fem/solver-contract.test.ts`.
+- **Acceptance gates:** Analytical axial and inclined-member cases; displacement/member force/stress/reaction checks; equilibrium and singular-system rejection; matched independent reference case; reproducible report.
+- **Known limitations:** Small dense kernel; no general frame or continuum behavior.
+- **Open anomalies/risks:** A full independently configured reference-solver comparison and end-to-end report qualification are not recorded in this register.
+- **Owner/reviewer:** Civil project; technical reviewer TBD.
+- **Promotion decision:** Keep at “Verified for stated cases” until the missing evidence and intended-use review are complete.
+
+### CST-2D-PS — CST plane stress
+
+- **Status:** Solution-verified for stated cases.
+- **Intended use:** Named 2D small-strain isotropic linear-elastic plane-stress configurations supported by the CST workspace and documented tests.
+- **Excluded use:** Plane strain, near-incompressible mixed formulations, curved/high-order geometry, local stress-gradient accuracy claims, nonlinear response, 3D and safety-critical design.
+- **Physics/model:** Isotropic linear elasticity; plane stress; small strain/displacement; constant thickness per element.
+- **Element/formulation:** Three-node constant-strain triangle; one constant strain/stress state per element.
+- **Solver:** Dense direct reference path and experimental sparse Jacobi-PCG path; 300-DOF dense and 10,000-DOF sparse guards.
+- **Evidence:** `src/fem/plane-stress-cst.test.ts`, `src/fem/plane-stress-cst-sparse.test.ts`, `src/fem/plane-stress-body-force.test.ts`, `src/fem/plane-stress-edge-traction.test.ts`, `src/fem/benchmarks/cst-manufactured-solution.test.ts`, `src/fem/benchmarks/material-interface-patch.test.ts`.
+- **Acceptance gates:** Element identities and stiffness properties; affine patch; body/edge-load integration; plane-stress MMS with declared QoIs and observed order; equilibrium; distorted-mesh study; independent-code comparison.
+- **Known limitations:** Piecewise constant stress/strain; no CST sparse-direct backend; recovery/averaging is a separate operation.
+- **Open anomalies/risks:** The MMS evidence does not establish accuracy for arbitrary stress gradients, arbitrary distorted meshes or physical prediction.
+- **Owner/reviewer:** Civil project; technical reviewer TBD.
+- **Promotion decision:** Keep case-bounded; do not claim general CST qualification.
+
+### CST-2D-PE — CST plane strain
+
+- **Status:** Solution-verified for stated cases.
+- **Intended use:** Named 2D small-strain isotropic plane-strain configurations in the documented patch and MMS tests.
+- **Excluded use:** Near-incompressible behavior requiring a mixed/assumed-pressure treatment; 3D solids; nonlinear and safety-critical analyses.
+- **Physics/model:** Isotropic linear plane strain with out-of-plane normal stress recovery.
+- **Element/formulation:** Three-node constant-strain triangle.
+- **Solver:** Dense direct and experimental sparse PCG.
+- **Evidence:** `src/fem/plane-strain-cst.test.ts`, `src/fem/plane-stress-cst-sparse.test.ts`, `src/fem/benchmarks/cst-manufactured-solution.test.ts`.
+- **Acceptance gates:** Plane-strain constitutive checks; affine patch; out-of-plane stress and von Mises recovery; plane-strain MMS; equilibrium; broader material/mesh cases; independent reference.
+- **Known limitations:** No B-bar or mixed-pressure CST formulation.
+- **Open anomalies/risks:** Near-incompressible locking sensitivity is not resolved by the current CST formulation.
+- **Owner/reviewer:** Civil project; technical reviewer TBD.
+- **Promotion decision:** Case-bounded solution verification only.
+
+### Q4-2D-PS — Standard fully integrated Q4 plane stress
+
+- **Status:** Solution-verified for stated cases.
+- **Intended use:** Named plane-stress affine, MMS, Cook membrane, Kirsch/Inglis and other documented Q4 configurations.
+- **Excluded use:** General shear-locking-sensitive bending claims, arbitrary severe distortion, nonlinear mechanics, 3D and safety-critical design.
+- **Physics/model:** Isotropic linear elasticity, small strain, plane stress.
+- **Element/formulation:** Four-node bilinear isoparametric Q4, full 2×2 Gauss integration.
+- **Solver:** Dense direct; experimental sparse PCG; experimental sparse-direct Cholesky.
+- **Evidence:** `src/fem/q4-element.test.ts`, `src/fem/plane-stress-q4.test.ts`, `src/fem/plane-stress-q4-sparse.test.ts`, `src/fem/benchmarks/q4-manufactured-solution.test.ts`, `src/fem/benchmarks/q4-cook-membrane.test.ts`, `src/fem/benchmarks/q4-kirsch.test.ts`, `src/fem/benchmarks/q4-inglis-ellipse.test.ts`, `src/fem/benchmarks/q4-cantilever.test.ts`.
+- **Acceptance gates:** Shape/Jacobian identities; affine and distorted patch; plane-stress MMS; mesh convergence with predeclared QoIs; load integration; force/moment balance; locking diagnostics; independent-code comparison.
+- **Known limitations:** Fully integrated bilinear Q4 can shear-lock in slender/bending-dominated cases; stress is retained at four Gauss points before any separate recovery operation.
+- **Open anomalies/risks:** The tested Cook and cantilever studies do not establish universal behavior across arbitrary topologies and distortions.
+- **Owner/reviewer:** Civil project; technical reviewer TBD.
+- **Promotion decision:** Keep case-bounded; preserve standard Q4 as the default only within documented scope.
+
+### Q4-2D-PE-BBAR — Q4 plane strain with B-bar
+
+- **Status:** Solution-verified for stated cases.
+- **Intended use:** Named plane-strain affine/MMS and near-incompressible Lamé-cylinder configurations.
+- **Excluded use:** Universal near-incompressibility or volumetric-locking claims; nonlinear, severe-distortion and general 3D use.
+- **Physics/model:** Isotropic linear plane strain.
+- **Element/formulation:** Bilinear Q4 with element-averaged volumetric B-bar operator.
+- **Solver:** Dense direct and experimental sparse paths.
+- **Evidence:** `src/fem/q4-element.test.ts`, `src/fem/plane-stress-q4.test.ts`, `src/fem/plane-stress-q4-sparse.test.ts`, `src/fem/benchmarks/q4-manufactured-solution.test.ts`, `src/fem/benchmarks/q4-lame-cylinder.test.ts`; production evidence review in `docs/production-evidence-review-2026-11-29.md`.
+- **Acceptance gates:** B-bar operator consistency; plane-strain MMS; near-incompressible analytical benchmark; multiple mesh levels; solver/equilibrium checks; independent reference comparison.
+- **Known limitations:** Targeted volumetric treatment only; not a universal cure for all locking or distortion issues.
+- **Open anomalies/risks:** Lamé evidence uses polygonal quarter-annulus geometry and is not nonlinear pressure-vessel validation.
+- **Owner/reviewer:** Civil project; technical reviewer TBD.
+- **Promotion decision:** Case-bounded solution verification only.
+
+### Q4-ALT — EAS5 and Pian–Sumihara Q1/PS
+
+- **Status:** Experimental.
+- **Intended use:** Controlled formulation comparison and explicitly selected research runs.
+- **Excluded use:** Automatic default selection, universal locking-immunity claims, nonlinear and broad severe-distortion claims.
+- **Evidence:** `src/fem/q4-eas5.test.ts`, `src/fem/q4-pian-sumihara.test.ts`, `src/fem/plane-stress-q4-sparse.test.ts`, Cook/cantilever/Lamé comparison sections in `docs/production-evidence-review-2026-11-29.md`.
+- **Acceptance gates:** Independent element theory review; rectangular/skew/distorted patch; plane-stress and plane-strain behavior; near-incompressible and bending-dominated benchmark matrix; mesh/tolerance sensitivity; independent implementation comparison.
+- **Known limitations:** Current comparisons cover selected linear-elastic mesh families only; no universal timing or robustness winner is established.
+- **Open anomalies/risks:** Wider topology, severe-distortion and nonlinear robustness evidence remains absent.
+- **Owner/reviewer:** Civil project; formulation reviewer TBD.
+- **Promotion decision:** Retain explicit opt-in; do not promote to default.
+
+### CST-PCG, Q4-PCG and Q4-CHOL — sparse solver routes
+
+- **Status:** Experimental.
+- **Intended use:** Controlled solution of supported, sufficiently constrained SPD reduced systems within documented DOF limits.
+- **Excluded use:** Indefinite/nonsymmetric systems, arbitrary singular systems, universal large-scale performance claims.
+- **Evidence:** `src/fem/solver-manager.test.ts`, `src/fem/plane-stress-cst-sparse.test.ts`, `src/fem/plane-stress-q4-sparse.test.ts`, `src/fem/sparse-cholesky.test.ts`, `src/fem/benchmarks/q4-sparse-direct-verification.test.ts`, `src/fem/benchmarks/q4-sparse-ordering.test.ts`, `src/fem/benchmarks/q4-sparse-solver-comparison.test.ts`.
+- **Acceptance gates:** Explicit matrix-class compatibility; independent factorization/solver checks; dense/sparse agreement; residual and equilibrium criteria; failure/fallback transparency; memory and runtime benchmarking on representative models; capacity and conditioning study.
+- **Known limitations:** PCG requires SPD compatibility. Q4 Cholesky is experimental. General LDLᵀ, LU, MINRES, GMRES and AMG routes are not implemented.
+- **Open anomalies/risks:** Manager selection is not yet a comprehensive matrix-aware classification system; resource caps are software guards, not performance qualification.
+- **Owner/reviewer:** Civil project; numerical linear algebra reviewer TBD.
+- **Promotion decision:** Keep experimental; do not broaden solver eligibility without mathematical compatibility tests.
+
+### Q4-ADAPT — Q4 refinement and adaptive solve
+
+- **Status:** Implemented; verified for stated cases.
+- **Intended use:** Controlled h-refinement and transfer studies for supported Q4 topologies.
+- **Excluded use:** Certified error bounds, general hp/anisotropic adaptivity, goal-oriented optimization, guaranteed material-interface effectivity.
+- **Evidence:** `src/fem/q4-adaptive-refinement.test.ts`, `src/fem/q4-adaptive-topology.test.ts`, `src/fem/q4-adaptive-solve.test.ts`, `src/fem/q4-adaptive-verification.test.ts`, `src/fem/q4-refinement-transfer.test.ts`, `src/fem/q4-red-refinement-transfer.test.ts`, `src/fem/benchmarks/q4-adaptive-vs-uniform.test.ts`, `src/fem/benchmarks/q4-inglis-adaptive-study.test.ts`.
+- **Acceptance gates:** Parent/child topology invariants; conservative/consistent field transfer as defined; refinement convergence; estimator effectivity against known errors; material-interface and singular QoI behavior; comparison to uniform refinement under matched budgets.
+- **Known limitations:** Current SPR/equilibrium-jump indicator is heuristic, not a certified upper bound.
+- **Open anomalies/risks:** Interface recovery and estimator effectivity are incomplete; budget comparisons are not identical to equal runtime/memory.
+- **Owner/reviewer:** Civil project; adaptivity reviewer TBD.
+- **Promotion decision:** Keep limited to documented refinement operations; do not claim certified adaptive error control.
+
+### Q8-2D — Q8 continuum kernel
+
+- **Status:** Experimental.
+- **Intended use:** Controlled research and benchmark comparisons through the documented kernel/Worker API.
+- **Excluded use:** General-purpose UI capability, broad production plane-stress/plane-strain claims, design use.
+- **Evidence:** `src/fem/q8-element.test.ts`, `src/fem/q8-global.test.ts`, `src/fem/benchmarks/q8-patch-test.test.ts`, `src/fem/benchmarks/q8-mms.test.ts`, `docs/q8-distorted-mesh-research-and-verification-plan.md`; relevant evidence workflows and artifacts are linked from that plan.
+- **Acceptance gates:** Complete element/assembly and load tests; controlled distortion families and multi-seed studies; stiffness/error quadrature sensitivity; mesh convergence; post-processing and serialization; matched independent-code cases.
+- **Known limitations:** No dedicated Q8 UI workspace; experimental kernel and result route only.
+- **Open anomalies/risks:** Distortion response is geometry-family dependent; the GCEE proposal is not a certified a-posteriori estimator.
+- **Owner/reviewer:** Civil project; higher-order element reviewer TBD.
+- **Promotion decision:** Retain experimental status.
+
+### Q9-MMS — Q9 comparison kernel
+
+- **Status:** Experimental.
+- **Intended use:** Named MMS and stiffness-quadrature sensitivity comparisons only.
+- **Excluded use:** General Q9 production solving or user-facing capability claims.
+- **Evidence:** Code commit `d5dd298802b7a07106a379a545043d7d36453a96`; CI run [46751860419](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46751860419); evidence workflow [46751860421](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46751860421); details in the V&V plan Section 10.1.
+- **Acceptance gates:** Dedicated Q9 element, assembly, body/edge-load, mesh-quality, post-processing, project serialization, contract, UI and independent comparison coverage.
+- **Known limitations:** Current evidence is limited to the named MMS kernel and two mesh families.
+- **Open anomalies/risks:** General Q9 solver contract and workspace are not established.
+- **Owner/reviewer:** Civil project; higher-order element reviewer TBD.
+- **Promotion decision:** Do not advertise as a general Q9 solver.
+
+### SOLVER-V1 — Engine-neutral solver contract
+
+- **Status:** Interface verified for stated cases; current numerical adapters remain experimental.
+- **Intended use:** Versioned request/result boundary and deterministic orchestration for the existing TypeScript kernels.
+- **Excluded use:** Claim of a production second engine, automatic fallback after numerical failure, or support for physics not declared by the adapter.
+- **Evidence:** `src/fem/solver-contract.test.ts`, `src/fem/solver-orchestrator.test.ts`, `src/fem/typescript-solver-adapter.test.ts`, `src/fem/typescript-truss-solver-adapter.test.ts`, `src/fem/q4-contract-result.test.ts`, `src/fem/solver-postprocess.test.ts`, `docs/solver-contract-v1.md`.
+- **Acceptance gates:** Contract stability and schema migration policy; second independent conforming backend; cross-engine contract tests; matched benchmark comparison; cancellation/resource/provenance tests; dependency/license review.
+- **Known limitations:** One conforming TypeScript implementation; no Rust/WASM or native engine integrated.
+- **Open anomalies/risks:** Operator representation and algorithm contract are not yet fully separated for matrix-free/distributed cases.
+- **Owner/reviewer:** Civil project; architecture reviewer TBD.
+- **Promotion decision:** Keep contract as internal v1 boundary; do not claim multi-engine production.
+
+### PROJECT-IO and REPORT-RAW — persistence, post-processing and reports
+
+- **Status:** Implemented; selected schema and raw-result paths verified.
+- **Intended use:** Local save/reopen/import/export for supported CESPROJ versions and inspection of documented raw result fields.
+- **Excluded use:** Permanent archival guarantee, complete offline/device acceptance, universal stress recovery, reproducibility certification.
+- **Evidence:** `src/project.test.ts`, `src/project-storage.test.ts`, `src/fem/solver-postprocess.test.ts`, `src/fem/stress-recovery.test.ts`, `src/fem/q4-path-probe.test.ts`, `src/fem/path-probe-export.test.ts`.
+- **Acceptance gates:** Browser/device lifecycle; version migration and backup/restore; end-to-end solve/report/export acceptance; report provenance; exact input/mesh/options/output hashes; reproducible machine-readable run manifest.
+- **Known limitations:** IndexedDB can be evicted; print-to-PDF depends on browser/OS; raw Gauss values are not automatically nodal recovered stresses.
+- **Open anomalies/risks:** No complete run manifest and no full end-to-end browser acceptance matrix.
+- **Owner/reviewer:** Civil project; product QA reviewer TBD.
+- **Promotion decision:** Keep implemented status; do not describe as a complete reproducibility package.
+
+### VALIDATION-2D — Physical validation
+
+- **Status:** Unsupported / not established.
+- **Intended use:** None claimed at present.
+- **Required future evidence:** Controlled specimen/test data; provenance and permitted use; measured material properties; boundary/load conditions; measurement uncertainty; like-for-like QoIs; model-form discrepancy analysis; bounded validation domain; independent review.
+- **Promotion decision:** Do not use “validated” for analytical solutions, MMS, published numerical benchmarks or code-to-code comparisons.
+
+## 4. Global qualification gate
+
+A capability may be promoted only after all applicable items are complete and recorded:
+
+1. Theory/formulation and intended-use scope reviewed.
+2. Element and assembly code verification passed.
+3. Patch/MMS/analytical evidence passed with fixed QoIs and tolerances.
+4. Mesh/solution verification passed for the declared mesh and parameter domain.
+5. Solver compatibility and failure modes are tested.
+6. Independent reference comparison is complete where applicable.
+7. Physical validation is complete when predictive physical claims require it.
+8. Post-processing and report semantics are documented.
+9. Reproducibility inputs, environment, outputs and workflow evidence are retained.
+10. Known limitations, unresolved anomalies and reviewer decision are recorded.
+
+## 5. Register maintenance
+
+For every capability-affecting change, update:
+- this register;
+- `civil-requirements-test-traceability.md`;
+- `known-limitations.md`;
+- the relevant benchmark/evidence report;
+- source tests and actual workflow/artifact references.
+
+Do not advance a status merely because code compiles, a UI control exists, a solver converges, or a test file is present.

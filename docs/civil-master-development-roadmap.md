@@ -313,9 +313,9 @@ Every automatic decision must be reviewable. The report must state the engine, v
 ## 7. Near-term execution backlog (ordered)
 
 The next implementation work should follow this order:
-1. audit and reconcile current main-branch status against these requirements and existing roadmap;
-2. create a requirements-to-tests traceability matrix for current CST/Q4 features;
-3. create a capability qualification register with exact status and intended-use boundaries;
+1. **Done 2026-12-02:** audit and reconcile current main-branch status against these requirements and existing roadmap; see [Civil capability audit](civil-capability-audit-2026-12-02.md).
+2. **Done 2026-12-02:** create the initial requirements-to-tests traceability matrix for current CST/Q4 and adjacent infrastructure; see [Requirements-to-test traceability](civil-requirements-test-traceability.md). The matrix records partial coverage and gaps; it is not a qualification claim.
+3. **Done 2026-12-02:** create the capability qualification register with exact status, intended-use boundaries, evidence and promotion gates; see [Capability qualification register](civil-capability-qualification-register.md).
 4. consolidate current benchmark definitions and artifacts into a reproducible index;
 5. close outstanding CI/runner execution gaps and obtain fresh, verifiable test evidence;
 6. audit current solver manager and document matrix-class limitations;
