@@ -1,6 +1,6 @@
 # AMD ordering qualification plan
 
-**Status:** the pinned C/WASM build, Worker bridge, generic sparse-Cholesky integration and Q4 benchmark harness are implemented in source. Worker message validation and lifecycle regression tests have been added; actual native/WASM execution remains pending because observed GitHub Actions jobs have not acquired a runner.  
+**Status:** the pinned C/WASM build, Worker bridge, generic sparse-Cholesky integration, Q4 benchmark harness and real Chromium Worker smoke are implemented. The dedicated workflow now acquires an Ubuntu runner and installs the pinned Emscripten SDK. Initial executions reached SuiteSparse CMake and failed because the optional no-BLAS configuration left `BLA_VENDOR` unset in upstream `SuiteSparse__blas_threading.cmake`; `build.sh` now supplies metadata-only `BLA_VENDOR=Generic` while BLAS remains disabled. Rerun [46936225955](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955) is pending. No AMD numerical/performance evidence is accepted until that run passes.  
 **Scope:** symmetric positive-definite reduced Q4 stiffness matrices used by sparse-direct Cholesky.
 
 ## 1. Findings
@@ -130,7 +130,7 @@ The following source files now implement the first end-to-end code path:
 - `src/fem/suitesparse-amd-solver.ts`: asynchronous generic sparse-Cholesky API; it waits for AMD, validates the result and then solves with the supplied permutation. There is no silent RCM fallback.
 - `src/fem/suitesparse-amd-wasm.integration.test.ts`: opt-in integration test that imports the actual generated Emscripten module and compares the resulting solution with Natural, RCM and the exact minimum-degree reference.
 
-The build pins SuiteSparse at commit `e202a5bcef55f5a780c26830ebd6ff13af193baf` and the emsdk repository at commit `a7c808831a666cc903fedb906c171a718cd97341` (tag `7.0.1`). The emsdk manifest separately pins the emscripten-releases toolchain revision to `9146b21a8350e85c9934cf570f7a6ceb7470623b`. The current CI job was observed with runner ID 0, no runner name and no steps, so neither the native compiler nor Emscripten has run in this repository yet. The code must not be described as build-verified until that workflow executes.
+The build pins SuiteSparse at commit `e202a5bcef55f5a780c26830ebd6ff13af193baf` and the emsdk repository at commit `a7c808831a666cc903fedb906c171a718cd97341` (tag `7.0.1`). The emsdk manifest separately pins the emscripten-releases toolchain revision to `9146b21a8350e85c9934cf570f7a6ceb7470623b`. The runner now executes the native and Emscripten toolchain; the first CMake failure is recorded in run 46935788347. A fix for the unset `BLA_VENDOR` has been committed, and the current rerun is 46936225955. The code remains unverified until the build, native/WASM smoke, Node integration and real Chromium Worker smoke all pass.
 
 The runtime expects `suitesparse-amd.mjs` and `suitesparse-amd.wasm` under the application's public `wasm/` directory. The dedicated workflow uploads those generated artifacts; deployment integration must copy them to that location. If the artifact is missing, the AMD call rejects explicitly and the caller can deliberately select RCM.
 
@@ -146,7 +146,7 @@ The real-WASM integration test now measures the same 12x12 structured SPD graph 
 - One warm-up and five measured repetitions are used per stage. The workflow extracts the JSON line into a dedicated artifact.
 - Every ordering must produce a bijection and numerically equivalent displacements with relative residual below 1e-11.
 
-The harness is authored and wired into CI, but it has not executed because the latest GitHub Actions job was assigned runner ID 0 and contained no steps. No timing, fill-reduction or speedup result is currently available. This graph fixture is not a Q4 finite-element reduced matrix; the Q4 benchmark remains a separate acceptance gate.
+The harness is authored and wired into CI. The earlier CMake failure prevented the integration stage from running; the `BLA_VENDOR=Generic` fix is awaiting rerun. No timing, fill-reduction or speedup result is currently available. This graph fixture is not a Q4 finite-element reduced matrix; the Q4 benchmark remains a separate acceptance gate.
 
 
 
@@ -163,7 +163,7 @@ The Q4 sparse solver now has a shared assembly/finalization pipeline so AMD does
 
 A dedicated opt-in Q4 integration test now loads the actual generated SuiteSparse AMD 3.3.4 WASM module and compares Natural, RCM, the exact minimum-degree reference and AMD on the same 12x4 Q4 cantilever. It also executes real AMD on a separate nonconforming Q4 mesh with an explicit hanging-node MPC, verifying the actual MPC/Dirichlet-reduced system. It checks residuals, force balance, displacement/reaction equivalence, factor nonzeros and fill-in, and emits a separate JSON artifact.
 
-**Evidence boundary:** the Q4 API, synthetic-permutation regression and real-WASM Q4 benchmark harness are committed. The real SuiteSparse WASM binary and Q4 benchmark have not executed because GitHub Actions jobs continue to fail before any runner steps (runner ID 0, empty runner name, zero steps). No actual AMD Q4 timing or performance ranking is available. The Q4 default remains unchanged.
+**Evidence boundary:** the Q4 API, synthetic-permutation regression, real-WASM Q4 benchmark harness and actual Chromium Worker smoke are committed. Earlier workflow attempts reached CMake and failed before building AMD; the unset-vendor workaround is pending verification in run 46936225955. No actual AMD Q4 timing or performance ranking is available. The Q4 default remains unchanged.
 
 
 
