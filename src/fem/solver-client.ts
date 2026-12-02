@@ -363,9 +363,6 @@ export function restoreCSTWorkspaceResult(
     nodalResidualMoment: requireFinite(moment.nodalResidualMomentNm, "nodal residual moment"),
     residual: requireFinite(moment.residualNm, "moment residual")
   };
-  if (data.elementFormulation === "bbar") {
-    throw new Error("B-bar Q4 results require a B-bar-aware workspace stress-recovery projection.");
-  }
   const freeDofResidual = requireFinite(data.solverDiagnostics?.absoluteResidual, "absolute solver residual");
   const base = {
     displacement, reactions, elements, freeDofResidual, forceBalance, momentBalance,
@@ -449,6 +446,9 @@ export function restoreQ4WorkspaceResult(
   if (!data.displacements || !data.reactions || !data.elementResults
     || data.elementResults.length !== model.elements.length || !data.equilibrium) {
     throw new Error("Q4 contract result is incomplete: displacement, reaction, element-state or equilibrium data is missing.");
+  }
+  if (data.elementFormulation === "bbar") {
+    throw new Error("B-bar Q4 results require a B-bar-aware workspace stress-recovery projection.");
   }
   const displacement = Object.fromEntries(data.displacements.map(item => [item.entityId, { ux: item.ux, uy: item.uy }]));
   const reactions = Object.fromEntries(data.reactions.map(item => [item.entityId, { rx: item.rx, ry: item.ry }]));
