@@ -149,6 +149,8 @@ The Q4 sparse-ordering benchmark now includes both an affine patch verification 
 
 The shared Q4 element kernel now applies an element-averaged volumetric strain-displacement operator for plane-strain stiffness assembly and Gauss-point recovery. The same operator is used by dense and sparse Q4 solves and exact natural-coordinate stress evaluation, so reported states remain consistent with the assembled formulation. The current regression evidence checks a distorted-element volumetric B-bar identity, an affine patch at nu=0.4999, dense/sparse agreement near incompressibility, and consistency between Gauss-point and exact natural-point stress recovery. These tests establish algebraic consistency for those cases only; they do not quantify locking reduction against an independent reference solution or establish robustness for arbitrary distortion. Shear locking in bending-dominated problems remains unresolved and requires a separate benchmark/formulation decision.
 
+The separate experimental Rust/WASM Q4 B-bar implementation now also has a divergence-free quadratic MMS on one smoothly warped mesh family (warp amplitudes +0.08/-0.06), with `nu=0.30, 0.45, 0.49, 0.499` and 2/4/8/16 divisions. Rust run [46956793115](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46956793115) passed 38 native tests, WASM release, Node Worker and real Chromium Worker; the fine-mesh displacement-error ratio at `nu=0.499` relative to `nu=0.30` was 0.99535 and observed final L2 orders were approximately 2.0. This supports the stated divergence-free test family only; it does not establish universal locking immunity, severe-distortion robustness, or independent-software validation.
+
 
 ## Solver contract validation scope
 
