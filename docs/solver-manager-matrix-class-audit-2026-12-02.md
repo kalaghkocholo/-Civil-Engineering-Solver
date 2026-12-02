@@ -111,7 +111,7 @@ No code algorithm was changed by this audit. The current bounded solver routes r
 
 The v1 contract already declares `SolverCapabilities.matrixClasses` and reports `solverDiagnostics.matrixClass`, but before the follow-up hardening the registry only validated that the capability field was an array and the orchestrator did not validate the returned matrix class. The request itself has no pre-dispatch matrix-class field, correctly reflecting that the reduced operator is not known until engine model preparation/assembly.
 
-The follow-up implementation now:
+The follow-up implementation is committed as `edba753b34e10281f5bab95af397a183d98911dd`; CI [46830301448](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46830301448) passed TypeScript validation, unit/integration tests and production bundling. It:
 - requires at least one recognized matrix-class capability at engine registration;
 - rejects unknown capability labels;
 - checks that every completed result reports a recognized matrix class declared by that engine;

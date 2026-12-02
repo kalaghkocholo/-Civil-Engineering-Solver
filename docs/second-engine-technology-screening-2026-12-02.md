@@ -37,7 +37,7 @@ Important WASM caveat: Rust's wasm32-unknown-unknown target supports core/alloc 
 References:
 - [faer sparse Cholesky module](https://docs.rs/faer/0.24.4/faer/sparse/linalg/cholesky/index.html)
 - [faer crate documentation and feature flags](https://docs.rs/faer/0.24.4/faer/)
-- [faer project repository](https://codeberg.org/faer-rs/faer)
+- [faer project repository](https://codeberg.org/sarah-quinones/faer)
 - [Rust wasm32-unknown-unknown target limitations](https://doc.rust-lang.org/rustc/platform-support/wasm32-unknown-unknown.html)
 - [Rust and WebAssembly / wasm-bindgen / wasm-pack documentation](https://rustwasm.github.io/docs.html)
 
