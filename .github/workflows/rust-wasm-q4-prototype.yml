@@ -32,6 +32,18 @@ jobs:
       - name: Generate dependency lockfile
         run: cargo generate-lockfile --manifest-path rust/wasm-q4-prototype/Cargo.toml
 
+      - name: Cache Cargo registry and target artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
+            rust/wasm-q4-prototype/target
+          key: ${{ runner.os }}-rust-wasm-${{ hashFiles('rust/wasm-q4-prototype/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-rust-wasm-
+
       - name: Verify native sparse LLT, Q4 element and affine patch tests
         run: cargo test --locked --manifest-path rust/wasm-q4-prototype/Cargo.toml
 

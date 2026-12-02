@@ -397,4 +397,78 @@ mod tests {
         assert!(q4_plane_stress_stiffness(nodes, 210.0e9, 0.5, 0.01).is_err());
         assert!(q4_plane_stress_stiffness(nodes, 210.0e9, 0.3, 0.0).is_err());
     }
+    #[test]
+    fn q4_shape_functions_interpolate_nodal_values() {
+        let natural_nodes = [
+            (-1.0, -1.0),
+            (1.0, -1.0),
+            (1.0, 1.0),
+            (-1.0, 1.0),
+        ];
+        for (node, (xi, eta)) in natural_nodes.into_iter().enumerate() {
+            let shape = q4_shape_functions(xi, eta);
+            for (index, value) in shape.into_iter().enumerate() {
+                let expected = if index == node { 1.0 } else { 0.0 };
+                assert!((value - expected).abs() < 1.0e-14);
+            }
+        }
+    }
+
+    #[test]
+    fn q4_stiffness_has_three_rigid_body_modes() {
+        let stiffness = q4_plane_stress_stiffness(unit_square(), 210.0e9, 0.3, 0.01).unwrap();
+        let matrix_scale = stiffness
+            .iter()
+            .flatten()
+            .map(|value| value.abs())
+            .fold(0.0_f64, f64::max);
+        let modes = [
+            [1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0],
+            [0.0, 0.0, 0.0, 1.0, -1.0, 1.0, -1.0, 0.0],
+        ];
+        for mode in modes {
+            let energy = 0.5
+                * (0..8)
+                    .map(|row| {
+                        (0..8)
+                            .map(|column| mode[row] * stiffness[row][column] * mode[column])
+                            .sum::<f64>()
+                    })
+                    .sum::<f64>();
+            let norm_squared = mode.iter().map(|value| value * value).sum::<f64>();
+            let tolerance = 1.0e-12 * matrix_scale * norm_squared;
+            assert!(
+                energy.abs() <= tolerance,
+                "rigid-body mode has nonzero strain energy {energy:e} (tol {tolerance:e})"
+            );
+        }
+    }
+
+    #[test]
+    fn q4_unit_square_stiffness_matches_analytic_reference_row() {
+        let stiffness = q4_plane_stress_stiffness(unit_square(), 210.0e9, 0.3, 0.01).unwrap();
+        // Closed-form reference for a unit square with E=210 GPa, nu=0.3,
+        // thickness=10 mm. The exact rational coefficients are scaled by 1e9.
+        let expected = [
+            27.0 / 26.0,
+            3.0 / 8.0,
+            -33.0 / 52.0,
+            -3.0 / 104.0,
+            -27.0 / 52.0,
+            -3.0 / 8.0,
+            3.0 / 26.0,
+            3.0 / 104.0,
+        ];
+        for column in 0..8 {
+            let reference = expected[column] * 1.0e9;
+            let tolerance = 5.0e-13 * reference.abs().max(1.0);
+            assert!(
+                (stiffness[0][column] - reference).abs() <= tolerance,
+                "K[0,{column}]={} differs from analytic reference {reference}",
+                stiffness[0][column]
+            );
+        }
+    }
+
 }
