@@ -36,6 +36,7 @@ jobs:
           lockfile="rust/wasm-q4-prototype/Cargo.lock"
           git ls-files --error-unmatch "$lockfile" >/dev/null
           test -s "$lockfile"
+          git diff --exit-code -- "$lockfile"
           sha256sum "$lockfile"
 
       - name: Cache Cargo registry and target artifacts
