@@ -130,6 +130,33 @@ describe("versioned solver contract", () => {
     })).toThrow(/explicit plane-stress or plane-strain/i);
   });
 
+  it("rejects Q4 edge tractions on internal interfaces and isolated nodes", () => {
+    const twoElementQ4 = {
+      nodes: [
+        { id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 },
+        { id: "E", x: 1, y: 1 }, { id: "D", x: 0, y: 1 },
+        { id: "C", x: 2, y: 0 }, { id: "F", x: 2, y: 1 }
+      ],
+      materials: q4.materials,
+      elements: [
+        { id: "Q1", nodes: ["A", "B", "E", "D"], material: "steel" },
+        { id: "Q2", nodes: ["B", "C", "F", "E"], material: "steel" }
+      ],
+      loads: [],
+      supports: [{ node: "A", ux: 0, uy: 0 }]
+    };
+    const envelope = { ...request.model, model: twoElementQ4 };
+    expect(() => validateSolverModelEnvelope({
+      ...envelope,
+      model: { ...twoElementQ4, edgeTractions: [{ id: "internal", element: "Q1", edge: 1, tx: 100, ty: 0 }] }
+    })).toThrow(/exterior boundary edge/i);
+
+    expect(() => validateSolverModelEnvelope({
+      ...envelope,
+      model: { ...twoElementQ4, nodes: [...twoElementQ4.nodes, { id: "ORPHAN", x: 3, y: 3 }] }
+    })).toThrow(/isolated nodes/i);
+  });
+
   it("rejects malformed element connectivity and duplicate quantities", () => {
     expect(() => validateSolverModelEnvelope({
       ...request.model, model: { ...q4, elements: [{ ...q4.elements[0], nodes: ["A", "B", "C"] }] }
