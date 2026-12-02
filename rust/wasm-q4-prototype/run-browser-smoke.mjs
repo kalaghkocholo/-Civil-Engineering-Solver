@@ -1,13 +1,78 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { chromium } from "playwright";
 
 const browser = await chromium.launch({
   headless: true,
-  args: ["--no-sandbox", "--disable-dev-shm-usage"]
+  args: ["--no-sandbox", "--disable-dev-shm-usage", "--enable-precise-memory-info"]
 });
 try {
   const page = await browser.newPage();
   const pageErrors = [];
+  const chromiumMemorySamples = new Map();
+  let activeChromiumSample = null;
+  let chromiumSampleTimer = null;
+
+  function sampleChromiumProcessMemory() {
+    const listing = execFileSync("ps", ["-eo", "pid=,rss=,args="], { encoding: "utf8" });
+    let rssBytes = 0;
+    let pssBytes = 0;
+    let pssAvailable = true;
+    let processCount = 0;
+    for (const line of listing.split("\n")) {
+      const match = line.trim().match(/^(\d+)\s+(\d+)\s+(.+)$/);
+      if (!match) continue;
+      const pid = Number(match[1]);
+      const args = match[3];
+      if (!/\/chrome-linux64\/chrome(?:\s|$)|\/chrome-headless-shell-linux64\/chrome-headless-shell(?:\s|$)/.test(args)) continue;
+      rssBytes += Number(match[2]) * 1024;
+      processCount += 1;
+      try {
+        const rollup = readFileSync("/proc/" + pid + "/smaps_rollup", "utf8");
+        const pss = rollup.match(/^Pss:\s+(\d+)\s+kB$/m);
+        if (pss) pssBytes += Number(pss[1]) * 1024;
+        else pssAvailable = false;
+      } catch {
+        pssAvailable = false;
+      }
+    }
+    if (activeChromiumSample && processCount > 0) {
+      activeChromiumSample.peakRssBytes = Math.max(activeChromiumSample.peakRssBytes, rssBytes);
+      activeChromiumSample.processCountPeak = Math.max(activeChromiumSample.processCountPeak, processCount);
+      if (pssAvailable) {
+        activeChromiumSample.peakPssBytes = Math.max(activeChromiumSample.peakPssBytes ?? 0, pssBytes);
+      } else {
+        activeChromiumSample.pssAvailable = false;
+      }
+    }
+  }
+
+  await page.exposeFunction("reportQ4ResourceBenchmarkPhase", (phase, divisions) => {
+    if (phase === "start") {
+      if (activeChromiumSample) throw new Error("A Chromium resource benchmark phase is already active.");
+      activeChromiumSample = {
+        divisions,
+        peakRssBytes: 0,
+        peakPssBytes: null,
+        pssAvailable: true,
+        processCountPeak: 0
+      };
+      sampleChromiumProcessMemory();
+      chromiumSampleTimer = setInterval(sampleChromiumProcessMemory, 25);
+      return;
+    }
+    if (phase !== "end" || !activeChromiumSample || activeChromiumSample.divisions !== divisions) {
+      throw new Error("Chromium resource benchmark phase end did not match its active mesh.");
+    }
+    clearInterval(chromiumSampleTimer);
+    chromiumSampleTimer = null;
+    sampleChromiumProcessMemory();
+    chromiumMemorySamples.set(divisions, { ...activeChromiumSample });
+    activeChromiumSample = null;
+  });
+
   page.on("pageerror", error => pageErrors.push(error.message));
   page.on("console", message => {
     if (message.type() === "error") pageErrors.push(message.text());
@@ -18,7 +83,7 @@ try {
   await page.waitForFunction(
     () => document.body.dataset.status === "passed" || document.body.dataset.status === "failed",
     null,
-    { timeout: 30_000 }
+    { timeout: 180_000 }
   );
   const status = await page.locator("body").getAttribute("data-status");
   const payloadText = await page.locator("#result").textContent();
@@ -38,7 +103,42 @@ try {
   assert.equal(envelopes.planeStrain.requestId, "browser-worker-q4-plane-strain-smoke");
   assert.notEqual(envelopes.planeStrain.results.stresses[0].components.zz, 0);
   assert.equal(envelopes.planeStrain.results.strains[0].components.zz, 0);
-  console.log("Real Chromium browser Worker plane-stress and plane-strain B-bar Q4 smokes passed.");
+  assert.equal(envelopes.resourceBenchmark.measurements.length, 3);
+
+  const measurements = envelopes.resourceBenchmark.measurements.map(measurement => {
+    const memory = chromiumMemorySamples.get(measurement.divisions);
+    assert.ok(memory && memory.peakRssBytes > 0,
+      "Chromium RSS was not sampled for " + measurement.divisions + "x" + measurement.divisions);
+    assert.ok(memory.processCountPeak > 0);
+    assert.ok(measurement.estimatedMemoryBytes <= measurement.maxMemoryBudgetBytes);
+    assert.ok(measurement.peakWasmLinearMemoryBytes <= measurement.maxWasmLinearMemoryBytes);
+    assert.ok(measurement.runtimeMsP95NearestRank >= measurement.runtimeMsMedian);
+    assert.ok(measurement.wallClockMsP95NearestRank >= measurement.wallClockMsMedian);
+    return {
+      ...measurement,
+      chromiumProcessRssSumPeakBytes: memory.peakRssBytes,
+      chromiumProcessPssSumPeakBytes: memory.pssAvailable ? memory.peakPssBytes : null,
+      chromiumProcessCountPeak: memory.processCountPeak
+    };
+  });
+
+  const resourceEvidence = {
+    ...envelopes.resourceBenchmark,
+    environment: {
+      browserVersion: browser.version(),
+      userAgent: await page.evaluate(() => navigator.userAgent),
+      chromiumProcessMemoryMethod: "25 ms sampling of Chromium process-tree RSS sum and /proc/<pid>/smaps_rollup PSS sum; RSS sum may double-count shared pages"
+    },
+    measurements
+  };
+  const evidencePath = process.env.Q4_RESOURCE_BENCHMARK_EVIDENCE_PATH;
+  if (evidencePath) {
+    mkdirSync(path.dirname(evidencePath), { recursive: true });
+    writeFileSync(evidencePath, JSON.stringify(resourceEvidence, null, 2));
+  }
+  console.log("Q4_RESOURCE_BENCHMARK_EVIDENCE_JSON=" + JSON.stringify(resourceEvidence));
+  console.log("Real Chromium browser Worker contract and resource benchmark passed.");
 } finally {
+  if (chromiumSampleTimer) clearInterval(chromiumSampleTimer);
   await browser.close();
 }

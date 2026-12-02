@@ -1,6 +1,6 @@
 import type { PlaneStressQ4Model } from "../domain/model";
 import type { SolverRequest } from "./solver-contract";
-import { solveQ4WithRustWasm } from "./rust-q4-wasm";
+import { disposeRustQ4WasmWorker, solveQ4WithRustWasm } from "./rust-q4-wasm";
 
 function q4Model(request: SolverRequest): PlaneStressQ4Model {
   if (request.model.analysis.elementFamily !== "q4-2d") {
@@ -93,6 +93,266 @@ function assertDisplacementsChanged(
   }
 }
 
+type ResourceBenchmarkPhase = "start" | "end";
+
+declare global {
+  interface Window {
+    reportQ4ResourceBenchmarkPhase?: (
+      phase: ResourceBenchmarkPhase,
+      divisions: number
+    ) => Promise<void>;
+  }
+}
+
+const RESOURCE_MAX_MEMORY_BYTES = 384 * 1024 * 1024;
+const RESOURCE_MAX_WASM_MEMORY_BYTES = 512 * 1024 * 1024;
+const RESOURCE_MAX_DOF = 5_000;
+const RESOURCE_MAX_RUNTIME_MS = 60_000;
+const RESOURCE_SAMPLE_COUNT = 7;
+
+function makeStructuredResourceRequest(divisions: number, requestId: string): SolverRequest {
+  const nodeId = (i: number, j: number) => "n-" + i + "-" + j;
+  const nodes: PlaneStressQ4Model["nodes"] = [];
+  const elements: PlaneStressQ4Model["elements"] = [];
+  const loads: PlaneStressQ4Model["loads"] = [];
+  const supports: PlaneStressQ4Model["supports"] = [];
+
+  for (let j = 0; j <= divisions; j += 1) {
+    for (let i = 0; i <= divisions; i += 1) {
+      nodes.push({ id: nodeId(i, j), x: i / divisions, y: j / divisions });
+    }
+  }
+
+  for (let j = 0; j < divisions; j += 1) {
+    for (let i = 0; i < divisions; i += 1) {
+      elements.push({
+        id: "e-" + i + "-" + j,
+        nodes: [
+          nodeId(i, j),
+          nodeId(i + 1, j),
+          nodeId(i + 1, j + 1),
+          nodeId(i, j + 1)
+        ],
+        material: "benchmark-steel"
+      });
+    }
+  }
+
+  for (let j = 0; j <= divisions; j += 1) {
+    loads.push({ node: nodeId(divisions, j), fx: 1_000 / (divisions + 1), fy: 0 });
+    supports.push({ node: nodeId(0, j), ux: 0, uy: j === 0 ? 0 : null });
+  }
+
+  const model: PlaneStressQ4Model = {
+    nodes,
+    materials: [{ id: "benchmark-steel", E: 210_000_000_000, nu: 0.3, thickness: 0.01 }],
+    elements,
+    loads,
+    supports
+  };
+
+  return {
+    requestId,
+    model: {
+      contractVersion: 1,
+      modelId: "rust-q4-resource-" + divisions,
+      units: "SI",
+      analysis: {
+        type: "linear-static",
+        elementFamily: "q4-2d",
+        formulation: "plane-stress",
+        elementFormulation: "standard"
+      },
+      model
+    },
+    quantities: ["displacement", "reaction", "stress", "strain", "strain-energy", "equilibrium"],
+    tolerances: {
+      relativeResidual: 1.0e-8,
+      absoluteResidual: 1.0e-6,
+      forceBalanceRelative: 1.0e-7
+    },
+    resourceLimits: {
+      maxDof: RESOURCE_MAX_DOF,
+      maxRuntimeMs: RESOURCE_MAX_RUNTIME_MS,
+      maxMemoryBytes: RESOURCE_MAX_MEMORY_BYTES
+    },
+    solverPreferences: { algorithm: "sparse-direct" }
+  };
+}
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 0
+    ? (sorted[middle - 1] + sorted[middle]) / 2
+    : sorted[middle];
+}
+
+function nearestRankP95(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.ceil(0.95 * sorted.length) - 1];
+}
+
+function pageJsHeapUsedBytes(): number | null {
+  const memory = (performance as Performance & {
+    memory?: { usedJSHeapSize?: number };
+  }).memory;
+  const value = memory?.usedJSHeapSize;
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function assertResourceEnvelope(
+  envelope: Awaited<ReturnType<typeof solveQ4WithRustWasm>>,
+  divisions: number
+): {
+  runtimeMs: number;
+  estimatedMemoryBytes: number;
+  peakWasmLinearMemoryBytes: number;
+  relativeResidual: number;
+  relativeForceImbalance: number;
+  relativeMomentImbalance: number;
+} {
+  const nodeCount = (divisions + 1) ** 2;
+  const elementCount = divisions ** 2;
+  const results = envelope.results;
+  const diagnostics = results?.solverDiagnostics;
+  const estimatedMemoryBytes = diagnostics?.estimatedMemoryBytes;
+  const peakWasmLinearMemoryBytes = diagnostics?.peakWasmLinearMemoryBytes;
+  const runtimeMs = diagnostics?.runtimeMs;
+  const relativeResidual = diagnostics?.relativeResidual;
+  const relativeForceImbalance = diagnostics?.relativeForceImbalance;
+  const relativeMomentImbalance = diagnostics?.relativeMomentImbalance;
+
+  if (envelope.status !== "completed" || !results || diagnostics?.converged !== true
+    || results.displacements?.length !== nodeCount
+    || results.stresses?.length !== elementCount * 4
+    || results.strains?.length !== elementCount * 4
+    || results.elementResults?.length !== elementCount
+    || results.elementResults.some(element => element.integrationPoints.length !== 4)
+    || !Number.isSafeInteger(estimatedMemoryBytes)
+    || (estimatedMemoryBytes as number) > RESOURCE_MAX_MEMORY_BYTES
+    || !Number.isSafeInteger(peakWasmLinearMemoryBytes)
+    || (peakWasmLinearMemoryBytes as number) < 64 * 1024
+    || (peakWasmLinearMemoryBytes as number) > RESOURCE_MAX_WASM_MEMORY_BYTES
+    || (peakWasmLinearMemoryBytes as number) % (64 * 1024) !== 0
+    || typeof runtimeMs !== "number" || !Number.isFinite(runtimeMs) || runtimeMs <= 0
+    || typeof relativeResidual !== "number" || !Number.isFinite(relativeResidual)
+    || typeof relativeForceImbalance !== "number" || !Number.isFinite(relativeForceImbalance)
+    || typeof relativeMomentImbalance !== "number" || !Number.isFinite(relativeMomentImbalance)) {
+    throw new Error("Rust Q4 resource benchmark returned an invalid result for "
+      + divisions + "x" + divisions + ": " + JSON.stringify(envelope));
+  }
+
+  return {
+    runtimeMs: runtimeMs as number,
+    estimatedMemoryBytes: estimatedMemoryBytes as number,
+    peakWasmLinearMemoryBytes: peakWasmLinearMemoryBytes as number,
+    relativeResidual: relativeResidual as number,
+    relativeForceImbalance: relativeForceImbalance as number,
+    relativeMomentImbalance: relativeMomentImbalance as number
+  };
+}
+
+async function runResourceBenchmark() {
+  const meshDivisions = [8, 24, 48];
+  const measurements = [];
+
+  for (const divisions of meshDivisions) {
+    disposeRustQ4WasmWorker();
+    if (window.reportQ4ResourceBenchmarkPhase) {
+      await window.reportQ4ResourceBenchmarkPhase("start", divisions);
+    }
+
+    let heapPeak = pageJsHeapUsedBytes();
+    const heapSampler = window.setInterval(() => {
+      const current = pageJsHeapUsedBytes();
+      if (current !== null) heapPeak = heapPeak === null ? current : Math.max(heapPeak, current);
+    }, 20);
+
+    try {
+      const warmupRequest = makeStructuredResourceRequest(divisions, "resource-" + divisions + "-warmup");
+      const warmupStart = performance.now();
+      const warmupEnvelope = await solveQ4WithRustWasm(warmupRequest, { timeoutMs: RESOURCE_MAX_RUNTIME_MS });
+      const warmupWallClockMs = performance.now() - warmupStart;
+      const warmup = assertResourceEnvelope(warmupEnvelope, divisions);
+
+      const runtimeSamples: number[] = [];
+      const wallClockSamples: number[] = [];
+      const wasmMemorySamples: number[] = [];
+      const estimatedMemorySamples: number[] = [];
+      const residualSamples: number[] = [];
+      const forceBalanceSamples: number[] = [];
+      const momentBalanceSamples: number[] = [];
+
+      for (let sample = 0; sample < RESOURCE_SAMPLE_COUNT; sample += 1) {
+        const sampleRequest = makeStructuredResourceRequest(
+          divisions,
+          "resource-" + divisions + "-sample-" + (sample + 1)
+        );
+        const startedAt = performance.now();
+        const envelope = await solveQ4WithRustWasm(sampleRequest, {
+          timeoutMs: RESOURCE_MAX_RUNTIME_MS
+        });
+        const wallClockMs = performance.now() - startedAt;
+        const metrics = assertResourceEnvelope(envelope, divisions);
+
+        runtimeSamples.push(metrics.runtimeMs);
+        wallClockSamples.push(wallClockMs);
+        wasmMemorySamples.push(metrics.peakWasmLinearMemoryBytes);
+        estimatedMemorySamples.push(metrics.estimatedMemoryBytes);
+        residualSamples.push(metrics.relativeResidual);
+        forceBalanceSamples.push(metrics.relativeForceImbalance);
+        momentBalanceSamples.push(metrics.relativeMomentImbalance);
+      }
+
+      measurements.push({
+        divisions,
+        nodeCount: (divisions + 1) ** 2,
+        elementCount: divisions ** 2,
+        dofCount: 2 * (divisions + 1) ** 2,
+        warmupRuntimeMs: warmup.runtimeMs,
+        warmupWallClockMs,
+        sampleCount: RESOURCE_SAMPLE_COUNT,
+        runtimeMsMedian: median(runtimeSamples),
+        runtimeMsP95NearestRank: nearestRankP95(runtimeSamples),
+        wallClockMsMedian: median(wallClockSamples),
+        wallClockMsP95NearestRank: nearestRankP95(wallClockSamples),
+        estimatedMemoryBytes: Math.max(...estimatedMemorySamples),
+        maxMemoryBudgetBytes: RESOURCE_MAX_MEMORY_BYTES,
+        peakWasmLinearMemoryBytes: Math.max(...wasmMemorySamples),
+        maxWasmLinearMemoryBytes: RESOURCE_MAX_WASM_MEMORY_BYTES,
+        pageJsHeapUsedBytesPeakObserved: heapPeak,
+        pageJsHeapUsedBytesAfterLastSample: pageJsHeapUsedBytes(),
+        relativeResidualMax: Math.max(...residualSamples),
+        relativeForceImbalanceMax: Math.max(...forceBalanceSamples),
+        relativeMomentImbalanceMax: Math.max(...momentBalanceSamples)
+      });
+    } finally {
+      window.clearInterval(heapSampler);
+      if (window.reportQ4ResourceBenchmarkPhase) {
+        await window.reportQ4ResourceBenchmarkPhase("end", divisions);
+      }
+      disposeRustQ4WasmWorker();
+    }
+  }
+
+  return {
+    study: "Rust Q4 sparse-LLT browser Worker resource benchmark",
+    formulation: "plane-stress standard Q4",
+    meshDivisions,
+    warmupPerMesh: 1,
+    measuredSamplesPerMesh: RESOURCE_SAMPLE_COUNT,
+    limits: {
+      maxDof: RESOURCE_MAX_DOF,
+      maxRuntimeMs: RESOURCE_MAX_RUNTIME_MS,
+      maxMemoryBytes: RESOURCE_MAX_MEMORY_BYTES,
+      maxWasmLinearMemoryBytes: RESOURCE_MAX_WASM_MEMORY_BYTES
+    },
+    pageHeapMeasurement: "Chromium performance.memory when exposed; main-page isolate only, not Worker heap",
+    measurements
+  };
+}
+
 void (async () => {
   const planeStress = await solveQ4WithRustWasm(request, { timeoutMs: 20_000 });
   assertCompleted(planeStress, request.requestId);
@@ -146,7 +406,8 @@ void (async () => {
   assertCompleted(bodyForce, bodyForceRequest.requestId);
   assertDisplacementsChanged(bodyForce, planeStress, "bodyForces");
 
-  output.textContent = JSON.stringify({ planeStress, planeStrain, edgeTraction, bodyForce });
+  const resourceBenchmark = await runResourceBenchmark();
+  output.textContent = JSON.stringify({ planeStress, planeStrain, edgeTraction, bodyForce, resourceBenchmark });
   document.body.dataset.status = "passed";
 })().catch(error => {
   output.textContent = error instanceof Error ? error.stack ?? error.message : String(error);

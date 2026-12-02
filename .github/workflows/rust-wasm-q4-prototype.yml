@@ -190,8 +190,18 @@ jobs:
           cat "${{ runner.temp }}/vite-rust-q4.log"
           exit 1
 
-      - name: Execute Rust Q4 in a real Chromium module Worker
+      - name: Execute Rust Q4 contract and resource benchmark in real Chromium
+        env:
+          Q4_RESOURCE_BENCHMARK_EVIDENCE_PATH: ${{ runner.temp }}/rust-q4-resource-benchmark-evidence.json
         run: node rust/wasm-q4-prototype/run-browser-smoke.mjs
+
+      - name: Upload Chromium resource benchmark evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-q4-resource-benchmark-${{ github.sha }}
+          path: ${{ runner.temp }}/rust-q4-resource-benchmark-evidence.json
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Stop Vite development server
         if: always()
