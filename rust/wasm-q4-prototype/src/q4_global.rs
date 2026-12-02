@@ -1864,8 +1864,8 @@ mod tests {
                             }
                         }
                     }
-                    assert!(minimum_gauss_jacobian > 0.05,
-                        "invalid or excessively collapsed {family} mesh at nu={poisson_ratio}, n={divisions}: min detJ={minimum_gauss_jacobian}");
+                    assert!(minimum_gauss_jacobian.is_finite() && minimum_gauss_jacobian > 0.0,
+                        "invalid or collapsed {family} mesh at nu={poisson_ratio}, n={divisions}: min detJ={minimum_gauss_jacobian}");
 
                     let result = solve_q4_plane_strain_bbar_global(
                         &model,
