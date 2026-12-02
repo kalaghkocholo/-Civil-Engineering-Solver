@@ -1012,6 +1012,163 @@ mod tests {
         assert!(validate_model(&model, load_test_options()).unwrap_err().contains("missing element"));
     }
 
+    fn manufactured_displacement(x: f64, y: f64) -> [f64; 2] {
+        let a = 0.02;
+        let b = -0.01;
+        let c = 0.015;
+        let d = 0.025;
+        [a * x * x + b * y * y, c * x * x + d * y * y]
+    }
+
+    fn manufactured_model(divisions: usize) -> Q4GlobalModel {
+        let material = Q4GlobalMaterial {
+            id: "mms-material".into(),
+            youngs_modulus_pa: 1.0,
+            poisson_ratio: 0.3,
+            thickness_m: 1.0,
+        };
+        let lambda = material.youngs_modulus_pa * material.poisson_ratio
+            / (1.0 - material.poisson_ratio * material.poisson_ratio);
+        let mu = material.youngs_modulus_pa / (2.0 * (1.0 + material.poisson_ratio));
+        let bx = -2.0 * (0.02 * (lambda + 2.0 * mu) + mu * -0.01);
+        let by = -2.0 * (mu * 0.015 + 0.025 * (lambda + 2.0 * mu));
+
+        let mut nodes = Vec::with_capacity((divisions + 1) * (divisions + 1));
+        for j in 0..=divisions {
+            for i in 0..=divisions {
+                nodes.push(Q4GlobalNode {
+                    id: format!("n-{i}-{j}"),
+                    x_m: i as f64 / divisions as f64,
+                    y_m: j as f64 / divisions as f64,
+                });
+            }
+        }
+        let node_id = |i: usize, j: usize| format!("n-{i}-{j}");
+        let mut elements = Vec::with_capacity(divisions * divisions);
+        let mut body_forces = Vec::with_capacity(divisions * divisions);
+        for j in 0..divisions {
+            for i in 0..divisions {
+                let id = format!("e-{i}-{j}");
+                elements.push(Q4GlobalElement {
+                    id: id.clone(),
+                    node_ids: [
+                        node_id(i, j),
+                        node_id(i + 1, j),
+                        node_id(i + 1, j + 1),
+                        node_id(i, j + 1),
+                    ],
+                    material_id: material.id.clone(),
+                });
+                body_forces.push(Q4GlobalBodyForce {
+                    id: format!("bf-{id}"),
+                    element_id: id,
+                    bx_n_per_m3: bx,
+                    by_n_per_m3: by,
+                });
+            }
+        }
+        let supports = nodes.iter().filter(|node| {
+            node.x_m == 0.0 || node.x_m == 1.0 || node.y_m == 0.0 || node.y_m == 1.0
+        }).map(|node| {
+            let exact = manufactured_displacement(node.x_m, node.y_m);
+            Q4GlobalSupport {
+                node_id: node.id.clone(),
+                ux_m: Some(exact[0]),
+                uy_m: Some(exact[1]),
+            }
+        }).collect();
+
+        Q4GlobalModel {
+            nodes,
+            materials: vec![material],
+            elements,
+            nodal_loads: Vec::new(),
+            supports,
+            edge_tractions: Vec::new(),
+            body_forces,
+        }
+    }
+
+    fn manufactured_relative_l2_error(
+        model: &Q4GlobalModel,
+        result: &Q4GlobalSolveResult,
+    ) -> f64 {
+        let node_indices: HashMap<&str, usize> = model.nodes.iter().enumerate()
+            .map(|(index, node)| (node.id.as_str(), index))
+            .collect();
+        let displacement_by_id: HashMap<&str, [f64; 2]> = result.displacements.iter()
+            .map(|value| (value.node_id.as_str(), [value.ux_m, value.uy_m]))
+            .collect();
+        let gauss = [
+            (-0.7745966692414834, 5.0 / 9.0),
+            (0.0, 8.0 / 9.0),
+            (0.7745966692414834, 5.0 / 9.0),
+        ];
+        let mut error_squared = 0.0;
+        let mut exact_squared = 0.0;
+        for element in &model.elements {
+            let indices = element.node_ids.each_ref().map(|id| node_indices[id.as_str()]);
+            let coordinates = indices.map(|index| {
+                let node = &model.nodes[index];
+                [node.x_m, node.y_m]
+            });
+            let length = characteristic_length(&coordinates).unwrap();
+            let determinant_tolerance = JACOBIAN_RELATIVE_TOLERANCE * length * length;
+            let nodal_displacement = element.node_ids.each_ref().map(|id| displacement_by_id[id.as_str()]);
+            for (xi, weight_xi) in gauss {
+                for (eta, weight_eta) in gauss {
+                    let shape = q4_shape_functions(xi, eta);
+                    let (_, determinant) = q4_physical_gradients(
+                        &coordinates, xi, eta, determinant_tolerance
+                    ).unwrap();
+                    let mut position = [0.0; 2];
+                    let mut numerical = [0.0; 2];
+                    for local_node in 0..4 {
+                        position[0] += shape[local_node] * coordinates[local_node][0];
+                        position[1] += shape[local_node] * coordinates[local_node][1];
+                        numerical[0] += shape[local_node] * nodal_displacement[local_node][0];
+                        numerical[1] += shape[local_node] * nodal_displacement[local_node][1];
+                    }
+                    let exact = manufactured_displacement(position[0], position[1]);
+                    let weight = weight_xi * weight_eta * determinant;
+                    error_squared += (
+                        (numerical[0] - exact[0]).powi(2)
+                            + (numerical[1] - exact[1]).powi(2)
+                    ) * weight;
+                    exact_squared += (exact[0].powi(2) + exact[1].powi(2)) * weight;
+                }
+            }
+        }
+        (error_squared / exact_squared).sqrt()
+    }
+
+    #[test]
+    fn quadratic_manufactured_solution_shows_second_order_l2_convergence() {
+        let mut errors = Vec::new();
+        for divisions in [2, 4, 8, 16] {
+            let model = manufactured_model(divisions);
+            let result = solve_q4_plane_stress_global(
+                &model,
+                Q4GlobalSolveOptions {
+                    max_dof: 1000,
+                    relative_residual_tolerance: 1.0e-8,
+                    absolute_residual_tolerance_n: 1.0e-8,
+                    force_balance_relative_tolerance: 1.0e-8,
+                    moment_balance_relative_tolerance: 1.0e-8,
+                },
+            ).unwrap();
+            assert!(result.converged, "MMS solve did not converge at {divisions} divisions");
+            assert!(result.relative_residual <= 1.0e-8);
+            assert!(result.force_residual_n <= 1.0e-8);
+            assert!(result.moment_residual_nm.abs() <= 1.0e-8);
+            errors.push(manufactured_relative_l2_error(&model, &result));
+        }
+        assert!(errors.windows(2).all(|pair| pair[1] < pair[0]));
+        let observed_order = (errors[2] / errors[3]).ln() / 2.0_f64.ln();
+        assert!(observed_order > 1.7, "observed L2 order {observed_order} is below expected Q4 rate");
+        assert!(observed_order < 2.3, "observed L2 order {observed_order} is above expected Q4 rate");
+    }
+
     #[test]
     fn two_element_sparse_assembly_solves_affine_patch_with_nonzero_prescribed_values() {
         let (model, expected_internal) = two_element_patch_model();
