@@ -5,6 +5,7 @@ use faer::{Mat, Side};
 use wasm_bindgen::prelude::*;
 
 pub mod q4_global;
+pub mod contract;
 pub use q4_global::*;
 
 pub(crate) const GAUSS_POINT: f64 = 0.57735026918962576451;

@@ -1,0 +1,533 @@
+//! Contract-v1 JSON boundary for the experimental Rust Q4 plane-stress engine.
+//!
+//! The adapter intentionally supports only standard Q4 plane stress with
+//! nodal loads and prescribed nodal displacements. Unsupported contract
+//! features are rejected explicitly rather than silently ignored.
+
+use serde::Deserialize;
+use serde_json::{json, Map, Value};
+use wasm_bindgen::prelude::*;
+
+use crate::q4_global::{
+    solve_q4_plane_stress_global, Q4GlobalElement, Q4GlobalMaterial, Q4GlobalModel,
+    Q4GlobalNodalLoad, Q4GlobalNode, Q4GlobalSolveOptions, Q4GlobalSupport,
+};
+
+const ENGINE_ID: &str = "rust-faer-q4";
+const ENGINE_VERSION: &str = "0.1.0";
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ContractRequest {
+    request_id: String,
+    model: ContractModelEnvelope,
+    quantities: Vec<String>,
+    tolerances: ContractTolerances,
+    resource_limits: ContractResourceLimits,
+    #[serde(default)]
+    solver_preferences: Option<ContractSolverPreferences>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ContractModelEnvelope {
+    contract_version: u32,
+    model_id: String,
+    units: String,
+    analysis: ContractAnalysis,
+    model: ContractQ4Model,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ContractAnalysis {
+    #[serde(rename = "type")]
+    analysis_type: String,
+    element_family: String,
+    formulation: String,
+    #[serde(default)]
+    element_formulation: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ContractQ4Model {
+    nodes: Vec<ContractNode>,
+    materials: Vec<ContractMaterial>,
+    elements: Vec<ContractElement>,
+    loads: Vec<ContractLoad>,
+    supports: Vec<ContractSupport>,
+    #[serde(default)]
+    edge_tractions: Vec<Value>,
+    #[serde(default)]
+    body_forces: Vec<Value>,
+}
+
+#[derive(Deserialize)]
+struct ContractNode {
+    id: String,
+    x: f64,
+    y: f64,
+}
+
+#[derive(Deserialize)]
+struct ContractMaterial {
+    id: String,
+    #[serde(rename = "E")]
+    youngs_modulus_pa: f64,
+    nu: f64,
+    thickness: f64,
+}
+
+#[derive(Deserialize)]
+struct ContractElement {
+    id: String,
+    nodes: [String; 4],
+    material: String,
+}
+
+#[derive(Deserialize)]
+struct ContractLoad {
+    node: String,
+    fx: f64,
+    fy: f64,
+}
+
+#[derive(Deserialize)]
+struct ContractSupport {
+    node: String,
+    ux: Option<f64>,
+    uy: Option<f64>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ContractTolerances {
+    relative_residual: f64,
+    #[serde(default)]
+    absolute_residual: Option<f64>,
+    force_balance_relative: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ContractResourceLimits {
+    max_dof: usize,
+    #[serde(default)]
+    max_runtime_ms: Option<u64>,
+    #[serde(default)]
+    max_memory_bytes: Option<u64>,
+}
+
+#[derive(Deserialize)]
+struct ContractSolverPreferences {
+    algorithm: String,
+    #[serde(default)]
+    ordering: Option<String>,
+}
+
+fn envelope(
+    request_id: &str,
+    model_id: &str,
+    status: &str,
+    diagnostics: Vec<Value>,
+    results: Option<Value>,
+) -> Value {
+    let mut value = json!({
+        "contractVersion": 1,
+        "requestId": request_id,
+        "modelId": model_id,
+        "engine": { "engineId": ENGINE_ID, "engineVersion": ENGINE_VERSION },
+        "status": status,
+        "diagnostics": diagnostics
+    });
+    if let Some(results) = results {
+        value["results"] = results;
+    }
+    value
+}
+
+fn failure(
+    request_id: &str,
+    model_id: &str,
+    status: &str,
+    code: &str,
+    message: impl Into<String>,
+) -> Value {
+    envelope(
+        request_id,
+        model_id,
+        status,
+        vec![json!({
+            "code": code,
+            "severity": "error",
+            "message": message.into()
+        })],
+        None,
+    )
+}
+
+#[cfg(target_arch = "wasm32")]
+fn start_clock() -> f64 {
+    js_sys::Date::now()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn start_clock() -> std::time::Instant {
+    std::time::Instant::now()
+}
+
+#[cfg(target_arch = "wasm32")]
+fn elapsed_ms(started: f64) -> f64 {
+    (js_sys::Date::now() - started).max(0.0)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn elapsed_ms(started: std::time::Instant) -> f64 {
+    started.elapsed().as_secs_f64() * 1000.0
+}
+
+fn execute_contract_request(request: ContractRequest) -> Value {
+    let request_id = request.request_id.as_str();
+    let model_id = request.model.model_id.as_str();
+
+    if request_id.trim().is_empty() || model_id.trim().is_empty() {
+        return failure(request_id, model_id, "failed", "invalid-envelope-id",
+            "requestId and modelId must be non-empty strings.");
+    }
+    if request.model.contract_version != 1 || request.model.units != "SI" {
+        return failure(request_id, model_id, "failed", "unsupported-contract",
+            "The Rust Q4 adapter requires contractVersion 1 and SI units.");
+    }
+    if request.model.analysis.analysis_type != "linear-static"
+        || request.model.analysis.element_family != "q4-2d"
+        || request.model.analysis.formulation != "plane-stress"
+    {
+        return failure(request_id, model_id, "failed", "unsupported-analysis",
+            "The Rust Q4 adapter supports only linear-static q4-2d plane-stress analysis.");
+    }
+    if let Some(formulation) = request.model.analysis.element_formulation.as_deref() {
+        if formulation != "standard" && formulation != "auto" {
+            return failure(request_id, model_id, "failed", "unsupported-element-formulation",
+                format!("Q4 element formulation {formulation} is not implemented by the Rust engine."));
+        }
+    }
+    if !request.model.model.edge_tractions.is_empty()
+        || !request.model.model.body_forces.is_empty()
+    {
+        return failure(request_id, model_id, "failed", "unsupported-load-type",
+            "The Rust Q4 adapter currently supports nodal loads only; edge tractions and body forces are rejected.");
+    }
+    if request.quantities.is_empty()
+        || request.quantities.iter().any(|quantity| !matches!(
+            quantity.as_str(),
+            "displacement" | "reaction" | "stress" | "strain" | "strain-energy" | "equilibrium"
+        ))
+    {
+        return failure(request_id, model_id, "failed", "invalid-quantities",
+            "At least one valid contract-v1 quantity is required.");
+    }
+    if let Some(preferences) = request.solver_preferences.as_ref() {
+        if preferences.algorithm != "automatic" && preferences.algorithm != "sparse-direct" {
+            return failure(request_id, model_id, "failed", "unsupported-solver-preference",
+                format!("The Rust Q4 engine supports automatic or sparse-direct; received {}.", preferences.algorithm));
+        }
+        if let Some(ordering) = preferences.ordering.as_deref() {
+            return failure(request_id, model_id, "failed", "unsupported-ordering",
+                format!("The Rust Q4 engine does not expose an ordering override; received {ordering}."));
+        }
+    }
+    if request.resource_limits.max_memory_bytes.is_some() {
+        return failure(request_id, model_id, "resource-limit", "memory-budget-unavailable",
+            "This prototype cannot enforce a caller-supplied memory budget; no solve was started.");
+    }
+
+    let dof_count = match request.model.model.nodes.len().checked_mul(2) {
+        Some(value) => value,
+        None => return failure(request_id, model_id, "resource-limit", "dof-count-overflow",
+            "The model degree-of-freedom count overflowed the supported integer range."),
+    };
+    if request.resource_limits.max_dof == 0 || dof_count > request.resource_limits.max_dof {
+        return failure(request_id, model_id, "resource-limit", "max-dof-exceeded",
+            format!("The model requires {dof_count} DOFs; maxDof is {}.", request.resource_limits.max_dof));
+    }
+
+    let model = Q4GlobalModel {
+        nodes: request.model.model.nodes.into_iter().map(|node| Q4GlobalNode {
+            id: node.id, x_m: node.x, y_m: node.y
+        }).collect(),
+        materials: request.model.model.materials.into_iter().map(|material| Q4GlobalMaterial {
+            id: material.id,
+            youngs_modulus_pa: material.youngs_modulus_pa,
+            poisson_ratio: material.nu,
+            thickness_m: material.thickness,
+        }).collect(),
+        elements: request.model.model.elements.into_iter().map(|element| Q4GlobalElement {
+            id: element.id, node_ids: element.nodes, material_id: element.material
+        }).collect(),
+        nodal_loads: request.model.model.loads.into_iter().map(|load| Q4GlobalNodalLoad {
+            node_id: load.node, fx_n: load.fx, fy_n: load.fy
+        }).collect(),
+        supports: request.model.model.supports.into_iter().map(|support| Q4GlobalSupport {
+            node_id: support.node, ux_m: support.ux, uy_m: support.uy
+        }).collect(),
+    };
+
+    let absolute_tolerance = request.tolerances.absolute_residual.unwrap_or(1.0e-8);
+    let options = Q4GlobalSolveOptions {
+        max_dof: request.resource_limits.max_dof,
+        relative_residual_tolerance: request.tolerances.relative_residual,
+        absolute_residual_tolerance_n: absolute_tolerance,
+        force_balance_relative_tolerance: request.tolerances.force_balance_relative,
+        moment_balance_relative_tolerance: request.tolerances.force_balance_relative,
+    };
+
+    let started = start_clock();
+    let solved = match solve_q4_plane_stress_global(&model, options) {
+        Ok(result) => result,
+        Err(message) => return failure(request_id, model_id, "failed", "q4-solve-failed", message),
+    };
+    let runtime_ms = elapsed_ms(started);
+    if !runtime_ms.is_finite() {
+        return failure(request_id, model_id, "failed", "invalid-runtime", "The runtime clock returned a non-finite value.");
+    }
+
+    let mut result_data = Map::new();
+    if request.quantities.iter().any(|quantity| quantity == "displacement") {
+        result_data.insert("displacements".to_string(), json!(
+            solved.displacements.iter().map(|value| json!({
+                "entityId": value.node_id, "ux": value.ux_m, "uy": value.uy_m
+            })).collect::<Vec<_>>()
+        ));
+    }
+    if request.quantities.iter().any(|quantity| quantity == "reaction") {
+        result_data.insert("reactions".to_string(), json!(
+            solved.reactions.iter().map(|value| json!({
+                "entityId": value.node_id, "rx": value.rx_n, "ry": value.ry_n
+            })).collect::<Vec<_>>()
+        ));
+    }
+    if request.quantities.iter().any(|quantity| quantity == "stress") {
+        result_data.insert("stresses".to_string(), json!(
+            solved.element_results.iter().flat_map(|element| {
+                element.gauss_points.iter().map(move |point| json!({
+                    "entityId": element.element_id,
+                    "location": "gauss-point",
+                    "position": { "x": point.x_m, "y": point.y_m },
+                    "components": {
+                        "xx": point.stress_xx_pa, "yy": point.stress_yy_pa,
+                        "zz": 0.0, "xy": point.stress_xy_pa
+                    }
+                }))
+            }).collect::<Vec<_>>()
+        ));
+    }
+    if request.quantities.iter().any(|quantity| quantity == "strain") {
+        result_data.insert("strains".to_string(), json!(
+            solved.element_results.iter().flat_map(|element| {
+                element.gauss_points.iter().map(move |point| json!({
+                    "entityId": element.element_id,
+                    "location": "gauss-point",
+                    "components": {
+                        "xx": point.strain_xx, "yy": point.strain_yy,
+                        "xy": point.engineering_gamma_xy
+                    }
+                }))
+            }).collect::<Vec<_>>()
+        ));
+    }
+    if request.quantities.iter().any(|quantity| quantity == "stress" || quantity == "strain") {
+        result_data.insert("elementResults".to_string(), json!(
+            solved.element_results.iter().map(|element| json!({
+                "entityId": element.element_id,
+                "measure": element.area_m2,
+                "integrationPoints": element.gauss_points.iter().map(|point| json!({
+                    "naturalCoordinates": { "xi": point.xi, "eta": point.eta },
+                    "jacobianDeterminant": point.det_jacobian_m2,
+                    "position": { "x": point.x_m, "y": point.y_m },
+                    "stress": {
+                        "xx": point.stress_xx_pa, "yy": point.stress_yy_pa,
+                        "zz": 0.0, "xy": point.stress_xy_pa
+                    },
+                    "strain": {
+                        "xx": point.strain_xx, "yy": point.strain_yy,
+                        "xy": point.engineering_gamma_xy
+                    },
+                    "equivalentStress": point.von_mises_pa
+                })).collect::<Vec<_>>()
+            })).collect::<Vec<_>>()
+        ));
+    }
+    if request.quantities.iter().any(|quantity| quantity == "strain-energy") {
+        result_data.insert("strainEnergyJ".to_string(), json!(solved.strain_energy_j));
+    }
+    if request.quantities.iter().any(|quantity| quantity == "equilibrium") {
+        result_data.insert("equilibrium".to_string(), json!({
+            "forceResidualN": solved.force_residual_n,
+            "forceResidualComponentsN": {
+                "x": solved.force_residual_components_n[0],
+                "y": solved.force_residual_components_n[1]
+            },
+            "momentResidualNm": solved.moment_residual_nm,
+            "relativeForceImbalance": solved.relative_force_imbalance
+        }));
+    }
+
+    let mut solver_diagnostics = json!({
+        "matrixClass": "spd",
+        "matrixClassBasis": "factorization-observed",
+        "method": "faer-sparse-llt",
+        "relativeResidual": solved.relative_residual,
+        "absoluteResidual": solved.absolute_residual_n,
+        "runtimeMs": runtime_ms,
+        "converged": solved.converged
+    });
+    if !solved.converged {
+        solver_diagnostics["stopReason"] = json!("residual-or-equilibrium-tolerance");
+    }
+    result_data.insert("solverDiagnostics".to_string(), solver_diagnostics);
+
+    let mut diagnostics = Vec::new();
+    if request.model.analysis.element_formulation.as_deref() == Some("auto") {
+        diagnostics.push(json!({
+            "code": "automatic-formulation-resolved",
+            "severity": "info",
+            "message": "The experimental Rust engine resolved auto to the standard Q4 formulation."
+        }));
+    }
+    if !solved.converged {
+        diagnostics.push(json!({
+            "code": "numerical-tolerance-not-met",
+            "severity": "error",
+            "message": "The solve completed but residual or global equilibrium diagnostics exceeded the requested tolerances."
+        }));
+    }
+
+    let mut status = if solved.converged { "completed" } else { "failed" };
+    if request.resource_limits.max_runtime_ms.is_some_and(|limit| runtime_ms > limit as f64) {
+        status = "resource-limit";
+        diagnostics.push(json!({
+            "code": "runtime-budget-exceeded",
+            "severity": "error",
+            "message": "The solve exceeded maxRuntimeMs. This synchronous prototype detects the limit after completion and cannot pre-empt the solve."
+        }));
+    }
+
+    envelope(
+        request_id,
+        model_id,
+        status,
+        diagnostics,
+        Some(Value::Object(result_data)),
+    )
+}
+
+/// Execute a contract-v1 JSON request. Returns a JSON result envelope.
+#[wasm_bindgen]
+pub fn solve_q4_plane_stress_contract(request_json: &str) -> Result<String, JsValue> {
+    let request: ContractRequest = serde_json::from_str(request_json)
+        .map_err(|error| JsValue::from_str(&format!("invalid solver request JSON: {error}")))?;
+    let result = execute_contract_request(request);
+    serde_json::to_string(&result)
+        .map_err(|error| JsValue::from_str(&format!("failed to serialize solver result: {error}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn valid_request() -> ContractRequest {
+        let request = json!({
+            "requestId": "rust-q4-contract-test",
+            "model": {
+                "contractVersion": 1,
+                "modelId": "single-q4-tension",
+                "units": "SI",
+                "analysis": {
+                    "type": "linear-static",
+                    "elementFamily": "q4-2d",
+                    "formulation": "plane-stress",
+                    "elementFormulation": "standard"
+                },
+                "model": {
+                    "nodes": [
+                        { "id": "n1", "x": 0.0, "y": 0.0 },
+                        { "id": "n2", "x": 1.0, "y": 0.0 },
+                        { "id": "n3", "x": 1.0, "y": 1.0 },
+                        { "id": "n4", "x": 0.0, "y": 1.0 }
+                    ],
+                    "materials": [
+                        { "id": "steel", "E": 210000000000.0, "nu": 0.3, "thickness": 0.01 }
+                    ],
+                    "elements": [
+                        { "id": "e1", "nodes": ["n1", "n2", "n3", "n4"], "material": "steel" }
+                    ],
+                    "loads": [
+                        { "node": "n2", "fx": 115384.61538461539, "fy": 0.0 },
+                        { "node": "n3", "fx": 115384.61538461539, "fy": 0.0 }
+                    ],
+                    "supports": [
+                        { "node": "n1", "ux": 0.0, "uy": 0.0 },
+                        { "node": "n4", "ux": 0.0, "uy": -0.00003 }
+                    ]
+                }
+            },
+            "quantities": ["displacement", "reaction", "stress", "strain", "strain-energy", "equilibrium"],
+            "tolerances": {
+                "relativeResidual": 1.0e-10,
+                "absoluteResidual": 1.0e-7,
+                "forceBalanceRelative": 1.0e-10
+            },
+            "resourceLimits": { "maxDof": 100 },
+            "solverPreferences": { "algorithm": "sparse-direct" }
+        });
+        serde_json::from_value(request).unwrap()
+    }
+
+    #[test]
+    fn contract_v1_adapter_returns_a_complete_q4_result_envelope() {
+        let response = execute_contract_request(valid_request());
+        assert_eq!(response["contractVersion"], 1);
+        assert_eq!(response["requestId"], "rust-q4-contract-test");
+        assert_eq!(response["modelId"], "single-q4-tension");
+        assert_eq!(response["engine"]["engineId"], ENGINE_ID);
+        assert_eq!(response["status"], "completed");
+        assert_eq!(response["results"]["displacements"].as_array().unwrap().len(), 4);
+        assert_eq!(response["results"]["reactions"].as_array().unwrap().len(), 2);
+        assert_eq!(response["results"]["stresses"].as_array().unwrap().len(), 4);
+        assert_eq!(response["results"]["strains"].as_array().unwrap().len(), 4);
+        assert_eq!(response["results"]["elementResults"][0]["integrationPoints"].as_array().unwrap().len(), 4);
+        assert!(response["results"]["solverDiagnostics"]["converged"].as_bool().unwrap());
+        assert!(response["results"]["solverDiagnostics"]["runtimeMs"].as_f64().unwrap() >= 0.0);
+    }
+
+    #[test]
+    fn contract_v1_adapter_rejects_plane_strain_and_non_nodal_loads() {
+        let mut request = valid_request();
+        request.model.analysis.formulation = "plane-strain".to_string();
+        let response = execute_contract_request(request);
+        assert_eq!(response["status"], "failed");
+        assert_eq!(response["diagnostics"][0]["code"], "unsupported-analysis");
+
+        let mut request = valid_request();
+        request.model.model.edge_tractions.push(json!({ "tx": 1.0, "ty": 0.0 }));
+        let response = execute_contract_request(request);
+        assert_eq!(response["status"], "failed");
+        assert_eq!(response["diagnostics"][0]["code"], "unsupported-load-type");
+    }
+
+    #[test]
+    fn contract_v1_adapter_enforces_dof_and_memory_budgets() {
+        let mut request = valid_request();
+        request.resource_limits.max_dof = 4;
+        let response = execute_contract_request(request);
+        assert_eq!(response["status"], "resource-limit");
+        assert_eq!(response["diagnostics"][0]["code"], "max-dof-exceeded");
+
+        let mut request = valid_request();
+        request.resource_limits.max_memory_bytes = Some(1024);
+        let response = execute_contract_request(request);
+        assert_eq!(response["status"], "resource-limit");
+        assert_eq!(response["diagnostics"][0]["code"], "memory-budget-unavailable");
+    }
+}
