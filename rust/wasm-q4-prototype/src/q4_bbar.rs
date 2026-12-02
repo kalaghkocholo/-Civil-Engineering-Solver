@@ -236,14 +236,21 @@ mod tests {
     }
 
     #[test]
-    fn plane_strain_bbar_has_exactly_three_rigid_modes_on_regular_and_skew_cells() {
-        let cases = [
+    fn plane_strain_bbar_has_exactly_three_rigid_modes_without_hourglass_modes_across_geometry_and_nu_sweep() {
+        let geometries = [
             unit_square(),
             [[0.0, 0.0], [1.4, 0.1], [1.2, 1.1], [-0.1, 0.9]],
+            [[0.0, 0.0], [1.8, 0.0], [1.25, 1.0], [-0.15, 0.85]],
         ];
-        for nodes in cases {
-            let stiffness = q4_plane_strain_bbar_stiffness(nodes, 210.0e9, 0.3, 0.01).unwrap();
-            assert_exactly_three_rigid_modes_and_no_hourglass_modes(&stiffness, &nodes);
+        // Include a near-incompressible material point without reaching the
+        // singular constitutive limit nu = 0.5.
+        for poisson_ratio in [0.3, 0.45, 0.49] {
+            for nodes in geometries {
+                let stiffness = q4_plane_strain_bbar_stiffness(
+                    nodes, 210.0e9, poisson_ratio, 0.01
+                ).unwrap();
+                assert_exactly_three_rigid_modes_and_no_hourglass_modes(&stiffness, &nodes);
+            }
         }
     }
 
