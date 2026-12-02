@@ -5,17 +5,18 @@ This crate is an isolated experimental numerical kernel. It is not registered as
 ## Implemented gates
 
 - **P0:** native sparse LLT smoke, wasm32 release build and no-Rayon feature check.
-- **P0b:** wasm-bindgen Node wrapper executed in a separate Node Worker. This currently tests only the exported sparse 2×2 probe, not the global Q4 solve.
+- **P0b:** wasm-bindgen Node wrapper executed in a separate Node Worker. The smoke checks the sparse 2×2 LLT probe and calls the exported contract-v1 Q4 JSON adapter on a one-element affine tension case; it verifies nodal displacements, Gauss-point stresses and the result envelope.
 - **P1:** independent four-node bilinear Q4 plane-stress element stiffness kernel: shape functions, natural derivatives, physical gradients, positive-Jacobian validation and 2×2 Gauss integration. Tests cover nodal interpolation, partition/derivative identities, symmetry, positive energy, three rigid-body modes, analytic stiffness-row reference and invalid geometry/material rejection.
 - **P2:** one-element affine displacement patch with constant Gauss-point strain/stress and consistent nodal internal forces.
 - **P3:** `solve_q4_plane_stress_global` assembles multiple Q4 elements into a sparse global matrix, eliminates prescribed displacement DOFs, solves the reduced SPD system with faer LLT, and returns nodal displacements, support reactions, residual, strain energy, force/moment balance and per-element four-point Gauss stress/strain/energy records. A two-element/six-node affine patch with nonzero prescribed displacements passes.
+- **P4 — contract-v1 adapter:** `solve_q4_plane_stress_contract` accepts a JSON `SolverRequest` envelope and returns a JSON `SolverResultEnvelope`. It maps Q4 SI nodes/materials/elements/nodal loads/supports, filters requested quantities, reports observed sparse-LLT diagnostics, and is exercised from the Node Worker smoke.
 
 ## Current limitations
 
 - Standard 2D plane stress only; no plane strain, EAS5, Pian–Sumihara, B-bar, Q8/Q9 or other element families.
 - Nodal loads and prescribed nodal displacements only. Body-force and edge-traction integration are not implemented.
-- No contract-v1 JSON request/result adapter; the global solve is a pure Rust API and is not exported through wasm-bindgen.
-- Node Worker smoke calls only the sparse LLT probe. Actual browser Worker integration, cancellation and app bundling are still open.
+- Contract-v1 adapter is intentionally bounded: standard plane-stress Q4 only; plane strain and non-standard Q4 formulations are rejected. Edge tractions/body forces and solver ordering overrides are rejected. Only automatic/sparse-direct preferences are accepted.
+- A caller-supplied memory budget is rejected because this prototype cannot yet enforce it; maxRuntimeMs is checked after synchronous completion and cannot pre-empt execution. Actual browser Worker integration, cancellation and app bundling are still open.
 - No arbitrary MPC/hanging-node constraints, contact, nonlinear response, modal/dynamic analysis or 3D.
 - The sparse LLT path requires an SPD reduced stiffness matrix. Underconstrained/non-SPD systems fail explicitly; there is no silent dense fallback or TypeScript retry.
 - Keep this crate experimental until global MMS, TypeScript cross-engine comparison, resource qualification and contract conformance pass.
