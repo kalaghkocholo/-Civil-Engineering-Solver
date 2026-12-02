@@ -14,13 +14,16 @@ const add=():((x:number)=>number)=>{let a=mul();while(peek()?.type==="operator"&
 const fn=add();if(i!==ts.length)throw new Error(`Unexpected token "${peek()?.value}". Check the expression syntax.`);return x=>{const v=fn(x);if(!Number.isFinite(v))throw new Error(`The integrand is not finite at x = ${x.toPrecision(6)}.`);return v;};}
 const RULES:Record<GaussRuleOrder,{nodes:number[];weights:number[]}>={
 1:{nodes:[0],weights:[2]},2:{nodes:[-1/Math.sqrt(3),1/Math.sqrt(3)],weights:[1,1]},3:{nodes:[-Math.sqrt(3/5),0,Math.sqrt(3/5)],weights:[5/9,8/9,5/9]}};
-export function integrateGaussLegendre(integrand:string,a:number,b:number,order:GaussRuleOrder):GaussIntegralResult{if(!Number.isFinite(a)||!Number.isFinite(b))throw new Error("Integration limits must be finite numbers.");const f=compileIntegrand(integrand),rule=RULES[order],mid=(a+b)/2,half=(b-a)/2;const evaluations=rule.nodes.map((xi,i)=>{const x=mid+half*xi,fx=f(x),w=rule.weights[i];return{subinterval:1,naturalCoordinate:xi,physicalCoordinate:x,weight:w,functionValue:fx,weightedValue:half*w*fx};});const value=evaluations.reduce((s,p)=>s+p.weightedValue,0);if(!Number.isFinite(value))throw new Error("The integral result is not finite.");return{method:"composite",order,lowerBound:a,upperBound:b,subintervals:1,value,evaluations};}
+function intervalMidpoint(a:number,b:number):number{const difference=b-a;return Number.isFinite(difference)?a+difference/2:a/2+b/2;}
+function intervalHalfLength(a:number,b:number):number{const difference=b-a;return Number.isFinite(difference)?difference/2:b/2-a/2;}
+function intervalPanelWidth(a:number,b:number,count:number):number{const difference=b-a;return Number.isFinite(difference)?difference/count:b/count-a/count;}
+export function integrateGaussLegendre(integrand:string,a:number,b:number,order:GaussRuleOrder):GaussIntegralResult{if(!Number.isFinite(a)||!Number.isFinite(b))throw new Error("Integration limits must be finite numbers.");const f=compileIntegrand(integrand),rule=RULES[order],mid=intervalMidpoint(a,b),half=intervalHalfLength(a,b);const evaluations=rule.nodes.map((xi,i)=>{const x=mid+half*xi,fx=f(x),w=rule.weights[i];return{subinterval:1,naturalCoordinate:xi,physicalCoordinate:x,weight:w,functionValue:fx,weightedValue:half*w*fx};});const value=evaluations.reduce((s,p)=>s+p.weightedValue,0);if(!Number.isFinite(value))throw new Error("The integral result is not finite.");return{method:"composite",order,lowerBound:a,upperBound:b,subintervals:1,value,evaluations};}
 export type GaussRefinementEstimate={coarse:GaussIntegralResult;refined:GaussIntegralResult;absoluteDifference:number;relativeDifferencePercent:number|null};
 export function integrateCompositeGaussLegendre(integrand:string,a:number,b:number,order:GaussRuleOrder,subintervals:number):GaussIntegralResult{
 if(!Number.isInteger(subintervals)||subintervals<1||subintervals>1000)throw new Error("Subinterval count must be an integer between 1 and 1000.");
 if(!Number.isFinite(a)||!Number.isFinite(b))throw new Error("Integration limits must be finite numbers.");
-const evaluate=compileIntegrand(integrand),rule=RULES[order],panelWidth=(b-a)/subintervals,evaluations:GaussEvaluationPoint[]=[];
-for(let panel=0;panel<subintervals;panel++){const panelA=a+panel*panelWidth,panelB=panel===subintervals-1?b:a+(panel+1)*panelWidth,midpoint=(panelA+panelB)/2,halfLength=(panelB-panelA)/2;
+const evaluate=compileIntegrand(integrand),rule=RULES[order],panelWidth=intervalPanelWidth(a,b,subintervals),evaluations:GaussEvaluationPoint[]=[];
+for(let panel=0;panel<subintervals;panel++){const panelA=a+panel*panelWidth,panelB=panel===subintervals-1?b:a+(panel+1)*panelWidth,midpoint=intervalMidpoint(panelA,panelB),halfLength=intervalHalfLength(panelA,panelB);
 rule.nodes.forEach((naturalCoordinate,index)=>{const physicalCoordinate=midpoint+halfLength*naturalCoordinate,functionValue=evaluate(physicalCoordinate),weight=rule.weights[index];evaluations.push({subinterval:panel+1,naturalCoordinate,physicalCoordinate,weight,functionValue,weightedValue:halfLength*weight*functionValue});});}
 const value=evaluations.reduce((sum,p)=>sum+p.weightedValue,0);if(!Number.isFinite(value))throw new Error("The integral result is not finite.");
 return{method:"composite",order,lowerBound:a,upperBound:b,subintervals,value,evaluations};}
@@ -40,7 +43,7 @@ export function integrateAdaptiveGaussLegendre(integrand:string,a:number,b:numbe
  const minimumEvaluations=34+order*3;if(!Number.isInteger(maxEvaluations)||maxEvaluations<minimumEvaluations||maxEvaluations>200000)throw new Error(`Evaluation budget must be an integer between ${minimumEvaluations} and 200000.`);
  const evaluate=compileIntegrand(integrand),rule=RULES[order];let totalEvaluations=0,validationEvaluations=0,acceptedError=0,leafCount=0;const validationWarnings:string[]=[];
  const panel=(left:number,right:number):{value:number;points:GaussEvaluationPoint[]}=>{
-  const mid=(left+right)/2,half=(right-left)/2,points=rule.nodes.map((xi,index)=>{
+  const mid=intervalMidpoint(left,right),half=intervalHalfLength(left,right),points=rule.nodes.map((xi,index)=>{
    if(totalEvaluations>=maxEvaluations)throw new Error(`Adaptive integration stopped: evaluation budget (${maxEvaluations}) exhausted before meeting tolerance.`);
    const x=mid+half*xi,fx=evaluate(x),weight=rule.weights[index];totalEvaluations++;
    return{subinterval:0,naturalCoordinate:xi,physicalCoordinate:x,weight,functionValue:fx,weightedValue:half*weight*fx};
@@ -101,10 +104,10 @@ export function integrateCompositeGaussKronrod15(integrand:string,a:number,b:num
  const x=[0.9914553711208126,0.9491079123427585,0.8648644233597691,0.7415311855993945,0.5860872354676911,0.4058451513773972,0.2077849550078985,0];
  const wk=[0.02293532201052922,0.06309209262997855,0.1047900103222502,0.1406532597155259,0.1690047266392679,0.1903505780647854,0.2044329400752989,0.2094821410847278];
  const wg=[0.1294849661688697,0.2797053914892766,0.3818300505051189,0.4179591836734694];
- const panelWidth=(b-a)/subintervals;
+ const panelWidth=intervalPanelWidth(a,b,subintervals);
  let value=0,embeddedGaussValue=0,evaluations=0;
  for(let panel=0;panel<subintervals;panel++){
-  const left=a+panel*panelWidth,right=panel===subintervals-1?b:a+(panel+1)*panelWidth,mid=(left+right)/2,half=(right-left)/2;
+  const left=a+panel*panelWidth,right=panel===subintervals-1?b:a+(panel+1)*panelWidth,mid=intervalMidpoint(left,right),half=intervalHalfLength(left,right);
   let kronrod=0,gauss=0;
   for(let i=0;i<8;i++){
    if(i===7){const v=f(mid);evaluations++;kronrod+=wk[i]*v;gauss+=wg[3]*v;continue;}
