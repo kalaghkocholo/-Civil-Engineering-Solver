@@ -1660,6 +1660,10 @@ mod tests {
 
         for poisson_ratio in poisson_ratios {
             let mut displacement_errors = Vec::new();
+            let mut strain_errors = Vec::new();
+            let mut stress_errors = Vec::new();
+            let mut energy_errors = Vec::new();
+            let mut volumetric_strains = Vec::new();
             let mut levels = Vec::new();
             for divisions in mesh_levels {
                 let model = divergence_free_mms_model(divisions, poisson_ratio, distortion);
@@ -1699,6 +1703,10 @@ mod tests {
                 );
 
                 displacement_errors.push(relative_l2_displacement);
+                strain_errors.push(relative_l2_strain);
+                stress_errors.push(relative_l2_stress);
+                energy_errors.push(relative_energy_error);
+                volumetric_strains.push(max_abs_volumetric_strain);
                 levels.push(serde_json::json!({
                     "divisions": divisions,
                     "nodes": model.nodes.len(),
@@ -1721,6 +1729,14 @@ mod tests {
                 displacement_errors.windows(2).all(|pair| pair[1] < pair[0]),
                 "B-bar displacement error must decrease monotonically for nu={poisson_ratio}: {displacement_errors:?}"
             );
+            assert!(strain_errors.windows(2).all(|pair| pair[1] < pair[0]),
+                "B-bar strain error must decrease monotonically for nu={poisson_ratio}: {strain_errors:?}");
+            assert!(stress_errors.windows(2).all(|pair| pair[1] < pair[0]),
+                "B-bar stress error must decrease monotonically for nu={poisson_ratio}: {stress_errors:?}");
+            assert!(energy_errors.windows(2).all(|pair| pair[1] < pair[0]),
+                "B-bar energy error must decrease monotonically for nu={poisson_ratio}: {energy_errors:?}");
+            assert!(volumetric_strains.windows(2).all(|pair| pair[1] < pair[0]),
+                "B-bar volumetric strain error must decrease monotonically for nu={poisson_ratio}: {volumetric_strains:?}");
             let observed_orders: Vec<f64> = displacement_errors.windows(2)
                 .map(|pair| (pair[0] / pair[1]).ln() / 2.0_f64.ln())
                 .collect();
@@ -1747,8 +1763,8 @@ mod tests {
         let near_incompressible_error = *fine_mesh_displacement_errors.last().unwrap();
         let near_incompressible_error_ratio = near_incompressible_error / baseline_error;
         assert!(
-            near_incompressible_error_ratio.is_finite(),
-            "near-incompressible displacement error ratio must be finite"
+            near_incompressible_error_ratio.is_finite() && near_incompressible_error_ratio <= 1.10,
+            "near-incompressible fine-mesh displacement error ratio {near_incompressible_error_ratio} exceeds the 1.10 no-locking regression threshold"
         );
 
         let evidence = serde_json::json!({
@@ -1775,7 +1791,7 @@ mod tests {
             "acceptance": {
                 "allPoissonRatiosShowMonotoneL2Reduction": true,
                 "allFinalObservedOrdersWithinRange": true,
-                "nearIncompressibleErrorRatioIsFinite": true
+                "nearIncompressibleErrorRatioAtMost1_10": true
             }
         });
         println!("Q4_PLANE_STRAIN_BBAR_LOCKING_EVIDENCE_JSON={}", evidence);
