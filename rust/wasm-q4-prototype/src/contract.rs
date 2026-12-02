@@ -1,8 +1,9 @@
-//! Contract-v1 JSON boundary for the experimental Rust Q4 plane-stress engine.
+//! Contract-v1 JSON boundary for the experimental Rust Q4 2D linear-static engine.
 //!
-//! The adapter intentionally supports only standard Q4 plane stress with
-//! nodal loads and prescribed nodal displacements. Unsupported contract
-//! features are rejected explicitly rather than silently ignored.
+//! The adapter supports standard Q4 plane stress and B-bar plane strain,
+//! including nodal loads, exterior-edge tractions, element body forces and
+//! prescribed nodal displacements. Unsupported contract features are rejected
+//! explicitly rather than silently ignored.
 
 use serde::{Deserialize, Deserializer};
 use serde_json::{json, Map, Value};

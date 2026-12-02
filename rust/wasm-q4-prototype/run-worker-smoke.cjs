@@ -2,6 +2,16 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const { Worker } = require("node:worker_threads");
 
+function displacementsChanged(candidate, baseline) {
+  const reference = new Map((baseline.results && baseline.results.displacements || [])
+    .map(value => [value.entityId, value]));
+  return (candidate.results && candidate.results.displacements || []).some(value => {
+    const original = reference.get(value.entityId);
+    return !original || Math.abs(value.ux - original.ux) > 1e-14
+      || Math.abs(value.uy - original.uy) > 1e-14;
+  });
+}
+
 const worker = new Worker(path.join(__dirname, "smoke-worker.cjs"));
 let receivedResult = false;
 const timeout = setTimeout(() => {
@@ -26,6 +36,10 @@ worker.once("message", payload => {
     assert.equal(payload.contract.stressCount, 4);
     assert.equal(payload.contract.gaussPointCount, 4);
     assert.equal(payload.contract.converged, true);
+    assert.equal(payload.loadActions && payload.loadActions.edgeTractionChanged, true,
+      "camelCase edgeTractions did not affect the compiled WASM solution");
+    assert.equal(payload.loadActions && payload.loadActions.bodyForceChanged, true,
+      "camelCase bodyForces did not affect the compiled WASM solution");
     const topRight = payload.contract.displacements.find(value => value.entityId === "n3");
     assert.ok(Math.abs(topRight.ux - 1.0e-4) < 1.0e-12, "WASM Q4 displacement differs from affine reference");
     assert.ok(Math.abs(topRight.uy + 3.0e-5) < 1.0e-12, "WASM Q4 transverse displacement differs from affine reference");

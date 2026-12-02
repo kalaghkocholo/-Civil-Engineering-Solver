@@ -51,6 +51,28 @@ try {
   if (envelope.status !== "completed") {
     throw new Error("Q4 plane-stress contract solve failed: " + JSON.stringify(envelope.diagnostics));
   }
+  const edgeTractionRequest = JSON.parse(JSON.stringify(request));
+  edgeTractionRequest.requestId = "node-worker-q4-edge-traction-smoke";
+  edgeTractionRequest.model.modelId = "node-worker-q4-edge-traction";
+  edgeTractionRequest.model.model.edgeTractions = [{
+    id: "top-traction", element: "e1", edge: 2, tx: 100.0, ty: -50.0
+  }];
+  const edgeTractionEnvelope = JSON.parse(wasm.solve_q4_contract(JSON.stringify(edgeTractionRequest)));
+  if (edgeTractionEnvelope.status !== "completed") {
+    throw new Error("Q4 edge-traction JSON contract solve failed: " + JSON.stringify(edgeTractionEnvelope.diagnostics));
+  }
+
+  const bodyForceRequest = JSON.parse(JSON.stringify(request));
+  bodyForceRequest.requestId = "node-worker-q4-body-force-smoke";
+  bodyForceRequest.model.modelId = "node-worker-q4-body-force";
+  bodyForceRequest.model.model.bodyForces = [{
+    id: "gravity", element: "e1", bx: 2.0, by: -3.0
+  }];
+  const bodyForceEnvelope = JSON.parse(wasm.solve_q4_contract(JSON.stringify(bodyForceRequest)));
+  if (bodyForceEnvelope.status !== "completed") {
+    throw new Error("Q4 body-force JSON contract solve failed: " + JSON.stringify(bodyForceEnvelope.diagnostics));
+  }
+
   const planeStrainRequest = JSON.parse(JSON.stringify(request));
   planeStrainRequest.requestId = "node-worker-q4-plane-strain-smoke";
   planeStrainRequest.model.modelId = "node-worker-single-q4-plane-strain";
@@ -76,6 +98,10 @@ try {
       elementFormulation: planeStrainEnvelope.results.elementFormulation,
       stressZz: planeStrainEnvelope.results.stresses[0].components.zz,
       strainZz: planeStrainEnvelope.results.strains[0].components.zz
+    },
+    loadActions: {
+      edgeTractionChanged: displacementsChanged(edgeTractionEnvelope, envelope),
+      bodyForceChanged: displacementsChanged(bodyForceEnvelope, envelope)
     }
   });
   parentPort.close();
