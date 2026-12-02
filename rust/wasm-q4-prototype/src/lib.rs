@@ -450,7 +450,7 @@ mod tests {
         let stiffness = q4_plane_stress_stiffness(unit_square(), 210.0e9, 0.3, 0.01).unwrap();
         // Closed-form reference for a unit square with E=210 GPa, nu=0.3,
         // thickness=10 mm. The exact rational coefficients are scaled by 1e9.
-        let expected = [
+        let expected: [f64; 8] = [
             27.0 / 26.0,
             3.0 / 8.0,
             -33.0 / 52.0,
