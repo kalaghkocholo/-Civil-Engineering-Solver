@@ -5,6 +5,7 @@ use faer::{Mat, Side};
 use wasm_bindgen::prelude::*;
 
 pub mod q4_global;
+pub mod q4_bbar;
 pub mod contract;
 pub use q4_global::*;
 
