@@ -87,7 +87,7 @@ The current CI workflow ignores Markdown/documentation-only changes. This index 
 ### P0 — sparse library and target smoke
 
 - Native faer sparse LLT probe, wasm32 release build and faer no-Rayon feature check pass.
-- The prototype pins faer 0.24.4 and wasm-bindgen 0.2.130. `rust/wasm-q4-prototype/Cargo.lock` is now committed at `c7bdeedbc512c8fb452b03b55b8481e5f3367c41` (SHA-256 `4b90f28eaaf295c4a930ae16aca3c24db05463d2442db03ad067e5a9c0febec4`). Workflow run [46935220132](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46935220132) confirmed lockfile commit, `cargo test --locked`, and the locked wasm32 release build.
+- The prototype pins faer 0.24.4 and wasm-bindgen 0.2.130. `rust/wasm-q4-prototype/Cargo.lock` is committed at `c7bdeedbc512c8fb452b03b55b8481e5f3367c41` (SHA-256 `4b90f28eaaf295c4a930ae16aca3c24db05463d2442db03ad067e5a9c0febec4`). Workflow run [46935220132](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46935220132) confirmed locked native tests and wasm32 build. The final workflow uses `contents: read`, asserts that the lockfile is tracked, and never pushes commits or regenerates dependencies; this read-only hardening is being re-run.
 
 ### P0b — Node Worker ABI and Q4 contract smoke
 
