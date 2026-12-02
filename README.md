@@ -71,6 +71,7 @@ The long-term product objective and execution policy are governed by these docum
 
 - [Scientific & Engineering Requirements](docs/civil-scientific-engineering-requirements.md)
 - [Verification, Validation & Qualification Plan](docs/civil-verification-validation-qualification-plan.md)
+- [Q4 Research-to-Execution Verification Register](docs/q4-research-to-execution-verification-register.md)
 - [Q8 Distorted-Mesh Research & Verification Plan](docs/q8-distorted-mesh-research-and-verification-plan.md)
 - [Master Development Roadmap](docs/civil-master-development-roadmap.md)
 
