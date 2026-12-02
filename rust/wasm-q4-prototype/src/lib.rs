@@ -127,6 +127,33 @@ pub(crate) fn q4_physical_gradients(
     Ok((physical, determinant))
 }
 
+/// Validate the full bilinear Q4 mapping domain, not only the quadrature points.
+///
+/// For a bilinear isoparametric Q4 map, det(J) is affine over the reference
+/// square. Checking all four corners therefore catches a sign change/fold
+/// that can be missed when all four 2x2 Gauss points happen to remain positive.
+/// Gauss points are checked as well because they are the actual integration
+/// locations and use the same scale-aware singularity tolerance.
+pub(crate) fn validate_q4_jacobian_domain(
+    nodes: &[[f64; 2]; 4],
+    determinant_tolerance: f64,
+) -> Result<(), String> {
+    let samples = [
+        (-1.0, -1.0),
+        (1.0, -1.0),
+        (1.0, 1.0),
+        (-1.0, 1.0),
+        (-GAUSS_POINT, -GAUSS_POINT),
+        (GAUSS_POINT, -GAUSS_POINT),
+        (GAUSS_POINT, GAUSS_POINT),
+        (-GAUSS_POINT, GAUSS_POINT),
+    ];
+    for (xi, eta) in samples {
+        q4_physical_gradients(nodes, xi, eta, determinant_tolerance)?;
+    }
+    Ok(())
+}
+
 /// Build the 8x8 Q4 plane-stress element stiffness matrix using 2x2 Gauss
 /// integration. The element must be finite, counter-clockwise and non-degenerate.
 pub fn q4_plane_stress_stiffness(
@@ -151,17 +178,7 @@ pub fn q4_plane_stress_stiffness(
         return Err("Q4 element scale is outside the supported numeric range.".to_string());
     }
 
-    // For a bilinear Q4 map det(J) is affine over the reference square.
-    // Check all corners to reject folded/degenerate geometry, then check all
-    // integration points before assembling the stiffness matrix.
-    let geometry_samples = [
-        (-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0),
-        (-GAUSS_POINT, -GAUSS_POINT), (GAUSS_POINT, -GAUSS_POINT),
-        (GAUSS_POINT, GAUSS_POINT), (-GAUSS_POINT, GAUSS_POINT),
-    ];
-    for (xi, eta) in geometry_samples {
-        q4_physical_gradients(&nodes, xi, eta, determinant_tolerance)?;
-    }
+    validate_q4_jacobian_domain(&nodes, determinant_tolerance)?;
 
     let constitutive_scale = youngs_modulus / (1.0 - poisson_ratio * poisson_ratio);
     let constitutive = [
