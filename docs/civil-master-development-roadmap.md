@@ -316,7 +316,7 @@ The next implementation work should follow this order:
 1. **Done 2026-12-02:** audit and reconcile current main-branch status against these requirements and existing roadmap; see [Civil capability audit](civil-capability-audit-2026-12-02.md).
 2. **Done 2026-12-02:** create the initial requirements-to-tests traceability matrix for current CST/Q4 and adjacent infrastructure; see [Requirements-to-test traceability](civil-requirements-test-traceability.md). The matrix records partial coverage and gaps; it is not a qualification claim.
 3. **Done 2026-12-02:** create the capability qualification register with exact status, intended-use boundaries, evidence and promotion gates; see [Capability qualification register](civil-capability-qualification-register.md).
-4. consolidate current benchmark definitions and artifacts into a reproducible index;
+4. **Done 2026-12-02:** consolidate current benchmark definitions, workflow runs and retained artifacts into [the Civil benchmark and evidence index](civil-benchmark-evidence-index.md). The index records evidence scope and retention caveats; it is not a qualification certificate.
 5. close outstanding CI/runner execution gaps and obtain fresh, verifiable test evidence;
 6. audit current solver manager and document matrix-class limitations;
 7. complete the second-engine technology decision prototype only after baseline contract tests exist;
