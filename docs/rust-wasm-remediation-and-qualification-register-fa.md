@@ -1,0 +1,81 @@
+# دفتر ممیزی، اصلاح و احراز صلاحیت Rust/WASM
+
+**تاریخ ممیزی:** ۲ دسامبر ۲۰۲۶  
+**مخزن:** `kalaghkocholo/-Civil-Engineering-Solver`  
+**شاخه‌ی کاری:** `main` — بدون ایجاد شاخه‌ی جدید  
+**وضعیت کلی:** نمونه‌ی Rust/WASM برای ارزیابی کنترل‌شده؛ خارج از حل‌گر تولیدی و خارج از ثبت Production در Solver Registry.
+
+این سند مرجع اجراییِ وضعیت Rust/WASM است. این سند جایگزین مبانی علمی و برنامه‌ی کلان پروژه نیست؛ آن‌ها را به کد، آزمون، شواهد CI و موانع پذیرش پیوند می‌دهد.
+
+## ۱. تصمیم‌های حاکم
+
+1. هدف از Rust/WASM، داشتن یک پیاده‌سازی مستقل برای مقایسه‌ی عددی و کارایی است؛ نه صرفاً ساخت موفق WASM.
+2. قرارداد `Solver Contract v1` مرز تبادل داده است. هیچ اشاره‌گر، کلاس، شیء Worker یا view حافظه‌ی WASM نباید از این مرز عبور کند.
+3. Rust/WASM تا عبور از دروازه‌های Verification، مقایسه‌ی مستقل، سازگاری قرارداد، امنیت استقرار و qualification منابع، در حل‌گر تولیدی ثبت نمی‌شود.
+4. اجرای موفق CI یا همگرایی حل‌گر به‌تنهایی اثبات صحت فیزیکی، اعتبارسنجی تجربی یا صلاحیت برای طراحی سازه نیست.
+5. تغییرات این مسیر مستقیم روی `main` ثبت می‌شوند؛ شاخه‌ی کاری جداگانه ساخته نمی‌شود.
+
+## ۲. یافته‌های ممیزی و اقدام اصلاحی
+
+| شناسه | یافته | اقدام | وضعیت |
+|---|---|---|---|
+| RUST-01 | مسیر B-bar دترمینان ژاکوبین را فقط در نقاط گاوس بررسی می‌کرد؛ هندسه‌ای ممکن است در هر چهار نقطه‌ی گاوس مثبت ولی در گوشه‌ی مرجع منفی باشد. | تابع مشترک `validate_q4_jacobian_domain` برای چهار گوشه و چهار نقطه‌ی گاوس اضافه شد؛ مسیرهای Q4 استاندارد و B-bar از آن استفاده می‌کنند. آزمون رگرسیون هم در سطح المان و هم حل‌گر سراسری اضافه شد. | کد و آزمون ثبت شده؛ اجرای Rust CI جدید لازم است. |
+| RUST-02 | `Cargo.lock` فقط داخل CI تولید و در artifact نگهداری می‌شد؛ وابستگی‌های انتقالی در مخزن تثبیت نشده بودند. | Workflow طوری تغییر کرد که در صورت نبود lockfile آن را تولید و روی `main` commit کند؛ سپس تست و build فقط با `--locked` اجرا می‌شوند. | Workflow اصلاح شده؛ commit شدن lockfile و سبز شدن run جدید باید تأیید شود. |
+| RUST-03 | اسناد مختلف از نظر وضعیت Plane-Strain MMS هماهنگ نبودند؛ fixture و آزمون مقایسه وجود داشت ولی برخی اسناد آن را هنوز «باز» می‌دانستند. | Benchmark Evidence Index، Capability Register، Traceability و Roadmap با شواهد موجود به‌روز شدند. | اصلاح اسناد ثبت شده است. |
+| RUST-04 | مستندات می‌گفتند `maxRuntimeMs` پس از حل بررسی می‌شود؛ کد فعلی در واقع درخواست دارای `maxRuntimeMs` یا `maxMemoryBytes` را پیش از شروع حل رد می‌کند. | README و اسناد شواهد با رفتار واقعی کد هم‌راستا شدند. | اصلاح اسناد ثبت شده است. |
+| RUST-05 | وجود Worker و قرارداد می‌توانست با «ادغام Production» اشتباه گرفته شود. | صریحاً ثبت شد که Rust در Registry تولیدی ثبت نشده و فقط API آزمایشی opt-in دارد. | مرز معماری حفظ و در اسناد روشن شد. |
+
+## ۳. نقشه‌ی دروازه‌های فنی و شواهد
+
+| Gate | دامنه | شواهد موجود | وضعیت |
+|---|---|---|---|
+| P0 | sparse LLT، هدف wasm32، غیرفعال بودن Rayon | native probe، wasm32 release build، feature check | موفق در اجراهای ثبت‌شده |
+| P0b | Node Worker و ABI/JSON contract | حل sparse probe و یک Q4 contract request در Node Worker | موفق در run 46841015636 |
+| P0c | مرورگر و Worker واقعی | اجرای Chromium در Vite development server، بارگذاری web-target WASM و حل Q4 | موفق؛ Production CSP و base path هنوز باز |
+| P1 | صحت المان Q4 | توابع شکل، مشتقات، ژاکوبین، سختی، انرژی، مودهای صلب و آزمون‌های هندسی | شواهد موجود؛ آزمون جدید گوشه‌ی ژاکوبین منتظر CI |
+| P2 | affine patch تک‌المانی | کرنش/تنش ثابت و نیروهای داخلی سازگار | موفق در gateهای Rust ثبت‌شده |
+| P3 | مونتاژ و حل سراسری sparse Q4 | دو المان، قیود جابه‌جایی غیرصفر، واکنش، residual، انرژی، تعادل، بار حجمی و traction چهار لبه | موفق در run 46844715748 |
+| P4 | JSON adapter مطابق Contract v1 | SI، node/material/element، nodal/body/edge loads، supports، quantity filtering و diagnostics | موفق در runهای ثبت‌شده؛ محدود به Q4 اعلام‌شده |
+| P5-PS | Plane-stress MMS و مقایسه با TypeScript | چهار شبکه‌ی 2/4/8/16؛ خطای L2 و مرتبه‌ی همگرایی | Rust run 46845771676؛ مقایسه‌ی cross-engine در CI run 46930314752 |
+| P5-PE | Plane-strain B-bar MMS | چهار شبکه؛ مقایسه‌ی روند و مرتبه با TypeScript standard Q4، بدون برابر فرض‌کردن خطاهای نقطه‌ای | Rust run 46848253943؛ cross-engine test در CI run 46930314752 |
+
+### شواهد MMS
+
+- Plane Stress: خطای نسبی L2 در چهار شبکه به‌صورت یکنواخت کاهش می‌یابد و مرتبه‌ی مشاهده‌شده‌ی نهایی حدود ۲ است. اختلاف نسبی خطای Rust و TypeScript در چهار شبکه‌ی یکسان در آزمون ثبت‌شده حداکثر حدود (3.8\times10^{-13}) بوده است.
+- Plane Strain: Rust از B-bar و TypeScript از standard fully-integrated Q4 استفاده می‌کند. چون این دو فرمول‌بندی یکسان نیستند، آزمون فقط کاهش یکنواخت خطا، تعادل و مرتبه‌ی همگرایی را مقایسه می‌کند؛ برابری pointwise error ادعا نمی‌شود.
+- CI cross-engine run 46930314752: تعداد 614 آزمون موفق و 7 آزمون gated/skip؛ این شواهد مربوط به baseline پیش از اصلاحات RUST-01 و RUST-02 است، نه اثبات آن اصلاحات.
+
+## ۴. پیوند به ریل‌گذاری علمی و اسناد حاکم
+
+- [ممیزی علمی و فنی بارگذاری، ژاکوبین و تعادل](rust-q4-wasm-verification-audit-fa.md)
+- [Benchmark & Evidence Index](civil-benchmark-evidence-index.md)
+- [Requirements-to-Test Traceability](civil-requirements-test-traceability.md)
+- [Capability Qualification Register](civil-capability-qualification-register.md)
+- [Solver Contract v1](solver-contract-v1.md)
+- [Master Development Roadmap](civil-master-development-roadmap.md)
+- [Known Limitations](known-limitations.md)
+- [Second-engine technology screening](second-engine-technology-screening-2026-12-02.md)
+
+مبنای علمی شامل فرم ضعیف الاستیسیته و الگوهای مونتاژ/انتگرال‌گیری MFEM و deal.II، رفتار بارهای مرزی در مستندات Abaqus/CalculiX، آزمون‌های Verification و Patch Test در منابع NAFEMS و چارچوب V&V مکانیک جامدات است. این منابع، معیار و الگوی فنی هستند؛ به‌خودی‌خود صحت پیاده‌سازی Civil یا صلاحیت Production را تأیید نمی‌کنند.
+
+## ۵. دروازه‌های باز پیش از Production
+
+1. **اجرای اصلاحات فعلی:** Rust Workflow جدید باید آزمون منفی گوشه‌ی ژاکوبین را در هر دو formulation اجرا کند، Cargo.lock را روی `main` ثبت کند و native test، wasm32 build و Browser Worker را سبز کند.
+2. **هندسه‌ی اعوجاج‌یافته:** MMS و بررسی حساسیت روی خانواده‌های مستقل هندسه‌ی skew، trapezoidal، شدیداً اعوجاج‌یافته و نزدیک وارونگی؛ با ثبت کیفیت ژاکوبین، خطای جابه‌جایی، تنش، انرژی و تعادل.
+3. **B-bar:** آزمون رتبه/مدهای انرژی روی خانواده‌ی گسترده‌تری از هندسه‌ها و نسبت پواسون؛ آزمون‌های فعلی نبود مود اضافی را فقط برای موارد آزموده‌شده پشتیبانی می‌کنند.
+4. **QoI مستقل:** مقایسه‌ی stress tensor و strain energy با مرجع مستقل و قرارداد یکسان؛ مقایسه‌ی جابه‌جایی به‌تنهایی کافی نیست.
+5. **قرارداد بین دو موتور:** آزمون differential برای validation ورودی، بار مونتاژشده، واکنش، residual، formulation، Gauss state، واحدها و خطاهای ساختاریافته؛ از جمله edge numbering و معنای traction سراسری.
+6. **استقرار مرورگر:** اجرای Preview/Production واقعی با CSP و base path غیرریشه‌ای؛ صرف Vite dev-server کافی نیست.
+7. **منابع:** benchmark اندازه‌های کوچک/متوسط/بزرگ، median و P95 زمان، حافظه‌ی اوج، WASM linear memory، JS heap، bridge overhead و کیفیت پاسخ. محدودیت حافظه‌ی داخلی و cancellation مشارکتی هنوز پیاده‌سازی نشده‌اند.
+8. **مدیریت وابستگی:** تأیید commit واقعی `Cargo.lock`، اجرای `cargo test --locked` و `cargo build --locked` از همان lockfile و ثبت hash آن در evidence.
+9. **تصمیم Promotion:** پس از تکمیل موارد بالا، مرور مستقل علمی/عددی و تصمیم صریح درباره‌ی محدوده‌ی intended use. تا آن زمان ثبت در Production Registry ممنوع می‌ماند.
+
+## ۶. سیاست تفسیر نتیجه
+
+- **Implemented** به معنی وجود کد است.
+- **Verified for stated cases** به معنی عبور آزمون‌های نام‌برده برای همان موارد است.
+- **Solution-verified for stated cases** به معنی عبور معیار خطای جواب برای QoI و شبکه‌های مشخص است.
+- **Validated** نیازمند داده‌ی تجربی کنترل‌شده و عدم‌قطعیت اندازه‌گیری است؛ MMS یا مقایسه‌ی دو کد جای آن را نمی‌گیرد.
+- **Qualified for intended use** تنها پس از عبور تمام دروازه‌های متناسب با دامنه‌ی استفاده مجاز است.
+
+هیچ نتیجه‌ی این دفتر، تأییدیه‌ی طراحی سازه، انطباق آیین‌نامه‌ای یا گواهی ایمنی محسوب نمی‌شود.
