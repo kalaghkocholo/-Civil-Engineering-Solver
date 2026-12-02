@@ -49,7 +49,15 @@ try {
   };
   const envelope = JSON.parse(wasm.solve_q4_contract(JSON.stringify(request)));
   if (envelope.status !== "completed") {
-    throw new Error("Q4 contract solve failed: " + JSON.stringify(envelope.diagnostics));
+    throw new Error("Q4 plane-stress contract solve failed: " + JSON.stringify(envelope.diagnostics));
+  }
+  const planeStrainRequest = JSON.parse(JSON.stringify(request));
+  planeStrainRequest.requestId = "node-worker-q4-plane-strain-smoke";
+  planeStrainRequest.model.modelId = "node-worker-single-q4-plane-strain";
+  planeStrainRequest.model.analysis.formulation = "plane-strain";
+  const planeStrainEnvelope = JSON.parse(wasm.solve_q4_contract(JSON.stringify(planeStrainRequest)));
+  if (planeStrainEnvelope.status !== "completed") {
+    throw new Error("Q4 plane-strain contract solve failed: " + JSON.stringify(planeStrainEnvelope.diagnostics));
   }
   parentPort.postMessage({
     ok: true,
@@ -61,6 +69,11 @@ try {
       stressCount: envelope.results.stresses.length,
       gaussPointCount: envelope.results.elementResults[0].integrationPoints.length,
       converged: envelope.results.solverDiagnostics.converged
+    },
+    planeStrain: {
+      status: planeStrainEnvelope.status,
+      stressZz: planeStrainEnvelope.results.stresses[0].components.zz,
+      strainZz: planeStrainEnvelope.results.strains[0].components.zz
     }
   });
   parentPort.close();

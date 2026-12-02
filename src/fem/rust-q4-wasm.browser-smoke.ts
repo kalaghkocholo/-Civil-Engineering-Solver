@@ -49,27 +49,46 @@ const request: SolverRequest = {
   solverPreferences: { algorithm: "sparse-direct" }
 };
 
-void solveQ4WithRustWasm(request, { timeoutMs: 20_000 })
-  .then(envelope => {
-    const results = envelope.results;
-    const displacements = results?.displacements;
-    const stresses = results?.stresses;
-    if (envelope.status !== "completed" || !results?.solverDiagnostics?.converged
-      || envelope.requestId !== request.requestId
-      || !displacements || displacements.length !== 4
-      || !stresses || stresses.length !== 4) {
-      throw new Error("Browser Worker returned an incomplete or non-converged Q4 result: "
-        + JSON.stringify(envelope));
-    }
-    const topRight = displacements.find(value => value.entityId === "n3");
-    if (!topRight || Math.abs(topRight.ux - 1.0e-4) > 1.0e-12
-      || Math.abs(topRight.uy + 3.0e-5) > 1.0e-12) {
-      throw new Error("Browser Worker Q4 displacements differ from the affine reference field.");
-    }
-    output.textContent = JSON.stringify(envelope);
-    document.body.dataset.status = "passed";
-  })
-  .catch(error => {
-    output.textContent = error instanceof Error ? error.stack ?? error.message : String(error);
-    document.body.dataset.status = "failed";
-  });
+function assertCompleted(
+  envelope: Awaited<ReturnType<typeof solveQ4WithRustWasm>>,
+  requestId: string
+): void {
+  const results = envelope.results;
+  if (envelope.status !== "completed" || !results?.solverDiagnostics?.converged
+    || envelope.requestId !== requestId
+    || results.displacements?.length !== 4
+    || results.stresses?.length !== 4
+    || results.elementResults?.[0]?.integrationPoints?.length !== 4) {
+    throw new Error("Browser Worker returned an incomplete or non-converged Q4 result: "
+      + JSON.stringify(envelope));
+  }
+}
+
+void (async () => {
+  const planeStress = await solveQ4WithRustWasm(request, { timeoutMs: 20_000 });
+  assertCompleted(planeStress, request.requestId);
+  const topRight = planeStress.results?.displacements?.find(value => value.entityId === "n3");
+  if (!topRight || Math.abs(topRight.ux - 1.0e-4) > 1.0e-12
+    || Math.abs(topRight.uy + 3.0e-5) > 1.0e-12) {
+    throw new Error("Browser Worker Q4 displacements differ from the plane-stress affine reference.");
+  }
+
+  const planeStrainRequest: SolverRequest = structuredClone(request);
+  planeStrainRequest.requestId = "browser-worker-q4-plane-strain-smoke";
+  planeStrainRequest.model.modelId = "browser-worker-single-q4-plane-strain";
+  planeStrainRequest.model.analysis.formulation = "plane-strain";
+  const planeStrain = await solveQ4WithRustWasm(planeStrainRequest, { timeoutMs: 20_000 });
+  assertCompleted(planeStrain, planeStrainRequest.requestId);
+  const stressZz = planeStrain.results?.stresses?.[0]?.components.zz;
+  const strainZz = planeStrain.results?.strains?.[0]?.components.zz;
+  if (typeof stressZz !== "number" || !Number.isFinite(stressZz) || Math.abs(stressZz) < 1e-8
+    || strainZz !== 0) {
+    throw new Error("Browser Worker plane-strain B-bar did not return sigma_zz != 0 and epsilon_zz = 0.");
+  }
+
+  output.textContent = JSON.stringify({ planeStress, planeStrain });
+  document.body.dataset.status = "passed";
+})().catch(error => {
+  output.textContent = error instanceof Error ? error.stack ?? error.message : String(error);
+  document.body.dataset.status = "failed";
+});
