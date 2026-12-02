@@ -7,6 +7,8 @@
 
 use serde::{Deserialize, Deserializer};
 use serde_json::{json, Map, Value};
+
+const MAX_SOLVER_WORKING_SET_BYTES: u64 = 384 * 1024 * 1024;
 use wasm_bindgen::prelude::*;
 
 use crate::q4_global::{
@@ -341,6 +343,10 @@ fn execute_contract_request(request: ContractRequest) -> Value {
         None => return failure(request_id, model_id, "resource-limit", "memory-estimate-overflow",
             "The conservative Q4 solver memory estimate overflowed the supported integer range."),
     };
+    if estimated_memory_bytes > MAX_SOLVER_WORKING_SET_BYTES {
+        return failure(request_id, model_id, "resource-limit", "wasm-memory-ceiling-exceeded",
+            format!("The estimated Q4 working set is {estimated_memory_bytes} bytes, above the engine ceiling of {MAX_SOLVER_WORKING_SET_BYTES} bytes enforced by the 512 MiB WebAssembly memory maximum."));
+    }
     if request.resource_limits.max_memory_bytes
         .is_some_and(|budget| estimated_memory_bytes > budget)
     {
@@ -812,6 +818,22 @@ mod tests {
         let response = execute_contract_request(invalid_absolute);
         assert_eq!(response["status"], "failed");
         assert_eq!(response["diagnostics"][0]["code"], "invalid-tolerances");
+    }
+
+    #[test]
+    fn contract_v1_adapter_rejects_working_sets_above_the_compiled_wasm_memory_ceiling() {
+        let mut request = valid_request();
+        request.resource_limits.max_dof = 10_000;
+        request.model.model.nodes = (0..4_000)
+            .map(|index| ContractNode {
+                id: format!("n{}", index + 1),
+                x: index as f64,
+                y: (index % 7) as f64,
+            })
+            .collect();
+        let response = execute_contract_request(request);
+        assert_eq!(response["status"], "resource-limit");
+        assert_eq!(response["diagnostics"][0]["code"], "wasm-memory-ceiling-exceeded");
     }
 
     #[test]

@@ -22,6 +22,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+const MAX_RUST_Q4_WORKING_SET_BYTES = 384 * 1024 * 1024;
+
 function finiteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
@@ -120,6 +122,9 @@ function validateQ4ResultData(result: Record<string, unknown>, expected: {
   type Q4ModelShape = { nodes: Array<{ id: string }>; elements: Array<{ id: string }>; supports: Array<{ node: string; ux: number | null; uy: number | null }> };
   const model = expected.request.model.model as unknown as Q4ModelShape;
   const expectedMemoryBytes = estimateQ4WorkingSetBytes(model.nodes.length, model.elements.length);
+  if (expectedMemoryBytes > MAX_RUST_Q4_WORKING_SET_BYTES) {
+    throw new Error("Rust Q4 WASM completed a solve above the compiled engine working-set ceiling.");
+  }
   if (solverDiagnostics.estimatedMemoryBytes !== expectedMemoryBytes) {
     throw new Error("Rust Q4 WASM memory estimate does not match the contract-v1 TypeScript estimate.");
   }

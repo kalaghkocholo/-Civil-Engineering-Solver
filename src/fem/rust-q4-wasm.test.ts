@@ -110,6 +110,23 @@ describe("Rust Q4 browser Worker bridge", () => {
     expect(worker.terminated).toBe(false);
   });
 
+  it("rejects completed results above the compiled Rust Q4 working-set ceiling", async () => {
+    vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
+    const input = request();
+    input.resourceLimits.maxDof = 10_000;
+    input.model.model.nodes = Array.from({ length: 4_000 }, (_, index) => ({
+      id: `n${index + 1}`,
+      x: index,
+      y: index % 7
+    }));
+    const promise = solveQ4WithRustWasm(input);
+    await Promise.resolve();
+    const worker = MockWorker.instances[0];
+    const posted = worker.posted as { id: number };
+    worker.emit("message", { data: { id: posted.id, ok: true, result: result(input) } });
+    await expect(promise).rejects.toThrow(/compiled engine working-set ceiling/);
+  });
+
   it("verifies the reported memory estimate against the shared contract formula", async () => {
     vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
     const input = request();

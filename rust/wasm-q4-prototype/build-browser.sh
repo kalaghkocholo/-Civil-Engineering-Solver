@@ -24,8 +24,10 @@ if [[ ! -s "$LOCKFILE" ]]; then
   echo "The committed Rust Q4 Cargo.lock is required; do not regenerate dependencies during a local build." >&2
   exit 1
 fi
+cd "$ROOT"
 rustup target add wasm32-unknown-unknown
 cargo build --locked --release --manifest-path "$MANIFEST" --target wasm32-unknown-unknown
+node "$ROOT/rust/wasm-q4-prototype/verify-wasm-memory.mjs" "$ROOT/rust/wasm-q4-prototype/target/wasm32-unknown-unknown/release/civil_rust_wasm_q4_prototype.wasm"
 mkdir -p "$OUT_DIR"
 wasm-bindgen --target web --out-dir "$OUT_DIR" \
   "$ROOT/rust/wasm-q4-prototype/target/wasm32-unknown-unknown/release/civil_rust_wasm_q4_prototype.wasm"

@@ -69,8 +69,10 @@ jobs:
           cp "${{ runner.temp }}/rust-q4-mms-evidence.json" rust/wasm-q4-prototype/q4-mms-evidence.json
           cp "${{ runner.temp }}/rust-q4-mms-plane-strain-evidence.json" rust/wasm-q4-prototype/q4-mms-plane-strain-evidence.json
 
-      - name: Verify WASM target build
-        run: cargo build --locked --release --manifest-path rust/wasm-q4-prototype/Cargo.toml --target wasm32-unknown-unknown
+      - name: Verify WASM target build and fixed linear-memory ceiling
+        run: |
+          cargo build --locked --release --manifest-path rust/wasm-q4-prototype/Cargo.toml --target wasm32-unknown-unknown
+          node rust/wasm-q4-prototype/verify-wasm-memory.mjs rust/wasm-q4-prototype/target/wasm32-unknown-unknown/release/civil_rust_wasm_q4_prototype.wasm
 
       - name: Install matching wasm-bindgen CLI
         shell: bash
