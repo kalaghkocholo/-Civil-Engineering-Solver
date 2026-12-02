@@ -1925,9 +1925,14 @@ mod tests {
                         "{family} B-bar {name} error did not decrease monotonically for nu={poisson_ratio}: {values:?}");
                 }
                 // On affine maps the exact B-bar volumetric strain can be at
-                // round-off level, so monotonicity is not meaningful there.
-                assert!(volumetric_strains.iter().all(|value| *value <= 1.0e-8),
-                    "{family} B-bar volumetric strain exceeded its near-zero bound for nu={poisson_ratio}: {volumetric_strains:?}");
+                // round-off level; on non-affine trapezoids it should decrease with h.
+                if volumetric_strains[0] <= 1.0e-10 {
+                    assert!(volumetric_strains.iter().all(|value| *value <= 1.0e-8),
+                        "{family} B-bar volumetric strain exceeded its near-zero bound for nu={poisson_ratio}: {volumetric_strains:?}");
+                } else {
+                    assert!(volumetric_strains.windows(2).all(|pair| pair[1] < pair[0]),
+                        "{family} B-bar volumetric strain error did not decrease monotonically for nu={poisson_ratio}: {volumetric_strains:?}");
+                }
                 let observed_orders: Vec<f64> = displacement_errors.windows(2)
                     .map(|pair| (pair[0] / pair[1]).ln() / 2.0_f64.ln())
                     .collect();
