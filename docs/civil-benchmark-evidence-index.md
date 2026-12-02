@@ -156,27 +156,6 @@ For a 144-DOF structured graph Laplacian plus identity, AMD total time was 2.712
 **Decision:** retain the current ordering default; AMD remains optional/experimental. Production CSP/non-root base path, larger and irregular meshes, memory, cross-run stability and broad performance qualification remain open.
 
 
-
-- Dedicated workflow [46936225955](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955) passed native C smoke, Emscripten WASM smoke, 9 Vitest files/53 tests, actual SuiteSparse AMD 3.3.4 Node integration, Q4 reduced-system benchmark and real Chromium module-Worker smoke. Artifact: [15637094800](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955/artifacts/15637094800).
-- The first CMake failure was caused by upstream `SuiteSparse__blas_threading.cmake` requiring `BLA_VENDOR` even with `SUITESPARSE_REQUIRE_BLAS=OFF`; `wasm/suitesparse-amd/build.sh` now sets metadata-only `BLA_VENDOR=Generic`. BLAS remains disabled and unlinked. See upstream issue https://github.com/DrTimothyAldenDavis/SuiteSparse/issues/1013.
-
-### Q4 12×4 cantilever (5 measured repetitions, 1 warm-up)
-
-| Ordering | Median total solve (ms) | Factor nonzeros | Fill-in nonzeros |
-|---|---:|---:|---:|
-| Natural | 17.869 | 2704 | 1775 |
-| RCM | 10.022 | 1528 | 599 |
-| Exact minimum degree | 13.696 | 1507 | 578 |
-| SuiteSparse AMD 3.3.4 | 13.664 | 1607 | 678 |
-
-On this Q4 fixture, AMD was slightly faster than exact minimum degree but slower than RCM and had more fill than RCM. Relative displacement/reaction differences versus Natural were 5.55e-11/6.34e-11. The separate nonconforming 3-element MPC fixture had relative residual 1.53e-14 and force imbalance 1.50e-11 N. This is one representative 2D fixture, not a universal ordering ranking.
-
-### Graph-only SPD fixture
-
-For a 144-DOF structured graph Laplacian plus identity, AMD total time was 2.712 ms versus RCM 4.960 ms, exact minimum degree 6.328 ms and Natural 10.522 ms. This graph fixture is not a finite-element Q4 matrix and cannot decide Q4 default ordering.
-
-**Decision:** retain the current ordering default; AMD remains optional/experimental. Production CSP/non-root base path, larger and irregular meshes, memory, cross-run stability and broad performance qualification remain open.
-
 ## 7. Reproduction entry points
 
 Run the standard code-health gate from the repository root:
