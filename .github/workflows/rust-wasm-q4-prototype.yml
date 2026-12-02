@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "rust/wasm-q4-prototype/**"
+      - "rust-toolchain.toml"
       - ".github/workflows/rust-wasm-q4-prototype.yml"
       - "!rust/wasm-q4-prototype/**/*.md"
   workflow_dispatch:
@@ -19,8 +20,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Install stable Rust and WASM target
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install pinned Rust 1.100.1 and WASM target
+        uses: dtolnay/rust-toolchain@1.100.1
         with:
           targets: wasm32-unknown-unknown
 
