@@ -61,6 +61,8 @@ if [[ "${CIVIL_FORCE_WASM_BINDGEN_BOOTSTRAP:-0}" == "1" ]] \
     echo "The verified wasm-bindgen release archive did not contain its CLI binary." >&2
     exit 1
   fi
+  mkdir -p "$HOME/.cargo/bin"
+  export PATH="$HOME/.cargo/bin:$PATH"
   install -m 755 "$cli" "$HOME/.cargo/bin/wasm-bindgen"
   rm -rf "$temp_dir"
   trap - EXIT
