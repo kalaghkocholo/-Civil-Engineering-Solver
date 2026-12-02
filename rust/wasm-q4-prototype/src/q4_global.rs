@@ -1136,15 +1136,26 @@ mod tests {
         [a * x * x + b * y * y, c * x * x + d * y * y]
     }
 
-    fn manufactured_model(divisions: usize) -> Q4GlobalModel {
+    fn manufactured_model(
+        divisions: usize,
+        formulation: Q4GlobalFormulation,
+    ) -> Q4GlobalModel {
         let material = Q4GlobalMaterial {
             id: "mms-material".into(),
             youngs_modulus_pa: 1.0,
             poisson_ratio: 0.3,
             thickness_m: 1.0,
         };
-        let lambda = material.youngs_modulus_pa * material.poisson_ratio
-            / (1.0 - material.poisson_ratio * material.poisson_ratio);
+        let lambda = match formulation {
+            Q4GlobalFormulation::PlaneStress => {
+                material.youngs_modulus_pa * material.poisson_ratio
+                    / (1.0 - material.poisson_ratio * material.poisson_ratio)
+            }
+            Q4GlobalFormulation::PlaneStrain => {
+                material.youngs_modulus_pa * material.poisson_ratio
+                    / ((1.0 + material.poisson_ratio) * (1.0 - 2.0 * material.poisson_ratio))
+            }
+        };
         let mu = material.youngs_modulus_pa / (2.0 * (1.0 + material.poisson_ratio));
         let bx = -2.0 * (0.02 * (lambda + 2.0 * mu) + mu * -0.01);
         let by = -2.0 * (mu * 0.015 + 0.025 * (lambda + 2.0 * mu));
@@ -1259,11 +1270,45 @@ mod tests {
     }
 
     #[test]
+    fn plane_strain_bbar_quadratic_manufactured_solution_shows_second_order_l2_convergence() {
+        let mut errors = Vec::new();
+        for divisions in [2, 4, 8, 16] {
+            let model = manufactured_model(divisions, Q4GlobalFormulation::PlaneStrain);
+            let result = solve_q4_plane_strain_global(
+                &model,
+                Q4GlobalSolveOptions {
+                    max_dof: 1000,
+                    relative_residual_tolerance: 1.0e-8,
+                    absolute_residual_tolerance_n: 1.0e-8,
+                    force_balance_relative_tolerance: 1.0e-8,
+                    moment_balance_relative_tolerance: 1.0e-8,
+                },
+            ).unwrap();
+            assert!(result.converged, "plane-strain MMS solve did not converge at {divisions} divisions");
+            assert!(result.relative_residual <= 1.0e-8);
+            assert!(result.force_residual_n <= 1.0e-8);
+            assert!(result.moment_residual_nm.abs() <= 1.0e-8);
+            for element in &result.element_results {
+                for point in &element.gauss_points {
+                    assert!(point.strain_zz.abs() < 1.0e-14);
+                    assert!((point.stress_zz_pa
+                        - 0.3 * (point.stress_xx_pa + point.stress_yy_pa)).abs() < 1.0e-10);
+                }
+            }
+            errors.push(manufactured_relative_l2_error(&model, &result));
+        }
+        assert!(errors.windows(2).all(|pair| pair[1] < pair[0]));
+        let observed_order = (errors[2] / errors[3]).ln() / 2.0_f64.ln();
+        assert!(observed_order > 1.7, "plane-strain B-bar observed L2 order {observed_order} is below expected Q4 rate");
+        assert!(observed_order < 2.3, "plane-strain B-bar observed L2 order {observed_order} is above expected Q4 rate");
+    }
+
+    #[test]
     fn quadratic_manufactured_solution_shows_second_order_l2_convergence() {
         let mut errors = Vec::new();
         let mut evidence_levels = Vec::new();
         for divisions in [2, 4, 8, 16] {
-            let model = manufactured_model(divisions);
+            let model = manufactured_model(divisions, Q4GlobalFormulation::PlaneStress);
             let result = solve_q4_plane_stress_global(
                 &model,
                 Q4GlobalSolveOptions {
