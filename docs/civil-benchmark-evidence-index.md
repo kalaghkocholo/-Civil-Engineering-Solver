@@ -105,16 +105,18 @@ The current CI workflow ignores Markdown/documentation-only changes. This index 
 - Implementation: `rust/wasm-q4-prototype/src/q4_global.rs`; public API `solve_q4_plane_stress_global`.
 - The prototype assembles adjacent Q4 elements into a sparse global matrix, eliminates prescribed displacement DOFs including nonzero values, and solves the reduced SPD system with faer sparse LLT.
 - The two-element/six-node patch checks all nodal displacements, support reactions, free-DOF residual, four Gauss-point stress/strain states per element, element/global energy consistency and global force/moment balance.
+- Constant body-force density is integrated with Q4 shape functions, det(J), thickness and 2×2 Gauss quadrature. Constant edge traction is integrated consistently over edges 0–3 with the correct edge-node pairs and thickness.
+- Tests verify the body-force resultant/moment, each of the four edge-traction resultants/moments, global reactions/equilibrium and invalid load references/edge indices.
 - The global path rejects load accumulation overflow and non-finite residual/equilibrium diagnostics.
-- P1/P2/P3 native tests and wasm32 build passed in [run 46841015636](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46841015636), artifact [15583597880](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46841015636/artifacts/15583597880).
+- P1/P2/P3 native tests, body/edge load tests and wasm32 build passed in [run 46844715748](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46844715748), artifact [15586625464](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46844715748/artifacts/15586625464).
 
 ### P4 — contract-v1 JSON adapter
 
 - Implementation: `rust/wasm-q4-prototype/src/contract.rs`; wasm-bindgen export `solve_q4_plane_stress_contract`.
-- Accepts a plain contract-v1 SI request and returns a contract-v1 result envelope. It maps nodes, isotropic materials, Q4 connectivity, nodal loads and prescribed nodal displacements to the independent Rust global solver.
+- Accepts a plain contract-v1 SI request and returns a contract-v1 result envelope. It maps nodes, isotropic materials, Q4 connectivity, nodal loads, constant edge tractions, constant body forces and prescribed nodal displacements to the independent Rust global solver.
 - It emits requested displacements, reactions, Gauss-point stress/strain, element integration-point records, strain energy, equilibrium and solver diagnostics.
 - Native adapter tests and the Node Worker end-to-end Q4 contract smoke passed in [run 46841015636](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46841015636), artifact [15583597880](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46841015636/artifacts/15583597880).
-- Explicit limits: standard plane-stress Q4 only; plane strain and non-standard Q4 formulations are rejected; body forces and edge tractions are rejected; ordering overrides are rejected; caller memory budgets cannot yet be enforced; maxRuntimeMs is detected only after synchronous completion.
+- Explicit limits: standard plane-stress Q4 only; plane strain and non-standard Q4 formulations are rejected; edge pressure and ordering overrides are not implemented; caller memory budgets cannot yet be enforced; maxRuntimeMs is detected only after synchronous completion.
 
 ### P0c — browser Worker integration
 
