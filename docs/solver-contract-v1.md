@@ -41,6 +41,14 @@ The existing `solver-contract.ts` is the canonical v1 boundary:
 
 Backend-specific classes, pointers, worker objects, and WASM heap views must not cross this boundary.
 
+### Q4 element-formulation semantics
+
+For Q4 requests, the optional `elementFormulation` field identifies the strain-displacement formulation, not the physical plane-stress/plane-strain assumption. The Rust/WASM prototype supports:
+- `plane-stress` with `standard` (or `auto`, which resolves to `standard`);
+- `plane-strain` with explicitly requested `bbar` only.
+
+The Rust adapter rejects plane-strain requests that omit `elementFormulation: "bbar"`, and every completed result echoes the actual formulation in `results.elementFormulation`. The TypeScript continuum engine declares its Q4 element-formulation capabilities separately and does not claim B-bar support. A request requiring B-bar must not be routed to an engine that has not declared that capability.
+
 ## Registry and selection policy
 
 `SolverEngineRegistry` provides:

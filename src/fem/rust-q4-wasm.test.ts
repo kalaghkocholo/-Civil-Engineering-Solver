@@ -68,6 +68,7 @@ function result(requestValue = request()): SolverResultEnvelope {
     status: "completed",
     diagnostics: [],
     results: {
+      elementFormulation: "standard",
       solverDiagnostics: {
         matrixClass: "spd",
         matrixClassBasis: "factorization-observed",
@@ -119,6 +120,31 @@ describe("Rust Q4 browser Worker bridge", () => {
     const worker = MockWorker.instances[0];
     await expect(promise).rejects.toThrow(/timed out/);
     expect(worker.terminated).toBe(true);
+  });
+
+  it("requires explicit B-bar for plane strain and validates the returned formulation", async () => {
+    vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
+    const input = request();
+    if (input.model.analysis.elementFamily !== "q4-2d") throw new Error("Expected Q4 test request.");
+    input.model.analysis.formulation = "plane-strain";
+    input.model.analysis.elementFormulation = "bbar";
+    const promise = solveQ4WithRustWasm(input);
+    const worker = MockWorker.instances[0];
+    const posted = worker.posted as { id: number };
+    const response = result(input);
+    if (!response.results) throw new Error("Expected test result payload.");
+    response.results.elementFormulation = "bbar";
+    worker.emit("message", { data: { id: posted.id, ok: true, result: response } });
+    await expect(promise).resolves.toEqual(response);
+  });
+
+  it("rejects ambiguous Rust plane strain without an explicit B-bar request", async () => {
+    vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
+    const input = request();
+    if (input.model.analysis.elementFamily !== "q4-2d") throw new Error("Expected Q4 test request.");
+    input.model.analysis.formulation = "plane-strain";
+    await expect(solveQ4WithRustWasm(input)).rejects.toThrow(/explicit elementFormulation 'bbar'/);
+    expect(MockWorker.instances).toHaveLength(0);
   });
 
   it("rejects requests for non-Q4 families before creating a Worker", async () => {

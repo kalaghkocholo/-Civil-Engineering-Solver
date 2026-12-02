@@ -57,6 +57,8 @@ function snapshotCapabilities(capabilities: SolverCapabilities): SolverCapabilit
     dimensions: [...capabilities.dimensions],
     elementFamilies: [...capabilities.elementFamilies],
     formulations: [...capabilities.formulations],
+    ...(capabilities.elementFormulations === undefined
+      ? {} : { elementFormulations: [...capabilities.elementFormulations] }),
     analysisTypes: [...capabilities.analysisTypes],
     matrixClasses: [...capabilities.matrixClasses],
     quantities: [...capabilities.quantities]
@@ -79,6 +81,13 @@ function validateCapabilities(capabilities: SolverCapabilities): void {
     ["quantities", capabilities.quantities]
   ] as const) {
     if (!Array.isArray(values)) throw new Error(`Solver engine ${name} capability must be an array.`);
+  }
+  if (capabilities.elementFormulations !== undefined) {
+    const validElementFormulations = new Set(["standard", "pian-sumihara", "eas5", "bbar"]);
+    if (!Array.isArray(capabilities.elementFormulations)
+      || capabilities.elementFormulations.some(value => !validElementFormulations.has(value))) {
+      throw new Error("Solver engine Q4 element-formulation capabilities contain an unsupported value.");
+    }
   }
   const validMatrixClasses = new Set(["spd", "symmetric-indefinite", "nonsymmetric", "unknown"]);
   if (capabilities.matrixClasses.length === 0

@@ -25,6 +25,7 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
     dimensions: [2],
     elementFamilies: ["cst-2d", "q4-2d", "q8-2d"],
     formulations: ["plane-stress", "plane-strain"],
+    elementFormulations: ["standard", "pian-sumihara", "eas5"],
     analysisTypes: ["linear-static"],
     matrixClasses: ["spd"],
     maxDof: 10_000,
@@ -116,6 +117,9 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
       });
       data.solverSelection = result.solverSelection;
     } else if (analysis.elementFamily === "q4-2d") {
+      if (analysis.elementFormulation === "bbar") {
+        throw new Error("TypeScript Q4 does not implement B-bar; use an engine that declares B-bar capability.");
+      }
       const model = request.model.model as PlaneStressQ4Model;
       const preferences = request.solverPreferences;
       const algorithm = preferences?.algorithm ?? "automatic";

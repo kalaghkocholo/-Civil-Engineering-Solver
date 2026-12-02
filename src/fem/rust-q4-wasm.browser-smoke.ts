@@ -80,6 +80,7 @@ void (async () => {
   planeStrainRequest.requestId = "browser-worker-q4-plane-strain-smoke";
   planeStrainRequest.model.modelId = "browser-worker-single-q4-plane-strain";
   planeStrainRequest.model.analysis.formulation = "plane-strain";
+  planeStrainRequest.model.analysis.elementFormulation = "bbar";
   const planeStrain = await solveQ4WithRustWasm(planeStrainRequest, { timeoutMs: 20_000 });
   assertCompleted(planeStrain, planeStrainRequest.requestId);
   const stressZz = planeStrain.results?.stresses?.[0]?.components.zz;

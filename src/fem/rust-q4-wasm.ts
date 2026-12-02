@@ -14,6 +14,7 @@ type PendingRequest = {
   timeout: ReturnType<typeof setTimeout>;
   requestId: string;
   modelId: string;
+  expectedElementFormulation: "standard" | "bbar";
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -22,7 +23,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function parseWorkerResponse(
   value: unknown,
-  expected: { requestId: string; modelId: string }
+  expected: { requestId: string; modelId: string; expectedElementFormulation: "standard" | "bbar" }
 ): WorkerResponse & { ok: true } {
   if (!isRecord(value) || !Number.isSafeInteger(value.id)
     || (value.id as number) < 1 || (value.id as number) > 0x7fffffff) {
@@ -51,6 +52,9 @@ function parseWorkerResponse(
   if (result.status === "completed") {
     if (!isRecord(result.results) || !isRecord(result.results.solverDiagnostics)) {
       throw new Error("Rust Q4 WASM worker marked a result completed without solver diagnostics.");
+    }
+    if (result.results.elementFormulation !== expected.expectedElementFormulation) {
+      throw new Error("Rust Q4 WASM worker reported an element formulation that does not match the request.");
     }
     const diagnostics = result.results.solverDiagnostics;
     if (diagnostics.converged !== true
@@ -141,8 +145,18 @@ export async function solveQ4WithRustWasm(
   options: { timeoutMs?: number } = {}
 ): Promise<SolverResultEnvelope> {
   validateSolverRequest(request);
-  if (request.model.analysis.elementFamily !== "q4-2d") {
+  const analysis = request.model.analysis;
+  if (analysis.elementFamily !== "q4-2d") {
     throw new Error("Rust Q4 WASM accepts only q4-2d solver requests.");
+  }
+  const expectedElementFormulation = analysis.formulation === "plane-strain" ? "bbar" : "standard";
+  if (analysis.formulation === "plane-strain" && analysis.elementFormulation !== "bbar") {
+    throw new Error("Rust Q4 plane-strain requires explicit elementFormulation 'bbar'.");
+  }
+  if (analysis.formulation === "plane-stress"
+    && analysis.elementFormulation !== undefined
+    && analysis.elementFormulation !== "standard" && analysis.elementFormulation !== "auto") {
+    throw new Error("Rust Q4 plane-stress supports only the standard formulation.");
   }
   const timeoutMs = options.timeoutMs ?? 60_000;
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
@@ -173,7 +187,8 @@ export async function solveQ4WithRustWasm(
       reject,
       timeout,
       requestId: request.requestId,
-      modelId: request.model.modelId
+      modelId: request.model.modelId,
+      expectedElementFormulation
     });
     try {
       getWorker().postMessage({ id, requestJson: JSON.stringify(request) });

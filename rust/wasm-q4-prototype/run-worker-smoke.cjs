@@ -30,6 +30,7 @@ worker.once("message", payload => {
     assert.ok(Math.abs(topRight.ux - 1.0e-4) < 1.0e-12, "WASM Q4 displacement differs from affine reference");
     assert.ok(Math.abs(topRight.uy + 3.0e-5) < 1.0e-12, "WASM Q4 transverse displacement differs from affine reference");
     assert.equal(payload.planeStrain && payload.planeStrain.status, "completed");
+    assert.equal(payload.planeStrain.elementFormulation, "bbar");
     assert.ok(Number.isFinite(payload.planeStrain.stressZz) && Math.abs(payload.planeStrain.stressZz) > 1e-8);
     assert.equal(payload.planeStrain.strainZz, 0);
     receivedResult = true;

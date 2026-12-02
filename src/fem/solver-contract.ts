@@ -13,7 +13,7 @@ export const SOLVER_CONTRACT_VERSION = 1 as const;
 export type SolverAnalysis =
   | { type: "linear-static"; elementFamily: "truss-2d" }
   | { type: "linear-static"; elementFamily: "cst-2d"; formulation: "plane-stress" | "plane-strain" }
-  | { type: "linear-static"; elementFamily: "q4-2d"; formulation: "plane-stress" | "plane-strain"; elementFormulation?: "standard" | "pian-sumihara" | "eas5" | "auto" }
+  | { type: "linear-static"; elementFamily: "q4-2d"; formulation: "plane-stress" | "plane-strain"; elementFormulation?: "standard" | "pian-sumihara" | "eas5" | "bbar" | "auto" }
   | {
       type: "linear-static";
       elementFamily: "q8-2d";
@@ -79,6 +79,8 @@ export type SolverCapabilities = {
   dimensions: number[];
   elementFamilies: Array<"truss-2d" | "cst-2d" | "q4-2d" | "q8-2d">;
   formulations: Array<"plane-stress" | "plane-strain">;
+  /** Q4-specific strain-displacement formulations the engine can actually solve. */
+  elementFormulations?: Array<"standard" | "pian-sumihara" | "eas5" | "bbar">;
   analysisTypes: Array<"linear-static">;
   matrixClasses: SolverMatrixClass[];
   maxDof: number;
@@ -115,7 +117,7 @@ export type SolverResultData = {
   stresses?: SolverStressValue[];
   strains?: Array<{ entityId: string; location: SolverStressLocation; components: Record<string, number> }>;
   elementResults?: SolverElementResult[];
-  elementFormulation?: "standard" | "pian-sumihara" | "eas5";
+  elementFormulation?: "standard" | "pian-sumihara" | "eas5" | "bbar";
   strainEnergyJ?: number;
   solverSelection?: {
     requestedBackend: "auto" | "dense" | "sparse";
@@ -433,8 +435,8 @@ export function validateSolverModelEnvelope(value: unknown): asserts value is So
   const analysis = value.analysis;
   if (analysis.type !== "linear-static") throw new Error("Unsupported solver analysis type.");
   if (analysis.elementFamily === "q4-2d" && analysis.elementFormulation !== undefined
-    && !["standard", "pian-sumihara", "eas5", "auto"].includes(String(analysis.elementFormulation))) {
-    throw new Error("Q4 element formulation must be standard, pian-sumihara, eas5 or auto.");
+    && !["standard", "pian-sumihara", "eas5", "bbar", "auto"].includes(String(analysis.elementFormulation))) {
+    throw new Error("Q4 element formulation must be standard, pian-sumihara, eas5, bbar or auto.");
   }
   if (analysis.elementFamily === "truss-2d") {
     validateTrussPayload(value.model);
@@ -443,6 +445,10 @@ export function validateSolverModelEnvelope(value: unknown): asserts value is So
   if (analysis.elementFamily === "cst-2d" || analysis.elementFamily === "q4-2d" || analysis.elementFamily === "q8-2d") {
     if (analysis.formulation !== "plane-stress" && analysis.formulation !== "plane-strain") {
       throw new Error("Continuum solver model requires an explicit plane-stress or plane-strain formulation.");
+    }
+    if (analysis.elementFamily === "q4-2d" && analysis.elementFormulation === "bbar"
+      && analysis.formulation !== "plane-strain") {
+      throw new Error("Q4 B-bar formulation is available only for plane-strain analysis.");
     }
     if (analysis.elementFamily === "q8-2d") {
       if (analysis.integrationOrder !== undefined && analysis.integrationOrder !== 3 && analysis.integrationOrder !== 5) throw new Error("Q8 integration order must be 3 or 5.");
@@ -516,6 +522,17 @@ export function isSolverRequestSupported(
   if (!capabilities.elementFamilies.includes(analysis.elementFamily)) reasons.push("element-family");
   if (analysis.elementFamily !== "truss-2d"
     && !capabilities.formulations.includes(analysis.formulation)) reasons.push("formulation");
+  if (analysis.elementFamily === "q4-2d") {
+    const requestedElementFormulation = analysis.elementFormulation ?? "standard";
+    if (requestedElementFormulation !== "auto") {
+      if (requestedElementFormulation === "bbar" && !capabilities.elementFormulations?.includes("bbar")) {
+        reasons.push("element-formulation:bbar");
+      } else if (capabilities.elementFormulations
+        && !capabilities.elementFormulations.includes(requestedElementFormulation)) {
+        reasons.push(`element-formulation:${requestedElementFormulation}`);
+      }
+    }
+  }
   const dimension = 2;
   if (!capabilities.dimensions.includes(dimension)) reasons.push("dimension");
   const actualDof = 2 * request.model.model.nodes.length;

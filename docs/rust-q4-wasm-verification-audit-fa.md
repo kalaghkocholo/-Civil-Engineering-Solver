@@ -98,10 +98,11 @@ w_g.
 1. فشار عمود بر لبه هنوز نوع بار مستقل نیست؛ باید با قرارداد روشن علامت و نرمال تعریف شود.
 2. کشش و بار حجمی مکانی‌متغیر هنوز پشتیبانی نمی‌شوند.
 3. آزمون‌های بارگذاری اعوجاج‌یافته اکنون برآیند و گشتاور را بررسی می‌کنند؛ مطالعه‌ی آماری گسترده‌ی کیفیت مش و اعوجاج هنوز لازم است.
-4. B-bar کرنش صفحه‌ای در مسیر native پژوهشی است و در قرارداد مرورگر contract-v1 فعال نیست.
-5. محدودیت حافظه‌ی اعلامی هنوز قابل enforce نیست و timeout بعد از حل synchronous نمی‌تواند خود محاسبه‌ی Rust را متوقف کند.
-6. آزمون Worker فعلی با Vite development server بوده است؛ CSP محیط production، preview و base path غیرریشه‌ای هنوز باید بررسی شوند.
-7. این هسته تا تکمیل شواهد بالا نباید به‌عنوان حل‌گر تولیدی پیش‌فرض ثبت شود.
+4. B-bar کرنش صفحه‌ای از مسیر contract-v1 نیز قابل اجراست؛ برای جلوگیری از اشتباه با Q4 استاندارد، درخواست باید صریحاً `elementFormulation: "bbar"` داشته باشد و پاسخ نیز فرمول‌بندی واقعی را بازمی‌گرداند.
+5. آزمون مودال/رتبه‌ی مستقل برای اثبات وجود دقیقاً سه مود صلب و نبود مود ساعت‌شنی اضافی در Q4 B-bar هنوز باید اضافه شود. ادبیات B-bar به امکان مودهای انرژی صفر در بعضی صورت‌بندی‌ها اشاره می‌کند؛ بنابراین صرف پاس شدن Patch Test کافی نیست.
+6. محدودیت حافظه‌ی اعلامی هنوز قابل enforce نیست و timeout بعد از حل synchronous نمی‌تواند خود محاسبه‌ی Rust را متوقف کند.
+7. آزمون Worker فعلی با Vite development server بوده است؛ CSP محیط production، preview و base path غیرریشه‌ای هنوز باید بررسی شوند.
+8. این هسته تا تکمیل شواهد بالا نباید به‌عنوان حل‌گر تولیدی پیش‌فرض ثبت شود.
 
 ## ۶. منابع مرجع
 
@@ -110,3 +111,5 @@ w_g.
 - MFEM, Example 2 — Linear elasticity with boundary traction: https://mfem.org/examples/
 - Abaqus 2025 Verification Guide — element verification, simple-load tests and patch tests: https://docs.software.vt.edu/abaqusv2025/English/SIMACAEVERRefMap/simaver-c-basicelemover.htm
 - Abaqus 2025 Verification Guide — overview and independent benchmark evidence: https://docs.software.vt.edu/abaqusv2025/English/SIMACAEVERRefMap/simaver-c-ov.htm
+- Applied Mechanics of Solids — B-bar mean-dilatation formulation: https://solidmechanics.org/Text/Chapter8_6/Chapter8_6.php
+- B-bar finite elements and possible spurious zero-energy modes (2021): https://pmc.ncbi.nlm.nih.gov/articles/PMC8073637/

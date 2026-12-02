@@ -28,11 +28,13 @@ try {
   assert.equal(pageErrors.length, 0, pageErrors.join("\n"));
   const envelopes = JSON.parse(payloadText ?? "{}");
   assert.equal(envelopes.planeStress.status, "completed");
+  assert.equal(envelopes.planeStress.results.elementFormulation, "standard");
   assert.equal(envelopes.planeStress.requestId, "browser-worker-q4-smoke");
   assert.equal(envelopes.planeStress.results.displacements.length, 4);
   assert.equal(envelopes.planeStress.results.stresses.length, 4);
   assert.equal(envelopes.planeStress.results.elementResults[0].integrationPoints.length, 4);
   assert.equal(envelopes.planeStrain.status, "completed");
+  assert.equal(envelopes.planeStrain.results.elementFormulation, "bbar");
   assert.equal(envelopes.planeStrain.requestId, "browser-worker-q4-plane-strain-smoke");
   assert.notEqual(envelopes.planeStrain.results.stresses[0].components.zz, 0);
   assert.equal(envelopes.planeStrain.results.strains[0].components.zz, 0);

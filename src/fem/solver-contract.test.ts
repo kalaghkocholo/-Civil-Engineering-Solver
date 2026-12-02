@@ -45,8 +45,8 @@ const request: SolverRequest = {
 const capabilities: SolverCapabilities = {
   engineId: "reference-ts", engineVersion: "0.1.0", contractVersions: [1],
   dimensions: [2], elementFamilies: ["truss-2d", "cst-2d", "q4-2d", "q8-2d"],
-  formulations: ["plane-stress", "plane-strain"], analysisTypes: ["linear-static"],
-  matrixClasses: ["spd"], maxDof: 10000,
+  formulations: ["plane-stress", "plane-strain"], elementFormulations: ["standard", "pian-sumihara", "eas5"],
+  analysisTypes: ["linear-static"], matrixClasses: ["spd"], maxDof: 10000,
   quantities: ["displacement", "reaction", "stress", "strain", "equilibrium"]
 };
 
@@ -100,6 +100,24 @@ describe("versioned solver contract", () => {
   it("accepts a valid SI Q4 request and supported capability declaration", () => {
     expect(() => validateSolverRequest(request)).not.toThrow();
     expect(isSolverRequestSupported(request, capabilities)).toEqual({ supported: true, reasons: [] });
+  });
+
+  it("requires an engine to declare B-bar capability for explicit Q4 B-bar requests", () => {
+    const bbarRequest: SolverRequest = {
+      ...request,
+      model: {
+        ...request.model,
+        analysis: { ...request.model.analysis, formulation: "plane-strain", elementFormulation: "bbar" }
+      }
+    };
+    expect(() => validateSolverRequest(bbarRequest)).not.toThrow();
+    expect(isSolverRequestSupported(bbarRequest, capabilities).reasons).toContain("element-formulation:bbar");
+    const bbarCapable = { ...capabilities, elementFormulations: ["bbar"] as SolverCapabilities["elementFormulations"] };
+    expect(isSolverRequestSupported(bbarRequest, bbarCapable)).toEqual({ supported: true, reasons: [] });
+    expect(() => validateSolverModelEnvelope({
+      ...bbarRequest.model,
+      analysis: { ...bbarRequest.model.analysis, formulation: "plane-stress" }
+    })).toThrow(/B-bar formulation is available only for plane-strain/i);
   });
 
   it("rejects unknown contract versions and missing physical formulation", () => {

@@ -226,13 +226,21 @@ fn execute_contract_request(request: ContractRequest) -> Value {
     }
     let formulation = match request.model.analysis.formulation.as_str() {
         "plane-stress" => Q4GlobalFormulation::PlaneStress,
-        "plane-strain" => Q4GlobalFormulation::PlaneStrain,
+        "plane-strain" => Q4GlobalFormulation::PlaneStrainBbar,
         _ => unreachable!("analysis formulation was validated above"),
     };
-    if let Some(formulation) = request.model.analysis.element_formulation.as_deref() {
-        if formulation != "standard" && formulation != "auto" {
+    match (formulation, request.model.analysis.element_formulation.as_deref()) {
+        (Q4GlobalFormulation::PlaneStress, None)
+        | (Q4GlobalFormulation::PlaneStress, Some("standard"))
+        | (Q4GlobalFormulation::PlaneStress, Some("auto"))
+        | (Q4GlobalFormulation::PlaneStrainBbar, Some("bbar")) => {}
+        (Q4GlobalFormulation::PlaneStrainBbar, _) => {
             return failure(request_id, model_id, "failed", "unsupported-element-formulation",
-                format!("Q4 element formulation {formulation} is not implemented by the Rust engine."));
+                "Rust plane-strain Q4 uses the B-bar formulation; set elementFormulation to 'bbar' explicitly.");
+        }
+        (Q4GlobalFormulation::PlaneStress, Some(value)) => {
+            return failure(request_id, model_id, "failed", "unsupported-element-formulation",
+                format!("Rust plane-stress Q4 supports standard or auto; received {value}."));
         }
     }
     if request.quantities.is_empty()
@@ -323,6 +331,13 @@ fn execute_contract_request(request: ContractRequest) -> Value {
     }
 
     let mut result_data = Map::new();
+    result_data.insert(
+        "elementFormulation".to_string(),
+        json!(match formulation {
+            Q4GlobalFormulation::PlaneStress => "standard",
+            Q4GlobalFormulation::PlaneStrainBbar => "bbar",
+        }),
+    );
     if request.quantities.iter().any(|quantity| quantity == "displacement") {
         result_data.insert("displacements".to_string(), json!(
             solved.displacements.iter().map(|value| json!({
@@ -560,8 +575,16 @@ mod tests {
     fn contract_v1_adapter_accepts_plane_strain_and_rejects_invalid_edge_loads() {
         let mut request = valid_request();
         request.model.analysis.formulation = "plane-strain".to_string();
+        request.model.analysis.element_formulation = Some("bbar".to_string());
         let response = execute_contract_request(request);
         assert_eq!(response["status"], "completed");
+        assert_eq!(response["results"]["elementFormulation"], "bbar");
+
+        let mut ambiguous = valid_request();
+        ambiguous.model.analysis.formulation = "plane-strain".to_string();
+        let rejected = execute_contract_request(ambiguous);
+        assert_eq!(rejected["status"], "failed");
+        assert_eq!(rejected["diagnostics"][0]["code"], "unsupported-element-formulation");
         let stress_zz = response["results"]["stresses"][0]["components"]["zz"].as_f64().unwrap();
         let strain_zz = response["results"]["strains"][0]["components"]["zz"].as_f64().unwrap();
         assert!(stress_zz.abs() > 0.0);

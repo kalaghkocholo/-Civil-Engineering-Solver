@@ -55,6 +55,7 @@ try {
   planeStrainRequest.requestId = "node-worker-q4-plane-strain-smoke";
   planeStrainRequest.model.modelId = "node-worker-single-q4-plane-strain";
   planeStrainRequest.model.analysis.formulation = "plane-strain";
+  planeStrainRequest.model.analysis.elementFormulation = "bbar";
   const planeStrainEnvelope = JSON.parse(wasm.solve_q4_contract(JSON.stringify(planeStrainRequest)));
   if (planeStrainEnvelope.status !== "completed") {
     throw new Error("Q4 plane-strain contract solve failed: " + JSON.stringify(planeStrainEnvelope.diagnostics));
@@ -72,6 +73,7 @@ try {
     },
     planeStrain: {
       status: planeStrainEnvelope.status,
+      elementFormulation: planeStrainEnvelope.results.elementFormulation,
       stressZz: planeStrainEnvelope.results.stresses[0].components.zz,
       strainZz: planeStrainEnvelope.results.strains[0].components.zz
     }

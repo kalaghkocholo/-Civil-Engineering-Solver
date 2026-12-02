@@ -83,7 +83,7 @@ pub struct Q4GlobalModel {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Q4GlobalFormulation {
     PlaneStress,
-    PlaneStrain,
+    PlaneStrainBbar,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -158,6 +158,23 @@ struct GlobalEntry {
     row: usize,
     column: usize,
     value: f64,
+}
+
+fn equilibrium_relative_imbalances(
+    force_residual_n: f64,
+    moment_residual_nm: f64,
+    external_force_scale_n: f64,
+    characteristic_length_m: f64,
+) -> (f64, f64, f64, f64) {
+    let force_reference_scale_n = external_force_scale_n.max(f64::MIN_POSITIVE);
+    let moment_reference_scale_nm =
+        (external_force_scale_n * characteristic_length_m).max(f64::MIN_POSITIVE);
+    (
+        force_reference_scale_n,
+        moment_reference_scale_nm,
+        force_residual_n / force_reference_scale_n,
+        moment_residual_nm.abs() / moment_reference_scale_nm,
+    )
 }
 
 fn validate_model(
@@ -377,7 +394,7 @@ fn q4_constitutive_matrix(
                 [0.0, 0.0, scale * (1.0 - nu) * 0.5],
             ]
         }
-        Q4GlobalFormulation::PlaneStrain => {
+        Q4GlobalFormulation::PlaneStrainBbar => {
             let scale = e / ((1.0 + nu) * (1.0 - 2.0 * nu));
             [
                 [scale * (1.0 - nu), scale * nu, 0.0],
@@ -394,7 +411,7 @@ fn q4_gauss_points_for_formulation(
     formulation: Q4GlobalFormulation,
 ) -> Result<[Q4BbarGaussPoint; 4], String> {
     match formulation {
-        Q4GlobalFormulation::PlaneStrain => {
+        Q4GlobalFormulation::PlaneStrainBbar => {
             q4_plane_strain_bbar_points(coordinates, determinant_tolerance)
         }
         Q4GlobalFormulation::PlaneStress => {
@@ -474,13 +491,13 @@ fn recover_element_result(
         });
         let stress_zz = match formulation {
             Q4GlobalFormulation::PlaneStress => 0.0,
-            Q4GlobalFormulation::PlaneStrain => material.poisson_ratio * (stress[0] + stress[1]),
+            Q4GlobalFormulation::PlaneStrainBbar => material.poisson_ratio * (stress[0] + stress[1]),
         };
         let strain_zz = match formulation {
             Q4GlobalFormulation::PlaneStress => {
                 -material.poisson_ratio / material.youngs_modulus_pa * (stress[0] + stress[1])
             }
-            Q4GlobalFormulation::PlaneStrain => 0.0,
+            Q4GlobalFormulation::PlaneStrainBbar => 0.0,
         };
         let von_mises_squared = 0.5 * (
             (stress[0] - stress[1]).powi(2)
@@ -623,11 +640,11 @@ pub fn solve_q4_plane_stress_global(
     solve_q4_global(model, Q4GlobalFormulation::PlaneStress, options)
 }
 
-pub fn solve_q4_plane_strain_global(
+pub fn solve_q4_plane_strain_bbar_global(
     model: &Q4GlobalModel,
     options: Q4GlobalSolveOptions,
 ) -> Result<Q4GlobalSolveResult, String> {
-    solve_q4_global(model, Q4GlobalFormulation::PlaneStrain, options)
+    solve_q4_global(model, Q4GlobalFormulation::PlaneStrainBbar, options)
 }
 
 pub fn solve_q4_global(
@@ -658,7 +675,7 @@ pub fn solve_q4_global(
                 material.poisson_ratio,
                 material.thickness_m,
             ),
-            Q4GlobalFormulation::PlaneStrain => q4_plane_strain_bbar_stiffness(
+            Q4GlobalFormulation::PlaneStrainBbar => q4_plane_strain_bbar_stiffness(
                 coordinates,
                 material.youngs_modulus_pa,
                 material.poisson_ratio,
@@ -846,11 +863,17 @@ pub fn solve_q4_global(
     if !characteristic_length_m.is_finite() || characteristic_length_m <= 0.0 {
         return Err("global equilibrium diagnostics require a finite, non-zero model extent".to_string());
     }
-    let force_reference_scale_n = external_force_scale.max(f64::MIN_POSITIVE);
-    let moment_reference_scale_nm =
-        (external_force_scale * characteristic_length_m).max(f64::MIN_POSITIVE);
-    let relative_force_imbalance = force_residual_n / force_reference_scale_n;
-    let relative_moment_imbalance = moment_residual_nm.abs() / moment_reference_scale_nm;
+    let (
+        force_reference_scale_n,
+        moment_reference_scale_nm,
+        relative_force_imbalance,
+        relative_moment_imbalance,
+    ) = equilibrium_relative_imbalances(
+        force_residual_n,
+        moment_residual_nm,
+        external_force_scale,
+        characteristic_length_m,
+    );
     if [
         reaction_fx,
         reaction_fy,
@@ -1170,19 +1193,21 @@ mod tests {
 
     #[test]
     fn relative_equilibrium_metrics_are_dimensionless_under_force_scaling() {
-        let force_residual = 2.0e-12;
-        let moment_residual = 3.0e-12;
-        let force_scale = 4.0e-3;
-        let length = 2.0;
-        let base_force_imbalance = force_residual / force_scale;
-        let base_moment_imbalance = moment_residual / (force_scale * length);
-
-        let scale = 1.0e-9;
-        let scaled_force_imbalance = (force_residual * scale) / (force_scale * scale);
-        let scaled_moment_imbalance = (moment_residual * scale) / (force_scale * scale * length);
-
-        assert!((base_force_imbalance - scaled_force_imbalance).abs() < 1.0e-15);
-        assert!((base_moment_imbalance - scaled_moment_imbalance).abs() < 1.0e-15);
+        let force_residual: f64 = 2.0e-12;
+        let moment_residual: f64 = 3.0e-12;
+        let force_scale: f64 = 4.0e-3;
+        let length: f64 = 2.0;
+        let base = equilibrium_relative_imbalances(
+            force_residual, moment_residual, force_scale, length
+        );
+        let scale: f64 = 1.0e-9;
+        let scaled = equilibrium_relative_imbalances(
+            force_residual * scale, moment_residual * scale, force_scale * scale, length
+        );
+        assert!((base.2 - scaled.2).abs() < 1.0e-15);
+        assert!((base.3 - scaled.3).abs() < 1.0e-15);
+        assert!((scaled.0 / base.0 - scale).abs() < 1.0e-15);
+        assert!((scaled.1 / base.1 - scale).abs() < 1.0e-15);
     }
 
     #[test]
@@ -1281,7 +1306,7 @@ mod tests {
                 material.youngs_modulus_pa * material.poisson_ratio
                     / (1.0 - material.poisson_ratio * material.poisson_ratio)
             }
-            Q4GlobalFormulation::PlaneStrain => {
+            Q4GlobalFormulation::PlaneStrainBbar => {
                 material.youngs_modulus_pa * material.poisson_ratio
                     / ((1.0 + material.poisson_ratio) * (1.0 - 2.0 * material.poisson_ratio))
             }
@@ -1404,8 +1429,8 @@ mod tests {
         let mut errors = Vec::new();
         let mut evidence_levels = Vec::new();
         for divisions in [2, 4, 8, 16] {
-            let model = manufactured_model(divisions, Q4GlobalFormulation::PlaneStrain);
-            let result = solve_q4_plane_strain_global(
+            let model = manufactured_model(divisions, Q4GlobalFormulation::PlaneStrainBbar);
+            let result = solve_q4_plane_strain_bbar_global(
                 &model,
                 Q4GlobalSolveOptions {
                     max_dof: 1000,
