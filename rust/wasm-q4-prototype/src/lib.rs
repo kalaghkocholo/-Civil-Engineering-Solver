@@ -211,7 +211,7 @@ pub fn faer_sparse_spd_smoke() -> Result<Vec<f64>, JsValue> {
 mod tests {
     use super::{
         characteristic_length, q4_physical_gradients, q4_plane_stress_stiffness,
-        q4_shape_derivatives, q4_shape_functions, solve_spd_probe,
+        q4_shape_derivatives, q4_shape_functions, solve_spd_probe, GAUSS_POINT,
     };
 
     fn unit_square() -> [[f64; 2]; 4] {
