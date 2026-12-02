@@ -11,6 +11,8 @@ Implemented benchmark families include circular-hole/Kirsch, elliptical-hole/Ing
 
 An isolated experimental Rust/WASM Q4 prototype exists for controlled second-engine evaluation, but it is not registered in the production solver registry and is not claimed as a conforming production FEM engine. No C++ engine integration, general CAD/BIM workflow or general 3D continuum solver is claimed by this register.
 
+The Rust/WASM Q4 bridge applies a 384 MiB conservative solver working-set preflight, compiles WASM with a verified 512 MiB linear-memory maximum, reports the Worker instance's linear-memory high-water capacity, enforces `maxRuntimeMs` with an active-Worker deadline and bounds outstanding solves to one active plus two queued. These controls passed Rust run [46958011893](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46958011893) and ordinary CI [46959850592](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46959850592). They do not measure JS heap, allocator-used bytes or process RSS, do not impose an OS-level browser-tab cap and do not provide cooperative cancellation inside faer. Multi-size runtime/memory qualification remains open.
+
 ## 2. Solver and algebra limitations
 
 - Sparse iterative CST/Q4 backends use PCG variants and are appropriate only for suitably constrained symmetric positive-definite reduced systems.
