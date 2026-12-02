@@ -69,15 +69,10 @@ Prototype ID: RUST-WASM-Q4-PS-01
 ### Included
 
 - Contract-v1 input validation for a Q4 plane-stress, linear-static model.
-- Independent four-node bilinear isoparametric Q4 shape functions and 2×2 Gauss stiffness integration.
-- Sparse triplet/CSC assembly using a documented sparse representation.
-- Prescribed-displacement elimination for the initial prototype; no arbitrary MPC/hanging-node support in the first spike.
-- Sparse SPD factorization using faer LLᵀ; report factorization failure explicitly.
-- Recover nodal displacements, support reactions, four Gauss-point stress/strain records per Q4, algebraic residual and global equilibrium diagnostics.
-- Contract-v1 result envelope with engine ID/version, method, matrix class, residuals, runtime and explicit stop reason.
-- A Rust native test target and browser-WASM compile target. The initial P0 crate currently contains only a sparse 2×2 LLT ABI smoke, not a Q4 solver.
-- A separate P0b browser Worker load/call smoke before any Q4 implementation.
-- Experimental engine registration only after the FEM prototype exists; explicit opt-in only.
+- **Implemented experimentally:** independent four-node bilinear Q4 plane-stress element stiffness kernel, including shape functions, natural derivatives, physical-gradient/Jacobian validation and 2×2 Gauss integration. Element-level native tests pass in commit 0eaa5065b3d772a06ab279b57b5e971f3f6b83a9 and workflow 46832320728.
+- **Still to implement:** sparse global assembly, prescribed-displacement elimination, global solve, reaction/stress recovery, contract-v1 input/output adapter and explicit experimental registry entry.
+- P0 sparse LLT library/target smoke is complete; P0b Node Worker ABI smoke is being verified. P0c browser Worker integration remains open.
+- No arbitrary MPC/hanging-node support is planned for the first spike.
 
 ### Excluded
 
@@ -90,9 +85,10 @@ Prototype ID: RUST-WASM-Q4-PS-01
 
 | Gate | Required evidence | Acceptance rule |
 |---|---|---|
-| P0 — native/WASM build | Native cargo test and wasm32-unknown-unknown release build of the sparse LLT smoke crate | Passed: native test, WASM release build and no-Rayon feature check in run [46832031626](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46832031626); artifact [15580278712](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46832031626/artifacts/15580278712), expires 2027-01-01 |\n| P0b — browser ABI | Generate wasm-bindgen JS glue and call the exported sparse probe from a dedicated browser Worker | Not yet run; Worker must return expected solution/residual with deterministic output and explicit errors |
-| P1 — element verification | Q4 shape-function partition, derivative/Jacobian identities, stiffness symmetry and positive energy for valid element | Predeclared numerical tolerances; invalid Jacobian rejected |
-| P2 — patch test | One-element affine displacement patch with prescribed boundary values | Displacement/strain/stress/reaction match analytical values within fixed tolerance |
+| P0 — native/WASM build | Native cargo test and wasm32-unknown-unknown release build of the sparse LLT smoke crate | Passed: native test, WASM release build and no-Rayon feature check in run [46832031626](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46832031626); artifact [15580278712](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46832031626/artifacts/15580278712), expires 2027-01-01 |\n| P0b — Node Worker ABI | Generate wasm-bindgen JS glue and call the exported sparse probe from an isolated Node Worker thread | In progress: first run [46832658407](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46832658407); worker shutdown semantics fixed in commit bbc6f75aa3fcdc6c0904d49320e9b793f06a678f; validation rerun [46832953961](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46832953961) queued |
+| P0c — browser Worker integration | Load the generated module in the actual browser Worker used by the app and execute the sparse probe | Not yet implemented; verify browser CSP, module loading, cancellation and deterministic result transfer |
+| P1 — element verification | Q4 shape-function partition, derivative/Jacobian identities, stiffness symmetry, positive energy and invalid geometry/material rejection | **Partial pass:** these element-kernel tests passed in [46832320728](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46832320728), artifact [15580976657](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46832320728/artifacts/15580976657). Full P1 still needs affine patch, rigid-body nullspace and independent stiffness-matrix comparison |
+| P2 — patch test | One-element affine displacement patch with prescribed boundary values | Not yet implemented; displacement/strain/stress/reaction must match analytical values within fixed tolerance |
 | P3 — MMS | Same Q4 plane-stress manufactured-solution mesh sequence and QoIs used by TypeScript | Same observed L2 displacement order and compatible error levels; compare raw results, not just displayed contours |
 | P4 — solver cross-check | Same model, mesh, material, loads, constraints and tolerances in TypeScript and Rust | Compare displacement vector, reactions, Gauss-point stress/strain, residual and force/moment balance |
 | P5 — benchmark | Cook membrane after P1–P4 pass | Same geometry and QoI definitions; report warm-up and repeated medians; no post-hoc tolerance changes |

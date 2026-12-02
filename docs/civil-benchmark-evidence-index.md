@@ -103,6 +103,12 @@ The current CI workflow ignores Markdown/documentation-only changes. This index 
 - P1 establishes one element's interpolation/Jacobian/stiffness behavior only. It does not establish a patch test, global assembly, a solver, browser Worker execution or a production engine.
 
 
+### P0b — Node Worker ABI smoke
+
+- Worker-thread smoke added in commit bbc6f75aa3fcdc6c0904d49320e9b793f06a678f. It loads the wasm-bindgen Node wrapper in a separate Node Worker, checks both known solution components and the residual, and has a 15-second timeout.
+- First run [46832658407](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46832658407) uses the earlier shutdown implementation; the corrected run [46832953961](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46832953961) is queued. This is a Node Worker ABI check, not browser Worker qualification.
+
+
 ## 6. Reproduction entry points
 
 Run the standard code-health gate from the repository root:
