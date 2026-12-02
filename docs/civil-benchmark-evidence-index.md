@@ -118,7 +118,10 @@ The current CI workflow ignores Markdown/documentation-only changes. This index 
 
 ### P0c — browser Worker integration
 
-- Still open: load the generated module in the actual browser Worker used by the app; verify browser CSP, module loading, cancellation, message transfer and deterministic output. Node Worker success does not establish browser runtime compatibility.
+- The opt-in main-thread API is `src/fem/rust-q4-wasm.ts`; the dedicated module Worker is `src/fem/rust-q4-wasm.worker.ts`. It lazily loads the generated web-target wasm-bindgen module from `public/wasm/rust-q4/`, validates contract-v1 envelopes, enforces a timeout and exposes explicit disposal.
+- Browser-target ES module bindings were generated and retained in [run 46841803794](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46841803794), artifact [15585420754](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46841803794/artifacts/15585420754).
+- Unit tests cover successful response validation, mismatched envelopes, timeout termination and non-Q4 rejection; the production bundle includes the module Worker. These are mocked-worker/build checks only.
+- **Still open:** execute the worker in a real browser (including the deployed base path/CSP), verify WASM fetch/instantiation and deterministic Q4 results. Timeout/disposal terminate the Worker; the synchronous Rust solve cannot be cooperatively interrupted once started.
 
 ### P5 — global MMS and TypeScript cross-engine qualification
 
