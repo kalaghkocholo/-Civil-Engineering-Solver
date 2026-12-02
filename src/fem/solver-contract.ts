@@ -284,6 +284,30 @@ function validateContinuumPayload(model: Record<string, unknown>, family: "cst-2
     }
     elementIds.add(element.id);
   }
+
+  // Keep the Q4 topology contract aligned with the Rust adapter: every node
+  // must belong to an element, edges must be manifold, and edge tractions may
+  // target exterior edges only (never an internal element interface).
+  const q4EdgeUse = new Map<string, number>();
+  if (family === "q4-2d") {
+    const attachedNodes = new Set<string>();
+    const edgePairs = [[0, 1], [1, 2], [2, 3], [3, 0]] as const;
+    for (const element of model.elements as Array<{ nodes: string[] }>) {
+      element.nodes.forEach(id => attachedNodes.add(id));
+      for (const [a, b] of edgePairs) {
+        const first = element.nodes[a], second = element.nodes[b];
+        const key = [first, second].sort().join("|");
+        q4EdgeUse.set(key, (q4EdgeUse.get(key) ?? 0) + 1);
+      }
+    }
+    if (attachedNodes.size !== nodeIds.size) {
+      throw new Error("Q4 model contains isolated nodes not attached to an element.");
+    }
+    if ([...q4EdgeUse.values()].some(count => count > 2)) {
+      throw new Error("Q4 mesh contains a non-manifold edge shared by more than two elements.");
+    }
+  }
+
   const supportNodes = new Set<string>();
   for (const support of model.supports) {
     if (!isRecord(support) || !validId(support.node) || !nodeIds.has(support.node)
@@ -318,6 +342,15 @@ function validateContinuumPayload(model: Record<string, unknown>, family: "cst-2
       if (edgeMaximum !== undefined
         && (!Number.isInteger(action.edge) || (action.edge as number) < 0 || (action.edge as number) > edgeMaximum)) {
         throw new Error(`Continuum edge traction contains an invalid edge index.`);
+      }
+      if (key === "edgeTractions" && family === "q4-2d") {
+        const element = (model.elements as Array<{ id: string; nodes: string[] }>).find(item => item.id === action.element)!;
+        const edgePairs = [[0, 1], [1, 2], [2, 3], [3, 0]] as const;
+        const [a, b] = edgePairs[action.edge as 0 | 1 | 2 | 3];
+        const edgeKey = [element.nodes[a], element.nodes[b]].sort().join("|");
+        if (q4EdgeUse.get(edgeKey) !== 1) {
+          throw new Error("Q4 edge traction must target an exterior boundary edge.");
+        }
       }
       ids.add(action.id);
     }
