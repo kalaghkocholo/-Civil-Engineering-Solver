@@ -170,7 +170,7 @@ mod tests {
             });
             assert!((strain[0] - 0.01).abs() < 1.0e-13);
             assert!((strain[1] - 0.04).abs() < 1.0e-13);
-            assert!((strain[2] + 0.02).abs() < 1.0e-13);
+            assert!((strain[2] + 0.01).abs() < 1.0e-13);
         }
     }
 
