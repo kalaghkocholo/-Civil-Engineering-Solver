@@ -5,7 +5,10 @@ use faer::sparse::{SparseColMat, Triplet};
 use faer::prelude::Solve;
 use faer::{Mat, Side};
 
-use crate::q4_plane_stress_stiffness;
+use crate::{
+    characteristic_length, q4_physical_gradients, q4_plane_stress_stiffness,
+    q4_shape_functions, GAUSS_POINT, JACOBIAN_RELATIVE_TOLERANCE,
+};
 
 #[derive(Clone, Debug)]
 pub struct Q4GlobalNode {
@@ -76,9 +79,34 @@ pub struct Q4GlobalReaction {
 }
 
 #[derive(Clone, Debug)]
+pub struct Q4GlobalGaussPointResult {
+    pub xi: f64,
+    pub eta: f64,
+    pub x_m: f64,
+    pub y_m: f64,
+    pub det_jacobian_m2: f64,
+    pub strain_xx: f64,
+    pub strain_yy: f64,
+    pub engineering_gamma_xy: f64,
+    pub stress_xx_pa: f64,
+    pub stress_yy_pa: f64,
+    pub stress_xy_pa: f64,
+    pub von_mises_pa: f64,
+}
+
+#[derive(Clone, Debug)]
+pub struct Q4GlobalElementResult {
+    pub element_id: String,
+    pub area_m2: f64,
+    pub strain_energy_j: f64,
+    pub gauss_points: Vec<Q4GlobalGaussPointResult>,
+}
+
+#[derive(Clone, Debug)]
 pub struct Q4GlobalSolveResult {
     pub displacements: Vec<Q4GlobalDisplacement>,
     pub reactions: Vec<Q4GlobalReaction>,
+    pub element_results: Vec<Q4GlobalElementResult>,
     pub free_dof_count: usize,
     pub fixed_dof_count: usize,
     pub absolute_residual_n: f64,
@@ -232,6 +260,110 @@ fn validate_model(
     }
 
     Ok((node_indices, material_indices))
+}
+
+fn recover_element_result(
+    element: &Q4GlobalElement,
+    model: &Q4GlobalModel,
+    node_indices: &HashMap<String, usize>,
+    material_indices: &HashMap<String, usize>,
+    displacement: &[f64],
+) -> Result<Q4GlobalElementResult, String> {
+    let element_node_indices = [
+        node_indices[&element.node_ids[0]],
+        node_indices[&element.node_ids[1]],
+        node_indices[&element.node_ids[2]],
+        node_indices[&element.node_ids[3]],
+    ];
+    let coordinates = element_node_indices.map(|index| {
+        let node = &model.nodes[index];
+        [node.x_m, node.y_m]
+    });
+    let material = &model.materials[material_indices[&element.material_id]];
+    let length = characteristic_length(&coordinates)?;
+    let determinant_tolerance = JACOBIAN_RELATIVE_TOLERANCE * length * length;
+    if !determinant_tolerance.is_finite() || determinant_tolerance <= 0.0 {
+        return Err(format!("element {} has unsupported geometric scale", element.id));
+    }
+
+    let local_displacement: [f64; 8] = std::array::from_fn(|local_dof| {
+        let node_index = element_node_indices[local_dof / 2];
+        displacement[2 * node_index + local_dof % 2]
+    });
+    let constitutive_scale =
+        material.youngs_modulus_pa / (1.0 - material.poisson_ratio * material.poisson_ratio);
+    let mut area_m2 = 0.0;
+    let mut strain_energy_j = 0.0;
+    let mut gauss_points = Vec::with_capacity(4);
+
+    for xi in [-GAUSS_POINT, GAUSS_POINT] {
+        for eta in [-GAUSS_POINT, GAUSS_POINT] {
+            let (gradients, determinant) =
+                q4_physical_gradients(&coordinates, xi, eta, determinant_tolerance)?;
+            let shape = q4_shape_functions(xi, eta);
+            let mut strain = [0.0; 3];
+            let mut x_m = 0.0;
+            let mut y_m = 0.0;
+            for node in 0..4 {
+                let ux = local_displacement[2 * node];
+                let uy = local_displacement[2 * node + 1];
+                strain[0] += gradients[node][0] * ux;
+                strain[1] += gradients[node][1] * uy;
+                strain[2] += gradients[node][1] * ux + gradients[node][0] * uy;
+                x_m += shape[node] * coordinates[node][0];
+                y_m += shape[node] * coordinates[node][1];
+            }
+
+            let stress = [
+                constitutive_scale * (strain[0] + material.poisson_ratio * strain[1]),
+                constitutive_scale * (material.poisson_ratio * strain[0] + strain[1]),
+                constitutive_scale * (1.0 - material.poisson_ratio) * 0.5 * strain[2],
+            ];
+            let von_mises_squared = stress[0] * stress[0] - stress[0] * stress[1]
+                + stress[1] * stress[1]
+                + 3.0 * stress[2] * stress[2];
+            if !von_mises_squared.is_finite() || von_mises_squared < -1.0e-8 {
+                return Err(format!("element {} produced invalid von Mises stress", element.id));
+            }
+            let von_mises_pa = von_mises_squared.max(0.0).sqrt();
+            if strain.iter().chain(stress.iter()).any(|value| !value.is_finite())
+                || !x_m.is_finite()
+                || !y_m.is_finite()
+            {
+                return Err(format!("element {} produced non-finite Gauss-point state", element.id));
+            }
+
+            area_m2 += determinant;
+            strain_energy_j += 0.5
+                * (strain[0] * stress[0] + strain[1] * stress[1] + strain[2] * stress[2])
+                * determinant
+                * material.thickness_m;
+            gauss_points.push(Q4GlobalGaussPointResult {
+                xi,
+                eta,
+                x_m,
+                y_m,
+                det_jacobian_m2: determinant,
+                strain_xx: strain[0],
+                strain_yy: strain[1],
+                engineering_gamma_xy: strain[2],
+                stress_xx_pa: stress[0],
+                stress_yy_pa: stress[1],
+                stress_xy_pa: stress[2],
+                von_mises_pa,
+            });
+        }
+    }
+
+    if !area_m2.is_finite() || area_m2 <= 0.0 || !strain_energy_j.is_finite() {
+        return Err(format!("element {} produced invalid area or strain energy", element.id));
+    }
+    Ok(Q4GlobalElementResult {
+        element_id: element.id.clone(),
+        area_m2,
+        strain_energy_j,
+        gauss_points,
+    })
 }
 
 pub fn solve_q4_plane_stress_global(
@@ -439,6 +571,27 @@ pub fn solve_q4_plane_stress_global(
         return Err("global strain energy is non-finite or negative".to_string());
     }
 
+    let mut element_results = Vec::with_capacity(model.elements.len());
+    for element in &model.elements {
+        element_results.push(recover_element_result(
+            element,
+            model,
+            &node_indices,
+            &material_indices,
+            &displacement,
+        )?);
+    }
+    let recovered_strain_energy_j = element_results
+        .iter()
+        .map(|element| element.strain_energy_j)
+        .sum::<f64>();
+    let energy_consistency_tolerance = 1.0e-9 * strain_energy_j.abs().max(1.0);
+    if (recovered_strain_energy_j - strain_energy_j).abs() > energy_consistency_tolerance {
+        return Err(format!(
+            "element integration-point energy {recovered_strain_energy_j:e} differs from global matrix energy {strain_energy_j:e}"
+        ));
+    }
+
     let converged = (absolute_residual_n <= options.absolute_residual_tolerance_n
         || relative_residual <= options.relative_residual_tolerance)
         && relative_force_imbalance <= options.force_balance_relative_tolerance
@@ -458,6 +611,7 @@ pub fn solve_q4_plane_stress_global(
     Ok(Q4GlobalSolveResult {
         displacements,
         reactions,
+        element_results,
         free_dof_count,
         fixed_dof_count: dof_count - free_dof_count,
         absolute_residual_n,
@@ -604,6 +758,42 @@ mod tests {
         }
 
         assert_eq!(result.reactions.len(), 2);
+        assert_eq!(result.element_results.len(), 2);
+        let expected_strain = [2.0e-5, 4.0e-5, 2.0e-5];
+        let constitutive_scale = 210.0e9 / (1.0 - 0.3 * 0.3);
+        let expected_stress = [
+            constitutive_scale * (expected_strain[0] + 0.3 * expected_strain[1]),
+            constitutive_scale * (0.3 * expected_strain[0] + expected_strain[1]),
+            constitutive_scale * 0.7 * 0.5 * expected_strain[2],
+        ];
+        let recovered_energy = result
+            .element_results
+            .iter()
+            .map(|element| {
+                assert!((element.area_m2 - 2.0).abs() < 1.0e-12);
+                assert_eq!(element.gauss_points.len(), 4);
+                for point in &element.gauss_points {
+                    let actual_strain = [
+                        point.strain_xx,
+                        point.strain_yy,
+                        point.engineering_gamma_xy,
+                    ];
+                    let actual_stress = [
+                        point.stress_xx_pa,
+                        point.stress_yy_pa,
+                        point.stress_xy_pa,
+                    ];
+                    for component in 0..3 {
+                        assert!((actual_strain[component] - expected_strain[component]).abs() < 1.0e-12);
+                        let tolerance = 1.0e-11 * expected_stress[component].abs().max(1.0);
+                        assert!((actual_stress[component] - expected_stress[component]).abs() < tolerance);
+                    }
+                    assert!(point.von_mises_pa.is_finite() && point.von_mises_pa > 0.0);
+                }
+                element.strain_energy_j
+            })
+            .sum::<f64>();
+        assert!((recovered_energy - result.strain_energy_j).abs() < 1.0e-9 * result.strain_energy_j.max(1.0));
         for support in &model.supports {
             let reaction = result
                 .reactions

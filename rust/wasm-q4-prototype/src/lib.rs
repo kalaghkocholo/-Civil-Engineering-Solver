@@ -7,8 +7,8 @@ use wasm_bindgen::prelude::*;
 pub mod q4_global;
 pub use q4_global::*;
 
-const GAUSS_POINT: f64 = 0.57735026918962576451;
-const JACOBIAN_RELATIVE_TOLERANCE: f64 = 1.0e-12;
+pub(crate) const GAUSS_POINT: f64 = 0.57735026918962576451;
+pub(crate) const JACOBIAN_RELATIVE_TOLERANCE: f64 = 1.0e-12;
 
 fn solve_spd_probe() -> Result<Vec<f64>, String> {
     // Symmetric positive-definite matrix:
@@ -49,7 +49,7 @@ fn solve_spd_probe() -> Result<Vec<f64>, String> {
 
 /// Bilinear Q4 shape functions in node order (bottom-left, bottom-right,
 /// top-right, top-left) for a counter-clockwise reference element.
-pub fn q4_shape_functions(xi: f64, eta: f64) -> [f64; 4] {
+pub pub(crate) fn q4_shape_functions(xi: f64, eta: f64) -> [f64; 4] {
     [
         0.25 * (1.0 - xi) * (1.0 - eta),
         0.25 * (1.0 + xi) * (1.0 - eta),
@@ -68,7 +68,7 @@ pub fn q4_shape_derivatives(xi: f64, eta: f64) -> [[f64; 2]; 4] {
     ]
 }
 
-fn characteristic_length(nodes: &[[f64; 2]; 4]) -> Result<f64, String> {
+pub(crate) fn characteristic_length(nodes: &[[f64; 2]; 4]) -> Result<f64, String> {
     if nodes.iter().flatten().any(|value| !value.is_finite()) {
         return Err("Q4 coordinates must be finite.".to_string());
     }
@@ -87,7 +87,7 @@ fn characteristic_length(nodes: &[[f64; 2]; 4]) -> Result<f64, String> {
 }
 
 /// Return physical gradients [dN/dx, dN/dy] and det(J).
-fn q4_physical_gradients(
+pub(crate) fn q4_physical_gradients(
     nodes: &[[f64; 2]; 4],
     xi: f64,
     eta: f64,
