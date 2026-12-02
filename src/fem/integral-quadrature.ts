@@ -80,3 +80,42 @@ export function integrateAdaptiveGaussLegendre(integrand:string,a:number,b:numbe
  const evaluations=result.points.map((point,index)=>({...point,subinterval:Math.floor(index/order)+1}));
  return{method:"adaptive",order,lowerBound:a,upperBound:b,subintervals:leafCount,value,evaluations,estimatedAbsoluteError:acceptedError,estimatedRelativeErrorPercent:Math.abs(value)>Number.EPSILON?acceptedError/Math.abs(value)*100:null,totalEvaluations,validationEvaluations,validationWarnings,absoluteTolerance,relativeTolerance,maxDepth};
 }
+
+
+export type GaussKronrod15Result = {
+ method:"gauss-kronrod-15";
+ lowerBound:number;
+ upperBound:number;
+ subintervals:number;
+ value:number;
+ embeddedGaussValue:number;
+ embeddedDifference:number;
+ evaluations:number;
+};
+
+/** Independent embedded Gauss(7)-Kronrod(15) composite cross-check. */
+export function integrateCompositeGaussKronrod15(integrand:string,a:number,b:number,subintervals:number):GaussKronrod15Result {
+ if(!Number.isFinite(a)||!Number.isFinite(b)) throw new Error("Integration limits must be finite numbers.");
+ if(!Number.isInteger(subintervals)||subintervals<1||subintervals>1000) throw new Error("Gauss–Kronrod cross-check panels must be an integer between 1 and 1000.");
+ const f=compileIntegrand(integrand);
+ const x=[0.9914553711208126,0.9491079123427585,0.8648644233597691,0.7415311855993945,0.5860872354676911,0.4058451513773972,0.2077849550078985,0];
+ const wk=[0.02293532201052922,0.06309209262997855,0.1047900103222502,0.1406532597155259,0.1690047266392679,0.1903505780647854,0.2044329400752989,0.2094821410847278];
+ const wg=[0.1294849661688697,0.2797053914892766,0.3818300505051189,0.4179591836734694];
+ const panelWidth=(b-a)/subintervals;
+ let value=0,embeddedGaussValue=0,evaluations=0;
+ for(let panel=0;panel<subintervals;panel++){
+  const left=a+panel*panelWidth,right=panel===subintervals-1?b:a+(panel+1)*panelWidth,mid=(left+right)/2,half=(right-left)/2;
+  let kronrod=0,gauss=0;
+  for(let i=0;i<8;i++){
+   if(i===7){const v=f(mid);evaluations++;kronrod+=wk[i]*v;gauss+=wg[3]*v;continue;}
+   const offset=half*x[i],vLeft=f(mid-offset),vRight=f(mid+offset);evaluations+=2;
+   const pair=vLeft+vRight;kronrod+=wk[i]*pair;
+   if(i===1)gauss+=wg[0]*pair;
+   else if(i===3)gauss+=wg[1]*pair;
+   else if(i===5)gauss+=wg[2]*pair;
+  }
+  value+=half*kronrod;embeddedGaussValue+=half*gauss;
+ }
+ if(!Number.isFinite(value)||!Number.isFinite(embeddedGaussValue)) throw new Error("Gauss–Kronrod cross-check produced a non-finite result.");
+ return{method:"gauss-kronrod-15",lowerBound:a,upperBound:b,subintervals,value,embeddedGaussValue,embeddedDifference:Math.abs(value-embeddedGaussValue),evaluations};
+}

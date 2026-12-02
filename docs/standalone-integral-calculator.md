@@ -28,3 +28,8 @@ Automated tests cover polynomial exactness for the supported Gauss rules, revers
 - Adaptive subdivision is available, but the local difference estimator is not a certified error bound and may not detect every discontinuity or singularity.
 - The N-to-2N difference is diagnostic, not a certified error estimate.
 - Singularities or discontinuities are not automatically detected or resolved.
+
+
+## Independent quadrature cross-check
+
+Adaptive Gauss–Legendre results are additionally checked with a composite embedded Gauss(7)-Kronrod(15) rule, which uses a distinct node/weight family. The cross-check uses up to 1,000 equal panels, with the panel count derived from the adaptive leaf-panel count. The UI reports the Kronrod value, embedded Gauss-versus-Kronrod difference, and difference from the adaptive result. This is an independent diagnostic, not a certified error bound: the cross-check is composite rather than adaptive, its equal-panel partition does not reproduce the adaptive tree, and difficult or highly localized features may still be missed. The embedded difference is a local rule-pair indicator, not a proof of global error.

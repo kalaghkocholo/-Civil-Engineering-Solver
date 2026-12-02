@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {compileIntegrand,estimateGaussRefinementDifference,integrateAdaptiveGaussLegendre,integrateCompositeGaussLegendre,integrateGaussLegendre} from "./integral-quadrature";
+import {compileIntegrand,estimateGaussRefinementDifference,integrateAdaptiveGaussLegendre,integrateCompositeGaussLegendre,integrateGaussLegendre,integrateCompositeGaussKronrod15} from "./integral-quadrature";
 describe("standalone Gauss-Legendre integral calculator",()=>{
 it("integrates constants and linear functions with one point",()=>{expect(integrateGaussLegendre("3",-2,4,1).value).toBeCloseTo(18,13);expect(integrateGaussLegendre("2*x+1",-1,3,1).value).toBeCloseTo(12,13);});
 it("integrates polynomials through degree three with two points",()=>{expect(integrateGaussLegendre("x^3 - 2*x + 4",-2,3,2).value).toBeCloseTo(31.25,12);});
@@ -14,5 +14,7 @@ it("handles reversed limits in adaptive mode",()=>{const f=integrateAdaptiveGaus
 it("independently samples adaptive intervals and rejects sampled singularities",()=>{const r=integrateAdaptiveGaussLegendre("sin(x)",0,Math.PI,2);expect(r.validationEvaluations).toBeGreaterThanOrEqual(17);expect(r.totalEvaluations).toBeGreaterThan(r.validationEvaluations);expect(()=>integrateAdaptiveGaussLegendre("1/x",0,1,2)).toThrow(/non-finite integrand value at x = 0/);expect(()=>integrateAdaptiveGaussLegendre("1/(x-0.5)",0,1,2)).toThrow(/non-finite integrand value/);});
 it("warns when independent samples expose a finite jump or narrow peak missed by Gauss points",()=>{const step=integrateAdaptiveGaussLegendre("floor(2*x)",0,1,2);expect(step.validationWarnings.some(w=>w.includes("Abrupt change"))).toBe(true);const peak=integrateAdaptiveGaussLegendre("exp(-((x-0.125)/0.001)^2)",0,1,2);expect(peak.value).toBeCloseTo(0,12);expect(peak.validationWarnings.some(w=>w.includes("Abrupt change"))).toBe(true);});
 it("rejects invalid tolerances and reports a depth-limit failure",()=>{expect(()=>integrateAdaptiveGaussLegendre("x",0,1,2,{absoluteTolerance:0})).toThrow(/positive finite/);expect(()=>integrateAdaptiveGaussLegendre("sin(100*x)",0,1,1,{absoluteTolerance:1e-14,relativeTolerance:0,maxDepth:1})).toThrow(/maximum depth/);});
+
+it("cross-checks integrals with the independent embedded Gauss-Kronrod 7/15 rule",()=>{const r=integrateCompositeGaussKronrod15("sin(x)",0,Math.PI,1);expect(r.value).toBeCloseTo(2,13);expect(r.embeddedGaussValue).toBeCloseTo(2,10);expect(r.embeddedDifference).toBeLessThan(1e-8);expect(r.evaluations).toBe(15);const p=integrateCompositeGaussKronrod15("x^14",0,1,2);expect(p.value).toBeCloseTo(1/15,13);expect(()=>integrateCompositeGaussKronrod15("x",0,1,0)).toThrow(/between 1 and 1000/);});
 it("rejects unknown symbols and non-finite evaluations",()=>{expect(()=>compileIntegrand("y+1")).toThrow(/Unknown symbol/);expect(()=>integrateGaussLegendre("1/x",-1,1,1)).toThrow(/not finite/);});
 });
