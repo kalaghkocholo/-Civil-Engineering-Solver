@@ -9,7 +9,7 @@ The current executable FEM core is a TypeScript implementation focused on 2D, sm
 
 Implemented benchmark families include circular-hole/Kirsch, elliptical-hole/Inglis, L-shaped re-entrant-corner singularity diagnostics and a two-material interface patch. Their evidence and limitations are recorded in the corresponding benchmark documents and tests.
 
-No second production FEM engine, Rust/WASM engine, C++ engine integration, general CAD/BIM workflow or general 3D continuum solver is claimed by this register.
+An isolated experimental Rust/WASM Q4 prototype exists for controlled second-engine evaluation, but it is not registered in the production solver registry and is not claimed as a conforming production FEM engine. No C++ engine integration, general CAD/BIM workflow or general 3D continuum solver is claimed by this register.
 
 ## 2. Solver and algebra limitations
 
@@ -56,7 +56,7 @@ No second production FEM engine, Rust/WASM engine, C++ engine integration, gener
 - A version-1 engine-neutral solver request/model contract and deep validation of 2D truss/CST/Q4 payloads are implemented and tested, including nonzero truss member length and basic CST/Q4 geometry admissibility checks. A second independent conforming engine, long-term migration policy, and fully standardized result interchange across engines are not yet established.
 - The current application does not yet provide the complete promised CAD/BIM-to-analysis-model workflow.
 - General STEP/IGES, IFC, DXF, Abaqus INP and Nastran import support must be verified per format and supported feature; no broad interoperability claim is made.
-- A production Rust/WASM lightweight engine and a C++ heavy engine have not yet been selected or integrated.
+- The Rust/WASM Q4 prototype is selected for experimental evaluation only; production qualification is open. A native C++ heavy engine has not been selected or integrated.
 - WebGPU rendering, GPU numerical solving, cloud execution and large-scale distributed computing are not established capabilities.
 - A complete end-to-end product workflow (model creation/import, mesh, solve, inspect, save/reopen, export and reproducible report) must be assessed separately from the numerical kernel.
 - The application includes a manifest and service worker that precaches the Vite build assets and uses IndexedDB for local projects. End-to-end offline startup/update, browser-version coverage, data migration, backup/restore and mobile acceptance still require dedicated browser/device tests.
@@ -85,7 +85,7 @@ The following are explicit gaps or future work, not implemented features. The en
 
 ### Solver boundary and multi-engine execution
 - The current FEM implementation is TypeScript-centric; there is not yet a demonstrated language-neutral, versioned solver contract with two conforming engines.
-- Rust/WASM and native C++/external engines are candidates, not selected or integrated backends.
+- Rust/WASM remains an isolated opt-in prototype, not an integrated production backend. Native C++/external engines remain candidates, not selected or integrated backends.
 - The common project/result schema, adapter capability negotiation, migrations, provenance and cross-engine conformance suite remain to be implemented.
 
 ### Sparse linear algebra
