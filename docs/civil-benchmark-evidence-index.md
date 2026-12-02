@@ -69,7 +69,7 @@ All run IDs below were confirmed as completed successfully in the repository's r
 | Q8/Q9 3×3 versus 5×5 sensitivity | [46751860421](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46751860421) | `d5dd298802b7a07106a379a545043d7d36453a96` | [15542434518](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46751860421/artifacts/15542434518) | Same; V&V Plan Section 10.1 |
 | Q8 crossed random ensemble: 3 seeds × 3 amplitudes × 2 formulations (18 studies / 90 rows) | [46755244315](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46755244315) | `0a01e2762d970bc360c28089dc2cfa15dbaae42e` | [15545502486](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46755244315/artifacts/15545502486) | `docs/q8-distorted-mesh-research-and-verification-plan.md` |
 
-The latest Q8 crossed random ensemble artifact was confirmed present and unexpired during this review; its recorded expiry is 2027-03-01. Other artifact expiry dates are governed by their workflow retention settings and should be rechecked before a release archive is assembled.
+The latest Q8 crossed random ensemble artifact was confirmed present and unexpired during this review; its recorded expiry is 2027-03-01. The Rust P0 artifact has a 30-day retention window. Other artifact expiry dates are governed by their workflow retention settings and should be rechecked before a release archive is assembled.
 
 ## 4. Ordinary CI evidence
 

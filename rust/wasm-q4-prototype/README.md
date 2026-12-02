@@ -9,10 +9,11 @@ The crate currently verifies one narrow property: faer 0.24.4 can assemble a 2×
 From the repository root:
 
     rustup target add wasm32-unknown-unknown
+    cargo generate-lockfile --manifest-path rust/wasm-q4-prototype/Cargo.toml
     cargo test --locked --manifest-path rust/wasm-q4-prototype/Cargo.toml
     cargo build --locked --release --manifest-path rust/wasm-q4-prototype/Cargo.toml --target wasm32-unknown-unknown
 
-The dedicated GitHub Actions workflow runs the native test and WASM build against the committed Cargo.lock and uploads the pinned lockfile and WASM binary.
+The dedicated GitHub Actions workflow generates Cargo.lock from the pinned direct dependencies, runs the native test and WASM build with that lock, and uploads the exact lockfile and WASM binary as a 30-day artifact. Commit the lockfile before any production-engine adoption.
 
 ## Strict limits
 

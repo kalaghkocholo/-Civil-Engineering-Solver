@@ -34,7 +34,7 @@ The current faer documentation describes sparse Cholesky-family factorization an
 
 Important WASM caveat: Rust's wasm32-unknown-unknown target supports core/alloc and the standard library, but std::thread::spawn panics on this target. faer 0.24.4 enables Rayon and sparse-linalg by default. The prototype therefore uses faer 0.24.4 with default features disabled and explicitly enables only std and sparse-linalg; this keeps the sparse algorithms while excluding Rayon. The ABI smoke uses wasm-bindgen 0.2.130. A browser Worker can isolate the computation without requiring Rust threads. The WASM target build is being tested first; a real Worker load/call is a separate P0b gate.
 
-Prototype dependency configuration (not yet a production dependency): faer = 0.24.4 with default-features disabled and features std + sparse-linalg; wasm-bindgen = 0.2.130. Keep these versions pinned and commit Cargo.lock after the first successful build.
+Prototype dependency configuration (not a production dependency): faer = 0.24.4 with default-features disabled and features std + sparse-linalg; wasm-bindgen = 0.2.130. The first successful workflow generated and archived Cargo.lock. A manual copy into the repository failed Cargo checksum verification and was reverted; the workflow-generated artifact remains the authoritative P0 lockfile. Commit an exact lockfile before production-engine adoption.
 
 References:
 - [faer sparse Cholesky module](https://docs.rs/faer/0.24.4/faer/sparse/linalg/cholesky/index.html)
@@ -120,7 +120,7 @@ Prototype ID: RUST-WASM-Q4-PS-01
 
 ## 8. Review and maintenance
 
-- Pin exact crate/toolchain versions only after the first reproducible build.
+- Keep direct crate versions pinned. The workflow-generated Cargo.lock is retained with the P0 artifact; import/commit the exact generated file before production adoption.
 - Generate and review a complete third-party license inventory before distribution.
 - Verify the upstream faer repository location and release source at dependency-update time.
 - Keep this prototype isolated from production solver paths until acceptance gates pass.
