@@ -1635,6 +1635,38 @@ mod tests {
     }
 
     #[test]
+    fn global_solvers_reject_corner_jacobian_inversion_missed_by_gauss_points() {
+        let mut model = single_element_load_test_model();
+        model.nodes[2].x_m = 1.3048715184832802;
+        model.nodes[2].y_m = -0.04915364659728175;
+
+        // The four 2x2 Gauss-point determinants are positive, but the
+        // bottom-right reference corner has negative det(J).
+        let coordinates = [
+            [model.nodes[0].x_m, model.nodes[0].y_m],
+            [model.nodes[1].x_m, model.nodes[1].y_m],
+            [model.nodes[2].x_m, model.nodes[2].y_m],
+            [model.nodes[3].x_m, model.nodes[3].y_m],
+        ];
+        let length = characteristic_length(&coordinates).unwrap();
+        let tolerance = JACOBIAN_RELATIVE_TOLERANCE * length * length;
+        for xi in [-GAUSS_POINT, GAUSS_POINT] {
+            for eta in [-GAUSS_POINT, GAUSS_POINT] {
+                q4_physical_gradients(&coordinates, xi, eta, tolerance)
+                    .expect("the regression's Gauss points are all positive");
+            }
+        }
+
+        for formulation in [
+            Q4GlobalFormulation::PlaneStress,
+            Q4GlobalFormulation::PlaneStrainBbar,
+        ] {
+            let error = solve_q4_global(&model, formulation, load_test_options()).unwrap_err();
+            assert!(error.contains("Jacobian"), "unexpected error: {error}");
+        }
+    }
+
+    #[test]
     fn global_solver_rejects_nodal_load_accumulation_overflow() {
         let (mut model, _) = two_element_patch_model();
         model.nodal_loads.push(Q4GlobalNodalLoad {
