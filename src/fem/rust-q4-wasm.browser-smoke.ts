@@ -74,6 +74,9 @@ void (async () => {
   }
 
   const planeStrainRequest: SolverRequest = structuredClone(request);
+  if (planeStrainRequest.model.analysis.elementFamily !== "q4-2d") {
+    throw new Error("The browser smoke request unexpectedly lost its Q4 analysis type.");
+  }
   planeStrainRequest.requestId = "browser-worker-q4-plane-strain-smoke";
   planeStrainRequest.model.modelId = "browser-worker-single-q4-plane-strain";
   planeStrainRequest.model.analysis.formulation = "plane-strain";
