@@ -139,6 +139,7 @@ describe("Rust Q4 browser Worker bridge", () => {
     runtimeInput.resourceLimits.maxRuntimeMs = 1;
     const runtimePromise = solveQ4WithRustWasm(runtimeInput);
     await Promise.resolve();
+    await Promise.resolve();
     const runtimeWorker = MockWorker.instances[0];
     const runtimePosted = runtimeWorker.posted as { id: number };
     const slowResult = result(runtimeInput);
