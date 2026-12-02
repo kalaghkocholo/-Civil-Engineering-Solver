@@ -127,7 +127,10 @@ The current CI workflow ignores Markdown/documentation-only changes. This index 
 
 ### P5 — global MMS and TypeScript cross-engine qualification
 
-- Not yet run. Reuse the same Q4 manufactured-solution mesh sequence and QoIs as the TypeScript engine; compare raw displacement, stress and energy errors, observed convergence orders, residuals and equilibrium. Keep production registration disabled until this and resource qualification pass.
+- Plane-stress quadratic MMS passed on 2/4/8/16 divisions in Rust run [46845771676](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46845771676), artifact [15586536541](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46845771676/artifacts/15586536541). Relative L2 errors were 0.1052254346, 0.02630635865, 0.006576589662 and 0.001644147416; observed order was 2.00000000000163.
+- Fixture: `src/fem/benchmarks/fixtures/rust-q4-mms-evidence.json`. Cross-engine test: `src/fem/benchmarks/rust-q4-mms-cross-engine.test.ts`.
+- TypeScript and Rust relative L2 errors differed by at most 3.8e-13 relative on the four matching meshes; observed orders agreed to below 1e-12. The comparison test, all unit/integration tests and production bundle passed in [CI run 46846098740](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46846098740).
+- Still open: plane-strain MMS in Rust, distorted-mesh MMS, independent stress/energy QoI comparisons and broader benchmark families. Keep production registration disabled until these and resource qualification pass.
 
 ## 6. Reproduction entry points
 
