@@ -151,6 +151,102 @@ mod tests {
         }
     }
 
+    fn assert_exactly_three_rigid_modes_and_no_hourglass_modes(
+        stiffness: &[[f64; 8]; 8],
+        nodes: &[[f64; 2]; 4],
+    ) {
+        // Build an orthonormal basis for the three rigid-body modes.
+        let cx = nodes.iter().map(|p| p[0]).sum::<f64>() / 4.0;
+        let cy = nodes.iter().map(|p| p[1]).sum::<f64>() / 4.0;
+        let mut rigid = [
+            [1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0],
+            [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        ];
+        for node in 0..4 {
+            rigid[2][2 * node] = -(nodes[node][1] - cy);
+            rigid[2][2 * node + 1] = nodes[node][0] - cx;
+        }
+        let dot = |a: &[f64; 8], b: &[f64; 8]| {
+            (0..8).map(|i| a[i] * b[i]).sum::<f64>()
+        };
+        for i in 0..3 {
+            for j in 0..i {
+                let projection = dot(&rigid[i], &rigid[j]);
+                for k in 0..8 {
+                    rigid[i][k] -= projection * rigid[j][k];
+                }
+            }
+            let norm = dot(&rigid[i], &rigid[i]).sqrt();
+            assert!(norm > 1.0e-12, "rigid-body basis unexpectedly lost rank");
+            for value in &mut rigid[i] { *value /= norm; }
+        }
+
+        // Complete the rigid subspace to an orthonormal 8D basis. The
+        // remaining five directions must have strictly positive energy.
+        let mut deformational: Vec<[f64; 8]> = Vec::new();
+        for axis in 0..8 {
+            let mut candidate = [0.0; 8];
+            candidate[axis] = 1.0;
+            for mode in &rigid {
+                let projection = dot(&candidate, mode);
+                for k in 0..8 { candidate[k] -= projection * mode[k]; }
+            }
+            for mode in &deformational {
+                let projection = dot(&candidate, mode);
+                for k in 0..8 { candidate[k] -= projection * mode[k]; }
+            }
+            let norm = dot(&candidate, &candidate).sqrt();
+            if norm > 1.0e-10 {
+                for value in &mut candidate { *value /= norm; }
+                deformational.push(candidate);
+            }
+        }
+        assert_eq!(deformational.len(), 5, "Q4 must have five deformational modes");
+
+        let scale = stiffness.iter().flatten().map(|v| v.abs()).fold(1.0_f64, f64::max);
+        let mut reduced = [[0.0; 5]; 5];
+        for i in 0..5 {
+            for j in 0..5 {
+                for row in 0..8 {
+                    for column in 0..8 {
+                        reduced[i][j] += deformational[i][row]
+                            * stiffness[row][column]
+                            * deformational[j][column];
+                    }
+                }
+            }
+        }
+        // Cholesky pivots of the projected 5x5 stiffness must be positive;
+        // this rules out additional zero-energy/hourglass modes.
+        let mut lower = [[0.0; 5]; 5];
+        for i in 0..5 {
+            for j in 0..=i {
+                let mut value = reduced[i][j];
+                for k in 0..j { value -= lower[i][k] * lower[j][k]; }
+                if i == j {
+                    assert!(value > 1.0e-12 * scale,
+                        "unexpected non-positive deformational pivot {i}: {value}");
+                    lower[i][j] = value.sqrt();
+                } else {
+                    lower[i][j] = value / lower[j][j];
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn plane_strain_bbar_has_exactly_three_rigid_modes_on_regular_and_skew_cells() {
+        let cases = [
+            unit_square(),
+            [[0.0, 0.0], [1.4, 0.1], [1.2, 1.1], [-0.1, 0.9]],
+        ];
+        for nodes in cases {
+            let stiffness = q4_plane_strain_bbar_stiffness(nodes, 210.0e9, 0.3, 0.01).unwrap();
+            assert_exactly_three_rigid_modes_and_no_hourglass_modes(&stiffness, &nodes);
+        }
+    }
+
     #[test]
     fn plane_strain_bbar_preserves_affine_constant_strain() {
         let nodes = unit_square();
