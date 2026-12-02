@@ -6,7 +6,7 @@ This directory contains an isolated feasibility spike only. It is not registered
 
 - **P0 sparse-solver/WASM build probe:** faer 0.24.4 solves a 2×2 sparse SPD system using LLᵀ; the crate exposes a wasm-bindgen smoke endpoint. Default faer features are disabled and the Rayon feature is excluded.
 - **P1 Q4 element kernel:** independent four-node bilinear shape functions, natural derivatives, physical gradients/Jacobian validation and 2×2 Gauss integration of the plane-stress 8×8 element stiffness matrix.
-- Native tests check shape-function partition of unity, derivative sums, Jacobian mapping identities, stiffness symmetry, positive strain energy for a non-rigid deformation, invalid/folded geometry rejection and material-parameter rejection.
+- Native tests check shape-function partition of unity, derivative sums, Jacobian mapping identities, stiffness symmetry, positive strain energy, an affine displacement patch with constant stress and closed-form nodal reactions, equilibrium, invalid/folded geometry and material-parameter rejection.
 
 ## Local reproduction
 
@@ -22,7 +22,8 @@ The dedicated GitHub Actions workflow generates Cargo.lock from the pinned direc
 ## Strict limits
 
 - No global Q4 mesh assembly, prescribed displacement elimination, load integration or solver/result recovery is implemented.
-- The P1 stiffness kernel has not yet passed the affine patch test (P2) or manufactured-solution comparison (P3).
+- The P2 one-element affine patch is bounded to a rectangular Q4 with all nodal displacements prescribed; it is not a multi-element assembly or a free-DOF solve.
+- The prototype has not yet passed the manufactured-solution comparison (P3).
 - The WASM artifact has not yet been loaded and called from a browser Worker.
 - No production contract adapter or automatic fallback to TypeScript exists.
 - The sparse LLT probe does not establish sparse solver performance or robustness on FEM systems.

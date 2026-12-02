@@ -287,6 +287,100 @@ mod tests {
     }
 
     #[test]
+    fn q4_affine_displacement_patch_recovers_constant_stress_and_reactions() {
+        let width = 2.0;
+        let height = 1.0;
+        let thickness = 0.02;
+        let youngs_modulus = 200.0e9;
+        let poisson_ratio = 0.25;
+        let nodes = [[0.0, 0.0], [width, 0.0], [width, height], [0.0, height]];
+
+        // Prescribed affine displacement field: constant engineering strain.
+        let exx = 2.0e-4;
+        let eyy = -1.0e-4;
+        let gamma_xy = 3.0e-4;
+        let displacement = std::array::from_fn::<_, 8, _>(|dof| {
+            let node = dof / 2;
+            let x = nodes[node][0];
+            let y = nodes[node][1];
+            if dof % 2 == 0 {
+                exx * x + 0.5 * gamma_xy * y
+            } else {
+                0.5 * gamma_xy * x + eyy * y
+            }
+        });
+
+        let constitutive_scale = youngs_modulus / (1.0 - poisson_ratio * poisson_ratio);
+        let stress = [
+            constitutive_scale * (exx + poisson_ratio * eyy),
+            constitutive_scale * (poisson_ratio * exx + eyy),
+            constitutive_scale * (1.0 - poisson_ratio) * 0.5 * gamma_xy,
+        ];
+
+        // The affine field must produce the same constant strain/stress at all
+        // four integration points, independent of the natural point location.
+        for xi in [-GAUSS_POINT, GAUSS_POINT] {
+            for eta in [-GAUSS_POINT, GAUSS_POINT] {
+                let (gradients, _) =
+                    q4_physical_gradients(&nodes, xi, eta, 1.0e-12 * width * width).unwrap();
+                let mut strain = [0.0; 3];
+                for node in 0..4 {
+                    let dx = gradients[node][0];
+                    let dy = gradients[node][1];
+                    let ux = displacement[2 * node];
+                    let uy = displacement[2 * node + 1];
+                    strain[0] += dx * ux;
+                    strain[1] += dy * uy;
+                    strain[2] += dy * ux + dx * uy;
+                }
+                assert!((strain[0] - exx).abs() <= 1e-12 * exx.abs());
+                assert!((strain[1] - eyy).abs() <= 1e-12 * eyy.abs());
+                assert!((strain[2] - gamma_xy).abs() <= 1e-12 * gamma_xy.abs());
+            }
+        }
+
+        // For a rectangular element under constant stress, the consistent
+        // nodal internal forces have a closed-form integral of grad(N)^T sigma.
+        let stiffness = q4_plane_stress_stiffness(
+            nodes, youngs_modulus, poisson_ratio, thickness
+        ).unwrap();
+        let mut internal_force = [0.0; 8];
+        for row in 0..8 {
+            for column in 0..8 {
+                internal_force[row] += stiffness[row][column] * displacement[column];
+            }
+        }
+        let sx = stress[0];
+        let sy = stress[1];
+        let txy = stress[2];
+        let expected_force = [
+            -sx * height * 0.5 - txy * width * 0.5,
+            -txy * height * 0.5 - sy * width * 0.5,
+             sx * height * 0.5 - txy * width * 0.5,
+             txy * height * 0.5 - sy * width * 0.5,
+             sx * height * 0.5 + txy * width * 0.5,
+             txy * height * 0.5 + sy * width * 0.5,
+            -sx * height * 0.5 + txy * width * 0.5,
+            -txy * height * 0.5 + sy * width * 0.5,
+        ];
+        let force_scale = expected_force.iter().map(|value| value.abs()).fold(1.0, f64::max);
+        for dof in 0..8 {
+            let expected = thickness * expected_force[dof];
+            assert!((internal_force[dof] - expected).abs() <= 1e-11 * force_scale * thickness);
+        }
+
+        let resultant_x = internal_force.iter().step_by(2).sum::<f64>();
+        let resultant_y = internal_force.iter().skip(1).step_by(2).sum::<f64>();
+        assert!(resultant_x.abs() <= 1e-11 * force_scale * thickness);
+        assert!(resultant_y.abs() <= 1e-11 * force_scale * thickness);
+        let moment = nodes.iter().enumerate().map(|(node, point)| {
+            point[0] * internal_force[2 * node + 1]
+                - point[1] * internal_force[2 * node]
+        }).sum::<f64>();
+        assert!(moment.abs() <= 1e-11 * force_scale * thickness * width.max(height));
+    }
+
+    #[test]
     fn q4_stiffness_rejects_reversed_degenerate_and_folded_geometry() {
         let clockwise = [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]];
         let degenerate = [[0.0, 0.0], [1.0, 0.0], [2.0, 0.0], [0.0, 1.0]];

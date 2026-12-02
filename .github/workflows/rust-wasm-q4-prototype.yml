@@ -32,7 +32,7 @@ jobs:
       - name: Generate dependency lockfile
         run: cargo generate-lockfile --manifest-path rust/wasm-q4-prototype/Cargo.toml
 
-      - name: Verify native sparse LLT and Q4 element tests
+      - name: Verify native sparse LLT, Q4 element and affine patch tests
         run: cargo test --locked --manifest-path rust/wasm-q4-prototype/Cargo.toml
 
       - name: Verify WASM target build
@@ -55,10 +55,10 @@ jobs:
             exit 1
           fi
 
-      - name: Upload P1 outputs and lockfile
+      - name: Upload P2 outputs and lockfile
         uses: actions/upload-artifact@v4
         with:
-          name: rust-wasm-q4-p1-${{ github.sha }}
+          name: rust-wasm-q4-p2-${{ github.sha }}
           path: |
             rust/wasm-q4-prototype/Cargo.lock
             rust/wasm-q4-prototype/target/wasm32-unknown-unknown/release/civil_rust_wasm_q4_prototype.wasm
