@@ -111,6 +111,7 @@ jobs:
       - name: Verify Vercel-style Rust/WASM and Vite production build
         env:
           VERCEL: "1"
+          CIVIL_FORCE_WASM_BINDGEN_BOOTSTRAP: "1"
         run: |
           npm run build:rust-q4-wasm
           mkdir -p rust/wasm-q4-prototype/web-pkg
