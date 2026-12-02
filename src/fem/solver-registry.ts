@@ -80,6 +80,11 @@ function validateCapabilities(capabilities: SolverCapabilities): void {
   ] as const) {
     if (!Array.isArray(values)) throw new Error(`Solver engine ${name} capability must be an array.`);
   }
+  const validMatrixClasses = new Set(["spd", "symmetric-indefinite", "nonsymmetric", "unknown"]);
+  if (capabilities.matrixClasses.length === 0
+    || capabilities.matrixClasses.some(value => !validMatrixClasses.has(value))) {
+    throw new Error("Solver engine must declare at least one valid matrix class capability.");
+  }
   if (capabilities.contractVersions.length === 0
     || capabilities.contractVersions.some(value => !Number.isInteger(value) || value < 1)
     || capabilities.dimensions.length === 0

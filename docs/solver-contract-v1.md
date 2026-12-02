@@ -127,3 +127,10 @@ The CST and Q4 contract-backed solve entry points now retain the original normal
 - engineering report tables containing normalized raw integration-point coordinates, Jacobian determinants, stress and strain values
 
 The arithmetic sample mean is a display reduction only. It is not a quadrature-weighted element average, an extrapolated nodal field, or an error estimate. CST/Q4 extrapolation, region-aware averaging and SPR recovery remain separate algorithms with their own method labels and limitations. The shared raw inspector reports SI values and never modifies or replaces those recovery outputs.
+
+
+## Matrix-class capability enforcement
+
+Version 1 keeps matrix-class selection inside the engine because the actual reduced operator is not known at request construction time. An engine declares the matrix classes it can return in `SolverCapabilities.matrixClasses`; a completed result reports the observed/claimed class in `results.solverDiagnostics.matrixClass`. The registry validates that the declaration is non-empty and uses supported class labels. The orchestrator now rejects a completed result if its reported class is invalid or is not included in that engine's declared capability set.
+
+This is a **result/capability consistency check**, not a pre-dispatch matrix classifier and not proof that the engine's classification is mathematically correct. The current TypeScript adapter declares and reports `spd`; its numerical limitations and runtime checks are documented in [solver-manager matrix-class audit](solver-manager-matrix-class-audit-2026-12-02.md). A future engine that supports additional classes must declare them and provide its own compatible algorithm and verification evidence.

@@ -59,3 +59,6 @@ CST and Q4 PCG paths contain runtime safeguards (positive diagonal/preconditione
 Q4 sparse-direct Cholesky is a no-pivot SPD factorization. It requires positive pivots and is not suitable for symmetric-indefinite or nonsymmetric systems. Its separate 2,000-DOF cap applies to the MPC/Dirichlet-reduced free system; the manager's 10,000-DOF sparse guard applies to total nodal DOFs.
 
 The detailed source audit, diagnostic interpretation and next implementation gates are in [Solver-manager and matrix-class audit](solver-manager-matrix-class-audit-2026-12-02.md).
+
+
+The contract's `matrixClasses` capability is not a request-time selector: the actual reduced matrix class is determined within the engine after model preparation/assembly. The registry validates the declaration, and the orchestrator validates that a completed result reports a valid class included in the engine's declared capability set. This checks response consistency; it does not prove the reported classification or pre-classify the matrix before dispatch. See [solver contract v1](solver-contract-v1.md) and [the matrix-class audit](solver-manager-matrix-class-audit-2026-12-02.md).

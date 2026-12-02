@@ -105,3 +105,16 @@ The tests and production fixtures establish behavior only for the stated models 
 7. Extend performance studies to include memory where measurable, achieved reduced DOFs, fill, iterations, residual, equilibrium and predeclared QoIs.
 
 No code algorithm was changed by this audit. The current bounded solver routes remain in place while the compatibility contract is designed.
+
+
+## 7. Contract capability consistency checkpoint
+
+The v1 contract already declares `SolverCapabilities.matrixClasses` and reports `solverDiagnostics.matrixClass`, but before the follow-up hardening the registry only validated that the capability field was an array and the orchestrator did not validate the returned matrix class. The request itself has no pre-dispatch matrix-class field, correctly reflecting that the reduced operator is not known until engine model preparation/assembly.
+
+The follow-up implementation now:
+- requires at least one recognized matrix-class capability at engine registration;
+- rejects unknown capability labels;
+- checks that every completed result reports a recognized matrix class declared by that engine;
+- returns an explicit `invalid-solver-engine-response` failure when the declaration and result disagree.
+
+This closes a contract-consistency gap only. It does not add matrix classification, positive-definiteness certification or new numerical algorithms. Those remain the next solver-architecture tasks.

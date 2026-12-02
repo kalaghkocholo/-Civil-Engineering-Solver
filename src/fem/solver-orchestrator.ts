@@ -71,6 +71,13 @@ function validateEngineResult(
       || diagnostics.converged !== true) {
       throw new Error("Solver engine marked a result completed without valid converged numerical diagnostics.");
     }
+    const validMatrixClasses = ["spd", "symmetric-indefinite", "nonsymmetric", "unknown"];
+    if (!validMatrixClasses.includes(diagnostics.matrixClass)
+      || !capabilities.matrixClasses.includes(diagnostics.matrixClass)) {
+      throw new Error(
+        `Solver engine reported matrix class ${String(diagnostics.matrixClass)} outside its declared capabilities.`
+      );
+    }
   }
 }
 

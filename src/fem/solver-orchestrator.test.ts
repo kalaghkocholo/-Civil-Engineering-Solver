@@ -131,4 +131,53 @@ describe("solver engine registry and orchestrator", () => {
     expect(execution.result.status).toBe("failed");
     expect(execution.result.diagnostics[0].code).toBe("invalid-solver-engine-response");
   });
+
+  it("rejects a completed result whose matrix class is outside declared engine capabilities", async () => {
+    const base = new TypeScriptContinuumSolverAdapter();
+    const adapter = makeAdapter("matrix-class-mismatch", async input => {
+      const result = await base.solve(input);
+      if (result.status !== "completed" || !result.results) {
+        return {
+          ...result,
+          engine: { engineId: "matrix-class-mismatch", engineVersion: base.capabilities.engineVersion }
+        };
+      }
+      return {
+        ...result,
+        engine: { engineId: "matrix-class-mismatch", engineVersion: base.capabilities.engineVersion },
+        results: {
+          ...result.results,
+          solverDiagnostics: {
+            ...result.results.solverDiagnostics,
+            matrixClass: "nonsymmetric"
+          }
+        }
+      };
+    });
+    const registry = new SolverEngineRegistry();
+    registry.register(adapter);
+    const execution = await executeSolverRequest(registry, request);
+    expect(execution.result.status).toBe("failed");
+    expect(execution.result.diagnostics[0].code).toBe("invalid-solver-engine-response");
+    expect(execution.result.diagnostics[0].message).toMatch(/matrix class.*declared capabilities/i);
+  });
+
+  it("rejects empty or invalid matrix-class capability declarations", () => {
+    const base = new TypeScriptContinuumSolverAdapter();
+    const empty: SolverEngineAdapter = {
+      capabilities: { ...base.capabilities, engineId: "empty-matrix-classes", matrixClasses: [] },
+      solve: base.solve.bind(base)
+    };
+    const invalid: SolverEngineAdapter = {
+      capabilities: {
+        ...base.capabilities,
+        engineId: "invalid-matrix-class",
+        matrixClasses: ["hermitian" as never]
+      },
+      solve: base.solve.bind(base)
+    };
+    const registry = new SolverEngineRegistry();
+    expect(() => registry.register(empty)).toThrow(/valid matrix class capability/i);
+    expect(() => registry.register(invalid)).toThrow(/valid matrix class capability/i);
+  });
 });
