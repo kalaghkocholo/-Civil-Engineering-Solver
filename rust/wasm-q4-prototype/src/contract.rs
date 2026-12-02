@@ -4,7 +4,7 @@
 //! nodal loads and prescribed nodal displacements. Unsupported contract
 //! features are rejected explicitly rather than silently ignored.
 
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use serde_json::{json, Map, Value};
 use wasm_bindgen::prelude::*;
 
@@ -111,10 +111,20 @@ struct ContractLoad {
     fy: f64,
 }
 
+fn deserialize_required_option<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(deserializer)
+}
+
 #[derive(Deserialize)]
 struct ContractSupport {
     node: String,
+    #[serde(deserialize_with = "deserialize_required_option")]
     ux: Option<f64>,
+    #[serde(deserialize_with = "deserialize_required_option")]
     uy: Option<f64>,
 }
 
@@ -620,6 +630,14 @@ mod tests {
         assert_eq!(response["status"], "completed");
         assert!(response["results"]["solverDiagnostics"]["converged"].as_bool().unwrap());
         assert_eq!(response["results"]["stresses"].as_array().unwrap().len(), 4);
+    }
+
+    #[test]
+    fn contract_v1_requires_both_prescribed_displacement_components_to_be_present() {
+        let mut value = serde_json::to_value(valid_request()).unwrap();
+        value["model"]["model"]["supports"][0].as_object_mut().unwrap().remove("ux");
+        let error = serde_json::from_value::<ContractRequest>(value).unwrap_err();
+        assert!(error.to_string().contains("ux"));
     }
 
     #[test]
