@@ -172,29 +172,106 @@ function validateQ4ResultData(result: Record<string, unknown>, expected: {
   } else if (results.equilibrium !== undefined) throw new Error("Rust Q4 WASM returned equilibrium data that was not requested.");
 }
 
-function parseWorkerResponse(value: unknown, expected: {
-  requestId: string; modelId: string; request: SolverRequest; expectedElementFormulation: "standard" | "bbar";
-}): WorkerResponse & { ok: true } {
-  if (!isRecord(value) || !Number.isSafeInteger(value.id) || (value.id as number) < 1 || (value.id as number) > 0x7fffffff) {
-    throw new Error("Rust Q4 WASM worker returned a malformed response envelope.");
+function finiteNumber(value: unknown): value is number { return typeof value === "number" && Number.isFinite(value); }
+function requireFiniteFields(value: Record<string, unknown>, fields: readonly string[], label: string, minimum = -Infinity): void {
+  for (const field of fields) { const fieldValue = value[field]; if (!finiteNumber(fieldValue) || fieldValue < minimum) throw new Error(`Rust Q4 WASM returned an invalid ${label}.`); }
+}
+function requireExactEntityIds(value: unknown, expectedIds: Set<string>, label: string): Record<string, unknown>[] {
+  if (!Array.isArray(value) || value.length !== expectedIds.size) throw new Error(`Rust Q4 WASM returned an incomplete ${label} array.`);
+  const seen = new Set<string>();
+  for (const entry of value) {
+    if (!isRecord(entry) || typeof entry.entityId !== "string" || !expectedIds.has(entry.entityId) || seen.has(entry.entityId)) throw new Error(`Rust Q4 WASM returned an invalid or duplicate entity in ${label}.`);
+    seen.add(entry.entityId);
   }
-  if (value.ok === false) {
-    if (typeof value.error !== "string" || value.error.length === 0) throw new Error("Rust Q4 WASM worker returned a malformed error response.");
-    throw new Error(value.error);
+  return value;
+}
+function requireGaussValueArray(value: unknown, elementIds: Set<string>, label: string, fields: readonly string[], includePosition: boolean): void {
+  if (!Array.isArray(value) || value.length !== elementIds.size * 4) throw new Error(`Rust Q4 WASM returned an incomplete ${label} Gauss-point array.`);
+  const counts = new Map<string, number>();
+  for (const entry of value) {
+    if (!isRecord(entry) || typeof entry.entityId !== "string" || !elementIds.has(entry.entityId) || entry.location !== "gauss-point" || !isRecord(entry.components)) throw new Error(`Rust Q4 WASM returned an invalid ${label} Gauss-point record.`);
+    requireFiniteFields(entry.components, fields, label);
+    if (includePosition) { if (!isRecord(entry.position)) throw new Error(`Rust Q4 WASM returned an invalid ${label} position.`); requireFiniteFields(entry.position, ["x", "y"], label); }
+    counts.set(entry.entityId, (counts.get(entry.entityId) ?? 0) + 1);
   }
-  if (value.ok !== true || !isRecord(value.result)) throw new Error("Rust Q4 WASM worker did not return a result envelope.");
-  const result = value.result;
-  if (result.contractVersion !== 1 || result.requestId !== expected.requestId || result.modelId !== expected.modelId
-    || !isRecord(result.engine) || result.engine.engineId !== "rust-faer-q4" || result.engine.engineVersion !== "0.1.0"
-    || !["completed", "failed", "cancelled", "resource-limit"].includes(String(result.status))
-    || !Array.isArray(result.diagnostics)
-    || result.diagnostics.some(item => !isRecord(item) || typeof item.code !== "string" || item.code.length === 0
-      || !["info", "warning", "error"].includes(String(item.severity))
-      || typeof item.message !== "string" || item.message.length === 0)) {
+  if ([...counts.values()].some(count => count !== 4) || counts.size !== elementIds.size) throw new Error(`Rust Q4 WASM returned an invalid number of ${label} points per element.`);
+}
+function validateQ4ResultData(result: Record<string, unknown>, expected: { request: SolverRequest; expectedElementFormulation: "standard" | "bbar" }): void {
+  const status = result.status;
+  const diagnostics = result.diagnostics as unknown[];
+  const hasError = diagnostics.some(item => isRecord(item) && item.severity === "error");
+  if (status === "resource-limit" || status === "cancelled" || (status === "failed" && result.results === undefined)) {
+    const requiresError = status === "resource-limit" || status === "failed";
+    if (result.results !== undefined || diagnostics.length === 0 || (requiresError && !hasError)) throw new Error("Rust Q4 WASM returned an invalid non-solution status envelope.");
+    return;
+  }
+  if (!isRecord(result.results)) throw new Error("Rust Q4 WASM returned a solve status without result data.");
+  const results = result.results;
+  if (results.elementFormulation !== expected.expectedElementFormulation) throw new Error("Rust Q4 WASM worker reported an element formulation that does not match the request.");
+  const sd = results.solverDiagnostics;
+  if (!isRecord(sd) || sd.matrixClass !== "spd" || sd.matrixClassBasis !== "factorization-observed" || sd.method !== "faer-sparse-llt"
+    || sd.converged !== (status === "completed") || !finiteNumber(sd.relativeResidual) || sd.relativeResidual < 0
+    || !finiteNumber(sd.absoluteResidual) || sd.absoluteResidual < 0 || !finiteNumber(sd.runtimeMs) || sd.runtimeMs < 0
+    || !Number.isSafeInteger(sd.estimatedMemoryBytes) || (sd.estimatedMemoryBytes as number) < 1
+    || sd.memoryEstimateMethod !== "conservative-q4-preflight-estimate-v1") throw new Error("Rust Q4 WASM worker returned invalid sparse-solver diagnostics.");
+  if ((status === "completed" && hasError) || (status === "failed" && !hasError)) throw new Error("Rust Q4 WASM result status conflicts with its diagnostic severities.");
+  type Q4ModelShape = { nodes: Array<{id:string}>; elements: Array<{id:string}>; supports: Array<{node:string;ux?:number|null;uy?:number|null}> };
+  const model = expected.request.model.model as unknown as Q4ModelShape;
+  const nodeIds = new Set(model.nodes.map(node => node.id));
+  const elementIds = new Set(model.elements.map(element => element.id));
+  const reactionNodeIds = new Set(model.supports.filter(s => (s.ux !== null && s.ux !== undefined) || (s.uy !== null && s.uy !== undefined)).map(s => s.node));
+  const quantities = new Set(expected.request.quantities);
+  if (quantities.has("displacement")) { for (const value of requireExactEntityIds(results.displacements,nodeIds,"displacements")) requireFiniteFields(value,["ux","uy"],"displacement"); }
+  else if (results.displacements !== undefined) throw new Error("Rust Q4 WASM returned displacements that were not requested.");
+  if (quantities.has("reaction")) { for (const value of requireExactEntityIds(results.reactions,reactionNodeIds,"reactions")) requireFiniteFields(value,["rx","ry"],"reaction"); }
+  else if (results.reactions !== undefined) throw new Error("Rust Q4 WASM returned reactions that were not requested.");
+  if (quantities.has("stress")) requireGaussValueArray(results.stresses,elementIds,"stress",["xx","yy","zz","xy"],true);
+  else if (results.stresses !== undefined) throw new Error("Rust Q4 WASM returned stresses that were not requested.");
+  if (quantities.has("strain")) requireGaussValueArray(results.strains,elementIds,"strain",["xx","yy","zz","xy"],false);
+  else if (results.strains !== undefined) throw new Error("Rust Q4 WASM returned strains that were not requested.");
+  if (quantities.has("stress") || quantities.has("strain")) {
+    const elementResults = requireExactEntityIds(results.elementResults,elementIds,"element results");
+    const g=1/Math.sqrt(3), expectedCoords=[[-g,-g],[-g,g],[g,-g],[g,g]];
+    for (const element of elementResults) {
+      requireFiniteFields(element,["measure"],"element measure",Number.MIN_VALUE);
+      if (!Array.isArray(element.integrationPoints) || element.integrationPoints.length!==4) throw new Error("Rust Q4 WASM must return exactly four integration points per Q4 element.");
+      const seen=new Set<string>();
+      for (const point of element.integrationPoints) {
+        if (!isRecord(point)||!isRecord(point.naturalCoordinates)||!isRecord(point.position)||!isRecord(point.stress)||!isRecord(point.strain)) throw new Error("Rust Q4 WASM returned an incomplete Q4 integration-point record.");
+        const {xi,eta}=point.naturalCoordinates;
+        if (!finiteNumber(xi)||!finiteNumber(eta)||!expectedCoords.some(([x,y])=>Math.abs(xi-x)<=1e-10&&Math.abs(eta-y)<=1e-10)) throw new Error("Rust Q4 WASM returned invalid 2x2 Gauss natural coordinates.");
+        const key=`${xi.toFixed(10)}:${eta.toFixed(10)}`; if(seen.has(key)) throw new Error("Rust Q4 WASM returned duplicate Gauss coordinates for an element."); seen.add(key);
+        requireFiniteFields(point,["jacobianDeterminant"],"integration point",Number.MIN_VALUE);
+        requireFiniteFields(point.position,["x","y"],"integration-point position");
+        requireFiniteFields(point.stress,["xx","yy","zz","xy"],"integration-point stress");
+        requireFiniteFields(point.strain,["xx","yy","zz","xy"],"integration-point strain");
+        const vm=point.equivalentStress; if(!finiteNumber(vm)||vm<0) throw new Error("Rust Q4 WASM returned an invalid equivalent stress.");
+      }
+      if(seen.size!==4) throw new Error("Rust Q4 WASM did not return all four distinct Q4 Gauss points.");
+    }
+  } else if(results.elementResults!==undefined) throw new Error("Rust Q4 WASM returned element results that were not requested.");
+  if(quantities.has("strain-energy")) { const energy=results.strainEnergyJ; if(!finiteNumber(energy)||energy<0) throw new Error("Rust Q4 WASM returned invalid strain energy."); }
+  else if(results.strainEnergyJ!==undefined) throw new Error("Rust Q4 WASM returned strain energy that was not requested.");
+  if(quantities.has("equilibrium")) {
+    const eq=results.equilibrium; if(!isRecord(eq)||!isRecord(eq.forceResidualComponentsN)) throw new Error("Rust Q4 WASM returned incomplete global equilibrium diagnostics.");
+    requireFiniteFields(eq,["forceResidualN","momentResidualNm","relativeForceImbalance"],"equilibrium");
+    requireFiniteFields(eq.forceResidualComponentsN,["x","y"],"equilibrium force residual");
+    if((eq.forceResidualN as number)<0||(eq.relativeForceImbalance as number)<0) throw new Error("Rust Q4 WASM returned negative equilibrium norms.");
+  } else if(results.equilibrium!==undefined) throw new Error("Rust Q4 WASM returned equilibrium data that was not requested.");
+}
+function parseWorkerResponse(value: unknown, expected: {requestId:string;modelId:string;request:SolverRequest;expectedElementFormulation:"standard"|"bbar"}): WorkerResponse & {ok:true} {
+  if(!isRecord(value)||!Number.isSafeInteger(value.id)||(value.id as number)<1||(value.id as number)>0x7fffffff) throw new Error("Rust Q4 WASM worker returned a malformed response envelope.");
+  if(value.ok===false){if(typeof value.error!=="string"||value.error.length===0)throw new Error("Rust Q4 WASM worker returned a malformed error response.");throw new Error(value.error);}
+  if(value.ok!==true||!isRecord(value.result))throw new Error("Rust Q4 WASM worker did not return a result envelope.");
+  const result=value.result;
+  if(result.contractVersion!==1||result.requestId!==expected.requestId||result.modelId!==expected.modelId||!isRecord(result.engine)
+    ||result.engine.engineId!=="rust-faer-q4"||result.engine.engineVersion!=="0.1.0"
+    ||!["completed","failed","cancelled","resource-limit"].includes(String(result.status))
+    ||!Array.isArray(result.diagnostics)||result.diagnostics.some(item=>!isRecord(item)||typeof item.code!=="string"||item.code.length===0
+      ||!["info","warning","error"].includes(String(item.severity))||typeof item.message!=="string"||item.message.length===0))
     throw new Error("Rust Q4 WASM worker returned a mismatched contract-v1 result.");
-  }
-  validateQ4ResultData(result, expected);
-  return value as WorkerResponse & { ok: true };
+  validateQ4ResultData(result,expected);
+  return value as WorkerResponse & {ok:true};
 }
 let worker: Worker | undefined;
 let nextRequestId = 1;
