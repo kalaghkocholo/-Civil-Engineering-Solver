@@ -6,6 +6,7 @@ This crate is an isolated experimental numerical kernel. It is not registered as
 
 - **P0:** native sparse LLT smoke, wasm32 release build and no-Rayon feature check.
 - **P0b:** wasm-bindgen Node wrapper executed in a separate Node Worker. The smoke checks the sparse 2×2 LLT probe and calls the exported contract-v1 Q4 JSON adapter on a one-element affine tension case; it verifies nodal displacements, Gauss-point stresses and the result envelope.
+- **P0c implementation (browser qualification pending):** `src/fem/rust-q4-wasm.ts` creates a dedicated module Worker, validates response envelopes, applies a timeout and exposes an explicit disposal hook. The worker lazily loads the generated browser-target module from `public/wasm/rust-q4/`. Unit tests mock Worker behavior; a real browser runtime/CSP test is still required.
 - **P1:** independent four-node bilinear Q4 plane-stress element stiffness kernel: shape functions, natural derivatives, physical gradients, positive-Jacobian validation and 2×2 Gauss integration. Tests cover nodal interpolation, partition/derivative identities, symmetry, positive energy, three rigid-body modes, analytic stiffness-row reference and invalid geometry/material rejection.
 - **P2:** one-element affine displacement patch with constant Gauss-point strain/stress and consistent nodal internal forces.
 - **P3:** `solve_q4_plane_stress_global` assembles multiple Q4 elements into a sparse global matrix, eliminates prescribed displacement DOFs, solves the reduced SPD system with faer LLT, and returns nodal displacements, support reactions, residual, strain energy, force/moment balance and per-element four-point Gauss stress/strain/energy records. A two-element/six-node affine patch with nonzero prescribed displacements passes.
@@ -16,7 +17,7 @@ This crate is an isolated experimental numerical kernel. It is not registered as
 - Standard 2D plane stress only; no plane strain, EAS5, Pian–Sumihara, B-bar, Q8/Q9 or other element families.
 - Nodal loads and prescribed nodal displacements only. Body-force and edge-traction integration are not implemented.
 - Contract-v1 adapter is intentionally bounded: standard plane-stress Q4 only; plane strain and non-standard Q4 formulations are rejected. Edge tractions/body forces and solver ordering overrides are rejected. Only automatic/sparse-direct preferences are accepted.
-- A caller-supplied memory budget is rejected because this prototype cannot yet enforce it; maxRuntimeMs is checked after synchronous completion and cannot pre-empt execution. Actual browser Worker integration, cancellation and app bundling are still open.
+- A caller-supplied memory budget is rejected because this prototype cannot yet enforce it; maxRuntimeMs is checked after synchronous completion and cannot pre-empt execution. The browser Worker bridge is implemented but not yet qualified in a real browser; cancellation is implemented by terminating the worker on timeout/disposal, while in-flight Rust execution cannot be cooperatively interrupted.
 - No arbitrary MPC/hanging-node constraints, contact, nonlinear response, modal/dynamic analysis or 3D.
 - The sparse LLT path requires an SPD reduced stiffness matrix. Underconstrained/non-SPD systems fail explicitly; there is no silent dense fallback or TypeScript retry.
 - Keep this crate experimental until global MMS, TypeScript cross-engine comparison, resource qualification and contract conformance pass.
@@ -26,6 +27,9 @@ This crate is an isolated experimental numerical kernel. It is not registered as
 From the repository root:
 
 ```sh
+npm run build:rust-q4-wasm
+
+# Or run the equivalent native/WASM tests and Node Worker smoke:
 cargo generate-lockfile --manifest-path rust/wasm-q4-prototype/Cargo.toml
 cargo test --locked --manifest-path rust/wasm-q4-prototype/Cargo.toml
 rustup target add wasm32-unknown-unknown
@@ -36,4 +40,4 @@ printf '{"type":"commonjs"}\n' > rust/wasm-q4-prototype/pkg/package.json
 node rust/wasm-q4-prototype/run-worker-smoke.cjs
 ```
 
-The GitHub Actions workflow uses the official pinned wasm-bindgen release asset and verifies its SHA-256 checksum. It retains the generated Cargo.lock, WASM binary and Node binding glue as a 30-day artifact.
+The browser build script requires wasm-bindgen 0.2.130 and emits the web-target ES module plus adjacent WASM file into `public/wasm/rust-q4/`. The GitHub Actions workflow uses the official pinned wasm-bindgen release asset, verifies its SHA-256 checksum, generates both Node and browser bindings, and retains the Cargo.lock, WASM binaries and binding glue as a 30-day artifact.
