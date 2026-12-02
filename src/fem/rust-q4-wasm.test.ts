@@ -171,8 +171,9 @@ describe("Rust Q4 browser Worker bridge", () => {
     await Promise.resolve();
     const firstWorker = MockWorker.instances[0];
     expect(firstWorker).toBeDefined();
+    const firstRejection = expect(first).rejects.toThrow(/timed out after 5 ms/);
     await vi.advanceTimersByTimeAsync(5);
-    await expect(first).rejects.toThrow(/timed out after 5 ms/);
+    await firstRejection;
     expect(firstWorker.terminated).toBe(true);
 
     await Promise.resolve();
