@@ -23,6 +23,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 const MAX_RUST_Q4_WORKING_SET_BYTES = 384 * 1024 * 1024;
+const MAX_RUST_Q4_WASM_MEMORY_BYTES = 512 * 1024 * 1024;
+const WASM_MEMORY_PAGE_BYTES = 64 * 1024;
 
 function finiteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
@@ -124,6 +126,15 @@ function validateQ4ResultData(result: Record<string, unknown>, expected: {
   const expectedMemoryBytes = estimateQ4WorkingSetBytes(model.nodes.length, model.elements.length);
   if (expectedMemoryBytes > MAX_RUST_Q4_WORKING_SET_BYTES) {
     throw new Error("Rust Q4 WASM completed a solve above the compiled engine working-set ceiling.");
+  }
+  const peakWasmLinearMemoryBytes = solverDiagnostics.peakWasmLinearMemoryBytes;
+  if (!Number.isSafeInteger(peakWasmLinearMemoryBytes)
+    || (peakWasmLinearMemoryBytes as number) < WASM_MEMORY_PAGE_BYTES
+    || (peakWasmLinearMemoryBytes as number) % WASM_MEMORY_PAGE_BYTES !== 0) {
+    throw new Error("Rust Q4 WASM response has a missing or invalid linear-memory high-water diagnostic.");
+  }
+  if ((peakWasmLinearMemoryBytes as number) > MAX_RUST_Q4_WASM_MEMORY_BYTES) {
+    throw new Error("Rust Q4 WASM linear-memory report exceeds the compiled 512 MiB ceiling.");
   }
   if (solverDiagnostics.estimatedMemoryBytes !== expectedMemoryBytes) {
     throw new Error("Rust Q4 WASM memory estimate does not match the contract-v1 TypeScript estimate.");

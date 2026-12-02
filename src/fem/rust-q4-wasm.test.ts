@@ -78,7 +78,7 @@ function result(requestValue = request()): SolverResultEnvelope {
       }))}],
       strainEnergyJ:0,equilibrium:{forceResidualN:0,forceResidualComponentsN:{x:0,y:0},momentResidualNm:0,relativeForceImbalance:0},
       solverDiagnostics:{matrixClass:"spd",matrixClassBasis:"factorization-observed",method:"faer-sparse-llt",
-        relativeResidual:0,absoluteResidual:0,runtimeMs:1,estimatedMemoryBytes:1_058_944,
+        relativeResidual:0,absoluteResidual:0,runtimeMs:1,peakWasmLinearMemoryBytes:1_179_648,estimatedMemoryBytes:1_058_944,
         memoryEstimateMethod:"conservative-q4-preflight-estimate-v1",converged:true}
     }
   };
@@ -145,6 +145,32 @@ describe("Rust Q4 browser Worker bridge", () => {
     const posted = worker.posted as { id: number };
     worker.emit("message", { data: { id: posted.id, ok: true, result: result(input) } });
     await expect(promise).rejects.toThrow(/compiled engine working-set ceiling/);
+  });
+
+  it("rejects missing or over-limit WASM linear-memory telemetry", async () => {
+    vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
+    const input = request();
+    const missingPromise = solveQ4WithRustWasm(input);
+    const missingRejection = expect(missingPromise).rejects.toThrow(/missing or invalid linear-memory high-water/);
+    await Promise.resolve();
+    const missingWorker = MockWorker.instances[0];
+    const missingPosted = missingWorker.posted as { id: number };
+    const missing = result(input);
+    if (!missing.results) throw new Error("Expected test result payload.");
+    delete missing.results.solverDiagnostics.peakWasmLinearMemoryBytes;
+    missingWorker.emit("message", { data: { id: missingPosted.id, ok: true, result: missing } });
+    await missingRejection;
+
+    const overLimitPromise = solveQ4WithRustWasm(request());
+    const overLimitRejection = expect(overLimitPromise).rejects.toThrow(/compiled 512 MiB ceiling/);
+    await Promise.resolve();
+    const overLimitWorker = MockWorker.instances[1];
+    const overLimitPosted = overLimitWorker.posted as { id: number };
+    const overLimit = result();
+    if (!overLimit.results) throw new Error("Expected test result payload.");
+    overLimit.results.solverDiagnostics.peakWasmLinearMemoryBytes = 512 * 1024 * 1024 + 64 * 1024;
+    overLimitWorker.emit("message", { data: { id: overLimitPosted.id, ok: true, result: overLimit } });
+    await overLimitRejection;
   });
 
   it("verifies the reported memory estimate against the shared contract formula", async () => {

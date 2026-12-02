@@ -154,6 +154,8 @@ export type SolverResultData = {
     iterations?: number;
     runtimeMs: number;
     peakMemoryBytes?: number;
+    /** WASM linear-memory capacity after solve; high-water for this Worker instance. */
+    peakWasmLinearMemoryBytes?: number;
     /** Conservative preflight working-set estimate; not measured process RSS. */
     estimatedMemoryBytes?: number;
     memoryEstimateMethod?: string;

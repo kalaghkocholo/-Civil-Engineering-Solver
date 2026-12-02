@@ -62,7 +62,11 @@ function assertCompleted(
   requestId: string
 ): void {
   const results = envelope.results;
+  const wasmMemoryBytes = results?.solverDiagnostics?.peakWasmLinearMemoryBytes;
   if (envelope.status !== "completed" || !results?.solverDiagnostics?.converged
+    || !Number.isSafeInteger(wasmMemoryBytes) || (wasmMemoryBytes as number) < 64 * 1024
+    || (wasmMemoryBytes as number) > 512 * 1024 * 1024
+    || (wasmMemoryBytes as number) % (64 * 1024) !== 0
     || envelope.requestId !== requestId
     || results.displacements?.length !== 4
     || results.stresses?.length !== 4
