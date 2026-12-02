@@ -110,7 +110,7 @@ describe("versioned solver contract", () => {
       model: {
         ...request.model,
         analysis: { ...q4Analysis, formulation: "plane-strain", elementFormulation: "bbar" }
-      }
+      } as SolverRequest["model"]
     };
     expect(() => validateSolverRequest(bbarRequest)).not.toThrow();
     expect(isSolverRequestSupported(bbarRequest, capabilities).reasons).toContain("element-formulation:bbar");

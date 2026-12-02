@@ -24,9 +24,7 @@ import type { SolverEngineSelectionOptions } from "./solver-registry";
 export type SolverMethod = "dense" | "sparse";
 export type Q4SolverMethod = SolverMethod | "sparse-direct";
 export type Q4SparseOrdering = "natural" | "rcm" | "minimum-degree";
-export type WorkspaceQ4SolveResult = Omit<PlaneStressQ4Result, "elementFormulation"> & {
-  /** Workspace projection may also display B-bar results produced by an external engine. */
-  elementFormulation: Q4ElementFormulation | "bbar";
+export type WorkspaceQ4SolveResult = PlaneStressQ4Result & {
   solver?: SparsePlaneStressQ4Result["solver"];
   solverSelection?: SolverSelection;
   /** Original normalized Solver Contract request/result retained for common post-processing and audit. */
@@ -365,6 +363,9 @@ export function restoreCSTWorkspaceResult(
     nodalResidualMoment: requireFinite(moment.nodalResidualMomentNm, "nodal residual moment"),
     residual: requireFinite(moment.residualNm, "moment residual")
   };
+  if (data.elementFormulation === "bbar") {
+    throw new Error("B-bar Q4 results require a B-bar-aware workspace stress-recovery projection.");
+  }
   const freeDofResidual = requireFinite(data.solverDiagnostics?.absoluteResidual, "absolute solver residual");
   const base = {
     displacement, reactions, elements, freeDofResidual, forceBalance, momentBalance,
