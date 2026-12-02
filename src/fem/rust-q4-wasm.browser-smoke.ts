@@ -1,5 +1,13 @@
+import type { PlaneStressQ4Model } from "../domain/model";
 import type { SolverRequest } from "./solver-contract";
 import { solveQ4WithRustWasm } from "./rust-q4-wasm";
+
+function q4Model(request: SolverRequest): PlaneStressQ4Model {
+  if (request.model.analysis.elementFamily !== "q4-2d") {
+    throw new Error("The browser smoke request unexpectedly lost its Q4 analysis type.");
+  }
+  return request.model.model as PlaneStressQ4Model;
+}
 
 const output = document.querySelector<HTMLPreElement>("#result");
 if (!output) throw new Error("Browser smoke page is missing its result element.");
@@ -108,12 +116,9 @@ void (async () => {
   }
 
   const edgeTractionRequest: SolverRequest = structuredClone(request);
-  if (edgeTractionRequest.model.analysis.elementFamily !== "q4-2d") {
-    throw new Error("The edge-traction smoke request unexpectedly lost its Q4 analysis type.");
-  }
   edgeTractionRequest.requestId = "browser-worker-q4-edge-traction-smoke";
   edgeTractionRequest.model.modelId = "browser-worker-q4-edge-traction";
-  edgeTractionRequest.model.model.edgeTractions = [{
+  q4Model(edgeTractionRequest).edgeTractions = [{
     id: "top-traction",
     element: "e1",
     edge: 2,
@@ -125,12 +130,9 @@ void (async () => {
   assertDisplacementsChanged(edgeTraction, planeStress, "edgeTractions");
 
   const bodyForceRequest: SolverRequest = structuredClone(request);
-  if (bodyForceRequest.model.analysis.elementFamily !== "q4-2d") {
-    throw new Error("The body-force smoke request unexpectedly lost its Q4 analysis type.");
-  }
   bodyForceRequest.requestId = "browser-worker-q4-body-force-smoke";
   bodyForceRequest.model.modelId = "browser-worker-q4-body-force";
-  bodyForceRequest.model.model.bodyForces = [{
+  q4Model(bodyForceRequest).bodyForces = [{
     id: "gravity",
     element: "e1",
     bx: 2,
