@@ -9,6 +9,9 @@ use crate::{
     characteristic_length, q4_physical_gradients, q4_plane_stress_stiffness,
     q4_shape_functions, GAUSS_POINT, JACOBIAN_RELATIVE_TOLERANCE,
 };
+use crate::q4_bbar::{
+    q4_plane_strain_bbar_points, q4_plane_strain_bbar_stiffness, Q4BbarGaussPoint,
+};
 
 #[derive(Clone, Debug)]
 pub struct Q4GlobalNode {
@@ -77,6 +80,12 @@ pub struct Q4GlobalModel {
     pub body_forces: Vec<Q4GlobalBodyForce>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Q4GlobalFormulation {
+    PlaneStress,
+    PlaneStrain,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Q4GlobalSolveOptions {
     pub max_dof: usize,
@@ -109,9 +118,11 @@ pub struct Q4GlobalGaussPointResult {
     pub det_jacobian_m2: f64,
     pub strain_xx: f64,
     pub strain_yy: f64,
+    pub strain_zz: f64,
     pub engineering_gamma_xy: f64,
     pub stress_xx_pa: f64,
     pub stress_yy_pa: f64,
+    pub stress_zz_pa: f64,
     pub stress_xy_pa: f64,
     pub von_mises_pa: f64,
 }
@@ -310,12 +321,81 @@ fn validate_model(
     Ok((node_indices, material_indices))
 }
 
+fn q4_b_matrix(gradients: &[[f64; 2]; 4]) -> [[f64; 8]; 3] {
+    let mut b = [[0.0; 8]; 3];
+    for node in 0..4 {
+        let dx = gradients[node][0];
+        let dy = gradients[node][1];
+        b[0][2 * node] = dx;
+        b[1][2 * node + 1] = dy;
+        b[2][2 * node] = dy;
+        b[2][2 * node + 1] = dx;
+    }
+    b
+}
+
+fn q4_constitutive_matrix(
+    material: &Q4GlobalMaterial,
+    formulation: Q4GlobalFormulation,
+) -> [[f64; 3]; 3] {
+    let e = material.youngs_modulus_pa;
+    let nu = material.poisson_ratio;
+    match formulation {
+        Q4GlobalFormulation::PlaneStress => {
+            let scale = e / (1.0 - nu * nu);
+            [
+                [scale, scale * nu, 0.0],
+                [scale * nu, scale, 0.0],
+                [0.0, 0.0, scale * (1.0 - nu) * 0.5],
+            ]
+        }
+        Q4GlobalFormulation::PlaneStrain => {
+            let scale = e / ((1.0 + nu) * (1.0 - 2.0 * nu));
+            [
+                [scale * (1.0 - nu), scale * nu, 0.0],
+                [scale * nu, scale * (1.0 - nu), 0.0],
+                [0.0, 0.0, scale * (1.0 - 2.0 * nu) * 0.5],
+            ]
+        }
+    }
+}
+
+fn q4_gauss_points_for_formulation(
+    coordinates: &[[f64; 2]; 4],
+    determinant_tolerance: f64,
+    formulation: Q4GlobalFormulation,
+) -> Result<[Q4BbarGaussPoint; 4], String> {
+    match formulation {
+        Q4GlobalFormulation::PlaneStrain => {
+            q4_plane_strain_bbar_points(coordinates, determinant_tolerance)
+        }
+        Q4GlobalFormulation::PlaneStress => {
+            let mut points = Vec::with_capacity(4);
+            for xi in [-GAUSS_POINT, GAUSS_POINT] {
+                for eta in [-GAUSS_POINT, GAUSS_POINT] {
+                    let (gradients, determinant) = q4_physical_gradients(
+                        coordinates, xi, eta, determinant_tolerance
+                    )?;
+                    points.push(Q4BbarGaussPoint {
+                        xi,
+                        eta,
+                        determinant,
+                        b: q4_b_matrix(&gradients),
+                    });
+                }
+            }
+            points.try_into().map_err(|_| "Q4 expected exactly four Gauss points".to_string())
+        }
+    }
+}
+
 fn recover_element_result(
     element: &Q4GlobalElement,
     model: &Q4GlobalModel,
     node_indices: &HashMap<String, usize>,
     material_indices: &HashMap<String, usize>,
     displacement: &[f64],
+    formulation: Q4GlobalFormulation,
 ) -> Result<Q4GlobalElementResult, String> {
     let element_node_indices = [
         node_indices[&element.node_ids[0]],
@@ -338,65 +418,79 @@ fn recover_element_result(
         let node_index = element_node_indices[local_dof / 2];
         displacement[2 * node_index + local_dof % 2]
     });
-    let constitutive_scale =
-        material.youngs_modulus_pa / (1.0 - material.poisson_ratio * material.poisson_ratio);
+    let constitutive = q4_constitutive_matrix(material, formulation);
+    let integration_points = q4_gauss_points_for_formulation(
+        &coordinates, determinant_tolerance, formulation
+    )?;
     let mut area_m2 = 0.0;
     let mut strain_energy_j = 0.0;
     let mut gauss_points = Vec::with_capacity(4);
 
-    for xi in [-GAUSS_POINT, GAUSS_POINT] {
-        for eta in [-GAUSS_POINT, GAUSS_POINT] {
-            let (gradients, determinant) =
-                q4_physical_gradients(&coordinates, xi, eta, determinant_tolerance)?;
-            let shape = q4_shape_functions(xi, eta);
-            let mut strain = [0.0; 3];
-            let mut x_m = 0.0;
-            let mut y_m = 0.0;
-            for node in 0..4 {
-                let ux = local_displacement[2 * node];
-                let uy = local_displacement[2 * node + 1];
-                strain[0] += gradients[node][0] * ux;
-                strain[1] += gradients[node][1] * uy;
-                strain[2] += gradients[node][1] * ux + gradients[node][0] * uy;
-                x_m += shape[node] * coordinates[node][0];
-                y_m += shape[node] * coordinates[node][1];
+    for point in integration_points {
+        let shape = q4_shape_functions(point.xi, point.eta);
+        let mut strain = [0.0; 3];
+        let mut x_m = 0.0;
+        let mut y_m = 0.0;
+        for node in 0..4 {
+            x_m += shape[node] * coordinates[node][0];
+            y_m += shape[node] * coordinates[node][1];
+        }
+        for row in 0..3 {
+            for column in 0..8 {
+                strain[row] += point.b[row][column] * local_displacement[column];
             }
+        }
 
-            let stress = [
-                constitutive_scale * (strain[0] + material.poisson_ratio * strain[1]),
-                constitutive_scale * (material.poisson_ratio * strain[0] + strain[1]),
-                constitutive_scale * (1.0 - material.poisson_ratio) * 0.5 * strain[2],
-            ];
-            let von_mises_squared = stress[0] * stress[0] - stress[0] * stress[1]
-                + stress[1] * stress[1]
-                + 3.0 * stress[2] * stress[2];
+        let stress = std::array::from_fn::<_, 3, _>(|row| {
+            (0..3).map(|column| constitutive[row][column] * strain[column]).sum::<f64>()
+        });
+        let stress_zz = match formulation {
+            Q4GlobalFormulation::PlaneStress => 0.0,
+            Q4GlobalFormulation::PlaneStrain => material.poisson_ratio * (stress[0] + stress[1]),
+        };
+        let strain_zz = match formulation {
+            Q4GlobalFormulation::PlaneStress => {
+                -material.poisson_ratio / material.youngs_modulus_pa * (stress[0] + stress[1])
+            }
+            Q4GlobalFormulation::PlaneStrain => 0.0,
+        };
+        let von_mises_squared = 0.5 * (
+            (stress[0] - stress[1]).powi(2)
+                + (stress[1] - stress_zz).powi(2)
+                + (stress_zz - stress[0]).powi(2)
+        ) + 3.0 * stress[2] * stress[2];
             if !von_mises_squared.is_finite() || von_mises_squared < -1.0e-8 {
                 return Err(format!("element {} produced invalid von Mises stress", element.id));
             }
             let von_mises_pa = von_mises_squared.max(0.0).sqrt();
             if strain.iter().chain(stress.iter()).any(|value| !value.is_finite())
+                || !strain_zz.is_finite()
+                || !stress_zz.is_finite()
                 || !x_m.is_finite()
                 || !y_m.is_finite()
             {
                 return Err(format!("element {} produced non-finite Gauss-point state", element.id));
             }
 
-            area_m2 += determinant;
+            area_m2 += point.determinant;
             strain_energy_j += 0.5
-                * (strain[0] * stress[0] + strain[1] * stress[1] + strain[2] * stress[2])
-                * determinant
+                * (strain[0] * stress[0] + strain[1] * stress[1]
+                    + strain_zz * stress_zz + strain[2] * stress[2])
+                * point.determinant
                 * material.thickness_m;
             gauss_points.push(Q4GlobalGaussPointResult {
-                xi,
-                eta,
+                xi: point.xi,
+                eta: point.eta,
                 x_m,
                 y_m,
-                det_jacobian_m2: determinant,
+                det_jacobian_m2: point.determinant,
                 strain_xx: strain[0],
                 strain_yy: strain[1],
+                strain_zz,
                 engineering_gamma_xy: strain[2],
                 stress_xx_pa: stress[0],
                 stress_yy_pa: stress[1],
+                stress_zz_pa: stress_zz,
                 stress_xy_pa: stress[2],
                 von_mises_pa,
             });
@@ -499,6 +593,21 @@ pub fn solve_q4_plane_stress_global(
     model: &Q4GlobalModel,
     options: Q4GlobalSolveOptions,
 ) -> Result<Q4GlobalSolveResult, String> {
+    solve_q4_global(model, Q4GlobalFormulation::PlaneStress, options)
+}
+
+pub fn solve_q4_plane_strain_global(
+    model: &Q4GlobalModel,
+    options: Q4GlobalSolveOptions,
+) -> Result<Q4GlobalSolveResult, String> {
+    solve_q4_global(model, Q4GlobalFormulation::PlaneStrain, options)
+}
+
+pub fn solve_q4_global(
+    model: &Q4GlobalModel,
+    formulation: Q4GlobalFormulation,
+    options: Q4GlobalSolveOptions,
+) -> Result<Q4GlobalSolveResult, String> {
     let (node_indices, material_indices) = validate_model(model, options)?;
     let dof_count = model.nodes.len() * 2;
 
@@ -515,13 +624,20 @@ pub fn solve_q4_plane_stress_global(
             [node.x_m, node.y_m]
         });
         let material = &model.materials[material_indices[&element.material_id]];
-        let local_stiffness = q4_plane_stress_stiffness(
-            coordinates,
-            material.youngs_modulus_pa,
-            material.poisson_ratio,
-            material.thickness_m,
-        )
-        .map_err(|error| format!("element {}: {error}", element.id))?;
+        let local_stiffness = match formulation {
+            Q4GlobalFormulation::PlaneStress => q4_plane_stress_stiffness(
+                coordinates,
+                material.youngs_modulus_pa,
+                material.poisson_ratio,
+                material.thickness_m,
+            ),
+            Q4GlobalFormulation::PlaneStrain => q4_plane_strain_bbar_stiffness(
+                coordinates,
+                material.youngs_modulus_pa,
+                material.poisson_ratio,
+                material.thickness_m,
+            ),
+        }.map_err(|error| format!("element {}: {error}", element.id))?;
         let global_dofs = node_indices_for_element.map(|index| [2 * index, 2 * index + 1]);
         for local_row in 0..8 {
             for local_column in 0..8 {
@@ -736,6 +852,7 @@ pub fn solve_q4_plane_stress_global(
             &node_indices,
             &material_indices,
             &displacement,
+            formulation,
         )?);
     }
     let recovered_strain_energy_j = element_results
