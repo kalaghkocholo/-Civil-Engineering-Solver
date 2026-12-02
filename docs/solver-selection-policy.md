@@ -30,7 +30,8 @@ The existing `solver-manager.ts` continues to select the current FEM kernel algo
 - Explicit dense and sparse requests are honored; the selected kernel enforces its own hard size limit.
 - Q4 sparse supports PCG and sparse-direct Cholesky; PCG supports the configured preconditioner.
 - SuiteSparse AMD ordering is asynchronous and is only used with the sparse-direct Q4 path.
-- Sparse backends currently have a 10,000-DOF guard.
+- The manager counts total nodal translational DOFs (2 × node count) before constraint elimination: dense CST/Q4 is capped at 300 and sparse CST/Q4 PCG at 10,000.
+- Q4 sparse-direct Cholesky has an additional 2,000 MPC/Dirichlet-reduced free-DOF cap, enforced by the factorization kernel after assembly and reduction.
 
 The engine manager reports the requested backend, selected backend, DOF count, threshold and reason. It is distinct from the top-level engine registry.
 
@@ -47,3 +48,14 @@ Dense direct solving is retained as a small-model reference path, not as a claim
 ## Verification requirements
 
 Engine selection is tested independently from numerical solving. Registry tests cover deterministic selection, experimental gating, explicit engine pinning, response validation, and no silent retry. Numerical qualification remains separate: small Q4/CST patches, Q8 manufactured solutions, benchmark convergence, residual checks, equilibrium, and future cross-engine comparisons are required before production promotion.
+
+
+## Code-level matrix-class audit (2026-12-02)
+
+The manager's Auto policy is **size-based, not matrix-aware**. It does not inspect the assembled stiffness for symmetry, certify positive definiteness, estimate conditioning, or predict memory/fill before selecting a backend. The routing DOF count is the total nodal count before constraints are eliminated.
+
+CST and Q4 PCG paths contain runtime safeguards (positive diagonal/preconditioner checks, encountered positive-curvature checks and true-residual verification). CST additionally checks rigid-body restraint rank per connected component. These safeguards do not constitute a global SPD proof. Q4 Auto preconditioning may fall back from IC(0) to Jacobi; this is a recorded preconditioner fallback inside PCG, not a change of solver algorithm or engine.
+
+Q4 sparse-direct Cholesky is a no-pivot SPD factorization. It requires positive pivots and is not suitable for symmetric-indefinite or nonsymmetric systems. Its separate 2,000-DOF cap applies to the MPC/Dirichlet-reduced free system; the manager's 10,000-DOF sparse guard applies to total nodal DOFs.
+
+The detailed source audit, diagnostic interpretation and next implementation gates are in [Solver-manager and matrix-class audit](solver-manager-matrix-class-audit-2026-12-02.md).

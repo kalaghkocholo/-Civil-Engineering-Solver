@@ -218,3 +218,14 @@ They support manual dispatch and run on relevant pushes to `main`. Their JSON ev
 The Q4 hanging-node constraint type now supports optional per-component displacement offsets in metres. Dense Q4, sparse-PCG Q4 and sparse-direct Q4 recursively accumulate offsets through chained two-master edge constraints and assemble the affine reduced right-hand side as `Tᵀ(F − K g)`. Full displacements are recovered as `Tq + g`; prescribed slave values are checked against the offset-inclusive interpolation. A loaded two-link nonzero-offset regression checks backend agreement, constraint satisfaction and equilibrium diagnostics.
 
 This does **not** provide a general MPC facility for arbitrary master counts, arbitrary DOF coefficient rows or general constraint matrices. It also does not return individual Lagrange multipliers; reported reactions are generalized reactions at prescribed independent DOFs. An independently assembled small-system reference and broader mixed fixed/free, multiple-row and reaction-recovery evidence remain outstanding. Do not claim general MPC validation from this implementation.
+
+## Solver-manager matrix-class audit — 2026-12-02
+
+A code-level audit of `solver-manager.ts`, the CST/Q4 sparse kernels and sparse Cholesky confirms that Auto selection is based on total nodal DOFs, not assembled-matrix classification. PCG has positive-diagonal and encountered positive-curvature safeguards, and CST checks rigid-body restraint rank per connected component; these checks are not a global SPD proof. Q4 Auto preconditioning may fall back from IC(0) to Jacobi within the same PCG algorithm, with the reason recorded. This is not a cross-solver or cross-engine fallback.
+
+Capacity dimensions must be distinguished:
+- Dense CST/Q4 manager guard: 300 total nodal DOFs.
+- Sparse CST/Q4 PCG manager guard: 10,000 total nodal DOFs.
+- Q4 sparse-direct Cholesky: additional 2,000 MPC/Dirichlet-reduced free-DOF cap, checked during factorization after assembly/reduction.
+
+Sparse Cholesky is a no-pivot SPD factorization and is not a symmetric-indefinite or nonsymmetric solver. No matrix condition estimate, general matrix-class detector or peak-memory predictor is currently available. See [solver-manager matrix-class audit](solver-manager-matrix-class-audit-2026-12-02.md) and [solver selection policy](solver-selection-policy.md).
