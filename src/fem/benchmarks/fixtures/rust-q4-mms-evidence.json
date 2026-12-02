@@ -1,0 +1,84 @@
+{
+  "study": "quadratic manufactured solution, Q4 plane stress",
+  "engine": {
+    "engineId": "rust-faer-q4",
+    "engineVersion": "0.1.0"
+  },
+  "provenance": {
+    "workflowRun": 46845771676,
+    "artifactId": 15586536541,
+    "commit": "f612baddaae78132e2c6d8c01e6d221c7776f8ef"
+  },
+  "material": {
+    "youngsModulusPa": 1,
+    "poissonRatio": 0.3,
+    "thicknessM": 1
+  },
+  "meshLevels": [
+    {
+      "divisions": 2,
+      "nodes": 9,
+      "elements": 4,
+      "dof": 18,
+      "relativeL2DisplacementError": 0.1052254345979665,
+      "relativeResidual": 3.469446951953614e-18,
+      "absoluteResidualN": 3.469446951953614e-18,
+      "forceResidualN": 1.5515838457795457e-17,
+      "momentResidualNm": 3.469446951953614e-18,
+      "relativeForceImbalance": 1.5515838457795457e-17,
+      "strainEnergyJ": 0.0008892513736263737
+    },
+    {
+      "divisions": 4,
+      "nodes": 25,
+      "elements": 16,
+      "dof": 50,
+      "relativeL2DisplacementError": 0.026306358649491598,
+      "relativeResidual": 1.892856777811341e-17,
+      "absoluteResidualN": 1.892856777811341e-17,
+      "forceResidualN": 1.3877787807814457e-17,
+      "momentResidualNm": 1.214306433183765e-17,
+      "relativeForceImbalance": 1.3877787807814457e-17,
+      "strainEnergyJ": 0.0009283567994505496
+    },
+    {
+      "divisions": 8,
+      "nodes": 81,
+      "elements": 64,
+      "dof": 162,
+      "relativeL2DisplacementError": 0.006576589662372805,
+      "relativeResidual": 5.100557648345288e-17,
+      "absoluteResidualN": 5.100557648345288e-17,
+      "forceResidualN": 1.962615573354719e-17,
+      "momentResidualNm": 2.2551405187698492e-17,
+      "relativeForceImbalance": 1.962615573354719e-17,
+      "strainEnergyJ": 0.0009381331559065935
+    },
+    {
+      "divisions": 16,
+      "nodes": 289,
+      "elements": 256,
+      "dof": 578,
+      "relativeL2DisplacementError": 0.0016441474155913436,
+      "relativeResidual": 1.272427887034565e-16,
+      "absoluteResidualN": 1.272427887034565e-16,
+      "forceResidualN": 4.873060251453353e-16,
+      "momentResidualNm": 3.7296554733501353e-16,
+      "relativeForceImbalance": 4.873060251453353e-16,
+      "strainEnergyJ": 0.0009405772450206094
+    }
+  ],
+  "observedL2Orders": [
+    2.0000000000000018,
+    2.000000000000021,
+    2.00000000000163
+  ],
+  "acceptance": {
+    "monotoneErrorReduction": true,
+    "finalObservedOrderRange": [
+      1.7,
+      2.3
+    ],
+    "finalObservedOrder": 2.00000000000163
+  }
+}
