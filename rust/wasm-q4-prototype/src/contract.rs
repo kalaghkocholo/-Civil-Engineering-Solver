@@ -9,7 +9,7 @@ use serde_json::{json, Map, Value};
 use wasm_bindgen::prelude::*;
 
 use crate::q4_global::{
-    solve_q4_plane_stress_global, Q4GlobalElement, Q4GlobalMaterial, Q4GlobalModel,
+    solve_q4_global, Q4GlobalFormulation, Q4GlobalElement, Q4GlobalMaterial, Q4GlobalModel,
     Q4GlobalNodalLoad, Q4GlobalNode, Q4GlobalSolveOptions, Q4GlobalSupport,
     Q4GlobalEdgeTraction, Q4GlobalBodyForce,
 };
@@ -219,11 +219,16 @@ fn execute_contract_request(request: ContractRequest) -> Value {
     }
     if request.model.analysis.analysis_type != "linear-static"
         || request.model.analysis.element_family != "q4-2d"
-        || request.model.analysis.formulation != "plane-stress"
+        || !matches!(request.model.analysis.formulation.as_str(), "plane-stress" | "plane-strain")
     {
         return failure(request_id, model_id, "failed", "unsupported-analysis",
-            "The Rust Q4 adapter supports only linear-static q4-2d plane-stress analysis.");
+            "The Rust Q4 adapter supports linear-static q4-2d plane-stress and plane-strain analysis.");
     }
+    let formulation = match request.model.analysis.formulation.as_str() {
+        "plane-stress" => Q4GlobalFormulation::PlaneStress,
+        "plane-strain" => Q4GlobalFormulation::PlaneStrain,
+        _ => unreachable!("analysis formulation was validated above"),
+    };
     if let Some(formulation) = request.model.analysis.element_formulation.as_deref() {
         if formulation != "standard" && formulation != "auto" {
             return failure(request_id, model_id, "failed", "unsupported-element-formulation",
@@ -308,7 +313,7 @@ fn execute_contract_request(request: ContractRequest) -> Value {
     };
 
     let started = start_clock();
-    let solved = match solve_q4_plane_stress_global(&model, options) {
+    let solved = match solve_q4_global(&model, formulation, options) {
         Ok(result) => result,
         Err(message) => return failure(request_id, model_id, "failed", "q4-solve-failed", message),
     };
@@ -341,7 +346,7 @@ fn execute_contract_request(request: ContractRequest) -> Value {
                     "position": { "x": point.x_m, "y": point.y_m },
                     "components": {
                         "xx": point.stress_xx_pa, "yy": point.stress_yy_pa,
-                        "zz": 0.0, "xy": point.stress_xy_pa
+                        "zz": point.stress_zz_pa, "xy": point.stress_xy_pa
                     }
                 }))
             }).collect::<Vec<_>>()
@@ -355,7 +360,7 @@ fn execute_contract_request(request: ContractRequest) -> Value {
                     "location": "gauss-point",
                     "components": {
                         "xx": point.strain_xx, "yy": point.strain_yy,
-                        "xy": point.engineering_gamma_xy
+                        "zz": point.strain_zz, "xy": point.engineering_gamma_xy
                     }
                 }))
             }).collect::<Vec<_>>()
@@ -372,7 +377,7 @@ fn execute_contract_request(request: ContractRequest) -> Value {
                     "position": { "x": point.x_m, "y": point.y_m },
                     "stress": {
                         "xx": point.stress_xx_pa, "yy": point.stress_yy_pa,
-                        "zz": 0.0, "xy": point.stress_xy_pa
+                        "zz": point.stress_zz_pa, "xy": point.stress_xy_pa
                     },
                     "strain": {
                         "xx": point.strain_xx, "yy": point.strain_yy,
@@ -447,11 +452,24 @@ fn execute_contract_request(request: ContractRequest) -> Value {
     )
 }
 
-/// Execute a contract-v1 JSON request. Returns a JSON result envelope.
+/// Execute a contract-v1 JSON request for plane-stress or plane-strain Q4.
+#[wasm_bindgen]
+pub fn solve_q4_contract(request_json: &str) -> Result<String, JsValue> {
+    let request: ContractRequest = serde_json::from_str(request_json)
+        .map_err(|error| JsValue::from_str(&format!("invalid solver request JSON: {error}")))?;
+    let result = execute_contract_request(request);
+    serde_json::to_string(&result)
+        .map_err(|error| JsValue::from_str(&format!("failed to serialize solver result: {error}")))
+}
+
+/// Backward-compatible plane-stress-only export retained for earlier callers.
 #[wasm_bindgen]
 pub fn solve_q4_plane_stress_contract(request_json: &str) -> Result<String, JsValue> {
     let request: ContractRequest = serde_json::from_str(request_json)
         .map_err(|error| JsValue::from_str(&format!("invalid solver request JSON: {error}")))?;
+    if request.model.analysis.formulation != "plane-stress" {
+        return Err(JsValue::from_str("solve_q4_plane_stress_contract accepts plane-stress requests only; use solve_q4_contract for plane strain."));
+    }
     let result = execute_contract_request(request);
     serde_json::to_string(&result)
         .map_err(|error| JsValue::from_str(&format!("failed to serialize solver result: {error}")))
@@ -539,12 +557,15 @@ mod tests {
     }
 
     #[test]
-    fn contract_v1_adapter_rejects_plane_strain_and_invalid_edge_loads() {
+    fn contract_v1_adapter_accepts_plane_strain_and_rejects_invalid_edge_loads() {
         let mut request = valid_request();
         request.model.analysis.formulation = "plane-strain".to_string();
         let response = execute_contract_request(request);
-        assert_eq!(response["status"], "failed");
-        assert_eq!(response["diagnostics"][0]["code"], "unsupported-analysis");
+        assert_eq!(response["status"], "completed");
+        let stress_zz = response["results"]["stresses"][0]["components"]["zz"].as_f64().unwrap();
+        let strain_zz = response["results"]["strains"][0]["components"]["zz"].as_f64().unwrap();
+        assert!(stress_zz.abs() > 0.0);
+        assert_eq!(strain_zz, 0.0);
 
         let mut request = valid_request();
         request.model.model.edge_tractions.push(ContractEdgeTraction {
