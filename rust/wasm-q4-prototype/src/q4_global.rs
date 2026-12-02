@@ -220,8 +220,8 @@ fn validate_model(
                 support.node_id
             ));
         }
-        fixed_dof_count += usize::from(support.ux_m.is_some());
-        fixed_dof_count += usize::from(support.uy_m.is_some());
+        fixed_dof_count += if support.ux_m.is_some() { 1 } else { 0 };
+        fixed_dof_count += if support.uy_m.is_some() { 1 } else { 0 };
     }
     if fixed_dof_count == 0 {
         return Err("at least one prescribed displacement is required".to_string());
@@ -312,7 +312,7 @@ pub fn solve_q4_plane_stress_global(
         }
     }
 
-    let mut reduced_triplets: Vec<Triplet<usize, usize, f64>> = Vec::new();
+    let mut reduced_triplets = Vec::new();
     for entry in &entries {
         match (free_index[entry.row], free_index[entry.column]) {
             (Some(row), Some(column)) => {
