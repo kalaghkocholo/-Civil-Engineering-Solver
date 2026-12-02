@@ -107,7 +107,7 @@ describe("Rust Q4 browser Worker bridge", () => {
     const response = result(input);
     worker.emit("message", { data: { id: posted.id, ok: true, result: response } });
     await expect(promise).resolves.toEqual(response);
-    expect(worker.terminated).toBe(true);
+    expect(worker.terminated).toBe(false);
   });
 
   it("rejects completed results above the compiled Rust Q4 working-set ceiling", async () => {
@@ -260,7 +260,7 @@ describe("Rust Q4 browser Worker bridge", () => {
     const posted = worker.posted as { id: number };
     worker.emit("message", { data: { id: posted.id, ok: true, result: { contractVersion: 9 } } });
     await expect(promise).rejects.toThrow(/mismatched contract-v1/);
-    expect(worker.terminated).toBe(false);
+    expect(worker.terminated).toBe(true);
   });
 
   it("terminates the Worker and rejects pending requests on timeout", async () => {
