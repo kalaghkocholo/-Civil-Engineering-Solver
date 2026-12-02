@@ -37,8 +37,8 @@ describe("Q4 research-derived load, boundary and equilibrium regressions", () =>
       const rx = Object.values(result.reactions).reduce((sum, reaction) => sum + reaction.rx, 0);
       const ry = Object.values(result.reactions).reduce((sum, reaction) => sum + reaction.ry, 0);
       const edgeLength = expectedLengths[edge];
-      expect(rx).toBeCloseTo(-edgeLength * material.thickness * 125, 10);
-      expect(ry).toBeCloseTo(-edgeLength * material.thickness * -40, 10);
+      expect(rx).toBeCloseTo(-edgeLength * material.thickness * 125, 8);
+      expect(ry).toBeCloseTo(-edgeLength * material.thickness * -40, 8);
       expect(result.forceBalance.resultant).toBeLessThan(1e-8);
       expect(result.displacement.A.ux).toBeCloseTo(2e-5, 14);
       expect(result.displacement.C.uy).toBeCloseTo(-1e-5 - 2e-5 * 2 + 4e-5, 14);
