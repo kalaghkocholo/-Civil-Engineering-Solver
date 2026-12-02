@@ -512,8 +512,11 @@ mod tests {
 
         let mut expected_internal = vec![0.0; nodes.len() * 2];
         for element in &elements {
-            let indices = element.node_ids.map(|id| {
-                nodes.iter().position(|node| node.id == id).unwrap()
+            let indices: [usize; 4] = std::array::from_fn(|local_node| {
+                nodes
+                    .iter()
+                    .position(|node| node.id == element.node_ids[local_node])
+                    .unwrap()
             });
             let coordinates = indices.map(|index| [nodes[index].x_m, nodes[index].y_m]);
             let stiffness =
