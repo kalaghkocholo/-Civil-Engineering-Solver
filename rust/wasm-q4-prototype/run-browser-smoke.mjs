@@ -17,6 +17,7 @@ try {
   });
   await page.waitForFunction(
     () => document.body.dataset.status === "passed" || document.body.dataset.status === "failed",
+    null,
     { timeout: 30_000 }
   );
   const status = await page.locator("body").getAttribute("data-status");

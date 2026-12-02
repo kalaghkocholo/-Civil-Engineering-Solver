@@ -51,14 +51,17 @@ const request: SolverRequest = {
 
 void solveQ4WithRustWasm(request, { timeoutMs: 20_000 })
   .then(envelope => {
-    if (envelope.status !== "completed" || !envelope.results?.solverDiagnostics?.converged
+    const results = envelope.results;
+    const displacements = results?.displacements;
+    const stresses = results?.stresses;
+    if (envelope.status !== "completed" || !results?.solverDiagnostics?.converged
       || envelope.requestId !== request.requestId
-      || envelope.results.displacements?.length !== 4
-      || envelope.results.stresses?.length !== 4) {
+      || !displacements || displacements.length !== 4
+      || !stresses || stresses.length !== 4) {
       throw new Error("Browser Worker returned an incomplete or non-converged Q4 result: "
         + JSON.stringify(envelope));
     }
-    const topRight = envelope.results.displacements.find(value => value.entityId === "n3");
+    const topRight = displacements.find(value => value.entityId === "n3");
     if (!topRight || Math.abs(topRight.ux - 1.0e-4) > 1.0e-12
       || Math.abs(topRight.uy + 3.0e-5) > 1.0e-12) {
       throw new Error("Browser Worker Q4 displacements differ from the affine reference field.");
