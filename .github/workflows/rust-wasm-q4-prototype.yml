@@ -47,10 +47,13 @@ jobs:
       - name: Verify native sparse LLT, Q4 element, load, patch and MMS tests
         env:
           Q4_MMS_EVIDENCE_PATH: ${{ runner.temp }}/rust-q4-mms-evidence.json
+          Q4_MMS_PLANE_STRAIN_EVIDENCE_PATH: ${{ runner.temp }}/rust-q4-mms-plane-strain-evidence.json
         run: cargo test --locked --manifest-path rust/wasm-q4-prototype/Cargo.toml -- --nocapture
 
       - name: Stage Q4 MMS numerical evidence
-        run: cp "${{ runner.temp }}/rust-q4-mms-evidence.json" rust/wasm-q4-prototype/q4-mms-evidence.json
+        run: |
+          cp "${{ runner.temp }}/rust-q4-mms-evidence.json" rust/wasm-q4-prototype/q4-mms-evidence.json
+          cp "${{ runner.temp }}/rust-q4-mms-plane-strain-evidence.json" rust/wasm-q4-prototype/q4-mms-plane-strain-evidence.json
 
       - name: Verify WASM target build
         run: cargo build --locked --release --manifest-path rust/wasm-q4-prototype/Cargo.toml --target wasm32-unknown-unknown
@@ -102,6 +105,7 @@ jobs:
           path: |
             rust/wasm-q4-prototype/Cargo.lock
             rust/wasm-q4-prototype/q4-mms-evidence.json
+            rust/wasm-q4-prototype/q4-mms-plane-strain-evidence.json
             rust/wasm-q4-prototype/target/wasm32-unknown-unknown/release/civil_rust_wasm_q4_prototype.wasm
             rust/wasm-q4-prototype/pkg/
             rust/wasm-q4-prototype/web-pkg/

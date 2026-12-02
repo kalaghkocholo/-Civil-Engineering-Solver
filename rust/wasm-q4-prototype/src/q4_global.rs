@@ -1272,6 +1272,7 @@ mod tests {
     #[test]
     fn plane_strain_bbar_quadratic_manufactured_solution_shows_second_order_l2_convergence() {
         let mut errors = Vec::new();
+        let mut evidence_levels = Vec::new();
         for divisions in [2, 4, 8, 16] {
             let model = manufactured_model(divisions, Q4GlobalFormulation::PlaneStrain);
             let result = solve_q4_plane_strain_global(
@@ -1295,12 +1296,45 @@ mod tests {
                         - 0.3 * (point.stress_xx_pa + point.stress_yy_pa)).abs() < 1.0e-10);
                 }
             }
-            errors.push(manufactured_relative_l2_error(&model, &result));
+            let relative_l2_error = manufactured_relative_l2_error(&model, &result);
+            errors.push(relative_l2_error);
+            evidence_levels.push(serde_json::json!({
+                "divisions": divisions,
+                "nodes": model.nodes.len(),
+                "elements": model.elements.len(),
+                "dof": model.nodes.len() * 2,
+                "relativeL2DisplacementError": relative_l2_error,
+                "relativeResidual": result.relative_residual,
+                "absoluteResidualN": result.absolute_residual_n,
+                "forceResidualN": result.force_residual_n,
+                "momentResidualNm": result.moment_residual_nm,
+                "relativeForceImbalance": result.relative_force_imbalance,
+                "strainEnergyJ": result.strain_energy_j
+            }));
         }
         assert!(errors.windows(2).all(|pair| pair[1] < pair[0]));
-        let observed_order = (errors[2] / errors[3]).ln() / 2.0_f64.ln();
+        let observed_orders: Vec<f64> = errors.windows(2)
+            .map(|pair| (pair[0] / pair[1]).ln() / 2.0_f64.ln())
+            .collect();
+        let observed_order = *observed_orders.last().unwrap();
         assert!(observed_order > 1.7, "plane-strain B-bar observed L2 order {observed_order} is below expected Q4 rate");
         assert!(observed_order < 2.3, "plane-strain B-bar observed L2 order {observed_order} is above expected Q4 rate");
+        let evidence = serde_json::json!({
+            "study": "quadratic manufactured solution, Q4 plane-strain B-bar",
+            "material": { "youngsModulusPa": 1.0, "poissonRatio": 0.3, "thicknessM": 1.0 },
+            "meshLevels": evidence_levels,
+            "observedL2Orders": observed_orders,
+            "acceptance": {
+                "monotoneErrorReduction": true,
+                "finalObservedOrderRange": [1.7, 2.3],
+                "finalObservedOrder": observed_order
+            }
+        });
+        println!("Q4_PLANE_STRAIN_MMS_EVIDENCE_JSON={}", evidence);
+        if let Ok(path) = std::env::var("Q4_MMS_PLANE_STRAIN_EVIDENCE_PATH") {
+            std::fs::write(path, serde_json::to_vec_pretty(&evidence).unwrap())
+                .expect("write Q4 plane-strain MMS evidence artifact");
+        }
     }
 
     #[test]
