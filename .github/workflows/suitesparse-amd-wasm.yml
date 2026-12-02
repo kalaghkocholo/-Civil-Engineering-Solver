@@ -109,6 +109,6 @@ jobs:
             artifacts/amd-integration.log
             artifacts/suitesparse-amd-integration.json
             artifacts/suitesparse-amd-q4-integration.json
-            "$RUNNER_TEMP/vite-amd.log"
+            ${{ runner.temp }}/vite-amd.log
           if-no-files-found: warn
           retention-days: 90
