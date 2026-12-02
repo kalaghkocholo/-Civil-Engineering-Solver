@@ -70,7 +70,7 @@ The selection is intentionally conservative: integrate AMD first, measure it aga
 - Do not enable Emscripten pthreads in this phase: browser pthreads require SharedArrayBuffer and correctly deployed COOP/COEP headers. AMD ordering itself is not a parallel factorization; adding pthread packaging now would increase deployment risk without demonstrated benefit.
 - Do not perform an implicit fallback when WASM is unavailable or initialization/ordering fails. The asynchronous AMD solve rejects with the underlying error; the caller may explicitly retry with RCM and report that method. Never silently report an AMD result when the WASM path did not run.
 
-This build architecture is a proposed implementation target, not a claim that a working AMD WASM binary already exists. The native/WASM shim and end-to-end browser execution remain acceptance-gated.
+This paragraph records the initial architecture proposal before implementation. The actual native/WASM binary and end-to-end Chromium Worker execution have since passed in runs 46936225955 and 46936832825; remaining qualification gates and measured results are recorded in section 2.7.
 
 ## 3. Benchmark protocol
 
