@@ -52,6 +52,16 @@ function requireFiniteFields(value: Record<string, unknown>, fields: readonly st
   }
 }
 
+function nearlyEqual(a: number, b: number, relativeTolerance = 1e-8, absoluteTolerance = 1e-12): boolean {
+  return Math.abs(a - b) <= Math.max(absoluteTolerance, relativeTolerance * Math.max(Math.abs(a), Math.abs(b)));
+}
+
+function componentSignature(value: Record<string, unknown>): string {
+  return [value.xx, value.yy, value.zz, value.xy]
+    .map(component => finiteNumber(component) ? component.toPrecision(12) : "invalid")
+    .join("|");
+}
+
 function requireExactEntityIds(value: unknown, expectedIds: Set<string>, label: string): Record<string, unknown>[] {
   if (!Array.isArray(value) || value.length !== expectedIds.size) throw new Error(`Rust Q4 WASM returned an incomplete ${label} array.`);
   const seen = new Set<string>();
@@ -121,7 +131,11 @@ function validateQ4ResultData(result: Record<string, unknown>, expected: {
     throw new Error("Rust Q4 WASM result status conflicts with its diagnostic severities.");
   }
 
-  type Q4ModelShape = { nodes: Array<{ id: string }>; elements: Array<{ id: string }>; supports: Array<{ node: string; ux: number | null; uy: number | null }> };
+  type Q4ModelShape = {
+    nodes: Array<{ id: string; x: number; y: number }>;
+    elements: Array<{ id: string; nodes: [string, string, string, string] }>;
+    supports: Array<{ node: string; ux: number | null; uy: number | null }>;
+  };
   const model = expected.request.model.model as unknown as Q4ModelShape;
   const expectedMemoryBytes = estimateQ4WorkingSetBytes(model.nodes.length, model.elements.length);
   if (expectedMemoryBytes > MAX_RUST_Q4_WORKING_SET_BYTES) {
@@ -176,8 +190,28 @@ function validateQ4ResultData(result: Record<string, unknown>, expected: {
     const elementResults = requireExactEntityIds(results.elementResults, elementIds, "element results");
     const g = 1 / Math.sqrt(3);
     const expectedCoordinates = [[-g, -g], [-g, g], [g, -g], [g, g]];
+    const nodesById = new Map(model.nodes.map(node => [node.id, node]));
+    const elementsById = new Map(model.elements.map(element => [element.id, element]));
+    const flattenedStress = new Map<string, Record<string, unknown>>();
+    const flattenedStrainCounts = new Map<string, number>();
     for (const element of elementResults) {
       requireFiniteFields(element, ["measure"], "element measure", Number.MIN_VALUE);
+      const modelElement = elementsById.get(element.entityId as string);
+      const elementNodes = modelElement?.nodes.map(id => nodesById.get(id));
+      if (!elementNodes || elementNodes.length !== 4 || elementNodes.some(node => !node)) {
+        throw new Error("Rust Q4 WASM element result references missing model geometry.");
+      }
+      const coordinates = elementNodes as Array<{ id: string; x: number; y: number }>;
+      let twiceArea = 0;
+      for (let index = 0; index < 4; index++) {
+        const current = coordinates[index];
+        const next = coordinates[(index + 1) % 4];
+        twiceArea += current.x * next.y - next.x * current.y;
+      }
+      const geometricArea = Math.abs(twiceArea) * 0.5;
+      if (!nearlyEqual(element.measure as number, geometricArea, 1e-8, 1e-12)) {
+        throw new Error("Rust Q4 WASM element measure is inconsistent with model geometry in square metres.");
+      }
       if (!Array.isArray(element.integrationPoints) || element.integrationPoints.length !== 4) {
         throw new Error("Rust Q4 WASM must return exactly four integration points per Q4 element.");
       }
@@ -195,14 +229,88 @@ function validateQ4ResultData(result: Record<string, unknown>, expected: {
         const key = `${xi.toFixed(10)}:${eta.toFixed(10)}`;
         if (seen.has(key)) throw new Error("Rust Q4 WASM returned duplicate Gauss coordinates for an element.");
         seen.add(key);
-        requireFiniteFields(point, ["jacobianDeterminant"], "integration point", Number.MIN_VALUE);
+
+        const shape = [
+          0.25 * (1 - xi) * (1 - eta),
+          0.25 * (1 + xi) * (1 - eta),
+          0.25 * (1 + xi) * (1 + eta),
+          0.25 * (1 - xi) * (1 + eta)
+        ];
+        const mappedX = shape.reduce((sum, value, index) => sum + value * coordinates[index].x, 0);
+        const mappedY = shape.reduce((sum, value, index) => sum + value * coordinates[index].y, 0);
         requireFiniteFields(point.position, ["x", "y"], "integration-point position");
+        if (!nearlyEqual(point.position.x as number, mappedX, 1e-8, 1e-10)
+          || !nearlyEqual(point.position.y as number, mappedY, 1e-8, 1e-10)) {
+          throw new Error("Rust Q4 WASM integration-point position is inconsistent with the isoparametric geometry map.");
+        }
+
+        const dXi = [
+          -0.25 * (1 - eta), 0.25 * (1 - eta),
+          0.25 * (1 + eta), -0.25 * (1 + eta)
+        ];
+        const dEta = [
+          -0.25 * (1 - xi), -0.25 * (1 + xi),
+          0.25 * (1 + xi), 0.25 * (1 - xi)
+        ];
+        const dxDxi = dXi.reduce((sum, value, index) => sum + value * coordinates[index].x, 0);
+        const dyDxi = dXi.reduce((sum, value, index) => sum + value * coordinates[index].y, 0);
+        const dxDeta = dEta.reduce((sum, value, index) => sum + value * coordinates[index].x, 0);
+        const dyDeta = dEta.reduce((sum, value, index) => sum + value * coordinates[index].y, 0);
+        const expectedJacobian = dxDxi * dyDeta - dxDeta * dyDxi;
+        requireFiniteFields(point, ["jacobianDeterminant"], "integration point", Number.MIN_VALUE);
+        if (!nearlyEqual(point.jacobianDeterminant as number, expectedJacobian, 1e-8, 1e-12)) {
+          throw new Error("Rust Q4 WASM Jacobian determinant is inconsistent with model geometry.");
+        }
+
         requireFiniteFields(point.stress, ["xx", "yy", "zz", "xy"], "integration-point stress");
         requireFiniteFields(point.strain, ["xx", "yy", "zz", "xy"], "integration-point strain");
+        const sx = point.stress.xx as number;
+        const sy = point.stress.yy as number;
+        const sz = point.stress.zz as number;
+        const txy = point.stress.xy as number;
+        const expectedVonMises = Math.sqrt(0.5 * (
+          (sx - sy) ** 2 + (sy - sz) ** 2 + (sz - sx) ** 2
+        ) + 3 * txy ** 2);
         const equivalentStress = point.equivalentStress;
-        if (!finiteNumber(equivalentStress) || equivalentStress < 0) throw new Error("Rust Q4 WASM returned an invalid equivalent stress.");
+        if (!finiteNumber(equivalentStress) || equivalentStress < 0
+          || !nearlyEqual(equivalentStress, expectedVonMises, 1e-8, 1e-8)) {
+          throw new Error("Rust Q4 WASM equivalent stress is inconsistent with the returned stress tensor in pascals.");
+        }
+        const pointKey = `${element.entityId}|${(point.position.x as number).toPrecision(12)}|${(point.position.y as number).toPrecision(12)}`;
+        flattenedStress.set(pointKey, point.stress);
+        const strainKey = `${element.entityId}|${componentSignature(point.strain)}`;
+        flattenedStrainCounts.set(strainKey, (flattenedStrainCounts.get(strainKey) ?? 0) + 1);
       }
       if (seen.size !== 4) throw new Error("Rust Q4 WASM did not return all four distinct Q4 Gauss points.");
+    }
+    if (quantities.has("stress")) {
+      for (const value of results.stresses as unknown as Array<Record<string, unknown>>) {
+        const position = value.position;
+        const components = value.components;
+        if (!isRecord(position) || !isRecord(components)) {
+          throw new Error("Rust Q4 WASM returned an incomplete flattened stress value.");
+        }
+        const key = `${value.entityId}|${(position.x as number).toPrecision(12)}|${(position.y as number).toPrecision(12)}`;
+        const gaussStress = flattenedStress.get(key);
+        if (!gaussStress || !["xx", "yy", "zz", "xy"].every(field =>
+          finiteNumber(components[field]) && finiteNumber(gaussStress[field])
+          && nearlyEqual(components[field] as number, gaussStress[field] as number))) {
+          throw new Error("Rust Q4 WASM flattened stress values are inconsistent with element Gauss-point results.");
+        }
+      }
+    }
+    if (quantities.has("strain")) {
+      const actualCounts = new Map<string, number>();
+      for (const value of results.strains as unknown as Array<Record<string, unknown>>) {
+        const components = value.components;
+        if (!isRecord(components)) throw new Error("Rust Q4 WASM returned an incomplete flattened strain value.");
+        const key = `${value.entityId}|${componentSignature(components)}`;
+        actualCounts.set(key, (actualCounts.get(key) ?? 0) + 1);
+      }
+      if (actualCounts.size !== flattenedStrainCounts.size
+        || [...flattenedStrainCounts].some(([key, count]) => actualCounts.get(key) !== count)) {
+        throw new Error("Rust Q4 WASM flattened strain values are inconsistent with element Gauss-point results.");
+      }
     }
   } else if (results.elementResults !== undefined) throw new Error("Rust Q4 WASM returned element results that were not requested.");
 
@@ -218,6 +326,16 @@ function validateQ4ResultData(result: Record<string, unknown>, expected: {
     requireFiniteFields(equilibrium.forceResidualComponentsN, ["x", "y"], "equilibrium force residual");
     if ((equilibrium.forceResidualN as number) < 0 || (equilibrium.relativeForceImbalance as number) < 0) {
       throw new Error("Rust Q4 WASM returned negative equilibrium norms.");
+    }
+    const components = equilibrium.forceResidualComponentsN;
+    const componentNorm = Math.hypot(components.x as number, components.y as number);
+    if (!nearlyEqual(equilibrium.forceResidualN as number, componentNorm, 1e-8, 1e-12)) {
+      throw new Error("Rust Q4 WASM global force residual norm is inconsistent with its x/y components in newtons.");
+    }
+    if ((equilibrium.relativeForceImbalance as number) > 1 + 1e-8
+      || ((equilibrium.forceResidualN as number) === 0 && (equilibrium.relativeForceImbalance as number) !== 0)
+      || ((equilibrium.forceResidualN as number) > 0 && (equilibrium.relativeForceImbalance as number) === 0)) {
+      throw new Error("Rust Q4 WASM relative force imbalance is inconsistent with the global force residual.");
     }
   } else if (results.equilibrium !== undefined) throw new Error("Rust Q4 WASM returned equilibrium data that was not requested.");
 }

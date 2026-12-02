@@ -277,6 +277,62 @@ describe("Rust Q4 browser Worker bridge", () => {
     await rejection;
   });
 
+  it("cross-checks element geometry, Gauss-point fields and global equilibrium invariants", async () => {
+    vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
+    const invalidCases: Array<{
+      mutate: (response: SolverResultEnvelope) => void;
+      message: RegExp;
+    }> = [
+      {
+        mutate: response => { response.results!.elementResults![0].measure = 2; },
+        message: /element measure is inconsistent with model geometry/
+      },
+      {
+        mutate: response => { response.results!.elementResults![0].integrationPoints![0].position!.x += 0.1; },
+        message: /integration-point position is inconsistent/
+      },
+      {
+        mutate: response => { response.results!.elementResults![0].integrationPoints![0].equivalentStress = 1; },
+        message: /equivalent stress is inconsistent/
+      },
+      {
+        mutate: response => { response.results!.stresses![0].components.xx = 1; },
+        message: /flattened stress values are inconsistent/
+      },
+      {
+        mutate: response => { response.results!.equilibrium!.forceResidualN = 1; },
+        message: /force residual norm is inconsistent/
+      },
+      {
+        mutate: response => { response.results!.equilibrium!.relativeForceImbalance = 1.1; },
+        message: /relative force imbalance is inconsistent/
+      },
+      {
+        mutate: response => { response.results!.strainEnergyJ = -1; },
+        message: /invalid strain energy/
+      }
+    ];
+
+    for (const [index, invalidCase] of invalidCases.entries()) {
+      const input = request();
+      const promise = solveQ4WithRustWasm(input);
+      const rejection = expect(promise).rejects.toThrow(invalidCase.message);
+      await Promise.resolve();
+      await Promise.resolve();
+      const worker = MockWorker.instances[index];
+      if (!worker) {
+        await rejection;
+        throw new Error(`Expected Worker instance ${index} for the result-invariant test.`);
+      }
+      const posted = worker.posted as { id: number };
+      const malformed = result(input);
+      invalidCase.mutate(malformed);
+      worker.emit("message", { data: { id: posted.id, ok: true, result: malformed } });
+      await rejection;
+      expect(worker.terminated).toBe(true);
+    }
+  });
+
   it("rejects incomplete or non-finite completed result arrays", async () => {
     vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
     const input = request();

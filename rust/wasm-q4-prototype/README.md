@@ -46,3 +46,8 @@ node rust/wasm-q4-prototype/run-worker-smoke.cjs
 ```
 
 The repository pins Rust `1.100.1` and the `wasm32-unknown-unknown` target in the root `rust-toolchain.toml`. The crate's `Cargo.lock` is the authoritative transitive dependency snapshot; use `cargo test --locked` and `cargo build --locked` for reproduction. The local browser build script refuses to run without the committed lockfile and never regenerates it. The workflow requires the committed lockfile to be tracked and uses read-only repository permissions; all CI and local builds consume it with `--locked` and never regenerate it. The browser build script requires wasm-bindgen 0.2.130 and emits the web-target ES module plus adjacent WASM file into `public/wasm/rust-q4/`. The GitHub Actions workflow uses the official pinned wasm-bindgen release asset, verifies its SHA-256 checksum, generates both Node and browser bindings, and retains the lockfile, WASM binaries and binding glue as a 30-day artifact. A second job installs Playwright 1.65.1 and runs the contract adapter in a real Chromium module Worker.
+
+
+## Independent result validation
+
+The TypeScript bridge checks the SI result contract beyond JSON shape: each element measure is compared with the submitted Q4 geometry in m²; each Gauss-point physical position and Jacobian determinant is recomputed from the isoparametric map; von Mises stress is recomputed from the returned stress tensor in Pa; flattened stress/strain arrays are cross-checked against the per-element integration-point records; and the global force-residual norm is cross-checked against its x/y components in N. Strain energy must be finite and non-negative in J, reactions are limited to supported nodes and finite N components, and moment equilibrium is reported in N·m.
