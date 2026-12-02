@@ -93,9 +93,12 @@ jobs:
       - name: Generate Node.js bindings
         run: wasm-bindgen --target nodejs --out-dir rust/wasm-q4-prototype/pkg rust/wasm-q4-prototype/target/wasm32-unknown-unknown/release/civil_rust_wasm_q4_prototype.wasm
 
-      - name: Generate browser ES module bindings
+      - name: Verify the local browser build script with the committed lockfile
         run: |
-          wasm-bindgen --target web --out-dir rust/wasm-q4-prototype/web-pkg rust/wasm-q4-prototype/target/wasm32-unknown-unknown/release/civil_rust_wasm_q4_prototype.wasm
+          export CIVIL_RUST_Q4_WASM_OUT_DIR="$RUNNER_TEMP/rust-q4-browser-build"
+          bash rust/wasm-q4-prototype/build-browser.sh
+          mkdir -p rust/wasm-q4-prototype/web-pkg
+          cp -R "$CIVIL_RUST_Q4_WASM_OUT_DIR/." rust/wasm-q4-prototype/web-pkg/
           test -s rust/wasm-q4-prototype/web-pkg/civil_rust_wasm_q4_prototype.js
           test -s rust/wasm-q4-prototype/web-pkg/civil_rust_wasm_q4_prototype_bg.wasm
 
