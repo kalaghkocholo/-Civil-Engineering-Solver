@@ -1424,6 +1424,367 @@ mod tests {
         (error_squared / exact_squared).sqrt()
     }
 
+    fn divergence_free_mms_displacement(x: f64, y: f64) -> [f64; 2] {
+        // u = A*x^2, v = -2*A*x*y gives div(u) = 0 identically.
+        let amplitude = 0.02;
+        [amplitude * x * x, -2.0 * amplitude * x * y]
+    }
+
+    fn divergence_free_mms_model(
+        divisions: usize,
+        poisson_ratio: f64,
+        distortion: f64,
+    ) -> Q4GlobalModel {
+        let youngs_modulus_pa = 1.0;
+        let thickness_m = 1.0;
+        let amplitude = 0.02;
+        let shear_modulus = youngs_modulus_pa / (2.0 * (1.0 + poisson_ratio));
+        // For the divergence-free exact field, div(sigma) = [2*mu*A, 0].
+        // This forcing is independent of lambda, including as nu -> 0.5.
+        let bx_n_per_m3 = -2.0 * shear_modulus * amplitude;
+        let material = Q4GlobalMaterial {
+            id: "bbar-locking-material".into(),
+            youngs_modulus_pa,
+            poisson_ratio,
+            thickness_m,
+        };
+
+        let mut nodes = Vec::with_capacity((divisions + 1) * (divisions + 1));
+        for j in 0..=divisions {
+            for i in 0..=divisions {
+                let xi = i as f64 / divisions as f64;
+                let eta = j as f64 / divisions as f64;
+                let warp = (std::f64::consts::PI * xi).sin()
+                    * (std::f64::consts::PI * eta).sin();
+                nodes.push(Q4GlobalNode {
+                    id: format!("n-{i}-{j}"),
+                    x_m: xi + distortion * warp,
+                    y_m: eta - 0.75 * distortion * warp,
+                });
+            }
+        }
+
+        let node_id = |i: usize, j: usize| format!("n-{i}-{j}");
+        let mut elements = Vec::with_capacity(divisions * divisions);
+        let mut body_forces = Vec::with_capacity(divisions * divisions);
+        for j in 0..divisions {
+            for i in 0..divisions {
+                let id = format!("e-{i}-{j}");
+                elements.push(Q4GlobalElement {
+                    id: id.clone(),
+                    node_ids: [
+                        node_id(i, j),
+                        node_id(i + 1, j),
+                        node_id(i + 1, j + 1),
+                        node_id(i, j + 1),
+                    ],
+                    material_id: material.id.clone(),
+                });
+                body_forces.push(Q4GlobalBodyForce {
+                    id: format!("bf-{id}"),
+                    element_id: id,
+                    bx_n_per_m3,
+                    by_n_per_m3: 0.0,
+                });
+            }
+        }
+
+        let supports = nodes.iter().enumerate().filter_map(|(index, node)| {
+            let i = index % (divisions + 1);
+            let j = index / (divisions + 1);
+            if i == 0 || i == divisions || j == 0 || j == divisions {
+                let exact = divergence_free_mms_displacement(node.x_m, node.y_m);
+                Some(Q4GlobalSupport {
+                    node_id: node.id.clone(),
+                    ux_m: Some(exact[0]),
+                    uy_m: Some(exact[1]),
+                })
+            } else {
+                None
+            }
+        }).collect();
+
+        Q4GlobalModel {
+            nodes,
+            materials: vec![material],
+            elements,
+            nodal_loads: Vec::new(),
+            supports,
+            edge_tractions: Vec::new(),
+            body_forces,
+        }
+    }
+
+    fn divergence_free_exact_stress(
+        x: f64,
+        y: f64,
+        youngs_modulus_pa: f64,
+        poisson_ratio: f64,
+    ) -> ([f64; 3], [f64; 3]) {
+        let amplitude = 0.02;
+        let shear_modulus = youngs_modulus_pa / (2.0 * (1.0 + poisson_ratio));
+        let strain = [
+            2.0 * amplitude * x,
+            -2.0 * amplitude * x,
+            -2.0 * amplitude * y,
+        ];
+        // The exact volumetric strain is zero, so the lambda contribution vanishes.
+        let stress = [
+            2.0 * shear_modulus * strain[0],
+            2.0 * shear_modulus * strain[1],
+            shear_modulus * strain[2],
+        ];
+        (strain, stress)
+    }
+
+    fn divergence_free_bbar_mms_errors(
+        model: &Q4GlobalModel,
+        result: &Q4GlobalSolveResult,
+    ) -> (f64, f64, f64, f64, f64) {
+        let node_indices: HashMap<String, usize> = model.nodes.iter().enumerate()
+            .map(|(index, node)| (node.id.clone(), index))
+            .collect();
+        let displacement_by_id: HashMap<String, [f64; 2]> = result.displacements.iter()
+            .map(|value| (value.node_id.clone(), [value.ux_m, value.uy_m]))
+            .collect();
+        let gauss_3 = [
+            (-0.7745966692414834, 5.0 / 9.0),
+            (0.0, 8.0 / 9.0),
+            (0.7745966692414834, 5.0 / 9.0),
+        ];
+        let youngs_modulus = model.materials[0].youngs_modulus_pa;
+        let poisson_ratio = model.materials[0].poisson_ratio;
+        let thickness = model.materials[0].thickness_m;
+        let mut displacement_error_squared = 0.0;
+        let mut displacement_exact_squared = 0.0;
+        let mut exact_energy = 0.0;
+
+        for element in &model.elements {
+            let indices = element.node_ids.each_ref().map(|id| node_indices[id]);
+            let coordinates = indices.map(|index| {
+                let node = &model.nodes[index];
+                [node.x_m, node.y_m]
+            });
+            let length = characteristic_length(&coordinates).unwrap();
+            let determinant_tolerance = JACOBIAN_RELATIVE_TOLERANCE * length * length;
+            let nodal_displacement = element.node_ids.each_ref().map(|id| {
+                displacement_by_id[id]
+            });
+
+            for (xi, weight_xi) in gauss_3 {
+                for (eta, weight_eta) in gauss_3 {
+                    let shape = q4_shape_functions(xi, eta);
+                    let (_, determinant) = q4_physical_gradients(
+                        &coordinates, xi, eta, determinant_tolerance
+                    ).unwrap();
+                    let mut position = [0.0; 2];
+                    let mut numerical = [0.0; 2];
+                    for local_node in 0..4 {
+                        position[0] += shape[local_node] * coordinates[local_node][0];
+                        position[1] += shape[local_node] * coordinates[local_node][1];
+                        numerical[0] += shape[local_node] * nodal_displacement[local_node][0];
+                        numerical[1] += shape[local_node] * nodal_displacement[local_node][1];
+                    }
+                    let exact = divergence_free_mms_displacement(position[0], position[1]);
+                    let weight = weight_xi * weight_eta * determinant * thickness;
+                    displacement_error_squared += (
+                        (numerical[0] - exact[0]).powi(2)
+                            + (numerical[1] - exact[1]).powi(2)
+                    ) * weight;
+                    displacement_exact_squared +=
+                        (exact[0].powi(2) + exact[1].powi(2)) * weight;
+
+                    let (strain, stress) = divergence_free_exact_stress(
+                        position[0], position[1], youngs_modulus, poisson_ratio
+                    );
+                    exact_energy += 0.5 * (
+                        stress[0] * strain[0]
+                            + stress[1] * strain[1]
+                            + stress[2] * strain[2]
+                    ) * weight;
+                }
+            }
+        }
+
+        let mut strain_error_squared = 0.0;
+        let mut strain_exact_squared = 0.0;
+        let mut stress_error_squared = 0.0;
+        let mut stress_exact_squared = 0.0;
+        let mut max_abs_volumetric_strain: f64 = 0.0;
+        for element in &result.element_results {
+            for point in &element.gauss_points {
+                let (exact_strain, exact_stress) = divergence_free_exact_stress(
+                    point.x_m, point.y_m, youngs_modulus, poisson_ratio
+                );
+                let numerical_strain = [
+                    point.strain_xx,
+                    point.strain_yy,
+                    point.engineering_gamma_xy,
+                ];
+                let numerical_stress = [
+                    point.stress_xx_pa,
+                    point.stress_yy_pa,
+                    point.stress_xy_pa,
+                ];
+                let weight = point.det_jacobian_m2 * thickness;
+                for component in 0..3 {
+                    strain_error_squared +=
+                        (numerical_strain[component] - exact_strain[component]).powi(2) * weight;
+                    strain_exact_squared += exact_strain[component].powi(2) * weight;
+                    stress_error_squared +=
+                        (numerical_stress[component] - exact_stress[component]).powi(2) * weight;
+                    stress_exact_squared += exact_stress[component].powi(2) * weight;
+                }
+                max_abs_volumetric_strain = max_abs_volumetric_strain.max(
+                    (point.strain_xx + point.strain_yy).abs()
+                );
+            }
+        }
+
+        (
+            (displacement_error_squared / displacement_exact_squared).sqrt(),
+            (strain_error_squared / strain_exact_squared).sqrt(),
+            (stress_error_squared / stress_exact_squared).sqrt(),
+            (result.strain_energy_j - exact_energy).abs() / exact_energy,
+            max_abs_volumetric_strain,
+        )
+    }
+
+    #[test]
+    fn plane_strain_bbar_divergence_free_mms_qualifies_distorted_meshes_near_incompressibility() {
+        let poisson_ratios = [0.3, 0.45, 0.49, 0.499];
+        let mesh_levels = [2, 4, 8, 16];
+        let distortion = 0.08;
+        let mut all_evidence = Vec::new();
+        let mut fine_mesh_displacement_errors = Vec::new();
+
+        for poisson_ratio in poisson_ratios {
+            let mut displacement_errors = Vec::new();
+            let mut levels = Vec::new();
+            for divisions in mesh_levels {
+                let model = divergence_free_mms_model(divisions, poisson_ratio, distortion);
+                let result = solve_q4_plane_strain_bbar_global(
+                    &model,
+                    Q4GlobalSolveOptions {
+                        max_dof: 1000,
+                        relative_residual_tolerance: 1.0e-8,
+                        absolute_residual_tolerance_n: 1.0e-10,
+                        force_balance_relative_tolerance: 1.0e-7,
+                        moment_balance_relative_tolerance: 1.0e-7,
+                    },
+                ).unwrap_or_else(|error| {
+                    panic!("B-bar divergence-free MMS failed for nu={poisson_ratio}, n={divisions}: {error}")
+                });
+                assert!(result.converged, "B-bar MMS did not converge for nu={poisson_ratio}, n={divisions}");
+                assert!(result.relative_residual <= 1.0e-8);
+                assert!(result.relative_force_imbalance <= 1.0e-7);
+                assert!(result.relative_moment_imbalance <= 1.0e-7);
+
+                let (relative_l2_displacement, relative_l2_strain, relative_l2_stress,
+                    relative_energy_error, max_abs_volumetric_strain) =
+                    divergence_free_bbar_mms_errors(&model, &result);
+                for value in [
+                    relative_l2_displacement,
+                    relative_l2_strain,
+                    relative_l2_stress,
+                    relative_energy_error,
+                    max_abs_volumetric_strain,
+                ] {
+                    assert!(value.is_finite(), "non-finite B-bar MMS metric for nu={poisson_ratio}, n={divisions}");
+                }
+                assert!(
+                    result.element_results.iter().flat_map(|element| &element.gauss_points)
+                        .all(|point| point.strain_zz.abs() <= 1.0e-14),
+                    "plane-strain epsilon_zz must remain zero"
+                );
+
+                displacement_errors.push(relative_l2_displacement);
+                levels.push(serde_json::json!({
+                    "divisions": divisions,
+                    "nodes": model.nodes.len(),
+                    "elements": model.elements.len(),
+                    "dof": model.nodes.len() * 2,
+                    "relativeL2DisplacementError": relative_l2_displacement,
+                    "relativeL2StrainErrorAtGaussPoints": relative_l2_strain,
+                    "relativeL2StressErrorAtGaussPoints": relative_l2_stress,
+                    "relativeStrainEnergyError": relative_energy_error,
+                    "maxAbsoluteVolumetricStrainAtGaussPoints": max_abs_volumetric_strain,
+                    "relativeResidual": result.relative_residual,
+                    "absoluteResidualN": result.absolute_residual_n,
+                    "relativeForceImbalance": result.relative_force_imbalance,
+                    "relativeMomentImbalance": result.relative_moment_imbalance,
+                    "strainEnergyJ": result.strain_energy_j
+                }));
+            }
+
+            assert!(
+                displacement_errors.windows(2).all(|pair| pair[1] < pair[0]),
+                "B-bar displacement error must decrease monotonically for nu={poisson_ratio}: {displacement_errors:?}"
+            );
+            let observed_orders: Vec<f64> = displacement_errors.windows(2)
+                .map(|pair| (pair[0] / pair[1]).ln() / 2.0_f64.ln())
+                .collect();
+            let final_order = *observed_orders.last().unwrap();
+            assert!(
+                (1.5..2.5).contains(&final_order),
+                "B-bar final L2 order {final_order} outside expected Q4 range for nu={poisson_ratio}"
+            );
+            fine_mesh_displacement_errors.push(displacement_errors[displacement_errors.len() - 1]);
+            all_evidence.push(serde_json::json!({
+                "poissonRatio": poisson_ratio,
+                "distortionAmplitude": distortion,
+                "meshLevels": levels,
+                "observedL2Orders": observed_orders,
+                "acceptance": {
+                    "monotoneDisplacementErrorReduction": true,
+                    "finalObservedOrderRange": [1.5, 2.5],
+                    "finalObservedOrder": final_order
+                }
+            }));
+        }
+
+        let baseline_error = fine_mesh_displacement_errors[0];
+        let near_incompressible_error = *fine_mesh_displacement_errors.last().unwrap();
+        let near_incompressible_error_ratio = near_incompressible_error / baseline_error;
+        assert!(
+            near_incompressible_error_ratio.is_finite(),
+            "near-incompressible displacement error ratio must be finite"
+        );
+
+        let evidence = serde_json::json!({
+            "study": "divergence-free quadratic MMS for plane-strain Q4 B-bar on smoothly distorted meshes",
+            "material": {
+                "youngsModulusPa": 1.0,
+                "thicknessM": 1.0,
+                "poissonRatios": poisson_ratios
+            },
+            "meshDivisions": mesh_levels,
+            "meshWarp": {
+                "xAmplitude": distortion,
+                "yAmplitude": -0.75 * distortion,
+                "mapping": "x=xi+a*sin(pi*xi)*sin(pi*eta), y=eta-0.75*a*sin(pi*xi)*sin(pi*eta)"
+            },
+            "exactField": {
+                "ux": "A*x^2",
+                "uy": "-2*A*x*y",
+                "divergence": 0.0,
+                "A": 0.02
+            },
+            "nearIncompressibleFineMeshDisplacementErrorRatioToNu0_3": near_incompressible_error_ratio,
+            "studies": all_evidence,
+            "acceptance": {
+                "allPoissonRatiosShowMonotoneL2Reduction": true,
+                "allFinalObservedOrdersWithinRange": true,
+                "nearIncompressibleErrorRatioIsFinite": true
+            }
+        });
+        println!("Q4_PLANE_STRAIN_BBAR_LOCKING_EVIDENCE_JSON={}", evidence);
+        if let Ok(path) = std::env::var("Q4_MMS_PLANE_STRAIN_BBAR_LOCKING_EVIDENCE_PATH") {
+            std::fs::write(path, serde_json::to_vec_pretty(&evidence).unwrap())
+                .expect("write B-bar near-incompressible MMS evidence artifact");
+        }
+    }
+
     #[test]
     fn plane_strain_bbar_quadratic_manufactured_solution_shows_second_order_l2_convergence() {
         let mut errors = Vec::new();
