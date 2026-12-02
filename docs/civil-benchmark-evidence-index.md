@@ -82,16 +82,26 @@ The latest Q8 crossed random ensemble artifact was confirmed present and unexpir
 
 The current CI workflow ignores Markdown/documentation-only changes. This index and the other governance documents therefore do not require a new numerical CI run.
 
-## 5. Rust/WASM second-engine P0 smoke
+## 5. Rust/WASM second-engine P0/P1 feasibility evidence
 
-- P0 source commit: d9211331aca679f4f53a91cec1eb061c9151209f; latest revalidation commit: 5980e4fb2b233c9c3bd43b93853be768149cd079.
-- First successful workflow: [46830894398](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46830894398). Latest regenerated-lock revalidation: [46832031626](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46832031626) — completed successfully.
-- Latest artifact: [15580278712](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46832031626/artifacts/15580278712), expires 2027-01-01; 120,092 bytes compressed.
-- Artifact contents: workflow-generated Cargo.lock (18,095 bytes) and wasm32-unknown-unknown release module (404,734 bytes). The lockfile is archived in the artifact but is not committed in the repository.
-- WASM binary SHA-256: 2fd462a18652575a5ba5ea111aa6e596b2e3925a08f475165ab50553ada2263f.
-- Native sparse LLT test passed; wasm32 release build passed; Cargo feature check confirmed faer Rayon was not enabled.
-- A manual Cargo.lock transcription was attempted and rejected by checksum verification in runs [46831482910](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46831482910) and [46831637123](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46831637123). That file was removed; the workflow again generates the lockfile and the latest run passed.
-- This is only a 2×2 sparse SPD library/target smoke. It does not implement a Q4 element, FEM assembly, a solver-contract adapter or a browser Worker call.
+### P0 — sparse library and target smoke
+
+- P0 source commit: `d9211331aca679f4f53a91cec1eb061c9151209f`; regenerated-lock revalidation commit: `5980e4fb2b233c9c3bd43b93853be768149cd079`.
+- First successful workflow: [46830894398](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46830894398). Regenerated-lock revalidation: [46832031626](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46832031626).
+- Revalidation artifact: [15580278712](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46832031626/artifacts/15580278712); expires 2027-01-01; 120,092 bytes compressed.
+- Artifact contents: workflow-generated Cargo.lock (18,095 bytes) and WASM release module (404,734 bytes). SHA-256: `2fd462a18652575a5ba5ea111aa6e596b2e3925a08f475165ab50553ada2263f`.
+- Native sparse LLT probe, WASM build and faer Rayon exclusion passed. A browser Worker load/call smoke test remains outstanding; therefore P0 is not fully closed.
+- Manual lockfile transcription failed checksum verification in runs [46831482910](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46831482910) and [46831637123](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46831637123). The copied file was removed; the workflow regenerates Cargo.lock and retains the exact generated file with the artifact.
+
+### P1 — independent Q4 element verification
+
+- Source commit: `0eaa5065b3d772a06ab279b57b5e971f3f6b83a9`.
+- Rust workflow: [46832320728](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46832320728) — completed successfully; artifact [15580976657](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46832320728/artifacts/15580976657), expires 2027-01-01; 120,388 bytes compressed.
+- Ordinary TypeScript CI: [46832321247](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46832321247) — completed successfully.
+- Artifact contains the generated Cargo.lock and a 405,790-byte WASM module. SHA-256: `1257f5e1441de49e50dd6e5193ba0b597a494324cb387aacd7fc958473dd27d5`.
+- Native Rust tests passed for shape-function partition of unity, natural derivative sums, Jacobian mapping identities, 8×8 stiffness symmetry (relative asymmetry ≤ `1e-12)), positive energy under a non-rigid displacement, reversed/degenerate/folded geometry rejection and invalid material rejection.
+- P1 establishes one element's interpolation/Jacobian/stiffness behavior only. It does not establish a patch test, global assembly, a solver, browser Worker execution or a production engine.
+
 
 ## 6. Reproduction entry points
 
