@@ -636,7 +636,9 @@ mod tests {
     fn contract_v1_requires_both_prescribed_displacement_components_to_be_present() {
         let mut value = serde_json::to_value(valid_request()).unwrap();
         value["model"]["model"]["supports"][0].as_object_mut().unwrap().remove("ux");
-        let error = serde_json::from_value::<ContractRequest>(value).unwrap_err();
+        let error = serde_json::from_value::<ContractRequest>(value)
+            .err()
+            .expect("missing ux must be rejected during deserialization");
         assert!(error.to_string().contains("ux"));
     }
 
