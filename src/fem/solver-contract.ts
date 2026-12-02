@@ -154,6 +154,9 @@ export type SolverResultData = {
     iterations?: number;
     runtimeMs: number;
     peakMemoryBytes?: number;
+    /** Conservative preflight working-set estimate; not measured process RSS. */
+    estimatedMemoryBytes?: number;
+    memoryEstimateMethod?: string;
     converged: boolean;
     stopReason?: string;
   };

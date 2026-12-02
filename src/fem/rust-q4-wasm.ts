@@ -70,6 +70,8 @@ function parseWorkerResponse(
 let worker: Worker | undefined;
 let nextRequestId = 1;
 const pending = new Map<number, PendingRequest>();
+let solveQueue: Promise<void> = Promise.resolve();
+let workerGeneration = 0;
 
 function rejectAll(error: Error): void {
   for (const [id, request] of pending) {
@@ -140,28 +142,12 @@ function getWorker(): Worker {
  * Execute an experimental Rust Q4 request in a dedicated browser module Worker.
  * This bridge is opt-in and is not registered in the production solver registry.
  */
-export async function solveQ4WithRustWasm(
+async function executeRustQ4Request(
   request: SolverRequest,
-  options: { timeoutMs?: number } = {}
+  timeoutMs: number,
+  expectedElementFormulation: "standard" | "bbar",
+  generation: number
 ): Promise<SolverResultEnvelope> {
-  validateSolverRequest(request);
-  const analysis = request.model.analysis;
-  if (analysis.elementFamily !== "q4-2d") {
-    throw new Error("Rust Q4 WASM accepts only q4-2d solver requests.");
-  }
-  const expectedElementFormulation = analysis.formulation === "plane-strain" ? "bbar" : "standard";
-  if (analysis.formulation === "plane-strain" && analysis.elementFormulation !== "bbar") {
-    throw new Error("Rust Q4 plane-strain requires explicit elementFormulation 'bbar'.");
-  }
-  if (analysis.formulation === "plane-stress"
-    && analysis.elementFormulation !== undefined
-    && analysis.elementFormulation !== "standard" && analysis.elementFormulation !== "auto") {
-    throw new Error("Rust Q4 plane-stress supports only the standard formulation.");
-  }
-  const timeoutMs = options.timeoutMs ?? 60_000;
-  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
-    throw new Error("Rust Q4 WASM worker timeout must be a positive finite duration.");
-  }
   return new Promise((resolve, reject) => {
     let id: number;
     try {
@@ -171,7 +157,7 @@ export async function solveQ4WithRustWasm(
       return;
     }
     const timeout = setTimeout(() => {
-      const error = new Error("Rust Q4 WASM solve timed out; the Worker was terminated.");
+      const error = new Error(`Rust Q4 WASM solve timed out after ${timeoutMs} ms; the active Worker was terminated.`);
       const current = worker;
       if (current) failWorker(current, error);
       else {
@@ -182,6 +168,11 @@ export async function solveQ4WithRustWasm(
         }
       }
     }, timeoutMs);
+    if (generation !== workerGeneration) {
+      clearTimeout(timeout);
+      reject(new Error("Rust Q4 WASM request was disposed before execution."));
+      return;
+    }
     pending.set(id, {
       resolve,
       reject,
@@ -200,8 +191,43 @@ export async function solveQ4WithRustWasm(
   });
 }
 
+export async function solveQ4WithRustWasm(
+  request: SolverRequest,
+  options: { timeoutMs?: number } = {}
+): Promise<SolverResultEnvelope> {
+  validateSolverRequest(request);
+  const analysis = request.model.analysis;
+  if (analysis.elementFamily !== "q4-2d") {
+    throw new Error("Rust Q4 WASM accepts only q4-2d solver requests.");
+  }
+  const expectedElementFormulation = analysis.formulation === "plane-strain" ? "bbar" : "standard";
+  if (analysis.formulation === "plane-strain" && analysis.elementFormulation !== "bbar") {
+    throw new Error("Rust Q4 plane-strain requires explicit elementFormulation 'bbar'.");
+  }
+  if (analysis.formulation === "plane-stress"
+    && analysis.elementFormulation !== undefined
+    && analysis.elementFormulation !== "standard" && analysis.elementFormulation !== "auto") {
+    throw new Error("Rust Q4 plane-stress supports only the standard formulation.");
+  }
+  const requestedTimeoutMs = options.timeoutMs ?? 60_000;
+  if (!Number.isFinite(requestedTimeoutMs) || requestedTimeoutMs <= 0) {
+    throw new Error("Rust Q4 WASM worker timeout must be a positive finite duration.");
+  }
+  const timeoutMs = Math.min(
+    requestedTimeoutMs,
+    request.resourceLimits.maxRuntimeMs ?? requestedTimeoutMs
+  );
+  const generation = workerGeneration;
+  const scheduled = solveQueue.then(() =>
+    executeRustQ4Request(request, timeoutMs, expectedElementFormulation, generation)
+  );
+  solveQueue = scheduled.then(() => undefined, () => undefined);
+  return scheduled;
+}
+
 /** Explicit lifecycle hook for tests, hot reload and application shutdown. */
 export function disposeRustQ4WasmWorker(): void {
+  workerGeneration++;
   rejectAll(new Error("Rust Q4 WASM worker was disposed."));
   worker?.terminate();
   worker = undefined;

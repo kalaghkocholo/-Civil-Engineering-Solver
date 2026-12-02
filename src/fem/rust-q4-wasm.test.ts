@@ -94,6 +94,7 @@ describe("Rust Q4 browser Worker bridge", () => {
     vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
     const input = request();
     const promise = solveQ4WithRustWasm(input);
+    await Promise.resolve();
     const worker = MockWorker.instances[0];
     const posted = worker.posted as { id: number; requestJson: string };
     expect(JSON.parse(posted.requestJson)).toEqual(input);
@@ -107,6 +108,7 @@ describe("Rust Q4 browser Worker bridge", () => {
   it("rejects malformed or mismatched contract responses", async () => {
     vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
     const promise = solveQ4WithRustWasm(request());
+    await Promise.resolve();
     const worker = MockWorker.instances[0];
     const posted = worker.posted as { id: number };
     worker.emit("message", { data: { id: posted.id, ok: true, result: { contractVersion: 9 } } });
@@ -117,9 +119,37 @@ describe("Rust Q4 browser Worker bridge", () => {
   it("terminates the Worker and rejects pending requests on timeout", async () => {
     vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
     const promise = solveQ4WithRustWasm(request(), { timeoutMs: 5 });
+    await Promise.resolve();
     const worker = MockWorker.instances[0];
     await expect(promise).rejects.toThrow(/timed out/);
     expect(worker.terminated).toBe(true);
+  });
+
+  it("applies maxRuntimeMs as a worker deadline and serializes solves to isolate timeouts", async () => {
+    vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
+    vi.useFakeTimers();
+    const firstInput = request();
+    firstInput.resourceLimits.maxRuntimeMs = 5;
+    const first = solveQ4WithRustWasm(firstInput, { timeoutMs: 100 });
+    const secondInput = request();
+    secondInput.requestId = "rust-worker-second";
+    const second = solveQ4WithRustWasm(secondInput, { timeoutMs: 100 });
+
+    await Promise.resolve();
+    const firstWorker = MockWorker.instances[0];
+    expect(firstWorker).toBeDefined();
+    await vi.advanceTimersByTimeAsync(5);
+    await expect(first).rejects.toThrow(/timed out after 5 ms/);
+    expect(firstWorker.terminated).toBe(true);
+
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(MockWorker.instances).toHaveLength(2);
+    const secondWorker = MockWorker.instances[1];
+    const posted = secondWorker.posted as { id: number };
+    const response = result(secondInput);
+    secondWorker.emit("message", { data: { id: posted.id, ok: true, result: response } });
+    await expect(second).resolves.toEqual(response);
   });
 
   it("requires explicit B-bar for plane strain and validates the returned formulation", async () => {
@@ -129,6 +159,7 @@ describe("Rust Q4 browser Worker bridge", () => {
     input.model.analysis.formulation = "plane-strain";
     input.model.analysis.elementFormulation = "bbar";
     const promise = solveQ4WithRustWasm(input);
+    await Promise.resolve();
     const worker = MockWorker.instances[0];
     const posted = worker.posted as { id: number };
     const response = result(input);

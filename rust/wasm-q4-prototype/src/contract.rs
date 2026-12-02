@@ -223,6 +223,26 @@ fn elapsed_ms(started: std::time::Instant) -> f64 {
     started.elapsed().as_secs_f64() * 1000.0
 }
 
+fn estimate_q4_solver_memory_bytes(node_count: usize, element_count: usize) -> Option<u64> {
+    // Conservative preflight estimate: 1 MiB fixed overhead, a dense upper-triangle
+    // allowance for sparse LLT fill, two 64-entry-per-element assembly buffers,
+    // and linear working/result storage. This is not a hard process-memory cap.
+    let dof_count = (node_count as u128).checked_mul(2)?;
+    let factor_entries = dof_count.checked_mul(dof_count.checked_add(1)?)?.checked_div(2)?;
+    let factor_bytes = factor_entries.checked_mul(32)?;
+    let assembly_bytes = (element_count as u128).checked_mul(64)?.checked_mul(64)?;
+    let dof_bytes = dof_count.checked_mul(256)?;
+    let node_bytes = (node_count as u128).checked_mul(512)?;
+    let element_bytes = (element_count as u128).checked_mul(1024)?;
+    let total = 1_048_576u128
+        .checked_add(factor_bytes)?
+        .checked_add(assembly_bytes)?
+        .checked_add(dof_bytes)?
+        .checked_add(node_bytes)?
+        .checked_add(element_bytes)?;
+    u64::try_from(total).ok()
+}
+
 fn execute_contract_request(request: ContractRequest) -> Value {
     let request_id = request.request_id.as_str();
     let model_id = request.model.model_id.as_str();
@@ -295,13 +315,11 @@ fn execute_contract_request(request: ContractRequest) -> Value {
                 format!("The Rust Q4 engine does not expose an ordering override; received {ordering}."));
         }
     }
-    if request.resource_limits.max_memory_bytes.is_some() {
-        return failure(request_id, model_id, "resource-limit", "memory-budget-unavailable",
-            "This prototype cannot enforce a caller-supplied memory budget; no solve was started.");
-    }
-    if request.resource_limits.max_runtime_ms.is_some() {
-        return failure(request_id, model_id, "resource-limit", "runtime-budget-unavailable",
-            "This synchronous prototype cannot pre-empt a solve at a runtime deadline; no solve was started.");
+    if request.resource_limits.max_runtime_ms == Some(0)
+        || request.resource_limits.max_memory_bytes == Some(0)
+    {
+        return failure(request_id, model_id, "failed", "invalid-resource-limits",
+            "maxRuntimeMs and maxMemoryBytes must be positive when supplied.");
     }
 
     let dof_count = match request.model.model.nodes.len().checked_mul(2) {
@@ -312,6 +330,22 @@ fn execute_contract_request(request: ContractRequest) -> Value {
     if request.resource_limits.max_dof == 0 || dof_count > request.resource_limits.max_dof {
         return failure(request_id, model_id, "resource-limit", "max-dof-exceeded",
             format!("The model requires {dof_count} DOFs; maxDof is {}.", request.resource_limits.max_dof));
+    }
+
+    let estimated_memory_bytes = match estimate_q4_solver_memory_bytes(
+        request.model.model.nodes.len(),
+        request.model.model.elements.len(),
+    ) {
+        Some(value) => value,
+        None => return failure(request_id, model_id, "resource-limit", "memory-estimate-overflow",
+            "The conservative Q4 solver memory estimate overflowed the supported integer range."),
+    };
+    if request.resource_limits.max_memory_bytes
+        .is_some_and(|budget| estimated_memory_bytes > budget)
+    {
+        let budget = request.resource_limits.max_memory_bytes.unwrap();
+        return failure(request_id, model_id, "resource-limit", "memory-budget-exceeded",
+            format!("The conservative solver working-set estimate is {estimated_memory_bytes} bytes, exceeding maxMemoryBytes {budget}; the solve was not started."));
     }
 
     let model = Q4GlobalModel {
@@ -365,6 +399,14 @@ fn execute_contract_request(request: ContractRequest) -> Value {
     let runtime_ms = elapsed_ms(started);
     if !runtime_ms.is_finite() {
         return failure(request_id, model_id, "failed", "invalid-runtime", "The runtime clock returned a non-finite value.");
+    }
+
+    if request.resource_limits.max_runtime_ms
+        .is_some_and(|budget| runtime_ms > budget as f64)
+    {
+        let budget = request.resource_limits.max_runtime_ms.unwrap();
+        return failure(request_id, model_id, "resource-limit", "runtime-budget-exceeded",
+            format!("The solve completed after {runtime_ms:.3} ms, exceeding maxRuntimeMs {budget}; the result was not accepted."));
     }
 
     let mut result_data = Map::new();
@@ -462,6 +504,8 @@ fn execute_contract_request(request: ContractRequest) -> Value {
         "relativeResidual": solved.relative_residual,
         "absoluteResidual": solved.absolute_residual_n,
         "runtimeMs": runtime_ms,
+        "estimatedMemoryBytes": estimated_memory_bytes,
+        "memoryEstimateMethod": "conservative-q4-preflight-estimate-v1",
         "converged": solved.converged
     });
     if !solved.converged {
@@ -781,12 +825,22 @@ mod tests {
         request.resource_limits.max_memory_bytes = Some(1024);
         let response = execute_contract_request(request);
         assert_eq!(response["status"], "resource-limit");
-        assert_eq!(response["diagnostics"][0]["code"], "memory-budget-unavailable");
+        assert_eq!(response["diagnostics"][0]["code"], "memory-budget-exceeded");
 
         let mut request = valid_request();
-        request.resource_limits.max_runtime_ms = Some(1);
+        request.resource_limits.max_memory_bytes = Some(2_000_000);
         let response = execute_contract_request(request);
-        assert_eq!(response["status"], "resource-limit");
-        assert_eq!(response["diagnostics"][0]["code"], "runtime-budget-unavailable");
+        assert_eq!(response["status"], "completed");
+        assert!(response["results"]["solverDiagnostics"]["estimatedMemoryBytes"].as_u64().unwrap() > 0);
+        assert_eq!(
+            response["results"]["solverDiagnostics"]["memoryEstimateMethod"],
+            "conservative-q4-preflight-estimate-v1"
+        );
+
+        let mut request = valid_request();
+        request.resource_limits.max_runtime_ms = Some(0);
+        let response = execute_contract_request(request);
+        assert_eq!(response["status"], "failed");
+        assert_eq!(response["diagnostics"][0]["code"], "invalid-resource-limits");
     }
 }
