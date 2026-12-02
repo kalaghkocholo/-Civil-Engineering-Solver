@@ -32,7 +32,9 @@ This is a **prototype recommendation**. WASM compatibility, runtime, binary size
 
 The current faer documentation describes sparse Cholesky-family factorization and sparse LU/QR modules. Its sparse Cholesky interface includes LLᵀ and LDLᵀ paths and examples using AMD ordering. The project is MIT-licensed; its current documentation links the upstream repository on Codeberg, so dependency pinning and source-of-truth checks must use the upstream project rather than assume the GitHub mirror is authoritative.
 
-Important WASM caveat: Rust's wasm32-unknown-unknown target supports core/alloc and the standard library, but std::thread::spawn panics on this target. The faer docs list Rayon as a default feature. Therefore the first build must disable default parallel features and explicitly use sequential execution; do not assume the default Rayon configuration is browser-compatible. A browser Worker can isolate the computation without requiring Rust threads.
+Important WASM caveat: Rust's wasm32-unknown-unknown target supports core/alloc and the standard library, but std::thread::spawn panics on this target. faer 0.24.4 enables Rayon and sparse-linalg by default. The prototype therefore uses faer 0.24.4 with default features disabled and explicitly enables only std and sparse-linalg; this keeps the sparse algorithms while excluding Rayon. The ABI smoke uses wasm-bindgen 0.2.130. A browser Worker can isolate the computation without requiring Rust threads. The WASM target build is being tested first; a real Worker load/call is a separate P0b gate.
+
+Prototype dependency configuration (not yet a production dependency): faer = 0.24.4 with default-features disabled and features std + sparse-linalg; wasm-bindgen = 0.2.130. Keep these versions pinned and commit Cargo.lock after the first successful build.
 
 References:
 - [faer sparse Cholesky module](https://docs.rs/faer/0.24.4/faer/sparse/linalg/cholesky/index.html)
@@ -73,8 +75,9 @@ Prototype ID: RUST-WASM-Q4-PS-01
 - Sparse SPD factorization using faer LLᵀ; report factorization failure explicitly.
 - Recover nodal displacements, support reactions, four Gauss-point stress/strain records per Q4, algebraic residual and global equilibrium diagnostics.
 - Contract-v1 result envelope with engine ID/version, method, matrix class, residuals, runtime and explicit stop reason.
-- A Rust native test target and a browser-WASM compile/smoke target.
-- Experimental engine registration, explicit opt-in only.
+- A Rust native test target and browser-WASM compile target. The initial P0 crate currently contains only a sparse 2×2 LLT ABI smoke, not a Q4 solver.
+- A separate P0b browser Worker load/call smoke before any Q4 implementation.
+- Experimental engine registration only after the FEM prototype exists; explicit opt-in only.
 
 ### Excluded
 
@@ -87,7 +90,7 @@ Prototype ID: RUST-WASM-Q4-PS-01
 
 | Gate | Required evidence | Acceptance rule |
 |---|---|---|
-| P0 — build and ABI | Native cargo test; WASM target build; Worker load/call smoke test | Both targets build; no thread/OS dependency on browser target; deterministic contract envelope |
+| P0 — native/WASM build | Native cargo test and wasm32-unknown-unknown release build of the sparse LLT smoke crate | Both targets build; faer Rayon feature absent; no thread/OS dependency in the prototype |\n| P0b — browser ABI | Generate wasm-bindgen JS glue and call the exported sparse probe from a dedicated browser Worker | Worker returns the expected solution and residual; deterministic output; errors remain explicit |
 | P1 — element verification | Q4 shape-function partition, derivative/Jacobian identities, stiffness symmetry and positive energy for valid element | Predeclared numerical tolerances; invalid Jacobian rejected |
 | P2 — patch test | One-element affine displacement patch with prescribed boundary values | Displacement/strain/stress/reaction match analytical values within fixed tolerance |
 | P3 — MMS | Same Q4 plane-stress manufactured-solution mesh sequence and QoIs used by TypeScript | Same observed L2 displacement order and compatible error levels; compare raw results, not just displayed contours |
