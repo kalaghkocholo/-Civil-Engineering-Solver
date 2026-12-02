@@ -582,6 +582,7 @@ mod tests {
 
         let mut ambiguous = valid_request();
         ambiguous.model.analysis.formulation = "plane-strain".to_string();
+        ambiguous.model.analysis.element_formulation = None;
         let rejected = execute_contract_request(ambiguous);
         assert_eq!(rejected["status"], "failed");
         assert_eq!(rejected["diagnostics"][0]["code"], "unsupported-element-formulation");
