@@ -409,6 +409,33 @@ describe("Rust Q4 browser Worker bridge", () => {
     await expect(second).resolves.toEqual(response);
   });
 
+  it("charges queue wait against maxRuntimeMs and never starts an expired queued Worker", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
+    const firstInput = request();
+    firstInput.resourceLimits.maxRuntimeMs = 100;
+    const secondInput = request();
+    secondInput.requestId = "rust-worker-queue-deadline";
+    secondInput.resourceLimits.maxRuntimeMs = 5;
+
+    const first = solveQ4WithRustWasm(firstInput);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(MockWorker.instances).toHaveLength(1);
+
+    const second = solveQ4WithRustWasm(secondInput);
+    const secondRejection = expect(second).rejects.toThrow(/timed out after 5 ms while waiting in the execution queue/);
+    await vi.advanceTimersByTimeAsync(5);
+    await secondRejection;
+    expect(MockWorker.instances).toHaveLength(1);
+
+    const firstRejection = expect(first).rejects.toThrow(/disposed/);
+    disposeRustQ4WasmWorker();
+    await firstRejection;
+    await Promise.resolve();
+    expect(MockWorker.instances).toHaveLength(1);
+  });
+
   it("bounds active and queued solves and recovers after disposal", async () => {
     vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
     const firstInput = request();

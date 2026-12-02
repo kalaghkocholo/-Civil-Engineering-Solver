@@ -385,6 +385,7 @@ let workerGeneration = 0;
 // One active solve plus two waiting solves bounds retained request snapshots and JSON payloads.
 const MAX_OUTSTANDING_SOLVES = 3;
 let outstandingSolveCount = 0;
+const queuedSolveCancellations = new Set<(error: Error) => void>();
 
 function rejectAll(error: Error): void {
   for (const [id, request] of pending) {
@@ -562,20 +563,63 @@ export async function solveQ4WithRustWasm(
     requestSnapshot.resourceLimits.maxRuntimeMs ?? requestedTimeoutMs
   );
   const generation = workerGeneration;
+  const submittedAt = performance.now();
+  let queueState: "waiting" | "started" | "expired" | "disposed" = "waiting";
+  let rejectQueueWait!: (error: Error) => void;
+  const queueWait = new Promise<never>((_, reject) => {
+    rejectQueueWait = reject;
+  });
+  let queueTimer: ReturnType<typeof setTimeout>;
+  const cancelQueuedSolve = (error: Error) => {
+    if (queueState !== "waiting") return;
+    queueState = error.message.includes("disposed") ? "disposed" : "expired";
+    clearTimeout(queueTimer);
+    rejectQueueWait(error);
+  };
+  queueTimer = setTimeout(() => {
+    cancelQueuedSolve(new Error(
+      `Rust Q4 WASM solve timed out after ${timeoutMs} ms while waiting in the execution queue; no Worker was started.`
+    ));
+  }, timeoutMs);
+
   outstandingSolveCount++;
-  const scheduled = solveQueue.then(() =>
-    executeRustQ4Request(requestSnapshot, timeoutMs, expectedElementFormulation, requestJson, generation)
-  ).finally(() => {
+  queuedSolveCancellations.add(cancelQueuedSolve);
+  const scheduled = solveQueue.then(() => {
+    if (queueState !== "waiting") {
+      throw new Error(queueState === "disposed"
+        ? "Rust Q4 WASM request was disposed before execution."
+        : "Rust Q4 WASM request expired before Worker execution.");
+    }
+    queueState = "started";
+    queuedSolveCancellations.delete(cancelQueuedSolve);
+    clearTimeout(queueTimer);
+    const remainingTimeoutMs = timeoutMs - (performance.now() - submittedAt);
+    if (remainingTimeoutMs <= 0) {
+      throw new Error(`Rust Q4 WASM solve timed out after ${timeoutMs} ms before Worker dispatch.`);
+    }
+    return executeRustQ4Request(
+      requestSnapshot,
+      remainingTimeoutMs,
+      expectedElementFormulation,
+      requestJson,
+      generation
+    );
+  }).finally(() => {
+    queuedSolveCancellations.delete(cancelQueuedSolve);
+    clearTimeout(queueTimer);
     outstandingSolveCount--;
   });
   solveQueue = scheduled.then(() => undefined, () => undefined);
-  return scheduled;
+  return Promise.race([scheduled, queueWait]);
 }
 
 /** Explicit lifecycle hook for tests, hot reload and application shutdown. */
 export function disposeRustQ4WasmWorker(): void {
   workerGeneration++;
-  rejectAll(new Error("Rust Q4 WASM worker was disposed."));
+  const disposedError = new Error("Rust Q4 WASM worker was disposed.");
+  for (const cancelQueued of queuedSolveCancellations) cancelQueued(disposedError);
+  queuedSolveCancellations.clear();
+  rejectAll(disposedError);
   worker?.terminate();
   worker = undefined;
   workerMemoryHighWaterBytes = undefined;
