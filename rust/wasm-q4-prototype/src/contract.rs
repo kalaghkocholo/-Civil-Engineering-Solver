@@ -266,6 +266,10 @@ fn execute_contract_request(request: ContractRequest) -> Value {
         return failure(request_id, model_id, "resource-limit", "memory-budget-unavailable",
             "This prototype cannot enforce a caller-supplied memory budget; no solve was started.");
     }
+    if request.resource_limits.max_runtime_ms.is_some() {
+        return failure(request_id, model_id, "resource-limit", "runtime-budget-unavailable",
+            "This synchronous prototype cannot pre-empt a solve at a runtime deadline; no solve was started.");
+    }
 
     let dof_count = match request.model.model.nodes.len().checked_mul(2) {
         Some(value) => value,
@@ -448,15 +452,7 @@ fn execute_contract_request(request: ContractRequest) -> Value {
         }));
     }
 
-    let mut status = if solved.converged { "completed" } else { "failed" };
-    if request.resource_limits.max_runtime_ms.is_some_and(|limit| runtime_ms > limit as f64) {
-        status = "resource-limit";
-        diagnostics.push(json!({
-            "code": "runtime-budget-exceeded",
-            "severity": "error",
-            "message": "The solve exceeded maxRuntimeMs. This synchronous prototype detects the limit after completion and cannot pre-empt the solve."
-        }));
-    }
+    let status = if solved.converged { "completed" } else { "failed" };
 
     envelope(
         request_id,
@@ -639,5 +635,11 @@ mod tests {
         let response = execute_contract_request(request);
         assert_eq!(response["status"], "resource-limit");
         assert_eq!(response["diagnostics"][0]["code"], "memory-budget-unavailable");
+
+        let mut request = valid_request();
+        request.resource_limits.max_runtime_ms = Some(1);
+        let response = execute_contract_request(request);
+        assert_eq!(response["status"], "resource-limit");
+        assert_eq!(response["diagnostics"][0]["code"], "runtime-budget-unavailable");
     }
 }
