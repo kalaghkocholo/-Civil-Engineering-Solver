@@ -1,6 +1,16 @@
 const { parentPort } = require("node:worker_threads");
 const wasm = require("./pkg/civil_rust_wasm_q4_prototype.js");
 
+function displacementsChanged(candidate, baseline) {
+  const reference = new Map((baseline.results && baseline.results.displacements || [])
+    .map(value => [value.entityId, value]));
+  return (candidate.results && candidate.results.displacements || []).some(value => {
+    const original = reference.get(value.entityId);
+    return !original || Math.abs(value.ux - original.ux) > 1e-14
+      || Math.abs(value.uy - original.uy) > 1e-14;
+  });
+}
+
 try {
   const values = wasm.faer_sparse_spd_smoke();
   const request = {
