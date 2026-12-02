@@ -118,12 +118,16 @@ describe("Rust Q4 browser Worker bridge", () => {
     }
     input.resourceLimits.maxDof = 10_000;
     const side = 63;
-    input.model.model.nodes = Array.from({ length: side * side }, (_, index) => ({
+    const q4Model = input.model.model as unknown as {
+      nodes: Array<{ id: string; x: number; y: number }>;
+      elements: Array<{ id: string; nodes: [string, string, string, string]; material: string }>;
+    };
+    q4Model.nodes = Array.from({ length: side * side }, (_, index) => ({
       id: `n${index + 1}`,
       x: index % side,
       y: Math.floor(index / side)
     }));
-    input.model.model.elements = Array.from({ length: (side - 1) * (side - 1) }, (_, index) => {
+    q4Model.elements = Array.from({ length: (side - 1) * (side - 1) }, (_, index) => {
       const x = index % (side - 1);
       const y = Math.floor(index / (side - 1));
       const nodeId = (row: number, column: number) => `n${row * side + column + 1}`;
