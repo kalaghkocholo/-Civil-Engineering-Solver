@@ -95,21 +95,18 @@ The current CI workflow ignores Markdown/documentation-only changes. This index 
 
 ### P1 — independent Q4 element verification
 
-- Source commit: `0eaa5065b3d772a06ab279b57b5e971f3f6b83a9`.
-- Rust workflow: [46832320728](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46832320728) — completed successfully; artifact [15580976657](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46832320728/artifacts/15580976657), expires 2027-01-01; 120,388 bytes compressed.
-- Ordinary TypeScript CI: [46832321247](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46832321247) — completed successfully.
-- Artifact contains the generated Cargo.lock and a 405,790-byte WASM module. SHA-256: `1257f5e1441de49e50dd6e5193ba0b597a494324cb387aacd7fc958473dd27d5`.
-- Native Rust tests passed for shape-function partition of unity, natural derivative sums, Jacobian mapping identities, 8×8 stiffness symmetry (relative asymmetry ≤ `1e-12)), positive energy under a non-rigid displacement, reversed/degenerate/folded geometry rejection and invalid material rejection.
-- P1 establishes one element's interpolation/Jacobian/stiffness behavior only. It does not establish a patch test, global assembly, a solver, browser Worker execution or a production engine.
-
-
+- Element-kernel implementation: commit 0eaa5065b3d772a06ab279b57b5e971f3f6b83a9; affine patch and stronger verification tests added in commit 5f63bc8800c643b3c4e3d573942cbd5f22737fb0.
+- Latest native/WASM verification: [run 46834918083](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46834918083), artifact [15581591888](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46834918083/artifacts/15581591888), expires 2027-01-01; 230,472 bytes compressed.
+- Passed checks: nodal interpolation, partition of unity, derivative identities, Jacobian positivity/rejection, stiffness symmetry, positive energy, three rigid-body modes, analytic first-row stiffness reference, invalid material/geometry rejection and one-element affine strain/stress/internal-force patch.
+- Target WASM size 405,790 bytes; SHA-256 1257f5e1441de49e50dd6e5193ba0b597a494324cb387aacd7fc958473dd27d5. The generated Node binding WASM is 387,077 bytes; SHA-256 0729ddef22b94ae57dd1753ce4891afac5fcbdf88a10820e3d615e72dd1b810a.
+- This remains element-level verification only. Global sparse assembly, prescribed-displacement solve, global patch/MMS and contract-v1 adapter are not implemented.
 ### P0b — Node Worker ABI smoke
 
 - Worker-thread smoke added in commit bbc6f75aa3fcdc6c0904d49320e9b793f06a678f. It loads the wasm-bindgen Node wrapper in a separate Node Worker, checks both known solution components and the residual, and has a 15-second timeout.
-- Passed in [run 46834000568](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46834000568); artifact [15581715658](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46834000568/artifacts/15581715658), expires 2027-01-01; 230,472 bytes compressed.
-- Artifact contents: generated Cargo.lock (18,095 bytes), target WASM (405,790 bytes; SHA-256 1257f5e1441de49e50dd6e5193ba0b597a494324cb387aacd7fc958473dd27d5), wasm-bindgen Node glue (2,700 bytes), nested CommonJS package metadata (20 bytes), and generated binding WASM (387,077 bytes; SHA-256 0729ddef22b94ae57dd1753ce4891afac5fcbdf88a10820e3d615e72dd1b810a).
-- Native LLT, Q4 element tests, affine element patch, wasm32 release build, official wasm-bindgen release checksum, Node Worker call and no-Rayon feature check all passed.
-- Two earlier Node Worker attempts failed because the generated CommonJS wrapper was interpreted under the repository's ESM package scope (runs 46832658407 and 46832953961). A subsequent run failed because the official checksum file referenced the archive under gh-release/ (run 46833555693). The package-scope and archive-path fixes are in the current workflow; the latest run passed.
+- Passed in [run 46834918083](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46834918083); artifact [15581591888](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46834918083/artifacts/15581591888), expires 2027-01-01; 230,472 bytes compressed.
+- Artifact contents: workflow-generated Cargo.lock (18,095 bytes), target WASM (405,790 bytes; SHA-256 1257f5e1441de49e50dd6e5193ba0b597a494324cb387aacd7fc958473dd27d5), wasm-bindgen Node glue (2,700 bytes), nested CommonJS package metadata (20 bytes), and generated binding WASM (387,077 bytes; SHA-256 0729ddef22b94ae57dd1753ce4891afac5fcbdf88a10820e3d615e72dd1b810a).
+- Native LLT, Q4 element tests, affine element patch, rigid-body nullspace, analytic stiffness reference, wasm32 release build, official wasm-bindgen release checksum, Node Worker call and no-Rayon feature check all passed.
+- Earlier attempts exposed three harness issues: CommonJS output under the root ESM package (runs 46832658407 and 46832953961), the release checksum's gh-release/ path (run 46833555693), and an ambiguous float type in the new analytic-reference test (run 46834675351). The workflow and test code were corrected; the latest run passed.
 - This validates Node Worker ABI/isolation only, not a browser Worker.
 
 ### P0c — browser Worker integration
