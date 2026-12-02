@@ -24,7 +24,9 @@ import type { SolverEngineSelectionOptions } from "./solver-registry";
 export type SolverMethod = "dense" | "sparse";
 export type Q4SolverMethod = SolverMethod | "sparse-direct";
 export type Q4SparseOrdering = "natural" | "rcm" | "minimum-degree";
-export type WorkspaceQ4SolveResult = PlaneStressQ4Result & {
+export type WorkspaceQ4SolveResult = Omit<PlaneStressQ4Result, "elementFormulation"> & {
+  /** Workspace projection may also display B-bar results produced by an external engine. */
+  elementFormulation: Q4ElementFormulation | "bbar";
   solver?: SparsePlaneStressQ4Result["solver"];
   solverSelection?: SolverSelection;
   /** Original normalized Solver Contract request/result retained for common post-processing and audit. */

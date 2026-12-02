@@ -103,11 +103,13 @@ describe("versioned solver contract", () => {
   });
 
   it("requires an engine to declare B-bar capability for explicit Q4 B-bar requests", () => {
+    const q4Analysis = request.model.analysis;
+    if (q4Analysis.elementFamily !== "q4-2d") throw new Error("Expected Q4 base request.");
     const bbarRequest: SolverRequest = {
       ...request,
       model: {
         ...request.model,
-        analysis: { ...request.model.analysis, formulation: "plane-strain", elementFormulation: "bbar" }
+        analysis: { ...q4Analysis, formulation: "plane-strain", elementFormulation: "bbar" }
       }
     };
     expect(() => validateSolverRequest(bbarRequest)).not.toThrow();
