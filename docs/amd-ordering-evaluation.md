@@ -163,7 +163,7 @@ The Q4 sparse solver now has a shared assembly/finalization pipeline so AMD does
 
 A dedicated opt-in Q4 integration test now loads the actual generated SuiteSparse AMD 3.3.4 WASM module and compares Natural, RCM, the exact minimum-degree reference and AMD on the same 12x4 Q4 cantilever. It also executes real AMD on a separate nonconforming Q4 mesh with an explicit hanging-node MPC, verifying the actual MPC/Dirichlet-reduced system. It checks residuals, force balance, displacement/reaction equivalence, factor nonzeros and fill-in, and emits a separate JSON artifact.
 
-**Evidence boundary:** the Q4 API, synthetic-permutation regression, real-WASM Q4 benchmark and actual Chromium Worker smoke executed in run 46936225955. On the 12×4 cantilever, AMD median total time was 13.664 ms, slower than RCM at 10.022 ms and nearly equal to exact minimum degree at 13.696 ms. AMD also produced more factor nonzeros/fill than RCM (1607/678 versus 1528/599). Thus this one Q4 case does not justify changing the default; keep RCM/default policy unchanged. No universal ordering ranking or 3D performance conclusion is claimed.
+**Evidence boundary:** the Q4 API, synthetic-permutation regression, real-WASM Q4 benchmark and actual Chromium Worker smoke executed in run 46936225955. Across both 12×4 cantilever runs, AMD was slower than RCM (13.664 vs 10.022 ms; 12.405 vs 7.066 ms) and produced more factor nonzeros/fill than RCM (1607/678 vs 1528/599). The second run also confirms substantial runner/timing variability. Thus these results do not justify changing the default; keep RCM/default policy unchanged. No universal ordering ranking or 3D performance conclusion is claimed.
 
 
 
@@ -171,28 +171,28 @@ A dedicated opt-in Q4 integration test now loads the actual generated SuiteSpars
 
 A static review of the browser Worker boundary found that malformed or incomplete `message` events could throw before resolving or rejecting the matching pending request. Such a request would otherwise remain pending until its timeout.
 
-The client now validates the response envelope and request ID, the pinned AMD version, status type, and exact permutation/AMD_INFO buffer sizes before resolving a request. A malformed response is treated as a worker protocol failure: the worker is terminated and every in-flight request is rejected, rather than leaving other calls hanging. Unknown IDs are ignored as late responses from requests that have already timed out or been disposed.
+The client now validates the response envelope and request ID, the pinned AMD version, status type, and exact permutation/AMD_INFO buffer sizes before resolving a request. The Worker itself now validates request ID, dimension and ArrayBuffer/CSC buffer lengths before loading the native module; malformed requests return a structured error instead of reaching WASM. A malformed response is treated as a worker protocol failure: the worker is terminated and every in-flight request is rejected, rather than leaving other calls hanging. Unknown IDs are ignored as late responses from requests that have already timed out or been disposed.
 
-Added `src/fem/suitesparse-amd-wasm.test.ts` with fake-Worker tests for concurrent out-of-order replies, malformed response buffers, timeout cleanup, and runtime error propagation. These are deterministic client-protocol tests; they do not execute the generated AMD WASM binary or validate the upstream AMD algorithm.
+Added `src/fem/suitesparse-amd-wasm.test.ts` with fake-Worker tests for concurrent out-of-order replies, malformed response buffers, timeout cleanup, and runtime error propagation, plus `src/fem/suitesparse-amd-wasm.worker.test.ts` for malformed Worker request envelopes and buffer lengths. These are deterministic client-protocol tests; they do not execute the generated AMD WASM binary or validate the upstream AMD algorithm.
 
-The new test path is covered by the dedicated workflow's existing `src/fem/suitesparse-amd-*.ts` push filter. The GitHub commit status queried immediately after the source/test commits contained no reported statuses, so this is not a test pass. The actual native build, WASM build, typecheck, production build and opt-in real-WASM Q4 integration remain execution-gated.
+The dedicated workflow now uses the `src/fem/suitesparse-amd*.ts` path filter and explicitly runs the worker-side malformed-request tests as well as the client fake-Worker tests. The full dedicated run before that final test-list expansion passed the actual native/WASM and Chromium Worker paths; the latest dedicated rerun is tracked separately.
 
-## 2.7 Actual build, browser and Q4 evidence (2026-12-02)
+## 2.8 Actual build, browser and Q4 evidence (2026-12-02)
 
-Run [46936225955](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955), artifact [15637094800](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955/artifacts/15637094800), passed the native C build/smoke, Emscripten WASM build/smoke, 9 Vitest files (53 tests), actual SuiteSparse AMD 3.3.4 ordering in Node and a real Chromium module Worker.
+Runs [46936225955](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955), artifact [15637094800](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955/artifacts/15637094800), and [46936832825](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936832825), artifact [15638815487](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936832825/artifacts/15638815487), both passed the native C build/smoke, Emscripten WASM build/smoke, actual SuiteSparse AMD 3.3.4 ordering in Node and a real Chromium module Worker. The first run executed 9 Vitest files/53 tests.
 
 ### Q4 12×4 cantilever
 
-| Ordering | Median total solve (ms) | Factor nonzeros | Fill-in nonzeros |
-|---|---:|---:|---:|
-| Natural | 17.869 | 2704 | 1775 |
-| RCM | 10.022 | 1528 | 599 |
-| Exact minimum degree | 13.696 | 1507 | 578 |
-| SuiteSparse AMD 3.3.4 | 13.664 | 1607 | 678 |
+| Ordering | Run 46936225955 median total (ms) | Run 46936832825 median total (ms) | Factor nonzeros | Fill-in nonzeros |
+|---|---:|---:|---:|---:|
+| Natural | 17.869 | 27.138 | 2704 | 1775 |
+| RCM | 10.022 | 7.066 | 1528 | 599 |
+| Exact minimum degree | 13.696 | 19.332 | 1507 | 578 |
+| SuiteSparse AMD 3.3.4 | 13.664 | 12.405 | 1607 | 678 |
 
 - AMD displacement and reaction relative differences versus Natural were 5.55e-11 and 6.34e-11; all residual/equilibrium acceptance checks passed.
 - On the separate nonconforming 3-element Q4 mesh with one hanging-node MPC, AMD and Natural relative displacement/reaction differences were below 6e-15, relative residual was 1.53e-14, and force imbalance was 1.50e-11 N.
-- On the graph-only 144-DOF SPD fixture, AMD was fastest (2.712 ms total), but this is not a finite-element Q4 matrix.
+- On the graph-only 144-DOF SPD fixture, AMD was 2.712 ms versus RCM 4.960 ms in run 46936225955, but 4.295 ms versus RCM 3.691 ms in run 46936832825; the apparent timing advantage was not stable. This is not a finite-element Q4 matrix.
 - The Q4 cantilever result is decisive for policy: RCM was faster than AMD and had lower factor fill on this fixture. Do not promote AMD to default; keep it an explicit optional ordering.
 
 ### Build workaround
