@@ -1093,11 +1093,11 @@ mod tests {
         model: &Q4GlobalModel,
         result: &Q4GlobalSolveResult,
     ) -> f64 {
-        let node_indices: HashMap<&str, usize> = model.nodes.iter().enumerate()
-            .map(|(index, node)| (node.id.as_str(), index))
+        let node_indices: HashMap<String, usize> = model.nodes.iter().enumerate()
+            .map(|(index, node)| (node.id.clone(), index))
             .collect();
-        let displacement_by_id: HashMap<&str, [f64; 2]> = result.displacements.iter()
-            .map(|value| (value.node_id.as_str(), [value.ux_m, value.uy_m]))
+        let displacement_by_id: HashMap<String, [f64; 2]> = result.displacements.iter()
+            .map(|value| (value.node_id.clone(), [value.ux_m, value.uy_m]))
             .collect();
         let gauss = [
             (-0.7745966692414834, 5.0 / 9.0),
@@ -1107,14 +1107,14 @@ mod tests {
         let mut error_squared = 0.0;
         let mut exact_squared = 0.0;
         for element in &model.elements {
-            let indices = element.node_ids.each_ref().map(|id| node_indices[id.as_str()]);
+            let indices = element.node_ids.each_ref().map(|id| node_indices[id]);
             let coordinates = indices.map(|index| {
                 let node = &model.nodes[index];
                 [node.x_m, node.y_m]
             });
             let length = characteristic_length(&coordinates).unwrap();
             let determinant_tolerance = JACOBIAN_RELATIVE_TOLERANCE * length * length;
-            let nodal_displacement = element.node_ids.each_ref().map(|id| displacement_by_id[id.as_str()]);
+            let nodal_displacement = element.node_ids.each_ref().map(|id| displacement_by_id[id]);
             for (xi, weight_xi) in gauss {
                 for (eta, weight_eta) in gauss {
                     let shape = q4_shape_functions(xi, eta);
