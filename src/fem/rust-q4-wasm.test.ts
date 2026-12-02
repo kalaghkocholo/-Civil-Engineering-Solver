@@ -211,7 +211,7 @@ describe("Rust Q4 browser Worker bridge", () => {
     await expect(memoryPromise).rejects.toThrow(/above the requested maxMemoryBytes/);
 
     const runtimeInput = request();
-    runtimeInput.resourceLimits.maxRuntimeMs = 1_000;
+    runtimeInput.resourceLimits.maxRuntimeMs = 60_000;
     const runtimePromise = solveQ4WithRustWasm(runtimeInput);
     await Promise.resolve();
     await Promise.resolve();
@@ -219,7 +219,7 @@ describe("Rust Q4 browser Worker bridge", () => {
     const runtimePosted = runtimeWorker.posted as { id: number };
     const slowResult = result(runtimeInput);
     if (!slowResult.results) throw new Error("Expected test result payload.");
-    slowResult.results.solverDiagnostics.runtimeMs = 1_001;
+    slowResult.results.solverDiagnostics.runtimeMs = 60_001;
     runtimeWorker.emit("message", { data: { id: runtimePosted.id, ok: true, result: slowResult } });
     await expect(runtimePromise).rejects.toThrow(/above the requested maxRuntimeMs/);
   });
