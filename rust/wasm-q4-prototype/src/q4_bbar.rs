@@ -1,6 +1,6 @@
 use crate::{
-    characteristic_length, q4_physical_gradients, GAUSS_POINT,
-    JACOBIAN_RELATIVE_TOLERANCE,
+    characteristic_length, q4_physical_gradients, validate_q4_jacobian_domain,
+    GAUSS_POINT, JACOBIAN_RELATIVE_TOLERANCE,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -31,6 +31,7 @@ pub(crate) fn q4_plane_strain_bbar_points(
     nodes: &[[f64; 2]; 4],
     determinant_tolerance: f64,
 ) -> Result<[Q4BbarGaussPoint; 4], String> {
+    validate_q4_jacobian_domain(nodes, determinant_tolerance)?;
     let mut points = Vec::with_capacity(4);
     let mut average_volumetric_b = [0.0; 8];
     let mut area = 0.0;
@@ -122,7 +123,10 @@ pub fn q4_plane_strain_bbar_stiffness(
 #[cfg(test)]
 mod tests {
     use super::{q4_plane_strain_bbar_points, q4_plane_strain_bbar_stiffness};
-    use crate::{characteristic_length, JACOBIAN_RELATIVE_TOLERANCE};
+    use crate::{
+        characteristic_length, q4_physical_gradients, GAUSS_POINT,
+        JACOBIAN_RELATIVE_TOLERANCE,
+    };
 
     fn unit_square() -> [[f64; 2]; 4] {
         [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]
@@ -292,6 +296,29 @@ mod tests {
                 assert!((point.b[0][dof] + point.b[1][dof] - average).abs() < 1.0e-12);
             }
         }
+    }
+
+    #[test]
+    fn plane_strain_bbar_rejects_corner_jacobian_inversion_missed_by_gauss_points() {
+        // This valid-looking concave/folded mapping has positive det(J) at all
+        // four 2x2 Gauss points but a negative determinant at reference corner
+        // (xi, eta) = (1, -1). Gauss-only validation would accept it.
+        let nodes = [
+            [0.0, 0.0],
+            [1.0, 0.0],
+            [1.3048715184832802, -0.04915364659728175],
+            [0.0, 1.0],
+        ];
+        let length = characteristic_length(&nodes).unwrap();
+        let tolerance = JACOBIAN_RELATIVE_TOLERANCE * length * length;
+        for xi in [-GAUSS_POINT, GAUSS_POINT] {
+            for eta in [-GAUSS_POINT, GAUSS_POINT] {
+                q4_physical_gradients(&nodes, xi, eta, tolerance)
+                    .expect("all Gauss points in this regression geometry are positive");
+            }
+        }
+        assert!(q4_plane_strain_bbar_points(&nodes, tolerance).is_err());
+        assert!(q4_plane_strain_bbar_stiffness(nodes, 210.0e9, 0.3, 0.01).is_err());
     }
 
     #[test]
