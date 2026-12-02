@@ -107,7 +107,7 @@ describe("Rust Q4 browser Worker bridge", () => {
     const response = result(input);
     worker.emit("message", { data: { id: posted.id, ok: true, result: response } });
     await expect(promise).resolves.toEqual(response);
-    expect(worker.terminated).toBe(false);
+    expect(worker.terminated).toBe(true);
   });
 
   it("rejects completed results above the compiled Rust Q4 working-set ceiling", async () => {
@@ -211,7 +211,7 @@ describe("Rust Q4 browser Worker bridge", () => {
     await expect(memoryPromise).rejects.toThrow(/above the requested maxMemoryBytes/);
 
     const runtimeInput = request();
-    runtimeInput.resourceLimits.maxRuntimeMs = 1;
+    runtimeInput.resourceLimits.maxRuntimeMs = 1_000;
     const runtimePromise = solveQ4WithRustWasm(runtimeInput);
     await Promise.resolve();
     await Promise.resolve();
@@ -219,7 +219,7 @@ describe("Rust Q4 browser Worker bridge", () => {
     const runtimePosted = runtimeWorker.posted as { id: number };
     const slowResult = result(runtimeInput);
     if (!slowResult.results) throw new Error("Expected test result payload.");
-    slowResult.results.solverDiagnostics.runtimeMs = 2;
+    slowResult.results.solverDiagnostics.runtimeMs = 1_001;
     runtimeWorker.emit("message", { data: { id: runtimePosted.id, ok: true, result: slowResult } });
     await expect(runtimePromise).rejects.toThrow(/above the requested maxRuntimeMs/);
   });
@@ -252,7 +252,7 @@ describe("Rust Q4 browser Worker bridge", () => {
     await expect(promise).rejects.toThrow(/exactly four integration points/);
   });
 
-  it("rejects malformed or mismatched contract responses", async () => {
+  it("rejects malformed or mismatched contract responses and quarantines the Worker", async () => {
     vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
     const promise = solveQ4WithRustWasm(request());
     await Promise.resolve();
