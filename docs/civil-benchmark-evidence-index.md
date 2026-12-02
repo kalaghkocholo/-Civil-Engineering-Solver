@@ -106,8 +106,15 @@ The current CI workflow ignores Markdown/documentation-only changes. This index 
 ### P0b — Node Worker ABI smoke
 
 - Worker-thread smoke added in commit bbc6f75aa3fcdc6c0904d49320e9b793f06a678f. It loads the wasm-bindgen Node wrapper in a separate Node Worker, checks both known solution components and the residual, and has a 15-second timeout.
-- First run [46832658407](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46832658407) uses the earlier shutdown implementation; the corrected run [46832953961](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46832953961) is queued. This is a Node Worker ABI check, not browser Worker qualification.
+- Passed in [run 46834000568](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46834000568); artifact [15581715658](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46834000568/artifacts/15581715658), expires 2027-01-01; 230,472 bytes compressed.
+- Artifact contents: generated Cargo.lock (18,095 bytes), target WASM (405,790 bytes; SHA-256 1257f5e1441de49e50dd6e5193ba0b597a494324cb387aacd7fc958473dd27d5), wasm-bindgen Node glue (2,700 bytes), nested CommonJS package metadata (20 bytes), and generated binding WASM (387,077 bytes; SHA-256 0729ddef22b94ae57dd1753ce4891afac5fcbdf88a10820e3d615e72dd1b810a).
+- Native LLT, Q4 element tests, affine element patch, wasm32 release build, official wasm-bindgen release checksum, Node Worker call and no-Rayon feature check all passed.
+- Two earlier Node Worker attempts failed because the generated CommonJS wrapper was interpreted under the repository's ESM package scope (runs 46832658407 and 46832953961). A subsequent run failed because the official checksum file referenced the archive under gh-release/ (run 46833555693). The package-scope and archive-path fixes are in the current workflow; the latest run passed.
+- This validates Node Worker ABI/isolation only, not a browser Worker.
 
+### P0c — browser Worker integration
+
+- Still open: load the generated module in the actual browser Worker used by the app; verify CSP, module loading, cancellation, message transfer and deterministic output.
 
 ## 6. Reproduction entry points
 
