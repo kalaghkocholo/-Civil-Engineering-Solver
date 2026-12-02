@@ -136,22 +136,23 @@ The current CI workflow ignores Markdown/documentation-only changes. This index 
 
 - Dedicated workflow [46936225955](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955) passed native C smoke, Emscripten WASM smoke, 9 Vitest files/53 tests, actual SuiteSparse AMD 3.3.4 Node integration, Q4 reduced-system benchmark and real Chromium module-Worker smoke. Artifact: [15637094800](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955/artifacts/15637094800).
 - A second independent workflow execution [46936832825](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936832825) also passed the full build, Node integration, Q4 benchmark and Chromium Worker smoke. Artifact: [15638815487](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936832825/artifacts/15638815487).
+- A third execution [46937591606](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46937591606) passed after the workflow explicitly included worker-boundary tests; it also passed the 9-file/53-test suite, actual WASM integration and Chromium Worker. Artifact: [15638936266](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46937591606/artifacts/15638936266).
 - The first CMake failure was caused by upstream `SuiteSparse__blas_threading.cmake` requiring `BLA_VENDOR` even with `SUITESPARSE_REQUIRE_BLAS=OFF`; `wasm/suitesparse-amd/build.sh` now sets metadata-only `BLA_VENDOR=Generic`. BLAS remains disabled and unlinked. See upstream issue https://github.com/DrTimothyAldenDavis/SuiteSparse/issues/1013.
 
 ### Q4 12×4 cantilever (5 measured repetitions, 1 warm-up per run)
 
-| Ordering | Run 46936225955 median total (ms) | Run 46936832825 median total (ms) | Factor nonzeros | Fill-in nonzeros |
+| Ordering | Run 46936225955 median total (ms) | Run 46936832825 median total (ms) | Run 46937591606 median total (ms) | Factor nonzeros | Fill-in nonzeros |
 |---|---:|---:|---:|---:|
-| Natural | 17.869 | 27.138 | 2704 | 1775 |
-| RCM | 10.022 | 7.066 | 1528 | 599 |
-| Exact minimum degree | 13.696 | 19.332 | 1507 | 578 |
-| SuiteSparse AMD 3.3.4 | 13.664 | 12.405 | 1607 | 678 |
+| Natural | 17.869 | 27.138 | 28.414 | 2704 | 1775 |
+| RCM | 10.022 | 7.066 | 8.983 | 1528 | 599 |
+| Exact minimum degree | 13.696 | 19.332 | 19.723 | 1507 | 578 |
+| SuiteSparse AMD 3.3.4 | 13.664 | 12.405 | 9.023 | 1607 | 678 |
 
-In both Q4 runs AMD was slower than RCM and had more fill. AMD was about 36% slower than RCM in run 46936225955 and about 76% slower in run 46936832825. The absolute timing spread across runs also shows why one short benchmark is not a universal performance claim. Relative displacement/reaction differences versus Natural in the first run were 5.55e-11/6.34e-11; the second run reported the same numerical differences and passed all residual/equilibrium gates. The separate nonconforming 3-element MPC fixture had relative residual 1.53e-14 and force imbalance 1.50e-11 N. This is one representative 2D fixture, not a universal ordering ranking.
+Across three Q4 runs AMD was slower than RCM in the first two and about 0.4% slower in the third; it had more fill in every run. The absolute timing spread across runs shows why one short benchmark is not a universal performance claim. Relative displacement/reaction differences versus Natural in the first run were 5.55e-11/6.34e-11; the second run reported the same numerical differences and passed all residual/equilibrium gates. The separate nonconforming 3-element MPC fixture had relative residual 1.53e-14 and force imbalance 1.50e-11 N. This is one representative 2D fixture, not a universal ordering ranking.
 
 ### Graph-only SPD fixture
 
-For a 144-DOF structured graph Laplacian plus identity, AMD total time was 2.712 ms versus RCM 4.960 ms in run 46936225955, but 4.295 ms versus RCM 3.691 ms in run 46936832825. The apparent AMD timing advantage was therefore not stable across these two runs. This graph fixture is not a finite-element Q4 matrix and cannot decide Q4 default ordering.
+For a 144-DOF structured graph Laplacian plus identity, AMD/RCM total times were 2.712/4.960 ms, 4.295/3.691 ms and 3.578/3.893 ms across the three runs. The apparent AMD timing advantage was therefore not stable. This graph fixture is not a finite-element Q4 matrix and cannot decide Q4 default ordering.
 
 **Decision:** retain the current ordering default; AMD remains optional/experimental. Production CSP/non-root base path, larger and irregular meshes, memory, cross-run stability and broad performance qualification remain open.
 
