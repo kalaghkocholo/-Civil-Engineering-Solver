@@ -42,7 +42,7 @@ The adapter must be independent of the numeric Cholesky implementation. AMD comp
 
 `src/fem/suitesparse-amd-adapter.test.ts` uses a contract stub to test CSC construction, invalid inputs, version pinning, permutation validation, status propagation and statistics decoding. These tests validate the TypeScript boundary only; the stub is not the SuiteSparse algorithm and does not constitute a real AMD execution.
 
-The C/WASM shim, pinned build recipe, Worker bridge and generic sparse-Cholesky permutation path are now implemented. The actual generated binary and the real-WASM integration test have not yet executed in CI. The Q4 reduced-system path and matched ordering benchmark remain open. Production ordering choices remain unchanged.
+The C/WASM shim, pinned build recipe, Worker bridge and generic sparse-Cholesky permutation path are implemented. The actual generated SuiteSparse AMD 3.3.4 WASM binary, Node integration, Q4 reduced-system benchmark and real Chromium Worker smoke passed in run 46936225955 (artifact 15637094800). The remaining qualification scope is broader meshes, production deployment and repeatability; production ordering choices remain unchanged.
 
 
 ## 2.2 Research decision (2026-11-30)
