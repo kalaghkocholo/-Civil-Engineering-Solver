@@ -215,7 +215,8 @@ describe("Rust Q4 browser Worker bridge", () => {
     const runtimePromise = solveQ4WithRustWasm(runtimeInput);
     await Promise.resolve();
     await Promise.resolve();
-    const runtimeWorker = MockWorker.instances[0];
+    const runtimeWorker = MockWorker.instances.at(-1);
+    if (!runtimeWorker) throw new Error("Expected a fresh Rust Q4 Worker for the runtime-budget test.");
     const runtimePosted = runtimeWorker.posted as { id: number };
     const slowResult = result(runtimeInput);
     if (!slowResult.results) throw new Error("Expected test result payload.");
