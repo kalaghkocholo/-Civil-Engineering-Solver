@@ -490,7 +490,7 @@ fn assemble_external_loads(
         external_loads[2 * node_index + 1] += load.fy_n;
     }
     if external_loads.iter().any(|value| !value.is_finite()) {
-        return Err("assembled global load vector contains a non-finite value or overflow".to_string());
+        return Err("global load accumulation overflowed or produced a non-finite value".to_string());
     }
     Ok(external_loads)
 }
