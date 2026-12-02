@@ -64,6 +64,23 @@ function assertCompleted(
   }
 }
 
+function assertDisplacementsChanged(
+  candidate: Awaited<ReturnType<typeof solveQ4WithRustWasm>>,
+  baseline: Awaited<ReturnType<typeof solveQ4WithRustWasm>>,
+  actionName: string
+): void {
+  const reference = new Map((baseline.results?.displacements ?? []).map(value => [value.entityId, value]));
+  const values = candidate.results?.displacements ?? [];
+  const changed = values.some(value => {
+    const original = reference.get(value.entityId);
+    return !original || Math.abs(value.ux - original.ux) > 1e-14
+      || Math.abs(value.uy - original.uy) > 1e-14;
+  });
+  if (!changed) {
+    throw new Error(`Rust Q4 WASM ignored the ${actionName} supplied through the TypeScript contract.`);
+  }
+}
+
 void (async () => {
   const planeStress = await solveQ4WithRustWasm(request, { timeoutMs: 20_000 });
   assertCompleted(planeStress, request.requestId);
@@ -90,7 +107,40 @@ void (async () => {
     throw new Error("Browser Worker plane-strain B-bar did not return sigma_zz != 0 and epsilon_zz = 0.");
   }
 
-  output.textContent = JSON.stringify({ planeStress, planeStrain });
+  const edgeTractionRequest: SolverRequest = structuredClone(request);
+  if (edgeTractionRequest.model.analysis.elementFamily !== "q4-2d") {
+    throw new Error("The edge-traction smoke request unexpectedly lost its Q4 analysis type.");
+  }
+  edgeTractionRequest.requestId = "browser-worker-q4-edge-traction-smoke";
+  edgeTractionRequest.model.modelId = "browser-worker-q4-edge-traction";
+  edgeTractionRequest.model.model.edgeTractions = [{
+    id: "top-traction",
+    element: "e1",
+    edge: 2,
+    tx: 100,
+    ty: -50
+  }];
+  const edgeTraction = await solveQ4WithRustWasm(edgeTractionRequest, { timeoutMs: 20_000 });
+  assertCompleted(edgeTraction, edgeTractionRequest.requestId);
+  assertDisplacementsChanged(edgeTraction, planeStress, "edgeTractions");
+
+  const bodyForceRequest: SolverRequest = structuredClone(request);
+  if (bodyForceRequest.model.analysis.elementFamily !== "q4-2d") {
+    throw new Error("The body-force smoke request unexpectedly lost its Q4 analysis type.");
+  }
+  bodyForceRequest.requestId = "browser-worker-q4-body-force-smoke";
+  bodyForceRequest.model.modelId = "browser-worker-q4-body-force";
+  bodyForceRequest.model.model.bodyForces = [{
+    id: "gravity",
+    element: "e1",
+    bx: 2,
+    by: -3
+  }];
+  const bodyForce = await solveQ4WithRustWasm(bodyForceRequest, { timeoutMs: 20_000 });
+  assertCompleted(bodyForce, bodyForceRequest.requestId);
+  assertDisplacementsChanged(bodyForce, planeStress, "bodyForces");
+
+  output.textContent = JSON.stringify({ planeStress, planeStrain, edgeTraction, bodyForce });
   document.body.dataset.status = "passed";
 })().catch(error => {
   output.textContent = error instanceof Error ? error.stack ?? error.message : String(error);

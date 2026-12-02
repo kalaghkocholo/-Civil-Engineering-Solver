@@ -5,6 +5,11 @@ on:
     branches: [main]
     paths:
       - "rust/wasm-q4-prototype/**"
+      - "src/domain/model.ts"
+      - "src/fem/solver-contract.ts"
+      - "src/fem/rust-q4-wasm.ts"
+      - "src/fem/rust-q4-wasm.worker.ts"
+      - "src/fem/rust-q4-wasm.browser-smoke.ts"
       - "rust-toolchain.toml"
       - ".github/workflows/rust-wasm-q4-prototype.yml"
       - "!rust/wasm-q4-prototype/**/*.md"
