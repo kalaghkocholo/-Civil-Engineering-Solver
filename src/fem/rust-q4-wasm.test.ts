@@ -117,29 +117,34 @@ describe("Rust Q4 browser Worker bridge", () => {
       throw new Error("Expected a Q4 model for the memory-ceiling test.");
     }
     input.resourceLimits.maxDof = 10_000;
-    const side = 63;
+    const elementCount = 1_000;
     const q4Model = input.model.model as unknown as {
       nodes: Array<{ id: string; x: number; y: number }>;
       elements: Array<{ id: string; nodes: [string, string, string, string]; material: string }>;
     };
-    q4Model.nodes = Array.from({ length: side * side }, (_, index) => ({
-      id: `n${index + 1}`,
-      x: index % side,
-      y: Math.floor(index / side)
-    }));
-    q4Model.elements = Array.from({ length: (side - 1) * (side - 1) }, (_, index) => {
-      const x = index % (side - 1);
-      const y = Math.floor(index / (side - 1));
-      const nodeId = (row: number, column: number) => `n${row * side + column + 1}`;
+    q4Model.nodes = Array.from({ length: elementCount * 4 }, (_, index) => {
+      const localNode = index % 4;
+      const elementOffset = Math.floor(index / 4) * 2;
+      const coordinates = [
+        { x: elementOffset, y: 0 },
+        { x: elementOffset + 1, y: 0 },
+        { x: elementOffset + 1, y: 1 },
+        { x: elementOffset, y: 1 }
+      ];
+      return { id: `n${index + 1}`, ...coordinates[localNode] };
+    });
+    q4Model.elements = Array.from({ length: elementCount }, (_, index) => {
+      const firstNode = index * 4 + 1;
       const nodes: [string, string, string, string] = [
-        nodeId(y, x),
-        nodeId(y, x + 1),
-        nodeId(y + 1, x + 1),
-        nodeId(y + 1, x)
+        `n${firstNode}`,
+        `n${firstNode + 1}`,
+        `n${firstNode + 2}`,
+        `n${firstNode + 3}`
       ];
       return { id: `e${index + 1}`, nodes, material: "m1" };
     });
     const promise = solveQ4WithRustWasm(input);
+    await Promise.resolve();
     await Promise.resolve();
     const worker = MockWorker.instances[0];
     const posted = worker.posted as { id: number };
