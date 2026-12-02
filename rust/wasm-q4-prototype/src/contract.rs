@@ -11,6 +11,7 @@ use wasm_bindgen::prelude::*;
 use crate::q4_global::{
     solve_q4_plane_stress_global, Q4GlobalElement, Q4GlobalMaterial, Q4GlobalModel,
     Q4GlobalNodalLoad, Q4GlobalNode, Q4GlobalSolveOptions, Q4GlobalSupport,
+    Q4GlobalEdgeTraction, Q4GlobalBodyForce,
 };
 
 const ENGINE_ID: &str = "rust-faer-q4";
@@ -58,9 +59,26 @@ struct ContractQ4Model {
     loads: Vec<ContractLoad>,
     supports: Vec<ContractSupport>,
     #[serde(default)]
-    edge_tractions: Vec<Value>,
+    edge_tractions: Vec<ContractEdgeTraction>,
     #[serde(default)]
-    body_forces: Vec<Value>,
+    body_forces: Vec<ContractBodyForce>,
+}
+
+#[derive(Deserialize)]
+struct ContractEdgeTraction {
+    id: String,
+    element: String,
+    edge: u8,
+    tx: f64,
+    ty: f64,
+}
+
+#[derive(Deserialize)]
+struct ContractBodyForce {
+    id: String,
+    element: String,
+    bx: f64,
+    by: f64,
 }
 
 #[derive(Deserialize)]
@@ -212,12 +230,6 @@ fn execute_contract_request(request: ContractRequest) -> Value {
                 format!("Q4 element formulation {formulation} is not implemented by the Rust engine."));
         }
     }
-    if !request.model.model.edge_tractions.is_empty()
-        || !request.model.model.body_forces.is_empty()
-    {
-        return failure(request_id, model_id, "failed", "unsupported-load-type",
-            "The Rust Q4 adapter currently supports nodal loads only; edge tractions and body forces are rejected.");
-    }
     if request.quantities.is_empty()
         || request.quantities.iter().any(|quantity| !matches!(
             quantity.as_str(),
@@ -270,6 +282,19 @@ fn execute_contract_request(request: ContractRequest) -> Value {
         }).collect(),
         supports: request.model.model.supports.into_iter().map(|support| Q4GlobalSupport {
             node_id: support.node, ux_m: support.ux, uy_m: support.uy
+        }).collect(),
+        edge_tractions: request.model.model.edge_tractions.into_iter().map(|traction| Q4GlobalEdgeTraction {
+            id: traction.id,
+            element_id: traction.element,
+            edge: traction.edge,
+            tx_pa: traction.tx,
+            ty_pa: traction.ty,
+        }).collect(),
+        body_forces: request.model.model.body_forces.into_iter().map(|body| Q4GlobalBodyForce {
+            id: body.id,
+            element_id: body.element,
+            bx_n_per_m3: body.bx,
+            by_n_per_m3: body.by,
         }).collect(),
     };
 
@@ -514,7 +539,7 @@ mod tests {
     }
 
     #[test]
-    fn contract_v1_adapter_rejects_plane_strain_and_non_nodal_loads() {
+    fn contract_v1_adapter_rejects_plane_strain_and_invalid_edge_loads() {
         let mut request = valid_request();
         request.model.analysis.formulation = "plane-strain".to_string();
         let response = execute_contract_request(request);
@@ -522,10 +547,38 @@ mod tests {
         assert_eq!(response["diagnostics"][0]["code"], "unsupported-analysis");
 
         let mut request = valid_request();
-        request.model.model.edge_tractions.push(json!({ "tx": 1.0, "ty": 0.0 }));
+        request.model.model.edge_tractions.push(ContractEdgeTraction {
+            id: "bad-edge".into(),
+            element: "e1".into(),
+            edge: 4,
+            tx: 1.0,
+            ty: 0.0,
+        });
         let response = execute_contract_request(request);
         assert_eq!(response["status"], "failed");
-        assert_eq!(response["diagnostics"][0]["code"], "unsupported-load-type");
+        assert_eq!(response["diagnostics"][0]["code"], "q4-solve-failed");
+    }
+
+    #[test]
+    fn contract_v1_adapter_maps_body_forces_and_edge_tractions() {
+        let mut request = valid_request();
+        request.model.model.edge_tractions.push(ContractEdgeTraction {
+            id: "top-traction".into(),
+            element: "e1".into(),
+            edge: 2,
+            tx: 100.0,
+            ty: -50.0,
+        });
+        request.model.model.body_forces.push(ContractBodyForce {
+            id: "gravity".into(),
+            element: "e1".into(),
+            bx: 2.0,
+            by: -3.0,
+        });
+        let response = execute_contract_request(request);
+        assert_eq!(response["status"], "completed");
+        assert!(response["results"]["solverDiagnostics"]["converged"].as_bool().unwrap());
+        assert_eq!(response["results"]["stresses"].as_array().unwrap().len(), 4);
     }
 
     #[test]
