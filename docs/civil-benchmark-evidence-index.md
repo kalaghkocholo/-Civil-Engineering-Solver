@@ -132,6 +132,28 @@ The current CI workflow ignores Markdown/documentation-only changes. This index 
 - TypeScript and Rust relative L2 errors differed by at most 3.8e-13 relative on the four matching meshes; observed orders agreed to below 1e-12. The comparison test, all unit/integration tests and production bundle passed in [CI run 46846098740](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46846098740).
 - Plane-strain B-bar MMS also passed in Rust on 2/4/8/16 divisions in run [46848253943](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46848253943), artifact [15588005358](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46848253943/artifacts/15588005358), with final observed L2 order 1.9999999999996316. The TypeScript cross-engine test compares monotone error reduction and observed order, not pointwise error magnitude, because Rust B-bar and TypeScript standard Q4 are different formulations; both four-level sequences and equilibrium checks passed in [CI run 46930314752](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46930314752) (614 passed, 7 intentionally skipped). The full-domain Jacobian regression and pinned-lockfile native/WASM/Chromium workflow passed in [Rust run 46935220132](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46935220132): 33 Rust tests passed, wasm32 release build and Chromium Worker passed. Contract tolerance/quantity parity and the local browser build script passed in [Rust run 46935491360](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46935491360): 34 Rust tests, locked wasm32 build, Node Worker and real Chromium Worker passed; artifact [15637301972](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46935491360/artifacts/15637301972). Still open: distorted-mesh MMS, independent stress/energy QoI comparisons, broader benchmark families, production CSP/non-root base path and resource qualification. Keep production registration disabled.
 
+## 6. SuiteSparse AMD C/WASM ordering evidence (separate from Rust Q4)
+
+- Dedicated workflow [46936225955](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955) passed native C smoke, Emscripten WASM smoke, 9 Vitest files/53 tests, actual SuiteSparse AMD 3.3.4 Node integration, Q4 reduced-system benchmark and real Chromium module-Worker smoke. Artifact: [15637094800](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955/artifacts/15637094800).
+- The first CMake failure was caused by upstream `SuiteSparse__blas_threading.cmake` requiring `BLA_VENDOR` even with `SUITESPARSE_REQUIRE_BLAS=OFF`; `wasm/suitesparse-amd/build.sh` now sets metadata-only `BLA_VENDOR=Generic`. BLAS remains disabled and unlinked. See upstream issue https://github.com/DrTimothyAldenDavis/SuiteSparse/issues/1013.
+
+### Q4 12×4 cantilever (5 measured repetitions, 1 warm-up)
+
+| Ordering | Median total solve (ms) | Factor nonzeros | Fill-in nonzeros |
+|---|---:|---:|---:|
+| Natural | 17.869 | 2704 | 1775 |
+| RCM | 10.022 | 1528 | 599 |
+| Exact minimum degree | 13.696 | 1507 | 578 |
+| SuiteSparse AMD 3.3.4 | 13.664 | 1607 | 678 |
+
+On this Q4 fixture, AMD was slightly faster than exact minimum degree but slower than RCM and had more fill than RCM. Relative displacement/reaction differences versus Natural were 5.55e-11/6.34e-11. The separate nonconforming 3-element MPC fixture had relative residual 1.53e-14 and force imbalance 1.50e-11 N. This is one representative 2D fixture, not a universal ordering ranking.
+
+### Graph-only SPD fixture
+
+For a 144-DOF structured graph Laplacian plus identity, AMD total time was 2.712 ms versus RCM 4.960 ms, exact minimum degree 6.328 ms and Natural 10.522 ms. This graph fixture is not a finite-element Q4 matrix and cannot decide Q4 default ordering.
+
+**Decision:** retain the current ordering default; AMD remains optional/experimental. Production CSP/non-root base path, larger and irregular meshes, memory, cross-run stability and broad performance qualification remain open.
+
 ## 6. Reproduction entry points
 
 Run the standard code-health gate from the repository root:
@@ -152,7 +174,7 @@ Primary reproduction specifications:
 - `docs/q4-q8-cook-membrane-evidence-2026-11-30.md`
 - `docs/benchmark-comparison-matrix.md`
 
-## 7. Evidence retention and release packaging
+## 8. Evidence retention and release packaging
 
 1. Preserve the exact source commit, workflow run, artifact ID, input parameters, mesh family, material, boundary conditions, solver/preconditioner and tolerances.
 2. Download artifacts before their 90-day expiry when they are required for a release or qualification record.
@@ -162,7 +184,7 @@ Primary reproduction specifications:
 6. Re-run a benchmark only when source, input, dependency, runner or protocol changes materially, or when the artifact is missing/expired and the evidence is needed.
 7. Do not repeatedly poll completed runs or launch CI for documentation-only changes.
 
-## 8. Open evidence gaps
+## 9. Open evidence gaps
 
 - A single controlled archive/reproducibility manifest that bundles input model, mesh, dependencies, environment, solver settings, raw results and hashes is not yet implemented.
 - Some benchmark documents have workflow/artifact references but do not yet share one machine-readable metadata schema.
@@ -172,7 +194,7 @@ Primary reproduction specifications:
 - Q9 remains a comparison kernel; its evidence does not establish a general Q9 solver.
 - No controlled experimental validation dataset is indexed.
 
-## 9. Change control
+## 10. Change control
 
 Whenever a new benchmark or evidence workflow is added:
 - add its problem definition and QoI to the catalogue;
