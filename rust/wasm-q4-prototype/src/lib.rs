@@ -49,7 +49,7 @@ fn solve_spd_probe() -> Result<Vec<f64>, String> {
 
 /// Bilinear Q4 shape functions in node order (bottom-left, bottom-right,
 /// top-right, top-left) for a counter-clockwise reference element.
-pub pub(crate) fn q4_shape_functions(xi: f64, eta: f64) -> [f64; 4] {
+pub(crate) fn q4_shape_functions(xi: f64, eta: f64) -> [f64; 4] {
     [
         0.25 * (1.0 - xi) * (1.0 - eta),
         0.25 * (1.0 + xi) * (1.0 - eta),
