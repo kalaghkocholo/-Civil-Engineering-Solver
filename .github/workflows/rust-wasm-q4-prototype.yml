@@ -23,9 +23,6 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
 
-      - name: Generate dependency lockfile
-        run: cargo generate-lockfile --manifest-path rust/wasm-q4-prototype/Cargo.toml
-
       - name: Verify native sparse LLT probe
         run: cargo test --locked --manifest-path rust/wasm-q4-prototype/Cargo.toml
 
