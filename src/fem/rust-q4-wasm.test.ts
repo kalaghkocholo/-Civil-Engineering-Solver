@@ -467,6 +467,7 @@ describe("Rust Q4 browser Worker bridge", () => {
     recoveryInput.requestId = "rust-worker-after-queue-drain";
     const recovery = solveQ4WithRustWasm(recoveryInput);
     await Promise.resolve();
+    await Promise.resolve();
     const recoveryWorker = MockWorker.instances[1];
     const posted = recoveryWorker.posted as { id: number };
     recoveryWorker.emit("message", { data: { id: posted.id, ok: true, result: result(recoveryInput) } });
