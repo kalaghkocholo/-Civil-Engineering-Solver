@@ -24,7 +24,7 @@
 | RUST-03 | اسناد مختلف از نظر وضعیت Plane-Strain MMS هماهنگ نبودند؛ fixture و آزمون مقایسه وجود داشت ولی برخی اسناد آن را هنوز «باز» می‌دانستند. | Benchmark Evidence Index، Capability Register، Traceability و Roadmap با شواهد موجود به‌روز شدند. | اصلاح اسناد ثبت شده است. |
 | RUST-04 | مستندات می‌گفتند `maxRuntimeMs` پس از حل بررسی می‌شود؛ کد فعلی در واقع درخواست دارای `maxRuntimeMs` یا `maxMemoryBytes` را پیش از شروع حل رد می‌کند. | README و اسناد شواهد با رفتار واقعی کد هم‌راستا شدند. | اصلاح اسناد ثبت شده است. |
 | RUST-05 | وجود Worker و قرارداد می‌توانست با «ادغام Production» اشتباه گرفته شود. | صریحاً ثبت شد که Rust در Registry تولیدی ثبت نشده و فقط API آزمایشی opt-in دارد. | مرز معماری حفظ و در اسناد روشن شد. |
-| RUST-06 | دو اختلاف قرارداد میان TypeScript و Rust وجود داشت: پذیرش toleranceهای نسبی خارج از `(0,1)` و quantity تکراری در Rust. | Rust اکنون همان بازه‌ی tolerance و یکتایی quantityهای TypeScript را enforce می‌کند؛ آزمون‌های منفی برای residual، force-balance، absolute residual و quantity تکراری اضافه شد. | کد و آزمون ثبت شد؛ Rust CI جدید لازم است. |
+| RUST-06 | دو اختلاف قرارداد میان TypeScript و Rust وجود داشت: پذیرش toleranceهای نسبی خارج از `(0,1)` و quantity تکراری در Rust. | Rust اکنون همان بازه‌ی tolerance و یکتایی quantityهای TypeScript را enforce می‌کند؛ آزمون‌های منفی برای residual، force-balance، absolute residual و quantity تکراری اضافه شد. | **Verified** در Rust run 46935491360؛ ۳۴ تست native، WASM release، build script محلی و Chromium Worker موفق شدند. |
 
 ## ۳. نقشه‌ی دروازه‌های فنی و شواهد
 
@@ -36,7 +36,7 @@
 | P1 | صحت المان Q4 | توابع شکل، مشتقات، ژاکوبین، سختی، انرژی، مودهای صلب و آزمون‌های هندسی | شواهد موجود؛ آزمون گوشه‌ی ژاکوبین در Rust run 46935220132 پاس شد |
 | P2 | affine patch تک‌المانی | کرنش/تنش ثابت و نیروهای داخلی سازگار | موفق در gateهای Rust ثبت‌شده |
 | P3 | مونتاژ و حل سراسری sparse Q4 | دو المان، قیود جابه‌جایی غیرصفر، واکنش، residual، انرژی، تعادل، بار حجمی و traction چهار لبه | موفق در run 46844715748 |
-| P4 | JSON adapter مطابق Contract v1 | SI، node/material/element، nodal/body/edge loads، supports، quantity filtering و diagnostics | موفق در runهای ثبت‌شده؛ محدود به Q4 اعلام‌شده |
+| P4 | JSON adapter مطابق Contract v1 | SI، node/material/element، nodal/body/edge loads، supports، quantity filtering و diagnostics | موفق در runهای ثبت‌شده؛ بازه‌ی tolerance و یکتایی quantity با TypeScript هم‌راستا و آزموده شد (run 46935491360)؛ محدود به Q4 اعلام‌شده |
 | P5-PS | Plane-stress MMS و مقایسه با TypeScript | چهار شبکه‌ی 2/4/8/16؛ خطای L2 و مرتبه‌ی همگرایی | Rust run 46845771676؛ مقایسه‌ی cross-engine در CI run 46930314752 |
 | P5-PE | Plane-strain B-bar MMS | چهار شبکه؛ مقایسه‌ی روند و مرتبه با TypeScript standard Q4، بدون برابر فرض‌کردن خطاهای نقطه‌ای | Rust run 46848253943؛ cross-engine test در CI run 46930314752 |
 
@@ -44,7 +44,7 @@
 
 - Plane Stress: خطای نسبی L2 در چهار شبکه به‌صورت یکنواخت کاهش می‌یابد و مرتبه‌ی مشاهده‌شده‌ی نهایی حدود ۲ است. اختلاف نسبی خطای Rust و TypeScript در چهار شبکه‌ی یکسان در آزمون ثبت‌شده حداکثر حدود (3.8\times10^{-13}) بوده است.
 - Plane Strain: Rust از B-bar و TypeScript از standard fully-integrated Q4 استفاده می‌کند. چون این دو فرمول‌بندی یکسان نیستند، آزمون فقط کاهش یکنواخت خطا، تعادل و مرتبه‌ی همگرایی را مقایسه می‌کند؛ برابری pointwise error ادعا نمی‌شود.
-- CI cross-engine run 46930314752: تعداد 614 آزمون موفق و 7 آزمون gated/skip؛ این شواهد مربوط به baseline پیش از اصلاحات RUST-01 و RUST-02 است. خود اصلاحات RUST-01 و RUST-02 در Rust run 46935220132 جداگانه با موفقیت آزموده شدند: 33 تست native، wasm32 release build و Chromium Worker موفق.
+- CI cross-engine run 46930314752: تعداد 614 آزمون موفق و 7 آزمون gated/skip؛ این شواهد مربوط به baseline پیش از اصلاحات RUST-01 و RUST-02 است. اصلاحات RUST-01 و RUST-02 در Rust run 46935220132 و اصلاح RUST-06 و اسکریپت build محلی در Rust run 46935491360 با موفقیت آزموده شدند: 34 تست native، wasm32 release build، build script محلی و Chromium Worker موفق.
 
 ## ۴. پیوند به ریل‌گذاری علمی و اسناد حاکم
 
@@ -61,14 +61,14 @@
 
 ## ۵. دروازه‌های باز پیش از Production
 
-1. **اجرای اصلاحات فعلی — بسته شد:** Rust run 46935220132 آزمون منفی گوشه‌ی ژاکوبین را در مسیر محلی و سراسری B-bar اجرا کرد؛ Cargo.lock روی `main` ثبت شد؛ 33 تست native، wasm32 release build و Browser Worker همگی سبز شدند. اسکریپت build محلی نیز در commit `90c213ea23f6944c7684f41f8b33afbeaf62ca0a` از بازتولید lockfile منع شد؛ CI جدید باید این تغییر اسکریپت را نیز تأیید کند.
+1. **اجرای اصلاحات فعلی — بسته شد:** Rust run 46935220132 آزمون منفی گوشه‌ی ژاکوبین را در مسیر محلی و سراسری B-bar اجرا کرد؛ Cargo.lock روی `main` ثبت شد. سپس Rust run 46935491360، 34 تست native، wasm32 release build، اجرای build script محلی بدون بازتولید lockfile، Node Worker و Chromium Worker را با موفقیت اجرا کرد.
 2. **هندسه‌ی اعوجاج‌یافته:** MMS و بررسی حساسیت روی خانواده‌های مستقل هندسه‌ی skew، trapezoidal، شدیداً اعوجاج‌یافته و نزدیک وارونگی؛ با ثبت کیفیت ژاکوبین، خطای جابه‌جایی، تنش، انرژی و تعادل.
 3. **B-bar:** آزمون رتبه/مدهای انرژی روی خانواده‌ی گسترده‌تری از هندسه‌ها و نسبت پواسون؛ آزمون‌های فعلی نبود مود اضافی را فقط برای موارد آزموده‌شده پشتیبانی می‌کنند.
 4. **QoI مستقل:** مقایسه‌ی stress tensor و strain energy با مرجع مستقل و قرارداد یکسان؛ مقایسه‌ی جابه‌جایی به‌تنهایی کافی نیست.
 5. **قرارداد بین دو موتور:** آزمون differential برای validation ورودی، بار مونتاژشده، واکنش، residual، formulation، Gauss state، واحدها و خطاهای ساختاریافته؛ از جمله edge numbering و معنای traction سراسری. بازه‌ی tolerance و یکتایی quantity اکنون در Rust با TypeScript هم‌راستا شده و تست منفی دارد؛ پوشش differential کامل هنوز لازم است.
 6. **استقرار مرورگر:** اجرای Preview/Production واقعی با CSP و base path غیرریشه‌ای؛ صرف Vite dev-server کافی نیست.
 7. **منابع:** benchmark اندازه‌های کوچک/متوسط/بزرگ، median و P95 زمان، حافظه‌ی اوج، WASM linear memory، JS heap، bridge overhead و کیفیت پاسخ. محدودیت حافظه‌ی داخلی و cancellation مشارکتی هنوز پیاده‌سازی نشده‌اند.
-8. **مدیریت وابستگی — بسته شد:** `Cargo.lock` در commit `c7bdeedbc512c8fb452b03b55b8481e5f3367c41` ثبت شد؛ Rust run 46935220132 هر دو `cargo test --locked` و `cargo build --locked` را اجرا کرد. SHA-256: `4b90f28eaaf295c4a930ae16aca3c24db05463d2442db03ad067e5a9c0febec4`. اسکریپت build محلی نیز اصلاح شد تا lockfile را بازتولید یا بازنویسی نکند.
+8. **مدیریت وابستگی — بسته شد:** `Cargo.lock` در commit `c7bdeedbc512c8fb452b03b55b8481e5f3367c41` ثبت شد؛ Rust run 46935220132 هر دو `cargo test --locked` و `cargo build --locked` را اجرا کرد. SHA-256: `4b90f28eaaf295c4a930ae16aca3c24db05463d2442db03ad067e5a9c0febec4`. Rust run 46935491360 نیز اسکریپت build محلی را با همین lockfile اجرا کرد و موفق شد.
 9. **تصمیم Promotion:** پس از تکمیل موارد بالا، مرور مستقل علمی/عددی و تصمیم صریح درباره‌ی محدوده‌ی intended use. تا آن زمان ثبت در Production Registry ممنوع می‌ماند.
 
 ## ۶. سیاست تفسیر نتیجه
@@ -80,3 +80,7 @@
 - **Qualified for intended use** تنها پس از عبور تمام دروازه‌های متناسب با دامنه‌ی استفاده مجاز است.
 
 هیچ نتیجه‌ی این دفتر، تأییدیه‌ی طراحی سازه، انطباق آیین‌نامه‌ای یا گواهی ایمنی محسوب نمی‌شود.
+
+## ۷. مسیر جداگانه‌ی SuiteSparse AMD WASM (غیر Rust)
+
+مخزن یک WASM مستقل دیگر در `wasm/suitesparse-amd/` دارد که با C/Emscripten ساخته می‌شود و AMD 3.3.4 را برای ordering به‌کار می‌گیرد. این مسیر بخشی از crate Rust Q4 نیست و نباید شواهد یا وضعیت qualification آن با Rust/WASM ادغام شود. سورس، toolchain و نسخه‌های upstream در README و build script پین شده‌اند؛ اما در فهرست اجراهای Actions بررسی‌شده، اجرای موفق workflow اختصاصی `SuiteSparse AMD native and WebAssembly verification` مشاهده نشد. تست‌های Worker فعلی عمدتاً fake-worker protocol هستند و workflow واقعی AMD، integration را از Node با ماژول WASM اجرا می‌کند؛ اجرای واقعی همان Worker در Chromium هنوز شاهد مستقلی ندارد. بنابراین AMD WASM نیز تا اجرای workflow اختصاصی و تست مرورگر در وضعیت experimental باقی می‌ماند.
