@@ -73,6 +73,30 @@ jobs:
           sed -n 's/^.*SUITESPARSE_AMD_Q4_INTEGRATION_JSON //p' artifacts/amd-integration.log > artifacts/suitesparse-amd-q4-integration.json
           test -s artifacts/suitesparse-amd-integration.json
           test -s artifacts/suitesparse-amd-q4-integration.json
+      - name: Install pinned Playwright and Chromium
+        run: |
+          npm install --no-save --package-lock=false playwright@1.65.1
+          npx playwright install --with-deps chromium
+      - name: Start Vite server for real browser Worker smoke
+        run: |
+          npm run dev -- --host 127.0.0.1 --port 4174 --strictPort > "$RUNNER_TEMP/vite-amd.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/vite-amd.pid"
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4174/wasm/suitesparse-amd/browser-smoke.html > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/vite-amd.log"
+          exit 1
+      - name: Execute actual SuiteSparse AMD WASM in Chromium module Worker
+        run: node wasm/suitesparse-amd/run-browser-smoke.mjs
+      - name: Stop Vite server
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/vite-amd.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/vite-amd.pid")" || true
+          fi
       - name: Upload verified WASM, licenses and integration evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -85,5 +109,6 @@ jobs:
             artifacts/amd-integration.log
             artifacts/suitesparse-amd-integration.json
             artifacts/suitesparse-amd-q4-integration.json
+            "$RUNNER_TEMP/vite-amd.log"
           if-no-files-found: warn
           retention-days: 90
