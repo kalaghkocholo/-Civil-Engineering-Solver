@@ -414,6 +414,9 @@ pub fn solve_q4_plane_stress_global(
         external_loads[2 * node_index] += load.fx_n;
         external_loads[2 * node_index + 1] += load.fy_n;
     }
+    if external_loads.iter().any(|value| !value.is_finite()) {
+        return Err("nodal load accumulation overflowed the supported numeric range".to_string());
+    }
 
     let mut fixed_values = vec![None; dof_count];
     for support in &model.supports {
@@ -462,6 +465,10 @@ pub fn solve_q4_plane_stress_global(
         }
     }
 
+    if reduced_rhs.iter().any(|value| !value.is_finite()) {
+        return Err("prescribed-displacement reduction produced a non-finite load".to_string());
+    }
+
     let reduced_matrix =
         SparseColMat::<usize, f64>::try_new_from_triplets(
             free_dof_count,
@@ -496,22 +503,29 @@ pub fn solve_q4_plane_stress_global(
     for entry in &entries {
         internal_forces[entry.row] += entry.value * displacement[entry.column];
     }
+    if internal_forces.iter().any(|value| !value.is_finite()) {
+        return Err("global internal-force accumulation produced a non-finite value".to_string());
+    }
     let residual: Vec<f64> = internal_forces
         .iter()
         .zip(&external_loads)
         .map(|(internal, external)| internal - external)
         .collect();
+    if residual.iter().any(|value| !value.is_finite()) {
+        return Err("global residual contains a non-finite value".to_string());
+    }
 
-    let mut absolute_residual_squared = 0.0;
-    let mut reduced_rhs_squared = 0.0;
+    // Use a scaled Euclidean norm (hypot accumulation) to avoid avoidable
+    // overflow from explicitly summing squared force components.
+    let mut absolute_residual_n: f64 = 0.0;
+    let mut reduced_rhs_norm: f64 = 0.0;
     for dof in 0..dof_count {
         if let Some(index) = free_index[dof] {
-            absolute_residual_squared += residual[dof] * residual[dof];
-            reduced_rhs_squared += reduced_rhs[index] * reduced_rhs[index];
+            absolute_residual_n = absolute_residual_n.hypot(residual[dof]);
+            reduced_rhs_norm = reduced_rhs_norm.hypot(reduced_rhs[index]);
         }
     }
-    let absolute_residual_n = absolute_residual_squared.sqrt();
-    let relative_residual = absolute_residual_n / reduced_rhs_squared.sqrt().max(1.0);
+    let relative_residual = absolute_residual_n / reduced_rhs_norm.max(1.0);
 
     let mut reactions = Vec::new();
     let mut reaction_fx = 0.0;
@@ -560,6 +574,28 @@ pub fn solve_q4_plane_stress_global(
         force_residual_n / applied_fx.hypot(applied_fy).max(1.0);
     let moment_residual_nm = applied_moment + reaction_moment;
     let relative_moment_imbalance = moment_residual_nm.abs() / moment_scale.max(1.0);
+    if [
+        reaction_fx,
+        reaction_fy,
+        applied_fx,
+        applied_fy,
+        applied_moment,
+        reaction_moment,
+        moment_scale,
+        force_residual_components_n[0],
+        force_residual_components_n[1],
+        force_residual_n,
+        relative_force_imbalance,
+        moment_residual_nm,
+        relative_moment_imbalance,
+        absolute_residual_n,
+        relative_residual,
+    ]
+    .iter()
+    .any(|value| !value.is_finite())
+    {
+        return Err("global equilibrium diagnostics contain a non-finite value".to_string());
+    }
 
     let strain_energy_j = 0.5
         * displacement
@@ -585,6 +621,9 @@ pub fn solve_q4_plane_stress_global(
         .iter()
         .map(|element| element.strain_energy_j)
         .sum::<f64>();
+    if !recovered_strain_energy_j.is_finite() {
+        return Err("recovered element strain energy is non-finite".to_string());
+    }
     let energy_consistency_tolerance = 1.0e-9 * strain_energy_j.abs().max(1.0);
     if (recovered_strain_energy_j - strain_energy_j).abs() > energy_consistency_tolerance {
         return Err(format!(
@@ -808,6 +847,33 @@ mod tests {
         assert!(result.relative_force_imbalance < 1.0e-10);
         assert!(result.relative_moment_imbalance < 1.0e-10);
         assert!(result.strain_energy_j > 0.0);
+    }
+
+    #[test]
+    fn global_solver_rejects_nodal_load_accumulation_overflow() {
+        let (mut model, _) = two_element_patch_model();
+        model.nodal_loads.push(Q4GlobalNodalLoad {
+            node_id: "n2".into(),
+            fx_n: 1.0e308,
+            fy_n: 0.0,
+        });
+        model.nodal_loads.push(Q4GlobalNodalLoad {
+            node_id: "n2".into(),
+            fx_n: 1.0e308,
+            fy_n: 0.0,
+        });
+        let error = solve_q4_plane_stress_global(
+            &model,
+            Q4GlobalSolveOptions {
+                max_dof: 100,
+                relative_residual_tolerance: 1.0e-10,
+                absolute_residual_tolerance_n: 1.0e-7,
+                force_balance_relative_tolerance: 1.0e-10,
+                moment_balance_relative_tolerance: 1.0e-10,
+            },
+        )
+        .unwrap_err();
+        assert!(error.contains("load accumulation overflowed"));
     }
 
     #[test]
