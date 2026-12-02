@@ -1430,11 +1430,14 @@ mod tests {
         [amplitude * x * x, -2.0 * amplitude * x * y]
     }
 
-    fn divergence_free_mms_model(
+    fn divergence_free_mms_model_with_mapping<F>(
         divisions: usize,
         poisson_ratio: f64,
-        distortion: f64,
-    ) -> Q4GlobalModel {
+        mapping: F,
+    ) -> Q4GlobalModel
+    where
+        F: Fn(f64, f64) -> (f64, f64),
+    {
         let youngs_modulus_pa = 1.0;
         let thickness_m = 1.0;
         let amplitude = 0.02;
@@ -1454,12 +1457,11 @@ mod tests {
             for i in 0..=divisions {
                 let xi = i as f64 / divisions as f64;
                 let eta = j as f64 / divisions as f64;
-                let warp = (std::f64::consts::PI * xi).sin()
-                    * (std::f64::consts::PI * eta).sin();
+                let (x_m, y_m) = mapping(xi, eta);
                 nodes.push(Q4GlobalNode {
                     id: format!("n-{i}-{j}"),
-                    x_m: xi + distortion * warp,
-                    y_m: eta - 0.75 * distortion * warp,
+                    x_m,
+                    y_m,
                 });
             }
         }
@@ -1513,6 +1515,18 @@ mod tests {
             edge_tractions: Vec::new(),
             body_forces,
         }
+    }
+
+    fn divergence_free_mms_model(
+        divisions: usize,
+        poisson_ratio: f64,
+        distortion: f64,
+    ) -> Q4GlobalModel {
+        divergence_free_mms_model_with_mapping(divisions, poisson_ratio, |xi, eta| {
+            let warp = (std::f64::consts::PI * xi).sin()
+                * (std::f64::consts::PI * eta).sin();
+            (xi + distortion * warp, eta - 0.75 * distortion * warp)
+        })
     }
 
     fn divergence_free_exact_stress(
@@ -1798,6 +1812,165 @@ mod tests {
         if let Ok(path) = std::env::var("Q4_MMS_PLANE_STRAIN_BBAR_LOCKING_EVIDENCE_PATH") {
             std::fs::write(path, serde_json::to_vec_pretty(&evidence).unwrap())
                 .expect("write B-bar near-incompressible MMS evidence artifact");
+        }
+    }
+
+    #[test]
+    fn plane_strain_bbar_mms_qualifies_skew_and_trapezoidal_mesh_families() {
+        let mappings: [(&str, fn(f64, f64) -> (f64, f64)); 3] = [
+            ("strong-shear", |xi, eta| (xi + 0.9 * eta, 0.4 * xi + eta)),
+            ("trapezoid", |xi, eta| (xi * (1.0 + 0.6 * eta), eta)),
+            ("skew-trapezoid", |xi, eta| (
+                xi * (1.0 + 0.45 * eta) + 0.25 * eta,
+                eta + 0.15 * xi * eta
+            )),
+        ];
+        let poisson_ratios = [0.3, 0.49, 0.499];
+        let mesh_levels = [2, 4, 8, 16];
+        let mut family_evidence = Vec::new();
+
+        for (family, mapping) in mappings {
+            let mut fine_mesh_errors = Vec::new();
+            let mut ratio_evidence = Vec::new();
+            for poisson_ratio in poisson_ratios {
+                let mut displacement_errors = Vec::new();
+                let mut strain_errors = Vec::new();
+                let mut stress_errors = Vec::new();
+                let mut energy_errors = Vec::new();
+                let mut volumetric_strains = Vec::new();
+                let mut level_evidence = Vec::new();
+
+                for divisions in mesh_levels {
+                    let model = divergence_free_mms_model_with_mapping(
+                        divisions, poisson_ratio, mapping
+                    );
+                    let node_indices: HashMap<String, usize> = model.nodes.iter().enumerate()
+                        .map(|(index, node)| (node.id.clone(), index))
+                        .collect();
+                    let mut minimum_gauss_jacobian = f64::INFINITY;
+                    for element in &model.elements {
+                        let coordinates = element.node_ids.each_ref().map(|id| {
+                            let node = &model.nodes[node_indices[id]];
+                            [node.x_m, node.y_m]
+                        });
+                        let length = characteristic_length(&coordinates).unwrap();
+                        let tolerance = JACOBIAN_RELATIVE_TOLERANCE * length * length;
+                        for xi in [-GAUSS_POINT, GAUSS_POINT] {
+                            for eta in [-GAUSS_POINT, GAUSS_POINT] {
+                                let (_, determinant) = q4_physical_gradients(
+                                    &coordinates, xi, eta, tolerance
+                                ).unwrap();
+                                minimum_gauss_jacobian = minimum_gauss_jacobian.min(determinant);
+                            }
+                        }
+                    }
+                    assert!(minimum_gauss_jacobian > 0.05,
+                        "invalid or excessively collapsed {family} mesh at nu={poisson_ratio}, n={divisions}: min detJ={minimum_gauss_jacobian}");
+
+                    let result = solve_q4_plane_strain_bbar_global(
+                        &model,
+                        Q4GlobalSolveOptions {
+                            max_dof: 1000,
+                            relative_residual_tolerance: 1.0e-8,
+                            absolute_residual_tolerance_n: 1.0e-10,
+                            force_balance_relative_tolerance: 1.0e-7,
+                            moment_balance_relative_tolerance: 1.0e-7,
+                        },
+                    ).unwrap_or_else(|error| {
+                        panic!("{family} B-bar MMS failed for nu={poisson_ratio}, n={divisions}: {error}")
+                    });
+                    assert!(result.converged);
+                    assert!(result.relative_residual <= 1.0e-8);
+                    assert!(result.relative_force_imbalance <= 1.0e-7);
+                    assert!(result.relative_moment_imbalance <= 1.0e-7);
+
+                    let (displacement_error, strain_error, stress_error, energy_error, volumetric_strain) =
+                        divergence_free_bbar_mms_errors(&model, &result);
+                    for value in [displacement_error, strain_error, stress_error, energy_error, volumetric_strain] {
+                        assert!(value.is_finite(),
+                            "non-finite {family} B-bar MMS metric for nu={poisson_ratio}, n={divisions}");
+                    }
+                    assert!(result.element_results.iter().flat_map(|element| &element.gauss_points)
+                        .all(|point| point.strain_zz.abs() <= 1.0e-14));
+
+                    displacement_errors.push(displacement_error);
+                    strain_errors.push(strain_error);
+                    stress_errors.push(stress_error);
+                    energy_errors.push(energy_error);
+                    volumetric_strains.push(volumetric_strain);
+                    level_evidence.push(serde_json::json!({
+                        "divisions": divisions,
+                        "nodes": model.nodes.len(),
+                        "elements": model.elements.len(),
+                        "dof": model.nodes.len() * 2,
+                        "minimumGaussJacobianDeterminantM2": minimum_gauss_jacobian,
+                        "relativeL2DisplacementError": displacement_error,
+                        "relativeL2StrainErrorAtGaussPoints": strain_error,
+                        "relativeL2StressErrorAtGaussPoints": stress_error,
+                        "relativeStrainEnergyError": energy_error,
+                        "maxAbsoluteVolumetricStrainAtGaussPoints": volumetric_strain,
+                        "relativeResidual": result.relative_residual,
+                        "relativeForceImbalance": result.relative_force_imbalance,
+                        "relativeMomentImbalance": result.relative_moment_imbalance
+                    }));
+                }
+
+                for (values, name) in [
+                    (&displacement_errors, "displacement"),
+                    (&strain_errors, "strain"),
+                    (&stress_errors, "stress"),
+                    (&energy_errors, "strain energy"),
+                    (&volumetric_strains, "volumetric strain"),
+                ] {
+                    assert!(values.windows(2).all(|pair| pair[1] < pair[0]),
+                        "{family} B-bar {name} error did not decrease monotonically for nu={poisson_ratio}: {values:?}");
+                }
+                let observed_orders: Vec<f64> = displacement_errors.windows(2)
+                    .map(|pair| (pair[0] / pair[1]).ln() / 2.0_f64.ln())
+                    .collect();
+                let final_order = *observed_orders.last().unwrap();
+                assert!((1.3..2.7).contains(&final_order),
+                    "{family} B-bar final L2 order {final_order} outside expected range for nu={poisson_ratio}");
+                fine_mesh_errors.push(*displacement_errors.last().unwrap());
+                ratio_evidence.push(serde_json::json!({
+                    "poissonRatio": poisson_ratio,
+                    "meshLevels": level_evidence,
+                    "observedL2Orders": observed_orders,
+                    "finalObservedOrder": final_order
+                }));
+            }
+
+            let near_incompressible_ratio = fine_mesh_errors[2] / fine_mesh_errors[0];
+            assert!(near_incompressible_ratio.is_finite() && near_incompressible_ratio <= 1.2,
+                "{family} near-incompressible fine-mesh displacement error ratio {near_incompressible_ratio} exceeds 1.20");
+            family_evidence.push(serde_json::json!({
+                "meshFamily": family,
+                "nearIncompressibleFineMeshDisplacementErrorRatioToNu0_3": near_incompressible_ratio,
+                "studies": ratio_evidence
+            }));
+        }
+
+        let evidence = serde_json::json!({
+            "study": "plane-strain Q4 B-bar divergence-free MMS on affine-skew and trapezoidal mesh families",
+            "meshDivisions": mesh_levels,
+            "poissonRatios": poisson_ratios,
+            "exactField": {
+                "ux": "A*x^2",
+                "uy": "-2*A*x*y",
+                "divergence": 0.0,
+                "A": 0.02
+            },
+            "meshFamilies": family_evidence,
+            "acceptance": {
+                "monotoneDisplacementStrainStressEnergyAndVolumetricErrorReduction": true,
+                "finalObservedOrderRange": [1.3, 2.7],
+                "nearIncompressibleFineMeshErrorRatioAtMost1_20": true
+            }
+        });
+        println!("Q4_PLANE_STRAIN_BBAR_DISTORTION_EVIDENCE_JSON={}", evidence);
+        if let Ok(path) = std::env::var("Q4_MMS_PLANE_STRAIN_BBAR_DISTORTION_EVIDENCE_PATH") {
+            std::fs::write(path, serde_json::to_vec_pretty(&evidence).unwrap())
+                .expect("write B-bar skew/trapezoidal MMS evidence artifact");
         }
     }
 

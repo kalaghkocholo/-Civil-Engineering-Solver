@@ -67,6 +67,7 @@ jobs:
           Q4_MMS_EVIDENCE_PATH: ${{ runner.temp }}/rust-q4-mms-evidence.json
           Q4_MMS_PLANE_STRAIN_EVIDENCE_PATH: ${{ runner.temp }}/rust-q4-mms-plane-strain-evidence.json
           Q4_MMS_PLANE_STRAIN_BBAR_LOCKING_EVIDENCE_PATH: ${{ runner.temp }}/rust-q4-mms-plane-strain-bbar-locking-evidence.json
+          Q4_MMS_PLANE_STRAIN_BBAR_DISTORTION_EVIDENCE_PATH: ${{ runner.temp }}/rust-q4-mms-plane-strain-bbar-distortion-evidence.json
         run: cargo test --locked --manifest-path rust/wasm-q4-prototype/Cargo.toml -- --nocapture
 
       - name: Stage Q4 MMS numerical evidence
@@ -74,6 +75,7 @@ jobs:
           cp "${{ runner.temp }}/rust-q4-mms-evidence.json" rust/wasm-q4-prototype/q4-mms-evidence.json
           cp "${{ runner.temp }}/rust-q4-mms-plane-strain-evidence.json" rust/wasm-q4-prototype/q4-mms-plane-strain-evidence.json
           cp "${{ runner.temp }}/rust-q4-mms-plane-strain-bbar-locking-evidence.json" rust/wasm-q4-prototype/q4-mms-plane-strain-bbar-locking-evidence.json
+          cp "${{ runner.temp }}/rust-q4-mms-plane-strain-bbar-distortion-evidence.json" rust/wasm-q4-prototype/q4-mms-plane-strain-bbar-distortion-evidence.json
 
       - name: Verify WASM target build and fixed linear-memory ceiling
         run: |
@@ -140,6 +142,7 @@ jobs:
             rust/wasm-q4-prototype/q4-mms-evidence.json
             rust/wasm-q4-prototype/q4-mms-plane-strain-evidence.json
             rust/wasm-q4-prototype/q4-mms-plane-strain-bbar-locking-evidence.json
+            rust/wasm-q4-prototype/q4-mms-plane-strain-bbar-distortion-evidence.json
             rust/wasm-q4-prototype/target/wasm32-unknown-unknown/release/civil_rust_wasm_q4_prototype.wasm
             rust/wasm-q4-prototype/pkg/
             rust/wasm-q4-prototype/web-pkg/
