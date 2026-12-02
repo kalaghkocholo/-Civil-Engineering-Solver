@@ -494,7 +494,6 @@ fn recover_element_result(
                 stress_xy_pa: stress[2],
                 von_mises_pa,
             });
-        }
     }
 
     if !area_m2.is_finite() || area_m2 <= 0.0 || !strain_energy_j.is_finite() {
