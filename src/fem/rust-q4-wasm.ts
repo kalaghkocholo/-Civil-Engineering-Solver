@@ -210,8 +210,8 @@ export async function solveQ4WithRustWasm(
     throw new Error("Rust Q4 plane-stress supports only the standard formulation.");
   }
   const requestedTimeoutMs = options.timeoutMs ?? 60_000;
-  if (!Number.isFinite(requestedTimeoutMs) || requestedTimeoutMs <= 0) {
-    throw new Error("Rust Q4 WASM worker timeout must be a positive finite duration.");
+  if (!Number.isFinite(requestedTimeoutMs) || requestedTimeoutMs <= 0 || requestedTimeoutMs > 2_147_483_647) {
+    throw new Error("Rust Q4 WASM worker timeout must be positive and no greater than 2147483647 ms.");
   }
   const timeoutMs = Math.min(
     requestedTimeoutMs,

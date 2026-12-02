@@ -152,6 +152,13 @@ describe("Rust Q4 browser Worker bridge", () => {
     await expect(second).resolves.toEqual(response);
   });
 
+  it("rejects browser timeout values that overflow the platform timer range", async () => {
+    vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
+    await expect(solveQ4WithRustWasm(request(), { timeoutMs: 2_147_483_648 }))
+      .rejects.toThrow(/no greater than 2147483647 ms/);
+    expect(MockWorker.instances).toHaveLength(0);
+  });
+
   it("requires explicit B-bar for plane strain and validates the returned formulation", async () => {
     vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
     const input = request();

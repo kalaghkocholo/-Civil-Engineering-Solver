@@ -514,12 +514,12 @@ export function validateSolverRequest(value: unknown): asserts value is SolverRe
   if (!finitePositive(value.tolerances.relativeResidual) || value.tolerances.relativeResidual >= 1
     || (value.tolerances.absoluteResidual !== undefined && !finitePositive(value.tolerances.absoluteResidual))
     || !finitePositive(value.tolerances.forceBalanceRelative) || value.tolerances.forceBalanceRelative >= 1
-    || !Number.isInteger(value.resourceLimits.maxDof) || (value.resourceLimits.maxDof as number) < 1) {
+    || !Number.isSafeInteger(value.resourceLimits.maxDof) || (value.resourceLimits.maxDof as number) < 1) {
     throw new Error("Solver request relative residual and force-balance tolerances must be finite and in (0, 1); absolute tolerance and resource limits must be finite and positive.");
   }
   for (const key of ["maxRuntimeMs", "maxMemoryBytes"] as const) {
     const limit = value.resourceLimits[key];
-    if (limit !== undefined && (!Number.isInteger(limit) || (limit as number) < 1)) {
+    if (limit !== undefined && (!Number.isSafeInteger(limit) || (limit as number) < 1)) {
       throw new Error(`Solver request ${key} must be a positive integer when supplied.`);
     }
   }

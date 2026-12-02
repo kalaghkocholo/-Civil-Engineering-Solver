@@ -293,6 +293,18 @@ describe("versioned solver contract", () => {
     expect(isSolverRequestSupported(memoryRequest, capabilities).reasons).toContain("memory-budget-unsupported");
   });
 
+  it("rejects unsafe-integer resource limits before JSON serialization", () => {
+    expect(() => validateSolverRequest({
+      ...request, resourceLimits: { maxDof: Number.MAX_SAFE_INTEGER + 1 }
+    })).toThrow(/resource limits must be finite and positive/i);
+    expect(() => validateSolverRequest({
+      ...request, resourceLimits: { maxDof: 1000, maxRuntimeMs: Number.MAX_SAFE_INTEGER + 1 }
+    })).toThrow(/resource limits must be finite and positive/i);
+    expect(() => validateSolverRequest({
+      ...request, resourceLimits: { maxDof: 1000, maxMemoryBytes: Number.MAX_SAFE_INTEGER + 1 }
+    })).toThrow(/resource limits must be finite and positive/i);
+  });
+
   it("rejects non-positive or non-relative tolerances and invalid resource limits", () => {
     expect(() => validateSolverRequest({
       ...request, tolerances: { ...request.tolerances, relativeResidual: 0 }
