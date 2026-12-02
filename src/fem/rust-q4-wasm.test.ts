@@ -78,7 +78,7 @@ function result(requestValue = request()): SolverResultEnvelope {
       }))}],
       strainEnergyJ:0,equilibrium:{forceResidualN:0,forceResidualComponentsN:{x:0,y:0},momentResidualNm:0,relativeForceImbalance:0},
       solverDiagnostics:{matrixClass:"spd",matrixClassBasis:"factorization-observed",method:"faer-sparse-llt",
-        relativeResidual:0,absoluteResidual:0,runtimeMs:1,estimatedMemoryBytes:2_000_000,
+        relativeResidual:0,absoluteResidual:0,runtimeMs:1,estimatedMemoryBytes:1_058_944,
         memoryEstimateMethod:"conservative-q4-preflight-estimate-v1",converged:true}
     }
   };
@@ -108,6 +108,44 @@ describe("Rust Q4 browser Worker bridge", () => {
     worker.emit("message", { data: { id: posted.id, ok: true, result: response } });
     await expect(promise).resolves.toEqual(response);
     expect(worker.terminated).toBe(false);
+  });
+
+  it("verifies the reported memory estimate against the shared contract formula", async () => {
+    vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
+    const input = request();
+    const promise = solveQ4WithRustWasm(input);
+    await Promise.resolve();
+    const worker = MockWorker.instances[0];
+    const posted = worker.posted as { id: number };
+    const malformed = result(input);
+    if (!malformed.results) throw new Error("Expected test result payload.");
+    malformed.results.solverDiagnostics.estimatedMemoryBytes += 1;
+    worker.emit("message", { data: { id: posted.id, ok: true, result: malformed } });
+    await expect(promise).rejects.toThrow(/does not match the contract-v1 TypeScript estimate/);
+  });
+
+  it("rejects completed results that exceed requested memory or runtime budgets", async () => {
+    vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
+    const memoryInput = request();
+    memoryInput.resourceLimits.maxMemoryBytes = 1_000_000;
+    const memoryPromise = solveQ4WithRustWasm(memoryInput);
+    await Promise.resolve();
+    const memoryWorker = MockWorker.instances[0];
+    const memoryPosted = memoryWorker.posted as { id: number };
+    memoryWorker.emit("message", { data: { id: memoryPosted.id, ok: true, result: result(memoryInput) } });
+    await expect(memoryPromise).rejects.toThrow(/above the requested maxMemoryBytes/);
+
+    const runtimeInput = request();
+    runtimeInput.resourceLimits.maxRuntimeMs = 1;
+    const runtimePromise = solveQ4WithRustWasm(runtimeInput);
+    await Promise.resolve();
+    const runtimeWorker = MockWorker.instances[0];
+    const runtimePosted = runtimeWorker.posted as { id: number };
+    const slowResult = result(runtimeInput);
+    if (!slowResult.results) throw new Error("Expected test result payload.");
+    slowResult.results.solverDiagnostics.runtimeMs = 2;
+    runtimeWorker.emit("message", { data: { id: runtimePosted.id, ok: true, result: slowResult } });
+    await expect(runtimePromise).rejects.toThrow(/above the requested maxRuntimeMs/);
   });
 
   it("rejects incomplete or non-finite completed result arrays", async () => {

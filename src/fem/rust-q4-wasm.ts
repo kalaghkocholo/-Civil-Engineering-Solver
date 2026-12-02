@@ -26,6 +26,21 @@ function finiteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
+function estimateQ4WorkingSetBytes(nodeCount: number, elementCount: number): number {
+  const dofCount = nodeCount * 2;
+  const factorEntries = dofCount * (dofCount + 1) / 2;
+  const estimate = 1_048_576
+    + factorEntries * 32
+    + elementCount * 64 * 64
+    + dofCount * 256
+    + nodeCount * 512
+    + elementCount * 1_024;
+  if (!Number.isSafeInteger(estimate) || estimate < 1) {
+    throw new Error("Rust Q4 WASM request is too large for safe memory-estimate verification.");
+  }
+  return estimate;
+}
+
 function requireFiniteFields(value: Record<string, unknown>, fields: readonly string[], label: string, minimum = -Infinity): void {
   for (const field of fields) {
     const fieldValue = value[field];
@@ -104,6 +119,18 @@ function validateQ4ResultData(result: Record<string, unknown>, expected: {
 
   type Q4ModelShape = { nodes: Array<{ id: string }>; elements: Array<{ id: string }>; supports: Array<{ node: string; ux: number | null; uy: number | null }> };
   const model = expected.request.model.model as unknown as Q4ModelShape;
+  const expectedMemoryBytes = estimateQ4WorkingSetBytes(model.nodes.length, model.elements.length);
+  if (solverDiagnostics.estimatedMemoryBytes !== expectedMemoryBytes) {
+    throw new Error("Rust Q4 WASM memory estimate does not match the contract-v1 TypeScript estimate.");
+  }
+  const memoryBudget = expected.request.resourceLimits.maxMemoryBytes;
+  if (memoryBudget !== undefined && expectedMemoryBytes > memoryBudget) {
+    throw new Error("Rust Q4 WASM completed a solve above the requested maxMemoryBytes budget.");
+  }
+  const runtimeBudget = expected.request.resourceLimits.maxRuntimeMs;
+  if (runtimeBudget !== undefined && (solverDiagnostics.runtimeMs as number) > runtimeBudget) {
+    throw new Error("Rust Q4 WASM completed a solve above the requested maxRuntimeMs budget.");
+  }
   const nodeIds = new Set(model.nodes.map(node => node.id));
   const elementIds = new Set(model.elements.map(element => element.id));
   const reactionNodeIds = new Set(model.supports.filter(support =>
