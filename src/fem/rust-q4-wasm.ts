@@ -617,7 +617,8 @@ export async function solveQ4WithRustWasm(
 export function disposeRustQ4WasmWorker(): void {
   workerGeneration++;
   const disposedError = new Error("Rust Q4 WASM worker was disposed.");
-  for (const cancelQueued of queuedSolveCancellations) cancelQueued(disposedError);
+  const queuedDisposedError = new Error("Rust Q4 WASM request was disposed before execution.");
+  for (const cancelQueued of queuedSolveCancellations) cancelQueued(queuedDisposedError);
   queuedSolveCancellations.clear();
   rejectAll(disposedError);
   worker?.terminate();
