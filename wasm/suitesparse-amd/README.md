@@ -23,7 +23,7 @@ no upstream algorithm source is forked or copied into this repository.
 
 The SuiteSparse v7.14.1 release includes AMD 3.3.4. AMD requires SuiteSparse_config
 7.11.0 or later. The build intentionally selects only AMD and SuiteSparse_config; it does
-not compile CHOLMOD, METIS, BLAS, LAPACK, Fortran or OpenMP.
+not compile CHOLMOD, METIS, BLAS, LAPACK, Fortran or OpenMP. `BLA_VENDOR=Generic` is passed only to satisfy SuiteSparse_config's optional BLAS-threading metadata path when `SUITESPARSE_REQUIRE_BLAS=OFF`; no BLAS library is found or linked.
 
 ## Build and verify
 
@@ -85,7 +85,7 @@ RCM themselves. There is no silent fallback and no change to the default orderin
 - The worker isolates the ordering operation from the UI thread.
 - Pthreads are intentionally disabled; this avoids SharedArrayBuffer and COOP/COEP
   deployment requirements until parallel benefit is demonstrated.
-- The graph-level integration fixture is not a production Q4 benchmark. A separate real-WASM Q4 cantilever benchmark is now wired into CI, but it has not executed until a GitHub runner is provisioned. The synchronous native-module hook exists only for integration tests/benchmarks; browser application code must use the Worker API.
+- The graph-level integration fixture is not a production Q4 benchmark. A separate real-WASM Q4 cantilever benchmark and a real Chromium module-Worker smoke are wired into the dedicated workflow. The first runner reached SuiteSparse CMake but failed because the upstream no-BLAS path left `BLA_VENDOR` unset; the build now supplies metadata-only `BLA_VENDOR=Generic` while keeping BLAS disabled. Rerun 46936225955 is pending. The synchronous native-module hook exists only for integration tests/benchmarks; browser application code must use the Worker API.
 - AMD's `AMD_LNZ` statistic is an approximate off-diagonal factor estimate, not the
   actual Cholesky factor nonzero count. Use the factorization result for actual counts.
 - Do not change the production default ordering until matched Q4 benchmarks establish
