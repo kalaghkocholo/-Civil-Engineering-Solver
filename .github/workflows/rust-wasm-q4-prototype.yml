@@ -39,10 +39,27 @@ jobs:
         run: cargo build --locked --release --manifest-path rust/wasm-q4-prototype/Cargo.toml --target wasm32-unknown-unknown
 
       - name: Install matching wasm-bindgen CLI
-        run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+        shell: bash
+        run: |
+          set -euo pipefail
+          asset="wasm-bindgen-0.2.130-x86_64-unknown-linux-musl.tar.gz"
+          base="https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130"
+          mkdir -p "$RUNNER_TEMP/wasm-bindgen" "$HOME/.cargo/bin"
+          curl --retry 3 --fail --location "$base/$asset" --output "$RUNNER_TEMP/wasm-bindgen/$asset"
+          curl --retry 3 --fail --location "$base/$asset.sha256sum" --output "$RUNNER_TEMP/wasm-bindgen/$asset.sha256sum"
+          cd "$RUNNER_TEMP/wasm-bindgen"
+          sha256sum --check "$asset.sha256sum"
+          tar -xzf "$asset"
+          cli="$(find . -type f -name wasm-bindgen -perm -u+x -print -quit)"
+          test -n "$cli"
+          install -m 755 "$cli" "$HOME/.cargo/bin/wasm-bindgen"
+          wasm-bindgen --version
 
       - name: Generate Node.js bindings
         run: wasm-bindgen --target nodejs --out-dir rust/wasm-q4-prototype/pkg rust/wasm-q4-prototype/target/wasm32-unknown-unknown/release/civil_rust_wasm_q4_prototype.wasm
+
+      - name: Mark generated bindings as CommonJS inside the ESM application
+        run: printf '{"type":"commonjs"}\n' > rust/wasm-q4-prototype/pkg/package.json
 
       - name: Execute WASM from an isolated Node Worker
         run: node rust/wasm-q4-prototype/run-worker-smoke.cjs

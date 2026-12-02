@@ -16,6 +16,10 @@ From the repository root:
     cargo generate-lockfile --manifest-path rust/wasm-q4-prototype/Cargo.toml
     cargo test --locked --manifest-path rust/wasm-q4-prototype/Cargo.toml
     cargo build --locked --release --manifest-path rust/wasm-q4-prototype/Cargo.toml --target wasm32-unknown-unknown
+    cargo install wasm-bindgen-cli --version 0.2.130 --locked
+    wasm-bindgen --target nodejs --out-dir rust/wasm-q4-prototype/pkg rust/wasm-q4-prototype/target/wasm32-unknown-unknown/release/civil_rust_wasm_q4_prototype.wasm
+    printf '{\"type\":\"commonjs\"}\\n' > rust/wasm-q4-prototype/pkg/package.json
+    node rust/wasm-q4-prototype/run-worker-smoke.cjs
 
 The dedicated GitHub Actions workflow generates Cargo.lock from the pinned direct dependencies, runs the native tests and WASM build with that lock, and uploads the exact lockfile and WASM binary as a 30-day artifact. Commit an exact generated lockfile before any production-engine adoption.
 
