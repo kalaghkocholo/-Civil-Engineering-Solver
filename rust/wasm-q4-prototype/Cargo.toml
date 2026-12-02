@@ -1,0 +1,12 @@
+[package]
+name = "civil-rust-wasm-q4-prototype"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+faer = { version = "=0.24.4", default-features = false, features = ["std", "sparse-linalg"] }
+wasm-bindgen = "=0.2.130"

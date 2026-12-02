@@ -1,0 +1,51 @@
+name: Rust WASM Q4 prototype
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "rust/wasm-q4-prototype/**"
+      - ".github/workflows/rust-wasm-q4-prototype.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Install stable Rust and WASM target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Generate dependency lockfile
+        run: cargo generate-lockfile --manifest-path rust/wasm-q4-prototype/Cargo.toml
+
+      - name: Verify native sparse LLT probe
+        run: cargo test --locked --manifest-path rust/wasm-q4-prototype/Cargo.toml
+
+      - name: Verify WASM target build
+        run: cargo build --locked --release --manifest-path rust/wasm-q4-prototype/Cargo.toml --target wasm32-unknown-unknown
+
+      - name: Ensure faer Rayon feature is disabled
+        shell: bash
+        run: |
+          if cargo tree --manifest-path rust/wasm-q4-prototype/Cargo.toml -e features | grep -q 'faer feature "rayon"'; then
+            echo "faer Rayon feature must remain disabled for the browser WASM spike."
+            exit 1
+          fi
+
+      - name: Upload P0 outputs and lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-wasm-q4-p0-${{ github.sha }}
+          path: |
+            rust/wasm-q4-prototype/Cargo.lock
+            rust/wasm-q4-prototype/target/wasm32-unknown-unknown/release/civil_rust_wasm_q4_prototype.wasm
+          if-no-files-found: error
+          retention-days: 30
