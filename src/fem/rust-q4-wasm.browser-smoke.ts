@@ -1,5 +1,6 @@
 import type { PlaneStressQ4Model } from "../domain/model";
-import type { SolverRequest } from "./solver-contract";
+import type { SolverRequest, SolverResultEnvelope } from "./solver-contract";
+import { solveQ4_2D } from "./plane-stress-q4";
 import { disposeRustQ4WasmWorker, solveQ4WithRustWasm } from "./rust-q4-wasm";
 
 function q4Model(request: SolverRequest): PlaneStressQ4Model {
@@ -91,6 +92,114 @@ function assertDisplacementsChanged(
   if (!changed) {
     throw new Error(`Rust Q4 WASM ignored the ${actionName} supplied through the TypeScript contract.`);
   }
+}
+
+function assertCrossEngineParity(
+  rustEnvelope: SolverResultEnvelope,
+  request: SolverRequest,
+  caseName: string
+): Record<string, number | string> {
+  const rust = rustEnvelope.results;
+  if (rustEnvelope.status !== "completed" || !rust) {
+    throw new Error(`Cross-engine ${caseName} comparison requires a completed Rust result.`);
+  }
+  const model = q4Model(request);
+  const typescript = solveQ4_2D(model, "plane-stress");
+  const relativeDifferences: number[] = [];
+  const compare = (
+    rustValue: number,
+    typescriptValue: number,
+    quantity: string,
+    absoluteTolerance = 1e-10,
+    relativeTolerance = 1e-8
+  ) => {
+    if (!Number.isFinite(rustValue) || !Number.isFinite(typescriptValue)) {
+      throw new Error(`Cross-engine ${caseName} ${quantity} contains a non-finite value.`);
+    }
+    const difference = Math.abs(rustValue - typescriptValue);
+    const scale = Math.max(Math.abs(rustValue), Math.abs(typescriptValue));
+    relativeDifferences.push(difference / Math.max(scale, 1e-30));
+    if (difference > Math.max(absoluteTolerance, relativeTolerance * scale)) {
+      throw new Error(`Cross-engine ${caseName} mismatch for ${quantity}: Rust=${rustValue}, TypeScript=${typescriptValue}, difference=${difference}.`);
+    }
+  };
+
+  const rustDisplacements = new Map((rust.displacements ?? []).map(value => [value.entityId, value]));
+  for (const node of model.nodes) {
+    const rustValue = rustDisplacements.get(node.id);
+    const tsValue = typescript.displacement[node.id];
+    if (!rustValue || !tsValue) throw new Error(`Cross-engine ${caseName} is missing displacement for node ${node.id}.`);
+    compare(rustValue.ux, tsValue.ux, `node ${node.id} ux (m)`, 1e-12);
+    compare(rustValue.uy, tsValue.uy, `node ${node.id} uy (m)`, 1e-12);
+  }
+
+  const rustReactions = new Map((rust.reactions ?? []).map(value => [value.entityId, value]));
+  for (const support of model.supports) {
+    const rustValue = rustReactions.get(support.node) ?? { rx: 0, ry: 0 };
+    const tsValue = typescript.reactions[support.node];
+    if (!tsValue) throw new Error(`Cross-engine ${caseName} is missing TypeScript reaction for node ${support.node}.`);
+    compare(rustValue.rx, tsValue.rx, `support ${support.node} rx (N)`, 1e-7);
+    compare(rustValue.ry, tsValue.ry, `support ${support.node} ry (N)`, 1e-7);
+  }
+
+  const rustElements = new Map((rust.elementResults ?? []).map(value => [value.entityId, value]));
+  const materialById = new Map(model.materials.map(material => [material.id, material]));
+  let typescriptStrainEnergyJ = 0;
+  for (const element of model.elements) {
+    const rustElement = rustElements.get(element.id);
+    const tsElement = typescript.elements[element.id];
+    const material = materialById.get(element.material);
+    if (!rustElement || !tsElement || !material || !rustElement.integrationPoints) {
+      throw new Error(`Cross-engine ${caseName} is missing element result data for ${element.id}.`);
+    }
+    compare(rustElement.measure as number, tsElement.area, `element ${element.id} area (m²)`, 1e-10);
+    if (rustElement.integrationPoints.length !== 4 || tsElement.integrationPoints.length !== 4) {
+      throw new Error(`Cross-engine ${caseName} requires exactly four Gauss points for ${element.id}.`);
+    }
+    for (const rustPoint of rustElement.integrationPoints) {
+      const natural = rustPoint.naturalCoordinates;
+      const tsPoint = tsElement.integrationPoints.find(point =>
+        Math.abs(point.xi - (natural?.xi ?? Number.NaN)) <= 1e-10
+        && Math.abs(point.eta - (natural?.eta ?? Number.NaN)) <= 1e-10);
+      if (!tsPoint || !rustPoint.stress || !rustPoint.strain) {
+        throw new Error(`Cross-engine ${caseName} could not match Gauss state for element ${element.id}.`);
+      }
+      compare(rustPoint.jacobianDeterminant as number, tsPoint.determinantJ,
+        `element ${element.id} detJ (m²)`, 1e-12);
+      compare(rustPoint.stress.xx, tsPoint.stress.sx, `element ${element.id} sigma_xx (Pa)`, 1e-5);
+      compare(rustPoint.stress.yy, tsPoint.stress.sy, `element ${element.id} sigma_yy (Pa)`, 1e-5);
+      compare(rustPoint.stress.zz ?? 0, tsPoint.stress.sz, `element ${element.id} sigma_zz (Pa)`, 1e-5);
+      compare(rustPoint.stress.xy, tsPoint.stress.txy, `element ${element.id} tau_xy (Pa)`, 1e-5);
+      compare(rustPoint.strain.xx, tsPoint.strain.ex, `element ${element.id} epsilon_xx`, 1e-12);
+      compare(rustPoint.strain.yy, tsPoint.strain.ey, `element ${element.id} epsilon_yy`, 1e-12);
+      compare(rustPoint.strain.xy, tsPoint.strain.gammaXY, `element ${element.id} gamma_xy`, 1e-12);
+      compare(rustPoint.equivalentStress as number, tsPoint.vonMises,
+        `element ${element.id} von Mises stress (Pa)`, 1e-5);
+    }
+    for (const point of tsElement.integrationPoints) {
+      typescriptStrainEnergyJ += 0.5 * (
+        point.stress.sx * point.strain.ex
+        + point.stress.sy * point.strain.ey
+        + point.stress.txy * point.strain.gammaXY
+      ) * point.determinantJ * material.thickness;
+    }
+  }
+
+  compare(rust.strainEnergyJ as number, typescriptStrainEnergyJ,
+    "global strain energy (J)", 1e-10);
+  const forceResidual = rust.equilibrium?.forceResidualComponentsN;
+  if (!forceResidual) throw new Error(`Cross-engine ${caseName} has no Rust force-residual components.`);
+  compare(forceResidual.x, typescript.forceBalance.x, "global force balance x (N)", 1e-7);
+  compare(forceResidual.y, typescript.forceBalance.y, "global force balance y (N)", 1e-7);
+  compare(rust.equilibrium?.forceResidualN as number, typescript.forceBalance.resultant,
+    "global force residual norm (N)", 1e-7);
+  compare(rust.equilibrium?.momentResidualNm as number, typescript.momentBalance.residual,
+    "global moment balance (N·m)", 1e-9);
+  return {
+    case: caseName,
+    comparedQuantities: relativeDifferences.length,
+    maximumRelativeDifference: Math.max(...relativeDifferences)
+  };
 }
 
 type ResourceBenchmarkPhase = "start" | "end";
@@ -444,8 +553,16 @@ void (async () => {
   assertCompleted(bodyForce, bodyForceRequest.requestId);
   assertDisplacementsChanged(bodyForce, planeStress, "bodyForces");
 
+  const crossEngineParity = [
+    assertCrossEngineParity(planeStress, request, "nodal-load baseline"),
+    assertCrossEngineParity(edgeTraction, edgeTractionRequest, "edge traction"),
+    assertCrossEngineParity(bodyForce, bodyForceRequest, "body force")
+  ];
+
   const resourceBenchmark = await runResourceBenchmark();
-  output.textContent = JSON.stringify({ planeStress, planeStrain, edgeTraction, bodyForce, resourceBenchmark });
+  output.textContent = JSON.stringify({
+    planeStress, planeStrain, edgeTraction, bodyForce, crossEngineParity, resourceBenchmark
+  });
   document.body.dataset.status = "passed";
 })().catch(error => {
   output.textContent = error instanceof Error ? error.stack ?? error.message : String(error);
