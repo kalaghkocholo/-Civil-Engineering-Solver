@@ -2,11 +2,17 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { chromium } from "playwright";
+import { chromium, firefox, webkit } from "playwright";
 
-const browser = await chromium.launch({
+const browserName = process.env.CIVIL_Q4_BROWSER ?? "chromium";
+const browserType = { chromium, firefox, webkit }[browserName];
+if (!browserType) throw new Error("Unsupported browser engine: " + browserName);
+const skipResourceBenchmark = process.env.CIVIL_Q4_SKIP_RESOURCE_BENCHMARK === "1";
+const browser = await browserType.launch({
   headless: true,
-  args: ["--no-sandbox", "--disable-dev-shm-usage", "--enable-precise-memory-info"]
+  ...(browserName === "chromium"
+    ? { args: ["--no-sandbox", "--disable-dev-shm-usage", "--enable-precise-memory-info"] }
+    : {})
 });
 let chromiumSampleTimer = null;
 try {
@@ -49,29 +55,31 @@ try {
     }
   }
 
-  await page.exposeFunction("reportQ4ResourceBenchmarkPhase", (phase, divisions) => {
-    if (phase === "start") {
-      if (activeChromiumSample) throw new Error("A Chromium resource benchmark phase is already active.");
-      activeChromiumSample = {
-        divisions,
-        peakRssBytes: 0,
-        peakPssBytes: null,
-        pssAvailable: true,
-        processCountPeak: 0
-      };
+  if (!skipResourceBenchmark) {
+    await page.exposeFunction("reportQ4ResourceBenchmarkPhase", (phase, divisions) => {
+      if (phase === "start") {
+        if (activeChromiumSample) throw new Error("A Chromium resource benchmark phase is already active.");
+        activeChromiumSample = {
+          divisions,
+          peakRssBytes: 0,
+          peakPssBytes: null,
+          pssAvailable: true,
+          processCountPeak: 0
+        };
+        sampleChromiumProcessMemory();
+        chromiumSampleTimer = setInterval(sampleChromiumProcessMemory, 25);
+        return;
+      }
+      if (phase !== "end" || !activeChromiumSample || activeChromiumSample.divisions !== divisions) {
+        throw new Error("Chromium resource benchmark phase end did not match its active mesh.");
+      }
+      clearInterval(chromiumSampleTimer);
+      chromiumSampleTimer = null;
       sampleChromiumProcessMemory();
-      chromiumSampleTimer = setInterval(sampleChromiumProcessMemory, 25);
-      return;
-    }
-    if (phase !== "end" || !activeChromiumSample || activeChromiumSample.divisions !== divisions) {
-      throw new Error("Chromium resource benchmark phase end did not match its active mesh.");
-    }
-    clearInterval(chromiumSampleTimer);
-    chromiumSampleTimer = null;
-    sampleChromiumProcessMemory();
-    chromiumMemorySamples.set(divisions, { ...activeChromiumSample });
-    activeChromiumSample = null;
-  });
+      chromiumMemorySamples.set(divisions, { ...activeChromiumSample });
+      activeChromiumSample = null;
+    });
+  }
 
   page.on("pageerror", error => pageErrors.push(error.message));
   page.on("console", message => {
@@ -84,6 +92,7 @@ try {
     normalizedBasePath + "rust/wasm-q4-prototype/browser-smoke.html",
     origin
   );
+  if (skipResourceBenchmark) smokeUrl.searchParams.set("skipResourceBenchmark", "1");
   const response = await page.goto(smokeUrl.href, { waitUntil: "domcontentloaded" });
   assert.equal(response?.status(), 200, "Production browser smoke page must return HTTP 200.");
   if (process.env.CIVIL_Q4_REQUIRE_CSP === "1") {
@@ -118,7 +127,10 @@ try {
   assert.equal(envelopes.planeStrain.requestId, "browser-worker-q4-plane-strain-smoke");
   assert.notEqual(envelopes.planeStrain.results.stresses[0].components.zz, 0);
   assert.equal(envelopes.planeStrain.results.strains[0].components.zz, 0);
-  assert.equal(envelopes.resourceBenchmark.measurements.length, 3);
+  assert.equal(envelopes.resourceBenchmark === null, skipResourceBenchmark);
+  if (!skipResourceBenchmark) {
+    assert.equal(envelopes.resourceBenchmark.measurements.length, 3);
+  }
   assert.equal(envelopes.crossEngineParity.length, 3,
     "Three Rust/TypeScript parity cases must be included in the production browser evidence.");
   for (const parity of envelopes.crossEngineParity) {
@@ -128,41 +140,47 @@ try {
       "A Rust/TypeScript parity comparison exceeded its stated absolute/relative tolerance.");
   }
 
-  const measurements = envelopes.resourceBenchmark.measurements.map(measurement => {
-    const memory = chromiumMemorySamples.get(measurement.divisions);
-    assert.ok(memory && memory.peakRssBytes > 0,
-      "Chromium RSS was not sampled for " + measurement.divisions + "x" + measurement.divisions);
-    assert.ok(memory.processCountPeak > 0);
-    assert.ok(measurement.estimatedMemoryBytes <= measurement.maxMemoryBudgetBytes);
-    assert.ok(measurement.peakWasmLinearMemoryBytes <= measurement.maxWasmLinearMemoryBytes);
-    assert.ok(measurement.runtimeMsP95NearestRank >= measurement.runtimeMsMedian);
-    assert.ok(measurement.wallClockMsP95NearestRank >= measurement.wallClockMsMedian);
-    return {
-      ...measurement,
-      chromiumProcessRssSumPeakBytes: memory.peakRssBytes,
-      chromiumProcessPssSumPeakBytes: memory.pssAvailable ? memory.peakPssBytes : null,
-      chromiumProcessCountPeak: memory.processCountPeak
-    };
-  });
+  let resourceEvidence = null;
+  if (!skipResourceBenchmark) {
+    const measurements = envelopes.resourceBenchmark.measurements.map(measurement => {
+      const memory = chromiumMemorySamples.get(measurement.divisions);
+      assert.ok(memory && memory.peakRssBytes > 0,
+        "Chromium RSS was not sampled for " + measurement.divisions + "x" + measurement.divisions);
+      assert.ok(memory.processCountPeak > 0);
+      assert.ok(measurement.estimatedMemoryBytes <= measurement.maxMemoryBudgetBytes);
+      assert.ok(measurement.peakWasmLinearMemoryBytes <= measurement.maxWasmLinearMemoryBytes);
+      assert.ok(measurement.runtimeMsP95NearestRank >= measurement.runtimeMsMedian);
+      assert.ok(measurement.wallClockMsP95NearestRank >= measurement.wallClockMsMedian);
+      return {
+        ...measurement,
+        chromiumProcessRssSumPeakBytes: memory.peakRssBytes,
+        chromiumProcessPssSumPeakBytes: memory.pssAvailable ? memory.peakPssBytes : null,
+        chromiumProcessCountPeak: memory.processCountPeak
+      };
+    });
 
-  const resourceEvidence = {
-    ...envelopes.resourceBenchmark,
-    crossEngineParity: envelopes.crossEngineParity,
-    environment: {
-      browserVersion: browser.version(),
-      userAgent: await page.evaluate(() => navigator.userAgent),
-      chromiumProcessMemoryMethod: "25 ms sampling of Chromium process-tree RSS sum and /proc/<pid>/smaps_rollup PSS sum; RSS sum may double-count shared pages"
-    },
-    measurements
-  };
-  const evidencePath = process.env.Q4_RESOURCE_BENCHMARK_EVIDENCE_PATH;
-  if (evidencePath) {
-    mkdirSync(path.dirname(evidencePath), { recursive: true });
-    writeFileSync(evidencePath, JSON.stringify(resourceEvidence, null, 2));
+    resourceEvidence = {
+      ...envelopes.resourceBenchmark,
+      crossEngineParity: envelopes.crossEngineParity,
+      environment: {
+        browserEngine: browserName,
+        browserVersion: browser.version(),
+        userAgent: await page.evaluate(() => navigator.userAgent),
+        chromiumProcessMemoryMethod: "25 ms sampling of Chromium process-tree RSS sum and /proc/<pid>/smaps_rollup PSS sum; RSS sum may double-count shared pages"
+      },
+      measurements
+    };
+    const evidencePath = process.env.Q4_RESOURCE_BENCHMARK_EVIDENCE_PATH;
+    if (evidencePath) {
+      mkdirSync(path.dirname(evidencePath), { recursive: true });
+      writeFileSync(evidencePath, JSON.stringify(resourceEvidence, null, 2));
+    }
   }
   console.log("Q4_CROSS_ENGINE_PARITY_JSON=" + JSON.stringify(envelopes.crossEngineParity));
-  console.log("Q4_RESOURCE_BENCHMARK_EVIDENCE_JSON=" + JSON.stringify(resourceEvidence));
-  console.log("Real Chromium browser Worker contract and resource benchmark passed.");
+  if (resourceEvidence) {
+    console.log("Q4_RESOURCE_BENCHMARK_EVIDENCE_JSON=" + JSON.stringify(resourceEvidence));
+  }
+  console.log(`Real ${browserName} browser Worker contract smoke passed.`);
 } finally {
   if (chromiumSampleTimer) clearInterval(chromiumSampleTimer);
   await browser.close();

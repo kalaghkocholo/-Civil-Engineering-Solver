@@ -167,10 +167,10 @@ jobs:
       - name: Install application dependencies
         run: npm ci
 
-      - name: Install pinned Playwright and Chromium
+      - name: Install pinned Playwright and Chromium, Firefox and WebKit
         run: |
           npm install --no-save --package-lock=false playwright@1.65.1
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium firefox webkit
 
       - name: Download browser-target Rust WASM artifact
         uses: actions/download-artifact@v4
@@ -205,8 +205,9 @@ jobs:
           cat "${{ runner.temp }}/rust-q4-preview.log"
           exit 1
 
-      - name: Execute production Rust Q4 Worker and resource benchmark in real Chromium
+      - name: Execute production Rust Q4 Worker, differential and resource benchmark in Chromium
         env:
+          CIVIL_Q4_BROWSER: chromium
           CIVIL_Q4_SMOKE_BASE_PATH: /civil-q4-preview/
           CIVIL_Q4_REQUIRE_CSP: "1"
           Q4_RESOURCE_BENCHMARK_EVIDENCE_PATH: ${{ runner.temp }}/rust-q4-resource-benchmark-evidence.json
@@ -219,6 +220,22 @@ jobs:
           path: ${{ runner.temp }}/rust-q4-resource-benchmark-evidence.json
           if-no-files-found: error
           retention-days: 30
+
+      - name: Execute production Rust Q4 Worker and differential in Firefox
+        env:
+          CIVIL_Q4_BROWSER: firefox
+          CIVIL_Q4_SKIP_RESOURCE_BENCHMARK: "1"
+          CIVIL_Q4_SMOKE_BASE_PATH: /civil-q4-preview/
+          CIVIL_Q4_REQUIRE_CSP: "1"
+        run: node rust/wasm-q4-prototype/run-browser-smoke.mjs
+
+      - name: Execute production Rust Q4 Worker and differential in WebKit
+        env:
+          CIVIL_Q4_BROWSER: webkit
+          CIVIL_Q4_SKIP_RESOURCE_BENCHMARK: "1"
+          CIVIL_Q4_SMOKE_BASE_PATH: /civil-q4-preview/
+          CIVIL_Q4_REQUIRE_CSP: "1"
+        run: node rust/wasm-q4-prototype/run-browser-smoke.mjs
 
       - name: Stop production preview server
         if: always()

@@ -560,7 +560,9 @@ void (async () => {
     assertCrossEngineParity(bodyForce, bodyForceRequest, "body force")
   ];
 
-  const resourceBenchmark = await runResourceBenchmark();
+  const skipResourceBenchmark =
+    new URLSearchParams(window.location.search).get("skipResourceBenchmark") === "1";
+  const resourceBenchmark = skipResourceBenchmark ? null : await runResourceBenchmark();
   output.textContent = JSON.stringify({
     planeStress, planeStrain, edgeTraction, bodyForce, crossEngineParity, resourceBenchmark
   });
