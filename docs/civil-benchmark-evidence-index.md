@@ -82,7 +82,7 @@ The latest Q8 crossed random ensemble artifact was confirmed present and unexpir
 
 The current CI workflow ignores Markdown/documentation-only changes. This index and the other governance documents therefore do not require a new numerical CI run.
 
-## 5. Rust/WASM second-engine P0/P1 feasibility evidence
+## 5. Rust/WASM second-engine P0–P3 feasibility evidence
 
 ### P0 — sparse library and target smoke
 
@@ -96,15 +96,15 @@ The current CI workflow ignores Markdown/documentation-only changes. This index 
 ### P1 — independent Q4 element verification
 
 - Element-kernel implementation: commit 0eaa5065b3d772a06ab279b57b5e971f3f6b83a9; affine patch and stronger verification tests added in commit 5f63bc8800c643b3c4e3d573942cbd5f22737fb0.
-- Latest native/WASM verification: [run 46834918083](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46834918083), artifact [15581591888](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46834918083/artifacts/15581591888), expires 2027-01-01; 230,472 bytes compressed.
+- Latest native/WASM verification: [run 46836102450](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46836102450), artifact [15583030647](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46836102450/artifacts/15583030647), expires 2027-01-01; 230,472 bytes compressed.
 - Passed checks: nodal interpolation, partition of unity, derivative identities, Jacobian positivity/rejection, stiffness symmetry, positive energy, three rigid-body modes, analytic first-row stiffness reference, invalid material/geometry rejection and one-element affine strain/stress/internal-force patch.
 - Target WASM size 405,790 bytes; SHA-256 1257f5e1441de49e50dd6e5193ba0b597a494324cb387aacd7fc958473dd27d5. The generated Node binding WASM is 387,077 bytes; SHA-256 0729ddef22b94ae57dd1753ce4891afac5fcbdf88a10820e3d615e72dd1b810a.
-- This remains element-level verification only. Global sparse assembly, prescribed-displacement solve, global patch/MMS and contract-v1 adapter are not implemented.
+- Element-level verification is complete for the stated tests. The bounded two-element global sparse solve is separately recorded under P3; global MMS, Gauss-point result recovery and contract-v1 adapter remain open.
 ### P0b — Node Worker ABI smoke
 
 - Worker-thread smoke added in commit bbc6f75aa3fcdc6c0904d49320e9b793f06a678f. It loads the wasm-bindgen Node wrapper in a separate Node Worker, checks both known solution components and the residual, and has a 15-second timeout.
-- Passed in [run 46834918083](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46834918083); artifact [15581591888](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46834918083/artifacts/15581591888), expires 2027-01-01; 230,472 bytes compressed.
-- Artifact contents: workflow-generated Cargo.lock (18,095 bytes), target WASM (405,790 bytes; SHA-256 1257f5e1441de49e50dd6e5193ba0b597a494324cb387aacd7fc958473dd27d5), wasm-bindgen Node glue (2,700 bytes), nested CommonJS package metadata (20 bytes), and generated binding WASM (387,077 bytes; SHA-256 0729ddef22b94ae57dd1753ce4891afac5fcbdf88a10820e3d615e72dd1b810a).
+- Passed in [run 46836102450](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46836102450); artifact [15583030647](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46836102450/artifacts/15583030647), expires 2027-01-01; 230,472 bytes compressed.
+- Artifact contents: workflow-generated Cargo.lock (18,095 bytes), target WASM (405,790 bytes; SHA-256 1257f5e1441de49e50dd6e5193ba0b597a494324cb387aacd7fc958473dd27d5), wasm-bindgen Node glue (2,700 bytes), nested CommonJS package metadata (20 bytes), and generated binding WASM (387,077 bytes; SHA-256 0729ddef22b94ae57dd1753ce4891afac5fcbdf88a10820e3d615e72dd1b810a). The current Node Worker still invokes only the sparse LLT smoke export; the global Q4 solve is not yet exported to JS.
 - Native LLT, Q4 element tests, affine element patch, rigid-body nullspace, analytic stiffness reference, wasm32 release build, official wasm-bindgen release checksum, Node Worker call and no-Rayon feature check all passed.
 - Earlier attempts exposed three harness issues: CommonJS output under the root ESM package (runs 46832658407 and 46832953961), the release checksum's gh-release/ path (run 46833555693), and an ambiguous float type in the new analytic-reference test (run 46834675351). The workflow and test code were corrected; the latest run passed.
 - This validates Node Worker ABI/isolation only, not a browser Worker.
@@ -112,6 +112,14 @@ The current CI workflow ignores Markdown/documentation-only changes. This index 
 ### P3 — global sparse Q4 assembly and solve
 
 - Implementation: `rust/wasm-q4-prototype/src/q4_global.rs`; public API `solve_q4_plane_stress_global`.
+- The prototype assembles full element triplets, forms the reduced upper-triangular sparse matrix after prescribed-displacement elimination, and solves it with faer sparse LLT. Duplicate element contributions are coalesced by the sparse triplet constructor.
+- The two-element affine patch uses six nodes, two adjacent Q4 elements, nonzero prescribed displacements on the left edge, and equivalent nodal loads on every free boundary node. It checks all nodal displacements, support reactions, free-DOF residual, strain energy and global force/moment balance.
+- Passed in [run 46836102450](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46836102450), artifact [15583030647](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46836102450/artifacts/15583030647), expires 2027-01-01; 230,472 bytes compressed. Native test, wasm32 build, Node sparse-probe Worker smoke and no-Rayon check passed.
+- The global Q4 function is currently a pure Rust API; it is not yet exported through wasm-bindgen or called by the Node Worker. Supported scope is standard plane stress, nodal loads and prescribed nodal displacements. Body forces, edge tractions, Gauss-point stress/strain recovery and contract-v1 JSON are not implemented.
+
+### P3 — global sparse Q4 assembly and solve
+
+- Implementation: `rust/wasm-q4-prototype/src/q4_global.rs`; public pure-Rust API `solve_q4_plane_stress_global`.
 - The prototype assembles full element triplets, forms the reduced upper-triangular sparse matrix after prescribed-displacement elimination, and solves it with faer sparse LLT. Duplicate element contributions are coalesced by the sparse triplet constructor.
 - The two-element affine patch uses six nodes, two adjacent Q4 elements, nonzero prescribed displacements on the left edge, and equivalent nodal loads on every free boundary node. It checks all nodal displacements, support reactions, free-DOF residual, strain energy and global force/moment balance.
 - Passed in [run 46836102450](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46836102450), artifact [15583030647](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46836102450/artifacts/15583030647), expires 2027-01-01; 230,472 bytes compressed. Native test, wasm32 build, Node sparse-probe Worker smoke and no-Rayon check passed.
