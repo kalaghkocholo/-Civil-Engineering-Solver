@@ -381,7 +381,7 @@ fn execute_contract_request(request: ContractRequest) -> Value {
                     },
                     "strain": {
                         "xx": point.strain_xx, "yy": point.strain_yy,
-                        "xy": point.engineering_gamma_xy
+                        "zz": point.strain_zz, "xy": point.engineering_gamma_xy
                     },
                     "equivalentStress": point.von_mises_pa
                 })).collect::<Vec<_>>()

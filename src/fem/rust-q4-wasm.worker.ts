@@ -1,6 +1,6 @@
 type ContractWasmModule = {
   default: () => Promise<unknown>;
-  solve_q4_plane_stress_contract: (requestJson: string) => string;
+  solve_q4_contract: (requestJson: string) => string;
 };
 
 type WorkerRequest = { id: number; requestJson: string };
@@ -23,7 +23,7 @@ async function getWasmModule(): Promise<ContractWasmModule> {
       const moduleUrl = new URL("wasm/rust-q4/civil_rust_wasm_q4_prototype.js", baseUrl).href;
       const imported = await import(/* @vite-ignore */ moduleUrl) as ContractWasmModule;
       if (typeof imported.default !== "function"
-        || typeof imported.solve_q4_plane_stress_contract !== "function") {
+        || typeof imported.solve_q4_contract !== "function") {
         throw new Error("Rust Q4 WebAssembly module does not expose the contract-v1 adapter.");
       }
       await imported.default();
@@ -44,7 +44,7 @@ workerScope.addEventListener("message", async (event: MessageEvent<WorkerRequest
       throw new Error("Rust Q4 WASM worker received a malformed request.");
     }
     const wasm = await getWasmModule();
-    const resultJson = wasm.solve_q4_plane_stress_contract(request.requestJson);
+    const resultJson = wasm.solve_q4_contract(request.requestJson);
     const result = JSON.parse(resultJson) as unknown;
     workerScope.postMessage({ id: request.id, ok: true, result });
   } catch (error) {

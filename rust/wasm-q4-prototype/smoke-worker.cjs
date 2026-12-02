@@ -47,7 +47,7 @@ try {
     resourceLimits: { maxDof: 100 },
     solverPreferences: { algorithm: "sparse-direct" }
   };
-  const envelope = JSON.parse(wasm.solve_q4_plane_stress_contract(JSON.stringify(request)));
+  const envelope = JSON.parse(wasm.solve_q4_contract(JSON.stringify(request)));
   if (envelope.status !== "completed") {
     throw new Error("Q4 contract solve failed: " + JSON.stringify(envelope.diagnostics));
   }
