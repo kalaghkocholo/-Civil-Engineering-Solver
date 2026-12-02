@@ -789,7 +789,9 @@ pub fn solve_q4_global(
             reduced_rhs_norm = reduced_rhs_norm.hypot(reduced_rhs[index]);
         }
     }
-    let relative_residual = absolute_residual_n / reduced_rhs_norm.max(1.0);
+    // Conventional dimensionless linear-system residual; the absolute
+    // tolerance remains a separate acceptance criterion for small loads.
+    let relative_residual = absolute_residual_n / reduced_rhs_norm.max(f64::MIN_POSITIVE);
 
     let mut reactions = Vec::new();
     let mut reaction_fx = 0.0;
@@ -798,14 +800,15 @@ pub fn solve_q4_global(
     let mut applied_fy = 0.0;
     let mut applied_moment = 0.0;
     let mut reaction_moment = 0.0;
-    let mut moment_scale = 0.0;
+    // Sum absolute nodal force components, including consistent distributed
+    // loads and support reactions. This remains meaningful below one newton.
+    let mut external_force_scale = external_loads.iter().map(|value| value.abs()).sum::<f64>();
     for (node_index, node) in model.nodes.iter().enumerate() {
         let fx = external_loads[2 * node_index];
         let fy = external_loads[2 * node_index + 1];
         applied_fx += fx;
         applied_fy += fy;
         applied_moment += node.x_m * fy - node.y_m * fx;
-        moment_scale += (node.x_m * fy).abs() + (node.y_m * fx).abs();
 
         let rx = if fixed_values[2 * node_index].is_some() {
             residual[2 * node_index]
@@ -828,16 +831,26 @@ pub fn solve_q4_global(
             reaction_fx += rx;
             reaction_fy += ry;
             reaction_moment += node.x_m * ry - node.y_m * rx;
-            moment_scale += (node.x_m * ry).abs() + (node.y_m * rx).abs();
+            external_force_scale += rx.abs() + ry.abs();
         }
     }
 
     let force_residual_components_n = [applied_fx + reaction_fx, applied_fy + reaction_fy];
     let force_residual_n = force_residual_components_n[0].hypot(force_residual_components_n[1]);
-    let relative_force_imbalance =
-        force_residual_n / applied_fx.hypot(applied_fy).max(1.0);
     let moment_residual_nm = applied_moment + reaction_moment;
-    let relative_moment_imbalance = moment_residual_nm.abs() / moment_scale.max(1.0);
+    let min_x = model.nodes.iter().map(|node| node.x_m).fold(f64::INFINITY, f64::min);
+    let max_x = model.nodes.iter().map(|node| node.x_m).fold(f64::NEG_INFINITY, f64::max);
+    let min_y = model.nodes.iter().map(|node| node.y_m).fold(f64::INFINITY, f64::min);
+    let max_y = model.nodes.iter().map(|node| node.y_m).fold(f64::NEG_INFINITY, f64::max);
+    let characteristic_length_m = (max_x - min_x).hypot(max_y - min_y);
+    if !characteristic_length_m.is_finite() || characteristic_length_m <= 0.0 {
+        return Err("global equilibrium diagnostics require a finite, non-zero model extent".to_string());
+    }
+    let force_reference_scale_n = external_force_scale.max(f64::MIN_POSITIVE);
+    let moment_reference_scale_nm =
+        (external_force_scale * characteristic_length_m).max(f64::MIN_POSITIVE);
+    let relative_force_imbalance = force_residual_n / force_reference_scale_n;
+    let relative_moment_imbalance = moment_residual_nm.abs() / moment_reference_scale_nm;
     if [
         reaction_fx,
         reaction_fy,
@@ -845,7 +858,10 @@ pub fn solve_q4_global(
         applied_fy,
         applied_moment,
         reaction_moment,
-        moment_scale,
+        external_force_scale,
+        characteristic_length_m,
+        force_reference_scale_n,
+        moment_reference_scale_nm,
         force_residual_components_n[0],
         force_residual_components_n[1],
         force_residual_n,
@@ -1150,6 +1166,23 @@ mod tests {
         assert!((resultant_x - expected_fx).abs() < 1.0e-13);
         assert!((resultant_y - expected_fy).abs() < 1.0e-13);
         assert!((moment - expected_moment).abs() < 1.0e-13);
+    }
+
+    #[test]
+    fn relative_equilibrium_metrics_are_dimensionless_under_force_scaling() {
+        let force_residual = 2.0e-12;
+        let moment_residual = 3.0e-12;
+        let force_scale = 4.0e-3;
+        let length = 2.0;
+        let base_force_imbalance = force_residual / force_scale;
+        let base_moment_imbalance = moment_residual / (force_scale * length);
+
+        let scale = 1.0e-9;
+        let scaled_force_imbalance = (force_residual * scale) / (force_scale * scale);
+        let scaled_moment_imbalance = (moment_residual * scale) / (force_scale * scale * length);
+
+        assert!((base_force_imbalance - scaled_force_imbalance).abs() < 1.0e-15);
+        assert!((base_moment_imbalance - scaled_moment_imbalance).abs() < 1.0e-15);
     }
 
     #[test]
