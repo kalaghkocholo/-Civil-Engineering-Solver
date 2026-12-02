@@ -119,6 +119,14 @@ try {
   assert.notEqual(envelopes.planeStrain.results.stresses[0].components.zz, 0);
   assert.equal(envelopes.planeStrain.results.strains[0].components.zz, 0);
   assert.equal(envelopes.resourceBenchmark.measurements.length, 3);
+  assert.equal(envelopes.crossEngineParity.length, 3,
+    "Three Rust/TypeScript parity cases must be included in the production browser evidence.");
+  for (const parity of envelopes.crossEngineParity) {
+    assert.ok(parity.comparedQuantities >= 50,
+      "Each cross-engine case must compare displacements, reactions, Gauss states, energy and equilibrium.");
+    assert.ok(parity.maximumNormalizedDifference <= 1,
+      "A Rust/TypeScript parity comparison exceeded its stated absolute/relative tolerance.");
+  }
 
   const measurements = envelopes.resourceBenchmark.measurements.map(measurement => {
     const memory = chromiumMemorySamples.get(measurement.divisions);
@@ -139,6 +147,7 @@ try {
 
   const resourceEvidence = {
     ...envelopes.resourceBenchmark,
+    crossEngineParity: envelopes.crossEngineParity,
     environment: {
       browserVersion: browser.version(),
       userAgent: await page.evaluate(() => navigator.userAgent),
@@ -151,6 +160,7 @@ try {
     mkdirSync(path.dirname(evidencePath), { recursive: true });
     writeFileSync(evidencePath, JSON.stringify(resourceEvidence, null, 2));
   }
+  console.log("Q4_CROSS_ENGINE_PARITY_JSON=" + JSON.stringify(envelopes.crossEngineParity));
   console.log("Q4_RESOURCE_BENCHMARK_EVIDENCE_JSON=" + JSON.stringify(resourceEvidence));
   console.log("Real Chromium browser Worker contract and resource benchmark passed.");
 } finally {
