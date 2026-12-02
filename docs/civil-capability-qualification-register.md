@@ -36,6 +36,7 @@ A green CI run establishes software/build health for the tested commit. It does 
 | CST-PCG | Sparse CST PCG | Experimental | Controlled sparse-solver evaluation for admissible SPD reduced systems | Robust preconditioning, larger-scale memory/performance and broader solver verification |
 | Q4-PCG | Sparse Q4 PCG | Experimental | Controlled evaluation for admissible SPD reduced systems | Conditioning robustness, broader fallback tests and resource qualification |
 | Q4-CHOL | Sparse Q4 Cholesky | Experimental | Explicit comparison path for supported SPD systems | Production-grade ordering/factorization, resource and wider numerical evidence |
+| Q4-AMD-ORDERING | SuiteSparse AMD 3.3.4 C/Emscripten WASM ordering | Experimental | Explicit optional ordering for supported SPD Q4 reduced matrices | Worker-inclusive performance and memory, irregular/larger meshes, production CSP/non-root deployment, repeated-run qualification; tested 12×4 Q4 case was slower than RCM |
 | Q4-ADAPT | Q4 refinement and adaptive solve utilities | Implemented; verified for stated cases | Controlled h-refinement studies on supported Q4 mesh topologies | Estimator effectivity, material-interface behavior, broader transfer and independent study |
 | Q8-2D | Q8 continuum kernel | Experimental | Research/benchmark runs through the documented kernel and contract-backed Worker API | Dedicated workspace, complete distorted-mesh evidence, broader solver/post-processing qualification |
 | Q9-MMS | Q9 MMS/quadrature comparison kernel | Experimental | Named Q9 MMS and 3×3/5×5 sensitivity studies only | Complete Q9 element/assembly/loads/mesh-quality/post-processing/project/UI qualification |
@@ -145,6 +146,18 @@ A green CI run establishes software/build health for the tested commit. It does 
 - **Open anomalies/risks:** Manager selection is not yet a comprehensive matrix-aware classification system; resource caps are software guards, not performance qualification.
 - **Owner/reviewer:** Civil project; numerical linear algebra reviewer TBD.
 - **Promotion decision:** Keep experimental; do not broaden solver eligibility without mathematical compatibility tests.
+
+### Q4-AMD-ORDERING — SuiteSparse AMD 3.3.4 C/WASM ordering
+
+- **Status:** Experimental; verified for the named native/WASM and browser-Worker fixtures.
+- **Intended use:** Explicit opt-in fill-reducing ordering of symmetric positive-definite Q4 reduced stiffness matrices before the existing TypeScript sparse Cholesky factor/solve.
+- **Excluded use:** Default ordering, general sparse factorization backend, indefinite/nonsymmetric matrices, 3D performance claims or production solver qualification.
+- **Evidence:** Dedicated workflow [46936225955](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955), artifact [15637094800](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955/artifacts/15637094800): native C and WASM smoke, actual SuiteSparse AMD 3.3.4 Node integration, 12×4 Q4 cantilever, nonconforming Q4/MPC case and real Chromium module-Worker smoke. A second execution is recorded in [run 46936832825](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936832825), artifact [15638815487](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936832825/artifacts/15638815487).
+- **Observed result:** In the first 12×4 Q4 cantilever run, AMD median total time was 13.664 ms versus RCM 10.022 ms and factor nonzeros/fill were 1607/678 versus RCM 1528/599. The second run again showed AMD slower than RCM (12.405 vs 7.066 ms). The graph-only fixture did not show a stable AMD win across runs. Keep RCM/default policy unchanged.
+- **Acceptance gates:** Worker-inclusive total timing; multiple Q4 sizes and irregular topologies; peak memory and WASM/JS memory; production CSP and non-root base path; cross-run stability; exact numerical equivalence and engineering equilibrium.
+- **Known limitations:** Browser smoke exercises ordering in a real Worker but not a full Q4 solve in that Worker. The Q4 benchmark invokes the actual WASM module in Node and uses the same TypeScript Cholesky numeric kernel for all orderings. No cooperative cancellation or enforceable memory budget is provided by this ordering module.
+- **Owner/reviewer:** Civil project; sparse numerical ordering reviewer TBD.
+- **Promotion decision:** Keep experimental/opt-in. Do not promote AMD or change the default ordering from the current evidence.
 
 ### Q4-ADAPT — Q4 refinement and adaptive solve
 
