@@ -13,7 +13,7 @@ try {
     if (message.type() === "error") pageErrors.push(message.text());
   });
   await page.goto("http://127.0.0.1:4173/rust/wasm-q4-prototype/browser-smoke.html", {
-    waitUntil: "networkidle"
+    waitUntil: "domcontentloaded"
   });
   await page.waitForFunction(
     () => document.body.dataset.status === "passed" || document.body.dataset.status === "failed",
