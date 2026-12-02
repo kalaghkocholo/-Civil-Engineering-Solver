@@ -210,7 +210,7 @@ function assertResourceEnvelope(
   peakWasmLinearMemoryBytes: number;
   relativeResidual: number;
   relativeForceImbalance: number;
-  relativeMomentImbalance: number;
+  momentResidualNm: number;
 } {
   const nodeCount = (divisions + 1) ** 2;
   const elementCount = divisions ** 2;
@@ -220,15 +220,16 @@ function assertResourceEnvelope(
   const peakWasmLinearMemoryBytes = diagnostics?.peakWasmLinearMemoryBytes;
   const runtimeMs = diagnostics?.runtimeMs;
   const relativeResidual = diagnostics?.relativeResidual;
-  const relativeForceImbalance = diagnostics?.relativeForceImbalance;
-  const relativeMomentImbalance = diagnostics?.relativeMomentImbalance;
+  const equilibrium = results?.equilibrium;
+  const relativeForceImbalance = equilibrium?.relativeForceImbalance;
+  const momentResidualNm = equilibrium?.momentResidualNm;
 
   if (envelope.status !== "completed" || !results || diagnostics?.converged !== true
     || results.displacements?.length !== nodeCount
     || results.stresses?.length !== elementCount * 4
     || results.strains?.length !== elementCount * 4
     || results.elementResults?.length !== elementCount
-    || results.elementResults.some(element => element.integrationPoints.length !== 4)
+    || results.elementResults.some(element => (element.integrationPoints?.length ?? 0) !== 4)
     || !Number.isSafeInteger(estimatedMemoryBytes)
     || (estimatedMemoryBytes as number) > RESOURCE_MAX_MEMORY_BYTES
     || !Number.isSafeInteger(peakWasmLinearMemoryBytes)
@@ -238,7 +239,7 @@ function assertResourceEnvelope(
     || typeof runtimeMs !== "number" || !Number.isFinite(runtimeMs) || runtimeMs <= 0
     || typeof relativeResidual !== "number" || !Number.isFinite(relativeResidual)
     || typeof relativeForceImbalance !== "number" || !Number.isFinite(relativeForceImbalance)
-    || typeof relativeMomentImbalance !== "number" || !Number.isFinite(relativeMomentImbalance)) {
+    || typeof momentResidualNm !== "number" || !Number.isFinite(momentResidualNm)) {
     throw new Error("Rust Q4 resource benchmark returned an invalid result for "
       + divisions + "x" + divisions + ": " + JSON.stringify(envelope));
   }
@@ -249,7 +250,7 @@ function assertResourceEnvelope(
     peakWasmLinearMemoryBytes: peakWasmLinearMemoryBytes as number,
     relativeResidual: relativeResidual as number,
     relativeForceImbalance: relativeForceImbalance as number,
-    relativeMomentImbalance: relativeMomentImbalance as number
+    momentResidualNm: momentResidualNm as number
   };
 }
 
@@ -282,7 +283,7 @@ async function runResourceBenchmark() {
       const estimatedMemorySamples: number[] = [];
       const residualSamples: number[] = [];
       const forceBalanceSamples: number[] = [];
-      const momentBalanceSamples: number[] = [];
+      const momentResidualSamples: number[] = [];
 
       for (let sample = 0; sample < RESOURCE_SAMPLE_COUNT; sample += 1) {
         const sampleRequest = makeStructuredResourceRequest(
@@ -302,7 +303,7 @@ async function runResourceBenchmark() {
         estimatedMemorySamples.push(metrics.estimatedMemoryBytes);
         residualSamples.push(metrics.relativeResidual);
         forceBalanceSamples.push(metrics.relativeForceImbalance);
-        momentBalanceSamples.push(metrics.relativeMomentImbalance);
+        momentResidualSamples.push(metrics.momentResidualNm);
       }
 
       measurements.push({
@@ -325,7 +326,7 @@ async function runResourceBenchmark() {
         pageJsHeapUsedBytesAfterLastSample: pageJsHeapUsedBytes(),
         relativeResidualMax: Math.max(...residualSamples),
         relativeForceImbalanceMax: Math.max(...forceBalanceSamples),
-        relativeMomentImbalanceMax: Math.max(...momentBalanceSamples)
+        momentResidualNmMax: Math.max(...momentResidualSamples)
       });
     } finally {
       window.clearInterval(heapSampler);
