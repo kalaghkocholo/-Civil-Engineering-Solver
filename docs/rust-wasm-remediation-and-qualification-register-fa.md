@@ -19,8 +19,8 @@
 
 | شناسه | یافته | اقدام | وضعیت |
 |---|---|---|---|
-| RUST-01 | مسیر B-bar دترمینان ژاکوبین را فقط در نقاط گاوس بررسی می‌کرد؛ هندسه‌ای ممکن است در هر چهار نقطه‌ی گاوس مثبت ولی در گوشه‌ی مرجع منفی باشد. | تابع مشترک `validate_q4_jacobian_domain` برای چهار گوشه و چهار نقطه‌ی گاوس اضافه شد؛ مسیرهای Q4 استاندارد و B-bar از آن استفاده می‌کنند. آزمون رگرسیون هم در سطح المان و هم حل‌گر سراسری اضافه شد. | <badge>Verified</badge> در Rust run 46935220132؛ ۳۳ تست native پاس شدند. |
-| RUST-02 | `Cargo.lock` فقط داخل CI تولید و در artifact نگهداری می‌شد؛ وابستگی‌های انتقالی در مخزن تثبیت نشده بودند. | Workflow طوری تغییر کرد که در صورت نبود lockfile آن را تولید و روی `main` commit کند؛ سپس تست و build فقط با `--locked` اجرا می‌شوند. | <badge>Verified</badge> lockfile در commit `c7bdeedbc512c8fb452b03b55b8481e5f3367c41` ثبت شد؛ Rust run 46935220132 با `--locked` موفق بود. SHA-256: `4b90f28eaaf295c4a930ae16aca3c24db05463d2442db03ad067e5a9c0febec4`. |
+| RUST-01 | مسیر B-bar دترمینان ژاکوبین را فقط در نقاط گاوس بررسی می‌کرد؛ هندسه‌ای ممکن است در هر چهار نقطه‌ی گاوس مثبت ولی در گوشه‌ی مرجع منفی باشد. | تابع مشترک `validate_q4_jacobian_domain` برای چهار گوشه و چهار نقطه‌ی گاوس اضافه شد؛ مسیرهای Q4 استاندارد و B-bar از آن استفاده می‌کنند. آزمون رگرسیون هم در سطح المان و هم حل‌گر سراسری اضافه شد. | **Verified** در Rust run 46935220132؛ ۳۳ تست native پاس شدند. |
+| RUST-02 | `Cargo.lock` فقط داخل CI تولید و در artifact نگهداری می‌شد؛ وابستگی‌های انتقالی در مخزن تثبیت نشده بودند. | Workflow طوری تغییر کرد که در صورت نبود lockfile آن را تولید و روی `main` commit کند؛ سپس تست و build فقط با `--locked` اجرا می‌شوند. | **Verified** lockfile در commit `c7bdeedbc512c8fb452b03b55b8481e5f3367c41` ثبت شد؛ Rust run 46935220132 با `--locked` موفق بود. SHA-256: `4b90f28eaaf295c4a930ae16aca3c24db05463d2442db03ad067e5a9c0febec4`. |
 | RUST-03 | اسناد مختلف از نظر وضعیت Plane-Strain MMS هماهنگ نبودند؛ fixture و آزمون مقایسه وجود داشت ولی برخی اسناد آن را هنوز «باز» می‌دانستند. | Benchmark Evidence Index، Capability Register، Traceability و Roadmap با شواهد موجود به‌روز شدند. | اصلاح اسناد ثبت شده است. |
 | RUST-04 | مستندات می‌گفتند `maxRuntimeMs` پس از حل بررسی می‌شود؛ کد فعلی در واقع درخواست دارای `maxRuntimeMs` یا `maxMemoryBytes` را پیش از شروع حل رد می‌کند. | README و اسناد شواهد با رفتار واقعی کد هم‌راستا شدند. | اصلاح اسناد ثبت شده است. |
 | RUST-05 | وجود Worker و قرارداد می‌توانست با «ادغام Production» اشتباه گرفته شود. | صریحاً ثبت شد که Rust در Registry تولیدی ثبت نشده و فقط API آزمایشی opt-in دارد. | مرز معماری حفظ و در اسناد روشن شد. |
@@ -32,7 +32,7 @@
 | P0 | sparse LLT، هدف wasm32، غیرفعال بودن Rayon | native probe، wasm32 release build، feature check | موفق در اجراهای ثبت‌شده |
 | P0b | Node Worker و ABI/JSON contract | حل sparse probe و یک Q4 contract request در Node Worker | موفق در run 46841015636 |
 | P0c | مرورگر و Worker واقعی | اجرای Chromium در Vite development server، بارگذاری web-target WASM و حل Q4 | موفق؛ Production CSP و base path هنوز باز |
-| P1 | صحت المان Q4 | توابع شکل، مشتقات، ژاکوبین، سختی، انرژی، مودهای صلب و آزمون‌های هندسی | شواهد موجود؛ آزمون جدید گوشه‌ی ژاکوبین منتظر CI |
+| P1 | صحت المان Q4 | توابع شکل، مشتقات، ژاکوبین، سختی، انرژی، مودهای صلب و آزمون‌های هندسی | شواهد موجود؛ آزمون گوشه‌ی ژاکوبین در Rust run 46935220132 پاس شد |
 | P2 | affine patch تک‌المانی | کرنش/تنش ثابت و نیروهای داخلی سازگار | موفق در gateهای Rust ثبت‌شده |
 | P3 | مونتاژ و حل سراسری sparse Q4 | دو المان، قیود جابه‌جایی غیرصفر، واکنش، residual، انرژی، تعادل، بار حجمی و traction چهار لبه | موفق در run 46844715748 |
 | P4 | JSON adapter مطابق Contract v1 | SI، node/material/element، nodal/body/edge loads، supports، quantity filtering و diagnostics | موفق در runهای ثبت‌شده؛ محدود به Q4 اعلام‌شده |
@@ -60,14 +60,14 @@
 
 ## ۵. دروازه‌های باز پیش از Production
 
-1. **اجرای اصلاحات فعلی — بسته شد:** Rust run 46935220132 آزمون منفی گوشه‌ی ژاکوبین را در مسیر محلی و سراسری B-bar اجرا کرد؛ Cargo.lock روی `main` ثبت شد؛ 33 تست native، wasm32 release build و Browser Worker همگی سبز شدند.
+1. **اجرای اصلاحات فعلی — بسته شد:** Rust run 46935220132 آزمون منفی گوشه‌ی ژاکوبین را در مسیر محلی و سراسری B-bar اجرا کرد؛ Cargo.lock روی `main` ثبت شد؛ 33 تست native، wasm32 release build و Browser Worker همگی سبز شدند. اسکریپت build محلی نیز در commit `90c213ea23f6944c7684f41f8b33afbeaf62ca0a` از بازتولید lockfile منع شد؛ CI جدید باید این تغییر اسکریپت را نیز تأیید کند.
 2. **هندسه‌ی اعوجاج‌یافته:** MMS و بررسی حساسیت روی خانواده‌های مستقل هندسه‌ی skew، trapezoidal، شدیداً اعوجاج‌یافته و نزدیک وارونگی؛ با ثبت کیفیت ژاکوبین، خطای جابه‌جایی، تنش، انرژی و تعادل.
 3. **B-bar:** آزمون رتبه/مدهای انرژی روی خانواده‌ی گسترده‌تری از هندسه‌ها و نسبت پواسون؛ آزمون‌های فعلی نبود مود اضافی را فقط برای موارد آزموده‌شده پشتیبانی می‌کنند.
 4. **QoI مستقل:** مقایسه‌ی stress tensor و strain energy با مرجع مستقل و قرارداد یکسان؛ مقایسه‌ی جابه‌جایی به‌تنهایی کافی نیست.
 5. **قرارداد بین دو موتور:** آزمون differential برای validation ورودی، بار مونتاژشده، واکنش، residual، formulation، Gauss state، واحدها و خطاهای ساختاریافته؛ از جمله edge numbering و معنای traction سراسری.
 6. **استقرار مرورگر:** اجرای Preview/Production واقعی با CSP و base path غیرریشه‌ای؛ صرف Vite dev-server کافی نیست.
 7. **منابع:** benchmark اندازه‌های کوچک/متوسط/بزرگ، median و P95 زمان، حافظه‌ی اوج، WASM linear memory، JS heap، bridge overhead و کیفیت پاسخ. محدودیت حافظه‌ی داخلی و cancellation مشارکتی هنوز پیاده‌سازی نشده‌اند.
-8. **مدیریت وابستگی:** تأیید commit واقعی `Cargo.lock`، اجرای `cargo test --locked` و `cargo build --locked` از همان lockfile و ثبت hash آن در evidence.
+8. **مدیریت وابستگی — بسته شد:** `Cargo.lock` در commit `c7bdeedbc512c8fb452b03b55b8481e5f3367c41` ثبت شد؛ Rust run 46935220132 هر دو `cargo test --locked` و `cargo build --locked` را اجرا کرد. SHA-256: `4b90f28eaaf295c4a930ae16aca3c24db05463d2442db03ad067e5a9c0febec4`. اسکریپت build محلی نیز اصلاح شد تا lockfile را بازتولید یا بازنویسی نکند.
 9. **تصمیم Promotion:** پس از تکمیل موارد بالا، مرور مستقل علمی/عددی و تصمیم صریح درباره‌ی محدوده‌ی intended use. تا آن زمان ثبت در Production Registry ممنوع می‌ماند.
 
 ## ۶. سیاست تفسیر نتیجه
