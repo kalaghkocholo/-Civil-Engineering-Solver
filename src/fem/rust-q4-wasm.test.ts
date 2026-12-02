@@ -199,30 +199,41 @@ describe("Rust Q4 browser Worker bridge", () => {
     await expect(promise).rejects.toThrow(/does not match the contract-v1 TypeScript estimate/);
   });
 
-  it("rejects completed results that exceed requested memory or runtime budgets", async () => {
+  it("rejects completed results above the requested memory budget", async () => {
     vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
-    const memoryInput = request();
-    memoryInput.resourceLimits.maxMemoryBytes = 1_000_000;
-    const memoryPromise = solveQ4WithRustWasm(memoryInput);
+    const input = request();
+    input.resourceLimits.maxMemoryBytes = 1_000_000;
+    const promise = solveQ4WithRustWasm(input);
+    const rejection = expect(promise).rejects.toThrow(/above the requested maxMemoryBytes/);
     await Promise.resolve();
-    const memoryWorker = MockWorker.instances[0];
-    const memoryPosted = memoryWorker.posted as { id: number };
-    memoryWorker.emit("message", { data: { id: memoryPosted.id, ok: true, result: result(memoryInput) } });
-    await expect(memoryPromise).rejects.toThrow(/above the requested maxMemoryBytes/);
+    const worker = MockWorker.instances[0];
+    if (!worker) {
+      await rejection;
+      throw new Error("Expected a Rust Q4 Worker for the memory-budget response test.");
+    }
+    const posted = worker.posted as { id: number };
+    worker.emit("message", { data: { id: posted.id, ok: true, result: result(input) } });
+    await rejection;
+  });
 
-    const runtimeInput = request();
-    runtimeInput.resourceLimits.maxRuntimeMs = 60_000;
-    const runtimePromise = solveQ4WithRustWasm(runtimeInput);
+  it("rejects completed results above the requested runtime budget", async () => {
+    vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
+    const input = request();
+    input.resourceLimits.maxRuntimeMs = 600_000;
+    const promise = solveQ4WithRustWasm(input);
+    const rejection = expect(promise).rejects.toThrow(/above the requested maxRuntimeMs/);
     await Promise.resolve();
-    await Promise.resolve();
-    const runtimeWorker = MockWorker.instances.at(-1);
-    if (!runtimeWorker) throw new Error("Expected a fresh Rust Q4 Worker for the runtime-budget test.");
-    const runtimePosted = runtimeWorker.posted as { id: number };
-    const slowResult = result(runtimeInput);
+    const worker = MockWorker.instances[0];
+    if (!worker) {
+      await rejection;
+      throw new Error("Expected a Rust Q4 Worker for the runtime-budget response test.");
+    }
+    const posted = worker.posted as { id: number };
+    const slowResult = result(input);
     if (!slowResult.results) throw new Error("Expected test result payload.");
-    slowResult.results.solverDiagnostics.runtimeMs = 60_001;
-    runtimeWorker.emit("message", { data: { id: runtimePosted.id, ok: true, result: slowResult } });
-    await expect(runtimePromise).rejects.toThrow(/above the requested maxRuntimeMs/);
+    slowResult.results.solverDiagnostics.runtimeMs = 600_001;
+    worker.emit("message", { data: { id: posted.id, ok: true, result: slowResult } });
+    await rejection;
   });
 
   it("rejects incomplete or non-finite completed result arrays", async () => {
