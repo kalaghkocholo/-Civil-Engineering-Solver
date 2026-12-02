@@ -4,6 +4,9 @@ use faer::sparse::{SparseColMat, Triplet};
 use faer::{Mat, Side};
 use wasm_bindgen::prelude::*;
 
+pub mod q4_global;
+pub use q4_global::*;
+
 const GAUSS_POINT: f64 = 0.57735026918962576451;
 const JACOBIAN_RELATIVE_TOLERANCE: f64 = 1.0e-12;
 

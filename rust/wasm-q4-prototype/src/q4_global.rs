@@ -1,0 +1,640 @@
+use std::collections::{HashMap, HashSet};
+
+use faer::sparse::linalg::solvers::{Llt, SymbolicLlt};
+use faer::sparse::{SparseColMat, Triplet};
+use faer::{Mat, Side};
+
+use crate::q4_plane_stress_stiffness;
+
+#[derive(Clone, Debug)]
+pub struct Q4GlobalNode {
+    pub id: String,
+    pub x_m: f64,
+    pub y_m: f64,
+}
+
+#[derive(Clone, Debug)]
+pub struct Q4GlobalMaterial {
+    pub id: String,
+    pub youngs_modulus_pa: f64,
+    pub poisson_ratio: f64,
+    pub thickness_m: f64,
+}
+
+#[derive(Clone, Debug)]
+pub struct Q4GlobalElement {
+    pub id: String,
+    pub node_ids: [String; 4],
+    pub material_id: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct Q4GlobalNodalLoad {
+    pub node_id: String,
+    pub fx_n: f64,
+    pub fy_n: f64,
+}
+
+#[derive(Clone, Debug)]
+pub struct Q4GlobalSupport {
+    pub node_id: String,
+    pub ux_m: Option<f64>,
+    pub uy_m: Option<f64>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Q4GlobalModel {
+    pub nodes: Vec<Q4GlobalNode>,
+    pub materials: Vec<Q4GlobalMaterial>,
+    pub elements: Vec<Q4GlobalElement>,
+    pub nodal_loads: Vec<Q4GlobalNodalLoad>,
+    pub supports: Vec<Q4GlobalSupport>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Q4GlobalSolveOptions {
+    pub max_dof: usize,
+    pub relative_residual_tolerance: f64,
+    pub absolute_residual_tolerance_n: f64,
+    pub force_balance_relative_tolerance: f64,
+    pub moment_balance_relative_tolerance: f64,
+}
+
+#[derive(Clone, Debug)]
+pub struct Q4GlobalDisplacement {
+    pub node_id: String,
+    pub ux_m: f64,
+    pub uy_m: f64,
+}
+
+#[derive(Clone, Debug)]
+pub struct Q4GlobalReaction {
+    pub node_id: String,
+    pub rx_n: f64,
+    pub ry_n: f64,
+}
+
+#[derive(Clone, Debug)]
+pub struct Q4GlobalSolveResult {
+    pub displacements: Vec<Q4GlobalDisplacement>,
+    pub reactions: Vec<Q4GlobalReaction>,
+    pub free_dof_count: usize,
+    pub fixed_dof_count: usize,
+    pub absolute_residual_n: f64,
+    pub relative_residual: f64,
+    pub strain_energy_j: f64,
+    pub force_residual_components_n: [f64; 2],
+    pub force_residual_n: f64,
+    pub relative_force_imbalance: f64,
+    pub moment_residual_nm: f64,
+    pub relative_moment_imbalance: f64,
+    pub converged: bool,
+}
+
+#[derive(Clone, Copy)]
+struct GlobalEntry {
+    row: usize,
+    column: usize,
+    value: f64,
+}
+
+fn validate_model(
+    model: &Q4GlobalModel,
+    options: Q4GlobalSolveOptions,
+) -> Result<(HashMap<String, usize>, HashMap<String, usize>), String> {
+    if model.nodes.len() < 4 || model.elements.is_empty() {
+        return Err("Q4 global model requires at least four nodes and one element".to_string());
+    }
+    let dof_count = model
+        .nodes
+        .len()
+        .checked_mul(2)
+        .ok_or_else(|| "degree-of-freedom count overflow".to_string())?;
+    if options.max_dof == 0 || dof_count > options.max_dof {
+        return Err(format!(
+            "model has {dof_count} DOFs, exceeding max_dof {}",
+            options.max_dof
+        ));
+    }
+    for (name, value) in [
+        ("relative residual tolerance", options.relative_residual_tolerance),
+        ("absolute residual tolerance", options.absolute_residual_tolerance_n),
+        ("force balance tolerance", options.force_balance_relative_tolerance),
+        ("moment balance tolerance", options.moment_balance_relative_tolerance),
+    ] {
+        if !value.is_finite() || value <= 0.0 {
+            return Err(format!("{name} must be finite and positive"));
+        }
+    }
+
+    let mut node_indices = HashMap::with_capacity(model.nodes.len());
+    for (index, node) in model.nodes.iter().enumerate() {
+        if node.id.trim().is_empty() || !node.x_m.is_finite() || !node.y_m.is_finite() {
+            return Err("node IDs must be non-empty and coordinates finite".to_string());
+        }
+        if node_indices.insert(node.id.clone(), index).is_some() {
+            return Err(format!("duplicate node ID {}", node.id));
+        }
+    }
+
+    let mut material_indices = HashMap::with_capacity(model.materials.len());
+    for (index, material) in model.materials.iter().enumerate() {
+        if material.id.trim().is_empty()
+            || !material.youngs_modulus_pa.is_finite()
+            || material.youngs_modulus_pa <= 0.0
+            || !material.poisson_ratio.is_finite()
+            || material.poisson_ratio <= -1.0
+            || material.poisson_ratio >= 0.5
+            || !material.thickness_m.is_finite()
+            || material.thickness_m <= 0.0
+        {
+            return Err(format!("invalid plane-stress material {}", material.id));
+        }
+        if material_indices.insert(material.id.clone(), index).is_some() {
+            return Err(format!("duplicate material ID {}", material.id));
+        }
+    }
+
+    let mut element_ids = HashSet::with_capacity(model.elements.len());
+    let mut referenced_nodes = HashSet::new();
+    for element in &model.elements {
+        if element.id.trim().is_empty() || !element_ids.insert(element.id.as_str()) {
+            return Err(format!("empty or duplicate element ID {}", element.id));
+        }
+        if !material_indices.contains_key(&element.material_id) {
+            return Err(format!(
+                "element {} references missing material {}",
+                element.id, element.material_id
+            ));
+        }
+        let mut local_nodes = HashSet::with_capacity(4);
+        for node_id in &element.node_ids {
+            if !node_indices.contains_key(node_id) {
+                return Err(format!(
+                    "element {} references missing node {}",
+                    element.id, node_id
+                ));
+            }
+            if !local_nodes.insert(node_id) {
+                return Err(format!("element {} repeats a node ID", element.id));
+            }
+            referenced_nodes.insert(node_id.clone());
+        }
+    }
+    if referenced_nodes.len() != model.nodes.len() {
+        return Err("orphan nodes are not supported by the initial Q4 global solver".to_string());
+    }
+
+    for load in &model.nodal_loads {
+        if !node_indices.contains_key(&load.node_id)
+            || !load.fx_n.is_finite()
+            || !load.fy_n.is_finite()
+        {
+            return Err(format!("invalid nodal load at node {}", load.node_id));
+        }
+    }
+
+    let mut supported_nodes = HashSet::with_capacity(model.supports.len());
+    let mut fixed_dof_count = 0usize;
+    for support in &model.supports {
+        if !node_indices.contains_key(&support.node_id) {
+            return Err(format!(
+                "support references missing node {}",
+                support.node_id
+            ));
+        }
+        if !supported_nodes.insert(support.node_id.as_str()) {
+            return Err(format!("duplicate support at node {}", support.node_id));
+        }
+        if support.ux_m.is_none() && support.uy_m.is_none() {
+            return Err(format!(
+                "support at node {} prescribes no displacement",
+                support.node_id
+            ));
+        }
+        if support.ux_m.is_some_and(|value| !value.is_finite())
+            || support.uy_m.is_some_and(|value| !value.is_finite())
+        {
+            return Err(format!(
+                "support at node {} has a non-finite prescribed displacement",
+                support.node_id
+            ));
+        }
+        fixed_dof_count += usize::from(support.ux_m.is_some());
+        fixed_dof_count += usize::from(support.uy_m.is_some());
+    }
+    if fixed_dof_count == 0 {
+        return Err("at least one prescribed displacement is required".to_string());
+    }
+    if fixed_dof_count >= dof_count {
+        return Err("the model must retain at least one free degree of freedom".to_string());
+    }
+
+    Ok((node_indices, material_indices))
+}
+
+pub fn solve_q4_plane_stress_global(
+    model: &Q4GlobalModel,
+    options: Q4GlobalSolveOptions,
+) -> Result<Q4GlobalSolveResult, String> {
+    let (node_indices, material_indices) = validate_model(model, options)?;
+    let dof_count = model.nodes.len() * 2;
+
+    let mut entries = Vec::with_capacity(model.elements.len() * 64);
+    for element in &model.elements {
+        let node_indices_for_element = [
+            node_indices[&element.node_ids[0]],
+            node_indices[&element.node_ids[1]],
+            node_indices[&element.node_ids[2]],
+            node_indices[&element.node_ids[3]],
+        ];
+        let coordinates = node_indices_for_element.map(|index| {
+            let node = &model.nodes[index];
+            [node.x_m, node.y_m]
+        });
+        let material = &model.materials[material_indices[&element.material_id]];
+        let local_stiffness = q4_plane_stress_stiffness(
+            coordinates,
+            material.youngs_modulus_pa,
+            material.poisson_ratio,
+            material.thickness_m,
+        )
+        .map_err(|error| format!("element {}: {error}", element.id))?;
+        let global_dofs = node_indices_for_element.map(|index| [2 * index, 2 * index + 1]);
+        for local_row in 0..8 {
+            for local_column in 0..8 {
+                let value = local_stiffness[local_row][local_column];
+                if value != 0.0 {
+                    entries.push(GlobalEntry {
+                        row: global_dofs[local_row / 2][local_row % 2],
+                        column: global_dofs[local_column / 2][local_column % 2],
+                        value,
+                    });
+                }
+            }
+        }
+    }
+
+    let mut external_loads = vec![0.0; dof_count];
+    for load in &model.nodal_loads {
+        let node_index = node_indices[&load.node_id];
+        external_loads[2 * node_index] += load.fx_n;
+        external_loads[2 * node_index + 1] += load.fy_n;
+    }
+
+    let mut fixed_values = vec![None; dof_count];
+    for support in &model.supports {
+        let node_index = node_indices[&support.node_id];
+        if let Some(value) = support.ux_m {
+            fixed_values[2 * node_index] = Some(value);
+        }
+        if let Some(value) = support.uy_m {
+            fixed_values[2 * node_index + 1] = Some(value);
+        }
+    }
+
+    let mut free_index = vec![None; dof_count];
+    let mut free_dof_count = 0usize;
+    for dof in 0..dof_count {
+        if fixed_values[dof].is_none() {
+            free_index[dof] = Some(free_dof_count);
+            free_dof_count += 1;
+        }
+    }
+    if free_dof_count == 0 {
+        return Err("the model has no free degrees of freedom".to_string());
+    }
+
+    let mut reduced_rhs = vec![0.0; free_dof_count];
+    for dof in 0..dof_count {
+        if let Some(index) = free_index[dof] {
+            reduced_rhs[index] = external_loads[dof];
+        }
+    }
+
+    let mut reduced_triplets: Vec<Triplet<usize, usize, f64>> = Vec::new();
+    for entry in &entries {
+        match (free_index[entry.row], free_index[entry.column]) {
+            (Some(row), Some(column)) => {
+                if row <= column {
+                    reduced_triplets.push(Triplet::new(row, column, entry.value));
+                }
+            }
+            (Some(row), None) => {
+                if let Some(prescribed_value) = fixed_values[entry.column] {
+                    reduced_rhs[row] -= entry.value * prescribed_value;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let reduced_matrix =
+        SparseColMat::<usize, f64>::try_new_from_triplets(
+            free_dof_count,
+            free_dof_count,
+            &reduced_triplets,
+        )
+        .map_err(|error| format!("failed to assemble reduced sparse stiffness: {error:?}"))?;
+    let symbolic = SymbolicLlt::try_new(reduced_matrix.symbolic(), Side::Upper)
+        .map_err(|error| format!("sparse symbolic LLT failed: {error:?}"))?;
+    let factor = Llt::try_new_with_symbolic(symbolic, reduced_matrix.as_ref(), Side::Upper)
+        .map_err(|error| {
+            format!(
+                "reduced stiffness is not positive definite; check supports and connectivity: {error:?}"
+            )
+        })?;
+
+    let mut rhs_matrix = Mat::from_fn(free_dof_count, 1, |row, _| reduced_rhs[row]);
+    factor.solve_in_place(rhs_matrix.as_mut());
+    let mut displacement = vec![0.0; dof_count];
+    for dof in 0..dof_count {
+        if let Some(value) = fixed_values[dof] {
+            displacement[dof] = value;
+        } else if let Some(index) = free_index[dof] {
+            displacement[dof] = rhs_matrix[(index, 0)];
+        }
+    }
+    if displacement.iter().any(|value| !value.is_finite()) {
+        return Err("sparse LLT produced a non-finite displacement".to_string());
+    }
+
+    let mut internal_forces = vec![0.0; dof_count];
+    for entry in &entries {
+        internal_forces[entry.row] += entry.value * displacement[entry.column];
+    }
+    let residual: Vec<f64> = internal_forces
+        .iter()
+        .zip(&external_loads)
+        .map(|(internal, external)| internal - external)
+        .collect();
+
+    let mut absolute_residual_squared = 0.0;
+    let mut reduced_rhs_squared = 0.0;
+    for dof in 0..dof_count {
+        if let Some(index) = free_index[dof] {
+            absolute_residual_squared += residual[dof] * residual[dof];
+            reduced_rhs_squared += reduced_rhs[index] * reduced_rhs[index];
+        }
+    }
+    let absolute_residual_n = absolute_residual_squared.sqrt();
+    let relative_residual = absolute_residual_n / reduced_rhs_squared.sqrt().max(1.0);
+
+    let mut reactions = Vec::new();
+    let mut reaction_fx = 0.0;
+    let mut reaction_fy = 0.0;
+    let mut applied_fx = 0.0;
+    let mut applied_fy = 0.0;
+    let mut applied_moment = 0.0;
+    let mut reaction_moment = 0.0;
+    let mut moment_scale = 0.0;
+    for (node_index, node) in model.nodes.iter().enumerate() {
+        let fx = external_loads[2 * node_index];
+        let fy = external_loads[2 * node_index + 1];
+        applied_fx += fx;
+        applied_fy += fy;
+        applied_moment += node.x_m * fy - node.y_m * fx;
+        moment_scale += (node.x_m * fy).abs() + (node.y_m * fx).abs();
+
+        let rx = if fixed_values[2 * node_index].is_some() {
+            residual[2 * node_index]
+        } else {
+            0.0
+        };
+        let ry = if fixed_values[2 * node_index + 1].is_some() {
+            residual[2 * node_index + 1]
+        } else {
+            0.0
+        };
+        if fixed_values[2 * node_index].is_some()
+            || fixed_values[2 * node_index + 1].is_some()
+        {
+            reactions.push(Q4GlobalReaction {
+                node_id: node.id.clone(),
+                rx_n: rx,
+                ry_n: ry,
+            });
+            reaction_fx += rx;
+            reaction_fy += ry;
+            reaction_moment += node.x_m * ry - node.y_m * rx;
+            moment_scale += (node.x_m * ry).abs() + (node.y_m * rx).abs();
+        }
+    }
+
+    let force_residual_components_n = [applied_fx + reaction_fx, applied_fy + reaction_fy];
+    let force_residual_n = force_residual_components_n[0].hypot(force_residual_components_n[1]);
+    let relative_force_imbalance =
+        force_residual_n / applied_fx.hypot(applied_fy).max(1.0);
+    let moment_residual_nm = applied_moment + reaction_moment;
+    let relative_moment_imbalance = moment_residual_nm.abs() / moment_scale.max(1.0);
+
+    let strain_energy_j = 0.5
+        * displacement
+            .iter()
+            .zip(&internal_forces)
+            .map(|(value, force)| value * force)
+            .sum::<f64>();
+    if !strain_energy_j.is_finite() || strain_energy_j < -1.0e-10 {
+        return Err("global strain energy is non-finite or negative".to_string());
+    }
+
+    let converged = (absolute_residual_n <= options.absolute_residual_tolerance_n
+        || relative_residual <= options.relative_residual_tolerance)
+        && relative_force_imbalance <= options.force_balance_relative_tolerance
+        && relative_moment_imbalance <= options.moment_balance_relative_tolerance;
+
+    let displacements = model
+        .nodes
+        .iter()
+        .enumerate()
+        .map(|(node_index, node)| Q4GlobalDisplacement {
+            node_id: node.id.clone(),
+            ux_m: displacement[2 * node_index],
+            uy_m: displacement[2 * node_index + 1],
+        })
+        .collect();
+
+    Ok(Q4GlobalSolveResult {
+        displacements,
+        reactions,
+        free_dof_count,
+        fixed_dof_count: dof_count - free_dof_count,
+        absolute_residual_n,
+        relative_residual,
+        strain_energy_j: strain_energy_j.max(0.0),
+        force_residual_components_n,
+        force_residual_n,
+        relative_force_imbalance,
+        moment_residual_nm,
+        relative_moment_imbalance,
+        converged,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn affine_displacement(x: f64, y: f64) -> [f64; 2] {
+        [
+            1.0e-4 + 2.0e-5 * x - 1.0e-5 * y,
+            -2.0e-4 + 3.0e-5 * x + 4.0e-5 * y,
+        ]
+    }
+
+    fn two_element_patch_model() -> (Q4GlobalModel, Vec<f64>) {
+        let nodes = vec![
+            Q4GlobalNode { id: "n1".into(), x_m: 0.0, y_m: 0.0 },
+            Q4GlobalNode { id: "n2".into(), x_m: 2.0, y_m: 0.0 },
+            Q4GlobalNode { id: "n3".into(), x_m: 4.0, y_m: 0.0 },
+            Q4GlobalNode { id: "n4".into(), x_m: 0.0, y_m: 1.0 },
+            Q4GlobalNode { id: "n5".into(), x_m: 2.0, y_m: 1.0 },
+            Q4GlobalNode { id: "n6".into(), x_m: 4.0, y_m: 1.0 },
+        ];
+        let material = Q4GlobalMaterial {
+            id: "m1".into(),
+            youngs_modulus_pa: 210.0e9,
+            poisson_ratio: 0.3,
+            thickness_m: 0.01,
+        };
+        let elements = vec![
+            Q4GlobalElement {
+                id: "e1".into(),
+                node_ids: ["n1", "n2", "n5", "n4"].map(str::to_string),
+                material_id: "m1".into(),
+            },
+            Q4GlobalElement {
+                id: "e2".into(),
+                node_ids: ["n2", "n3", "n6", "n5"].map(str::to_string),
+                material_id: "m1".into(),
+            },
+        ];
+
+        let mut expected_internal = vec![0.0; nodes.len() * 2];
+        for element in &elements {
+            let indices = element.node_ids.map(|id| {
+                nodes.iter().position(|node| node.id == id).unwrap()
+            });
+            let coordinates = indices.map(|index| [nodes[index].x_m, nodes[index].y_m]);
+            let stiffness =
+                q4_plane_stress_stiffness(coordinates, material.youngs_modulus_pa, material.poisson_ratio, material.thickness_m).unwrap();
+            let local_displacement: [f64; 8] = indices
+                .iter()
+                .flat_map(|index| affine_displacement(nodes[*index].x_m, nodes[*index].y_m))
+                .collect::<Vec<_>>()
+                .try_into()
+                .unwrap();
+            for local_row in 0..8 {
+                let global_node = indices[local_row / 2];
+                let global_dof = 2 * global_node + local_row % 2;
+                for local_column in 0..8 {
+                    expected_internal[global_dof] +=
+                        stiffness[local_row][local_column] * local_displacement[local_column];
+                }
+            }
+        }
+
+        let nodal_loads = vec![
+            Q4GlobalNodalLoad {
+                node_id: "n3".into(),
+                fx_n: expected_internal[4],
+                fy_n: expected_internal[5],
+            },
+            Q4GlobalNodalLoad {
+                node_id: "n6".into(),
+                fx_n: expected_internal[10],
+                fy_n: expected_internal[11],
+            },
+        ];
+        let supports = vec![
+            Q4GlobalSupport {
+                node_id: "n1".into(),
+                ux_m: Some(affine_displacement(0.0, 0.0)[0]),
+                uy_m: Some(affine_displacement(0.0, 0.0)[1]),
+            },
+            Q4GlobalSupport {
+                node_id: "n4".into(),
+                ux_m: Some(affine_displacement(0.0, 1.0)[0]),
+                uy_m: Some(affine_displacement(0.0, 1.0)[1]),
+            },
+        ];
+        (
+            Q4GlobalModel {
+                nodes,
+                materials: vec![material],
+                elements,
+                nodal_loads,
+                supports,
+            },
+            expected_internal,
+        )
+    }
+
+    #[test]
+    fn two_element_sparse_assembly_solves_affine_patch_with_nonzero_prescribed_values() {
+        let (model, expected_internal) = two_element_patch_model();
+        assert!(expected_internal[2].abs() < 1.0e-5);
+        assert!(expected_internal[3].abs() < 1.0e-5);
+        assert!(expected_internal[8].abs() < 1.0e-5);
+        assert!(expected_internal[9].abs() < 1.0e-5);
+
+        let result = solve_q4_plane_stress_global(
+            &model,
+            Q4GlobalSolveOptions {
+                max_dof: 100,
+                relative_residual_tolerance: 1.0e-10,
+                absolute_residual_tolerance_n: 1.0e-7,
+                force_balance_relative_tolerance: 1.0e-10,
+                moment_balance_relative_tolerance: 1.0e-10,
+            },
+        )
+        .unwrap();
+
+        assert!(result.converged, "global solve did not meet residual/equilibrium tolerances");
+        assert_eq!(result.displacements.len(), 6);
+        for node in &model.nodes {
+            let expected = affine_displacement(node.x_m, node.y_m);
+            let actual = result
+                .displacements
+                .iter()
+                .find(|value| value.node_id == node.id)
+                .unwrap();
+            assert!((actual.ux_m - expected[0]).abs() < 1.0e-11);
+            assert!((actual.uy_m - expected[1]).abs() < 1.0e-11);
+        }
+
+        assert_eq!(result.reactions.len(), 2);
+        for support in &model.supports {
+            let reaction = result
+                .reactions
+                .iter()
+                .find(|value| value.node_id == support.node_id)
+                .unwrap();
+            let node_index = model.nodes.iter().position(|node| node.id == support.node_id).unwrap();
+            assert!((reaction.rx_n - expected_internal[2 * node_index]).abs() < 1.0e-4);
+            assert!((reaction.ry_n - expected_internal[2 * node_index + 1]).abs() < 1.0e-4);
+        }
+        assert!(result.relative_residual < 1.0e-10);
+        assert!(result.relative_force_imbalance < 1.0e-10);
+        assert!(result.relative_moment_imbalance < 1.0e-10);
+        assert!(result.strain_energy_j > 0.0);
+    }
+
+    #[test]
+    fn global_solver_rejects_underconstrained_model() {
+        let (mut model, _) = two_element_patch_model();
+        model.supports.clear();
+        let error = solve_q4_plane_stress_global(
+            &model,
+            Q4GlobalSolveOptions {
+                max_dof: 100,
+                relative_residual_tolerance: 1.0e-10,
+                absolute_residual_tolerance_n: 1.0e-7,
+                force_balance_relative_tolerance: 1.0e-10,
+                moment_balance_relative_tolerance: 1.0e-10,
+            },
+        )
+        .unwrap_err();
+        assert!(error.contains("prescribed displacement"));
+    }
+}
