@@ -539,17 +539,18 @@ mod tests {
         }
 
         let nodal_loads = vec![
-            Q4GlobalNodalLoad {
-                node_id: "n3".into(),
-                fx_n: expected_internal[4],
-                fy_n: expected_internal[5],
-            },
-            Q4GlobalNodalLoad {
-                node_id: "n6".into(),
-                fx_n: expected_internal[10],
-                fy_n: expected_internal[11],
-            },
-        ];
+            ("n2", 2usize),
+            ("n3", 4usize),
+            ("n5", 8usize),
+            ("n6", 10usize),
+        ]
+        .into_iter()
+        .map(|(node_id, dof)| Q4GlobalNodalLoad {
+            node_id: node_id.into(),
+            fx_n: expected_internal[dof],
+            fy_n: expected_internal[dof + 1],
+        })
+        .collect();
         let supports = vec![
             Q4GlobalSupport {
                 node_id: "n1".into(),
@@ -577,11 +578,6 @@ mod tests {
     #[test]
     fn two_element_sparse_assembly_solves_affine_patch_with_nonzero_prescribed_values() {
         let (model, expected_internal) = two_element_patch_model();
-        assert!(expected_internal[2].abs() < 1.0e-5);
-        assert!(expected_internal[3].abs() < 1.0e-5);
-        assert!(expected_internal[8].abs() < 1.0e-5);
-        assert!(expected_internal[9].abs() < 1.0e-5);
-
         let result = solve_q4_plane_stress_global(
             &model,
             Q4GlobalSolveOptions {
