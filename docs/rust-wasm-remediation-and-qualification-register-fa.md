@@ -24,6 +24,7 @@
 | RUST-03 | اسناد مختلف از نظر وضعیت Plane-Strain MMS هماهنگ نبودند؛ fixture و آزمون مقایسه وجود داشت ولی برخی اسناد آن را هنوز «باز» می‌دانستند. | Benchmark Evidence Index، Capability Register، Traceability و Roadmap با شواهد موجود به‌روز شدند. | اصلاح اسناد ثبت شده است. |
 | RUST-04 | مستندات می‌گفتند `maxRuntimeMs` پس از حل بررسی می‌شود؛ کد فعلی در واقع درخواست دارای `maxRuntimeMs` یا `maxMemoryBytes` را پیش از شروع حل رد می‌کند. | README و اسناد شواهد با رفتار واقعی کد هم‌راستا شدند. | اصلاح اسناد ثبت شده است. |
 | RUST-05 | وجود Worker و قرارداد می‌توانست با «ادغام Production» اشتباه گرفته شود. | صریحاً ثبت شد که Rust در Registry تولیدی ثبت نشده و فقط API آزمایشی opt-in دارد. | مرز معماری حفظ و در اسناد روشن شد. |
+| RUST-07 | نسخه‌ی کامپایلر Rust در CI روی `stable` شناور بود؛ lockfile به‌تنهایی نسخه‌ی compiler را تثبیت نمی‌کند. | فایل ریشه‌ی `rust-toolchain.toml` با Rust `1.100.1` و هدف `wasm32-unknown-unknown` اضافه شد؛ Workflow از action نسخه‌دار `dtolnay/rust-toolchain@1.100.1` استفاده می‌کند. | کد ثبت شده؛ اجرای Rust workflow با toolchain پین‌شده در انتظار نتیجه است. |
 | RUST-06 | دو اختلاف قرارداد میان TypeScript و Rust وجود داشت: پذیرش toleranceهای نسبی خارج از `(0,1)` و quantity تکراری در Rust. | Rust اکنون همان بازه‌ی tolerance و یکتایی quantityهای TypeScript را enforce می‌کند؛ آزمون‌های منفی برای residual، force-balance، absolute residual و quantity تکراری اضافه شد. | **Verified** در Rust run 46935491360؛ ۳۴ تست native، WASM release، build script محلی و Chromium Worker موفق شدند. |
 
 ## ۳. نقشه‌ی دروازه‌های فنی و شواهد
