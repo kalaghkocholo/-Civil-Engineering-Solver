@@ -119,9 +119,9 @@ The current CI workflow ignores Markdown/documentation-only changes. This index 
 ### P0c — browser Worker integration
 
 - The opt-in main-thread API is `src/fem/rust-q4-wasm.ts`; the dedicated module Worker is `src/fem/rust-q4-wasm.worker.ts`. It lazily loads the generated web-target wasm-bindgen module from `public/wasm/rust-q4/`, validates contract-v1 envelopes, enforces a timeout and exposes explicit disposal.
-- Browser-target ES module bindings were generated and retained in [run 46841803794](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46841803794), artifact [15585420754](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46841803794/artifacts/15585420754).
-- Unit tests cover successful response validation, mismatched envelopes, timeout termination and non-Q4 rejection; TypeScript validation, all unit/integration tests and the production bundle passed in [CI run 46842522112](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46842522112). These are mocked-worker/build checks only.
-- **Still open:** execute the worker in a real browser (including the deployed base path/CSP), verify WASM fetch/instantiation and deterministic Q4 results. Timeout/disposal terminate the Worker; the synchronous Rust solve cannot be cooperatively interrupted once started.
+- Real Chromium loaded the web-target module from the Vite-served public path, instantiated WASM inside the dedicated browser Worker and executed the Q4 contract-v1 affine tension case. It verified the complete result envelope, four displacements, four Gauss-point stresses and four integration points in [run 46843741371](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46843741371), artifact [15584309457](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46843741371/artifacts/15584309457).
+- TypeScript validation, unit/integration tests and production bundling passed in [CI run 46843741603](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46843741603). The browser job pins Playwright 1.65.1, which supports the Ubuntu 26.04 runner image.
+- **Still open:** production preview/deployment path and CSP qualification, including a non-root base path. Timeout/disposal terminate the Worker; the synchronous Rust solve cannot be cooperatively interrupted once started.
 
 ### P5 — global MMS and TypeScript cross-engine qualification
 
