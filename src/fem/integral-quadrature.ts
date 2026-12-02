@@ -56,7 +56,7 @@ export function integrateAdaptiveGaussLegendre(integrand:string,a:number,b:numbe
    totalEvaluations++;validationEvaluations++;
    return{x,value};
   });
-  const magnitudes=samples.map(sample=>Math.abs(sample.value)).sort((x,y)=>x-y),medianMagnitude=magnitudes[2];
+  const magnitudes=samples.map(sample=>Math.abs(sample.value)).sort((x,y)=>x-y),medianMagnitude=magnitudes[8];
   for(let i=1;i<samples.length;i++){
    const jump=Math.abs(samples[i].value-samples[i-1].value);
    if(jump>0.5*Math.max(medianMagnitude,1e-12)){
