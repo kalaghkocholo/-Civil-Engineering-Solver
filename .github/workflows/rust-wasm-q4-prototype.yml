@@ -13,6 +13,7 @@ on:
       - "package.json"
       - "package-lock.json"
       - "vercel.json"
+      - "vite.config.ts"
       - "rust-toolchain.toml"
       - ".github/workflows/rust-wasm-q4-prototype.yml"
       - "!rust/wasm-q4-prototype/**/*.md"
@@ -99,6 +100,9 @@ jobs:
       - name: Generate Node.js bindings
         run: wasm-bindgen --target nodejs --out-dir rust/wasm-q4-prototype/pkg rust/wasm-q4-prototype/target/wasm32-unknown-unknown/release/civil_rust_wasm_q4_prototype.wasm
 
+      - name: Verify the Node binding preserves the compiled WASM memory ceiling
+        run: node rust/wasm-q4-prototype/verify-wasm-memory.mjs rust/wasm-q4-prototype/pkg/civil_rust_wasm_q4_prototype_bg.wasm
+
       - name: Install application dependencies for the Vercel-style build
         run: npm ci
 
@@ -177,21 +181,30 @@ jobs:
           test -s public/wasm/rust-q4/civil_rust_wasm_q4_prototype.js
           test -s public/wasm/rust-q4/civil_rust_wasm_q4_prototype_bg.wasm
 
-      - name: Start Vite development server
+      - name: Build production preview with a non-root base path
+        env:
+          CIVIL_Q4_SMOKE_BUILD: "1"
+        run: npm run build -- --base=/civil-q4-preview/
+
+      - name: Start production preview with the exact Vercel CSP headers
+        env:
+          CIVIL_Q4_SMOKE_BASE_PATH: /civil-q4-preview/
         run: |
-          npm run dev -- --host 127.0.0.1 --port 4173 --strictPort > "${{ runner.temp }}/vite-rust-q4.log" 2>&1 &
-          echo $! > "${{ runner.temp }}/vite-rust-q4.pid"
+          node rust/wasm-q4-prototype/serve-rust-q4-preview.mjs > "${{ runner.temp }}/rust-q4-preview.log" 2>&1 &
+          echo $! > "${{ runner.temp }}/rust-q4-preview.pid"
           for attempt in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:4173/rust/wasm-q4-prototype/browser-smoke.html > /dev/null; then
+            if curl --fail --silent http://127.0.0.1:4173/civil-q4-preview/rust/wasm-q4-prototype/browser-smoke.html > /dev/null; then
               exit 0
             fi
             sleep 1
           done
-          cat "${{ runner.temp }}/vite-rust-q4.log"
+          cat "${{ runner.temp }}/rust-q4-preview.log"
           exit 1
 
-      - name: Execute Rust Q4 contract and resource benchmark in real Chromium
+      - name: Execute production Rust Q4 Worker and resource benchmark in real Chromium
         env:
+          CIVIL_Q4_SMOKE_BASE_PATH: /civil-q4-preview/
+          CIVIL_Q4_REQUIRE_CSP: "1"
           Q4_RESOURCE_BENCHMARK_EVIDENCE_PATH: ${{ runner.temp }}/rust-q4-resource-benchmark-evidence.json
         run: node rust/wasm-q4-prototype/run-browser-smoke.mjs
 
@@ -203,9 +216,9 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Stop Vite development server
+      - name: Stop production preview server
         if: always()
         run: |
-          if [ -f "${{ runner.temp }}/vite-rust-q4.pid" ]; then
-            kill "$(cat "${{ runner.temp }}/vite-rust-q4.pid")" || true
+          if [ -f "${{ runner.temp }}/rust-q4-preview.pid" ]; then
+            kill "$(cat "${{ runner.temp }}/rust-q4-preview.pid")" || true
           fi

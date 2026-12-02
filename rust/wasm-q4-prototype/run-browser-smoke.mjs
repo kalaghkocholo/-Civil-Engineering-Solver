@@ -77,9 +77,24 @@ try {
   page.on("console", message => {
     if (message.type() === "error") pageErrors.push(message.text());
   });
-  await page.goto("http://127.0.0.1:4173/rust/wasm-q4-prototype/browser-smoke.html", {
-    waitUntil: "domcontentloaded"
-  });
+  const origin = process.env.CIVIL_Q4_SMOKE_ORIGIN ?? "http://127.0.0.1:4173";
+  const basePath = process.env.CIVIL_Q4_SMOKE_BASE_PATH ?? "/";
+  const normalizedBasePath = basePath.endsWith("/") ? basePath : basePath + "/";
+  const smokeUrl = new URL(
+    normalizedBasePath + "rust/wasm-q4-prototype/browser-smoke.html",
+    origin
+  );
+  const response = await page.goto(smokeUrl.href, { waitUntil: "domcontentloaded" });
+  assert.equal(response?.status(), 200, "Production browser smoke page must return HTTP 200.");
+  if (process.env.CIVIL_Q4_REQUIRE_CSP === "1") {
+    const csp = response?.headers()["content-security-policy"] ?? "";
+    assert.ok(csp.includes("script-src 'self' 'wasm-unsafe-eval'"),
+      "Vercel CSP must allow same-origin scripts and WebAssembly compilation.");
+    assert.ok(csp.includes("worker-src 'self'"),
+      "Vercel CSP must allow the same-origin module Worker.");
+    assert.ok(csp.includes("connect-src 'self'"),
+      "Vercel CSP must allow same-origin WASM module loading.");
+  }
   await page.waitForFunction(
     () => document.body.dataset.status === "passed" || document.body.dataset.status === "failed",
     null,

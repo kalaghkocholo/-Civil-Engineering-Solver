@@ -82,4 +82,5 @@ wasm-bindgen --target web --out-dir "$OUT_DIR" \
 
 test -s "$OUT_DIR/civil_rust_wasm_q4_prototype.js"
 test -s "$OUT_DIR/civil_rust_wasm_q4_prototype_bg.wasm"
+node "$ROOT/rust/wasm-q4-prototype/verify-wasm-memory.mjs" "$OUT_DIR/civil_rust_wasm_q4_prototype_bg.wasm"
 echo "Rust Q4 browser WebAssembly module written to $OUT_DIR"
