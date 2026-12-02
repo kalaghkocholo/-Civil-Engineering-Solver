@@ -122,7 +122,7 @@ jobs:
       - name: Install pinned Playwright and Chromium
         run: |
           npm install --no-save --package-lock=false playwright@1.56.1
-          npx playwright install --with-deps chromium
+          npx playwright install chromium
 
       - name: Download browser-target Rust WASM artifact
         uses: actions/download-artifact@v4
