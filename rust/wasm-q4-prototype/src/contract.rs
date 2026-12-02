@@ -500,8 +500,8 @@ pub fn solve_q4_plane_stress_contract(request_json: &str) -> Result<String, JsVa
 mod tests {
     use super::*;
 
-    fn valid_request() -> ContractRequest {
-        let request = json!({
+    fn valid_request_json() -> Value {
+        json!({
             "requestId": "rust-q4-contract-test",
             "model": {
                 "contractVersion": 1,
@@ -544,8 +544,11 @@ mod tests {
             },
             "resourceLimits": { "maxDof": 100 },
             "solverPreferences": { "algorithm": "sparse-direct" }
-        });
-        serde_json::from_value(request).unwrap()
+        })
+    }
+
+    fn valid_request() -> ContractRequest {
+        serde_json::from_value(valid_request_json()).unwrap()
     }
 
     #[test]
@@ -634,7 +637,7 @@ mod tests {
 
     #[test]
     fn contract_v1_requires_both_prescribed_displacement_components_to_be_present() {
-        let mut value = serde_json::to_value(valid_request()).unwrap();
+        let mut value = valid_request_json();
         value["model"]["model"]["supports"][0].as_object_mut().unwrap().remove("ux");
         let error = serde_json::from_value::<ContractRequest>(value)
             .err()
