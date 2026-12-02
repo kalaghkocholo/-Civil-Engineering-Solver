@@ -20,9 +20,18 @@ worker.once("message", payload => {
     assert.ok(Math.abs(payload.values[0] - 1 / 11) < 1e-12, "first solution component differs from reference");
     assert.ok(Math.abs(payload.values[1] - 7 / 11) < 1e-12, "second solution component differs from reference");
     assert.ok(Number.isFinite(payload.values[2]) && payload.values[2] < 1e-12, "residual is not within tolerance");
+    assert.equal(payload.contract && payload.contract.status, "completed", "Q4 contract adapter did not complete");
+    assert.equal(payload.contract.requestId, "node-worker-q4-contract-smoke");
+    assert.equal(payload.contract.displacements.length, 4);
+    assert.equal(payload.contract.stressCount, 4);
+    assert.equal(payload.contract.gaussPointCount, 4);
+    assert.equal(payload.contract.converged, true);
+    const topRight = payload.contract.displacements.find(value => value.entityId === "n3");
+    assert.ok(Math.abs(topRight.ux - 1.0e-4) < 1.0e-12, "WASM Q4 displacement differs from affine reference");
+    assert.ok(Math.abs(topRight.uy + 3.0e-5) < 1.0e-12, "WASM Q4 transverse displacement differs from affine reference");
     receivedResult = true;
     clearTimeout(timeout);
-    console.log("Node Worker WASM sparse-LLT ABI smoke passed.");
+    console.log("Node Worker WASM sparse-LLT and Q4 contract-v1 solve smoke passed.");
   } catch (error) {
     console.error(error);
     process.exitCode = 1;

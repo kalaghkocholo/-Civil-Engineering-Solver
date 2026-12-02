@@ -463,8 +463,8 @@ mod tests {
                         { "id": "e1", "nodes": ["n1", "n2", "n3", "n4"], "material": "steel" }
                     ],
                     "loads": [
-                        { "node": "n2", "fx": 115384.61538461539, "fy": 0.0 },
-                        { "node": "n3", "fx": 115384.61538461539, "fy": 0.0 }
+                        { "node": "n2", "fx": 105000.0, "fy": 0.0 },
+                        { "node": "n3", "fx": 105000.0, "fy": 0.0 }
                     ],
                     "supports": [
                         { "node": "n1", "ux": 0.0, "uy": 0.0 },
@@ -492,9 +492,21 @@ mod tests {
         assert_eq!(response["modelId"], "single-q4-tension");
         assert_eq!(response["engine"]["engineId"], ENGINE_ID);
         assert_eq!(response["status"], "completed");
-        assert_eq!(response["results"]["displacements"].as_array().unwrap().len(), 4);
+        let displacements = response["results"]["displacements"].as_array().unwrap();
+        assert_eq!(displacements.len(), 4);
+        let right_bottom = displacements.iter().find(|value| value["entityId"] == "n2").unwrap();
+        let right_top = displacements.iter().find(|value| value["entityId"] == "n3").unwrap();
+        assert!((right_bottom["ux"].as_f64().unwrap() - 1.0e-4).abs() < 1.0e-12);
+        assert!(right_bottom["uy"].as_f64().unwrap().abs() < 1.0e-12);
+        assert!((right_top["ux"].as_f64().unwrap() - 1.0e-4).abs() < 1.0e-12);
+        assert!((right_top["uy"].as_f64().unwrap() + 3.0e-5).abs() < 1.0e-12);
         assert_eq!(response["results"]["reactions"].as_array().unwrap().len(), 2);
         assert_eq!(response["results"]["stresses"].as_array().unwrap().len(), 4);
+        for stress in response["results"]["stresses"].as_array().unwrap() {
+            assert!((stress["components"]["xx"].as_f64().unwrap() - 21.0e6).abs() < 1.0e-4);
+            assert!(stress["components"]["yy"].as_f64().unwrap().abs() < 1.0e-4);
+            assert!(stress["components"]["xy"].as_f64().unwrap().abs() < 1.0e-4);
+        }
         assert_eq!(response["results"]["strains"].as_array().unwrap().len(), 4);
         assert_eq!(response["results"]["elementResults"][0]["integrationPoints"].as_array().unwrap().len(), 4);
         assert!(response["results"]["solverDiagnostics"]["converged"].as_bool().unwrap());
