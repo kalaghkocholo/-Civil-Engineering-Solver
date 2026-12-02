@@ -18,7 +18,7 @@ const ENGINE_ID: &str = "rust-faer-q4";
 const ENGINE_VERSION: &str = "0.1.0";
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ContractRequest {
     request_id: String,
     model: ContractModelEnvelope,
@@ -30,7 +30,7 @@ struct ContractRequest {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ContractModelEnvelope {
     contract_version: u32,
     model_id: String,
@@ -40,7 +40,7 @@ struct ContractModelEnvelope {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ContractAnalysis {
     #[serde(rename = "type")]
     analysis_type: String,
@@ -51,7 +51,7 @@ struct ContractAnalysis {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ContractQ4Model {
     nodes: Vec<ContractNode>,
     materials: Vec<ContractMaterial>,
@@ -65,6 +65,7 @@ struct ContractQ4Model {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ContractEdgeTraction {
     id: String,
     element: String,
@@ -74,6 +75,7 @@ struct ContractEdgeTraction {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ContractBodyForce {
     id: String,
     element: String,
@@ -82,6 +84,7 @@ struct ContractBodyForce {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ContractNode {
     id: String,
     x: f64,
@@ -89,6 +92,7 @@ struct ContractNode {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ContractMaterial {
     id: String,
     #[serde(rename = "E")]
@@ -98,6 +102,7 @@ struct ContractMaterial {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ContractElement {
     id: String,
     nodes: [String; 4],
@@ -105,6 +110,7 @@ struct ContractElement {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ContractLoad {
     node: String,
     fx: f64,
@@ -120,6 +126,7 @@ where
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ContractSupport {
     node: String,
     #[serde(deserialize_with = "deserialize_required_option")]
@@ -129,7 +136,7 @@ struct ContractSupport {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ContractTolerances {
     relative_residual: f64,
     #[serde(default)]
@@ -138,7 +145,7 @@ struct ContractTolerances {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ContractResourceLimits {
     max_dof: usize,
     #[serde(default)]
@@ -148,6 +155,7 @@ struct ContractResourceLimits {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ContractSolverPreferences {
     algorithm: String,
     #[serde(default)]
@@ -648,6 +656,80 @@ mod tests {
         assert_eq!(response["status"], "completed");
         assert!(response["results"]["solverDiagnostics"]["converged"].as_bool().unwrap());
         assert_eq!(response["results"]["stresses"].as_array().unwrap().len(), 4);
+    }
+
+    #[test]
+    fn contract_v1_json_boundary_maps_camel_case_element_actions_into_the_physical_solution() {
+        fn solve_json(value: Value) -> Value {
+            let request_json = serde_json::to_string(&value).unwrap();
+            let request: ContractRequest = serde_json::from_str(&request_json)
+                .expect("TypeScript-shaped contract JSON must deserialize");
+            execute_contract_request(request)
+        }
+
+        let baseline = solve_json(valid_request_json());
+        assert_eq!(baseline["status"], "completed");
+
+        let mut traction_json = valid_request_json();
+        traction_json["model"]["model"]["edgeTractions"] = json!([{
+            "id": "top-traction",
+            "element": "e1",
+            "edge": 2,
+            "tx": 100.0,
+            "ty": -50.0
+        }]);
+        let traction_request: ContractRequest = serde_json::from_str(
+            &serde_json::to_string(&traction_json).unwrap()
+        ).unwrap();
+        assert_eq!(traction_request.model.model.edge_tractions.len(), 1);
+        let traction_result = execute_contract_request(traction_request);
+        assert_eq!(traction_result["status"], "completed");
+        assert_ne!(
+            traction_result["results"]["displacements"],
+            baseline["results"]["displacements"],
+            "camelCase edgeTractions must alter the physical solution"
+        );
+
+        let mut body_force_json = valid_request_json();
+        body_force_json["model"]["model"]["bodyForces"] = json!([{
+            "id": "gravity",
+            "element": "e1",
+            "bx": 2.0,
+            "by": -3.0
+        }]);
+        let body_force_request: ContractRequest = serde_json::from_str(
+            &serde_json::to_string(&body_force_json).unwrap()
+        ).unwrap();
+        assert_eq!(body_force_request.model.model.body_forces.len(), 1);
+        let body_force_result = execute_contract_request(body_force_request);
+        assert_eq!(body_force_result["status"], "completed");
+        assert_ne!(
+            body_force_result["results"]["displacements"],
+            baseline["results"]["displacements"],
+            "camelCase bodyForces must alter the physical solution"
+        );
+    }
+
+    #[test]
+    fn contract_v1_rejects_misspelled_or_snake_case_element_action_fields() {
+        let mut snake_case = valid_request_json();
+        snake_case["model"]["model"]["edge_tractions"] = json!([]);
+        let error = serde_json::from_str::<ContractRequest>(
+            &serde_json::to_string(&snake_case).unwrap()
+        ).expect_err("snake_case field must not be silently ignored");
+        assert!(error.to_string().contains("edge_tractions"));
+
+        let mut misspelled_action = valid_request_json();
+        misspelled_action["model"]["model"]["bodyForces"] = json!([{
+            "id": "gravity",
+            "element": "e1",
+            "bx": 2.0,
+            "b_y": -3.0
+        }]);
+        let error = serde_json::from_str::<ContractRequest>(
+            &serde_json::to_string(&misspelled_action).unwrap()
+        ).expect_err("misspelled body-force component must be rejected");
+        assert!(error.to_string().contains("b_y"));
     }
 
     #[test]
