@@ -119,7 +119,9 @@ describe("Rust Q4 browser Worker bridge", () => {
     const posted = worker.posted as { id: number };
     const malformed = result(input);
     if (!malformed.results) throw new Error("Expected test result payload.");
-    malformed.results.solverDiagnostics.estimatedMemoryBytes += 1;
+    const estimatedMemoryBytes = malformed.results.solverDiagnostics.estimatedMemoryBytes;
+    if (estimatedMemoryBytes === undefined) throw new Error("Expected an estimated memory diagnostic.");
+    malformed.results.solverDiagnostics.estimatedMemoryBytes = estimatedMemoryBytes + 1;
     worker.emit("message", { data: { id: posted.id, ok: true, result: malformed } });
     await expect(promise).rejects.toThrow(/does not match the contract-v1 TypeScript estimate/);
   });
