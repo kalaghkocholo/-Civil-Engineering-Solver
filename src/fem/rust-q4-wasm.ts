@@ -143,6 +143,9 @@ function validateQ4ResultData(result: Record<string, unknown>, expected: {
   if (memoryBudget !== undefined && expectedMemoryBytes > memoryBudget) {
     throw new Error("Rust Q4 WASM completed a solve above the requested maxMemoryBytes budget.");
   }
+  if (memoryBudget !== undefined && (peakWasmLinearMemoryBytes as number) > memoryBudget) {
+    throw new Error("Rust Q4 WASM actual linear-memory high-water is above the requested maxMemoryBytes budget.");
+  }
   const runtimeBudget = expected.request.resourceLimits.maxRuntimeMs;
   if (runtimeBudget !== undefined && (solverDiagnostics.runtimeMs as number) > runtimeBudget) {
     throw new Error("Rust Q4 WASM completed a solve above the requested maxRuntimeMs budget.");
@@ -256,6 +259,7 @@ function parseWorkerResponse(
 }
 
 let worker: Worker | undefined;
+let workerMemoryHighWaterBytes: number | undefined;
 let nextRequestId = 1;
 const pending = new Map<number, PendingRequest>();
 let solveQueue: Promise<void> = Promise.resolve();
@@ -278,6 +282,7 @@ function failWorker(instance: Worker, error: Error): void {
     return;
   }
   worker = undefined;
+  workerMemoryHighWaterBytes = undefined;
   instance.terminate();
   rejectAll(error);
 }
@@ -317,7 +322,20 @@ function getWorker(): Worker {
     }
     clearTimeout(request.timeout);
     pending.delete(response.id);
-    request.resolve(response.result as SolverResultEnvelope);
+    const result = response.result as SolverResultEnvelope;
+    if (result.status === "completed") {
+      const reportedMemoryBytes = result.results?.solverDiagnostics?.peakWasmLinearMemoryBytes;
+      if (typeof reportedMemoryBytes === "number") {
+        workerMemoryHighWaterBytes = Math.max(workerMemoryHighWaterBytes ?? 0, reportedMemoryBytes);
+      }
+    } else {
+      // A non-completed solve may have allocated before returning its diagnostic status.
+      // Recycle the instance so the next request starts from a known memory baseline.
+      if (worker === instance) worker = undefined;
+      workerMemoryHighWaterBytes = undefined;
+      instance.terminate();
+    }
+    request.resolve(result);
   });
   instance.addEventListener("error", event => {
     failWorker(instance, new Error(event.message || "Rust Q4 WASM worker failed."));
@@ -340,6 +358,16 @@ async function executeRustQ4Request(
   requestJson: string,
   generation: number
 ): Promise<SolverResultEnvelope> {
+  const memoryBudget = request.resourceLimits.maxMemoryBytes;
+  if (memoryBudget !== undefined
+    && workerMemoryHighWaterBytes !== undefined
+    && workerMemoryHighWaterBytes > memoryBudget) {
+    // A previous solve may have grown the persistent Worker beyond this request's budget.
+    // Reinitialize before dispatch rather than rejecting a model that would fit in a fresh instance.
+    worker?.terminate();
+    worker = undefined;
+    workerMemoryHighWaterBytes = undefined;
+  }
   return new Promise((resolve, reject) => {
     let id: number;
     try {
@@ -432,4 +460,5 @@ export function disposeRustQ4WasmWorker(): void {
   rejectAll(new Error("Rust Q4 WASM worker was disposed."));
   worker?.terminate();
   worker = undefined;
+  workerMemoryHighWaterBytes = undefined;
 }
