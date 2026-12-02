@@ -132,6 +132,65 @@ mod tests {
         [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]
     }
 
+    // Independent test-only Jacobi diagonalization. This does not reuse the
+    // production sparse LLT factorization or the projected Cholesky rank test.
+    fn symmetric_eigenvalues_8(mut matrix: [[f64; 8]; 8]) -> [f64; 8] {
+        let scale = matrix.iter().flatten().map(|value| value.abs()).fold(1.0, f64::max);
+        for _ in 0..4096 {
+            let mut p = 0;
+            let mut q = 1;
+            let mut largest = 0.0_f64;
+            for row in 0..8 {
+                for column in (row + 1)..8 {
+                    let candidate = matrix[row][column].abs();
+                    if candidate > largest {
+                        largest = candidate;
+                        p = row;
+                        q = column;
+                    }
+                }
+            }
+            if largest <= 1.0e-14 * scale {
+                break;
+            }
+
+            let app = matrix[p][p];
+            let aqq = matrix[q][q];
+            let apq = matrix[p][q];
+            let tau = (aqq - app) / (2.0 * apq);
+            let t = if tau >= 0.0 {
+                1.0 / (tau + tau.hypot(1.0))
+            } else {
+                -1.0 / (-tau + tau.hypot(1.0))
+            };
+            let cosine = 1.0 / (1.0 + t * t).sqrt();
+            let sine = t * cosine;
+
+            for index in 0..8 {
+                if index == p || index == q {
+                    continue;
+                }
+                let aip = matrix[index][p];
+                let aiq = matrix[index][q];
+                matrix[index][p] = cosine * aip - sine * aiq;
+                matrix[p][index] = matrix[index][p];
+                matrix[index][q] = sine * aip + cosine * aiq;
+                matrix[q][index] = matrix[index][q];
+            }
+            matrix[p][p] = app - t * apq;
+            matrix[q][q] = aqq + t * apq;
+            matrix[p][q] = 0.0;
+            matrix[q][p] = 0.0;
+        }
+
+        let mut eigenvalues = [0.0; 8];
+        for index in 0..8 {
+            eigenvalues[index] = matrix[index][index];
+        }
+        eigenvalues.sort_by(f64::total_cmp);
+        eigenvalues
+    }
+
     #[test]
     fn plane_strain_bbar_stiffness_is_symmetric_and_has_three_rigid_modes() {
         let stiffness = q4_plane_strain_bbar_stiffness(unit_square(), 210.0e9, 0.3, 0.01).unwrap();
@@ -209,6 +268,17 @@ mod tests {
         assert_eq!(deformational.len(), 5, "Q4 must have five deformational modes");
 
         let scale = stiffness.iter().flatten().map(|v| v.abs()).fold(1.0_f64, f64::max);
+
+        // Independently inspect the complete 8x8 spectrum: exactly three
+        // near-zero rigid-body eigenvalues and five positive deformational modes.
+        let eigenvalues = symmetric_eigenvalues_8(*stiffness);
+        let eigen_scale = eigenvalues.iter().map(|value| value.abs()).fold(1.0_f64, f64::max);
+        let eigen_tolerance = 1.0e-8 * eigen_scale;
+        assert!(eigenvalues[..3].iter().all(|value| value.abs() <= eigen_tolerance),
+            "expected three rigid-body eigenvalues, got {eigenvalues:?}");
+        assert!(eigenvalues[3..].iter().all(|value| *value > eigen_tolerance),
+            "expected five positive deformational eigenvalues, got {eigenvalues:?}");
+
         let mut reduced = [[0.0; 5]; 5];
         for i in 0..5 {
             for j in 0..5 {
@@ -245,10 +315,12 @@ mod tests {
             unit_square(),
             [[0.0, 0.0], [1.4, 0.1], [1.2, 1.1], [-0.1, 0.9]],
             [[0.0, 0.0], [1.8, 0.0], [1.25, 1.0], [-0.15, 0.85]],
+            [[0.0, 0.0], [2.5, 0.2], [1.2, 1.0], [-0.4, 0.7]],
+            [[0.0, 0.0], [3.0, 0.0], [2.8, 0.5], [-0.2, 1.0]],
         ];
         // Include a near-incompressible material point without reaching the
         // singular constitutive limit nu = 0.5.
-        for poisson_ratio in [0.3, 0.45, 0.49] {
+        for poisson_ratio in [0.3, 0.45, 0.49, 0.499] {
             for nodes in geometries {
                 let stiffness = q4_plane_strain_bbar_stiffness(
                     nodes, 210.0e9, poisson_ratio, 0.01
