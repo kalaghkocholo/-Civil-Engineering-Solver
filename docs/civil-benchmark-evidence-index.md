@@ -112,7 +112,7 @@ The current CI workflow ignores Markdown/documentation-only changes. This index 
 
 ### P4 — contract-v1 JSON adapter
 
-- Implementation: `rust/wasm-q4-prototype/src/contract.rs`; wasm-bindgen export `solve_q4_plane_stress_contract`.
+- Implementation: `rust/wasm-q4-prototype/src/contract.rs`; primary wasm-bindgen export `solve_q4_contract` (the legacy plane-stress-only export is retained for compatibility).
 - Accepts a plain contract-v1 SI request and returns a contract-v1 result envelope. It maps nodes, isotropic materials, Q4 connectivity, nodal loads, constant edge tractions, constant body forces and prescribed nodal displacements to the independent Rust global solver.
 - It emits requested displacements, reactions, Gauss-point stress/strain, element integration-point records, strain energy, equilibrium and solver diagnostics.
 - Native adapter tests and the Node Worker end-to-end Q4 contract smoke passed in [run 46841015636](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46841015636), artifact [15583597880](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46841015636/artifacts/15583597880).
