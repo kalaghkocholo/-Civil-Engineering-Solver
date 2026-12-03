@@ -226,12 +226,20 @@ fn elapsed_ms(started: std::time::Instant) -> f64 {
     started.elapsed().as_secs_f64() * 1000.0
 }
 
-fn estimate_q4_solver_memory_bytes(node_count: usize, element_count: usize) -> Option<u64> {
-    // Conservative preflight estimate: 1 MiB fixed overhead, a dense full-matrix
-    // allowance covering sparse LLT/LU fill, two 64-entry-per-element assembly buffers,
-    // and linear working/result storage. This is not a hard process-memory cap.
+fn estimate_q4_solver_memory_bytes(
+    node_count: usize,
+    element_count: usize,
+    algorithm: Q4GlobalSolverAlgorithm,
+) -> Option<u64> {
+    // Algorithm-aware conservative preflight: LLT uses an upper-triangle fill
+    // allowance; general sparse LU uses a full-matrix allowance. Both include
+    // assembly and linear result storage. This is not a hard process-memory cap.
     let dof_count = (node_count as u128).checked_mul(2)?;
-    let factor_entries = dof_count.checked_mul(dof_count)?;
+    let factor_entries = match algorithm {
+        Q4GlobalSolverAlgorithm::SparseLlt =>
+            dof_count.checked_mul(dof_count.checked_add(1)?)?.checked_div(2)?,
+        Q4GlobalSolverAlgorithm::SparseLu => dof_count.checked_mul(dof_count)?,
+    };
     let factor_bytes = factor_entries.checked_mul(32)?;
     let assembly_bytes = (element_count as u128).checked_mul(64)?.checked_mul(64)?;
     let dof_bytes = dof_count.checked_mul(256)?;
@@ -343,6 +351,7 @@ fn execute_contract_request(request: ContractRequest) -> Value {
     let estimated_memory_bytes = match estimate_q4_solver_memory_bytes(
         request.model.model.nodes.len(),
         request.model.model.elements.len(),
+        solver_algorithm,
     ) {
         Some(value) => value,
         None => return failure(request_id, model_id, "resource-limit", "memory-estimate-overflow",
@@ -517,7 +526,7 @@ fn execute_contract_request(request: ContractRequest) -> Value {
         "absoluteResidual": solved.absolute_residual_n,
         "runtimeMs": runtime_ms,
         "estimatedMemoryBytes": estimated_memory_bytes,
-        "memoryEstimateMethod": "conservative-q4-preflight-estimate-v1",
+        "memoryEstimateMethod": "conservative-q4-preflight-estimate-v2",
         "converged": solved.converged
     });
     if !solved.converged {
@@ -903,7 +912,7 @@ mod tests {
         assert!(response["results"]["solverDiagnostics"]["estimatedMemoryBytes"].as_u64().unwrap() > 0);
         assert_eq!(
             response["results"]["solverDiagnostics"]["memoryEstimateMethod"],
-            "conservative-q4-preflight-estimate-v1"
+            "conservative-q4-preflight-estimate-v2"
         );
 
         let mut request = valid_request();
