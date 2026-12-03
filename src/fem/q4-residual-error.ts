@@ -244,8 +244,8 @@ export function estimateQ4ResidualContributions(
       const applied = (tractionByElementEdge.get(`${owner.elementId}:${owner.edge}`) ?? [])
         .reduce((sum, item) => [sum[0] + item.tx, sum[1] + item.ty] as [number, number], [0, 0] as [number, number]);
       const supportA = supports.get(edge.nodeA), supportB = supports.get(edge.nodeB);
-      const evaluateX = supportA?.ux == null && supportB?.ux == null;
-      const evaluateY = supportA?.uy == null && supportB?.uy == null;
+      const evaluateX = !(supportA?.ux != null && supportB?.ux != null);
+      const evaluateY = !(supportA?.uy != null && supportB?.uy != null);
       let integral = 0;
       for (const s of [-GAUSS, GAUSS]) {
         const [xi, eta] = edgeNatural(owner.edge, s);
