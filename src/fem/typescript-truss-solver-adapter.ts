@@ -21,6 +21,7 @@ export class TypeScriptTrussSolverAdapter implements SolverEngineAdapter {
     contractVersions: [SOLVER_CONTRACT_VERSION],
     dimensions: [2],
     elementFamilies: ["truss-2d"],
+    solverAlgorithms: { "truss-2d": ["dense-direct"] },
     formulations: [],
     analysisTypes: ["linear-static"],
     matrixClasses: ["spd"],
