@@ -159,7 +159,7 @@ export function estimateQ4ResidualContributions(
     const state = result.elements[element.id];
     const material = materialById.get(element.material);
     if (!state || state.integrationPoints.length !== 4) throw new Error(`Q4 residual estimator requires four Gauss-point results for ${element.id}.`);
-    if (!material || !(material.E > 0) || !(material.thickness > 0)) throw new Error(`Q4 residual estimator has invalid material data for ${element.id}.`);
+    if (!material || !Number.isFinite(material.E) || !(material.E > 0) || !Number.isFinite(material.thickness) || !(material.thickness > 0)) throw new Error(`Q4 residual estimator has invalid material data for ${element.id}.`);
     if (!(state.area > 0) || !Number.isFinite(state.area)) throw new Error(`Q4 residual estimator requires positive area for ${element.id}.`);
     let diameter = 0;
     for (const [a, b] of EDGE_NODES) {
@@ -178,6 +178,7 @@ export function estimateQ4ResidualContributions(
     const by = body.reduce((sum, force) => sum + force.by, 0);
     let residualSquared = 0;
     for (const point of state.integrationPoints) {
+      if (!Number.isFinite(point.determinantJ) || point.determinantJ <= 0) throw new Error(`Q4 residual estimator found an invalid Gauss Jacobian for ${element.id}.`);
       const divergence = physicalStressDivergence(model, element, result, point.xi, point.eta);
       const rx = divergence[0] + bx, ry = divergence[1] + by;
       residualSquared += (rx * rx + ry * ry) * point.determinantJ * material.thickness / material.E;
@@ -187,7 +188,7 @@ export function estimateQ4ResidualContributions(
 
   const tractionByElementEdge = new Map<string, PlaneStressQ4EdgeTraction2D[]>();
   for (const traction of model.edgeTractions ?? []) {
-    if (!elementById.has(traction.element) || !Number.isFinite(traction.tx) || !Number.isFinite(traction.ty)) {
+    if (!elementById.has(traction.element) || !Number.isInteger(traction.edge) || traction.edge < 0 || traction.edge > 3\n      || !Number.isFinite(traction.tx) || !Number.isFinite(traction.ty)) {
       throw new Error("Q4 residual estimator found an invalid edge traction record.");
     }
     const key = `${traction.element}:${traction.edge}`;
