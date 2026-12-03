@@ -20,6 +20,7 @@ import {
 } from "./solver-registry";
 import { TypeScriptContinuumSolverAdapter } from "./typescript-solver-adapter";
 import { TypeScriptTrussSolverAdapter } from "./typescript-truss-solver-adapter";
+import { RustQ4WasmSolverAdapter } from "./rust-q4-wasm-adapter";
 
 export type SolverExecution = {
   scopeAssessment: SolverModelScopeAssessment;
@@ -174,10 +175,11 @@ export async function executeSolverRequest(
   };
 }
 
-/** Current Civil registry. Experimental TypeScript continuum support stays opt-in. */
+/** Current Civil registry. Experimental engines require explicit opt-in; TypeScript remains the default continuum engine. */
 export function createCivilSolverRegistry(): SolverEngineRegistry {
   const registry = new SolverEngineRegistry();
   registry.register(new TypeScriptTrussSolverAdapter(), { priority: 100 });
   registry.register(new TypeScriptContinuumSolverAdapter(), { priority: 100 });
+  registry.register(new RustQ4WasmSolverAdapter(), { priority: 200 });
   return registry;
 }
