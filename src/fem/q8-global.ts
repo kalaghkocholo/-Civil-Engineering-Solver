@@ -34,12 +34,15 @@ export type Q8GlobalAssembly = {
     area: number;
   }>;
   externalResultant: { x: number; y: number };
+  externalLoadMagnitude: number;
 };
 export type Q8GlobalSolveResult = {
   displacement: Record<string, { ux: number; uy: number }>;
   reactions: Record<string, { rx: number; ry: number }>;
   solver: { method: "sparse-cholesky"; relativeResidual: number; dimension: number; factorNonzeros: number };
   forceBalance: { x: number; y: number; resultant: number };
+  forceBalanceReference: number;
+  relativeForceBalance: number | null;
   momentBalance: ReturnType<typeof computePlanarMomentBalance>;
   freeDofResidual: number;
   dofAccounting: { nodalDofs: number; dirichletConstrainedDofs: number; solverDofs: number };
@@ -229,7 +232,7 @@ export function assembleQ8GlobalSystem(
     for (let i = 0; i < 16; i++) for (let j = 0; j < 16; j++) add(stiffness, dofs[i], dofs[j], matrices.stiffness[i][j]);
     elementData.set(element.id, { dofs, nodes, material, area: matrices.area });
   }
-  const externalResultant = { x: 0, y: 0 };
+  const externalResultant = { x: 0, y: 0 };\n  let externalLoadMagnitude = 0;
   const tractionIds = new Set<string>();
   for (const action of model.edgeTractions ?? []) {
     if (tractionIds.has(action.id) || ![action.tx, action.ty].every(Number.isFinite)) throw new Error("Q8 traction IDs must be unique and components finite.");
@@ -237,7 +240,7 @@ export function assembleQ8GlobalSystem(
     const element = validateBoundaryAction(action.id, action.element, action.edge, elementById, edgeUse);
     const data = elementData.get(element.id)!;
     const result = addEdgeLoad(force, data.dofs, data.nodes, action.edge, data.material, action.tx, action.ty, undefined, boundaryIntegrationOrder);
-    externalResultant.x += result.x; externalResultant.y += result.y;
+    externalResultant.x += result.x; externalResultant.y += result.y;\n    externalLoadMagnitude += result.loadMagnitude;
   }
   const pressureIds = new Set<string>();
   for (const action of model.edgePressures ?? []) {
@@ -278,10 +281,10 @@ export function assembleQ8GlobalSystem(
     const dof = nodeIndex.get(load.node);
     if (dof === undefined || ![load.fx, load.fy].every(Number.isFinite)) throw new Error("Q8 nodal load references a missing node or has non-finite force.");
     force[2 * dof] += load.fx; force[2 * dof + 1] += load.fy;
-    externalResultant.x += load.fx; externalResultant.y += load.fy;
+    externalResultant.x += load.fx; externalResultant.y += load.fy;\n    externalLoadMagnitude += Math.hypot(load.fx, load.fy);
   }
   if (force.some(value => !Number.isFinite(value))) throw new Error("Q8 global force vector contains non-finite values.");
-  return { stiffness, force, dofCount, nodeIndex, elementData, externalResultant };
+  if (!Number.isFinite(externalLoadMagnitude)) throw new Error("Q8 external load magnitude overflowed to a non-finite value.");\n  return { stiffness, force, dofCount, nodeIndex, elementData, externalResultant, externalLoadMagnitude };
 }
 
 function gauss5Points(): { xi: number; eta: number; weight: number }[] {
@@ -406,7 +409,7 @@ export function solveQ8_2D(
   return {
     displacement, reactions,
     solver: { method: "sparse-cholesky", relativeResidual: solved.relativeResidual, dimension: solved.dimension, factorNonzeros: solved.factorNonzeros },
-    forceBalance, momentBalance, freeDofResidual,
+    forceBalance, forceBalanceReference: assembly.externalLoadMagnitude, relativeForceBalance,\n    momentBalance, freeDofResidual,
     dofAccounting: { nodalDofs: assembly.dofCount, dirichletConstrainedDofs: fixed.size, solverDofs: free.length },
     meshQuality
   };
