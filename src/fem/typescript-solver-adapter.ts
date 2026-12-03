@@ -224,7 +224,7 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
         });
         elementResults.push({ entityId: element.id, measure: matrices.area, integrationPoints });
       }
-      data = normalizeResult({ ...result, solver: { method: result.solver.method, iterations: 0, relativeResidual: result.solver.relativeResidual } }, stresses, strains, request, startedAt);
+      data = normalizeResult({ ...result, forceBalanceReference: result.forceBalanceReference, solver: { method: result.solver.method, iterations: 0, relativeResidual: result.solver.relativeResidual } }, stresses, strains, request, startedAt);
       data.elementResults = elementResults;
       data.solverDetails = {
         method: "sparse-direct-cholesky", iterations: 0, relativeResidual: result.solver.relativeResidual,
@@ -276,6 +276,7 @@ function normalizeResult(
     reactions: Record<string, { rx: number; ry: number }>;
     freeDofResidual: number;
     forceBalance: { x: number; y: number; resultant: number };
+    forceBalanceReference?: number;
     momentBalance: { appliedMoment: number; nodalResidualMoment: number; residual: number };
     solverSelection?: { selectedBackend: string };
     solver?: { method: string; iterations: number; relativeResidual: number };
@@ -288,7 +289,11 @@ function normalizeResult(
   const displacementEntries = Object.entries(result.displacement);
   const reactionEntries = Object.entries(result.reactions);
   const reactionScale = Math.max(1, reactionEntries.reduce((sum, [, value]) => sum + Math.hypot(value.rx, value.ry), 0));
-  const relativeForceImbalance = result.forceBalance.resultant / reactionScale;
+  const relativeForceImbalance = result.forceBalanceReference !== undefined
+    ? (result.forceBalanceReference > 0
+      ? result.forceBalance.resultant / result.forceBalanceReference
+      : (result.forceBalance.resultant === 0 ? 0 : Number.MAX_SAFE_INTEGER))
+    : result.forceBalance.resultant / reactionScale;
   const relativeResidual = result.solver?.relativeResidual
     ?? result.freeDofResidual / reactionScale;
   const runtimeMs = Math.max(0, Date.now() - startedAt);
@@ -302,6 +307,7 @@ function normalizeResult(
     strains: request.quantities.includes("strain") ? strains : undefined,
     equilibrium: request.quantities.includes("equilibrium") ? {
       forceResidualN: result.forceBalance.resultant,
+      forceBalanceReferenceN: result.forceBalanceReference,
       forceResidualComponentsN: { x: result.forceBalance.x, y: result.forceBalance.y },
       momentResidualNm: result.momentBalance.residual,
       momentBalance: {
