@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import type { PlaneStressQ4Model } from "../domain/model";
+import type { PlaneStressQ4Result } from "./plane-stress-q4";
+import { estimateQ4ResidualContributions } from "./q4-residual-error";
+
+function patch(): PlaneStressQ4Model {
+  return {
+    nodes: [
+      { id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 },
+      { id: "C", x: 1, y: 1 }, { id: "D", x: 0, y: 1 },
+      { id: "E", x: 2, y: 0 }, { id: "F", x: 2, y: 1 }
+    ],
+    materials: [
+      { id: "steel", E: 200e9, nu: 0.3, thickness: 0.02 },
+      { id: "aluminium", E: 70e9, nu: 0.33, thickness: 0.02 }
+    ],
+    elements: [
+      { id: "L", nodes: ["A", "B", "C", "D"], material: "steel" },
+      { id: "R", nodes: ["B", "E", "F", "C"], material: "steel" }
+    ],
+    loads: [],
+    supports: [],
+    edgeTractions: [
+      { id: "left", element: "L", edge: 3, tx: -10e6, ty: 0 },
+      { id: "bottom-left", element: "L", edge: 0, tx: 0, ty: 0 },
+      { id: "top-left", element: "L", edge: 2, tx: 0, ty: 0 },
+      { id: "bottom-right", element: "R", edge: 0, tx: 0, ty: 0 },
+      { id: "right", element: "R", edge: 1, tx: 10e6, ty: 0 },
+      { id: "top-right", element: "R", edge: 2, tx: 0, ty: 0 }
+    ]
+  };
+}
+
+function result(leftSx: number, rightSx: number): PlaneStressQ4Result {
+  const g = 1 / Math.sqrt(3);
+  const points = [-g, g].flatMap(xi => [-g, g].map(eta => ({ xi, eta })));
+  const state = (sx: number) => ({
+    area: 1,
+    integrationPoints: points.map(({ xi, eta }) => ({
+      xi, eta, determinantJ: 0.25,
+      stress: { sx, sy: 0, txy: 0, sz: 0 },
+      strain: { ex: 0, ey: 0, gammaXY: 0 },
+      vonMises: Math.abs(sx)
+    }))
+  });
+  return { elements: { L: state(leftSx), R: state(rightSx) } } as unknown as PlaneStressQ4Result;
+}
+
+describe("Q4 residual contribution decomposition", () => {
+  it("isolates same-material interior traction jumps from boundary residuals", () => {
+    const estimate = estimateQ4ResidualContributions(patch(), result(10e6, 12e6));
+    expect(estimate.totalInteriorJumpEnergy).toBeGreaterThan(0);
+    expect(estimate.totalMaterialInterfaceJumpEnergy).toBe(0);
+    expect(estimate.totalBoundaryTractionEnergy).toBe(0);
+    expect(estimate.totalElementEquilibriumEnergy).toBe(0);
+  });
+
+  it("isolates traction discontinuity across a material interface", () => {
+    const model = patch();
+    model.elements[1].material = "aluminium";
+    model.edgeTractions = model.edgeTractions?.map(traction =>
+      traction.id === "right" ? { ...traction, tx: 12e6 } : traction
+    );
+    const estimate = estimateQ4ResidualContributions(model, result(10e6, 12e6));
+    expect(estimate.totalMaterialInterfaceJumpEnergy).toBeGreaterThan(0);
+    expect(estimate.totalInteriorJumpEnergy).toBe(0);
+    expect(estimate.totalBoundaryTractionEnergy).toBe(0);
+  });
+
+  it("isolates Neumann boundary mismatch when prescribed traction is absent", () => {
+    const model = patch();
+    delete model.edgeTractions;
+    const estimate = estimateQ4ResidualContributions(model, result(10e6, 10e6));
+    expect(estimate.totalBoundaryTractionEnergy).toBeGreaterThan(0);
+    expect(estimate.totalInteriorJumpEnergy).toBe(0);
+    expect(estimate.totalMaterialInterfaceJumpEnergy).toBe(0);
+  });
+
+  it("detects nonzero element equilibrium residual from body force", () => {
+    const model = patch();
+    model.bodyForces = [{ id: "body", element: "L", bx: 1000, by: 0 }];
+    const estimate = estimateQ4ResidualContributions(model, result(0, 0));
+    expect(estimate.totalElementEquilibriumEnergy).toBeGreaterThan(0);
+  });
+});
