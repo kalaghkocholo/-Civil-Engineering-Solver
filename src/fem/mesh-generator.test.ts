@@ -66,6 +66,10 @@ describe("structured rectangular Q4 mesh generator", () => {
     );
     expect(model.elements).toHaveLength(2);
     expect(model.supports).toEqual([]);
+    expect(model).not.toHaveProperty("width");
+    expect(model).not.toHaveProperty("height");
+    expect(model).not.toHaveProperty("divisionsX");
+    expect(model).not.toHaveProperty("divisionsY");
   });
 
   it("rejects invalid Q4 dimensions, subdivisions and material references", () => {
