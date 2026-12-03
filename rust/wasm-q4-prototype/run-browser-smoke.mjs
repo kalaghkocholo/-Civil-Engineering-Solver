@@ -145,8 +145,11 @@ try {
   assert.equal(envelopes.distortedMesh.results.elementResults.length, 4);
   assert.ok(envelopes.distortedMesh.results.elementResults.every(element =>
     element.integrationPoints.length === 4));
-  assert.equal(envelopes.crossEngineParity.length, 5,
-    "Three single-element cases, one regular multi-element case and one distorted multi-element parity case are required.");
+  assert.equal(envelopes.combinedLoads?.status, "completed");
+  assert.equal(envelopes.combinedLoads.results.displacements.length, 4);
+  assert.equal(envelopes.combinedLoads.results.stresses.length, 4);
+  assert.equal(envelopes.crossEngineParity.length, 6,
+    "Four single-element cases (including simultaneous edge traction and body force), one regular multi-element case and one distorted multi-element parity case are required.");
   for (const parity of envelopes.crossEngineParity) {
     assert.ok(parity.comparedQuantities >= 50,
       "Each cross-engine case must compare displacements, reactions, Gauss states, energy and equilibrium.");
