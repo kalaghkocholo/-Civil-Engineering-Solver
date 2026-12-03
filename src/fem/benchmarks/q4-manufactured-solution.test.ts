@@ -41,9 +41,11 @@ describe("Q4 manufactured-solution verification", () => {
     }))));
   }, 30_000);
 
-  it("measures residual-estimator effectivity on a fixed-amplitude distorted Q4 mesh family", () => {
-    const rows = runQ4ManufacturedSolutionStudy([4, 8, 16], "plane-stress", 0.1);
-    expect(rows.map(row => row.divisions)).toEqual([4, 8, 16]);
+  it("measures residual-estimator effectivity on a four-level fixed-amplitude distorted Q4 mesh family", () => {
+    // Four levels expose whether the observed trend has entered an asymptotic
+    // regime instead of inferring convergence from only three mesh sizes.
+    const rows = runQ4ManufacturedSolutionStudy([4, 8, 16, 32], "plane-stress", 0.1);
+    expect(rows.map(row => row.divisions)).toEqual([4, 8, 16, 32]);
     for (const row of rows) {
       expect(row.relativeL2DisplacementError).toBeGreaterThan(0);
       expect(Number.isFinite(row.exactStressErrorEnergy)).toBe(true);
@@ -61,6 +63,8 @@ describe("Q4 manufactured-solution verification", () => {
       expect(Math.abs(row.momentBalanceResidual)).toBeLessThan(1e-8);
     }
     expect(rows[2].relativeL2DisplacementError).toBeLessThan(rows[0].relativeL2DisplacementError);
+    expect(rows[3].relativeL2DisplacementError).toBeLessThan(rows[2].relativeL2DisplacementError);
+    expect(rows[3].exactStressErrorEnergy).toBeLessThan(rows[0].exactStressErrorEnergy);
     console.info("Q4_MMS_DISTORTED_RESIDUAL_EFFECTIVITY=" + JSON.stringify(rows.map(row => ({
       divisions: row.divisions,
       relativeL2DisplacementError: row.relativeL2DisplacementError,
