@@ -150,8 +150,12 @@ pub struct Q4GlobalSolveResult {
     pub strain_energy_j: f64,
     pub force_residual_components_n: [f64; 2],
     pub force_residual_n: f64,
+    pub force_balance_reference_n: f64,
     pub relative_force_imbalance: f64,
+    pub applied_moment_nm: f64,
+    pub reaction_moment_nm: f64,
     pub moment_residual_nm: f64,
+    pub moment_balance_reference_nm: f64,
     pub relative_moment_imbalance: f64,
     pub estimated_factor_nonzeros: usize,
     pub input_matrix_nonzeros: usize,
@@ -1088,6 +1092,7 @@ pub fn solve_q4_global_with_algorithm(
     // Sum absolute nodal force components, including consistent distributed
     // loads and support reactions. This remains meaningful below one newton.
     let mut external_force_scale = external_loads.iter().map(|value| value.abs()).sum::<f64>();
+    let mut reaction_force_scale = 0.0;
     for (node_index, node) in model.nodes.iter().enumerate() {
         let fx = external_loads[2 * node_index];
         let fy = external_loads[2 * node_index + 1];
@@ -1116,7 +1121,7 @@ pub fn solve_q4_global_with_algorithm(
             reaction_fx += rx;
             reaction_fy += ry;
             reaction_moment += node.x_m * ry - node.y_m * rx;
-            external_force_scale += rx.abs() + ry.abs();
+            reaction_force_scale += rx.abs() + ry.abs();
         }
     }
 
@@ -1131,6 +1136,11 @@ pub fn solve_q4_global_with_algorithm(
     if !characteristic_length_m.is_finite() || characteristic_length_m <= 0.0 {
         return Err("global equilibrium diagnostics require a finite, non-zero model extent".to_string());
     }
+    let external_force_scale = if external_force_scale > 0.0 {
+        external_force_scale
+    } else {
+        reaction_force_scale
+    };
     let (
         force_reference_scale_n,
         moment_reference_scale_nm,
@@ -1156,8 +1166,12 @@ pub fn solve_q4_global_with_algorithm(
         force_residual_components_n[0],
         force_residual_components_n[1],
         force_residual_n,
+        force_balance_reference_n: force_reference_scale_n,
         relative_force_imbalance,
+        applied_moment_nm: applied_moment,
+        reaction_moment_nm: reaction_moment,
         moment_residual_nm,
+        moment_balance_reference_nm: moment_reference_scale_nm,
         relative_moment_imbalance,
         absolute_residual_n,
         relative_residual,
