@@ -103,7 +103,7 @@ Civil در وضعیت فعلی یک چارچوب تحلیل دوبعدی با چ
 - GMRES، BiCGStab و حل‌گرهای عمومی نامتقارن.
 - AMG و preconditionerهای چندشبکه‌ای.
 - حل‌گرهای موازی چند‌هسته‌ای یا توزیع‌شده‌ی Production.
-- انتخاب خودکار عمومی بر مبنای فیزیک، فرمول‌بندی، کلاس ماتریس، conditioning، حافظه و هزینه‌ی حل.
+- انتخاب خودکار عمومی بر مبنای فیزیک، فرمول‌بندی، کلاس ماتریس، conditioning، حافظه و هزینه‌ی حل هنوز کامل نیست؛ دروازه‌ی preflight اکنون scope فیزیک و الگوریتم صریح را fail-closed بررسی می‌کند.
 - fallback خودکار امن بین همه‌ی موتورهای موجود.
 
 ## ۵. بارگذاری، قیود و شرایط مرزی
@@ -134,7 +134,8 @@ Civil در وضعیت فعلی یک چارچوب تحلیل دوبعدی با چ
 | ورودی مش Q8 | هسته‌ی حل با connectivity هشت‌گرهی | Workspace و mesher عمومی Q8 ندارد؛ کیفیت نگاشت و خانواده‌ی اعوجاج باید بررسی شود |
 | کنترل کیفیت هندسه | شاخص‌های کیفیت و کنترل Jacobian برای CST/Q4/Q8 | شاخص کیفیت، گواه دقت جواب نیست؛ حدود هشدار پروژه‌ای‌اند |
 | تطبیق موضعی Q4 | Dörfler marking، red refinement، 2:1 closure، انتقال داده و hanging-node MPC | فقط مسیر Q4؛ الگوریتم فعلی در solve تطبیقی از فرمول‌بندی Standard استفاده می‌کند |
-| تخمین خطای Q4 | ترکیب ZZ/SPR recovery و پرش traction داخلی | heuristic است؛ کران بالای تضمین‌شده یا estimator گواهی‌شده نیست؛ مرز و فصل مشترک مواد در جزء jump فعلی پوشش کامل ندارند |
+| تخمین خطای Q4 | `q4-zz-spr-interior-jump-v1`؛ ترکیب اختلاف SPR با تنش نقاط گاوس و پرش traction داخلی | صریحاً با `evidenceStatus=heuristic-not-certified` و `guaranteedUpperBound=false` برچسب می‌خورد؛ Neumann boundary residual، پرش فصل مشترک مواد، residual تعادل حجمی/body-force و data oscillation را پوشش نمی‌دهد |
+| وضعیت پذیرش تطبیقی Q4 | `accuracyAssessment` نتیجه‌ی رسیدن/نرسیدن به هدف heuristic را گزارش می‌کند | هیچ‌گاه `errorBoundCertified=true` نمی‌شود؛ رسیدن به هدف شاخص، اثبات دقت یا همگرایی فیزیکی نیست |
 | پایداری پاسخ در چرخه‌های تطبیقی | تغییرات متوالی جابه‌جایی بیشینه و مجموع قدرمطلق واکنش‌ها | شاخص پایداری پاسخ است، نه Richardson order، نه GCI و نه گواه خطای تنش |
 | GCI / DWR / شار متعادل‌شده | در برنامه‌ی تحقیق و توسعه | پیاده‌سازی عمومی و Qualification‌شده در این دامنه تأیید نشده است |
 
@@ -208,8 +209,13 @@ Civil در وضعیت فعلی یک چارچوب تحلیل دوبعدی با چ
 | **P6** | مودال، کمانش و دینامیک | نیازمند ماتریس جرم، مقدارویژه و حل زمانی است | benchmark تحلیلی، residual مودها، MAC، همگرایی گام زمانی/فرکانسی |
 | **P7** | غیرخطی مصالح/هندسه، تماس و شکست | نیازمند state management و nonlinear solver است | Newton-family، load stepping، معیار همگرایی، path-following و آزمون‌های مرجع هر پدیده |
 
-### تصمیم معماری
+### تصمیم معماری و دروازه‌ی پیش‌حل
 
+- تابع `assessSolverModelScope` پیش از dispatch نوع تحلیل، خانواده‌ی المان، بعد فضا و فرمول‌بندی را بررسی می‌کند؛ خانواده‌ها و تحلیل‌های خارج از دامنه با کد `unsupported-analysis-scope` رد می‌شوند.
+- `assess-solver-scope` از Worker برای پیش‌نمایش scope پیش از حل در دسترس است.
+- Registry نتیجه‌ی انتخاب را به وضعیت‌های `selected`، `experimental-opt-in-required`، `unsupported`، `engine-disabled` و `engine-not-registered` تفکیک می‌کند.
+- الگوریتم عددی صریح به تفکیک خانواده‌ی المان در `solverAlgorithms` اعلام می‌شود؛ انتخاب الگوریتمی که engine اعلام نکرده است، پیش از فراخوانی حل‌گر رد می‌شود.
+- این دروازه هنوز classifier کامل مدل‌سازی فیزیکی یا تحلیل خودکار پایداری سازه نیست؛ داده‌ی مدل، بارگذاری، قیود، conditioning و کیفیت مش همچنان باید در اعتبارسنجی‌های مجزا بررسی شوند.
 - توسعه‌ی جدید باید از طریق capability contract نسخه‌دار انجام شود.
 - انتخاب «مدل فیزیکی»، «فرمول‌بندی المان» و «الگوریتم حل» سه تصمیم مستقل باقی بمانند.
 - حل‌گر ناموفق نباید به‌طور خودکار با تغییر مدل فیزیکی یا فرمول‌بندی جایگزین شود.
@@ -241,3 +247,32 @@ Civil در وضعیت فعلی یک چارچوب تحلیل دوبعدی با چ
 - `docs/civil-requirements-test-traceability.md`
 
 **جمع‌بندی نهایی:** دامنه‌ی فعلی Civil را باید «تحلیل خطی-استاتیکی دوبعدی برای خرپا و چند خانواده‌ی پیوسته، همراه با مسیرهای پژوهشی/آزمایشی Q8، فرمول‌بندی‌های جایگزین Q4، تطبیق مش Q4 و موتور Rust Q4» توصیف کرد؛ نه «حل‌گر عمومی سازه». گام منطقی بعدی گسترش شتاب‌زده‌ی خانواده‌ها نیست؛ ابتدا باید مرز قابلیت‌ها در محصول و گزارش‌ها enforce شود و Qualification دامنه‌ی 2D تکمیل گردد.
+
+
+## ۱۳. سیاست تخمین خطا و برنامه‌ی ارتقای تطبیق Q4
+
+نسخه‌ی فعلی estimator با شناسه‌ی `q4-zz-spr-interior-jump-v1` فقط شاخص اولویت‌بندی refinement است. خروجی به‌صورت machine-readable اعلام می‌کند:
+
+- `evidenceStatus = heuristic-not-certified`
+- `guaranteedUpperBound = false`
+- فهرست سهم‌های حذف‌شده: residual کشش مرزی، پرش traction در فصل مشترک مصالح، residual حجمی/body-force و singularity/data oscillation.
+
+رسیدن به `targetGlobalRelativeIndicator` فقط «رسیدن به هدف شاخص heuristic» است. نباید در UI، گزارش یا API با عبارت‌هایی مانند «خطای واقعی کمتر از ۵٪»، «دقت تضمین‌شده» یا «همگرایی قطعی» توصیف شود.
+
+### مسیر علمی پیشنهادی
+
+1. **حفظ شاخص فعلی برای marking پژوهشی:** از آن برای انتخاب المان‌های پرشاخص استفاده شود؛ در خروجی همیشه وضعیت heuristic و محدودیت‌ها نمایش داده شود.
+2. **ساخت residual estimator کامل برای الاستیسیته‌ی خطی دوبعدی:** residual داخل المان `div(σ_h)+b`، پرش traction روی edgeهای داخلی هم‌جنس و فصل مشترک مواد، residual مرز Neumann `t_N-σ_h n`، و data oscillation به‌صورت جداگانه محاسبه شوند. سهم‌ها و مقیاس‌بندی h_K/h_e باید در norm انرژی سازگار و با patch/MMS و جواب مرجع ارزیابی شوند.
+3. **مطالعه‌ی estimator متعادل‌شده‌ی تنش (equilibrated stress / H(div)):** بازسازی میدان تنش با تعادل موضعی و شرط مرزی طبیعی، حل مسئله‌های patch/local Neumann و محاسبه‌ی سهم data oscillation. تنها پس از اثبات فرض‌های regularity/coercivity، محاسبه‌ی ثابت‌های لازم و پوشش تمام سهم‌های خطا می‌توان ادعای guaranteed upper bound را برای دامنه‌ی دقیق مجاز کرد.
+4. **رفتار نزدیک تراکم‌ناپذیری:** estimator residual ساده ممکن است به ثابت‌های ماده وابسته باشد. برای ادعای robust نزدیک `ν→0.5` باید فرمول‌بندی mixed/stable و estimator مناسب فشار/تنش جداگانه بررسی شود؛ نتیجه‌ی روش Taylor–Hood یا روش‌های mixed را نمی‌توان بدون تطبیق به Q4 displacement-only فعلی تعمیم داد.
+5. **QoIهای مهندسی و تکینگی:** انرژی خطا، جابه‌جایی، واکنش، تنش نقطه‌ای و تنش میانگین، QoIهای متفاوت‌اند. کران انرژی به‌تنهایی تضمین‌کننده‌ی خطای تنش نقطه‌ای در گوشه‌ی بازورود یا بار نقطه‌ای نیست. برای QoI مشخص، DWR/goal-oriented و مطالعه‌ی singularity-aware جداگانه لازم است.
+6. **دروازه‌ی پذیرش:** manufactured solutions با خطای دقیق، چند خانواده‌ی مش و اعوجاج، فصل مشترک مصالح، بارهای حجمی و مرزی، قیود MPC، داده‌ی نویزی/oscillation، effectivity index، مقایسه با uniform refinement و یک مرجع مستقل. تا پیش از بسته‌شدن این دروازه، estimator متعادل‌شده نیز experimental باقی می‌ماند.
+
+### شواهد پژوهشی مورد استفاده
+
+- Grätsch & Bathe (2005)، مرور روش‌های a-posteriori در تحلیل اجزای محدود و هشدار درباره‌ی اینکه بسیاری از estimatorهای عملی، کران ریاضی اثبات‌شده نیستند: [Computers & Structures](https://doi.org/10.1016/j.compstruc.2004.08.011).
+- مقاله‌ی روش equilibrated residual برای الاستیسیته روی مش‌های مثلثی و چهارضلعی با hanging nodes (2010)، که upper bound را تحت فرض تخمین مناسب ثابت inf-sup و با سهم‌های data oscillation بیان می‌کند: [Journal of Computational and Applied Mathematics](https://doi.org/10.1016/j.cam.2010.05.032).
+- Starke و همکاران (2021)، بازسازی تنش H(div)-conforming و weakly symmetric برای الاستیسیته‌ی خطی با زوج المان mixed پایدار؛ تضمین آن به فرض‌ها و ثابت‌های patch/shape-regularity وابسته است: [Numerical Methods for Partial Differential Equations](https://doi.org/10.1002/num.22741).
+- ASME V&V 10-2019 (R2025)، چارچوب اعتبارسنجی و راستی‌آزمایی برای Computational Solid Mechanics: [ASME V&V 10](https://www.asme.org/codes-standards/find-codes-standards/standard-for-verification-and-validation-in-computational-solid-mechanics/2019).
+
+**قاعده‌ی نهایی:** هیچ estimator یا معیار توقف تطبیقی نباید پیش از اثبات ریاضی، تعیین فرض‌ها و آزمون‌های مستقل، به‌عنوان کران تضمین‌شده معرفی شود.
