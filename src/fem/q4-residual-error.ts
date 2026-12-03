@@ -48,6 +48,11 @@ function interpolateGaussStress(
   eta: number
 ): { stress: Stress; dXi: Stress; dEta: Stress } {
   if (points.length !== 4) throw new Error("Q4 residual estimator requires four Gauss-point stresses per element.");
+  const ordered = ([-GAUSS, GAUSS] as const).flatMap(gx => ([-GAUSS, GAUSS] as const).map(gy => {
+    const point = points.find(item => Math.abs(item.xi - gx) <= 1e-10 && Math.abs(item.eta - gy) <= 1e-10);
+    if (!point) throw new Error("Q4 residual estimator requires the standard 2x2 Gauss-point locations.");
+    return point;
+  }));
   const weights = [
     [(GAUSS - xi) / (2 * GAUSS) * (GAUSS - eta) / (2 * GAUSS),
       (GAUSS - xi) / (2 * GAUSS) * (GAUSS + eta) / (2 * GAUSS)],
@@ -71,7 +76,7 @@ function interpolateGaussStress(
     let value = 0;
     for (let ix = 0; ix < 2; ix++) for (let iy = 0; iy < 2; iy++) {
       const pointIndex = ix * 2 + iy;
-      value += coefficients[ix][iy] * points[pointIndex].stress[component];
+      value += coefficients[ix][iy] * ordered[pointIndex].stress[component];
     }
     return value;
   };
