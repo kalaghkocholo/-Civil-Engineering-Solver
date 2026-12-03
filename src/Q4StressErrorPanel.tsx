@@ -19,7 +19,7 @@ export default function Q4StressErrorPanel({estimate}:{estimate:Q4StressErrorEst
    <div className="metric"><label>RECOVERED ENERGY NORM</label><strong>{estimate.totalRecoveredEnergy.toExponential(3)}</strong></div>
    <div className="metric"><label>ELEMENTS</label><strong>{estimate.elements.length}</strong></div>
   </div>
-  <div className="result-table continuum-result-table">
+  <div className="result-table continuum-result-table q4-residual-breakdown">
    <div className="result-head"><span>ELEMENT</span><span>SPR</span><span>ELEMENT EQ.</span><span>INTERIOR JUMP</span><span>MATERIAL JUMP</span><span>BOUNDARY</span><span>COMBINED</span></div>
    {estimate.elements.map(row=><div className="result-row" key={row.elementId}>
     <strong>{row.elementId}</strong><span>{energy(row.recoveryErrorEnergy)}</span>
