@@ -51,7 +51,9 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
         diagnostics: compatibility.reasons.map(reason => ({
           code: "unsupported-capability",
           severity: "error" as const,
-          message: `TypeScript continuum engine does not support request requirement: ${reason}.`
+          message: reason === "solver-algorithm:sparse-direct-lu"
+            ? "sparse-direct-lu is available only through the explicit experimental Rust Q4 bridge; the TypeScript continuum engine cannot execute this algorithm."
+            : `TypeScript continuum engine does not support request requirement: ${reason}.`
         }))
       };
     }
