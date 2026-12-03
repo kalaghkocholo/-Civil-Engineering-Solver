@@ -49,9 +49,14 @@ async function solveCurrentEngine() {
   const stressValues = await gaussPanel.locator(
     ".continuum-result-table > .result-row > span:last-child"
   ).allTextContents();
-  const gaussVonMisesMPa = stressValues.map(Number);
+  const gaussVonMisesMPa = stressValues.map(value => {
+    const match = value.match(/[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?/);
+    return match ? Number(match[0]) : Number.NaN;
+  });
+  console.log("Gauss-point von Mises raw cells:", JSON.stringify(stressValues));
   assert.equal(gaussVonMisesMPa.length, 4, "Expected four Q4 Gauss-point stress rows");
-  assert.ok(gaussVonMisesMPa.every(Number.isFinite), "Gauss-point stresses must be finite");
+  assert.ok(gaussVonMisesMPa.every(Number.isFinite),
+    `Gauss-point stresses must be finite; raw cells: ${JSON.stringify(stressValues)}`);
 
   return {
     notice,
