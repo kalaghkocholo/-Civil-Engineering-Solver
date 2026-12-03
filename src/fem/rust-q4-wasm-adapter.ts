@@ -2,8 +2,8 @@
  * Explicitly opt-in adapter for the experimental Rust/WASM Q4 engine.
  *
  * The production registry keeps TypeScript ahead of Rust for ordinary requests.
- * Rust is selectable only by engine ID plus allowExperimental=true, and this
- * adapter deliberately exposes only the verified plane-stress/standard-Q4 path.
+ * Rust is selectable by engine ID; as an experimental engine it still requires
+ * allowExperimental=true. The adapter exposes only the verified plane-stress/standard-Q4 path.
  */
 import {
   SOLVER_CONTRACT_VERSION,
