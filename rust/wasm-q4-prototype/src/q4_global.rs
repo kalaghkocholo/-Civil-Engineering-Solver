@@ -1537,6 +1537,127 @@ mod tests {
         }
     }
 
+    #[test]
+    fn validates_condition_estimates_for_q4_fem_with_varied_support_constraints() {
+        let divisions = 8usize;
+        let mut cases: Vec<(&str, Q4GlobalModel)> = Vec::new();
+
+        // Cantilever-like restraint: the complete left edge is fixed.
+        let mut clamped_edge = manufactured_model(divisions, Q4GlobalFormulation::PlaneStress);
+        clamped_edge.supports = clamped_edge.nodes.iter()
+            .filter(|node| node.x_m == 0.0)
+            .map(|node| Q4GlobalSupport {
+                node_id: node.id.clone(),
+                ux_m: Some(0.0),
+                uy_m: Some(0.0),
+            })
+            .collect();
+        cases.push(("clamped-left-edge", clamped_edge));
+
+        // Pin at the lower-left corner and a roller at the far lower-right.
+        let mut pin_roller = manufactured_model(divisions, Q4GlobalFormulation::PlaneStress);
+        pin_roller.supports = vec![
+            Q4GlobalSupport {
+                node_id: "n-0-0".into(),
+                ux_m: Some(0.0),
+                uy_m: Some(0.0),
+            },
+            Q4GlobalSupport {
+                node_id: format!("n-{divisions}-0"),
+                ux_m: None,
+                uy_m: Some(0.0),
+            },
+        ];
+        cases.push(("pin-roller-span", pin_roller));
+
+        // Same pin, but the roller is only one element away. This is a
+        // deliberately less favourable restraint geometry; it is not assumed
+        // to be a true mechanism and its condition estimate is recorded.
+        let mut short_arm = manufactured_model(divisions, Q4GlobalFormulation::PlaneStress);
+        short_arm.supports = vec![
+            Q4GlobalSupport {
+                node_id: "n-0-0".into(),
+                ux_m: Some(0.0),
+                uy_m: Some(0.0),
+            },
+            Q4GlobalSupport {
+                node_id: "n-1-0".into(),
+                ux_m: None,
+                uy_m: Some(0.0),
+            },
+        ];
+        cases.push(("pin-short-arm-roller", short_arm));
+
+        // Distributed vertical restraint along the bottom edge plus one
+        // horizontal restraint removes the three in-plane rigid-body modes.
+        let mut distributed_roller = manufactured_model(divisions, Q4GlobalFormulation::PlaneStress);
+        distributed_roller.supports = distributed_roller.nodes.iter()
+            .filter(|node| node.y_m == 0.0)
+            .map(|node| Q4GlobalSupport {
+                node_id: node.id.clone(),
+                ux_m: if node.x_m == 0.0 { Some(0.0) } else { None },
+                uy_m: Some(0.0),
+            })
+            .collect();
+        cases.push(("distributed-bottom-roller", distributed_roller));
+
+        for (case_name, model) in cases {
+            let matrix = reduced_stiffness_for_fill_audit(&model)
+                .unwrap_or_else(|error| panic!("{case_name}: reduced stiffness assembly failed: {error}"));
+            let result = solve_q4_global(
+                &model,
+                Q4GlobalFormulation::PlaneStress,
+                Q4GlobalSolveOptions { max_dof: 500, ..load_test_options() },
+            ).unwrap_or_else(|error| panic!("{case_name}: supported FEM solve failed: {error}"));
+            let estimate = result.condition_estimate_1
+                .expect("condition estimate should be available for a nonsingular reduced FEM system");
+            let reference = dense_condition_number_1_reference(&matrix);
+            let ratio = estimate / reference;
+
+            assert!(result.converged, "{case_name}: supported FEM solve did not converge");
+            assert!(estimate.is_finite() && estimate >= 1.0,
+                "{case_name}: invalid Hager-Higham estimate {estimate}");
+            assert!(reference.is_finite() && reference >= 1.0,
+                "{case_name}: invalid dense reference {reference}");
+            assert!((0.05..=5.0).contains(&ratio),
+                "{case_name}: estimate/reference ratio {ratio} outside the regression envelope");
+
+            println!(
+                "SUPPORT_CONDITION_FEM_AUDIT case={case_name} nodes={} elements={} free_dof={} fixed_dof={} matrix_nnz={} hager_higham={estimate:.8e} dense_reference={reference:.8e} estimate_over_reference={ratio:.6e} residual={:.4e} force_imbalance={:.4e} moment_imbalance={:.4e}",
+                model.nodes.len(),
+                model.elements.len(),
+                result.free_dof_count,
+                result.fixed_dof_count,
+                matrix.symbolic().compute_nnz(),
+                result.relative_residual,
+                result.relative_force_imbalance,
+                result.relative_moment_imbalance,
+            );
+        }
+
+        // A single pin fixes translations but leaves in-plane rotation free.
+        // The pre-solve rigid-body check must reject it explicitly.
+        let mut underconstrained = manufactured_model(
+            divisions,
+            Q4GlobalFormulation::PlaneStress,
+        );
+        underconstrained.supports = vec![Q4GlobalSupport {
+            node_id: "n-0-0".into(),
+            ux_m: Some(0.0),
+            uy_m: Some(0.0),
+        }];
+        let error = solve_q4_global(
+            &underconstrained,
+            Q4GlobalFormulation::PlaneStress,
+            Q4GlobalSolveOptions { max_dof: 500, ..load_test_options() },
+        ).expect_err("single pin must leave one rigid-body mode and be rejected");
+        assert!(
+            error.contains("leave 1 rigid-body mode"),
+            "unexpected underconstraint diagnostic: {error}"
+        );
+        println!("SUPPORT_RIGID_MODE_AUDIT case=single-pin rejected=true diagnostic={error}");
+    }
+
     fn reduced_stiffness_for_fill_audit(
         model: &Q4GlobalModel,
     ) -> Result<SparseColMat<usize, f64>, String> {
