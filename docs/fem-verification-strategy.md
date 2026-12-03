@@ -79,3 +79,21 @@ For each browser runtime, verify the actual Worker contract, finite outputs, CSP
 ## Current limitations
 
 This protocol does not certify Civil as a general-purpose structural analysis package. Current qualified scope remains limited to the documented element families and cases. Experimental validation, broader mesh families, additional load interpolation cases, and independent benchmark comparisons remain necessary before widening scope.
+
+## External benchmark qualification
+
+Internal MMS and patch tests are necessary but do not replace independent benchmark cases. NAFEMS maintains standard finite-element benchmarks, and its code-verification page lists major vendors that include NAFEMS benchmarks in their quality-assurance processes. Abaqus likewise separates its implementation-focused Verification Guide from benchmark problems defined by external organizations.
+
+For Civil's present 2D linear-elastic continuum scope, the NAFEMS *Linear Static Benchmarks, Volume 2* catalogue identifies useful follow-on cases:
+- tapered membrane with edge load;
+- tapered membrane with inertia/gravity loading;
+- tapered membrane with edge shear;
+- circular membrane with edge pressure.
+
+These are candidate qualification cases, not yet Civil test results. Before implementing one, obtain its full authoritative specification and reference values, then reproduce geometry, material, boundary conditions, load conventions, target quantities and mesh assumptions without substituting guessed values. Prefer starting with a tapered membrane edge-load case, followed by gravity/body-force and edge-shear cases because they exercise the load pathways already being strengthened. Circular pressure should follow after pressure-normal integration has its own exact load-mapping tests.
+
+References:
+- NAFEMS, *Code Verification*: https://www.nafems.org/publications/code-verification/
+- NAFEMS, *Linear Static Benchmarks - Volume 2* (P08): https://www.nafems.org/publications/resource_center/p08/
+- SIMULIA, *Abaqus Benchmarks Guide* overview: https://docs.software.vt.edu/abaqusv2026/English/SIMACAEBMKRefMap/simabmk-c-ov.htm
+
