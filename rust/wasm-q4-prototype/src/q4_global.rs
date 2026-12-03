@@ -948,9 +948,13 @@ pub fn solve_q4_global_with_algorithm(
                 _ => None,
             }
         }).collect::<Vec<_>>(), algorithm);
-    let matrix_one_norm = reduced_matrix.col_iter()
-        .map(|column| column.iter().map(|value| value.abs()).sum::<f64>())
-        .fold(0.0_f64, f64::max);
+    let reduced_matrix_ref = reduced_matrix.as_ref();
+    let mut matrix_one_norm = 0.0_f64;
+    for column in 0..free_dof_count {
+        let column_sum = reduced_matrix_ref.val_of_col(column)
+            .iter().map(|value| value.abs()).sum::<f64>();
+        matrix_one_norm = matrix_one_norm.max(column_sum);
+    }
     let (mut rhs_matrix, solver_method, matrix_class, matrix_class_basis, condition_estimate_1) = match algorithm {
         Q4GlobalSolverAlgorithm::SparseLlt => {
             let symbolic = SymbolicLlt::try_new(reduced_matrix.symbolic(), Side::Upper)
