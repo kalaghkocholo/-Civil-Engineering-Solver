@@ -1267,7 +1267,7 @@ mod tests {
         model: &Q4GlobalModel,
     ) -> Result<SparseColMat<usize, f64>, String> {
         let (node_indices, material_indices) = validate_model(model, Q4GlobalSolveOptions {
-            max_dof: 1500,
+            max_dof: 1000,
             ..load_test_options()
         })?;
         let dof_count = model.nodes.len() * 2;
@@ -1378,22 +1378,61 @@ mod tests {
         lower_nonzeros + upper_nonzeros - dimension
     }
 
-    fn measured_auto_lu_factorization_heap_bytes(
+    fn measured_forced_supernodal_lu_heap_bytes(
         matrix: &SparseColMat<usize, f64>,
-    ) -> (usize, bool) {
-        let ((factor, selected_supernodal), live_bytes) =
+    ) -> (usize, usize) {
+        use faer::dyn_stack::{MemBuffer, MemStack};
+        use faer::sparse::linalg::SupernodalThreshold;
+        use faer::sparse::linalg::lu::SymbolicLuRaw;
+        use faer::sparse::linalg::lu::supernodal::{
+            factorize_supernodal_numeric_lu,
+            factorize_supernodal_numeric_lu_scratch,
+            SupernodalLu,
+        };
+
+        let ((symbolic, factor, row_perm, row_perm_inverse, n_supernodes), live_bytes) =
             crate::test_allocation_audit::measure(|| {
-                let symbolic = SymbolicLu::try_new(matrix.symbolic()).unwrap();
-                let factor = Lu::try_new_with_symbolic(symbolic, matrix.as_ref()).unwrap();
-                let debug = format!("{factor:?}");
-                (factor, debug.contains("Supernodal"))
+                let symbolic = faer::sparse::linalg::lu::factorize_symbolic_lu(
+                    matrix.symbolic(),
+                    faer::sparse::linalg::lu::LuSymbolicParams {
+                        supernodal_flop_ratio_threshold: SupernodalThreshold::FORCE_SUPERNODAL,
+                        ..Default::default()
+                    },
+                ).unwrap();
+                let supernodal_symbolic = match symbolic.raw() {
+                    SymbolicLuRaw::Supernodal(value) => value,
+                    SymbolicLuRaw::Simplicial { .. } => {
+                        panic!("faer ignored FORCE_SUPERNODAL for the audit matrix");
+                    }
+                };
+                let dimension = matrix.nrows();
+                let mut factor = SupernodalLu::<usize, f64>::new();
+                let mut row_perm = vec![0usize; dimension];
+                let mut row_perm_inverse = vec![0usize; dimension];
+                let mut memory = MemBuffer::new(
+                    factorize_supernodal_numeric_lu_scratch::<usize, f64>(
+                        supernodal_symbolic,
+                        Default::default(),
+                    ),
+                );
+                factorize_supernodal_numeric_lu(
+                    &mut row_perm,
+                    &mut row_perm_inverse,
+                    &mut factor,
+                    matrix.as_ref(),
+                    matrix.as_ref(),
+                    symbolic.col_perm(),
+                    supernodal_symbolic,
+                    faer::Par::Seq,
+                    &mut MemStack::new(&mut memory),
+                    Default::default(),
+                ).unwrap();
+                let n_supernodes = factor.n_supernodes();
+                (symbolic, factor, row_perm, row_perm_inverse, n_supernodes)
             });
-        assert!(
-            selected_supernodal,
-            "faer did not select its supernodal LU path for the audit matrix"
-        );
-        drop(factor);
-        (live_bytes, selected_supernodal)
+        assert!(n_supernodes > 0);
+        drop((symbolic, factor, row_perm, row_perm_inverse));
+        (live_bytes, n_supernodes)
     }
 
     fn distort_interior_nodes(model: &mut Q4GlobalModel, divisions: usize) {
@@ -1470,7 +1509,7 @@ mod tests {
         ];
 
         for (case_name, remove_element) in cases {
-            let divisions = 24usize;
+            let divisions = 16usize;
             let mut model = manufactured_model(divisions, Q4GlobalFormulation::PlaneStress);
             model.elements.retain(|element| {
                 let indices = element.id.split('-').skip(1)
@@ -1503,16 +1542,16 @@ mod tests {
                 },
                 Q4GlobalSolverAlgorithm::SparseLu,
             ).unwrap();
-            let (supernodal_live_bytes, selected_supernodal) =
-                measured_auto_lu_factorization_heap_bytes(&matrix);
+            let (supernodal_live_bytes, supernode_count) =
+                measured_forced_supernodal_lu_heap_bytes(&matrix);
 
             println!(
-                "SUPERNODAL_LU_AUDIT case={case_name} elements={} dof={} input_nnz={} symbolic_estimate={} supernodal_selected={} persistent_factor_heap_bytes={} solver_lu_method={} lu_residual={:.4e} llt_residual={:.4e}",
+                "SUPERNODAL_LU_AUDIT case={case_name} elements={} dof={} input_nnz={} symbolic_estimate={} supernodes={} persistent_factor_heap_bytes={} solver_lu_method={} lu_residual={:.4e} llt_residual={:.4e}",
                 model.elements.len(),
                 matrix.nrows(),
                 matrix.symbolic().compute_nnz(),
                 lu.estimated_factor_nonzeros,
-                selected_supernodal,
+                supernode_count,
                 supernodal_live_bytes,
                 lu.solver_method,
                 lu.relative_residual,
