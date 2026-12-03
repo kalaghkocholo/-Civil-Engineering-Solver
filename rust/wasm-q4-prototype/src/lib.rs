@@ -4,6 +4,78 @@ use faer::sparse::{SparseColMat, Triplet};
 use faer::{Mat, Side};
 use wasm_bindgen::prelude::*;
 
+#[cfg(test)]
+pub(crate) mod test_allocation_audit {
+    use std::alloc::{GlobalAlloc, Layout, System};
+    use std::cell::Cell;
+
+    thread_local! {
+        static TRACKING: Cell<bool> = const { Cell::new(false) };
+        static LIVE_BYTES: Cell<usize> = const { Cell::new(0) };
+    }
+
+    struct TrackingAllocator;
+
+    unsafe impl GlobalAlloc for TrackingAllocator {
+        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+            let ptr = unsafe { System.alloc(layout) };
+            if !ptr.is_null() {
+                let _ = TRACKING.try_with(|tracking| {
+                    if tracking.get() {
+                        let _ = LIVE_BYTES.try_with(|bytes| {
+                            bytes.set(bytes.get().saturating_add(layout.size()));
+                        });
+                    }
+                });
+            }
+            ptr
+        }
+
+        unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+            let _ = TRACKING.try_with(|tracking| {
+                if tracking.get() {
+                    let _ = LIVE_BYTES.try_with(|bytes| {
+                        bytes.set(bytes.get().saturating_sub(layout.size()));
+                    });
+                }
+            });
+            unsafe { System.dealloc(ptr, layout) };
+        }
+
+        unsafe fn realloc(&self, ptr: *mut u8, old: Layout, new_size: usize) -> *mut u8 {
+            let new_ptr = unsafe { System.realloc(ptr, old, new_size) };
+            if !new_ptr.is_null() {
+                let _ = TRACKING.try_with(|tracking| {
+                    if tracking.get() {
+                        let _ = LIVE_BYTES.try_with(|bytes| {
+                            let next = if new_size >= old.size() {
+                                bytes.get().saturating_add(new_size - old.size())
+                            } else {
+                                bytes.get().saturating_sub(old.size() - new_size)
+                            };
+                            bytes.set(next);
+                        });
+                    }
+                });
+            }
+            new_ptr
+        }
+    }
+
+    #[global_allocator]
+    static ALLOCATOR: TrackingAllocator = TrackingAllocator;
+
+    pub(crate) fn measure<T>(operation: impl FnOnce() -> T) -> (T, usize) {
+        TRACKING.with(|tracking| tracking.set(false));
+        LIVE_BYTES.with(|bytes| bytes.set(0));
+        TRACKING.with(|tracking| tracking.set(true));
+        let result = operation();
+        let live_bytes = LIVE_BYTES.with(Cell::get);
+        TRACKING.with(|tracking| tracking.set(false));
+        (result, live_bytes)
+    }
+}
+
 pub mod q4_global;
 pub mod q4_bbar;
 pub mod contract;

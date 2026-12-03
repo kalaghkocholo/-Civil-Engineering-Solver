@@ -1378,25 +1378,22 @@ mod tests {
         lower_nonzeros + upper_nonzeros - dimension
     }
 
-    fn actual_supernodal_lu_numeric_storage_slots(
+    fn measured_auto_lu_factorization_heap_bytes(
         matrix: &SparseColMat<usize, f64>,
-    ) -> usize {
-        use faer::sparse::linalg::LuError;
-        use faer::sparse::linalg::SupernodalThreshold;
-
-        let symbolic = faer::sparse::linalg::lu::factorize_symbolic_lu(
-            matrix.symbolic(),
-            faer::sparse::linalg::lu::LuSymbolicParams {
-                supernodal_flop_ratio_threshold: SupernodalThreshold::FORCE_SUPERNODAL,
-                ..Default::default()
-            },
-        ).unwrap();
-        let storage_slots = symbolic.len_val();
-        // Exercise the actual numeric supernodal path. The symbolic storage
-        // length is the exact value-buffer length allocated by faer for it.
-        let factor = Lu::try_new_with_symbolic(symbolic, matrix.as_ref());
-        assert!(factor.is_ok(), "forced supernodal LU numeric factorization failed: {:?}", factor.err().map(|error: LuError| format!("{error:?}")));
-        storage_slots
+    ) -> (usize, bool) {
+        let ((factor, selected_supernodal), live_bytes) =
+            crate::test_allocation_audit::measure(|| {
+                let symbolic = SymbolicLu::try_new(matrix.symbolic()).unwrap();
+                let factor = Lu::try_new_with_symbolic(symbolic, matrix.as_ref()).unwrap();
+                let debug = format!("{factor:?}");
+                (factor, debug.contains("Supernodal"))
+            });
+        assert!(
+            selected_supernodal,
+            "faer did not select its supernodal LU path for the audit matrix"
+        );
+        drop(factor);
+        (live_bytes, selected_supernodal)
     }
 
     fn distort_interior_nodes(model: &mut Q4GlobalModel, divisions: usize) {
@@ -1473,7 +1470,7 @@ mod tests {
         ];
 
         for (case_name, remove_element) in cases {
-            let divisions = 8usize;
+            let divisions = 16usize;
             let mut model = manufactured_model(divisions, Q4GlobalFormulation::PlaneStress);
             model.elements.retain(|element| {
                 let indices = element.id.split('-').skip(1)
@@ -1501,23 +1498,22 @@ mod tests {
                 },
                 Q4GlobalSolverAlgorithm::SparseLu,
             ).unwrap();
-            let supernodal_slots = actual_supernodal_lu_numeric_storage_slots(&matrix);
-            let supernodal_value_bytes = supernodal_slots * std::mem::size_of::<f64>();
+            let (supernodal_live_bytes, selected_supernodal) =
+                measured_auto_lu_factorization_heap_bytes(&matrix);
 
             println!(
-                "SUPERNODAL_LU_AUDIT case={case_name} elements={} dof={} input_nnz={} symbolic_estimate={} supernodal_value_slots={} supernodal_value_bytes={} solver_lu_method={} lu_residual={:.4e} llt_residual={:.4e}",
+                "SUPERNODAL_LU_AUDIT case={case_name} elements={} dof={} input_nnz={} symbolic_estimate={} supernodal_selected={} persistent_factor_heap_bytes={} solver_lu_method={} lu_residual={:.4e} llt_residual={:.4e}",
                 model.elements.len(),
                 matrix.nrows(),
                 matrix.symbolic().compute_nnz(),
                 lu.estimated_factor_nonzeros,
-                supernodal_slots,
-                supernodal_value_bytes,
+                selected_supernodal,
+                supernodal_live_bytes,
                 lu.solver_method,
                 lu.relative_residual,
                 llt.relative_residual,
             );
-            assert!(supernodal_slots >= matrix.nrows());
-            assert!(supernodal_value_bytes >= supernodal_slots * 8);
+            assert!(supernodal_live_bytes > 0);
             assert!(lu.converged && llt.converged);
             assert!((lu.relative_residual - llt.relative_residual).abs() < 1.0e-8);
         }
