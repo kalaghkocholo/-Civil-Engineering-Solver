@@ -686,6 +686,13 @@ mod tests {
         assert_eq!(response["results"]["elementResults"][0]["integrationPoints"].as_array().unwrap().len(), 4);
         assert!(response["results"]["solverDiagnostics"]["converged"].as_bool().unwrap());
         assert!(response["results"]["solverDiagnostics"]["runtimeMs"].as_f64().unwrap() >= 0.0);
+        let solver_diagnostics = &response["results"]["solverDiagnostics"];
+        assert_eq!(solver_diagnostics["fillEstimateMethod"], "min-degree-symmetric-graph-simulation-v1");
+        assert_eq!(solver_diagnostics["conditionEstimateMethod"], "hager-higham-1-norm-iterative-v1");
+        assert!(solver_diagnostics["estimatedFactorNonzeros"].as_u64().unwrap() > 0);
+        assert!(solver_diagnostics["inputMatrixNonzeros"].as_u64().unwrap() > 0);
+        assert!(solver_diagnostics["estimatedFillRatio"].as_f64().unwrap() >= 1.0);
+        assert!(solver_diagnostics["conditionEstimate1"].as_f64().unwrap() >= 1.0);
     }
 
     #[test]

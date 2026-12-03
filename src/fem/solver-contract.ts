@@ -159,6 +159,14 @@ export type SolverResultData = {
     /** Conservative preflight working-set estimate; not measured process RSS. */
     estimatedMemoryBytes?: number;
     memoryEstimateMethod?: string;
+    /** Graph-based structural estimate; not faer's measured factor storage. */
+    estimatedFactorNonzeros?: number;
+    inputMatrixNonzeros?: number;
+    estimatedFillRatio?: number;
+    fillEstimateMethod?: string;
+    /** Iterative 1-norm condition estimate; not a rigorous bound. */
+    conditionEstimate1?: number | null;
+    conditionEstimateMethod?: string;
     converged: boolean;
     stopReason?: string;
   };

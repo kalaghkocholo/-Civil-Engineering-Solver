@@ -82,7 +82,14 @@ function result(requestValue = request()): SolverResultEnvelope {
         matrixClassBasis:requestValue.solverPreferences?.algorithm === "sparse-direct-lu" ? "unknown" : "factorization-observed",
         method:requestValue.solverPreferences?.algorithm === "sparse-direct-lu" ? "faer-sparse-lu" : "faer-sparse-llt",
         relativeResidual:0,absoluteResidual:0,runtimeMs:1,peakWasmLinearMemoryBytes:1_179_648,estimatedMemoryBytes:requestValue.solverPreferences?.algorithm === "sparse-direct-lu" ? 1_059_840 : 1_058_944,
-        memoryEstimateMethod:"conservative-q4-preflight-estimate-v2",converged:true}
+        memoryEstimateMethod:"conservative-q4-preflight-estimate-v2",
+        estimatedFactorNonzeros:requestValue.solverPreferences?.algorithm === "sparse-direct-lu" ? 16 : 10,
+        inputMatrixNonzeros:requestValue.solverPreferences?.algorithm === "sparse-direct-lu" ? 16 : 10,
+        estimatedFillRatio:1,
+        fillEstimateMethod:"min-degree-symmetric-graph-simulation-v1",
+        conditionEstimate1:1,
+        conditionEstimateMethod:"hager-higham-1-norm-iterative-v1",
+        converged:true}
     }
   };
 }
@@ -221,6 +228,20 @@ describe("Rust Q4 browser Worker bridge", () => {
     malformed.results.solverDiagnostics.estimatedMemoryBytes = estimatedMemoryBytes + 1;
     worker.emit("message", { data: { id: posted.id, ok: true, result: malformed } });
     await expect(promise).rejects.toThrow(/does not match the contract-v1 TypeScript estimate/);
+  });
+
+  it("rejects invalid sparse fill and condition-number diagnostics", async () => {
+    vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
+    const input = request();
+    const promise = solveQ4WithRustWasm(input);
+    await Promise.resolve();
+    const worker = MockWorker.instances[0];
+    const posted = worker.posted as { id: number };
+    const malformed = result(input);
+    if (!malformed.results) throw new Error("Expected test result payload.");
+    malformed.results.solverDiagnostics.estimatedFillRatio = 0.5;
+    worker.emit("message", { data: { id: posted.id, ok: true, result: malformed } });
+    await expect(promise).rejects.toThrow(/invalid sparse-solver diagnostics/);
   });
 
   it("rejects completed results above the requested memory budget", async () => {

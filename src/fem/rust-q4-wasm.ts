@@ -135,7 +135,18 @@ function validateQ4ResultData(result: Record<string, unknown>, expected: {
     || !finiteNumber(solverDiagnostics.runtimeMs) || solverDiagnostics.runtimeMs < 0
     || !Number.isSafeInteger(solverDiagnostics.estimatedMemoryBytes)
     || (solverDiagnostics.estimatedMemoryBytes as number) < 1
-    || solverDiagnostics.memoryEstimateMethod !== "conservative-q4-preflight-estimate-v2") {
+    || solverDiagnostics.memoryEstimateMethod !== "conservative-q4-preflight-estimate-v2"
+    || !Number.isSafeInteger(solverDiagnostics.estimatedFactorNonzeros)
+    || (solverDiagnostics.estimatedFactorNonzeros as number) < 1
+    || !Number.isSafeInteger(solverDiagnostics.inputMatrixNonzeros)
+    || (solverDiagnostics.inputMatrixNonzeros as number) < 1
+    || (solverDiagnostics.estimatedFactorNonzeros as number) < (solverDiagnostics.inputMatrixNonzeros as number)
+    || !finiteNumber(solverDiagnostics.estimatedFillRatio)
+    || solverDiagnostics.estimatedFillRatio < 1
+    || solverDiagnostics.fillEstimateMethod !== "min-degree-symmetric-graph-simulation-v1"
+    || !(solverDiagnostics.conditionEstimate1 === null
+      || (finiteNumber(solverDiagnostics.conditionEstimate1) && solverDiagnostics.conditionEstimate1 >= 1))
+    || solverDiagnostics.conditionEstimateMethod !== "hager-higham-1-norm-iterative-v1") {
     throw new Error("Rust Q4 WASM worker returned invalid sparse-solver diagnostics.");
   }
   if ((status === "completed" && hasError) || (status === "failed" && !hasError)) {

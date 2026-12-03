@@ -1221,6 +1221,48 @@ pub fn solve_q4_global_with_algorithm(
 mod tests {
     use super::*;
 
+    #[test]
+    fn minimum_degree_fill_estimate_tracks_path_and_cycle_patterns() {
+        let path = [
+            GlobalEntry { row: 0, column: 1, value: 1.0 },
+            GlobalEntry { row: 1, column: 2, value: 1.0 },
+        ];
+        let (path_factor, path_input, path_ratio) =
+            estimate_min_degree_fill(3, &path, Q4GlobalSolverAlgorithm::SparseLlt);
+        assert_eq!(path_factor, 5);
+        assert_eq!(path_input, 5);
+        assert!((path_ratio - 1.0).abs() < 1.0e-12);
+
+        let cycle = [
+            GlobalEntry { row: 0, column: 1, value: 1.0 },
+            GlobalEntry { row: 1, column: 2, value: 1.0 },
+            GlobalEntry { row: 2, column: 3, value: 1.0 },
+            GlobalEntry { row: 3, column: 0, value: 1.0 },
+        ];
+        let (cycle_factor, cycle_input, cycle_ratio) =
+            estimate_min_degree_fill(4, &cycle, Q4GlobalSolverAlgorithm::SparseLlt);
+        assert_eq!(cycle_factor, 9);
+        assert_eq!(cycle_input, 8);
+        assert!((cycle_ratio - 1.125).abs() < 1.0e-12);
+
+        let (lu_factor, lu_input, lu_ratio) =
+            estimate_min_degree_fill(3, &path, Q4GlobalSolverAlgorithm::SparseLu);
+        assert_eq!(lu_factor, 7);
+        assert_eq!(lu_input, 7);
+        assert!((lu_ratio - 1.0).abs() < 1.0e-12);
+    }
+
+    #[test]
+    fn hager_higham_condition_estimate_recovers_diagonal_condition_number() {
+        let estimate = estimate_condition_number_1(
+            2,
+            1.0,
+            |vector| vector[1] *= 1.0e6,
+            |vector| vector[1] *= 1.0e6,
+        ).unwrap();
+        assert!((estimate / 1.0e6 - 1.0).abs() < 1.0e-10);
+    }
+
     fn affine_displacement(x: f64, y: f64) -> [f64; 2] {
         [
             1.0e-4 + 2.0e-5 * x - 1.0e-5 * y,
