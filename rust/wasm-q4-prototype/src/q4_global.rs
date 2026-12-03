@@ -802,7 +802,14 @@ where
             z[left].abs().total_cmp(&z[right].abs())
         })?;
         let z_dot_x = z.iter().zip(&x).map(|(a, b)| a * b).sum::<f64>();
-        if index == previous_index || z[index].abs() <= z_dot_x.abs() + 1.0e-12 * z[index].abs().max(1.0) {
+        // Always perform at least one basis-vector probe. The initial
+        // uniform vector can make z_max == z^T x even when the inverse
+        // 1-norm is underestimated (for example, a small SPD matrix with
+        // cancellation in its inverse row sums).
+        if previous_index != usize::MAX
+            && (index == previous_index
+                || z[index].abs() <= z_dot_x.abs() + 1.0e-12 * z[index].abs().max(1.0))
+        {
             break;
         }
         previous_index = index;
