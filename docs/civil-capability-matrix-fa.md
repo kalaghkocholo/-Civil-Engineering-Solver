@@ -244,6 +244,7 @@ Civil در وضعیت فعلی یک چارچوب تحلیل دوبعدی با چ
 - `docs/civil-verification-validation-qualification-plan.md`
 - `docs/civil-master-development-roadmap.md`
 - `docs/civil-capability-qualification-register.md`
+- `docs/civil-solver-scope-and-adaptivity-policy-fa.md`
 - `docs/civil-requirements-test-traceability.md`
 
 **جمع‌بندی نهایی:** دامنه‌ی فعلی Civil را باید «تحلیل خطی-استاتیکی دوبعدی برای خرپا و چند خانواده‌ی پیوسته، همراه با مسیرهای پژوهشی/آزمایشی Q8، فرمول‌بندی‌های جایگزین Q4، تطبیق مش Q4 و موتور Rust Q4» توصیف کرد؛ نه «حل‌گر عمومی سازه». گام منطقی بعدی گسترش شتاب‌زده‌ی خانواده‌ها نیست؛ ابتدا باید مرز قابلیت‌ها در محصول و گزارش‌ها enforce شود و Qualification دامنه‌ی 2D تکمیل گردد.
