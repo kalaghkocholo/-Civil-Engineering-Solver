@@ -48,6 +48,32 @@ describe("TypeScript truss solver contract adapter", () => {
     expect(result.results?.solverDiagnostics.converged).toBe(true);
   });
 
+
+  it("keeps relative force balance invariant under truss load scaling", async () => {
+    const scales = [1e-6, 1e-3, 1, 1e3, 1e6];
+    const observations = [];
+    for (const scale of scales) {
+      const scaledModel: Model = {
+        ...model,
+        loads: model.loads.map(load => ({
+          ...load, fx: load.fx * scale, fy: load.fy * scale
+        }))
+      };
+      const scaledRequest: SolverRequest = {
+        ...request,
+        requestId: `truss-scale-${scale}`,
+        model: { ...request.model, model: scaledModel }
+      };
+      const result = await new TypeScriptTrussSolverAdapter().solve(scaledRequest);
+      expect(result.status).toBe("completed");
+      const relative = result.results?.equilibrium?.relativeForceImbalance;
+      expect(Number.isFinite(relative)).toBe(true);
+      expect(relative!).toBeLessThanOrEqual(1e-10);
+      observations.push({ scale, relativeForceImbalance: relative });
+    }
+    console.info("TRUSS_FORCE_BALANCE_SCALE_STUDY=" + JSON.stringify(observations));
+  });
+
   it("is discoverable and selected by the common registry only with experimental opt-in", () => {
     const registry = createCivilSolverRegistry();
     expect(registry.select(request).selectedEngineId).toBeUndefined();
