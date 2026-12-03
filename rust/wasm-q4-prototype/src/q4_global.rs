@@ -1267,7 +1267,7 @@ mod tests {
         model: &Q4GlobalModel,
     ) -> Result<SparseColMat<usize, f64>, String> {
         let (node_indices, material_indices) = validate_model(model, Q4GlobalSolveOptions {
-            max_dof: 2000,
+            max_dof: 3500,
             ..load_test_options()
         })?;
         let dof_count = model.nodes.len() * 2;
@@ -1553,7 +1553,7 @@ mod tests {
 
     #[test]
     fn audits_auto_lu_selection_and_peak_heap_on_increasing_regular_q4_meshes() {
-        for divisions in [12usize, 16, 20, 24] {
+        for divisions in [12usize, 16, 20, 24, 28, 32, 36, 40] {
             let model = manufactured_model(divisions, Q4GlobalFormulation::PlaneStress);
             let matrix = reduced_stiffness_for_fill_audit(&model).unwrap();
             let (live_bytes, peak_bytes, selected_supernodal) =
