@@ -1263,6 +1263,180 @@ mod tests {
         assert!((estimate / 1.0e6 - 1.0).abs() < 1.0e-10);
     }
 
+    fn reduced_stiffness_for_fill_audit(
+        model: &Q4GlobalModel,
+    ) -> Result<SparseColMat<usize, f64>, String> {
+        let (node_indices, material_indices) = validate_model(model, load_test_options())?;
+        let dof_count = model.nodes.len() * 2;
+        let mut entries = Vec::with_capacity(model.elements.len() * 64);
+        for element in &model.elements {
+            let local_nodes = element.node_ids.each_ref().map(|id| node_indices[id]);
+            let coordinates = local_nodes.map(|index| {
+                let node = &model.nodes[index];
+                [node.x_m, node.y_m]
+            });
+            let material = &model.materials[material_indices[&element.material_id]];
+            let stiffness = q4_plane_stress_stiffness(
+                coordinates,
+                material.youngs_modulus_pa,
+                material.poisson_ratio,
+                material.thickness_m,
+            ).map_err(|error| error.to_string())?;
+            for local_row in 0..8 {
+                for local_column in 0..8 {
+                    let value = stiffness[local_row][local_column];
+                    if value != 0.0 {
+                        let row_node = local_nodes[local_row / 2];
+                        let column_node = local_nodes[local_column / 2];
+                        entries.push(GlobalEntry {
+                            row: 2 * row_node + local_row % 2,
+                            column: 2 * column_node + local_column % 2,
+                            value,
+                        });
+                    }
+                }
+            }
+        }
+
+        let mut fixed = vec![false; dof_count];
+        for support in &model.supports {
+            let node = node_indices[&support.node_id];
+            fixed[2 * node] = support.ux_m.is_some();
+            fixed[2 * node + 1] = support.uy_m.is_some();
+        }
+        let mut free_index = vec![None; dof_count];
+        let mut free_count = 0usize;
+        for dof in 0..dof_count {
+            if !fixed[dof] {
+                free_index[dof] = Some(free_count);
+                free_count += 1;
+            }
+        }
+        let triplets = entries.iter().filter_map(|entry| {
+            match (free_index[entry.row], free_index[entry.column]) {
+                (Some(row), Some(column)) => Some(Triplet::new(row, column, entry.value)),
+                _ => None,
+            }
+        }).collect::<Vec<_>>();
+        SparseColMat::<usize, f64>::try_new_from_triplets(free_count, free_count, &triplets)
+            .map_err(|error| format!("fill audit reduced matrix assembly failed: {error:?}"))
+    }
+
+    fn actual_llt_structural_nonzeros(matrix: &SparseColMat<usize, f64>) -> usize {
+        use faer::sparse::linalg::cholesky::SymbolicCholeskyRaw;
+        let symbolic = faer::sparse::linalg::cholesky::factorize_symbolic_cholesky(
+            matrix.symbolic(),
+            Side::Upper,
+            faer::sparse::linalg::cholesky::SymmetricOrdering::Amd,
+            Default::default(),
+        ).unwrap();
+        match symbolic.raw() {
+            SymbolicCholeskyRaw::Simplicial(factor) => factor.factor().compute_nnz(),
+            SymbolicCholeskyRaw::Supernodal(factor) => {
+                (0..factor.n_supernodes()).map(|index| {
+                    let width = factor.supernode_end()[index] - factor.supernode_begin()[index];
+                    width * (width + 1) / 2
+                        + factor.supernode(index).pattern().len() * width
+                }).sum()
+            }
+        }
+    }
+
+    fn actual_simplicial_lu_numeric_nonzeros(
+        matrix: &SparseColMat<usize, f64>,
+    ) -> usize {
+        use faer::dyn_stack::{MemBuffer, MemStack};
+        use faer::sparse::linalg::lu::simplicial::{
+            factorize_simplicial_numeric_lu,
+            factorize_simplicial_numeric_lu_scratch,
+            SimplicialLu,
+        };
+        let dimension = matrix.nrows();
+        let symbolic = SymbolicLu::try_new(matrix.symbolic()).unwrap();
+        let mut factor = SimplicialLu::<usize, f64>::new();
+        let mut row_perm = vec![0usize; dimension];
+        let mut row_perm_inverse = vec![0usize; dimension];
+        let mut memory = MemBuffer::new(
+            factorize_simplicial_numeric_lu_scratch::<usize, f64>(dimension, dimension),
+        );
+        factorize_simplicial_numeric_lu(
+            &mut row_perm,
+            &mut row_perm_inverse,
+            &mut factor,
+            matrix.as_ref(),
+            symbolic.col_perm(),
+            MemStack::new(&mut memory),
+        ).unwrap();
+        let lower_nonzeros = factor.l_factor_unsorted().symbolic().compute_nnz();
+        let upper_nonzeros = factor.u_factor_unsorted().symbolic().compute_nnz();
+        lower_nonzeros + upper_nonzeros - dimension
+    }
+
+    fn distort_interior_nodes(model: &mut Q4GlobalModel, divisions: usize) {
+        for node in &mut model.nodes {
+            let indices = node.id.split('-').skip(1)
+                .map(str::parse::<usize>)
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap();
+            let (i, j) = (indices[0], indices[1]);
+            if i > 0 && i < divisions && j > 0 && j < divisions {
+                node.x_m += 0.035 * ((i * 3 + j * 5) as f64).sin() / divisions as f64;
+                node.y_m += 0.025 * ((i * 7 + j * 2) as f64).cos() / divisions as f64;
+            }
+        }
+    }
+
+    #[test]
+    fn compares_fill_estimates_with_faer_factor_patterns_on_regular_and_distorted_meshes() {
+        for (divisions, distorted) in [
+            (4usize, false), (8, false), (12, false),
+            (4, true), (8, true), (12, true),
+        ] {
+            let mut model = manufactured_model(divisions, Q4GlobalFormulation::PlaneStress);
+            if distorted {
+                distort_interior_nodes(&mut model, divisions);
+            }
+            let matrix = reduced_stiffness_for_fill_audit(&model).unwrap();
+            let llt_result = solve_q4_global(
+                &model, Q4GlobalFormulation::PlaneStress, Q4GlobalSolveOptions {
+                    max_dof: 1000,
+                    ..load_test_options()
+                },
+            ).unwrap();
+            let lu_result = solve_q4_global_with_algorithm(
+                &model, Q4GlobalFormulation::PlaneStress, Q4GlobalSolveOptions {
+                    max_dof: 1000,
+                    ..load_test_options()
+                },
+                Q4GlobalSolverAlgorithm::SparseLu,
+            ).unwrap();
+
+            let actual_llt = actual_llt_structural_nonzeros(&matrix);
+            let actual_lu = actual_simplicial_lu_numeric_nonzeros(&matrix);
+            let llt_relative_error = (llt_result.estimated_factor_nonzeros as f64 - actual_llt as f64).abs()
+                / actual_llt.max(1) as f64;
+            let lu_relative_error = (lu_result.estimated_factor_nonzeros as f64 - actual_lu as f64).abs()
+                / actual_lu.max(1) as f64;
+
+            println!(
+                "FILL_AUDIT divisions={divisions} distorted={distorted} dof={} LLT estimate={} actual_symbolic={} rel_error={:.4} LU estimate={} actual_simplicial_numeric={} rel_error={:.4} LU_input={} matrix_nnz={}",
+                matrix.nrows(),
+                llt_result.estimated_factor_nonzeros,
+                actual_llt,
+                llt_relative_error,
+                lu_result.estimated_factor_nonzeros,
+                actual_lu,
+                lu_relative_error,
+                lu_result.input_matrix_nonzeros,
+                matrix.symbolic().compute_nnz(),
+            );
+            assert!(actual_llt >= matrix.nrows());
+            assert!(actual_lu >= matrix.nrows());
+            assert!(llt_relative_error.is_finite() && lu_relative_error.is_finite());
+            assert_eq!(lu_result.input_matrix_nonzeros, matrix.symbolic().compute_nnz());
+        }
+    }
+
     fn affine_displacement(x: f64, y: f64) -> [f64; 2] {
         [
             1.0e-4 + 2.0e-5 * x - 1.0e-5 * y,
