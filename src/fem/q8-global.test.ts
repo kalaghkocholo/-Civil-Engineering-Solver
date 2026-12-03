@@ -81,6 +81,54 @@ describe("independent Q8 global model and assembly", () => {
     expect(assembled.force[2 * 2]).toBeCloseTo(1000 * 2 * 0.1 / 6, 8);
   });
 
+
+  it("sums Q8 nodal, body, traction and pressure magnitudes without vector cancellation", () => {
+    const model: Q8Model2D = {
+      ...base,
+      loads: [{ node: "n3", fx: 3, fy: 4 }],
+      bodyForces: [{ id: "b1", element: "e1", bx: 100, by: -50 }],
+      edgeTractions: [{ id: "t1", element: "e1", edge: 2, tx: 1000, ty: 0 }],
+      edgePressures: [{ id: "p1", element: "e1", edge: 2, pressure: 1000 }]
+    };
+    const assembled = assembleQ8GlobalSystem(model);
+    const expected = 5 + Math.hypot(100, 50) * 2 * 0.1 + 1000 * 2 * 0.1 + 1000 * 2 * 0.1;
+    expect(assembled.externalLoadMagnitude).toBeCloseTo(expected, 10);
+  });
+
+  it("keeps relative Q8 force balance invariant when all load sources are scaled", () => {
+    const scales = [1e-6, 1e-3, 1, 1e3, 1e6];
+    const observations = [];
+    for (const scale of scales) {
+      const model: Q8Model2D = {
+        ...base,
+        loads: [{ node: "n3", fx: 3 * scale, fy: 4 * scale }],
+        bodyForces: [{ id: "b1", element: "e1", bx: 100 * scale, by: -50 * scale }],
+        edgeTractions: [{ id: "t1", element: "e1", edge: 2, tx: 1000 * scale, ty: 0 }],
+        edgePressures: [{ id: "p1", element: "e1", edge: 2, pressure: 1000 * scale }]
+      };
+      const result = solveQ8_2D(model);
+      expect(result.forceBalanceReference).toBeGreaterThan(0);
+      expect(result.relativeForceBalance).not.toBeNull();
+      expect(result.relativeForceBalance!).toBeLessThan(1e-10);
+      observations.push({
+        scale,
+        referenceForce: result.forceBalanceReference,
+        absoluteResidual: result.forceBalance.resultant,
+        relativeForceBalance: result.relativeForceBalance
+      });
+    }
+    const reference = observations[2].relativeForceBalance!;
+    for (const row of observations) expect(row.relativeForceBalance).toBeCloseTo(reference, 10);
+    console.info("Q8_FORCE_BALANCE_SCALE_STUDY=" + JSON.stringify(observations));
+  });
+
+  it("reports zero relative force balance for a load-free Q8 model", () => {
+    const model: Q8Model2D = { ...base, loads: [], bodyForces: [], edgeTractions: [], edgePressures: [] };
+    const result = solveQ8_2D(model);
+    expect(result.forceBalanceReference).toBe(0);
+    expect(result.relativeForceBalance).toBe(0);
+  });
+
   it("keeps boundary quadrature independently selectable at three and five Gauss points", () => {
     const model: Q8Model2D = { ...base, edgeTractions: [{ id: "t1", element: "e1", edge: 2, tx: 1000, ty: 0 }] };
     const standard = assembleQ8GlobalSystem(model, "plane-stress", 3, 3);
