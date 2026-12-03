@@ -70,13 +70,18 @@ export function createQ4ManufacturedSolutionModel(
   // on the exact square so the physical domain and Dirichlet data are unchanged.
   const model: PlaneStressQ4Model = distortionAmplitude === 0 ? structured : {
     ...structured,
-    nodes: structured.nodes.map(node => ({
-      ...node,
-      x: node.x + distortionAmplitude / divisions
-        * Math.sin(Math.PI * node.x) * Math.sin(2 * Math.PI * node.y),
-      y: node.y + distortionAmplitude / divisions
-        * Math.sin(2 * Math.PI * node.x) * Math.sin(Math.PI * node.y)
-    }))
+    nodes: structured.nodes.map(node => {
+      // Preserve exact boundary coordinates: support detection uses the
+      // physical boundary and must not depend on floating-point sin(pi).
+      if (node.x === 0 || node.x === 1 || node.y === 0 || node.y === 1) return { ...node };
+      return {
+        ...node,
+        x: node.x + distortionAmplitude / divisions
+          * Math.sin(Math.PI * node.x) * Math.sin(2 * Math.PI * node.y),
+        y: node.y + distortionAmplitude / divisions
+          * Math.sin(2 * Math.PI * node.x) * Math.sin(Math.PI * node.y)
+      };
+    })
   };
   const lambda = formulation === "plane-stress"
     ? material.E * material.nu / (1 - material.nu * material.nu)
