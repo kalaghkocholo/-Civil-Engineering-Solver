@@ -796,6 +796,9 @@ mod tests {
 
         let baseline = solve_json(valid_request_json());
         assert_eq!(baseline["status"], "completed");
+        let baseline_force_reference = baseline["results"]["equilibrium"]["forceBalanceReferenceN"]
+            .as_f64().unwrap();
+        assert!((baseline_force_reference - 210_000.0).abs() < 1.0e-8);
 
         let mut traction_json = valid_request_json();
         traction_json["model"]["model"]["edgeTractions"] = json!([{
@@ -816,6 +819,15 @@ mod tests {
             baseline["results"]["displacements"],
             "camelCase edgeTractions must alter the physical solution"
         );
+        let traction_force_reference = traction_result["results"]["equilibrium"]["forceBalanceReferenceN"]
+            .as_f64().unwrap();
+        let expected_traction_magnitude = 0.01 * 100.0_f64.hypot(-50.0);
+        assert!((traction_force_reference - (baseline_force_reference + expected_traction_magnitude)).abs() < 1.0e-8);
+        let traction_equilibrium = &traction_result["results"]["equilibrium"];
+        let traction_residual = traction_equilibrium["forceResidualN"].as_f64().unwrap();
+        let traction_relative = traction_equilibrium["relativeForceImbalance"].as_f64().unwrap();
+        assert!(traction_relative.is_finite() && traction_relative >= 0.0);
+        assert!((traction_relative - traction_residual / traction_force_reference).abs() < 1.0e-12);
 
         let mut body_force_json = valid_request_json();
         body_force_json["model"]["model"]["bodyForces"] = json!([{
@@ -835,6 +847,15 @@ mod tests {
             baseline["results"]["displacements"],
             "camelCase bodyForces must alter the physical solution"
         );
+        let body_force_reference = body_force_result["results"]["equilibrium"]["forceBalanceReferenceN"]
+            .as_f64().unwrap();
+        let expected_body_force_magnitude = 0.01 * 2.0_f64.hypot(-3.0);
+        assert!((body_force_reference - (baseline_force_reference + expected_body_force_magnitude)).abs() < 1.0e-8);
+        let body_equilibrium = &body_force_result["results"]["equilibrium"];
+        let body_residual = body_equilibrium["forceResidualN"].as_f64().unwrap();
+        let body_relative = body_equilibrium["relativeForceImbalance"].as_f64().unwrap();
+        assert!(body_relative.is_finite() && body_relative >= 0.0);
+        assert!((body_relative - body_residual / body_force_reference).abs() < 1.0e-12);
     }
 
     #[test]
