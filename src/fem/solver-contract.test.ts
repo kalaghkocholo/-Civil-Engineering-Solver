@@ -102,6 +102,24 @@ describe("versioned solver contract", () => {
     expect(isSolverRequestSupported(request, capabilities)).toEqual({ supported: true, reasons: [] });
   });
 
+  it("accepts explicit sparse LU only for Q4 evaluation requests", () => {
+    const luRequest: SolverRequest = {
+      ...request,
+      solverPreferences: { algorithm: "sparse-direct-lu" }
+    };
+    expect(() => validateSolverRequest(luRequest)).not.toThrow();
+
+    const q8Envelope: SolverRequest["model"] = {
+      contractVersion: SOLVER_CONTRACT_VERSION, modelId: "q8-lu-not-supported", units: "SI",
+      analysis: { type: "linear-static", elementFamily: "q8-2d", formulation: "plane-stress" },
+      model: q8
+    };
+    expect(() => validateSolverRequest({
+      ...request, model: q8Envelope, resourceLimits: { maxDof: 100 },
+      solverPreferences: { algorithm: "sparse-direct-lu" }
+    })).toThrow(/only for explicit Rust Q4 evaluations/i);
+  });
+
   it("requires an engine to declare B-bar capability for explicit Q4 B-bar requests", () => {
     const q4Analysis = request.model.analysis;
     if (q4Analysis.elementFamily !== "q4-2d") throw new Error("Expected Q4 base request.");
