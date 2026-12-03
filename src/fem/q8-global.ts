@@ -412,14 +412,20 @@ export function solveQ8_2D(
     y: reactionY + assembly.externalResultant.y,
     resultant: Math.hypot(reactionX + assembly.externalResultant.x, reactionY + assembly.externalResultant.y)
   };
-  const relativeForceBalance = assembly.externalLoadMagnitude > 0
-    ? forceBalance.resultant / assembly.externalLoadMagnitude
+  const reactionMagnitude = Object.values(reactions).reduce(
+    (sum, reaction) => sum + Math.hypot(reaction.rx, reaction.ry), 0
+  );
+  const forceBalanceReference = assembly.externalLoadMagnitude > 0
+    ? assembly.externalLoadMagnitude
+    : reactionMagnitude;
+  const relativeForceBalance = forceBalanceReference > 0
+    ? forceBalance.resultant / forceBalanceReference
     : (forceBalance.resultant === 0 ? 0 : Number.MAX_SAFE_INTEGER);
   const momentBalance = computePlanarMomentBalance(model.nodes, assembly.force, residual);
   return {
     displacement, reactions,
     solver: { method: "sparse-cholesky", relativeResidual: solved.relativeResidual, dimension: solved.dimension, factorNonzeros: solved.factorNonzeros },
-    forceBalance, forceBalanceReference: assembly.externalLoadMagnitude, relativeForceBalance,
+    forceBalance, forceBalanceReference, relativeForceBalance,
     momentBalance, freeDofResidual,
     dofAccounting: { nodalDofs: assembly.dofCount, dirichletConstrainedDofs: fixed.size, solverDofs: free.length },
     meshQuality
