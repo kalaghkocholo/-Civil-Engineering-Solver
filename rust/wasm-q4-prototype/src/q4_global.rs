@@ -1483,6 +1483,11 @@ mod tests {
                 .map(|element| element.id.as_str())
                 .collect::<HashSet<_>>();
             model.body_forces.retain(|load| retained_ids.contains(load.element_id.as_str()));
+            let used_node_ids = model.elements.iter()
+                .flat_map(|element| element.node_ids.iter().map(String::as_str))
+                .collect::<HashSet<_>>();
+            model.nodes.retain(|node| used_node_ids.contains(node.id.as_str()));
+            model.supports.retain(|support| used_node_ids.contains(support.node_id.as_str()));
 
             let matrix = reduced_stiffness_for_fill_audit(&model).unwrap();
             let llt = solve_q4_global(
