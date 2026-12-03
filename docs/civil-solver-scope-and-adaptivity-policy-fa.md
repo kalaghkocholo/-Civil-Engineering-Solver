@@ -135,11 +135,11 @@ Registry باید یکی از این وضعیت‌ها را به‌صورت صر
 ### ۴.۲ برنامه‌ی ارتقا
 
 **گام A — تکمیل و Qualification residual estimator:**
-- residual داخل المان `div(σ_h)+b)؛
-- پرش traction روی edgeهای داخلی هم‌جنس و فصل مشترک مواد؛
-- residual شرط مرزی طبیعی `t_N-σ_h n) روی مرز Neumann؛
-- data oscillation و اثر بار/مصالح داده‌شده؛
-- سهم‌های موضعی و global energy norm با مقیاس‌بندی h_K و h_e.
+- سهم‌های اصلی residual داخل المان `div(σ_h)+b`، پرش traction داخلی/فصل مشترک و residual مرز Neumann در نسخه‌ی v2 پیاده‌سازی شده‌اند؛
+- data oscillation و projection خطای بار/مصالح هنوز باید اضافه و مستقل آزموده شوند؛
+- residual باید با MMS، patch و جواب‌های تحلیلی در چند خانواده‌ی مش و برای بارهای ترکیبی ارزیابی شود؛
+- effectivity index، reliability/efficiency تجربی و مقایسه با uniform refinement تحت بودجه‌ی یکسان باید ثبت شوند؛
+- حساسیت مقیاس‌بندی `h_K/h_e` و وابستگی به خواص مصالح باید بررسی شود.
 
 این estimator ابتدا باید از نظر reliability/efficiency با فرض‌های مشخص و ثابت‌های مربوط بررسی شود؛ residual estimator لزوماً به‌خودی‌خود guaranteed upper bound نیست.
 
