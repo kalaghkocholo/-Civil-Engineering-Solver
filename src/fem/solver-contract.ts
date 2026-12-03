@@ -144,6 +144,7 @@ export type SolverResultData = {
   };
   equilibrium?: {
     forceResidualN: number;
+    forceBalanceReferenceN?: number;
     forceResidualComponentsN?: { x: number; y: number };
     momentResidualNm?: number;
     momentBalance?: { appliedMomentNm: number; nodalResidualMomentNm: number; residualNm: number };
