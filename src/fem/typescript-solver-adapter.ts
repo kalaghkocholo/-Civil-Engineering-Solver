@@ -292,11 +292,18 @@ function normalizeResult(
   const displacementEntries = Object.entries(result.displacement);
   const reactionEntries = Object.entries(result.reactions);
   const reactionScale = Math.max(1, reactionEntries.reduce((sum, [, value]) => sum + Math.hypot(value.rx, value.ry), 0));
-  const relativeForceImbalance = result.forceBalanceReference !== undefined
-    ? (result.forceBalanceReference > 0
-      ? result.forceBalance.resultant / result.forceBalanceReference
-      : (result.forceBalance.resultant === 0 ? 0 : Number.MAX_SAFE_INTEGER))
-    : result.forceBalance.resultant / reactionScale;
+  const reactionMagnitude = reactionEntries.reduce(
+    (sum, [, value]) => sum + Math.hypot(value.rx, value.ry), 0
+  );
+  // If no external load was applied (e.g. an affine prescribed-displacement
+  // patch), use the self-equilibrated support-reaction magnitude as the
+  // reference scale rather than dividing a round-off residual by zero.
+  const forceBalanceReference = result.forceBalanceReference !== undefined
+    ? (result.forceBalanceReference > 0 ? result.forceBalanceReference : reactionMagnitude)
+    : reactionScale;
+  const relativeForceImbalance = forceBalanceReference > 0
+    ? result.forceBalance.resultant / forceBalanceReference
+    : (result.forceBalance.resultant === 0 ? 0 : Number.MAX_SAFE_INTEGER);
   const relativeResidual = result.solver?.relativeResidual
     ?? result.freeDofResidual / reactionScale;
   const runtimeMs = Math.max(0, Date.now() - startedAt);
@@ -310,7 +317,7 @@ function normalizeResult(
     strains: request.quantities.includes("strain") ? strains : undefined,
     equilibrium: request.quantities.includes("equilibrium") ? {
       forceResidualN: result.forceBalance.resultant,
-      forceBalanceReferenceN: result.forceBalanceReference,
+      forceBalanceReferenceN: forceBalanceReference,
       forceResidualComponentsN: { x: result.forceBalance.x, y: result.forceBalance.y },
       momentResidualNm: result.momentBalance.residual,
       momentBalance: {
