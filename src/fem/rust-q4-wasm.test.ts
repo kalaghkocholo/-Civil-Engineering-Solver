@@ -354,6 +354,18 @@ describe("Rust Q4 browser Worker bridge", () => {
         message: /relative force imbalance is inconsistent/
       },
       {
+        mutate: response => { response.results!.equilibrium!.forceBalanceReferenceN = 0; },
+        message: /negative equilibrium norms/
+      },
+      {
+        mutate: response => { response.results!.equilibrium!.momentBalance!.nodalResidualMomentNm = 1; },
+        message: /moment residual is inconsistent/
+      },
+      {
+        mutate: response => { response.results!.equilibrium!.relativeMomentImbalance = 1; },
+        message: /relative moment imbalance is inconsistent/
+      },
+      {
         mutate: response => { response.results!.strainEnergyJ = -1; },
         message: /invalid strain energy/
       }
