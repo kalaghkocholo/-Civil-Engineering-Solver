@@ -78,6 +78,7 @@ The long-term product objective and execution policy are governed by these docum
 - [Q8 Distorted-Mesh Research & Verification Plan](docs/q8-distorted-mesh-research-and-verification-plan.md)
 - [Master Development Roadmap](docs/civil-master-development-roadmap.md)
 - [Current Solver Capability Matrix (2026-12-03)](docs/civil-capability-matrix-fa.md)
+- [Solver Scope, Engine Selection & Adaptive Error Policy](docs/civil-solver-scope-and-adaptivity-policy-fa.md)
 
 These documents define the target, evidence rules, capability status vocabulary, second-engine strategy, local-first architecture and staged acceptance gates. Future development must follow them; existing implementation status and limitations remain governed by the current evidence in the repository.
 
