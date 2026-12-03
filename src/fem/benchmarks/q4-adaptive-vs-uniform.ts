@@ -19,6 +19,8 @@ export type Q4AdaptiveVsUniformOptions = Omit<Q4KirschOptions,
   sampleCount?: number;
   /** Selects the adaptive backend; dense remains the default for historical benchmark comparability. */
   adaptiveSolverBackend?: "dense" | "sparse";
+  /** Optional user-defined QoI/critical-region priority; heuristic ranking only. */
+  criticalZones?: Q4CriticalZone[];
 };
 
 export type Q4AdaptiveVsUniformRow = {
@@ -62,6 +64,9 @@ export type Q4AdaptiveVsUniformStudy = {
   };
   rows: Q4AdaptiveVsUniformRow[];
   adaptiveMarking: {
+    markingStrategy: "global-dorfler" | "critical-zone-weighted";
+    criticalZoneSelectedCount: number;
+    selectedRawIndicatorFraction: number;
     requestedElementCount: number;
     selectedElementCount: number;
     selectedElementIds: string[];
@@ -320,7 +325,8 @@ export function runQ4AdaptiveVsUniformStudy(
   const adaptiveStarted = performance.now();
   const adaptive = solveQ4AdaptiveRefinementStep(
     baseModel, baseEstimate, targetFraction, {}, "plane-stress", adaptiveSolverBackend,
-    { tolerance: 1e-9, preconditioner: "ichol0" }
+    { tolerance: 1e-9, preconditioner: "ichol0" },
+    options.criticalZones ?? []
   );
   const adaptiveElapsed = performance.now() - adaptiveStarted;
   const adaptiveDofs = adaptive.refinedModel.nodes.length * 2;
@@ -377,7 +383,9 @@ export function runQ4AdaptiveVsUniformStudy(
 
   const baseRow = metric("base", baseModel, baseSolve, baseElapsed,
     baseEstimate.globalRelativeError, 0, "sparse-IC0-PCG");
-  const adaptiveRow = metric("adaptive-one-cycle", adaptive.refinedModel, adaptive.solve,
+  const adaptiveStrategy: Q4AdaptiveVsUniformRow["strategy"] = options.criticalZones?.length
+    ? "adaptive-critical-zone-one-cycle" : "adaptive-one-cycle";
+  const adaptiveRow = metric(adaptiveStrategy, adaptive.refinedModel, adaptive.solve,
     adaptiveElapsed, adaptive.nextErrorEstimate.globalRelativeError,
     adaptive.plan.closure.selectedElementIds.length,
     adaptiveSolverBackend === "sparse" ? "sparse-IC0-PCG" : "dense-direct");
@@ -404,6 +412,9 @@ export function runQ4AdaptiveVsUniformStudy(
     },
     rows: [baseRow, adaptiveRow, uniformRow],
     adaptiveMarking: {
+      markingStrategy: adaptive.plan.marking.markingStrategy,
+      criticalZoneSelectedCount: adaptive.plan.marking.criticalZoneSelectedCount,
+      selectedRawIndicatorFraction: adaptive.plan.marking.selectedRawIndicatorFraction,
       requestedElementCount: adaptive.plan.marking.selectedElementIds.length,
       selectedElementCount: adaptive.plan.closure.selectedElementIds.length,
       selectedElementIds: adaptive.plan.closure.selectedElementIds,
@@ -420,6 +431,7 @@ export function runQ4AdaptiveVsUniformStudy(
       "Gauss points lying inside the ideal circle but outside the polygonal-hole boundary are excluded from both norms. The hybrid edge-jump indicator remains separately reported and is not misrepresented as having this effectivity ratio.",
       "The Kirsch energy reference is the infinite-plate analytical field, not the exact finite square/faceted-hole boundary-value solution; this effectivity ratio is a diagnostic calibration, not a certified estimator bound.",
       "The ZZ-style global recovery indicator is heuristic and is not the same as the independent pointwise Kirsch hoop-stress error.",
+      ...(options.criticalZones?.length ? ["Critical-zone weighted marking applies an explicit user-supplied spatial priority; it is not an automatically derived goal-oriented estimator and does not guarantee lower QoI error."] : []),
       "One mesh pair and one adaptive cycle do not establish general superiority, convergence rate, or engineering certification."
     ]
   };
