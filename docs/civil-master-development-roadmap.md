@@ -39,6 +39,9 @@ Work:
 - maintain this roadmap and the V&V/Qualification Plan;
 - create requirements-to-test traceability;
 - define capability status vocabulary and intended-use records;
+- maintain a pre-solve scope gate that rejects unsupported physics/families/dimensions before dispatch;
+- declare numerical algorithms per engine and element family; reject undeclared solver preferences before dispatch;
+- maintain the exact supported/experimental/unsupported problem inventory in the capability matrix and user-facing diagnostics;
 - define benchmark data provenance, licenses and retention;
 - create a software quality plan, test plan, configuration management rules and release checklist;
 - establish reproducible CI and long-running benchmark workflow conventions.
@@ -46,6 +49,8 @@ Work:
 Exit gate:
 - every current capability has an explicit status and known limitations;
 - each supported analysis family maps to requirements and tests;
+- unsupported analysis types/families are rejected before solver execution, and experimental engines require explicit opt-in;
+- solver algorithms are declared per family and incompatible combinations fail closed;
 - benchmark artifacts can be traced to source commit and exact input;
 - release claims are scoped and evidence-based.
 
@@ -60,6 +65,9 @@ Work:
 - verify plane stress/plane strain assumptions and sign/unit conventions;
 - broaden benchmark families (bar/patch, cantilever, Cook membrane, Kirsch, Inglis, Lamé cylinder, L-shaped domain and mixed/interface cases as applicable);
 - separate singular QoIs from nonsingular convergence measures;
+- qualify a-posteriori estimators: distinguish heuristic ZZ/SPR indicators from residual estimators and equilibrated guaranteed bounds;
+- include element residuals, interior/material-interface traction jumps, Neumann boundary residuals and data oscillation in the estimator research plan;
+- require effectivity/reliability/efficiency evidence and independent references before promoting an estimator;
 - perform multi-level mesh convergence and observed-order studies where valid;
 - test reactions, force/moment equilibrium, residual normalization and constraint transformations;
 - qualify each formulation separately (standard Q4, B-bar, EAS5, Pian–Sumihara and CST);
@@ -70,6 +78,7 @@ Exit gate:
 - a published capability matrix identifies the exact 2D problem classes that passed;
 - each claimed class has analytical/MMS/patch and benchmark evidence appropriate to it;
 - convergence and error criteria were predeclared and met;
+- the estimator's mathematical status (heuristic, reliable/efficient with constants, or guaranteed upper bound under stated assumptions) is explicit and evidenced;
 - discrepancies and limitations are documented;
 - no general 2D claim is based on one benchmark alone.
 
@@ -81,6 +90,7 @@ Deliverable: first Civil academic qualification package for bounded 2D linear-el
 
 Work:
 - classify system structure where evidence permits: symmetric/nonsymmetric and positive-definite/indefinite/singular;
+- maintain per-family algorithm capability declarations and preflight compatibility decisions;
 - retain dense direct as a small-model/reference path;
 - expand sparse direct paths with robust ordering and factorization diagnostics;
 - assess SuiteSparse components (AMD/CHOLMOD and related modules) with pinned, reproducible builds;
