@@ -88,6 +88,8 @@ describe("Q8 manufactured-solution verification", () => {
         expect(row[key]).toBeGreaterThanOrEqual(0);
         expect(Number.isFinite(row[key])).toBe(true);
       }
+      expect(row.forceBalanceReference).toBeGreaterThan(0);
+      expect(Number.isFinite(row.forceBalanceRelative)).toBe(true);
       expect(row.forceBalanceRelative).toBeLessThan(1e-8);
       expect(row.momentBalanceRelative).toBeLessThan(1e-8);
       expect(row.solverRelativeResidual).toBeLessThan(1e-8);
@@ -128,7 +130,11 @@ describe("Q8 manufactured-solution verification", () => {
       expect(b.jacobianStatus).toBe("valid");
       expect(Number.isFinite(a.strainEnergyRelativeL2Error7x7)).toBe(true);
       expect(Number.isFinite(b.strainEnergyRelativeL2Error7x7)).toBe(true);
+      expect(a.forceBalanceReference).toBeGreaterThan(0);
+      expect(Number.isFinite(a.forceBalanceRelative)).toBe(true);
       expect(a.forceBalanceRelative).toBeLessThan(1e-8);
+      expect(b.forceBalanceReference).toBeGreaterThan(0);
+      expect(Number.isFinite(b.forceBalanceRelative)).toBe(true);
       expect(b.forceBalanceRelative).toBeLessThan(1e-8);
     }
   });
