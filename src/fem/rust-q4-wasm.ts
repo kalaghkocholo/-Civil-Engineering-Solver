@@ -32,7 +32,7 @@ function finiteNumber(value: unknown): value is number {
 
 function estimateQ4WorkingSetBytes(nodeCount: number, elementCount: number): number {
   const dofCount = nodeCount * 2;
-  const factorEntries = dofCount * (dofCount + 1) / 2;
+  const factorEntries = dofCount * dofCount;
   const estimate = 1_048_576
     + factorEntries * 32
     + elementCount * 64 * 64
@@ -114,10 +114,19 @@ function validateQ4ResultData(result: Record<string, unknown>, expected: {
     throw new Error("Rust Q4 WASM worker reported an element formulation that does not match the request.");
   }
   const solverDiagnostics = results.solverDiagnostics;
+  const solverMethodIsValid = isRecord(solverDiagnostics) && (
+    (solverDiagnostics.method === "faer-sparse-llt"
+      && solverDiagnostics.matrixClass === "spd"
+      && solverDiagnostics.matrixClassBasis === "factorization-observed")
+    || (solverDiagnostics.method === "faer-sparse-lu"
+      && solverDiagnostics.matrixClass === "unknown"
+      && solverDiagnostics.matrixClassBasis === "unknown")
+  );
   if (!isRecord(solverDiagnostics)
-    || solverDiagnostics.matrixClass !== "spd"
-    || solverDiagnostics.matrixClassBasis !== "factorization-observed"
-    || solverDiagnostics.method !== "faer-sparse-llt"
+    || !solverMethodIsValid
+    || (expected.request.solverPreferences?.algorithm === "sparse-direct-lu"
+      ? solverDiagnostics.method !== "faer-sparse-lu"
+      : solverDiagnostics.method !== "faer-sparse-llt")
     || solverDiagnostics.converged !== (status === "completed")
     || !finiteNumber(solverDiagnostics.relativeResidual) || solverDiagnostics.relativeResidual < 0
     || !finiteNumber(solverDiagnostics.absoluteResidual) || solverDiagnostics.absoluteResidual < 0
