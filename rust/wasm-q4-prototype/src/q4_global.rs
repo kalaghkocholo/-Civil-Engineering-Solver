@@ -1395,6 +1395,42 @@ mod tests {
         );
     }
 
+    #[test]
+    fn validates_hager_higham_on_coupled_near_singular_spd_systems() {
+        for delta in [1.0e-6_f64, 1.0e-9, 1.0e-12] {
+            // A = [[1, 1], [1, 1 + delta]] is SPD for delta > 0.
+            // Its determinant is delta and its exact 1-norm condition number
+            // is (2 + delta)^2 / delta.
+            let matrix_one_norm = 2.0 + delta;
+            let exact_condition = (2.0 + delta) * (2.0 + delta) / delta;
+            let solve = |x: &mut [f64]| {
+                let first = x[0];
+                let second = x[1];
+                x[0] = ((1.0 + delta) * first - second) / delta;
+                x[1] = (-first + second) / delta;
+            };
+
+            let one_iteration = estimate_condition_number_1_with_iterations(
+                2, matrix_one_norm, 1, solve, solve,
+            ).expect("coupled SPD system should produce a one-iteration estimate");
+            let two_iterations = estimate_condition_number_1_with_iterations(
+                2, matrix_one_norm, 2, solve, solve,
+            ).expect("coupled SPD system should produce a two-iteration estimate");
+
+            assert!(one_iteration.is_finite() && two_iterations.is_finite());
+            assert!(one_iteration < exact_condition * 0.51,
+                "delta={delta:e}: one-iteration estimate unexpectedly close to reference");
+            let relative_error = (two_iterations / exact_condition - 1.0).abs();
+            assert!(relative_error <= 1.0e-8,
+                "delta={delta:e}: two-iteration relative error {relative_error:e}");
+            assert!(two_iterations >= one_iteration);
+
+            println!(
+                "CONDITION_COUPLED_AUDIT delta={delta:.1e} exact={exact_condition:.8e} one={one_iteration:.8e} two={two_iterations:.8e} relative_error={relative_error:.3e}"
+            );
+        }
+    }
+
     fn dense_condition_number_1_reference(matrix: &SparseColMat<usize, f64>) -> f64 {
         // Test-only independent reference: dense Gauss-Jordan inversion with
         // partial pivoting. This is intentionally limited to moderate matrices.
