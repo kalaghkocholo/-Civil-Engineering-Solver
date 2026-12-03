@@ -380,3 +380,39 @@
 - گام‌های بعدی Qualification: ماتریس‌های نزدیک به تکین با قیود مرزی متنوع، حساسیت نسبت به تعداد iteration، اعوجاج هندسی شدیدتر، کنتراست‌های چندناحیه‌ای و بزرگ‌تر، و مقایسه با مرجع مستقل در اندازه‌هایی که محاسبه‌ی dense هنوز عملی باشد.
 
 **تصمیم:** اعتبارسنجی FEM در اندازه‌ی متوسط برای شش حالت ثبت‌شده موفق است و هر دو workflow CI سبز هستند. تخمین شرطی در وضعیت diagnostic باقی می‌ماند؛ هیچ آستانه‌ی production، انتخاب حل‌گر، fallback یا ثبت Rust/WASM در Production Registry در این مرحله تغییر نکرده است.
+
+
+## ۱۶. حساسیت تخمین Hager–Higham به تعداد iteration در دستگاه‌های نزدیک به تکین — ۳ دسامبر ۲۰۲۶
+
+### روش آزمون
+
+برای جدا کردن اثر بودجه‌ی iteration از سایر عوامل، یک ورودی داخلی test-only با پارامتر `max_iterations` اضافه شد. تابع Production `estimate_condition_number_1` بدون تغییر قرارداد، همچنان تابع داخلی را با سقف ثابت ۸ iteration فراخوانی می‌کند؛ بنابراین این قابلیت برای تنظیم پویای Production یا تغییر سیاست solver معرفی نشده است.
+
+آزمون `validates_hager_higham_iteration_sensitivity_for_near_singular_diagonal_systems` سه ماتریس قطری کنترل‌شده با مقادیر قطری `diag(1, epsilon)` و `epsilon = 10^-6, 10^-10, 10^-14` را بررسی می‌کند. عدد شرطی یک‌هنجار مرجع در هر حالت برابر `1/epsilon` است. بودجه‌های ۱، ۲، ۴ و ۸ iteration ارزیابی شدند؛ بودجه‌ی صفر نیز باید به‌عنوان ورودی نامعتبر رد شود.
+
+### نتایج واقعی لاگ Rust native
+
+| epsilon | عدد شرطی دقیق | ۱ iteration | ۲ iteration | ۴ iteration | ۸ iteration |
+|---:|---:|---:|---:|---:|---:|
+| ۱۰⁻⁶ | ۱٫۰×۱۰⁶ | ۵٫۰۰۰۰۰۵×۱۰⁵ | ۱٫۰×۱۰⁶ | ۱٫۰×۱۰⁶ | ۱٫۰×۱۰⁶ |
+| ۱۰⁻¹⁰ | ۱٫۰×۱۰¹⁰ | ۵٫۰۰۰۰۰۰×۱۰⁹ | ۱٫۰×۱۰¹⁰ | ۱٫۰×۱۰¹⁰ | ۱٫۰×۱۰¹⁰ |
+| ۱۰⁻¹⁴ | ۱٫۰×۱۰¹⁴ | ۵٫۰۰۰۰۰۰×۱۰¹³ | ۱٫۰×۱۰¹⁴ | ۱٫۰×۱۰¹⁴ | ۱٫۰×۱۰¹⁴ |
+
+در این نمونه‌ی ساختاریافته، بردار شروع یکنواخت در iteration اول نیمی از جمع غالب ستون معکوس را می‌بیند؛ probe بردار پایه در iteration دوم مقدار مرجع را بازیابی می‌کند. آزمون همچنین غیرکاهشی‌بودن تخمین در بودجه‌های متوالی را برای این موارد کنترل کرده است.
+
+### شواهد آزمون و CI
+
+- Commit آزمون و wrapper با بودجه‌ی قابل تنظیم در محدوده‌ی داخلی: `2b6a740eb0ea9638869e4614fd05158687a78f8c`.
+- آزمون Rust native: **۵۱ passed، صفر failed**؛ آزمون جدید iteration sensitivity موفق شد.
+- CI عمومی run [47107919470](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47107919470) — موفق؛ TypeScript validation، unit/integration tests و production bundle همگی موفق.
+- Rust/WASM run [47107919609](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47107919609) — هر دو job `verify` و `browser-worker` موفق؛ native tests، WASM build و memory ceiling، Node binding، Vercel-style production build، isolated Node Worker، اجرای production-style Rust Q4 Worker و differential/resource checks در Chromium، Firefox و WebKit موفق.
+- لاگ native شامل سه ردیف `CONDITION_ITERATION_AUDIT` است که اعداد جدول بالا از آن استخراج شده‌اند.
+
+### حدود اعتبار و تفسیر
+
+- این آزمون، حساسیت iteration را برای سه ماتریس قطری کنترل‌شده نشان می‌دهد؛ ماتریس قطری نزدیک به تکین، نماینده‌ی همه‌ی ماتریس‌های FEM نزدیک به تکین یا دارای کوپل‌شدگی نیست.
+- بازیابی دقیق در iteration دوم را نمی‌توان به دستگاه‌های عمومی، ماتریس‌های نامتقارن، گراف‌های sparse پیچیده یا حل‌های دارای خطای عددی تعمیم داد.
+- آزمون FEM با مرجع dense در بخش ۱۵ همچنان یک مجموعه‌ی جداگانه است و این بخش آن را جایگزین نمی‌کند.
+- آستانه‌ی هشدار عدد شرطی همچنان diagnostic است و معیار رد سازه، اثبات پایداری یا مجوز پذیرش پاسخ نیست.
+
+**تصمیم:** آزمون iteration sensitivity و هر دو workflow CI برای commit فوق موفق‌اند. مسیر Production همچنان با سقف ۸ iteration ثابت باقی مانده است. Qualification برای ماتریس‌های نزدیک به تکینِ دارای کوپل‌شدگی، شرایط مرزی متنوع و ماتریس‌های FEM بزرگ‌تر همچنان باز است.
