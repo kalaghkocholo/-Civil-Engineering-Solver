@@ -24,8 +24,7 @@ export type Q4StressErrorEstimate = {
   evidenceStatus: "heuristic-not-certified";
   guaranteedUpperBound: false;
   omittedContributions: Array<
-    "boundary-traction-residual" | "material-interface-traction-jump" |
-    "body-force-equilibrium-residual" | "singularity-and-data-oscillation"
+    "singularity-and-data-oscillation" | "equilibrated-stress-reconstruction" | "computable-reliability-constant"
   >;
   elements: Q4StressErrorElement[];
   elementCentroids?: Record<string, { x: number; y: number }>;
@@ -139,17 +138,28 @@ export function estimateQ4StressError(
     recoveryErrorSquaredByElement.set(element.id, errorSquared);
     recoveredSquaredByElement.set(element.id, recoveredSquared);
   }
-  const residual = estimateQ4ResidualContributions(model, result, formulation);\n  const residualByElement = new Map(residual.elements.map(row => [row.elementId, row]));
+  const residual = estimateQ4ResidualContributions(model, result, formulation);
+  const residualByElement = new Map(residual.elements.map(row => [row.elementId, row]));
   const rows: Q4StressErrorElement[] = model.elements.map(element => {
     const recoveryErrorEnergy = Math.sqrt(recoveryErrorSquaredByElement.get(element.id)!);
-    const equilibriumJumpEnergy = Math.sqrt(jumpSquaredByElement.get(element.id) ?? 0);
-    const errorEnergy = Math.hypot(recoveryErrorEnergy, equilibriumJumpEnergy);
+    const residualRow = residualByElement.get(element.id)!;
+    const equilibriumJumpEnergy = residualRow.interiorJumpEnergy;
+    const errorEnergy = Math.hypot(
+      recoveryErrorEnergy,
+      residualRow.elementEquilibriumEnergy,
+      residualRow.interiorJumpEnergy,
+      residualRow.materialInterfaceJumpEnergy,
+      residualRow.boundaryTractionEnergy
+    );
     const recoveredEnergy = Math.sqrt(recoveredSquaredByElement.get(element.id)!);
     return {
       elementId: element.id,
       errorEnergy,
       recoveryErrorEnergy,
       equilibriumJumpEnergy,
+      elementEquilibriumEnergy: residualRow.elementEquilibriumEnergy,
+      materialInterfaceJumpEnergy: residualRow.materialInterfaceJumpEnergy,
+      boundaryTractionEnergy: residualRow.boundaryTractionEnergy,
       recoveredEnergy,
       relativeError: recoveredEnergy > 0 ? errorEnergy / recoveredEnergy : errorEnergy === 0 ? 0 : Number.POSITIVE_INFINITY
     };
@@ -167,10 +177,9 @@ export function estimateQ4StressError(
     evidenceStatus: "heuristic-not-certified",
     guaranteedUpperBound: false,
     omittedContributions: [
-      "boundary-traction-residual",
-      "material-interface-traction-jump",
-      "body-force-equilibrium-residual",
-      "singularity-and-data-oscillation"
+      "singularity-and-data-oscillation",
+      "equilibrated-stress-reconstruction",
+      "computable-reliability-constant"
     ],
     elements: rows,
     elementCentroids: Object.fromEntries(model.elements.map(element => {
