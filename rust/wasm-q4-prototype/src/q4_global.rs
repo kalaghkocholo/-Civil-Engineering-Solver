@@ -180,6 +180,46 @@ fn equilibrium_relative_imbalances(
     )
 }
 
+fn validate_rigid_body_constraints(model: &Q4GlobalModel) -> Result<(), String> {
+    // A free 2D continuum has three rigid-body modes: x translation,
+    // y translation and in-plane rotation. Check that prescribed DOFs
+    // constrain all three before asking a factorization to diagnose rank loss.
+    let center_x = model.nodes.iter().map(|node| node.x_m).sum::<f64>() / model.nodes.len() as f64;
+    let center_y = model.nodes.iter().map(|node| node.y_m).sum::<f64>() / model.nodes.len() as f64;
+    let scale = model.nodes.iter().map(|node| {
+        (node.x_m - center_x).hypot(node.y_m - center_y)
+    }).fold(0.0_f64, f64::max).max(f64::MIN_POSITIVE);
+
+    let mut basis: Vec<[f64; 3]> = Vec::with_capacity(3);
+    for support in &model.supports {
+        let node = model.nodes.iter().find(|node| node.id == support.node_id)
+            .ok_or_else(|| format!("support references missing node {}", support.node_id))?;
+        let x = (node.x_m - center_x) / scale;
+        let y = (node.y_m - center_y) / scale;
+        let mut rows = Vec::with_capacity(2);
+        if support.ux_m.is_some() { rows.push([1.0, 0.0, -y]); }
+        if support.uy_m.is_some() { rows.push([0.0, 1.0, x]); }
+        for mut row in rows {
+            for vector in &basis {
+                let projection = row.iter().zip(vector.iter()).map(|(a, b)| a * b).sum::<f64>();
+                for index in 0..3 { row[index] -= projection * vector[index]; }
+            }
+            let norm = row.iter().map(|value| value * value).sum::<f64>().sqrt();
+            if norm > 1.0e-10 {
+                for value in &mut row { *value /= norm; }
+                basis.push(row);
+            }
+        }
+    }
+    if basis.len() < 3 {
+        return Err(format!(
+            "support constraints leave {} rigid-body mode(s) unconstrained; add independent displacement constraints before solving",
+            3 - basis.len()
+        ));
+    }
+    Ok(())
+}
+
 fn validate_model(
     model: &Q4GlobalModel,
     options: Q4GlobalSolveOptions,
@@ -365,6 +405,7 @@ fn validate_model(
     if fixed_dof_count >= dof_count {
         return Err("the model must retain at least one free degree of freedom".to_string());
     }
+    validate_rigid_body_constraints(model)?;
 
     Ok((node_indices, material_indices))
 }
