@@ -6,10 +6,12 @@
  */
 import {
   SOLVER_CONTRACT_VERSION,
+  assessSolverModelScope,
   validateSolverRequest,
   type SolverEngineAdapter,
   type SolverRequest,
-  type SolverResultEnvelope
+  type SolverResultEnvelope,
+  type SolverModelScopeAssessment
 } from "./solver-contract";
 import {
   SolverEngineRegistry,
@@ -20,6 +22,7 @@ import { TypeScriptContinuumSolverAdapter } from "./typescript-solver-adapter";
 import { TypeScriptTrussSolverAdapter } from "./typescript-truss-solver-adapter";
 
 export type SolverExecution = {
+  scopeAssessment: SolverModelScopeAssessment;
   selection: SolverEngineSelection;
   result: SolverResultEnvelope;
 };
@@ -93,19 +96,42 @@ export async function executeSolverRequest(
   request: SolverRequest,
   options: SolverEngineSelectionOptions = {}
 ): Promise<SolverExecution> {
+  const scopeAssessment = assessSolverModelScope((request as unknown as { model?: unknown })?.model);
+  if (scopeAssessment.status === "unsupported") {
+    const raw = request as unknown as { requestId?: unknown; model?: { modelId?: unknown } };
+    const safeRequest = {
+      requestId: typeof raw?.requestId === "string" && raw.requestId.trim() ? raw.requestId : "unsupported-request",
+      model: { modelId: typeof raw?.model?.modelId === "string" && raw.model.modelId.trim() ? raw.model.modelId : "unsupported-model" }
+    } as SolverRequest;
+    const selection: SolverEngineSelection = {
+      candidates: [], allowExperimental: options.allowExperimental ?? false,
+      requestedEngineId: options.engineId, status: "unsupported", reason: scopeAssessment.message
+    };
+    return {
+      scopeAssessment, selection,
+      result: failedResult(safeRequest, ORCHESTRATOR_ENGINE, "unsupported-analysis-scope",
+        scopeAssessment.message + " Requirements: " + scopeAssessment.reasons.join(", "))
+    };
+  }
+
   validateSolverRequest(request);
   const selection = registry.select(request, options);
   if (!selection.selectedEngineId) {
+    const code = selection.status === "experimental-opt-in-required"
+      ? "experimental-engine-opt-in-required"
+      : selection.status === "engine-not-registered" ? "requested-engine-not-registered"
+        : selection.status === "engine-disabled" ? "compatible-engine-disabled"
+          : "no-compatible-solver-engine";
     return {
-      selection,
-      result: failedResult(request, ORCHESTRATOR_ENGINE, "no-compatible-solver-engine", selection.reason)
+      scopeAssessment, selection,
+      result: failedResult(request, ORCHESTRATOR_ENGINE, code, selection.reason)
     };
   }
 
   const adapter = registry.getAdapter(selection.selectedEngineId);
   if (!adapter) {
     return {
-      selection,
+      scopeAssessment, selection,
       result: failedResult(request, ORCHESTRATOR_ENGINE, "solver-engine-unavailable",
         `Selected solver engine ${selection.selectedEngineId} is no longer registered.`)
     };
@@ -117,7 +143,7 @@ export async function executeSolverRequest(
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : "Unknown solver engine execution failure.";
     return {
-      selection,
+      scopeAssessment, selection,
       result: failedResult(request, adapter.capabilities, "solver-engine-execution-failed", message)
     };
   }
@@ -127,13 +153,13 @@ export async function executeSolverRequest(
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : "Invalid solver engine response.";
     return {
-      selection,
+      scopeAssessment, selection,
       result: failedResult(request, adapter.capabilities, "invalid-solver-engine-response", message)
     };
   }
 
   return {
-    selection,
+    scopeAssessment, selection,
     result: {
       ...engineResult,
       diagnostics: [
