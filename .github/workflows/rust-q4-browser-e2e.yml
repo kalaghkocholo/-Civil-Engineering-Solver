@@ -9,6 +9,7 @@ on:
       - "src/PlaneStressQ4Workspace.tsx"
       - "src/fem/rust-q4-wasm*"
       - "src/fem/solver-client.ts"
+      - "src/fem/mesh-generator.ts"
       - "src/fem/solver-contract.ts"
       - "src/fem/solver-orchestrator.ts"
       - "rust/wasm-q4-prototype/**"
