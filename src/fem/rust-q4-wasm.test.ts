@@ -77,8 +77,11 @@ function result(requestValue = request()): SolverResultEnvelope {
         stress:{xx:0,yy:0,zz:0,xy:0},strain:{xx:0,yy:0,zz:0,xy:0},equivalentStress:0
       }))}],
       strainEnergyJ:0,equilibrium:{forceResidualN:0,forceResidualComponentsN:{x:0,y:0},momentResidualNm:0,relativeForceImbalance:0},
-      solverDiagnostics:{matrixClass:"spd",matrixClassBasis:"factorization-observed",method:"faer-sparse-llt",
-        relativeResidual:0,absoluteResidual:0,runtimeMs:1,peakWasmLinearMemoryBytes:1_179_648,estimatedMemoryBytes:1_058_944,
+      solverDiagnostics:{
+        matrixClass:requestValue.solverPreferences?.algorithm === "sparse-direct-lu" ? "unknown" : "spd",
+        matrixClassBasis:requestValue.solverPreferences?.algorithm === "sparse-direct-lu" ? "unknown" : "factorization-observed",
+        method:requestValue.solverPreferences?.algorithm === "sparse-direct-lu" ? "faer-sparse-lu" : "faer-sparse-llt",
+        relativeResidual:0,absoluteResidual:0,runtimeMs:1,peakWasmLinearMemoryBytes:1_179_648,estimatedMemoryBytes:1_059_840,
         memoryEstimateMethod:"conservative-q4-preflight-estimate-v1",converged:true}
     }
   };
@@ -108,6 +111,22 @@ describe("Rust Q4 browser Worker bridge", () => {
     worker.emit("message", { data: { id: posted.id, ok: true, result: response } });
     await expect(promise).resolves.toEqual(response);
     expect(worker.terminated).toBe(false);
+  });
+
+  it("accepts explicit sparse LU while refusing to label the matrix SPD", async () => {
+    vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
+    const input = request();
+    input.solverPreferences = { algorithm: "sparse-direct-lu" };
+    const promise = solveQ4WithRustWasm(input);
+    await Promise.resolve();
+    const worker = MockWorker.instances[0];
+    const posted = worker.posted as { id: number };
+    const response = result(input);
+    worker.emit("message", { data: { id: posted.id, ok: true, result: response } });
+    await expect(promise).resolves.toEqual(response);
+    expect(response.results?.solverDiagnostics.matrixClass).toBe("unknown");
+    expect(response.results?.solverDiagnostics.matrixClassBasis).toBe("unknown");
+    expect(response.results?.solverDiagnostics.method).toBe("faer-sparse-lu");
   });
 
   it("rejects completed results above the compiled Rust Q4 working-set ceiling", async () => {
