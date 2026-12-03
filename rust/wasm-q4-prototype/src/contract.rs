@@ -509,12 +509,20 @@ fn execute_contract_request(request: ContractRequest) -> Value {
     if request.quantities.iter().any(|quantity| quantity == "equilibrium") {
         result_data.insert("equilibrium".to_string(), json!({
             "forceResidualN": solved.force_residual_n,
+            "forceBalanceReferenceN": solved.force_balance_reference_n,
             "forceResidualComponentsN": {
                 "x": solved.force_residual_components_n[0],
                 "y": solved.force_residual_components_n[1]
             },
             "momentResidualNm": solved.moment_residual_nm,
-            "relativeForceImbalance": solved.relative_force_imbalance
+            "momentBalanceReferenceNm": solved.moment_balance_reference_nm,
+            "momentBalance": {
+                "appliedMomentNm": solved.applied_moment_nm,
+                "nodalResidualMomentNm": solved.reaction_moment_nm,
+                "residualNm": solved.moment_residual_nm
+            },
+            "relativeForceImbalance": solved.relative_force_imbalance,
+            "relativeMomentImbalance": solved.relative_moment_imbalance
         }));
     }
 
