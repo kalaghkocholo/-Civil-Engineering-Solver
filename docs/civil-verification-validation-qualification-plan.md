@@ -3,7 +3,8 @@
 **Status:** Governing quality and evidence plan  
 **Adopted:** 2026-11-30  
 **Applies to:** Every solver, element, material law, analysis family and release claim  
-**Companion:** [Scientific & Engineering Requirements](civil-scientific-engineering-requirements.md)
+**Companion:** [Scientific & Engineering Requirements](civil-scientific-engineering-requirements.md)  
+**Solver scope and estimator policy:** [Civil Solver Scope & Adaptivity Policy](civil-solver-scope-and-adaptivity-policy-fa.md)
 
 ## 1. Purpose
 
@@ -45,9 +46,10 @@ Evidence can include:
 - time-step studies for transient problems;
 - nonlinear load/time-step sensitivity;
 - estimator effectivity studies against known errors;
+- separate evidence for heuristic indicators, residual estimators and mathematically guaranteed equilibrated estimators;
 - sensitivity to solver tolerance and numerical options.
 
-A small algebraic residual does not prove a small discretization error. A converged mesh study does not prove the physical model is correct. Singular quantities may not converge pointwise.
+A small algebraic residual does not prove a small discretization error. A converged mesh study does not prove the physical model is correct. Singular quantities may not converge pointwise. Civil's current Q4 ZZ/SPR-plus-interior-jump indicator is explicitly heuristic and is not an error bound; a target reached by this indicator must not be reported as certified accuracy.
 
 ### 2.3 Model validation
 
