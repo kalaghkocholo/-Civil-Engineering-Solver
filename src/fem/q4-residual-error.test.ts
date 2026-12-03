@@ -75,6 +75,20 @@ describe("Q4 residual contribution decomposition", () => {
     expect(estimate.totalBoundaryTractionEnergy).toBeLessThan(1e-12);
   });
 
+  it("does not report an interface traction residual for equal tractions across different elastic moduli", () => {
+    const model = patch();
+    model.elements[1].material = "aluminium";
+    const estimate = estimateQ4ResidualContributions(model, result(10e6, 10e6));
+
+    // The stress traction is continuous although the two materials have
+    // different Young's moduli; the interface residual must depend on traction,
+    // not on the jump in material parameters or strain.
+    expect(model.materials[0].E).not.toBe(model.materials[1].E);
+    expect(estimate.totalMaterialInterfaceJumpEnergy).toBeLessThan(1e-12);
+    expect(estimate.totalInteriorJumpEnergy).toBe(0);
+    expect(estimate.totalElementEquilibriumEnergy).toBe(0);
+  });
+
   it("isolates Neumann boundary mismatch when prescribed traction is absent", () => {
     const model = patch();
     delete model.edgeTractions;
