@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { computePlanarMomentBalance } from "./equilibrium";
+import { computePlanarMomentBalance, computePlanarContinuumForceBalanceMetrics } from "./equilibrium";
+import type { PlaneStressCSTModel } from "../domain/model";
 
 describe("planar global moment equilibrium", () => {
   it("balances external and nodal residual moments about the global origin", () => {
@@ -77,5 +78,53 @@ describe("Q4 scale-aware global force-balance metrics", () => {
     const model = createLoadReferenceModel();
     expect(() => computeQ4ForceBalanceMetrics(model, { resultant: Number.NaN })).toThrow(/finite and non-negative/);
     expect(() => computeQ4ForceBalanceMetrics(model, { resultant: -1 })).toThrow(/finite and non-negative/);
+  });
+});
+
+describe("CST scale-aware global force-balance metrics", () => {
+  it("integrates triangular body-force and edge-traction reference loads", () => {
+    const model: PlaneStressCSTModel = {
+      nodes: [
+        { id: "a", x: 0, y: 0 },
+        { id: "b", x: 1, y: 0 },
+        { id: "c", x: 0, y: 1 }
+      ],
+      materials: [{ id: "m", E: 1e9, nu: 0.3, thickness: 2 }],
+      elements: [{ id: "t", nodes: ["a", "b", "c"], material: "m" }],
+      loads: [{ node: "a", fx: 3, fy: 4 }],
+      supports: [],
+      bodyForces: [{ id: "body", element: "t", bx: 2, by: 0 }],
+      edgeTractions: [{ id: "edge", element: "t", edge: 0, tx: 0, ty: 3 }]
+    };
+    const metrics = computePlanarContinuumForceBalanceMetrics(model, { resultant: 2 });
+    // Nodal 5 + body (2 * triangle area 0.5 * thickness 2) 2
+    // + edge (3 * edge length 1 * thickness 2) 6 = 13.
+    expect(metrics.referenceForce).toBeCloseTo(13, 12);
+    expect(metrics.absoluteResidual).toBe(2);
+    expect(metrics.relativeResidual).toBeCloseTo(2 / 13, 12);
+    expect(metrics.status).toBe("defined");
+  });
+
+  it("is invariant under scaling all CST load sources and the residual", () => {
+    const model: PlaneStressCSTModel = {
+      nodes: [
+        { id: "a", x: 0, y: 0 }, { id: "b", x: 1, y: 0 }, { id: "c", x: 0, y: 1 }
+      ],
+      materials: [{ id: "m", E: 1e9, nu: 0.3, thickness: 1 }],
+      elements: [{ id: "t", nodes: ["a", "b", "c"], material: "m" }],
+      loads: [{ node: "a", fx: 3, fy: 4 }],
+      supports: [],
+      bodyForces: [{ id: "body", element: "t", bx: 2, by: 0 }]
+    };
+    const baseline = computePlanarContinuumForceBalanceMetrics(model, { resultant: 1e-8 });
+    for (const scale of [1e-6, 1e-3, 1e3, 1e6]) {
+      const scaled: PlaneStressCSTModel = {
+        ...model,
+        loads: model.loads.map(load => ({ ...load, fx: load.fx * scale, fy: load.fy * scale })),
+        bodyForces: model.bodyForces!.map(body => ({ ...body, bx: body.bx * scale, by: body.by * scale }))
+      };
+      const metrics = computePlanarContinuumForceBalanceMetrics(scaled, { resultant: 1e-8 * scale });
+      expect(metrics.relativeResidual).toBeCloseTo(baseline.relativeResidual!, 12);
+    }
   });
 });
