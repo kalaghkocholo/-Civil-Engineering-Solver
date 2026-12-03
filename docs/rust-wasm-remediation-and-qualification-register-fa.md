@@ -166,7 +166,7 @@
 - CI عمومی run [47069674712](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47069674712) — موفق.
 - Rust/WASM run [47069674591](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47069674591) — هر دو job `verify` و `browser-worker` موفق؛ اجرای differential و benchmark در Chromium و differential در Firefox و WebKit نیز موفق.
 
-**تصمیم فعلی:** تخمین گرافی Fill-in و تخمین شرطی همچنان diagnostics آزمایشی هستند. ممیزی پایین‌سطح، شمارش واقعی الگوی LLT و شمارش فاکتور عددی LU در مسیر Simplicial را در شش حالت مش انجام داده است؛ اما چون LU production می‌تواند مسیر supernodal را انتخاب کند، این شواهد هنوز Qualification کامل شمارش حافظه/فاکتور برای همه‌ی مسیرهای LU نیست. نتایج تفصیلی در بخش ۱۱ آمده است.
+**تصمیم فعلی:** تخمین گرافی Fill-in و تخمین شرطی همچنان diagnostics آزمایشی هستند. شمارش فاکتور LLT و LU در مسیر Simplicial در شش حالت مش انجام شده و حافظه‌ی پایدار مسیر Supernodal نیز در سه توپولوژی نامنظم با API پایین‌سطح و آستانه‌ی صریح اندازه‌گیری شده است (بخش‌های ۱۱ و ۱۲). این اندازه‌گیری، انتخاب خودکار wrapper در همه‌ی اندازه‌ها یا workspace و peak memory را Qualification نمی‌کند؛ بنابراین estimator فعلی همچنان سقف قطعی حافظه نیست.
 
 
 ## ۱۱. ممیزی تجربی Fill-in در مش‌های Q4 منظم و اعوجاج‌یافته — ۳ دسامبر ۲۰۲۶
