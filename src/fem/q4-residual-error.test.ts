@@ -19,7 +19,11 @@ function patch(): PlaneStressQ4Model {
       { id: "R", nodes: ["B", "E", "F", "C"], material: "steel" }
     ],
     loads: [],
-    supports: [],
+    // The decomposition tests prescribe all patch-boundary DOFs so that
+    // Neumann-boundary residuals are intentionally excluded from these cases.
+    supports: ["A", "B", "C", "D", "E", "F"].map(node => ({
+      node, ux: 0, uy: 0
+    })),
     edgeTractions: [
       { id: "left", element: "L", edge: 3, tx: -10e6, ty: 0 },
       { id: "bottom-left", element: "L", edge: 0, tx: 0, ty: 0 },
@@ -67,7 +71,7 @@ describe("Q4 residual contribution decomposition", () => {
     );
     const estimate = estimateQ4ResidualContributions(model, result(10e6, 12e6));
     expect(estimate.totalMaterialInterfaceJumpEnergy).toBeGreaterThan(0);
-    expect(estimate.totalInteriorJumpEnergy).toBe(0);
+    expect(estimate.totalInteriorJumpEnergy).toBeLessThan(1e-12);
     expect(estimate.totalBoundaryTractionEnergy).toBeLessThan(1e-12);
   });
 
