@@ -50,11 +50,11 @@ async function solveCurrentEngine() {
     ".continuum-result-table > .result-row > span:last-child"
   ).allTextContents();
   const gaussVonMisesMPa = stressValues.map(value => {
-    const match = value.match(/[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?/);
+    const match = value.match(/[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/);
     return match ? Number(match[0]) : Number.NaN;
   });
   console.log("Gauss-point von Mises raw cells:", JSON.stringify(stressValues));
-  assert.equal(gaussVonMisesMPa.length, 4, "Expected four Q4 Gauss-point stress rows");
+  assert.ok(gaussVonMisesMPa.length > 0, "Expected Q4 Gauss-point stress rows");
   assert.ok(gaussVonMisesMPa.every(Number.isFinite),
     `Gauss-point stresses must be finite; raw cells: ${JSON.stringify(stressValues)}`);
 
@@ -75,50 +75,83 @@ try {
   const engineSelect = page.locator('select[aria-label="Q4 solver engine"]');
   await engineSelect.waitFor();
 
-  assert.equal(await engineSelect.inputValue(), "typescript-fem-continuum");
-  const typescript = await solveCurrentEngine();
-  assert.ok(typescript.report.includes("Solver: dense direct elimination"));
+  async function solvePair(scenarioName) {
+    await engineSelect.selectOption("typescript-fem-continuum");
+    const typescript = await solveCurrentEngine();
+    assert.ok(typescript.report.includes("Solver: dense direct elimination"),
+      `${scenarioName}: TypeScript dense direct solver was not used`);
 
-  await engineSelect.selectOption("rust-faer-q4");
-  const rust = await solveCurrentEngine();
-  assert.ok(rust.notice.includes("Experimental Rust/WASM Q4 sparse LLT"));
-  assert.ok(rust.report.includes("Solver: experimental Rust/WASM faer sparse LLT"));
+    await engineSelect.selectOption("rust-faer-q4");
+    const rust = await solveCurrentEngine();
+    assert.ok(rust.notice.includes("Experimental Rust/WASM Q4 sparse LLT"),
+      `${scenarioName}: Rust/WASM completion notice missing`);
+    assert.ok(rust.report.includes("Solver: experimental Rust/WASM faer sparse LLT"),
+      `${scenarioName}: Rust/WASM solver missing from engineering report`);
 
-  assert.ok(wasmRequests.length > 0, "Rust WASM binary was not requested by the browser Worker");
+    assert.equal(rust.gaussVonMisesMPa.length, typescript.gaussVonMisesMPa.length,
+      `${scenarioName}: Gauss-point result count differs between engines`);
+    const displacementRelativeDifference =
+      Math.abs(typescript.maximumDisplacementMm - rust.maximumDisplacementMm)
+      / Math.max(Math.abs(typescript.maximumDisplacementMm), 1e-30);
+    const stressRelativeDifference = Math.max(...rust.gaussVonMisesMPa.map((value, index) =>
+      Math.abs(value - typescript.gaussVonMisesMPa[index])
+        / Math.max(Math.abs(typescript.gaussVonMisesMPa[index]), 1e-30)
+    ));
+
+    assert.ok(typescript.maximumDisplacementMm > 0 && rust.maximumDisplacementMm > 0,
+      `${scenarioName}: model must produce non-zero displacement`);
+    assert.ok(displacementRelativeDifference <= 0.02,
+      `${scenarioName}: displacement parity exceeded 2%: ${displacementRelativeDifference}`);
+    assert.ok(stressRelativeDifference <= 5e-3,
+      `${scenarioName}: Gauss-point stress parity exceeded 0.5%: ${stressRelativeDifference}`);
+    return {
+      scenario: scenarioName,
+      elementCount: rust.gaussVonMisesMPa.length / 4,
+      typescript: { maximumDisplacementMm: typescript.maximumDisplacementMm, gaussVonMisesMPa: typescript.gaussVonMisesMPa },
+      rust: { maximumDisplacementMm: rust.maximumDisplacementMm, gaussVonMisesMPa: rust.gaussVonMisesMPa },
+      parity: { displacementRelativeDifference, stressRelativeDifference }
+    };
+  }
+
+  const scenarios = [];
+  scenarios.push(await solvePair("default-single-element"));
+
+  async function configureMesh({ width, height, divisionsX, divisionsY, youngsModulus, poisson, thickness, totalForce }) {
+    const values = [
+      ["WIDTH · m", width], ["HEIGHT · m", height],
+      ["X DIVISIONS", divisionsX], ["Y DIVISIONS", divisionsY],
+      ["YOUNG'S MODULUS · Pa", youngsModulus], ["POISSON RATIO", poisson],
+      ["THICKNESS · m", thickness], ["TOTAL X LOAD · N", totalForce]
+    ];
+    for (const [label, value] of values) {
+      await page.getByLabel(label, { exact: true }).fill(String(value));
+    }
+    await page.getByRole("button", { name: /Generate Q4 mesh/i }).click();
+    await page.getByText(new RegExp(`Generated ${divisionsX * divisionsY} Q4 elements`)).waitFor();
+  }
+
+  await configureMesh({
+    width: 2, height: 1, divisionsX: 2, divisionsY: 1,
+    youngsModulus: 70e9, poisson: 0.29, thickness: 0.02, totalForce: 15000
+  });
+  scenarios.push(await solvePair("two-element-wide-mesh"));
+
+  await configureMesh({
+    width: 1.5, height: 1, divisionsX: 2, divisionsY: 2,
+    youngsModulus: 200e9, poisson: 0.27, thickness: 0.015, totalForce: 9000
+  });
+  scenarios.push(await solvePair("four-element-square-mesh"));
+
+  assert.ok(wasmRequests.length >= scenarios.length,
+    "Rust WASM binary was not requested for every browser solve scenario");
   assert.ok(wasmStatuses.length > 0 && wasmStatuses.every(status => status === 200),
     `Rust WASM asset response was not successful: ${wasmStatuses.join(", ")}`);
-
-  const displacementRelativeDifference =
-    Math.abs(typescript.maximumDisplacementMm - rust.maximumDisplacementMm)
-    / Math.max(Math.abs(typescript.maximumDisplacementMm), 1e-30);
-  const stressRelativeDifference = Math.max(...rust.gaussVonMisesMPa.map((value, index) =>
-    Math.abs(value - typescript.gaussVonMisesMPa[index])
-      / Math.max(Math.abs(typescript.gaussVonMisesMPa[index]), 1e-30)
-  ));
-
-  assert.ok(typescript.maximumDisplacementMm > 0 && rust.maximumDisplacementMm > 0,
-    "The baseline model must produce non-zero displacement");
-  assert.ok(displacementRelativeDifference <= 0.02,
-    `Displacement parity exceeded 2%: ${displacementRelativeDifference}`);
-  assert.ok(stressRelativeDifference <= 5e-3,
-    `Displayed Gauss-point stress parity exceeded 0.5%: ${stressRelativeDifference}`);
   assert.deepEqual(pageErrors, [], "Browser runtime raised an uncaught error");
   assert.deepEqual(requestFailures, [], "Browser had failed network requests");
 
   console.log(JSON.stringify({
     httpStatus: response?.status(),
-    typescript: {
-      engine: "typescript-fem-continuum",
-      maximumDisplacementMm: typescript.maximumDisplacementMm,
-      gaussVonMisesMPa: typescript.gaussVonMisesMPa
-    },
-    rust: {
-      engine: "rust-faer-q4",
-      maximumDisplacementMm: rust.maximumDisplacementMm,
-      gaussVonMisesMPa: rust.gaussVonMisesMPa,
-      notice: rust.notice
-    },
-    parity: { displacementRelativeDifference, stressRelativeDifference },
+    scenarios,
     wasm: { requests: wasmRequests, statuses: wasmStatuses },
     pageErrors,
     requestFailures
