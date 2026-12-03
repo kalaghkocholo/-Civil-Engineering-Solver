@@ -4,6 +4,7 @@ import { SOLVER_CONTRACT_VERSION } from "./solver-contract";
 import { createCivilSolverRegistry, executeSolverRequest } from "./solver-orchestrator";
 import { SolverEngineRegistry } from "./solver-registry";
 import { TypeScriptContinuumSolverAdapter } from "./typescript-solver-adapter";
+import { RustQ4WasmSolverAdapter } from "./rust-q4-wasm-adapter";
 
 const model = {
   nodes: [
@@ -240,4 +241,86 @@ describe("solver engine registry and orchestrator", () => {
     expect(() => registry.register(empty)).toThrow(/valid matrix class capability/i);
     expect(() => registry.register(invalid)).toThrow(/valid matrix class capability/i);
   });
+  it("keeps Rust Q4 experimental and lower priority while allowing explicit engine selection", () => {
+    const registry = createCivilSolverRegistry();
+    const defaultOptIn = registry.select(request, { allowExperimental: true });
+    expect(defaultOptIn.selectedEngineId).toBe("typescript-fem-continuum");
+
+    const withoutRustOptIn = registry.select(request, { engineId: "rust-faer-q4" });
+    expect(withoutRustOptIn.selectedEngineId).toBeUndefined();
+    expect(withoutRustOptIn.status).toBe("experimental-opt-in-required");
+
+    const explicitRustOptIn = registry.select(request, {
+      engineId: "rust-faer-q4",
+      allowExperimental: true
+    });
+    expect(explicitRustOptIn.selectedEngineId).toBe("rust-faer-q4");
+    expect(explicitRustOptIn.status).toBe("selected");
+    expect(explicitRustOptIn.candidates[0].experimental).toBe(true);
+  });
+
+  it("dispatches an explicitly selected Rust Q4 adapter through the common orchestrator contract", async () => {
+    const bridge = vi.fn(async (input: SolverRequest) => ({
+      contractVersion: SOLVER_CONTRACT_VERSION,
+      requestId: input.requestId,
+      modelId: input.model.modelId,
+      engine: { engineId: "rust-faer-q4", engineVersion: "0.1.0" },
+      status: "completed",
+      results: {
+        solverDiagnostics: {
+          method: "faer-sparse-llt",
+          matrixClass: "spd",
+          matrixClassBasis: "factorization-observed",
+          relativeResidual: 1e-12,
+          absoluteResidual: 1e-9,
+          runtimeMs: 2,
+          converged: true
+        }
+      },
+      diagnostics: []
+    } as unknown as SolverResultEnvelope));
+    const registry = new SolverEngineRegistry();
+    registry.register(new RustQ4WasmSolverAdapter(bridge));
+    const execution = await executeSolverRequest(registry, {
+      ...request,
+      solverPreferences: { algorithm: "sparse-direct" }
+    }, {
+      engineId: "rust-faer-q4",
+      allowExperimental: true
+    });
+
+    expect(bridge).toHaveBeenCalledTimes(1);
+    expect(bridge).toHaveBeenCalledWith(expect.objectContaining({
+      requestId: request.requestId,
+      solverPreferences: { algorithm: "sparse-direct" }
+    }));
+    expect(execution.selection.selectedEngineId).toBe("rust-faer-q4");
+    expect(execution.scopeAssessment.status).toBe("implemented-case-bounded");
+    expect(execution.result.status).toBe("completed");
+    expect(execution.result.engine.engineId).toBe("rust-faer-q4");
+    expect(execution.result.diagnostics[0].code).toBe("solver-engine-selected");
+  });
+
+  it("does not advertise Rust Q4 for plane strain or non-standard element formulations", () => {
+    const registry = createCivilSolverRegistry();
+    const planeStrainRequest = {
+      ...request,
+      model: {
+        ...request.model,
+        analysis: {
+          ...request.model.analysis,
+          formulation: "plane-strain",
+          elementFormulation: "bbar"
+        }
+      }
+    } as unknown as SolverRequest;
+    const selection = registry.select(planeStrainRequest, {
+      engineId: "rust-faer-q4",
+      allowExperimental: true
+    });
+    expect(selection.selectedEngineId).toBeUndefined();
+    expect(selection.status).toBe("unsupported");
+    expect(selection.candidates[0].reasons).toContain("formulation");
+  });
+
 });
