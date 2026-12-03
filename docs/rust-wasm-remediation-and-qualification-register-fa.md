@@ -105,7 +105,7 @@
 | ۳. محدودیت LLT | **باز، اما محدودیت دامنه صریح است** | مسیر مستقیم فعلی `faer-sparse-llt` است و ماتریس کاهش‌یافته‌ی SPD می‌خواهد. سیستم‌های نامعین/نامتقارن یا under-constrained صریحاً شکست می‌خورند؛ fallback خاموش یا retry با TypeScript وجود ندارد. تا افزودن و Qualification حل‌گر مناسب دیگر، دامنه‌ی استفاده باید به همین محدودیت مقید بماند. |
 | ۴. شواهد Q4 B-bar | **برای خانواده‌های آزموده‌شده تقویت و تأیید شده؛ تعمیم عمومی باز است** | طیف مستقل ماتریس 8×8 و آزمون rank/energy پنج هندسه و `nu=0.30, 0.45, 0.49, 0.499` را پوشش می‌دهد. MMS تحلیلی divergence-free روی خانواده‌های strong-shear، trapezoid و skew-trapezoid در سطوح مش 2/4/8/16 و QoIهای جابه‌جایی، کرنش، تنش و انرژی اجرا شده است. مش‌های نزدیک وارونگی، خانواده‌های توپولوژیک بیشتر و cross-check مستقل با نرم‌افزار دیگر هنوز لازم‌اند؛ این شواهد معادل Validation تجربی یا صلاحیت عمومی نیستند. |
 | ۵. اعتبارسنجی خروجی | **برای قرارداد Q4 فعلی به‌طور قابل‌توجهی تکمیل و آزموده شده** | اعتبارسنجی TypeScript شناسه‌ها و تعداد نتایج، مقادیر متناهی، چهار نقطه‌ی گاوس، مختصات طبیعی/فیزیکی، ژاکوبین، سازگاری تنش معادل، داده‌های تخت‌شده، انرژی و ناوردایی‌های تعادل را بررسی می‌کند؛ پاسخ ناسازگار باعث قرنطینه و خاتمه‌ی Worker می‌شود. آزمون‌های منفی برای خروجی ناقص/غیرمتناهی و invariantهای ناسازگار موجودند. این تأیید به خروجی‌های همین قرارداد و فرمول‌بندی Q4 محدود است. |
-| ۶. استقرار WASM | **استقرار Production انجام شده؛ اجرای زنده‌ی مسیر WASM روی deployment هنوز نیازمند smoke نهایی است** | deployment با SHA برابر `8f98faf99a78fa195bd4b30ad5b16416e8d379e1` در Vercel با وضعیت `READY` و target برابر `production` ثبت شده است؛ alias اصلی `https://civil-circleci-bridge.vercel.app` است. این commit پس از کد آزموده‌شده در Rust run `46974131486` قرار دارد و تغییرات بین آن‌ها مستنداتی‌اند. CI، bundle تولیدی را با CSP و base path غیرریشه‌ای در Chromium، Firefox و WebKit اجرا کرده است؛ اما smoke واقعی اجرای Worker/WASM از داخل deployment مستقرشده هنوز جداگانه ثبت نشده است. |
+| ۶. استقرار WASM | **باینری و glue در Production منتشر شده‌اند؛ ادغام در مسیر حل‌گر برنامه انجام نشده است** | deployment با SHA برابر `8f98faf99a78fa195bd4b30ad5b16416e8d379e1` و سپس commit مستندسازی `388f9c9` در Vercel با وضعیت `READY` ثبت شده است. در دامنه‌ی Production، فایل glue و باینری WASM به‌ترتیب HTTP 200 با اندازه‌ی 9,581 و 744,534 بایت دارند؛ فراخوانی مستقیم Node از همین باینری یک Q4 plane-stress را با `completed`، چهار جابه‌جایی، چهار تنش و چهار نقطه‌ی گاوس حل کرد. بااین‌حال `createCivilSolverRegistry()` فقط adapterهای TypeScript را ثبت می‌کند؛ `rust-q4-wasm.ts` صریحاً opt-in و خارج از Registry تولیدی است. صفحه‌ی مستقل Browser Smoke نیز در build معمول Production منتشر نشده و مسیر بررسی‌شده HTTP 404 داد. CI جداگانه، preview تولیدی با `CIVIL_Q4_SMOKE_BUILD=1` و CSP را در Chromium/Firefox/WebKit با موفقیت آزموده است؛ این مدرک، اجرای Rust از UI واقعی Production نیست. |
 
 ### شواهد زنده‌ی استقرار و CI
 
@@ -114,4 +114,27 @@
 - Vercel deployment: [deployment HGvRWXao2yFHQ5whMLuRyj9C9mGT](https://vercel.com/kalaghkochak-9847/civil-circleci-bridge/HGvRWXao2yFHQ5whMLuRyj9C9mGT) — `READY`, `production`, commit `8f98faf`.
 - URL مستقرشده: [civil-circleci-bridge.vercel.app](https://civil-circleci-bridge.vercel.app).
 
-**تصمیم Qualification:** این شش مورد را نباید همگی «بسته» علامت زد. مورد ۱ بسته است؛ مورد ۲ با قیود اعلام‌شده مهار شده؛ مورد ۳ محدودیت صریح حل‌گر است؛ مورد ۴ و ۵ برای موارد آزموده‌شده شواهد دارند اما تعمیم آن‌ها محدود است؛ مورد ۶ از نظر deployment بسته شده ولی smoke اجرای واقعی WASM روی deployment همچنان لازم است. موتور همچنان تا تکمیل QoI مستقل و differential چندالمانی/مش بزرگ، فقط برای دامنه‌ی Q4 دوبعدیِ اعلام‌شده و با کنترل‌های فعلی قابل ارزیابی است و نباید به‌عنوان حل‌گر عمومی Production معرفی شود.
+**تصمیم Qualification:** این شش مورد را نباید همگی «بسته» علامت زد. مورد ۱ برای مسیرهای آزموده‌شده بسته است؛ مورد ۲ با قیود اعلام‌شده مهار شده؛ مورد ۳ محدودیت صریح حل‌گر است؛ مورد ۴ و ۵ برای موارد آزموده‌شده شواهد دارند اما تعمیم آن‌ها محدود است؛ مورد ۶ از نظر انتشار فایل‌های WASM روی Vercel تأیید شده، اما ادغام Rust در Registry و اجرای آن از مسیر UI برنامه انجام نشده است. موتور همچنان تا تکمیل QoI مستقل و differential چندالمانی/مش بزرگ، فقط برای دامنه‌ی Q4 دوبعدیِ اعلام‌شده و با کنترل‌های فعلی قابل ارزیابی است و نباید به‌عنوان حل‌گر عمومی Production معرفی شود.
+
+## ۹. آزمون مستقیم باینری مستقرشده و تفکیک استقرار از ادغام برنامه — ۳ دسامبر ۲۰۲۶
+
+### شواهد مستقیم از دامنه‌ی Production
+
+- صفحه‌ی اصلی `https://civil-circleci-bridge.vercel.app/` با HTTP 200 پاسخ داد و CSP شامل `script-src 'self' 'wasm-unsafe-eval'`، `worker-src 'self'` و `connect-src 'self'` بود.
+- `/wasm/rust-q4/civil_rust_wasm_q4_prototype.js`: HTTP 200، نوع `application/javascript`، 9,581 بایت.
+- `/wasm/rust-q4/civil_rust_wasm_q4_prototype_bg.wasm`: HTTP 200، نوع `application/wasm`، 744,534 بایت.
+- glue و باینری از همان دامنه‌ی Production دریافت و در Node.js مقداردهی شدند. `faer_sparse_spd_smoke()` بردار مرجع `[1/11, 7/11, 0]` را برگرداند. سپس `solve_q4_contract` برای مدل Q4 تک‌المانی plane-stress با وضعیت `completed` اجرا شد؛ چهار جابه‌جایی، چهار تنش، چهار نقطه‌ی گاوس و residual نسبی حدود `2.72e-16` گزارش شد. این یک آزمون مستقیم ABI/باینری مستقرشده در Node است، نه آزمون مرورگر.
+- مسیر `/rust/wasm-q4-prototype/browser-smoke.html` روی دامنه‌ی Production با HTTP 404 پاسخ داد؛ بنابراین صفحه‌ی آزمایش مرورگر به‌عنوان route عمومی Production منتشر نشده است.
+
+### مرز ادغام در کد برنامه
+
+- `src/fem/solver.worker.ts` برای `solve-contract`، `executeSolverRequest(createCivilSolverRegistry(), ...)` را فراخوانی می‌کند.
+- `src/fem/solver-orchestrator.ts` در `createCivilSolverRegistry()` فقط `TypeScriptTrussSolverAdapter` و `TypeScriptContinuumSolverAdapter` را ثبت می‌کند.
+- `src/fem/rust-q4-wasm.ts` در توضیح API تصریح می‌کند: bridge آزمایشی، opt-in و ثبت‌نشده در Production Registry است.
+- `vite.config.ts` ورودی HTML آزمایشی Rust را فقط وقتی `CIVIL_Q4_SMOKE_BUILD=1` باشد به build اضافه می‌کند. Workflow اختصاصی همین متغیر را برای preview آزمایشی تنظیم می‌کند؛ build معمول Vercel این ورودی را ندارد.
+
+### نتیجه و اقدام بعدی
+
+**WASM asset deployment: Verified. Direct binary/ABI smoke from deployed asset: Passed in Node. Browser Worker qualification: Passed in CI production-style preview on Chromium, Firefox and WebKit. Application Registry integration: Intentionally not implemented. Live UI-to-Rust Production execution: Not demonstrated and must not be claimed.**
+
+این جداسازی با Gate 9 و تصمیم Promotion بخش ۵ سازگار است: تا تکمیل QoI مستقل، differential چندالمانی/مش بزرگ و تصمیم صریح درباره‌ی intended use، Rust نباید به Registry تولیدی اضافه شود. اقدام بعدی فعلاً تکمیل شواهد Qualification است، نه فعال‌سازی خاموش یا خودکار موتور Rust در UI.
