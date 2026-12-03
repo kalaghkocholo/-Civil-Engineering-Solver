@@ -16,6 +16,13 @@ export type Q4StressErrorElement = {
   relativeError: number;
 };
 export type Q4StressErrorEstimate = {
+  estimatorId: "q4-zz-spr-interior-jump-v1";
+  evidenceStatus: "heuristic-not-certified";
+  guaranteedUpperBound: false;
+  omittedContributions: Array<
+    "boundary-traction-residual" | "material-interface-traction-jump" |
+    "body-force-equilibrium-residual" | "singularity-and-data-oscillation"
+  >;
   elements: Q4StressErrorElement[];
   elementCentroids?: Record<string, { x: number; y: number }>;
   totalErrorEnergy: number;
@@ -221,6 +228,15 @@ export function estimateQ4StressError(
     throw new Error("Q4 stress-error estimate produced non-finite energy norms.");
   }
   return {
+    estimatorId: "q4-zz-spr-interior-jump-v1",
+    evidenceStatus: "heuristic-not-certified",
+    guaranteedUpperBound: false,
+    omittedContributions: [
+      "boundary-traction-residual",
+      "material-interface-traction-jump",
+      "body-force-equilibrium-residual",
+      "singularity-and-data-oscillation"
+    ],
     elements: rows,
     elementCentroids: Object.fromEntries(model.elements.map(element => {
       const points = element.nodes.map(id => model.nodes.find(node => node.id === id)!);
@@ -230,6 +246,6 @@ export function estimateQ4StressError(
     totalRecoveredEnergy,
     globalRelativeError,
     recoveryMethod: recovered.method,
-    note: "Hybrid Q4 indicator: the ZZ/SPR recovered-versus-raw Gauss-point energy term is combined in quadrature with a residual-type interior-edge traction-jump term, scaled by h·edgeLength·thickness/E and split between adjacent same-material elements. Edge traction uses extrapolated element-side corner stresses, not smoothed shared nodal values. Boundary edges and material interfaces are not included. This remains a heuristic indicator, not a guaranteed upper bound or certified error estimate; validate it against independent solutions and mesh convergence."
+    note: "Estimator q4-zz-spr-interior-jump-v1 is a heuristic marking indicator only. It combines ZZ/SPR recovered-versus-raw Gauss-point energy with an interior-edge traction-jump term. It omits Neumann boundary residuals, material-interface jumps, element equilibrium/body-force residuals, singularity/data-oscillation treatment and a computable reliability constant. It is not a guaranteed upper bound, a certified error estimate, or evidence that a target engineering quantity is accurate. Use mesh-convergence and independent-reference studies for the quantity of interest."
   };
 }
