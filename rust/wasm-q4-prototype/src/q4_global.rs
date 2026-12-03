@@ -1352,7 +1352,10 @@ mod tests {
             SimplicialLu,
         };
         let dimension = matrix.nrows();
-        let symbolic = SymbolicLu::try_new(matrix.symbolic()).unwrap();
+        let symbolic = faer::sparse::linalg::lu::factorize_symbolic_lu(
+            matrix.symbolic(),
+            Default::default(),
+        ).unwrap();
         let mut factor = SimplicialLu::<usize, f64>::new();
         let mut row_perm = vec![0usize; dimension];
         let mut row_perm_inverse = vec![0usize; dimension];
@@ -1590,10 +1593,7 @@ mod tests {
                 Triplet::new(1, 0, 1.0),
             ],
         ).unwrap();
-        let symbolic = faer::sparse::linalg::lu::factorize_symbolic_lu(
-            matrix.symbolic(),
-            Default::default(),
-        ).unwrap();
+        let symbolic = SymbolicLu::try_new(matrix.symbolic()).unwrap();
         let factor = Lu::try_new_with_symbolic(symbolic, matrix.as_ref()).unwrap();
         let mut rhs = Mat::from_fn(2, 1, |row, _| if row == 0 { 2.0 } else { 3.0 });
         factor.solve_in_place(rhs.as_mut());
