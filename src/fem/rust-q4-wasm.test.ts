@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { PlaneStressQ4Model } from "../domain/model";
 import type { SolverRequest, SolverResultEnvelope } from "./solver-contract";
 import { disposeRustQ4WasmWorker, solveQ4WithRustWasm } from "./rust-q4-wasm";
 
@@ -111,10 +112,11 @@ describe("Rust Q4 browser Worker bridge", () => {
   it("preserves camelCase edgeTractions and bodyForces across the TypeScript-to-Worker JSON boundary", async () => {
     vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
     const input = request();
-    input.model.model.edgeTractions = [
+    const q4Model = input.model.model as unknown as PlaneStressQ4Model;
+    q4Model.edgeTractions = [
       { id: "right-edge-load", element: "e1", edge: 1, tx: 1_200, ty: 0 }
     ];
-    input.model.model.bodyForces = [
+    q4Model.bodyForces = [
       { id: "gravity", element: "e1", bx: 0, by: -9.81 }
     ];
     const promise = solveQ4WithRustWasm(input);
