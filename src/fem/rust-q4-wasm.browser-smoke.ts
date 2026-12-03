@@ -554,10 +554,26 @@ void (async () => {
   assertCompleted(bodyForce, bodyForceRequest.requestId);
   assertDisplacementsChanged(bodyForce, planeStress, "bodyForces");
 
+  const multiElementRequest = makeStructuredResourceRequest(
+    2,
+    "browser-worker-q4-multi-element-smoke"
+  );
+  const multiElement = await solveQ4WithRustWasm(multiElementRequest, { timeoutMs: 20_000 });
+  const multiElementResults = multiElement.results;
+  if (multiElement.status !== "completed" || !multiElementResults?.solverDiagnostics.converged
+    || multiElementResults.displacements?.length !== 9
+    || multiElementResults.stresses?.length !== 16
+    || multiElementResults.strains?.length !== 16
+    || multiElementResults.elementResults?.length !== 4
+    || multiElementResults.elementResults.some(element => element.integrationPoints?.length !== 4)) {
+    throw new Error("Browser Worker 2x2 multi-element Q4 solve returned incomplete or unconverged results.");
+  }
+
   const crossEngineParity = [
-    assertCrossEngineParity(planeStress, request, "nodal-load baseline"),
-    assertCrossEngineParity(edgeTraction, edgeTractionRequest, "edge traction"),
-    assertCrossEngineParity(bodyForce, bodyForceRequest, "body force")
+    assertCrossEngineParity(planeStress, request, "single-element nodal-load baseline"),
+    assertCrossEngineParity(edgeTraction, edgeTractionRequest, "single-element edge traction"),
+    assertCrossEngineParity(bodyForce, bodyForceRequest, "single-element body force"),
+    assertCrossEngineParity(multiElement, multiElementRequest, "2x2 multi-element mesh")
   ];
 
   const skipResourceBenchmark =
