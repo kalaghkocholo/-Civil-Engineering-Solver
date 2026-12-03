@@ -300,7 +300,7 @@ export async function solveCSTWithContractInWorker(
   };
   const execution = await executeSolverRequestInWorker(request, {
     allowExperimental: true,
-    engineId: "typescript-fem-continuum"
+    engineId
   });
   const envelope = execution.result;
   if (envelope.status !== "completed" || !envelope.results) {
@@ -397,12 +397,14 @@ export async function solveQ4WithContractInWorker(
   formulation: CSTFormulation,
   method: Q4SolverMethod,
   ordering: Q4SparseOrdering,
-  elementFormulation: Q4ElementFormulation
+  elementFormulation: Q4ElementFormulation,
+  engineId: "typescript-fem-continuum" | "rust-faer-q4" = "typescript-fem-continuum"
 ): Promise<WorkspaceQ4SolveResult> {
   const requestId = `q4-workspace-${Date.now()}-${nextQ4ContractRequestId++}`;
   const dofCount = 2 * model.nodes.length;
-  const algorithm = method === "dense" ? "dense-direct"
-    : method === "sparse-direct" ? "sparse-direct" : "sparse-pcg";
+  const algorithm = engineId === "rust-faer-q4" ? "sparse-direct"
+    : method === "dense" ? "dense-direct"
+      : method === "sparse-direct" ? "sparse-direct" : "sparse-pcg";
   const request: SolverRequest = {
     requestId,
     model: {
@@ -422,7 +424,7 @@ export async function solveQ4WithContractInWorker(
     resourceLimits: { maxDof: Math.max(1, dofCount) },
     solverPreferences: {
       algorithm,
-      ...(algorithm === "sparse-direct" ? { ordering } : {})
+      ...(algorithm === "sparse-direct" && engineId !== "rust-faer-q4" ? { ordering } : {})
     }
   };
   const execution = await executeSolverRequestInWorker(request, {
