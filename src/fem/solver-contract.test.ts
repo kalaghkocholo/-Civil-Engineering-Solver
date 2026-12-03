@@ -408,7 +408,8 @@ describe("versioned solver contract", () => {
         method: "faer-sparse-llt",
         relativeResidual: 0,
         absoluteResidual: 0,
-        runtimeMs: 1
+        runtimeMs: 1,
+        converged: true
       }
     };
     const restored = restoreQ4WorkspaceResult(q4, supportOnlyResult);
