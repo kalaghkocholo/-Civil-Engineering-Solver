@@ -2,6 +2,7 @@ import type { PlaneStressCSTModel } from "../../domain/model";
 import { createStructuredCSTModel } from "../mesh-generator";
 import type { CSTFormulation } from "../plane-stress-cst";
 import { solveCST2DSparse } from "../plane-stress-cst-sparse";
+import { computePlanarContinuumForceBalanceMetrics } from "../equilibrium";
 
 export type CSTManufacturedSolutionRow = {
   divisions: number;
@@ -12,6 +13,8 @@ export type CSTManufacturedSolutionRow = {
   observedL2Order: number | null;
   relativeResidual: number;
   forceBalance: number;
+  forceBalanceReference: number;
+  relativeForceBalance: number | null;
   momentBalanceResidual: number;
   iterations: number;
 };
@@ -107,6 +110,7 @@ export function runCSTManufacturedSolutionStudy(
     const model = createCSTManufacturedSolutionModel(divisions, formulation);
     const result = solveCST2DSparse(model, formulation, { tolerance: 1e-10 });
     const relativeL2DisplacementError = computeRelativeL2DisplacementError(model, result.displacement);
+    const forceMetrics = computePlanarContinuumForceBalanceMetrics(model, result.forceBalance);
     const previous = rows[rows.length - 1];
     const observedL2Order = previous
       ? Math.log(previous.relativeL2DisplacementError / relativeL2DisplacementError)
@@ -120,7 +124,9 @@ export function runCSTManufacturedSolutionStudy(
       relativeL2DisplacementError,
       observedL2Order,
       relativeResidual: result.solver.relativeResidual,
-      forceBalance: result.forceBalance.resultant,
+      forceBalance: forceMetrics.absoluteResidual,
+      forceBalanceReference: forceMetrics.referenceForce,
+      relativeForceBalance: forceMetrics.relativeResidual,
       momentBalanceResidual: result.momentBalance.residual,
       iterations: result.solver.iterations
     });
