@@ -10,6 +10,7 @@ import { runQ4KirschConvergenceStudy, runQ4KirschStressRecoveryStudy, type Q4Kir
 import { runQ4MeshConvergenceStudy, type Q4ConvergenceLevelInput, type Q4ConvergenceOptions } from "./q4-mesh-convergence";
 import { runKirschStressRecoveryStudy } from "./benchmarks/plate-hole";
 import { createCivilSolverRegistry, executeSolverRequest } from "./solver-orchestrator";
+import { assessSolverModelScope } from "./solver-contract";
 import type { SolverRequest } from "./solver-contract";
 import type { SolverEngineSelectionOptions } from "./solver-registry";
 
@@ -20,6 +21,7 @@ type WorkerTask =
   | { task: "solve"; model: PlaneStressCSTModel; method: SolverMethod; formulation: CSTFormulation }
   | { task: "solve-q4"; model: PlaneStressQ4Model; method: Q4SolverMethod; formulation: CSTFormulation; ordering?: Q4SparseOrdering; elementFormulation?: Q4ElementFormulation }
   | { task: "solve-contract"; request: SolverRequest; options?: SolverEngineSelectionOptions }
+  | { task: "assess-solver-scope"; model: unknown }
   | { task: "kirsch-study" }
   | { task: "kirsch-benchmark"; method: SolverMethod; options?: PlateHoleBenchmarkOptions }
   | { task: "q4-cantilever-study" }
@@ -40,7 +42,9 @@ workerScope.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   const request = event.data;
   try {
     let data: unknown;
-    if (request.task === "solve") {
+    if (request.task === "assess-solver-scope") {
+      data = assessSolverModelScope(request.model);
+    } else if (request.task === "solve") {
       data = request.method === "dense"
         ? solveCST2D(request.model, request.formulation)
         : solveCST2DSparse(request.model, request.formulation);
