@@ -10,6 +10,7 @@
 - [Engineering research roadmap](engineering-research-roadmap.md)
 - [Numerical method and verification policy](numerical-method-and-verification.md)
 - [Known limitations](known-limitations.md)
+- [Solver Scope, Engine Selection & Adaptive Error Policy](civil-solver-scope-and-adaptivity-policy-fa.md)
 
 ## 1. Product mission
 
@@ -41,6 +42,7 @@ Civil shall support three levels of solver control:
 Civil inspects the model and recommends/selects a compatible analysis formulation and numerical route using explicit capability rules and diagnostics. It must not optimize only for speed.
 
 The decision process should consider:
+- a fail-closed preflight check of analysis type, physical scope, dimensionality and supported element family;
 - analysis physics and dimensionality;
 - material law and kinematic assumptions;
 - element family and formulation validity;
@@ -137,7 +139,7 @@ Error indicators must be labeled according to what they actually provide:
 - equilibrated stress/flux estimators;
 - goal-oriented dual-weighted indicators.
 
-An indicator is not a certified error bound unless its mathematical assumptions and bound have been established for the relevant problem. Spatial priority weighting is not goal-oriented adaptivity.
+An indicator is not a certified error bound unless its mathematical assumptions and bound have been established for the relevant problem. The current Q4 ZZ/SPR-plus-interior-jump indicator is heuristic-only, excludes Neumann boundary residuals, material-interface jumps, body-force equilibrium residuals and data oscillation, and must never be reported as a guaranteed upper bound. Spatial priority weighting is not goal-oriented adaptivity. See the governing [Solver Scope and Adaptivity Policy](civil-solver-scope-and-adaptivity-policy-fa.md).
 
 ### 4.6 Results and post-processing
 
