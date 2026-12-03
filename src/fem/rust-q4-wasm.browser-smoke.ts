@@ -580,7 +580,7 @@ void (async () => {
     new URLSearchParams(window.location.search).get("skipResourceBenchmark") === "1";
   const resourceBenchmark = skipResourceBenchmark ? null : await runResourceBenchmark();
   output.textContent = JSON.stringify({
-    planeStress, planeStrain, edgeTraction, bodyForce, crossEngineParity, resourceBenchmark
+    planeStress, planeStrain, edgeTraction, bodyForce, multiElement, crossEngineParity, resourceBenchmark
   });
   document.body.dataset.status = "passed";
 })().catch(error => {
