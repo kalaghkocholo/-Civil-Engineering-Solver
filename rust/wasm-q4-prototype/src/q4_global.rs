@@ -153,6 +153,12 @@ pub struct Q4GlobalSolveResult {
     pub relative_force_imbalance: f64,
     pub moment_residual_nm: f64,
     pub relative_moment_imbalance: f64,
+    pub estimated_factor_nonzeros: usize,
+    pub input_matrix_nonzeros: usize,
+    pub estimated_fill_ratio: f64,
+    pub fill_estimate_method: &'static str,
+    pub condition_estimate_1: Option<f64>,
+    pub condition_estimate_method: &'static str,
     pub converged: bool,
 }
 
@@ -697,6 +703,123 @@ pub enum Q4GlobalSolverAlgorithm {
     SparseLu,
 }
 
+/// Simulate symmetric minimum-degree elimination on the reduced stiffness graph.
+/// The result is a structural estimate, not faer's actual post-ordering factor nnz.
+fn estimate_min_degree_fill(
+    node_count: usize,
+    entries: &[GlobalEntry],
+    algorithm: Q4GlobalSolverAlgorithm,
+) -> (usize, usize, f64) {
+    let mut adjacency: Vec<HashSet<usize>> =
+        (0..node_count).map(|_| HashSet::new()).collect();
+    for entry in entries {
+        if entry.row != entry.column {
+            adjacency[entry.row].insert(entry.column);
+            adjacency[entry.column].insert(entry.row);
+        }
+    }
+    let edge_count = adjacency.iter().map(HashSet::len).sum::<usize>() / 2;
+    let input_nonzeros = match algorithm {
+        Q4GlobalSolverAlgorithm::SparseLlt => node_count.saturating_add(edge_count),
+        Q4GlobalSolverAlgorithm::SparseLu => node_count.saturating_add(edge_count.saturating_mul(2)),
+    };
+    let mut active = vec![true; node_count];
+    let mut lower_factor_nonzeros = node_count;
+    for _ in 0..node_count {
+        let Some(pivot) = (0..node_count)
+            .filter(|&index| active[index])
+            .min_by_key(|&index| (adjacency[index].len(), index))
+        else {
+            break;
+        };
+        let neighbors: Vec<usize> = adjacency[pivot].iter()
+            .copied()
+            .filter(|&index| active[index])
+            .collect();
+        lower_factor_nonzeros = lower_factor_nonzeros.saturating_add(neighbors.len());
+        // Elimination creates a clique among the pivot's active neighbors.
+        for left in 0..neighbors.len() {
+            for right in (left + 1)..neighbors.len() {
+                let a = neighbors[left];
+                let b = neighbors[right];
+                adjacency[a].insert(b);
+                adjacency[b].insert(a);
+            }
+        }
+        active[pivot] = false;
+        for neighbor in neighbors {
+            adjacency[neighbor].remove(&pivot);
+        }
+        adjacency[pivot].clear();
+    }
+    let factor_nonzeros = match algorithm {
+        Q4GlobalSolverAlgorithm::SparseLlt => lower_factor_nonzeros,
+        // For a symmetric structural pattern, estimate both triangular LU
+        // factors plus the shared diagonal. Pivoting may change this pattern.
+        Q4GlobalSolverAlgorithm::SparseLu => node_count
+            .saturating_add(lower_factor_nonzeros.saturating_sub(node_count).saturating_mul(2)),
+    };
+    let fill_ratio = factor_nonzeros as f64 / input_nonzeros.max(1) as f64;
+    (factor_nonzeros, input_nonzeros, fill_ratio)
+}
+
+/// Hager-Higham style iterative estimate of the matrix 1-norm condition number.
+/// The estimate is diagnostic only; it is not a rigorous upper bound.
+fn estimate_condition_number_1<F, G>(
+    dimension: usize,
+    matrix_one_norm: f64,
+    mut solve: F,
+    mut solve_transpose: G,
+) -> Option<f64>
+where
+    F: FnMut(&mut [f64]),
+    G: FnMut(&mut [f64]),
+{
+    if dimension == 0 || !matrix_one_norm.is_finite() || matrix_one_norm <= 0.0 {
+        return None;
+    }
+    let mut x = vec![1.0 / dimension as f64; dimension];
+    let mut inverse_norm_estimate = 0.0_f64;
+    let mut previous_index = usize::MAX;
+    for _ in 0..8 {
+        let mut y = x.clone();
+        solve(&mut y);
+        if y.iter().any(|value| !value.is_finite()) {
+            return None;
+        }
+        let current_estimate = y.iter().map(|value| value.abs()).sum::<f64>();
+        if !current_estimate.is_finite() {
+            return None;
+        }
+        inverse_norm_estimate = inverse_norm_estimate.max(current_estimate);
+        let signs: Vec<f64> = y.iter().map(|value| if *value >= 0.0 { 1.0 } else { -1.0 }).collect();
+        let mut z = signs;
+        solve_transpose(&mut z);
+        if z.iter().any(|value| !value.is_finite()) {
+            return None;
+        }
+        let index = (0..dimension).max_by(|&left, &right| {
+            z[left].abs().total_cmp(&z[right].abs())
+        })?;
+        let z_dot_x = z.iter().zip(&x).map(|(a, b)| a * b).sum::<f64>();
+        if index == previous_index || z[index].abs() <= z_dot_x.abs() + 1.0e-12 * z[index].abs().max(1.0) {
+            break;
+        }
+        previous_index = index;
+        x.fill(0.0);
+        x[index] = 1.0;
+    }
+    let estimate = matrix_one_norm * inverse_norm_estimate;
+    if estimate.is_finite() && estimate >= 1.0 {
+        Some(estimate)
+    } else if estimate.is_finite() && estimate > 0.0 {
+        Some(1.0)
+    } else {
+        None
+    }
+}
+
+
 pub fn solve_q4_global(
     model: &Q4GlobalModel,
     formulation: Q4GlobalFormulation,
@@ -818,7 +941,17 @@ pub fn solve_q4_global_with_algorithm(
             &reduced_triplets,
         )
         .map_err(|error| format!("failed to assemble reduced sparse stiffness: {error:?}"))?;
-    let (mut rhs_matrix, solver_method, matrix_class, matrix_class_basis) = match algorithm {
+    let (estimated_factor_nonzeros, input_matrix_nonzeros, estimated_fill_ratio) =
+        estimate_min_degree_fill(free_dof_count, &entries.iter().filter_map(|entry| {
+            match (free_index[entry.row], free_index[entry.column]) {
+                (Some(row), Some(column)) => Some(GlobalEntry { row, column, value: entry.value }),
+                _ => None,
+            }
+        }).collect::<Vec<_>>(), algorithm);
+    let matrix_one_norm = reduced_matrix.col_iter()
+        .map(|column| column.iter().map(|value| value.abs()).sum::<f64>())
+        .fold(0.0_f64, f64::max);
+    let (mut rhs_matrix, solver_method, matrix_class, matrix_class_basis, condition_estimate_1) = match algorithm {
         Q4GlobalSolverAlgorithm::SparseLlt => {
             let symbolic = SymbolicLlt::try_new(reduced_matrix.symbolic(), Side::Upper)
                 .map_err(|error| format!("sparse symbolic LLT failed: {error:?}"))?;
@@ -830,7 +963,21 @@ pub fn solve_q4_global_with_algorithm(
                 })?;
             let mut rhs = Mat::from_fn(free_dof_count, 1, |row, _| reduced_rhs[row]);
             factor.solve_in_place(rhs.as_mut());
-            (rhs, "faer-sparse-llt", "spd", "factorization-observed")
+            let condition = estimate_condition_number_1(
+                free_dof_count,
+                matrix_one_norm,
+                |vector| {
+                    let mut probe = Mat::from_fn(free_dof_count, 1, |row, _| vector[row]);
+                    factor.solve_in_place(probe.as_mut());
+                    for row in 0..free_dof_count { vector[row] = probe[(row, 0)]; }
+                },
+                |vector| {
+                    let mut probe = Mat::from_fn(free_dof_count, 1, |row, _| vector[row]);
+                    factor.solve_transpose_in_place(probe.as_mut());
+                    for row in 0..free_dof_count { vector[row] = probe[(row, 0)]; }
+                },
+            );
+            (rhs, "faer-sparse-llt", "spd", "factorization-observed", condition)
         }
         Q4GlobalSolverAlgorithm::SparseLu => {
             let symbolic = SymbolicLu::try_new(reduced_matrix.symbolic())
@@ -839,7 +986,21 @@ pub fn solve_q4_global_with_algorithm(
                 .map_err(|error| format!("sparse numeric LU factorization failed: {error:?}"))?;
             let mut rhs = Mat::from_fn(free_dof_count, 1, |row, _| reduced_rhs[row]);
             factor.solve_in_place(rhs.as_mut());
-            (rhs, "faer-sparse-lu", "unknown", "unknown")
+            let condition = estimate_condition_number_1(
+                free_dof_count,
+                matrix_one_norm,
+                |vector| {
+                    let mut probe = Mat::from_fn(free_dof_count, 1, |row, _| vector[row]);
+                    factor.solve_in_place(probe.as_mut());
+                    for row in 0..free_dof_count { vector[row] = probe[(row, 0)]; }
+                },
+                |vector| {
+                    let mut probe = Mat::from_fn(free_dof_count, 1, |row, _| vector[row]);
+                    factor.solve_transpose_in_place(probe.as_mut());
+                    for row in 0..free_dof_count { vector[row] = probe[(row, 0)]; }
+                },
+            );
+            (rhs, "faer-sparse-lu", "unknown", "unknown", condition)
         }
     };
     let mut displacement = vec![0.0; dof_count];
@@ -1042,6 +1203,12 @@ pub fn solve_q4_global_with_algorithm(
         relative_force_imbalance,
         moment_residual_nm,
         relative_moment_imbalance,
+        estimated_factor_nonzeros,
+        input_matrix_nonzeros,
+        estimated_fill_ratio,
+        fill_estimate_method: "min-degree-symmetric-graph-simulation-v1",
+        condition_estimate_1,
+        condition_estimate_method: "hager-higham-1-norm-iterative-v1",
         converged,
     })
 }

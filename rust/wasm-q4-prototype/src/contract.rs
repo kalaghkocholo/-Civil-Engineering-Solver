@@ -527,6 +527,12 @@ fn execute_contract_request(request: ContractRequest) -> Value {
         "runtimeMs": runtime_ms,
         "estimatedMemoryBytes": estimated_memory_bytes,
         "memoryEstimateMethod": "conservative-q4-preflight-estimate-v2",
+        "estimatedFactorNonzeros": solved.estimated_factor_nonzeros,
+        "inputMatrixNonzeros": solved.input_matrix_nonzeros,
+        "estimatedFillRatio": solved.estimated_fill_ratio,
+        "fillEstimateMethod": solved.fill_estimate_method,
+        "conditionEstimate1": solved.condition_estimate_1,
+        "conditionEstimateMethod": solved.condition_estimate_method,
         "converged": solved.converged
     });
     if !solved.converged {
@@ -535,6 +541,13 @@ fn execute_contract_request(request: ContractRequest) -> Value {
     result_data.insert("solverDiagnostics".to_string(), solver_diagnostics);
 
     let mut diagnostics = Vec::new();
+    if solved.condition_estimate_1.is_some_and(|estimate| estimate >= 1.0e12) {
+        diagnostics.push(json!({
+            "code": "high-condition-estimate",
+            "severity": "warning",
+            "message": "The iterative 1-norm condition estimate is at least 1e12. The linear system may be strongly ill-conditioned; review scaling, mesh quality, material contrast and support constraints. This estimate is diagnostic, not a rigorous bound or a structural-stability certificate."
+        }));
+    }
     if solved.solver_method == "faer-sparse-lu" {
         diagnostics.push(json!({
             "code": "general-sparse-lu-used",
