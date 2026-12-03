@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  isSolverRequestSupported, SOLVER_CONTRACT_VERSION, validateSolverModelEnvelope,
+  assessSolverModelScope, isSolverRequestSupported, SOLVER_CONTRACT_VERSION, validateSolverModelEnvelope,
   validateSolverRequest, type SolverCapabilities, type SolverRequest
 } from "./solver-contract";
 import type { PlaneStressCSTModel, PlaneStressQ4Model, Q8Model2D } from "../domain/model";
@@ -47,7 +47,11 @@ const capabilities: SolverCapabilities = {
   dimensions: [2], elementFamilies: ["truss-2d", "cst-2d", "q4-2d", "q8-2d"],
   formulations: ["plane-stress", "plane-strain"], elementFormulations: ["standard", "pian-sumihara", "eas5"],
   analysisTypes: ["linear-static"], matrixClasses: ["spd"], maxDof: 10000,
-  quantities: ["displacement", "reaction", "stress", "strain", "equilibrium"]
+  quantities: ["displacement", "reaction", "stress", "strain", "equilibrium"],
+  solverAlgorithms: {
+    "truss-2d": ["dense-direct"], "cst-2d": ["dense-direct", "sparse-pcg"],
+    "q4-2d": ["dense-direct", "sparse-pcg", "sparse-direct"], "q8-2d": ["sparse-direct"]
+  }
 };
 
 describe("versioned solver contract", () => {
@@ -95,6 +99,38 @@ describe("versioned solver contract", () => {
     expect(() => validateSolverModelEnvelope({
       ...q8Envelope, analysis: { ...q8Envelope.analysis, allowUncertainJacobian: "yes" }
     })).toThrow(/override must be boolean/i);
+  });
+
+  it("assesses supported, experimental and out-of-scope physics before solver dispatch", () => {
+    expect(assessSolverModelScope(request.model)).toMatchObject({
+      status: "implemented-case-bounded", elementFamily: "q4-2d", dimension: 2
+    });
+    expect(assessSolverModelScope({
+      ...request.model, analysis: { type: "modal", elementFamily: "q4-2d", formulation: "plane-stress" }
+    })).toMatchObject({ status: "unsupported", reasons: ["analysis-type-not-supported:modal"] });
+    expect(assessSolverModelScope({
+      ...request.model, analysis: { type: "linear-static", elementFamily: "solid-3d", dimension: 3 }
+    })).toMatchObject({ status: "unsupported", reasons: expect.arrayContaining([
+      "element-family-not-supported:solid-3d", "spatial-dimension-not-supported:3d"
+    ]) });
+    expect(assessSolverModelScope({
+      ...request.model, analysis: { type: "linear-static", elementFamily: "q8-2d", formulation: "plane-strain" }
+    })).toMatchObject({ status: "experimental", elementFamily: "q8-2d" });
+    expect(assessSolverModelScope({ model: q4 })).toMatchObject({ status: "invalid" });
+  });
+
+  it("rejects explicitly requested numerical algorithms absent from an engine's family-specific capability declaration", () => {
+    const luRequest: SolverRequest = { ...request, solverPreferences: { algorithm: "sparse-direct-lu" } };
+    expect(isSolverRequestSupported(luRequest, capabilities)).toMatchObject({
+      supported: false, reasons: ["solver-algorithm:sparse-direct-lu"]
+    });
+    const q8Request: SolverRequest = {
+      ...request,
+      model: { ...request.model, analysis: { type: "linear-static", elementFamily: "q8-2d", formulation: "plane-stress" }, model: q8 } as SolverRequest["model"],
+      resourceLimits: { maxDof: 100 },
+      solverPreferences: { algorithm: "sparse-pcg" }
+    };
+    expect(isSolverRequestSupported(q8Request, capabilities).reasons).toContain("solver-algorithm:sparse-pcg");
   });
 
   it("accepts a valid SI Q4 request and supported capability declaration", () => {
