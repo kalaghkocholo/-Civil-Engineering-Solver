@@ -81,7 +81,7 @@ function result(requestValue = request()): SolverResultEnvelope {
         matrixClass:requestValue.solverPreferences?.algorithm === "sparse-direct-lu" ? "unknown" : "spd",
         matrixClassBasis:requestValue.solverPreferences?.algorithm === "sparse-direct-lu" ? "unknown" : "factorization-observed",
         method:requestValue.solverPreferences?.algorithm === "sparse-direct-lu" ? "faer-sparse-lu" : "faer-sparse-llt",
-        relativeResidual:0,absoluteResidual:0,runtimeMs:1,peakWasmLinearMemoryBytes:1_179_648,estimatedMemoryBytes:1_058_944,
+        relativeResidual:0,absoluteResidual:0,runtimeMs:1,peakWasmLinearMemoryBytes:1_179_648,estimatedMemoryBytes:requestValue.solverPreferences?.algorithm === "sparse-direct-lu" ? 1_059_840 : 1_058_944,
         memoryEstimateMethod:"conservative-q4-preflight-estimate-v2",converged:true}
     }
   };
