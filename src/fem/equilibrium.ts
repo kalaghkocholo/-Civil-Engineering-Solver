@@ -1,4 +1,4 @@
-import type { Node2D, PlaneStressCSTModel, PlaneStressQ4Model } from "../domain/model";
+import type { Node2D, PlaneStressCSTModel, PlaneStressQ4Model, Truss2DModel } from "../domain/model";
 
 export type PlanarMomentBalance = {
   /** Moment of the consistently assembled external nodal load vector about the global origin. */
@@ -154,4 +154,37 @@ export function computeQ4ForceBalanceMetrics(
   balance: { resultant: number }
 ): PlanarForceBalanceMetrics {
   return computePlanarContinuumForceBalanceMetrics(model, balance);
+}
+
+
+/** Scale-aware global force-balance metric for nodal-load-only 2D trusses. */
+export function computeTrussForceBalanceMetrics(
+  model: Truss2DModel,
+  balance: { resultant: number }
+): PlanarForceBalanceMetrics {
+  if (!Number.isFinite(balance.resultant) || balance.resultant < 0) {
+    throw new Error("Truss force balance residual must be finite and non-negative.");
+  }
+  let referenceForce = 0;
+  for (const load of model.loads) {
+    if (![load.fx, load.fy].every(Number.isFinite)) {
+      throw new Error("Truss force-balance reference contains a non-finite nodal load.");
+    }
+    referenceForce += Math.hypot(load.fx, load.fy);
+  }
+  if (!Number.isFinite(referenceForce)) throw new Error("Truss force-balance reference overflowed to a non-finite value.");
+  if (referenceForce === 0) {
+    return {
+      absoluteResidual: balance.resultant,
+      referenceForce,
+      relativeResidual: null,
+      status: "zero-reference-force"
+    };
+  }
+  return {
+    absoluteResidual: balance.resultant,
+    referenceForce,
+    relativeResidual: balance.resultant / referenceForce,
+    status: "defined"
+  };
 }
