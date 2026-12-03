@@ -325,7 +325,14 @@ export function restoreCSTWorkspaceResult(
     throw new Error("CST contract result is incomplete: displacement, reaction, element-state or equilibrium data is missing.");
   }
   const displacement = Object.fromEntries(data.displacements.map(item => [item.entityId, { ux: item.ux, uy: item.uy }]));
-  const reactions = Object.fromEntries(data.reactions.map(item => [item.entityId, { rx: item.rx, ry: item.ry }]));
+  // Contract reaction quantities are defined at constrained nodes only. The workspace
+  // presents a complete nodal table, so reconstruct zero reaction components at all
+  // unconstrained nodes rather than leaving sparse entries that crash report rendering.
+  const reactionById = new Map(data.reactions.map(item => [item.entityId, { rx: item.rx, ry: item.ry }]));
+  const reactions = Object.fromEntries(model.nodes.map(node => [
+    node.id,
+    reactionById.get(node.id) ?? { rx: 0, ry: 0 }
+  ]));
   if (model.nodes.some(node => !displacement[node.id] || !reactions[node.id])) {
     throw new Error("CST contract result is missing a nodal displacement or reaction.");
   }
