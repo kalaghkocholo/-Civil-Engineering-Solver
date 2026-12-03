@@ -325,14 +325,7 @@ export function restoreCSTWorkspaceResult(
     throw new Error("CST contract result is incomplete: displacement, reaction, element-state or equilibrium data is missing.");
   }
   const displacement = Object.fromEntries(data.displacements.map(item => [item.entityId, { ux: item.ux, uy: item.uy }]));
-  // Contract reaction quantities are defined at constrained nodes only. The workspace
-  // presents a complete nodal table, so reconstruct zero reaction components at all
-  // unconstrained nodes rather than leaving sparse entries that crash report rendering.
-  const reactionById = new Map(data.reactions.map(item => [item.entityId, { rx: item.rx, ry: item.ry }]));
-  const reactions = Object.fromEntries(model.nodes.map(node => [
-    node.id,
-    reactionById.get(node.id) ?? { rx: 0, ry: 0 }
-  ]));
+  const reactions = Object.fromEntries(data.reactions.map(item => [item.entityId, { rx: item.rx, ry: item.ry }]));
   if (model.nodes.some(node => !displacement[node.id] || !reactions[node.id])) {
     throw new Error("CST contract result is missing a nodal displacement or reaction.");
   }
@@ -462,7 +455,13 @@ export function restoreQ4WorkspaceResult(
     throw new Error("B-bar Q4 results require a B-bar-aware workspace stress-recovery projection.");
   }
   const displacement = Object.fromEntries(data.displacements.map(item => [item.entityId, { ux: item.ux, uy: item.uy }]));
-  const reactions = Object.fromEntries(data.reactions.map(item => [item.entityId, { rx: item.rx, ry: item.ry }]));
+  // Reaction quantities are returned for constrained nodes only. The workspace
+  // presents a complete nodal table, so assign zero reactions to unconstrained nodes.
+  const reactionById = new Map(data.reactions.map(item => [item.entityId, { rx: item.rx, ry: item.ry }]));
+  const reactions = Object.fromEntries(model.nodes.map(node => [
+    node.id,
+    reactionById.get(node.id) ?? { rx: 0, ry: 0 }
+  ]));
   const elements: Record<string, Q4ElementState> = {};
   for (const element of model.elements) {
     const normalized = data.elementResults.find(item => item.entityId === element.id);
