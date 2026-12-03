@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SolverRequest } from "./solver-contract";
+import type { Model } from "../domain/model";
 import { SOLVER_CONTRACT_VERSION } from "./solver-contract";
 import { createCivilSolverRegistry, executeSolverRequest } from "./solver-orchestrator";
 import { TypeScriptTrussSolverAdapter } from "./typescript-truss-solver-adapter";
