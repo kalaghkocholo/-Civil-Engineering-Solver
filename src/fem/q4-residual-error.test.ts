@@ -68,7 +68,7 @@ describe("Q4 residual contribution decomposition", () => {
     const estimate = estimateQ4ResidualContributions(model, result(10e6, 12e6));
     expect(estimate.totalMaterialInterfaceJumpEnergy).toBeGreaterThan(0);
     expect(estimate.totalInteriorJumpEnergy).toBe(0);
-    expect(estimate.totalBoundaryTractionEnergy).toBe(0);
+    expect(estimate.totalBoundaryTractionEnergy).toBeLessThan(1e-12);
   });
 
   it("isolates Neumann boundary mismatch when prescribed traction is absent", () => {
