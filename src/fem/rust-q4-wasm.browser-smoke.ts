@@ -588,6 +588,28 @@ void (async () => {
   assertCompleted(bodyForce, bodyForceRequest.requestId);
   assertDisplacementsChanged(bodyForce, planeStress, "bodyForces");
 
+  // Verify simultaneous distributed edge traction and body-force assembly
+  // through one contract request and the same browser Worker instance.
+  const combinedLoadsRequest: SolverRequest = structuredClone(request);
+  combinedLoadsRequest.requestId = "browser-worker-q4-combined-loads-smoke";
+  combinedLoadsRequest.model.modelId = "browser-worker-q4-combined-loads";
+  q4Model(combinedLoadsRequest).edgeTractions = [{
+    id: "top-traction",
+    element: "e1",
+    edge: 2,
+    tx: 100,
+    ty: -50
+  }];
+  q4Model(combinedLoadsRequest).bodyForces = [{
+    id: "gravity",
+    element: "e1",
+    bx: 2,
+    by: -3
+  }];
+  const combinedLoads = await solveQ4WithRustWasm(combinedLoadsRequest, { timeoutMs: 20_000 });
+  assertCompleted(combinedLoads, combinedLoadsRequest.requestId);
+  assertDisplacementsChanged(combinedLoads, planeStress, "combined edgeTractions and bodyForces");
+
   const multiElementRequest = makeStructuredResourceRequest(
     2,
     "browser-worker-q4-multi-element-smoke"
@@ -619,6 +641,7 @@ void (async () => {
     assertCrossEngineParity(planeStress, request, "single-element nodal-load baseline"),
     assertCrossEngineParity(edgeTraction, edgeTractionRequest, "single-element edge traction"),
     assertCrossEngineParity(bodyForce, bodyForceRequest, "single-element body force"),
+    assertCrossEngineParity(combinedLoads, combinedLoadsRequest, "single-element combined edge traction and body force"),
     assertCrossEngineParity(multiElement, multiElementRequest, "2x2 multi-element mesh"),
     assertCrossEngineParity(distortedMesh, distortedMeshRequest, "distorted 2x2 multi-element mesh")
   ];
@@ -627,7 +650,7 @@ void (async () => {
     new URLSearchParams(window.location.search).get("skipResourceBenchmark") === "1";
   const resourceBenchmark = skipResourceBenchmark ? null : await runResourceBenchmark();
   output.textContent = JSON.stringify({
-    planeStress, planeStrain, edgeTraction, bodyForce, multiElement, distortedMesh, crossEngineParity, resourceBenchmark
+    planeStress, planeStrain, edgeTraction, bodyForce, combinedLoads, multiElement, distortedMesh, crossEngineParity, resourceBenchmark
   });
   document.body.dataset.status = "passed";
 })().catch(error => {
