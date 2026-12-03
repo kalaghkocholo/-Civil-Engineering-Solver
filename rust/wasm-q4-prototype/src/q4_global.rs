@@ -768,6 +768,28 @@ fn estimate_min_degree_fill(
 fn estimate_condition_number_1<F, G>(
     dimension: usize,
     matrix_one_norm: f64,
+    solve: F,
+    solve_transpose: G,
+) -> Option<f64>
+where
+    F: FnMut(&mut [f64]),
+    G: FnMut(&mut [f64]),
+{
+    estimate_condition_number_1_with_iterations(
+        dimension,
+        matrix_one_norm,
+        8,
+        solve,
+        solve_transpose,
+    )
+}
+
+/// Internal iteration-budget variant used to qualify estimator sensitivity.
+/// Production continues to call the fixed eight-iteration wrapper above.
+fn estimate_condition_number_1_with_iterations<F, G>(
+    dimension: usize,
+    matrix_one_norm: f64,
+    max_iterations: usize,
     mut solve: F,
     mut solve_transpose: G,
 ) -> Option<f64>
@@ -775,13 +797,13 @@ where
     F: FnMut(&mut [f64]),
     G: FnMut(&mut [f64]),
 {
-    if dimension == 0 || !matrix_one_norm.is_finite() || matrix_one_norm <= 0.0 {
+    if dimension == 0 || max_iterations == 0 || !matrix_one_norm.is_finite() || matrix_one_norm <= 0.0 {
         return None;
     }
     let mut x = vec![1.0 / dimension as f64; dimension];
     let mut inverse_norm_estimate = 0.0_f64;
     let mut previous_index = usize::MAX;
-    for _ in 0..8 {
+    for _ in 0..max_iterations {
         let mut y = x.clone();
         solve(&mut y);
         if y.iter().any(|value| !value.is_finite()) {
@@ -1326,6 +1348,51 @@ mod tests {
             },
         ).unwrap();
         assert!((scaled_spd / 3.0 - 1.0).abs() < 1.0e-10);
+    }
+
+    #[test]
+    fn validates_hager_higham_iteration_sensitivity_for_near_singular_diagonal_systems() {
+        for epsilon in [1.0e-6_f64, 1.0e-10, 1.0e-14] {
+            let exact_condition = 1.0 / epsilon;
+            let mut estimates = Vec::new();
+            for iterations in [1usize, 2, 4, 8] {
+                let estimate = estimate_condition_number_1_with_iterations(
+                    2,
+                    1.0,
+                    iterations,
+                    |x| x[1] /= epsilon,
+                    |x| x[1] /= epsilon,
+                ).expect("nonsingular diagonal system should produce an estimate");
+                assert!(estimate.is_finite() && estimate >= 1.0);
+                estimates.push((iterations, estimate));
+            }
+
+            // The uniform starting vector sees half of the dominant inverse
+            // column sum; the mandatory basis probe should recover it by the
+            // second iteration for this controlled near-singular system.
+            let one_iteration_ratio = estimates[0].1 / exact_condition;
+            assert!((one_iteration_ratio - 0.5).abs() < 1.0e-6,
+                "epsilon={epsilon:e}: unexpected one-iteration ratio {one_iteration_ratio:e}");
+            for pair in estimates.windows(2) {
+                assert!(pair[1].1 + exact_condition * 1.0e-14 >= pair[0].1,
+                    "estimate decreased as iteration budget increased: {pair:?}");
+            }
+            for (iterations, estimate) in estimates.iter().skip(1) {
+                let relative_error = (estimate / exact_condition - 1.0).abs();
+                assert!(relative_error <= 1.0e-12,
+                    "epsilon={epsilon:e}, iterations={iterations}: relative error {relative_error:e}");
+            }
+            println!(
+                "CONDITION_ITERATION_AUDIT epsilon={epsilon:.1e} exact={exact_condition:.8e} one={:.8e} two={:.8e} four={:.8e} eight={:.8e}",
+                estimates[0].1, estimates[1].1, estimates[2].1, estimates[3].1,
+            );
+        }
+
+        assert_eq!(
+            estimate_condition_number_1_with_iterations(2, 1.0, 0, |_| {}, |_| {}),
+            None,
+            "zero iteration budget must be rejected",
+        );
     }
 
     fn dense_condition_number_1_reference(matrix: &SparseColMat<usize, f64>) -> f64 {
