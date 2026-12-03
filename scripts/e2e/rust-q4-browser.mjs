@@ -4,10 +4,10 @@ import { chromium } from "playwright";
 const baseUrl = process.env.BASE_URL ?? "http://127.0.0.1:4173";
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1440, height: 1100 } });
-const pageErrors: string[] = [];
-const requestFailures: string[] = [];
-const wasmRequests: string[] = [];
-const wasmStatuses: number[] = [];
+const pageErrors = [];
+const requestFailures = [];
+const wasmRequests = [];
+const wasmStatuses = [];
 
 page.on("pageerror", error => pageErrors.push(error.message));
 page.on("requestfailed", request => requestFailures.push(
@@ -20,7 +20,7 @@ page.on("response", response => {
   if (response.url().includes(".wasm")) wasmStatuses.push(response.status());
 });
 
-function reportNumber(report: string, label: string): number {
+function reportNumber(report, label) {
   const match = report.match(new RegExp(label + ":\\s*([0-9.eE+-]+)", "i"));
   assert.ok(match, `Missing report value: ${label}`);
   const value = Number(match[1]);
@@ -33,9 +33,9 @@ async function solveCurrentEngine() {
   await solveButton.waitFor();
   await solveButton.click();
   await page.waitForFunction(() => {
-    const button = document.querySelector<HTMLButtonElement>("button.solve-button");
+    const button = document.querySelector("button.solve-button");
     return button !== null && !button.disabled && !button.textContent?.includes("SOLVING");
-  }, { timeout: 120000 });
+  }, undefined, { timeout: 120000 });
 
   const notice = (await page.locator(".notice").allTextContents()).join(" ");
   const error = (await page.locator(".error").allTextContents()).join(" ");
@@ -75,10 +75,10 @@ try {
 
   await engineSelect.selectOption("rust-faer-q4");
   const rust = await solveCurrentEngine();
-  assert.match(rust.notice, /Experimental Rust\\/WASM Q4 sparse LLT/);
+  assert.ok(rust.notice.includes("Experimental Rust/WASM Q4 sparse LLT"));
   assert.match(rust.metadata, /rust-faer-q4/);
   assert.match(rust.metadata, /faer-sparse-llt/);
-  assert.match(rust.report, /Solver: experimental Rust\\/WASM faer sparse LLT/);
+  assert.ok(rust.report.includes("Solver: experimental Rust/WASM faer sparse LLT"));
 
   assert.ok(wasmRequests.length > 0, "Rust WASM binary was not requested by the browser Worker");
   assert.ok(wasmStatuses.length > 0 && wasmStatuses.every(status => status === 200),
