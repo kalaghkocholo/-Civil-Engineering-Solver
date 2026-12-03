@@ -379,4 +379,43 @@ describe("versioned solver contract", () => {
       ...request, resourceLimits: { maxDof: 0 }
     })).toThrow(/finite and positive/i);
   });
+  it("fills zero reactions at unconstrained Q4 nodes when the contract returns support reactions only", () => {
+    const supportOnlyResult: SolverResultData = {
+      displacements: q4.nodes.map(node => ({ entityId: node.id, ux: 0, uy: 0 })),
+      reactions: [{ entityId: "A", rx: -100, ry: 0 }],
+      elementResults: [{
+        entityId: "Q1",
+        measure: 1,
+        integrationPoints: [-1, 1].flatMap(xi => [-1, 1].map(eta => ({
+          naturalCoordinates: { xi: xi / Math.sqrt(3), eta: eta / Math.sqrt(3) },
+          jacobianDeterminant: 0.25,
+          stress: { xx: 0, yy: 0, zz: 0, xy: 0 },
+          strain: { xx: 0, yy: 0, xy: 0 },
+          equivalentStress: 0
+        })))
+      }],
+      equilibrium: {
+        forceResidualN: 0,
+        forceResidualComponentsN: { x: 0, y: 0 },
+        momentBalance: { appliedMomentNm: 0, nodalResidualMomentNm: 0, residualNm: 0 },
+        relativeForceImbalance: 0,
+        relativeMomentImbalance: 0
+      },
+      solverDiagnostics: {
+        matrixClass: "spd",
+        method: "faer-sparse-llt",
+        relativeResidual: 0,
+        absoluteResidual: 0,
+        runtimeMs: 1
+      }
+    };
+    const restored = restoreQ4WorkspaceResult(q4, supportOnlyResult);
+    expect(restored.reactions).toEqual({
+      A: { rx: -100, ry: 0 },
+      B: { rx: 0, ry: 0 },
+      C: { rx: 0, ry: 0 },
+      D: { rx: 0, ry: 0 }
+    });
+  });
+
 });
