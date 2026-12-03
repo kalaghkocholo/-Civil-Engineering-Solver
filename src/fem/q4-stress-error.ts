@@ -7,11 +7,11 @@ import { recoverQ4NodalStressSPR, type StressRecoveryResult } from "./stress-rec
 
 export type Q4StressErrorElement = {
   elementId: string;
-  /** Combined recovery-plus-interior-traction-jump energy indicator. */
+  /** Combined SPR recovery and residual energy indicator. */
   errorEnergy: number;
-  /** ZZ/SPR recovery component before adding the edge-jump term. */
+  /** ZZ/SPR recovered-versus-raw Gauss-point energy component. */
   recoveryErrorEnergy?: number;
-  /** Interior-edge traction-jump contribution, apportioned to this element. */
+  /** Same-material interior traction-jump contribution, apportioned to this element. */
   equilibriumJumpEnergy?: number;
   elementEquilibriumEnergy?: number;
   materialInterfaceJumpEnergy?: number;
