@@ -50,15 +50,34 @@ function exactDisplacement(x: number, y: number, p = PARAMETERS): { ux: number; 
  * plane-stress or plane-strain constitutive parameters. Exact displacement
  * is prescribed on the full boundary.
  */
-export function createQ4ManufacturedSolutionModel(divisions: number, formulation: CSTFormulation = "plane-stress"): PlaneStressQ4Model {
+export function createQ4ManufacturedSolutionModel(
+  divisions: number,
+  formulation: CSTFormulation = "plane-stress",
+  distortionAmplitude = 0
+): PlaneStressQ4Model {
   if (!Number.isSafeInteger(divisions) || divisions < 2 || divisions > 32) {
     throw new Error("Manufactured Q4 divisions must be an integer from 2 through 32.");
   }
+  if (!Number.isFinite(distortionAmplitude) || distortionAmplitude < 0 || distortionAmplitude > 0.2) {
+    throw new Error("Manufactured Q4 distortion amplitude must be finite and between 0 and 0.2.");
+  }
   const material = { id: "mms-material", E: 1, nu: 0.3, thickness: 1 };
-  const model = createStructuredQ4Model({
+  const structured = createStructuredQ4Model({
     width: 1, height: 1, divisionsX: divisions, divisionsY: divisions,
     materialId: material.id
   }, [material]);
+  // Fixed dimensionless, smooth interior perturbation. Boundary nodes remain
+  // on the exact square so the physical domain and Dirichlet data are unchanged.
+  const model: PlaneStressQ4Model = distortionAmplitude === 0 ? structured : {
+    ...structured,
+    nodes: structured.nodes.map(node => ({
+      ...node,
+      x: node.x + distortionAmplitude / divisions
+        * Math.sin(Math.PI * node.x) * Math.sin(2 * Math.PI * node.y),
+      y: node.y + distortionAmplitude / divisions
+        * Math.sin(2 * Math.PI * node.x) * Math.sin(Math.PI * node.y)
+    }))
+  };
   const lambda = formulation === "plane-stress"
     ? material.E * material.nu / (1 - material.nu * material.nu)
     : material.E * material.nu / ((1 + material.nu) * (1 - 2 * material.nu));
@@ -203,16 +222,20 @@ function computeExactStressErrorEnergy(
 
 export function runQ4ManufacturedSolutionStudy(
   meshDivisions: number[] = [2, 4, 8, 16],
-  formulation: CSTFormulation = "plane-stress"
+  formulation: CSTFormulation = "plane-stress",
+  distortionAmplitude = 0
 ): Q4ManufacturedSolutionRow[] {
   if (!Array.isArray(meshDivisions) || meshDivisions.length < 2
     || meshDivisions.some((value, index) => !Number.isSafeInteger(value) || value < 2 || value > 32
       || (index > 0 && value <= meshDivisions[index - 1]))) {
     throw new Error("Manufactured Q4 convergence study requires strictly increasing integer mesh levels from 2 through 32.");
   }
+  if (!Number.isFinite(distortionAmplitude) || distortionAmplitude < 0 || distortionAmplitude > 0.2) {
+    throw new Error("Manufactured Q4 distortion amplitude must be finite and between 0 and 0.2.");
+  }
   const rows: Q4ManufacturedSolutionRow[] = [];
   for (const divisions of meshDivisions) {
-    const model = createQ4ManufacturedSolutionModel(divisions, formulation);
+    const model = createQ4ManufacturedSolutionModel(divisions, formulation, distortionAmplitude);
     const result = solveQ4_2DSparse(model, formulation, {
       linearSolver: "sparse-direct",
       ordering: "rcm"
