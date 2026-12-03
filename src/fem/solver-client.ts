@@ -213,6 +213,8 @@ export function restoreQ8GlobalSolveResult(
       x: finite(force.x, "force residual X"), y: finite(force.y, "force residual Y"),
       resultant: finite(data.equilibrium.forceResidualN, "resultant force residual")
     },
+    forceBalanceReference: finite(data.equilibrium.forceBalanceReferenceN, "force-balance reference"),
+    relativeForceBalance: finite(data.equilibrium.relativeForceImbalance, "relative force balance"),
     momentBalance: {
       appliedMoment: finite(moment.appliedMomentNm, "applied moment"),
       nodalResidualMoment: finite(moment.nodalResidualMomentNm, "nodal residual moment"),
