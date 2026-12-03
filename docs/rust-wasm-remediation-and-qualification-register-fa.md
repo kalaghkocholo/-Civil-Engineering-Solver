@@ -207,4 +207,49 @@
 - CI عمومی run [47075165610](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47075165610) — موفق.
 - Rust/WASM run [47075165899](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47075165899) — هر دو job `verify` و `browser-worker` موفق؛ اجرای Worker، differential و resource benchmark در Chromium و differential در Firefox و WebKit موفق.
 
-**تصمیم:** این مرحله، مقایسه‌ی واقعی Fill-in برای LLT و LU Simplicial را روی خانواده‌ی مش‌های آزموده‌شده می‌بندد؛ اما اندازه‌گیری storage مسیر supernodal LU و تعمیم نتایج به توپولوژی‌های دیگر همچنان باز است. هیچ تغییری در انتخاب پیش‌فرض LLT، انتخاب صریح LU یا ثبت موتور Rust در Production Registry ایجاد نشده است.
+**تصمیم:** این بخش، مقایسه‌ی Fill-in برای LLT و LU Simplicial را روی خانواده‌ی مش‌های آزموده‌شده می‌بندد. اندازه‌گیری حافظه‌ی مسیر Supernodal و مش‌های دارای تغییر توپولوژی در بخش ۱۲ تکمیل شده است؛ محدودیت‌های تعمیم و تمایز آن با انتخاب خودکار مسیر production در همان بخش ثبت شده‌اند. هیچ تغییری در انتخاب پیش‌فرض LLT، انتخاب صریح LU یا ثبت موتور Rust در Production Registry ایجاد نشده است.
+
+
+## ۱۲. ممیزی حافظه‌ی Supernodal LU روی توپولوژی‌های نامنظم Q4 — ۳ دسامبر ۲۰۲۶
+
+### روش اندازه‌گیری
+
+این ممیزی کاملاً test-only است و هیچ instrumentation یا تخصیص حافظه‌ی اضافه‌ای به مسیر حل production وارد نمی‌کند.
+
+1. سه مدل Q4 با شبکه‌ی پایه‌ی ۱۶×۱۶ ساخته شدند و چهار المان در هر مدل حذف شد تا سه توپولوژی متفاوت ایجاد شود: حفره‌ی مرکزی، بریدگی کناری و بریدگی پلکانی. گره‌های بدون المان و قیود متناظر آن‌ها از مدل آزمون حذف شدند تا orphan node باقی نماند.
+2. برای مسیر Supernodal، API پایین‌سطح factorize_symbolic_lu با SupernodalThreshold::FORCE_SUPERNODAL فراخوانی شد و سپس NumericLu::factorize_numeric_lu فاکتور عددی را ساخت. موفقیت فاکتور عددی و انتخاب variant سوپرنودال در آزمون بررسی شد.
+3. یک Global Allocator فقط در پیکربندی cfg(test)، تخصیص‌های زنده‌ی heap را در همان thread اندازه می‌گیرد. اندازه‌گیری بعد از اتمام factorization و آزادشدن workspace موقت انجام می‌شود؛ بنابراین عدد ثبت‌شده، حافظه‌ی پایدار symbolic و numeric factorization و pivot/permutation را شامل می‌شود، اما MemBuffer موقت، ماتریس ورودی و حافظه‌ی سایر threadها را شامل نمی‌شود. ویژگی Rayon برای faer غیرفعال است و این ممیزی با Par::Seq اجرا شده است.
+4. این عدد «heap زنده‌ی پایدار فاکتور» است؛ نه RSS فرایند، نه peak memory و نه شمارش صرف nonzeroهای عددی. تخمین estimatedFactorNonzeros تعداد ساختاری/تخمینی است و واحد آن با بایت اندازه‌گیری‌شده یکسان نیست.
+
+### نتایج
+
+| توپولوژی | المان | DOF آزاد | nnz ماتریس کاهش‌یافته | تخمین Fill-in LU | حافظه‌ی پایدار Supernodal |
+|---|---:|---:|---:|---:|---:|
+| حفره‌ی مرکزی | ۲۵۲ | ۴۴۸ | ۷٬۲۹۶ | ۲۱٬۸۲۴ | ۴٬۶۱۲٬۲۴۰ بایت (۴٫۳۹۹ MiB) |
+| بریدگی کناری | ۲۵۲ | ۴۴۸ | ۷٬۳۳۶ | ۲۲٬۲۲۴ | ۴۵۰٬۵۴۴ بایت (۰٫۴۳۰ MiB) |
+| بریدگی پلکانی | ۲۵۲ | ۴۵۰ | ۷٬۳۰۸ | ۲۱٬۶۵۲ | ۳۸۹٬۸۴۰ بایت (۰٫۳۷۲ MiB) |
+
+### صحت عددی و مقایسه‌ی حل‌گرها
+
+| توپولوژی | residual نسبی LU | residual نسبی LLT | نتیجه |
+|---|---:|---:|---|
+| حفره‌ی مرکزی | ۱٫۰۱۰۶×۱۰⁻¹⁵ | ۸٫۱۶۹۲×۱۰⁻¹⁶ | هر دو همگرا |
+| بریدگی کناری | ۸٫۲۰۸۴×۱۰⁻¹⁶ | ۷٫۳۵۹۹×۱۰⁻¹⁶ | هر دو همگرا |
+| بریدگی پلکانی | ۸٫۸۹۹۰×۱۰⁻¹⁶ | ۸٫۲۸۶۰×۱۰⁻¹⁶ | هر دو همگرا |
+
+### تفسیر و مرز ادعا
+
+- با تعداد المان یکسان و DOF تقریباً یکسان، حافظه‌ی پایدار Supernodal بین حدود ۰٫۳۷۲ تا ۴٫۳۹۹ MiB تغییر کرد؛ حالت حفره‌ی مرکزی بیش از ۱۰ برابر بریدگی کناری حافظه‌ی پایدار گرفت. پس DOF، تعداد المان و nnz ورودی به‌تنهایی برای پیش‌بینی حافظه‌ی Supernodal کافی نیستند؛ شکل گراف، ترتیب‌دهی و ادغام supernodeها اثر تعیین‌کننده دارند.
+- یک آزمایش جداگانه با wrapper انتخاب خودکار faer 0.24.4 روی مش ۱۶×۱۶ نشان داد که wrapper در آن اندازه مسیر Supernodal را انتخاب نمی‌کند. به همین دلیل ممیزی حافظه‌ی Supernodal عمداً با آستانه‌ی صریح و API پایین‌سطح انجام شد. این نتیجه اثبات نمی‌کند که wrapper در همه‌ی اندازه‌ها Simplicial انتخاب می‌کند؛ فقط مشاهده‌ی همان اندازه‌ی آزموده‌شده است.
+- اندازه‌گیری فعلی حافظه‌ی پایدار Supernodal را از API عددی واقعی و تخصیص‌های heap می‌گیرد، نه از parsing فیلدهای private. با این حال workspace موقت و peak memory جداگانه اندازه‌گیری نشده‌اند؛ بنابراین این اعداد نباید به‌عنوان سقف peak memory یا preflight limit استفاده شوند.
+- نتایج سه توپولوژی برای اثبات یک ضریب ایمنی عمومی یا یک مدل حافظه‌ی تعمیم‌پذیر کافی نیستند. تخمین Fill-in فعلی همچنان diagnostics است و وارد کنترل قطعی حافظه نشده است.
+- هیچ تغییری در policy انتخاب خودکار LLT، انتخاب صریح LU، fallback حل‌گر یا ثبت Rust/WASM در Production Registry ایجاد نشده است.
+
+### شواهد آزمون و CI
+
+- Commit پیاده‌سازی ممیزی و آزمون Supernodal: 88075b56c5f5a97c78fb1772c97ea8b601b7748a.
+- آزمون Rust native: **۴۷ passed، صفر failed**؛ سه ردیف با پیشوند SUPERNODAL_LU_AUDIT در log ثبت شدند.
+- CI عمومی run [47077515324](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47077515324) — موفق.
+- Rust/WASM run [47077515317](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47077515317) — هر دو job verify و browser-worker موفق؛ اجرای production Worker و differential/resource benchmark در Chromium و differential در Firefox و WebKit موفق.
+
+**تصمیم:** اندازه‌گیری حافظه‌ی پایدار مسیر Supernodal روی سه توپولوژی نامنظم Q4 انجام شد و آزمون‌های عددی LLT/LU و CI سبز هستند. مرحله‌ی بعدی برای Qualification کامل، اندازه‌گیری workspace و peak memory، بررسی رفتار auto-selection در اندازه‌های بزرگ‌تر و گسترش به خانواده‌های مش و الگوهای sparse دیگر است.
