@@ -75,7 +75,7 @@ export function solveQ4AdaptiveRefinementStep(
     plan,
     transferAudit: transfer.audit,
     requiresHangingNodeMpc: transfer.requiresHangingNodeMpc,
-    note: "One adaptive Q4 cycle completed: Dörfler marking, 2:1 closure, red refinement, load/support transfer, MPC-constrained " + solverBackend + " solve, and a new recovery-based error indicator. The indicator is heuristic; the selected solver backend imposes its own DOF ceiling, and this result is not a certified convergence or accuracy guarantee."
+    note: "One adaptive Q4 cycle completed: Dörfler marking, 2:1 closure, red refinement, load/support transfer, MPC-constrained " + solverBackend + " solve, and a new SPR + residual error indicator. The indicator is heuristic; the selected solver backend imposes its own DOF ceiling, and this result is not a certified convergence or accuracy guarantee."
   };
 }
 
@@ -240,7 +240,7 @@ function createCycleRecord(
 
 /**
  * Runs repeated local Q4 refinement cycles. Stopping uses the heuristic
- * recovery/jump indicator, stagnation, cycle and DOF limits; it is not a
+ * SPR/residual indicator, stagnation, cycle and DOF limits; it is not a
  * certified error-convergence test. DOF budgets are based on nominal nodal
  * displacement DOFs (2 × nodes), while history separately reports the actual
  * free reduced-system dimension after MPC and prescribed-displacement elimination.
@@ -362,6 +362,6 @@ export function solveQ4Adaptive(
     model, solve, errorEstimate, refinementLevels, history, cyclesCompleted, stopReason, responseStability, solverBackend,
     accuracyAssessment,
     errorBoundCertified: false,
-    note: "Multi-cycle adaptive Q4 linear-static solve completed using the " + solverBackend + " backend. History records the initial mesh (cycle 0) and every solved refined mesh. Stopping uses heuristic estimator q4-zz-spr-interior-jump-v1, optional four-level response stability, stagnation, user limits, or the selected solver's DOF ceiling. The machine-readable accuracyAssessment reports only whether the heuristic target was reached; errorBoundCertified is always false. Local refinement is nonuniform, so response stability is not a Richardson/GCI estimate and neither indicator is a certified error bound or proof of physical validity."
+    note: "Multi-cycle adaptive Q4 linear-static solve completed using the " + solverBackend + " backend. History records the initial mesh (cycle 0) and every solved refined mesh. Stopping uses heuristic estimator q4-zz-spr-residual-v2, optional four-level response stability, stagnation, user limits, or the selected solver's DOF ceiling. The machine-readable accuracyAssessment reports only whether the heuristic target was reached; errorBoundCertified is always false. Local refinement is nonuniform, so response stability is not a Richardson/GCI estimate and neither indicator is a certified error bound or proof of physical validity."
   };
 }
