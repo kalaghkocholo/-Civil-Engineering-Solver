@@ -31,6 +31,7 @@ export type Q4StressErrorEstimate = {
   totalErrorEnergy: number;
   totalRecoveredEnergy: number;
   globalRelativeError: number;
+  relativeIndicatorStatus: "defined" | "zero-reference-energy";
   recoveryMethod: StressRecoveryResult["method"];
   note: string;
 };
@@ -161,14 +162,15 @@ export function estimateQ4StressError(
       materialInterfaceJumpEnergy: residualRow.materialInterfaceJumpEnergy,
       boundaryTractionEnergy: residualRow.boundaryTractionEnergy,
       recoveredEnergy,
-      relativeError: recoveredEnergy > 0 ? errorEnergy / recoveredEnergy : errorEnergy === 0 ? 0 : Number.POSITIVE_INFINITY
+      relativeError: recoveredEnergy > 0 ? errorEnergy / recoveredEnergy : errorEnergy === 0 ? 0 : Number.MAX_SAFE_INTEGER
     };
   });
   const totalErrorEnergy = Math.sqrt(rows.reduce((sum, row) => sum + row.errorEnergy ** 2, 0));
   const totalRecoveredEnergy = Math.sqrt(rows.reduce((sum, row) => sum + row.recoveredEnergy ** 2, 0));
+  const relativeIndicatorStatus = totalRecoveredEnergy > 0 ? "defined" as const : "zero-reference-energy" as const;
   const globalRelativeError = totalRecoveredEnergy > 0
     ? totalErrorEnergy / totalRecoveredEnergy
-    : totalErrorEnergy === 0 ? 0 : Number.POSITIVE_INFINITY;
+    : totalErrorEnergy === 0 ? 0 : Number.MAX_SAFE_INTEGER;
   if (![totalErrorEnergy, totalRecoveredEnergy, globalRelativeError].every(Number.isFinite)) {
     throw new Error("Q4 stress-error estimate produced non-finite energy norms.");
   }
@@ -189,6 +191,7 @@ export function estimateQ4StressError(
     totalErrorEnergy,
     totalRecoveredEnergy,
     globalRelativeError,
+    relativeIndicatorStatus,
     recoveryMethod: recovered.method,
     note: "Estimator q4-zz-spr-residual-v2 is a heuristic marking indicator only. It combines ZZ/SPR recovered-versus-raw Gauss-point energy with element equilibrium/body-force residuals, same-material interior traction jumps, material-interface traction jumps, and Neumann boundary traction residuals. Residual scaling is practical and has no proved reliability constant here. Singularity/data-oscillation treatment and equilibrated H(div) stress reconstruction are not included. It is not a guaranteed upper bound, a certified error estimate, or evidence that a target engineering quantity is accurate. Use mesh-convergence and independent-reference studies for the quantity of interest."
   };
