@@ -66,6 +66,8 @@ describe("Q4 stress-error recovery and residual indicator",()=>{
   const zero=result(0,0);
   const estimate=estimateQ4StressError(model,zero);
   expect(estimate.elements[0].elementEquilibriumEnergy).toBeGreaterThan(0);
+  expect(estimate.relativeIndicatorStatus).toBe("zero-reference-energy");
+  expect(Number.isFinite(estimate.globalRelativeError)).toBe(true);
  });
  it("detects Neumann boundary traction mismatch",()=>{
   const model=twoElementPatch();
