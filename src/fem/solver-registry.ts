@@ -40,6 +40,7 @@ export type SolverEngineSelection = {
   candidates: SolverEngineCandidate[];
   allowExperimental: boolean;
   requestedEngineId?: string;
+  status: "selected" | "experimental-opt-in-required" | "unsupported" | "engine-disabled" | "engine-not-registered";
   reason: string;
 };
 
@@ -59,6 +60,10 @@ function snapshotCapabilities(capabilities: SolverCapabilities): SolverCapabilit
     formulations: [...capabilities.formulations],
     ...(capabilities.elementFormulations === undefined
       ? {} : { elementFormulations: [...capabilities.elementFormulations] }),
+    ...(capabilities.solverAlgorithms === undefined ? {} : {
+      solverAlgorithms: Object.fromEntries(Object.entries(capabilities.solverAlgorithms)
+        .map(([family, algorithms]) => [family, [...(algorithms ?? [])]]))
+    }),
     analysisTypes: [...capabilities.analysisTypes],
     matrixClasses: [...capabilities.matrixClasses],
     quantities: [...capabilities.quantities]
@@ -87,6 +92,16 @@ function validateCapabilities(capabilities: SolverCapabilities): void {
     if (!Array.isArray(capabilities.elementFormulations)
       || capabilities.elementFormulations.some(value => !validElementFormulations.has(value))) {
       throw new Error("Solver engine Q4 element-formulation capabilities contain an unsupported value.");
+    }
+  }
+  if (capabilities.solverAlgorithms !== undefined) {
+    const validFamilies = new Set(["truss-2d", "cst-2d", "q4-2d", "q8-2d"]);
+    const validAlgorithms = new Set(["dense-direct", "sparse-pcg", "sparse-direct", "sparse-direct-lu"]);
+    for (const [family, algorithms] of Object.entries(capabilities.solverAlgorithms)) {
+      if (!validFamilies.has(family) || !Array.isArray(algorithms)
+        || algorithms.some(algorithm => !validAlgorithms.has(algorithm))) {
+        throw new Error("Solver engine declares an invalid per-family numerical algorithm capability.");
+      }
     }
   }
   const validMatrixClasses = new Set(["spd", "symmetric-indefinite", "nonsymmetric", "unknown"]);
@@ -171,17 +186,31 @@ export class SolverEngineRegistry {
     );
 
     const selected = candidates.find(candidate => candidate.eligible);
+    const status: SolverEngineSelection["status"] = selected
+      ? "selected"
+      : options.engineId !== undefined && entries.length === 0
+        ? "engine-not-registered"
+        : candidates.some(candidate => candidate.supported && candidate.reasons.includes("experimental-engine-not-enabled"))
+          ? "experimental-opt-in-required"
+          : candidates.some(candidate => candidate.supported && candidate.reasons.includes("engine-disabled"))
+            ? "engine-disabled"
+            : "unsupported";
     const reason = selected
       ? `Selected ${selected.engineId} by capability match and deterministic priority order.`
-      : options.engineId !== undefined && entries.length === 0
+      : status === "engine-not-registered"
         ? `Requested solver engine ${options.engineId} is not registered.`
-        : "No registered solver engine satisfies all request capabilities and execution policies.";
+        : status === "experimental-opt-in-required"
+          ? "A compatible engine exists, but it is experimental and requires explicit opt-in."
+          : status === "engine-disabled"
+            ? "A compatible engine exists but is administratively disabled."
+            : "No registered solver engine satisfies all requested physics, formulation, algorithm, output and resource capabilities.";
 
     return {
       selectedEngineId: selected?.engineId,
       candidates,
       allowExperimental,
       requestedEngineId: options.engineId,
+      status,
       reason
     };
   }
