@@ -96,6 +96,10 @@ describe("Q4 adaptive topology", () => {
   it("connects Dörfler marking to the 2:1 topology closure plan", () => {
     const base = mesh(2, 1);
     const estimate: Q4StressErrorEstimate = {
+      estimatorId: "q4-zz-spr-interior-jump-v1",
+      evidenceStatus: "heuristic-not-certified",
+      guaranteedUpperBound: false,
+      omittedContributions: ["boundary-traction-residual", "material-interface-traction-jump", "body-force-equilibrium-residual", "singularity-and-data-oscillation"],
       elements: [
         { elementId: "Q1", errorEnergy: 3, recoveredEnergy: 1, relativeError: 3 },
         { elementId: "Q2", errorEnergy: 1, recoveredEnergy: 1, relativeError: 1 }
