@@ -33,9 +33,16 @@ describe("Q4 adaptive versus uniform refinement study", () => {
     // and independently assert the physical Kirsch error below.
     expect(threeRadialLayerStudy.adaptiveMarking.selectedElementCount).toBe(6);
     expect(threeAdaptive.dofs).toBeLessThan(threeUniform.dofs);
-    // Regression fixture: the heuristic indicator decreases, while the
-    // independent Kirsch error gets worse on this mesh and one-cycle strategy.
-    expect(threeAdaptive.globalRecoveryErrorIndicator).toBeLessThan(threeBase.globalRecoveryErrorIndicator);
+    // Residual-v2 can increase the combined indicator after refinement because
+    // equilibrium and edge residuals are now included. Do not assert monotone
+    // indicator decay; compare it with the independent physical QoI instead.
+    expect(Number.isFinite(threeAdaptive.globalRecoveryErrorIndicator)).toBe(true);
+    console.info("Q4_RESIDUAL_V2_ADAPTIVE_VS_UNIFORM=" + JSON.stringify({
+      selectedElements: threeRadialLayerStudy.adaptiveMarking.selectedElementCount,
+      base: { indicator: threeBase.globalRecoveryErrorIndicator, kirschError: threeBase.rmsKirschHoopRelativeError, dofs: threeBase.dofs },
+      adaptive: { indicator: threeAdaptive.globalRecoveryErrorIndicator, kirschError: threeAdaptive.rmsKirschHoopRelativeError, dofs: threeAdaptive.dofs },
+      uniform: { indicator: threeUniform.globalRecoveryErrorIndicator, kirschError: threeUniform.rmsKirschHoopRelativeError, dofs: threeUniform.dofs }
+    }));
     expect(threeAdaptive.rmsKirschHoopRelativeError).toBeGreaterThan(threeBase.rmsKirschHoopRelativeError);
     expect(threeAdaptive.rmsKirschHoopRelativeError).toBeGreaterThan(threeUniform.rmsKirschHoopRelativeError);
     expect(study.rows.map(row => row.strategy)).toEqual([
