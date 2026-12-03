@@ -3,6 +3,10 @@ import type { Q4StressErrorEstimate } from "./q4-stress-error";
 import { createQ4AdaptiveRefinementPlan } from "./q4-adaptive-refinement";
 
 const estimate=(values:number[]):Q4StressErrorEstimate=>({
+ estimatorId:"q4-zz-spr-interior-jump-v1",
+ evidenceStatus:"heuristic-not-certified",
+ guaranteedUpperBound:false,
+ omittedContributions:["boundary-traction-residual","material-interface-traction-jump","body-force-equilibrium-residual","singularity-and-data-oscillation"],
  elements:values.map((errorEnergy,index)=>({elementId:"E"+(index+1),errorEnergy,recoveredEnergy:1,relativeError:errorEnergy})),
  totalErrorEnergy:Math.sqrt(values.reduce((sum,value)=>sum+value*value,0)),
  totalRecoveredEnergy:1,globalRelativeError:0,recoveryMethod:"Q4-linear-polynomial-SPR",
