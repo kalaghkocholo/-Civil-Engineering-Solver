@@ -30,9 +30,11 @@ function finiteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-function estimateQ4WorkingSetBytes(nodeCount: number, elementCount: number): number {
+function estimateQ4WorkingSetBytes(nodeCount: number, elementCount: number, useSparseLu: boolean): number {
   const dofCount = nodeCount * 2;
-  const factorEntries = dofCount * dofCount;
+  const factorEntries = useSparseLu
+    ? dofCount * dofCount
+    : dofCount * (dofCount + 1) / 2;
   const estimate = 1_048_576
     + factorEntries * 32
     + elementCount * 64 * 64
@@ -133,7 +135,7 @@ function validateQ4ResultData(result: Record<string, unknown>, expected: {
     || !finiteNumber(solverDiagnostics.runtimeMs) || solverDiagnostics.runtimeMs < 0
     || !Number.isSafeInteger(solverDiagnostics.estimatedMemoryBytes)
     || (solverDiagnostics.estimatedMemoryBytes as number) < 1
-    || solverDiagnostics.memoryEstimateMethod !== "conservative-q4-preflight-estimate-v1") {
+    || solverDiagnostics.memoryEstimateMethod !== "conservative-q4-preflight-estimate-v2") {
     throw new Error("Rust Q4 WASM worker returned invalid sparse-solver diagnostics.");
   }
   if ((status === "completed" && hasError) || (status === "failed" && !hasError)) {
@@ -146,7 +148,11 @@ function validateQ4ResultData(result: Record<string, unknown>, expected: {
     supports: Array<{ node: string; ux: number | null; uy: number | null }>;
   };
   const model = expected.request.model.model as unknown as Q4ModelShape;
-  const expectedMemoryBytes = estimateQ4WorkingSetBytes(model.nodes.length, model.elements.length);
+  const expectedMemoryBytes = estimateQ4WorkingSetBytes(
+    model.nodes.length,
+    model.elements.length,
+    expected.request.solverPreferences?.algorithm === "sparse-direct-lu"
+  );
   if (expectedMemoryBytes > MAX_RUST_Q4_WORKING_SET_BYTES) {
     throw new Error("Rust Q4 WASM completed a solve above the compiled engine working-set ceiling.");
   }
