@@ -148,7 +148,9 @@ export type SolverResultData = {
     forceResidualComponentsN?: { x: number; y: number };
     momentResidualNm?: number;
     momentBalance?: { appliedMomentNm: number; nodalResidualMomentNm: number; residualNm: number };
+    momentBalanceReferenceNm?: number;
     relativeForceImbalance: number;
+    relativeMomentImbalance?: number;
   };
   solverDiagnostics: {
     matrixClass: SolverMatrixClass;
