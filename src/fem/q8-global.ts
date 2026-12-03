@@ -182,8 +182,8 @@ function edgeTangent(nodes: readonly Node2D[], edge: number, s: number): { x: nu
 function addEdgeLoad(
   force: number[], dofs: number[], nodes: readonly Node2D[], edge: number,
   material: PlaneStressMaterial2D, tx: number, ty: number, pressure: number | undefined, integrationOrder: 3 | 5
-): { x: number; y: number } {
-  let resultantX = 0, resultantY = 0;
+ ): { x: number; y: number; loadMagnitude: number } {
+  let resultantX = 0, resultantY = 0, loadMagnitude = 0;
   const [a, b, mid] = EDGE_NODES[edge];
   const points = integrationOrder === 3 ? GAUSS : GAUSS_5;
   const weights = integrationOrder === 3 ? WEIGHTS : WEIGHTS_5;
@@ -206,8 +206,9 @@ function addEdgeLoad(
       force[dofs[2 * node] + 1] += shape[local] * fy;
     }
     resultantX += fx; resultantY += fy;
+    loadMagnitude += Math.hypot(loadX, loadY) * scale;
   }
-  return { x: resultantX, y: resultantY };
+  return { x: resultantX, y: resultantY, loadMagnitude };
 }
 
 export function assembleQ8GlobalSystem(
@@ -232,7 +233,8 @@ export function assembleQ8GlobalSystem(
     for (let i = 0; i < 16; i++) for (let j = 0; j < 16; j++) add(stiffness, dofs[i], dofs[j], matrices.stiffness[i][j]);
     elementData.set(element.id, { dofs, nodes, material, area: matrices.area });
   }
-  const externalResultant = { x: 0, y: 0 };\n  let externalLoadMagnitude = 0;
+  const externalResultant = { x: 0, y: 0 };
+  let externalLoadMagnitude = 0;
   const tractionIds = new Set<string>();
   for (const action of model.edgeTractions ?? []) {
     if (tractionIds.has(action.id) || ![action.tx, action.ty].every(Number.isFinite)) throw new Error("Q8 traction IDs must be unique and components finite.");
@@ -240,7 +242,8 @@ export function assembleQ8GlobalSystem(
     const element = validateBoundaryAction(action.id, action.element, action.edge, elementById, edgeUse);
     const data = elementData.get(element.id)!;
     const result = addEdgeLoad(force, data.dofs, data.nodes, action.edge, data.material, action.tx, action.ty, undefined, boundaryIntegrationOrder);
-    externalResultant.x += result.x; externalResultant.y += result.y;\n    externalLoadMagnitude += result.loadMagnitude;
+    externalResultant.x += result.x; externalResultant.y += result.y;
+    externalLoadMagnitude += result.loadMagnitude;
   }
   const pressureIds = new Set<string>();
   for (const action of model.edgePressures ?? []) {
@@ -250,6 +253,7 @@ export function assembleQ8GlobalSystem(
     const data = elementData.get(element.id)!;
     const result = addEdgeLoad(force, data.dofs, data.nodes, action.edge, data.material, 0, 0, action.pressure, boundaryIntegrationOrder);
     externalResultant.x += result.x; externalResultant.y += result.y;
+    externalLoadMagnitude += result.loadMagnitude;
   }
   const bodyIds = new Set<string>();
   for (const action of model.bodyForces ?? []) {
@@ -276,15 +280,18 @@ export function assembleQ8GlobalSystem(
     }
     externalResultant.x += data.area * data.material.thickness * action.bx;
     externalResultant.y += data.area * data.material.thickness * action.by;
+    externalLoadMagnitude += Math.hypot(action.bx, action.by) * data.area * data.material.thickness;
   }
   for (const load of model.loads) {
     const dof = nodeIndex.get(load.node);
     if (dof === undefined || ![load.fx, load.fy].every(Number.isFinite)) throw new Error("Q8 nodal load references a missing node or has non-finite force.");
     force[2 * dof] += load.fx; force[2 * dof + 1] += load.fy;
-    externalResultant.x += load.fx; externalResultant.y += load.fy;\n    externalLoadMagnitude += Math.hypot(load.fx, load.fy);
+    externalResultant.x += load.fx; externalResultant.y += load.fy;
+    externalLoadMagnitude += Math.hypot(load.fx, load.fy);
   }
   if (force.some(value => !Number.isFinite(value))) throw new Error("Q8 global force vector contains non-finite values.");
-  if (!Number.isFinite(externalLoadMagnitude)) throw new Error("Q8 external load magnitude overflowed to a non-finite value.");\n  return { stiffness, force, dofCount, nodeIndex, elementData, externalResultant, externalLoadMagnitude };
+  if (!Number.isFinite(externalLoadMagnitude)) throw new Error("Q8 external load magnitude overflowed to a non-finite value.");
+  return { stiffness, force, dofCount, nodeIndex, elementData, externalResultant, externalLoadMagnitude };
 }
 
 function gauss5Points(): { xi: number; eta: number; weight: number }[] {
@@ -405,11 +412,15 @@ export function solveQ8_2D(
     y: reactionY + assembly.externalResultant.y,
     resultant: Math.hypot(reactionX + assembly.externalResultant.x, reactionY + assembly.externalResultant.y)
   };
+  const relativeForceBalance = assembly.externalLoadMagnitude > 0
+    ? forceBalance.resultant / assembly.externalLoadMagnitude
+    : (forceBalance.resultant === 0 ? 0 : Number.MAX_SAFE_INTEGER);
   const momentBalance = computePlanarMomentBalance(model.nodes, assembly.force, residual);
   return {
     displacement, reactions,
     solver: { method: "sparse-cholesky", relativeResidual: solved.relativeResidual, dimension: solved.dimension, factorNonzeros: solved.factorNonzeros },
-    forceBalance, forceBalanceReference: assembly.externalLoadMagnitude, relativeForceBalance,\n    momentBalance, freeDofResidual,
+    forceBalance, forceBalanceReference: assembly.externalLoadMagnitude, relativeForceBalance,
+    momentBalance, freeDofResidual,
     dofAccounting: { nodalDofs: assembly.dofCount, dirichletConstrainedDofs: fixed.size, solverDofs: free.length },
     meshQuality
   };
