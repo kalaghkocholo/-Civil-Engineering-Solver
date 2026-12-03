@@ -47,7 +47,7 @@ async function solveCurrentEngine() {
   const stressRows = await page.locator(
     "article.panel.results .result-table .result-row"
   ).allTextContents();
-  const gaussVonMisesMPa = stressRows.map(row => Number(row.trim().split(/\\s+/).at(-1)));
+  const gaussVonMisesMPa = stressRows.map(row => Number(row.trim().split(/\s+/).at(-1)));
   assert.equal(gaussVonMisesMPa.length, 4, "Expected four Q4 Gauss-point stress rows");
   assert.ok(gaussVonMisesMPa.every(Number.isFinite), "Gauss-point stresses must be finite");
 
