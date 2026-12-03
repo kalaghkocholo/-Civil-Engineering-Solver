@@ -1,0 +1,66 @@
+name: Rust Q4 browser end-to-end
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/rust-q4-browser-e2e.yml"
+      - "scripts/e2e/rust-q4-browser.mjs"
+      - "src/PlaneStressQ4Workspace.tsx"
+      - "src/fem/rust-q4-wasm*"
+      - "src/fem/solver-client.ts"
+      - "src/fem/solver-contract.ts"
+      - "src/fem/solver-orchestrator.ts"
+      - "rust/wasm-q4-prototype/**"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.ts"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-q4-browser-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install application dependencies
+        run: npm ci
+      - name: Build pinned Rust Q4 WebAssembly module
+        run: VERCEL=1 npm run build:rust-q4-wasm
+      - name: Build application bundle
+        run: npm run build
+      - name: Install Playwright
+        run: npm install --no-save --package-lock=false playwright@1.65.2
+      - name: Install Chromium and system dependencies
+        run: npx playwright install --with-deps chromium
+      - name: Start production preview server
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/civil-preview.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4173/ > /dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/civil-preview.log
+          exit 1
+      - name: Run browser UI to Rust/WASM and cross-engine parity test
+        run: node scripts/e2e/rust-q4-browser.mjs
+      - name: Upload browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-q4-browser-e2e
+          path: rust-q4-browser-e2e.png
+          if-no-files-found: ignore
