@@ -1,6 +1,6 @@
 import type { PlaneStressQ4Model, PlaneStressQ4EdgeTraction2D } from "../domain/model";
 import type { PlaneStressQ4Result } from "./plane-stress-q4";
-import { q4ShapeFunctions, q4ShapeFunctionDerivatives } from "./q4-element";
+import { q4ShapeFunctionDerivatives } from "./q4-element";
 import type { CSTFormulation } from "./plane-stress-cst";
 
 export type Q4ResidualElementContribution = {
