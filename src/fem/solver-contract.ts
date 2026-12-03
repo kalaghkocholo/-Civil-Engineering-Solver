@@ -72,6 +72,9 @@ export type SolverMatrixClassBasis =
   | "structural-verification"
   | "unknown";
 
+export type SolverElementFamily = "truss-2d" | "cst-2d" | "q4-2d" | "q8-2d";
+export type SolverNumericalAlgorithm = "dense-direct" | "sparse-pcg" | "sparse-direct" | "sparse-direct-lu";
+
 export type SolverCapabilities = {
   engineId: string;
   engineVersion: string;
@@ -81,6 +84,8 @@ export type SolverCapabilities = {
   formulations: Array<"plane-stress" | "plane-strain">;
   /** Q4-specific strain-displacement formulations the engine can actually solve. */
   elementFormulations?: Array<"standard" | "pian-sumihara" | "eas5" | "bbar">;
+  /** Explicit numerical algorithms supported per element family; omitted means no explicit algorithm is guaranteed. */
+  solverAlgorithms?: Partial<Record<SolverElementFamily, SolverNumericalAlgorithm[]>>;
   analysisTypes: Array<"linear-static">;
   matrixClasses: SolverMatrixClass[];
   maxDof: number;
@@ -472,6 +477,74 @@ function validateQ8Payload(model: Record<string, unknown>): void {
   validateActions("bodyForces");
 }
 
+export type SolverModelScopeAssessment = {
+  status: "implemented-case-bounded" | "experimental" | "unsupported" | "invalid";
+  analysisType?: string;
+  elementFamily?: string;
+  dimension?: number;
+  formulation?: string;
+  reasons: string[];
+  message: string;
+};
+
+/**
+ * Classifies requested physics before payload validation or solver dispatch.
+ * This is a scope gate, not a claim that a supported case is validated for design.
+ */
+export function assessSolverModelScope(value: unknown): SolverModelScopeAssessment {
+  if (!isRecord(value) || !isRecord(value.analysis)) {
+    return { status: "invalid", reasons: ["missing-analysis-definition"],
+      message: "The model does not contain a valid analysis definition." };
+  }
+  const analysis = value.analysis;
+  const analysisType = typeof analysis.type === "string" ? analysis.type : undefined;
+  const elementFamily = typeof analysis.elementFamily === "string" ? analysis.elementFamily : undefined;
+  const formulation = typeof analysis.formulation === "string" ? analysis.formulation : undefined;
+  const explicitDimension = analysis.dimension ?? analysis.spatialDimension;
+  const inferredDimension = elementFamily?.endsWith("-3d") ? 3 : elementFamily?.endsWith("-2d") ? 2 : undefined;
+  const dimension = typeof explicitDimension === "number" ? explicitDimension : inferredDimension;
+  const reasons: string[] = [];
+
+  if (!analysisType) reasons.push("missing-analysis-type");
+  else if (analysisType !== "linear-static") reasons.push(`analysis-type-not-supported:${analysisType}`);
+
+  const supportedFamilies = new Set(["truss-2d", "cst-2d", "q4-2d", "q8-2d"]);
+  if (!elementFamily) reasons.push("missing-element-family");
+  else if (!supportedFamilies.has(elementFamily)) reasons.push(`element-family-not-supported:${elementFamily}`);
+
+  if (dimension !== undefined && dimension !== 2) reasons.push(`spatial-dimension-not-supported:${dimension}d`);
+  if (["cst-2d", "q4-2d", "q8-2d"].includes(elementFamily ?? "")
+    && formulation !== "plane-stress" && formulation !== "plane-strain") {
+    reasons.push("continuum-formulation-must-be-plane-stress-or-plane-strain");
+  }
+  if (elementFamily === "q4-2d" && analysis.elementFormulation === "bbar"
+    && formulation !== "plane-strain") reasons.push("q4-bbar-is-plane-strain-only");
+
+  if (reasons.length > 0) {
+    return {
+      status: analysisType && elementFamily ? "unsupported" : "invalid",
+      ...(analysisType ? { analysisType } : {}),
+      ...(elementFamily ? { elementFamily } : {}),
+      ...(dimension !== undefined ? { dimension } : {}),
+      ...(formulation ? { formulation } : {}),
+      reasons,
+      message: "The requested analysis is outside Civil's currently declared solver scope or is missing a required physical definition. No numerical solve should be started."
+    };
+  }
+
+  const experimental = elementFamily === "q8-2d"
+    || (elementFamily === "q4-2d" && ["eas5", "pian-sumihara", "bbar"].includes(String(analysis.elementFormulation ?? "")));
+  return {
+    status: experimental ? "experimental" : "implemented-case-bounded",
+    analysisType, elementFamily, dimension: 2,
+    ...(formulation ? { formulation } : {}),
+    reasons: experimental ? ["experimental-formulation-or-element-family"] : [],
+    message: experimental
+      ? "The analysis family is implemented only as an experimental/research capability; it requires explicit opt-in and does not imply qualification for engineering design."
+      : "The analysis family exists for bounded, documented cases. Engine eligibility, numerical diagnostics and intended-use evidence must still be checked."
+  };
+}
+
 export function validateSolverModelEnvelope(value: unknown): asserts value is SolverModelEnvelope {
   if (!isRecord(value) || value.contractVersion !== SOLVER_CONTRACT_VERSION
     || !nonEmpty(value.modelId) || value.units !== "SI" || !isRecord(value.analysis)
@@ -581,6 +654,11 @@ export function isSolverRequestSupported(
         reasons.push(`element-formulation:${requestedElementFormulation}`);
       }
     }
+  }
+  const requestedAlgorithm = request.solverPreferences?.algorithm;
+  if (requestedAlgorithm && requestedAlgorithm !== "automatic") {
+    const declaredAlgorithms = capabilities.solverAlgorithms?.[analysis.elementFamily] ?? [];
+    if (!declaredAlgorithms.includes(requestedAlgorithm)) reasons.push(`solver-algorithm:${requestedAlgorithm}`);
   }
   const dimension = 2;
   if (!capabilities.dimensions.includes(dimension)) reasons.push("dimension");
