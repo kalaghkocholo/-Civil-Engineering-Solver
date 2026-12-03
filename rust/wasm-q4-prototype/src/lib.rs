@@ -12,6 +12,7 @@ pub(crate) mod test_allocation_audit {
     thread_local! {
         static TRACKING: Cell<bool> = const { Cell::new(false) };
         static LIVE_BYTES: Cell<usize> = const { Cell::new(0) };
+        static PEAK_BYTES: Cell<usize> = const { Cell::new(0) };
     }
 
     struct TrackingAllocator;
@@ -23,7 +24,9 @@ pub(crate) mod test_allocation_audit {
                 let _ = TRACKING.try_with(|tracking| {
                     if tracking.get() {
                         let _ = LIVE_BYTES.try_with(|bytes| {
-                            bytes.set(bytes.get().saturating_add(layout.size()));
+                            let next = bytes.get().saturating_add(layout.size());
+                            bytes.set(next);
+                            let _ = PEAK_BYTES.try_with(|peak| peak.set(peak.get().max(next)));
                         });
                     }
                 });
@@ -54,6 +57,7 @@ pub(crate) mod test_allocation_audit {
                                 bytes.get().saturating_sub(old.size() - new_size)
                             };
                             bytes.set(next);
+                            let _ = PEAK_BYTES.try_with(|peak| peak.set(peak.get().max(next)));
                         });
                     }
                 });
@@ -65,14 +69,16 @@ pub(crate) mod test_allocation_audit {
     #[global_allocator]
     static ALLOCATOR: TrackingAllocator = TrackingAllocator;
 
-    pub(crate) fn measure<T>(operation: impl FnOnce() -> T) -> (T, usize) {
+    pub(crate) fn measure<T>(operation: impl FnOnce() -> T) -> (T, usize, usize) {
         TRACKING.with(|tracking| tracking.set(false));
         LIVE_BYTES.with(|bytes| bytes.set(0));
+        PEAK_BYTES.with(|bytes| bytes.set(0));
         TRACKING.with(|tracking| tracking.set(true));
         let result = operation();
         let live_bytes = LIVE_BYTES.with(Cell::get);
+        let peak_bytes = PEAK_BYTES.with(Cell::get);
         TRACKING.with(|tracking| tracking.set(false));
-        (result, live_bytes)
+        (result, live_bytes, peak_bytes)
     }
 }
 
