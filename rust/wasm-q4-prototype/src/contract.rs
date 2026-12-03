@@ -12,7 +12,7 @@ const MAX_SOLVER_WORKING_SET_BYTES: u64 = 384 * 1024 * 1024;
 use wasm_bindgen::prelude::*;
 
 use crate::q4_global::{
-    solve_q4_global, Q4GlobalFormulation, Q4GlobalElement, Q4GlobalMaterial, Q4GlobalModel,
+    solve_q4_global_with_algorithm, Q4GlobalSolverAlgorithm, Q4GlobalFormulation, Q4GlobalElement, Q4GlobalMaterial, Q4GlobalModel,
     Q4GlobalNodalLoad, Q4GlobalNode, Q4GlobalSolveOptions, Q4GlobalSupport,
     Q4GlobalEdgeTraction, Q4GlobalBodyForce,
 };
@@ -227,11 +227,11 @@ fn elapsed_ms(started: std::time::Instant) -> f64 {
 }
 
 fn estimate_q4_solver_memory_bytes(node_count: usize, element_count: usize) -> Option<u64> {
-    // Conservative preflight estimate: 1 MiB fixed overhead, a dense upper-triangle
-    // allowance for sparse LLT fill, two 64-entry-per-element assembly buffers,
+    // Conservative preflight estimate: 1 MiB fixed overhead, a dense full-matrix
+    // allowance covering sparse LLT/LU fill, two 64-entry-per-element assembly buffers,
     // and linear working/result storage. This is not a hard process-memory cap.
     let dof_count = (node_count as u128).checked_mul(2)?;
-    let factor_entries = dof_count.checked_mul(dof_count.checked_add(1)?)?.checked_div(2)?;
+    let factor_entries = dof_count.checked_mul(dof_count)?;
     let factor_bytes = factor_entries.checked_mul(32)?;
     let assembly_bytes = (element_count as u128).checked_mul(64)?.checked_mul(64)?;
     let dof_bytes = dof_count.checked_mul(256)?;
@@ -308,11 +308,16 @@ fn execute_contract_request(request: ContractRequest) -> Value {
         return failure(request_id, model_id, "failed", "invalid-tolerances",
             "Relative residual and force-balance tolerances must be in (0, 1); absolute residual tolerance must be finite and positive.");
     }
+    let solver_algorithm = match request.solver_preferences.as_ref()
+        .map(|preferences| preferences.algorithm.as_str())
+        .unwrap_or("automatic")
+    {
+        "automatic" | "sparse-direct" => Q4GlobalSolverAlgorithm::SparseLlt,
+        "sparse-direct-lu" => Q4GlobalSolverAlgorithm::SparseLu,
+        received => return failure(request_id, model_id, "failed", "unsupported-solver-preference",
+            format!("The Rust Q4 engine supports automatic, sparse-direct (LLT) or explicit sparse-direct-lu; received {received}.")),
+    };
     if let Some(preferences) = request.solver_preferences.as_ref() {
-        if preferences.algorithm != "automatic" && preferences.algorithm != "sparse-direct" {
-            return failure(request_id, model_id, "failed", "unsupported-solver-preference",
-                format!("The Rust Q4 engine supports automatic or sparse-direct; received {}.", preferences.algorithm));
-        }
         if let Some(ordering) = preferences.ordering.as_deref() {
             return failure(request_id, model_id, "failed", "unsupported-ordering",
                 format!("The Rust Q4 engine does not expose an ordering override; received {ordering}."));
@@ -399,7 +404,7 @@ fn execute_contract_request(request: ContractRequest) -> Value {
     };
 
     let started = start_clock();
-    let solved = match solve_q4_global(&model, formulation, options) {
+    let solved = match solve_q4_global_with_algorithm(&model, formulation, options, solver_algorithm) {
         Ok(result) => result,
         Err(message) => return failure(request_id, model_id, "failed", "q4-solve-failed", message),
     };
@@ -505,9 +510,9 @@ fn execute_contract_request(request: ContractRequest) -> Value {
     }
 
     let mut solver_diagnostics = json!({
-        "matrixClass": "spd",
-        "matrixClassBasis": "factorization-observed",
-        "method": "faer-sparse-llt",
+        "matrixClass": solved.matrix_class,
+        "matrixClassBasis": solved.matrix_class_basis,
+        "method": solved.solver_method,
         "relativeResidual": solved.relative_residual,
         "absoluteResidual": solved.absolute_residual_n,
         "runtimeMs": runtime_ms,
@@ -521,6 +526,13 @@ fn execute_contract_request(request: ContractRequest) -> Value {
     result_data.insert("solverDiagnostics".to_string(), solver_diagnostics);
 
     let mut diagnostics = Vec::new();
+    if solved.solver_method == "faer-sparse-lu" {
+        diagnostics.push(json!({
+            "code": "general-sparse-lu-used",
+            "severity": "warning",
+            "message": "Sparse LU solved the reduced system, but this factorization does not establish positive definiteness or structural stability. Review supports, mechanisms, conditioning and intended-use qualification."
+        }));
+    }
     if request.model.analysis.element_formulation.as_deref() == Some("auto") {
         diagnostics.push(json!({
             "code": "automatic-formulation-resolved",
