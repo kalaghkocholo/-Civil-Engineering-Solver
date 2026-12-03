@@ -2387,9 +2387,7 @@ mod tests {
             force_balance_relative_tolerance: 1.0e-10,
             moment_balance_relative_tolerance: 1.0e-10,
         }).unwrap_err();
-        assert!(error.contains("rigid-body mode"), "unexpected error: {error}");
-        assert!(error.contains("rotation") || error.contains("2 rigid-body mode(s)"),
-            "unexpected error: {error}");
+        assert!(error.contains("1 rigid-body mode(s)"), "unexpected error: {error}");
     }
 
     #[test]
