@@ -2191,6 +2191,70 @@ mod tests {
     }
 
     #[test]
+    fn distributed_q4_loads_match_exact_equivalent_nodal_reactions_and_moments() {
+        let mut model = single_element_load_test_model();
+        // Keep one unloaded DOF free so the reduced system remains non-empty;
+        // every applied x-load is balanced by prescribed-support reactions.
+        model.supports = vec![
+            Q4GlobalSupport { node_id: "n1".into(), ux_m: Some(0.0), uy_m: None },
+            Q4GlobalSupport { node_id: "n2".into(), ux_m: Some(0.0), uy_m: Some(0.0) },
+            Q4GlobalSupport { node_id: "n3".into(), ux_m: Some(0.0), uy_m: Some(0.0) },
+            Q4GlobalSupport { node_id: "n4".into(), ux_m: Some(0.0), uy_m: Some(0.0) },
+        ];
+        model.edge_tractions.push(Q4GlobalEdgeTraction {
+            id: "uniform-top-traction".into(),
+            element_id: "e1".into(),
+            edge: 2,
+            tx_pa: 100.0,
+            ty_pa: 0.0,
+        });
+        model.body_forces.push(Q4GlobalBodyForce {
+            id: "uniform-body-force".into(),
+            element_id: "e1".into(),
+            bx_n_per_m3: 2.0,
+            by_n_per_m3: 0.0,
+        });
+
+        for formulation in [
+            Q4GlobalFormulation::PlaneStress,
+            Q4GlobalFormulation::PlaneStrainBbar,
+        ] {
+            let result = solve_q4_global(&model, formulation, load_test_options()).unwrap();
+            assert!(result.converged);
+            assert!((result.force_balance_reference_n - 1.02).abs() < 1.0e-12);
+            assert!(result.force_residual_n < 1.0e-10);
+            assert!(result.moment_residual_nm.abs() < 1.0e-10);
+            assert!((result.applied_moment_nm + 1.01).abs() < 1.0e-12);
+            assert!((result.reaction_moment_nm - 1.01).abs() < 1.0e-10);
+
+            let reaction_x = result.reactions.iter().map(|reaction| reaction.rx_n).sum::<f64>();
+            let reaction_y = result.reactions.iter().map(|reaction| reaction.ry_n).sum::<f64>();
+            assert!((reaction_x + 1.02).abs() < 1.0e-10);
+            assert!(reaction_y.abs() < 1.0e-10);
+
+            // Consistent Q4 edge loading contributes half of the 1 N total
+            // traction to each top node; the body force contributes 0.005 N
+            // to each of the four nodes.
+            for (node_id, expected_rx) in [
+                ("n1", -0.005),
+                ("n2", -0.005),
+                ("n3", -0.505),
+                ("n4", -0.505),
+            ] {
+                let reaction = result.reactions.iter()
+                    .find(|reaction| reaction.node_id == node_id).unwrap();
+                assert!((reaction.rx_n - expected_rx).abs() < 1.0e-10,
+                    "{formulation:?} {node_id}: expected {expected_rx}, got {}", reaction.rx_n);
+                assert!(reaction.ry_n.abs() < 1.0e-10);
+            }
+            println!(
+                "Q4_DISTRIBUTED_LOAD_REACTION_AUDIT formulation={formulation:?} force_reference={:.12e} applied_moment={:.12e} reaction_moment={:.12e}",
+                result.force_balance_reference_n, result.applied_moment_nm, result.reaction_moment_nm
+            );
+        }
+    }
+
+    #[test]
     fn sparse_lu_solves_an_invertible_symmetric_indefinite_system() {
         // [0 1] [x0] = [2] has the exact solution [3, 2].
         // This verifies the LU backend on an invertible indefinite matrix;
