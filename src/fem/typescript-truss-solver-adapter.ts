@@ -4,6 +4,7 @@
  */
 import type { Model } from "../domain/model";
 import { MAX_DENSE_DOF, solveTruss2D } from "../solver";
+import { computeTrussForceBalanceMetrics } from "./equilibrium";
 import {
   SOLVER_CONTRACT_VERSION,
   type SolverCapabilities,
@@ -59,7 +60,9 @@ export class TypeScriptTrussSolverAdapter implements SolverEngineAdapter {
       );
       const absoluteResidual = solved.freeDofResidual;
       const relativeResidual = absoluteResidual / loadScale;
-      const relativeForceImbalance = solved.forceBalance.resultant / loadScale;
+      const forceMetrics = computeTrussForceBalanceMetrics(model, solved.forceBalance);
+      const relativeForceImbalance = forceMetrics.relativeResidual
+        ?? (forceMetrics.absoluteResidual === 0 ? 0 : Number.MAX_SAFE_INTEGER);
       const runtimeMs = Math.max(0, Date.now() - startedAt);
       const converged = relativeResidual <= request.tolerances.relativeResidual
         && (request.tolerances.absoluteResidual === undefined
