@@ -667,6 +667,22 @@ mod tests {
     }
 
     #[test]
+    fn contract_v1_explicit_sparse_lu_is_reported_without_spd_claim() {
+        let mut request = valid_request();
+        request.solver_preferences = Some(ContractSolverPreferences {
+            algorithm: "sparse-direct-lu".to_string(),
+            ordering: None,
+        });
+        let response = execute_contract_request(request);
+        assert_eq!(response["status"], "completed");
+        assert_eq!(response["results"]["solverDiagnostics"]["method"], "faer-sparse-lu");
+        assert_eq!(response["results"]["solverDiagnostics"]["matrixClass"], "unknown");
+        assert_eq!(response["results"]["solverDiagnostics"]["matrixClassBasis"], "unknown");
+        assert!(response["diagnostics"].as_array().unwrap().iter().any(|item|
+            item["code"] == "general-sparse-lu-used" && item["severity"] == "warning"));
+    }
+
+    #[test]
     fn contract_v1_adapter_accepts_plane_strain_and_rejects_invalid_edge_loads() {
         let mut request = valid_request();
         request.model.analysis.formulation = "plane-strain".to_string();
