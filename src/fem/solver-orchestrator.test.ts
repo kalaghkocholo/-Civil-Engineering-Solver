@@ -49,6 +49,7 @@ describe("solver engine registry and orchestrator", () => {
     const registry = createCivilSolverRegistry();
     const defaultDecision = registry.select(request);
     expect(defaultDecision.selectedEngineId).toBeUndefined();
+    expect(defaultDecision.status).toBe("experimental-opt-in-required");
     expect(defaultDecision.candidates[0].reasons).toContain("experimental-engine-not-enabled");
 
     const optedIn = registry.select(request, { allowExperimental: true });
@@ -59,6 +60,8 @@ describe("solver engine registry and orchestrator", () => {
     const registry = createCivilSolverRegistry();
     const execution = await executeSolverRequest(registry, request, { allowExperimental: true });
     expect(execution.selection.selectedEngineId).toBe("typescript-fem-continuum");
+    expect(execution.selection.status).toBe("selected");
+    expect(execution.scopeAssessment.status).toBe("implemented-case-bounded");
     expect(execution.result.status).toBe("completed");
     expect(execution.result.engine.engineId).toBe("typescript-fem-continuum");
     expect(execution.result.diagnostics[0]).toMatchObject({
@@ -68,6 +71,31 @@ describe("solver engine registry and orchestrator", () => {
     expect(execution.result.results?.solverDiagnostics.converged).toBe(true);
     expect(execution.result.results?.solverDiagnostics.matrixClass).toBe("spd");
     expect(execution.result.results?.solverDiagnostics.matrixClassBasis).toBe("formulation-assumption");
+  });
+
+  it("returns a structured unsupported-scope result without dispatching a solver", async () => {
+    const registry = createCivilSolverRegistry();
+    const execution = await executeSolverRequest(registry, {
+      ...request,
+      model: {
+        ...request.model,
+        analysis: { type: "modal", elementFamily: "q4-2d", formulation: "plane-stress" }
+      }
+    } as unknown as SolverRequest, { allowExperimental: true });
+    expect(execution.scopeAssessment.status).toBe("unsupported");
+    expect(execution.selection.status).toBe("unsupported");
+    expect(execution.result.status).toBe("failed");
+    expect(execution.result.diagnostics[0].code).toBe("unsupported-analysis-scope");
+  });
+
+  it("does not select a continuum engine for an algorithm it does not declare", async () => {
+    const execution = await executeSolverRequest(createCivilSolverRegistry(), {
+      ...request, solverPreferences: { algorithm: "sparse-direct-lu" }
+    }, { allowExperimental: true });
+    expect(execution.selection.selectedEngineId).toBeUndefined();
+    expect(execution.selection.status).toBe("unsupported");
+    expect(execution.result.diagnostics[0].code).toBe("no-compatible-solver-engine");
+    expect(execution.selection.candidates[0].reasons).toContain("solver-algorithm:sparse-direct-lu");
   });
 
   it("uses explicit engine selection and deterministic priority ordering", () => {
