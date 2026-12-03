@@ -188,7 +188,8 @@ export function estimateQ4ResidualContributions(
 
   const tractionByElementEdge = new Map<string, PlaneStressQ4EdgeTraction2D[]>();
   for (const traction of model.edgeTractions ?? []) {
-    if (!elementById.has(traction.element) || !Number.isInteger(traction.edge) || traction.edge < 0 || traction.edge > 3\n      || !Number.isFinite(traction.tx) || !Number.isFinite(traction.ty)) {
+    if (!elementById.has(traction.element) || !Number.isInteger(traction.edge) || traction.edge < 0 || traction.edge > 3
+      || !Number.isFinite(traction.tx) || !Number.isFinite(traction.ty)) {
       throw new Error("Q4 residual estimator found an invalid edge traction record.");
     }
     const key = `${traction.element}:${traction.edge}`;
