@@ -26,6 +26,11 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
     elementFamilies: ["cst-2d", "q4-2d", "q8-2d"],
     formulations: ["plane-stress", "plane-strain"],
     elementFormulations: ["standard", "pian-sumihara", "eas5"],
+    solverAlgorithms: {
+      "cst-2d": ["dense-direct", "sparse-pcg"],
+      "q4-2d": ["dense-direct", "sparse-pcg", "sparse-direct"],
+      "q8-2d": ["sparse-direct"]
+    },
     analysisTypes: ["linear-static"],
     matrixClasses: ["spd"],
     maxDof: 10_000,
