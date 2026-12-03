@@ -82,6 +82,46 @@ describe("Q4 adaptive versus uniform refinement study", () => {
     expect(study.note.join(" ")).toMatch(/not establish general superiority/);
   });
 
+  it("measures explicit critical-zone marking against global Dörfler at the same physical QoI", () => {
+    const common = {
+      halfWidth: 6, sampleRadius: 1.5, sampleCount: 8,
+      baseCircumferentialDivisions: 8, baseRadialDivisions: 2,
+      targetFraction: 0.5, adaptiveSolverBackend: "sparse" as const
+    };
+    const global = runQ4AdaptiveVsUniformStudy(common);
+    const criticalZone = runQ4AdaptiveVsUniformStudy({
+      ...common,
+      criticalZones: [{
+        center: { x: 0, y: 0 }, innerRadius: 1, outerRadius: 1.6, multiplier: 8
+      }]
+    });
+    expect(global.adaptiveMarking.markingStrategy).toBe("global-dorfler");
+    expect(criticalZone.adaptiveMarking.markingStrategy).toBe("critical-zone-weighted");
+    expect(criticalZone.rows[1].strategy).toBe("adaptive-critical-zone-one-cycle");
+    expect(criticalZone.adaptiveMarking.criticalZoneSelectedCount).toBeGreaterThan(0);
+    expect(Number.isFinite(criticalZone.adaptiveMarking.selectedRawIndicatorFraction)).toBe(true);
+    expect(global.rows.every(row => row.solver === "sparse-IC0-PCG")).toBe(true);
+    expect(criticalZone.rows.every(row => row.solver === "sparse-IC0-PCG")).toBe(true);
+    expect(global.rows.every(row => row.forceBalanceRelative < 1e-7)).toBe(true);
+    expect(criticalZone.rows.every(row => row.forceBalanceRelative < 1e-7)).toBe(true);
+    console.info("Q4_CRITICAL_ZONE_QOI_COMPARISON=" + JSON.stringify({
+      global: {
+        selected: global.adaptiveMarking.selectedElementCount,
+        qoiError: global.rows[1].rmsKirschHoopRelativeError,
+        dofs: global.rows[1].dofs
+      },
+      criticalZone: {
+        selected: criticalZone.adaptiveMarking.selectedElementCount,
+        selectedInsideZone: criticalZone.adaptiveMarking.criticalZoneSelectedCount,
+        rawIndicatorFraction: criticalZone.adaptiveMarking.selectedRawIndicatorFraction,
+        qoiError: criticalZone.rows[1].rmsKirschHoopRelativeError,
+        dofs: criticalZone.rows[1].dofs
+      },
+      uniformQoiError: global.rows[2].rmsKirschHoopRelativeError,
+      interpretation: "diagnostic only; no universal adaptive-superiority assertion"
+    }));
+  });
+
   it("supports a like-for-like sparse PCG comparison for all three mesh strategies", () => {
     const study = runQ4AdaptiveVsUniformStudy({
       halfWidth: 6, sampleRadius: 1.5, sampleCount: 8,
