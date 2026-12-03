@@ -153,7 +153,14 @@ export class TypeScriptTrussSolverAdapter implements SolverEngineAdapter {
         }, 0);
         results.equilibrium = {
           forceResidualN: solved.forceBalance.resultant,
+          forceBalanceReferenceN: forceMetrics.referenceForce,
+          forceResidualComponentsN: { x: solved.forceBalance.x, y: solved.forceBalance.y },
           momentResidualNm: appliedMoment + reactionMoment,
+          momentBalance: {
+            appliedMomentNm: appliedMoment,
+            nodalResidualMomentNm: reactionMoment,
+            residualNm: appliedMoment + reactionMoment
+          },
           relativeForceImbalance
         };
       }
