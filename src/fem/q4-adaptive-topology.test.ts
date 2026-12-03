@@ -105,7 +105,8 @@ describe("Q4 adaptive topology", () => {
         { elementId: "Q2", errorEnergy: 1, recoveredEnergy: 1, relativeError: 1 }
       ],
       totalErrorEnergy: Math.sqrt(10), totalRecoveredEnergy: 1,
-      globalRelativeError: Math.sqrt(10), recoveryMethod: "Q4-linear-polynomial-SPR", note: "test"
+      globalRelativeError: Math.sqrt(10),
+  relativeIndicatorStatus: "defined", recoveryMethod: "Q4-linear-polynomial-SPR", note: "test"
     };
     const plan = createQ4AdaptiveMeshRefinementPlan(base, estimate, 0.5, { Q1: 1, Q2: 0 });
     expect(plan.marking.selectedElementIds).toEqual(["Q1"]);
