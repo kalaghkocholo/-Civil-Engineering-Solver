@@ -59,6 +59,9 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
       const model = request.model.model as PlaneStressCSTModel;
       const preferences = request.solverPreferences;
       const algorithm = preferences?.algorithm ?? "automatic";
+      if (algorithm === "sparse-direct-lu") {
+        throw new Error("sparse-direct-lu is an experimental Rust Q4-only algorithm and is not supported by the TypeScript CST engine.");
+      }
       if (algorithm === "sparse-direct") {
         throw new Error("CST supports dense-direct and sparse-pcg; sparse-direct is Q4-only.");
       }
@@ -123,6 +126,9 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
       const model = request.model.model as PlaneStressQ4Model;
       const preferences = request.solverPreferences;
       const algorithm = preferences?.algorithm ?? "automatic";
+      if (algorithm === "sparse-direct-lu") {
+        throw new Error("sparse-direct-lu is available only through the explicit experimental Rust Q4 bridge, not the TypeScript continuum engine.");
+      }
       const backend = algorithm === "dense-direct" ? "dense"
         : algorithm === "automatic" ? "auto" : "sparse";
       const result = solveQ4WithManagedSolver(model, analysis.formulation, {
