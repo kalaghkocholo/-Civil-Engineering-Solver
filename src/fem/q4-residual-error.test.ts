@@ -91,4 +91,44 @@ describe("Q4 residual contribution decomposition", () => {
     const estimate = estimateQ4ResidualContributions(model, result(0, 0));
     expect(estimate.totalElementEquilibriumEnergy).toBeGreaterThan(0);
   });
+
+  it("returns zero Neumann residual for an affine constant-stress patch with matching edge tractions", () => {
+    const model: PlaneStressQ4Model = {
+      nodes: [
+        { id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 },
+        { id: "C", x: 1, y: 1 }, { id: "D", x: 0, y: 1 }
+      ],
+      materials: [{ id: "steel", E: 200e9, nu: 0.3, thickness: 0.02 }],
+      elements: [{ id: "Q", nodes: ["A", "B", "C", "D"], material: "steel" }],
+      loads: [],
+      // The left edge removes rigid-body modes; the other three edges are natural.
+      supports: [
+        { node: "A", ux: 0, uy: 0 },
+        { node: "D", ux: 0, uy: 0 }
+      ],
+      edgeTractions: [
+        { id: "bottom", element: "Q", edge: 0, tx: 0, ty: 0 },
+        { id: "right", element: "Q", edge: 1, tx: 10e6, ty: 0 },
+        { id: "top", element: "Q", edge: 2, tx: 0, ty: 0 }
+      ]
+    };
+    const g = 1 / Math.sqrt(3);
+    const integrationPoints = [-g, g].flatMap(xi => [-g, g].map(eta => ({
+      xi, eta, determinantJ: 0.25,
+      stress: { sx: 10e6, sy: 0, txy: 0, sz: 0 },
+      strain: { ex: 0, ey: 0, gammaXY: 0 },
+      vonMises: 10e6
+    })));
+    const result = {
+      elements: {
+        Q: { area: 1, integrationPoints }
+      }
+    } as unknown as PlaneStressQ4Result;
+
+    const estimate = estimateQ4ResidualContributions(model, result);
+    expect(estimate.totalBoundaryTractionEnergy).toBeLessThan(1e-12);
+    expect(estimate.totalElementEquilibriumEnergy).toBeLessThan(1e-12);
+    expect(estimate.totalInteriorJumpEnergy).toBe(0);
+    expect(estimate.totalMaterialInterfaceJumpEnergy).toBe(0);
+  });
 });
