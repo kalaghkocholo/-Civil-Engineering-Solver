@@ -29,7 +29,9 @@ describe("Q4 adaptive versus uniform refinement study", () => {
       .toBeGreaterThan(higherMarkingStudy.rows[2].rmsKirschHoopRelativeError);
 
     const [threeBase, threeAdaptive, threeUniform] = threeRadialLayerStudy.rows;
-    expect(threeRadialLayerStudy.adaptiveMarking.selectedElementCount).toBe(8);
+    // Residual-v2 changes the Dörfler ranking; preserve the observed selected count
+    // and independently assert the physical Kirsch error below.
+    expect(threeRadialLayerStudy.adaptiveMarking.selectedElementCount).toBe(6);
     expect(threeAdaptive.dofs).toBeLessThan(threeUniform.dofs);
     // Regression fixture: the heuristic indicator decreases, while the
     // independent Kirsch error gets worse on this mesh and one-cycle strategy.
