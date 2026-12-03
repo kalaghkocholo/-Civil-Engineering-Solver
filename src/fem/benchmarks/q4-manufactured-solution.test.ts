@@ -41,6 +41,37 @@ describe("Q4 manufactured-solution verification", () => {
     }))));
   }, 30_000);
 
+  it("measures residual-estimator effectivity on a fixed-amplitude distorted Q4 mesh family", () => {
+    const rows = runQ4ManufacturedSolutionStudy([4, 8, 16], "plane-stress", 0.1);
+    expect(rows.map(row => row.divisions)).toEqual([4, 8, 16]);
+    for (const row of rows) {
+      expect(row.relativeL2DisplacementError).toBeGreaterThan(0);
+      expect(Number.isFinite(row.exactStressErrorEnergy)).toBe(true);
+      expect(row.exactStressErrorEnergy).toBeGreaterThan(0);
+      expect(Number.isFinite(row.estimatorEnergy)).toBe(true);
+      expect(row.estimatorEnergy).toBeGreaterThan(0);
+      expect(Number.isFinite(row.estimatorEffectivityIndex)).toBe(true);
+      expect(row.estimatorEffectivityIndex).toBeGreaterThan(0);
+      expect(row.elementEquilibriumResidualEnergy).toBeGreaterThan(0);
+      expect(row.interiorTractionJumpResidualEnergy).toBeGreaterThan(0);
+      expect(row.materialInterfaceTractionJumpResidualEnergy).toBe(0);
+      expect(row.boundaryTractionResidualEnergy).toBe(0);
+      expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
+      expect(row.forceBalance).toBeLessThan(1e-8);
+      expect(Math.abs(row.momentBalanceResidual)).toBeLessThan(1e-8);
+    }
+    expect(rows[2].relativeL2DisplacementError).toBeLessThan(rows[0].relativeL2DisplacementError);
+    console.info("Q4_MMS_DISTORTED_RESIDUAL_EFFECTIVITY=" + JSON.stringify(rows.map(row => ({
+      divisions: row.divisions,
+      relativeL2DisplacementError: row.relativeL2DisplacementError,
+      exactStressErrorEnergy: row.exactStressErrorEnergy,
+      estimatorEnergy: row.estimatorEnergy,
+      estimatorEffectivityIndex: row.estimatorEffectivityIndex,
+      elementEquilibriumResidualEnergy: row.elementEquilibriumResidualEnergy,
+      interiorTractionJumpResidualEnergy: row.interiorTractionJumpResidualEnergy
+    }))));
+  }, 30_000);
+
   it("shows second-order L2 convergence for plane strain with the Q4 B-bar formulation", () => {
     const rows = runQ4ManufacturedSolutionStudy([2, 4, 8, 16], "plane-strain");
     expect(rows[3].observedL2Order).toBeGreaterThan(1.7);
@@ -74,5 +105,7 @@ describe("Q4 manufactured-solution verification", () => {
     expect(() => runQ4ManufacturedSolutionStudy([4])).toThrow(/strictly increasing/);
     expect(() => runQ4ManufacturedSolutionStudy([4, 2])).toThrow(/strictly increasing/);
     expect(() => runQ4ManufacturedSolutionStudy([4, 4])).toThrow(/strictly increasing/);
+    expect(() => createQ4ManufacturedSolutionModel(4, "plane-stress", -0.01)).toThrow(/distortion amplitude/);
+    expect(() => runQ4ManufacturedSolutionStudy([4, 8], "plane-stress", 0.21)).toThrow(/distortion amplitude/);
   });
 });
