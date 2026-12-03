@@ -115,8 +115,13 @@ export function computePlanarContinuumForceBalanceMetrics(
       || !(material.thickness > 0)) {
       throw new Error("Continuum force-balance reference contains an invalid edge traction or material reference.");
     }
-    const a = nodeById.get(element.nodes[pair[0]]);
-    const b = nodeById.get(element.nodes[pair[1]]);
+    const nodeAId = element.nodes[pair[0]];
+    const nodeBId = element.nodes[pair[1]];
+    if (nodeAId === undefined || nodeBId === undefined) {
+      throw new Error("Continuum force-balance reference contains an invalid edge-node index.");
+    }
+    const a = nodeById.get(nodeAId);
+    const b = nodeById.get(nodeBId);
     if (!a || !b) throw new Error("Continuum force-balance reference cannot find an edge node.");
     const length = Math.hypot(b.x - a.x, b.y - a.y);
     if (!(length > 0) || !Number.isFinite(length)) {
