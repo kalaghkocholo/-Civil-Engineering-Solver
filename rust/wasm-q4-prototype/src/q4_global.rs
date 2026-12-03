@@ -1384,7 +1384,7 @@ mod tests {
     ) -> (usize, usize, bool) {
         use faer::dyn_stack::{MemBuffer, MemStack};
         use faer::sparse::linalg::SupernodalThreshold;
-        use faer::sparse::linalg::lu::{LuSymbolicParams, NumericLu, SymbolicLuRaw};
+        use faer::sparse::linalg::lu::{LuSymbolicParams, NumericLu};
 
         let ((symbolic, numeric, selected_supernodal), live_bytes, peak_bytes) =
             crate::test_allocation_audit::measure(|| {
@@ -1400,8 +1400,6 @@ mod tests {
                     matrix.symbolic(),
                     params,
                 ).unwrap();
-                let selected_supernodal =
-                    matches!(symbolic.raw(), SymbolicLuRaw::Supernodal(_));
                 let mut numeric = NumericLu::<usize, f64>::new();
                 let scratch = symbolic.factorize_numeric_lu_scratch::<f64>(
                     faer::Par::Seq,
@@ -1416,6 +1414,7 @@ mod tests {
                     Default::default(),
                 ).unwrap();
                 drop(factor);
+                let selected_supernodal = format!("{numeric:?}").contains("Supernodal");
                 (symbolic, numeric, selected_supernodal)
             });
         drop((symbolic, numeric));
