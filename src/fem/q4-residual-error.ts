@@ -138,12 +138,18 @@ export function estimateQ4ResidualContributions(
   const nodeById = new Map(model.nodes.map(node => [node.id, node]));
   const materialById = new Map(model.materials.map(material => [material.id, material]));
   const elementById = new Map(model.elements.map(element => [element.id, element]));
+  const supports = new Map(model.supports.map(support => [support.node, support]));
   const elementEquilibriumSquared = new Map<string, number>();
   const interiorJumpSquared = new Map<string, number>();
   const materialJumpSquared = new Map<string, number>();
   const boundaryTractionSquared = new Map<string, number>();
   const edgeOwners = new Map<string, EdgeRecord>();
 
+  for (const force of model.bodyForces ?? []) {
+    if (!elementById.has(force.element) || !Number.isFinite(force.bx) || !Number.isFinite(force.by)) {
+      throw new Error("Q4 residual estimator found an invalid body-force record.");
+    }
+  }
   for (const element of model.elements) {
     const state = result.elements[element.id];
     const material = materialById.get(element.material);
@@ -186,6 +192,15 @@ export function estimateQ4ResidualContributions(
     tractionByElementEdge.set(key, list);
   }
 
+  for (const traction of model.edgeTractions ?? []) {
+    const element = elementById.get(traction.element)!;
+    const [a, b] = EDGE_NODES[traction.edge];
+    const key = [element.nodes[a], element.nodes[b]].sort().join("\u0000");
+    if (edgeOwners.get(key)?.owners.length !== 1) {
+      throw new Error("Q4 residual estimator edge traction must reference an exterior boundary edge.");
+    }
+  }
+
   for (const edge of edgeOwners.values()) {
     if (edge.owners.length > 2) throw new Error("Q4 residual estimator found a non-manifold edge.");
     const [nodeA, nodeB] = [nodeById.get(edge.nodeA), nodeById.get(edge.nodeB)];
@@ -224,6 +239,9 @@ export function estimateQ4ResidualContributions(
       const normal = edgeOutwardNormal(dx, dy);
       const applied = (tractionByElementEdge.get(`${owner.elementId}:${owner.edge}`) ?? [])
         .reduce((sum, item) => [sum[0] + item.tx, sum[1] + item.ty] as [number, number], [0, 0] as [number, number]);
+      const supportA = supports.get(edge.nodeA), supportB = supports.get(edge.nodeB);
+      const evaluateX = supportA?.ux == null && supportB?.ux == null;
+      const evaluateY = supportA?.uy == null && supportB?.uy == null;
       let integral = 0;
       for (const s of [-GAUSS, GAUSS]) {
         const [xi, eta] = edgeNatural(owner.edge, s);
@@ -232,7 +250,9 @@ export function estimateQ4ResidualContributions(
           stress.sx * normal[0] + stress.txy * normal[1],
           stress.txy * normal[0] + stress.sy * normal[1]
         ];
-        integral += ((applied[0] - internal[0]) ** 2 + (applied[1] - internal[1]) ** 2) * length / 2;
+        const rx = evaluateX ? applied[0] - internal[0] : 0;
+        const ry = evaluateY ? applied[1] - internal[1] : 0;
+        integral += (rx * rx + ry * ry) * length / 2;
       }
       const h = Math.sqrt(result.elements[owner.elementId].area);
       add(boundaryTractionSquared, owner.elementId, h * material.thickness / material.E * integral);
