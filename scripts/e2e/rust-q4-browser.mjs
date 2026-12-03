@@ -119,7 +119,7 @@ try {
   async function configureMesh({ width, height, divisionsX, divisionsY, youngsModulus, poisson, thickness, totalForce }) {
     const values = [
       ["WIDTH · m", width], ["HEIGHT · m", height],
-      ["X DIVISIONS", divisionsX], ["Y DIVISIONS", divisionsY],
+      ["DIVISIONS X", divisionsX], ["DIVISIONS Y", divisionsY],
       ["YOUNG'S MODULUS · Pa", youngsModulus], ["POISSON RATIO", poisson],
       ["THICKNESS · m", thickness], ["TOTAL X LOAD · N", totalForce]
     ];
