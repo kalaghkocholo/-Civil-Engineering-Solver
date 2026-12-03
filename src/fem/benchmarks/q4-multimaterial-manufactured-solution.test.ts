@@ -25,6 +25,9 @@ describe("Q4 two-material plane-strain manufactured solution", () => {
       // The global resultant includes the accumulated support reactions; allow
       // a small round-off margin above the linear solver's relative residual.
       expect(row.forceBalance).toBeLessThan(2e-8);
+      expect(row.forceBalanceReference).toBeGreaterThan(0);
+      expect(row.relativeForceBalance).not.toBeNull();
+      expect(row.relativeForceBalance!).toBeLessThanOrEqual(1e-10);
       expect(Math.abs(row.momentBalanceResidual)).toBeLessThan(1e-8);
     }
     expect(rows[1].exactStressErrorEnergy).toBeLessThan(rows[0].exactStressErrorEnergy);
