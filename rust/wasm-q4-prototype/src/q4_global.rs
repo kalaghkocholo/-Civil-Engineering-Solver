@@ -2373,6 +2373,26 @@ mod tests {
     }
 
     #[test]
+    fn global_solver_reports_unconstrained_rigid_body_rotation_before_factorization() {
+        let (mut model, _) = two_element_patch_model();
+        model.supports = vec![Q4GlobalSupport {
+            node_id: "n1".into(),
+            ux_m: Some(0.0),
+            uy_m: Some(0.0),
+        }];
+        let error = solve_q4_plane_stress_global(&model, Q4GlobalSolveOptions {
+            max_dof: 100,
+            relative_residual_tolerance: 1.0e-10,
+            absolute_residual_tolerance_n: 1.0e-7,
+            force_balance_relative_tolerance: 1.0e-10,
+            moment_balance_relative_tolerance: 1.0e-10,
+        }).unwrap_err();
+        assert!(error.contains("rigid-body mode"), "unexpected error: {error}");
+        assert!(error.contains("rotation") || error.contains("2 rigid-body mode(s)"),
+            "unexpected error: {error}");
+    }
+
+    #[test]
     fn global_solver_rejects_underconstrained_model() {
         let (mut model, _) = two_element_patch_model();
         model.supports.clear();
