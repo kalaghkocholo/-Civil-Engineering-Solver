@@ -300,7 +300,7 @@ export async function solveCSTWithContractInWorker(
   };
   const execution = await executeSolverRequestInWorker(request, {
     allowExperimental: true,
-    engineId
+    engineId: "typescript-fem-continuum"
   });
   const envelope = execution.result;
   if (envelope.status !== "completed" || !envelope.results) {
@@ -429,7 +429,7 @@ export async function solveQ4WithContractInWorker(
   };
   const execution = await executeSolverRequestInWorker(request, {
     allowExperimental: true,
-    engineId: "typescript-fem-continuum"
+    engineId
   });
   const envelope = execution.result;
   if (envelope.status !== "completed" || !envelope.results) {
