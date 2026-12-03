@@ -4,6 +4,8 @@ import {
   validateSolverRequest, type SolverCapabilities, type SolverRequest
 } from "./solver-contract";
 import type { PlaneStressCSTModel, PlaneStressQ4Model, Q8Model2D } from "../domain/model";
+import type { SolverResultData } from "./solver-contract";
+import { restoreQ4WorkspaceResult } from "./solver-client";
 
 const q4: PlaneStressQ4Model = {
   nodes: [
