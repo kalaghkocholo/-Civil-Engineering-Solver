@@ -24,8 +24,8 @@ describe("planar global moment equilibrium", () => {
   });
 });
 
-import type { PlaneStressQ4Model } from "../domain/model";
-import { computeQ4ForceBalanceMetrics } from "./equilibrium";
+import type { PlaneStressQ4Model, Truss2DModel } from "../domain/model";
+import { computeQ4ForceBalanceMetrics, computeTrussForceBalanceMetrics } from "./equilibrium";
 
 function createLoadReferenceModel(scale = 1): PlaneStressQ4Model {
   return {
@@ -126,5 +126,39 @@ describe("CST scale-aware global force-balance metrics", () => {
       const metrics = computePlanarContinuumForceBalanceMetrics(scaled, { resultant: 1e-8 * scale });
       expect(metrics.relativeResidual).toBeCloseTo(baseline.relativeResidual!, 12);
     }
+  });
+});
+
+describe("truss scale-aware global force-balance metrics", () => {
+  it("uses only applied nodal load magnitudes and scales homogeneously", () => {
+    const model: Truss2DModel = {
+      nodes: [{ id: "a", x: 0, y: 0 }, { id: "b", x: 1, y: 0 }],
+      members: [{ id: "ab", a: "a", b: "b", E: 2e11, A: 0.01 }],
+      loads: [{ node: "b", fx: 3, fy: 4 }, { node: "a", fx: -3, fy: 0 }],
+      supports: []
+    };
+    const baseline = computeTrussForceBalanceMetrics(model, { resultant: 1e-8 });
+    expect(baseline.referenceForce).toBe(8);
+    expect(baseline.relativeResidual).toBeCloseTo(1.25e-9, 15);
+    for (const scale of [1e-6, 1e-3, 1e3, 1e6]) {
+      const scaled = computeTrussForceBalanceMetrics({
+        ...model,
+        loads: model.loads.map(load => ({ ...load, fx: load.fx * scale, fy: load.fy * scale }))
+      }, { resultant: 1e-8 * scale });
+      expect(scaled.relativeResidual).toBeCloseTo(baseline.relativeResidual!, 12);
+    }
+  });
+
+  it("represents the relative metric as undefined for zero applied force", () => {
+    const model: Truss2DModel = {
+      nodes: [{ id: "a", x: 0, y: 0 }],
+      members: [],
+      loads: [],
+      supports: [{ node: "a", ux: true, uy: true }]
+    };
+    const metrics = computeTrussForceBalanceMetrics(model, { resultant: 0 });
+    expect(metrics.referenceForce).toBe(0);
+    expect(metrics.relativeResidual).toBeNull();
+    expect(metrics.status).toBe("zero-reference-force");
   });
 });
