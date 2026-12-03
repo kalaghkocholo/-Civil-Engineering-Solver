@@ -1,6 +1,7 @@
 import type { PlaneStressQ4Model } from "../../domain/model";
 import { createStructuredQ4Model } from "../mesh-generator";
 import { q4ShapeFunctions } from "../q4-element";
+import { estimateQ4StressError } from "../q4-stress-error";
 import type { CSTFormulation } from "../plane-stress-cst";
 import { solveQ4_2DSparse } from "../plane-stress-q4-sparse";
 
@@ -15,6 +16,13 @@ export type Q4ManufacturedSolutionRow = {
   forceBalance: number;
   momentBalanceResidual: number;
   factorNonzeros: number;
+  exactStressErrorEnergy: number;
+  estimatorEnergy: number;
+  estimatorEffectivityIndex: number;
+  elementEquilibriumResidualEnergy: number;
+  interiorTractionJumpResidualEnergy: number;
+  materialInterfaceTractionJumpResidualEnergy: number;
+  boundaryTractionResidualEnergy: number;
 };
 
 type ManufacturedParameters = {
@@ -126,6 +134,73 @@ function computeRelativeL2DisplacementError(
   return Math.sqrt(errorSquared / exactSquared);
 }
 
+function exactManufacturedStress(
+  x: number,
+  y: number,
+  material: PlaneStressQ4Model["materials"][number],
+  formulation: CSTFormulation
+): { sx: number; sy: number; txy: number; sz: number } {
+  const lambda = formulation === "plane-stress"
+    ? material.E * material.nu / (1 - material.nu * material.nu)
+    : material.E * material.nu / ((1 + material.nu) * (1 - 2 * material.nu));
+  const mu = material.E / (2 * (1 + material.nu));
+  const ex = 2 * PARAMETERS.a * x;
+  const ey = 2 * PARAMETERS.d * y;
+  const gammaXY = 2 * PARAMETERS.b * y + 2 * PARAMETERS.c * x;
+  return {
+    sx: (lambda + 2 * mu) * ex + lambda * ey,
+    sy: lambda * ex + (lambda + 2 * mu) * ey,
+    txy: mu * gammaXY,
+    sz: formulation === "plane-strain" ? lambda * (ex + ey) : 0
+  };
+}
+
+/** Exact stress-error energy norm, integrated on the solved Q4 Gauss points. */
+function computeExactStressErrorEnergy(
+  model: PlaneStressQ4Model,
+  result: Awaited<ReturnType<typeof solveQ4_2DSparse>>,
+  formulation: CSTFormulation
+): number {
+  const nodeById = new Map(model.nodes.map(node => [node.id, node]));
+  const materialById = new Map(model.materials.map(material => [material.id, material]));
+  let errorSquared = 0;
+  for (const element of model.elements) {
+    const nodes = element.nodes.map(id => nodeById.get(id));
+    if (nodes.some(node => !node)) throw new Error(`Manufactured Q4 error norm cannot find a node for ${element.id}.`);
+    const vertices = nodes as NonNullable<(typeof nodes)[number]>[];
+    const material = materialById.get(element.material);
+    const state = result.elements[element.id];
+    if (!material || !state || state.integrationPoints.length !== 4) {
+      throw new Error(`Manufactured Q4 error norm requires material and four Gauss states for ${element.id}.`);
+    }
+    for (const point of state.integrationPoints) {
+      const shape = q4ShapeFunctions(point.xi, point.eta);
+      const x = vertices.reduce((sum, node, index) => sum + shape[index] * node.x, 0);
+      const y = vertices.reduce((sum, node, index) => sum + shape[index] * node.y, 0);
+      const exact = exactManufacturedStress(x, y, material, formulation);
+      const dx = point.stress.sx - exact.sx;
+      const dy = point.stress.sy - exact.sy;
+      const dz = point.stress.sz - exact.sz;
+      const dxy = point.stress.txy - exact.txy;
+      const complianceDensity = (
+        dx * dx + dy * dy + dz * dz
+        - 2 * material.nu * (dx * dy + dx * dz + dy * dz)
+        + 2 * (1 + material.nu) * dxy * dxy
+      ) / material.E;
+      const scale = (dx * dx + dy * dy + dz * dz + 2 * dxy * dxy) / material.E;
+      if (!Number.isFinite(complianceDensity) || complianceDensity < -1e-10 * Math.max(scale, 1e-30)
+        || !Number.isFinite(point.determinantJ) || point.determinantJ <= 0) {
+        throw new Error(`Manufactured Q4 exact stress norm is invalid for ${element.id}.`);
+      }
+      errorSquared += Math.max(0, complianceDensity) * point.determinantJ * material.thickness;
+    }
+  }
+  if (!(errorSquared > 0) || !Number.isFinite(errorSquared)) {
+    throw new Error("Manufactured Q4 exact stress error norm must be finite and positive.");
+  }
+  return Math.sqrt(errorSquared);
+}
+
 export function runQ4ManufacturedSolutionStudy(
   meshDivisions: number[] = [2, 4, 8, 16],
   formulation: CSTFormulation = "plane-stress"
@@ -145,6 +220,11 @@ export function runQ4ManufacturedSolutionStudy(
     const relativeL2DisplacementError = computeRelativeL2DisplacementError(
       model, result.displacement
     );
+    const exactStressErrorEnergy = computeExactStressErrorEnergy(model, result, formulation);
+    const estimator = estimateQ4StressError(model, result, formulation);
+    const residualEnergy = (key: "elementEquilibriumEnergy" | "equilibriumJumpEnergy" | "materialInterfaceJumpEnergy" | "boundaryTractionEnergy") =>
+      Math.sqrt(estimator.elements.reduce((sum, element) => sum + (element[key] ?? 0) ** 2, 0));
+    const estimatorEffectivityIndex = estimator.totalErrorEnergy / exactStressErrorEnergy;
     const previous = rows[rows.length - 1];
     const observedL2Order = previous
       ? Math.log(previous.relativeL2DisplacementError / relativeL2DisplacementError)
@@ -160,7 +240,14 @@ export function runQ4ManufacturedSolutionStudy(
       relativeResidual: result.solver.relativeResidual,
       forceBalance: result.forceBalance.resultant,
       momentBalanceResidual: result.momentBalance.residual,
-      factorNonzeros: result.solver.factorNonzeros ?? 0
+      factorNonzeros: result.solver.factorNonzeros ?? 0,
+      exactStressErrorEnergy,
+      estimatorEnergy: estimator.totalErrorEnergy,
+      estimatorEffectivityIndex,
+      elementEquilibriumResidualEnergy: residualEnergy("elementEquilibriumEnergy"),
+      interiorTractionJumpResidualEnergy: residualEnergy("equilibriumJumpEnergy"),
+      materialInterfaceTractionJumpResidualEnergy: residualEnergy("materialInterfaceJumpEnergy"),
+      boundaryTractionResidualEnergy: residualEnergy("boundaryTractionEnergy")
     });
   }
   return rows;
