@@ -9,6 +9,7 @@ import {
   SOLVER_CONTRACT_VERSION,
   isSolverRequestSupported,
   validateSolverRequest,
+  type SolverCapabilities,
   type SolverEngineAdapter,
   type SolverRequest,
   type SolverResultEnvelope
@@ -21,7 +22,7 @@ const ENGINE_VERSION = "0.1.0";
 export type RustQ4WasmSolve = (request: SolverRequest) => Promise<SolverResultEnvelope>;
 
 export class RustQ4WasmSolverAdapter implements SolverEngineAdapter {
-  readonly capabilities = {
+  readonly capabilities: SolverCapabilities = {
     engineId: ENGINE_ID,
     engineVersion: ENGINE_VERSION,
     contractVersions: [SOLVER_CONTRACT_VERSION],
@@ -39,7 +40,7 @@ export class RustQ4WasmSolverAdapter implements SolverEngineAdapter {
     maxMemoryBytes: 384 * 1024 * 1024,
     quantities: ["displacement", "reaction", "stress", "strain", "strain-energy", "equilibrium"],
     experimental: true
-  } as const;
+  };
 
   constructor(private readonly execute: RustQ4WasmSolve = solveQ4WithRustWasm) {}
 
