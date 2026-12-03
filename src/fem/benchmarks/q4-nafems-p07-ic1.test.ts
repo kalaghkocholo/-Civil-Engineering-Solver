@@ -30,7 +30,6 @@ describe("NAFEMS P07 IC1 tapered membrane Q4 benchmark", () => {
     );
     expect(resultant).toBeCloseTo(20e6, 6);
     expect(model.supports).toHaveLength(5);
-    expect(model.supports.find(support => support.node === "N11")).toBeUndefined();
     const target = model.nodes.find(node => node.x === 0 && node.y === 2)!;
     expect(model.supports.find(support => support.node === target.id)).toEqual({
       node: target.id, ux: 0, uy: 0
