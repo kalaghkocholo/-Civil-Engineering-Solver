@@ -1530,17 +1530,23 @@ mod tests {
             ).unwrap();
             let (supernodal_live_bytes, supernodal_peak_bytes, selected_supernodal) =
                 measured_lu_factorization_heap_bytes(&matrix, true);
+            let (auto_live_bytes, auto_peak_bytes, auto_supernodal) =
+                measured_lu_factorization_heap_bytes(&matrix, false);
 
             println!(
-                "SUPERNODAL_LU_AUDIT case={case_name} elements={} dof={} input_nnz={} symbolic_estimate={} supernodal_selected={} persistent_factor_heap_bytes={} peak_factorization_heap_bytes={} peak_over_persistent_bytes={} solver_lu_method={} lu_residual={:.4e} llt_residual={:.4e}",
+                "SUPERNODAL_LU_AUDIT case={case_name} elements={} dof={} input_nnz={} symbolic_estimate={} forced_supernodal={} auto_supernodal={} forced_persistent_heap_bytes={} forced_peak_heap_bytes={} forced_peak_over_persistent_bytes={} auto_persistent_heap_bytes={} auto_peak_heap_bytes={} auto_peak_over_persistent_bytes={} solver_lu_method={} lu_residual={:.4e} llt_residual={:.4e}",
                 model.elements.len(),
                 matrix.nrows(),
                 matrix.symbolic().compute_nnz(),
                 lu.estimated_factor_nonzeros,
                 selected_supernodal,
+                auto_supernodal,
                 supernodal_live_bytes,
                 supernodal_peak_bytes,
                 supernodal_peak_bytes.saturating_sub(supernodal_live_bytes),
+                auto_live_bytes,
+                auto_peak_bytes,
+                auto_peak_bytes.saturating_sub(auto_live_bytes),
                 lu.solver_method,
                 lu.relative_residual,
                 llt.relative_residual,
