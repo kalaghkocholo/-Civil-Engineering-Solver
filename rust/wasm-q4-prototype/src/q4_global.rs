@@ -1266,7 +1266,10 @@ mod tests {
     fn reduced_stiffness_for_fill_audit(
         model: &Q4GlobalModel,
     ) -> Result<SparseColMat<usize, f64>, String> {
-        let (node_indices, material_indices) = validate_model(model, load_test_options())?;
+        let (node_indices, material_indices) = validate_model(model, Q4GlobalSolveOptions {
+            max_dof: 1000,
+            ..load_test_options()
+        })?;
         let dof_count = model.nodes.len() * 2;
         let mut entries = Vec::with_capacity(model.elements.len() * 64);
         for element in &model.elements {
