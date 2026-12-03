@@ -606,6 +606,65 @@ fn recover_element_result(
     })
 }
 
+fn external_force_reference_scale(
+    model: &Q4GlobalModel,
+    node_indices: &HashMap<String, usize>,
+    material_indices: &HashMap<String, usize>,
+) -> Result<f64, String> {
+    let mut reference = model.nodal_loads.iter()
+        .map(|load| load.fx_n.hypot(load.fy_n))
+        .sum::<f64>();
+
+    const EDGE_PAIRS: [[usize; 2]; 4] = [[0, 1], [1, 2], [2, 3], [3, 0]];
+    for traction in &model.edge_tractions {
+        let element = model.elements.iter()
+            .find(|element| element.id == traction.element_id)
+            .ok_or_else(|| format!("edge traction {} references missing element {}", traction.id, traction.element_id))?;
+        let [local_a, local_b] = EDGE_PAIRS[traction.edge as usize];
+        let node_a = &model.nodes[node_indices[&element.node_ids[local_a]]];
+        let node_b = &model.nodes[node_indices[&element.node_ids[local_b]]];
+        let edge_length = (node_b.x_m - node_a.x_m).hypot(node_b.y_m - node_a.y_m);
+        let thickness = model.materials[material_indices[&element.material_id]].thickness_m;
+        reference += traction.tx_pa.hypot(traction.ty_pa) * edge_length * thickness;
+    }
+
+    for body_force in &model.body_forces {
+        let element = model.elements.iter()
+            .find(|element| element.id == body_force.element_id)
+            .ok_or_else(|| format!("body force {} references missing element {}", body_force.id, body_force.element_id))?;
+        let indices = [
+            node_indices[&element.node_ids[0]],
+            node_indices[&element.node_ids[1]],
+            node_indices[&element.node_ids[2]],
+            node_indices[&element.node_ids[3]],
+        ];
+        let coordinates = indices.map(|index| {
+            let node = &model.nodes[index];
+            [node.x_m, node.y_m]
+        });
+        let material = &model.materials[material_indices[&element.material_id]];
+        let length = characteristic_length(&coordinates)
+            .map_err(|error| format!("body force {}: {error}", body_force.id))?;
+        let determinant_tolerance = JACOBIAN_RELATIVE_TOLERANCE * length * length;
+        let mut area = 0.0;
+        for xi in [-GAUSS_POINT, GAUSS_POINT] {
+            for eta in [-GAUSS_POINT, GAUSS_POINT] {
+                let (_, determinant) = q4_physical_gradients(
+                    &coordinates, xi, eta, determinant_tolerance
+                ).map_err(|error| format!("body force {}: {error}", body_force.id))?;
+                area += determinant;
+            }
+        }
+        reference += body_force.bx_n_per_m3.hypot(body_force.by_n_per_m3)
+            * area * material.thickness_m;
+    }
+
+    if !reference.is_finite() {
+        return Err("external force reference scale is non-finite".to_string());
+    }
+    Ok(reference)
+}
+
 fn assemble_external_loads(
     model: &Q4GlobalModel,
     node_indices: &HashMap<String, usize>,
@@ -915,6 +974,7 @@ pub fn solve_q4_global_with_algorithm(
     }
 
     let external_loads = assemble_external_loads(model, &node_indices, &material_indices)?;
+    let applied_force_reference = external_force_reference_scale(model, &node_indices, &material_indices)?;
 
     let mut fixed_values = vec![None; dof_count];
     for support in &model.supports {
@@ -1089,9 +1149,8 @@ pub fn solve_q4_global_with_algorithm(
     let mut applied_fy = 0.0;
     let mut applied_moment = 0.0;
     let mut reaction_moment = 0.0;
-    // Sum absolute nodal force components, including consistent distributed
-    // loads and support reactions. This remains meaningful below one newton.
-    let mut external_force_scale = external_loads.iter().map(|value| value.abs()).sum::<f64>();
+    // Sum independently applied source magnitudes (nodal, body and edge
+    // loads); do not let opposing loads cancel in the reference denominator.
     let mut reaction_force_scale = 0.0;
     for (node_index, node) in model.nodes.iter().enumerate() {
         let fx = external_loads[2 * node_index];
@@ -1136,8 +1195,8 @@ pub fn solve_q4_global_with_algorithm(
     if !characteristic_length_m.is_finite() || characteristic_length_m <= 0.0 {
         return Err("global equilibrium diagnostics require a finite, non-zero model extent".to_string());
     }
-    let external_force_scale = if external_force_scale > 0.0 {
-        external_force_scale
+    let external_force_scale = if applied_force_reference > 0.0 {
+        applied_force_reference
     } else {
         reaction_force_scale
     };
