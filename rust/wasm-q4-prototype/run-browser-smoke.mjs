@@ -138,8 +138,15 @@ try {
   assert.equal(envelopes.multiElement.results.elementResults.length, 4);
   assert.ok(envelopes.multiElement.results.elementResults.every(element =>
     element.integrationPoints.length === 4));
-  assert.equal(envelopes.crossEngineParity.length, 4,
-    "Three single-element cases and one 2x2 multi-element Rust/TypeScript parity case are required.");
+  assert.equal(envelopes.distortedMesh?.status, "completed");
+  assert.equal(envelopes.distortedMesh.results.displacements.length, 9);
+  assert.equal(envelopes.distortedMesh.results.stresses.length, 16);
+  assert.equal(envelopes.distortedMesh.results.strains.length, 16);
+  assert.equal(envelopes.distortedMesh.results.elementResults.length, 4);
+  assert.ok(envelopes.distortedMesh.results.elementResults.every(element =>
+    element.integrationPoints.length === 4));
+  assert.equal(envelopes.crossEngineParity.length, 5,
+    "Three single-element cases, one regular multi-element case and one distorted multi-element parity case are required.");
   for (const parity of envelopes.crossEngineParity) {
     assert.ok(parity.comparedQuantities >= 50,
       "Each cross-engine case must compare displacements, reactions, Gauss states, energy and equilibrium.");
