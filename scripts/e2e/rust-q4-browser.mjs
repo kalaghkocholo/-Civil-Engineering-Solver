@@ -46,8 +46,10 @@ async function solveCurrentEngine() {
   assert.ok(report, "Engineering report was not rendered");
   const gaussHeading = page.getByRole("heading", { name: "Gauss-point stress and strain" });
   const gaussPanel = gaussHeading.locator("xpath=../../..");
-  const stressRows = await gaussPanel.locator(".continuum-result-table > .result-row").allTextContents();
-  const gaussVonMisesMPa = stressRows.map(row => Number(row.trim().split(/\s+/).at(-1)));
+  const stressValues = await gaussPanel.locator(
+    ".continuum-result-table > .result-row > span:last-child"
+  ).allTextContents();
+  const gaussVonMisesMPa = stressValues.map(Number);
   assert.equal(gaussVonMisesMPa.length, 4, "Expected four Q4 Gauss-point stress rows");
   assert.ok(gaussVonMisesMPa.every(Number.isFinite), "Gauss-point stresses must be finite");
 
