@@ -323,3 +323,33 @@ Each benchmark report should contain:
 ## 14. Release rule
 
 No public statement that Civil is "equivalent to Abaqus/ANSYS", "industry certified", "validated for all structures" or "safe for design" may be made without a separately approved and appropriately scoped evidence basis. Qualification is always scoped to a problem class and intended use.
+
+
+## 15. Q4 residual-estimator and adaptive-marking evidence update — 2026-12-03
+
+The following evidence is recorded for source commit `5c236160a8a276681f90a0ad812364339526565b` (GitHub Actions run [47187428409](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47187428409)). The run completed successfully: TypeScript validation, unit/integration tests and production bundle passed; Vitest reported 646 passed and 7 skipped (96 test files, 89 passed and 7 skipped). Skipped opt-in tests are not counted as passes. The production build emitted a non-fatal chunk-size warning.
+
+### 15.1 Q4 manufactured-solution effectivity — regular structured meshes
+
+The current `q4-zz-spr-residual-v2` indicator was compared with the exact stress-energy error for the implemented quadratic plane-stress manufactured solution. Results:
+
+| Structured divisions | Exact stress error energy | Estimator energy | Effectivity index |
+|---:|---:|---:|---:|
+| 2×2 | 0.0102118 | 0.0467010 | 4.5732 |
+| 4×4 | 0.0051059 | 0.0250122 | 4.8987 |
+| 8×8 | 0.0025530 | 0.0129015 | 5.0536 |
+| 16×16 | 0.0012765 | 0.0065474 | 5.1292 |
+
+For this one regular, homogeneous, all-Dirichlet MMS family, both exact error and estimator decrease under refinement; the effectivity index trends toward approximately 5.1. This is calibration evidence for this case only. It does not establish reliability, efficiency over a general problem class, a guaranteed upper bound, or transferability to distorted meshes, material interfaces, Neumann boundaries or singular fields. The zero interface and Neumann contributions in this homogeneous all-Dirichlet case are expected and do not verify those terms.
+
+### 15.2 Kirsch QoI comparison — adaptive marking is not yet demonstrated superior
+
+For the same physical Kirsch stress target, the one-cycle global Dörfler comparison recorded:
+
+- base: 64 DOFs, QoI error 0.40962;
+- adaptive: 114 DOFs, QoI error 0.58742;
+- uniform refinement: 224 DOFs, QoI error 0.38643.
+
+In the explicit critical-zone comparison, global marking selected 4 elements (84 DOFs; QoI error 0.39083). Critical-zone marking selected 5 elements, all 5 inside the prescribed zone (92 DOFs; selected raw-indicator fraction 0.21397; QoI error 0.43921). Uniform refinement in that comparison had QoI error 0.36526.
+
+These measurements show that spatial priority increased target-zone coverage but did not improve the reported QoI error in this particular budget/case. The comparisons are diagnostic, not a proof that either strategy is generally inferior. Do not claim adaptive superiority, goal-oriented accuracy, or a certified error estimate from these results. Future comparisons should use multiple geometries, mesh families, refinement budgets and exact same-DOF or explicitly normalized budgets, with predeclared QoIs and independent reference checks.
