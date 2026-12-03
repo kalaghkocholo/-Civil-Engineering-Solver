@@ -54,7 +54,7 @@ export type SolverRequest = {
   };
   /** Optional, portable numerical preferences; engines may report when a preference is unsupported. */
   solverPreferences?: {
-    algorithm: "automatic" | "dense-direct" | "sparse-pcg" | "sparse-direct";
+    algorithm: "automatic" | "dense-direct" | "sparse-pcg" | "sparse-direct" | "sparse-direct-lu";
     ordering?: "natural" | "rcm" | "minimum-degree";
   };
 };
@@ -528,7 +528,7 @@ export function validateSolverRequest(value: unknown): asserts value is SolverRe
   if (value.solverPreferences !== undefined) {
     const preferences = value.solverPreferences;
     if (!isRecord(preferences)
-      || !["automatic", "dense-direct", "sparse-pcg", "sparse-direct"].includes(String(preferences.algorithm))
+      || !["automatic", "dense-direct", "sparse-pcg", "sparse-direct", "sparse-direct-lu"].includes(String(preferences.algorithm))
       || (preferences.ordering !== undefined
         && !["natural", "rcm", "minimum-degree"].includes(String(preferences.ordering)))) {
       throw new Error("Solver preferences contain an unsupported algorithm or sparse ordering.");
@@ -541,11 +541,14 @@ export function validateSolverRequest(value: unknown): asserts value is SolverRe
       && (preferences.algorithm !== "automatic" || preferences.ordering !== undefined)) {
       throw new Error("Explicit solver algorithm preferences are currently supported only for CST, Q4 and Q8 continuum requests.");
     }
-    if (family === "cst-2d" && preferences.algorithm === "sparse-direct") {
+    if (family === "cst-2d" && (preferences.algorithm === "sparse-direct" || preferences.algorithm === "sparse-direct-lu")) {
       throw new Error("CST currently supports dense-direct and sparse-pcg preferences; sparse-direct is not supported.");
     }
+    if (preferences.algorithm === "sparse-direct-lu" && family !== "q4-2d") {
+      throw new Error("Sparse LU is currently available only for explicit Rust Q4 evaluations.");
+    }
     if (family === "q8-2d" && preferences.algorithm !== "automatic" && preferences.algorithm !== "sparse-direct") {
-      throw new Error("Q8 currently supports sparse-direct Cholesky only; dense-direct and sparse-pcg are unsupported.");
+      throw new Error("Q8 currently supports sparse-direct Cholesky only; dense-direct, sparse-pcg and sparse LU are unsupported.");
     }
   }
 }
