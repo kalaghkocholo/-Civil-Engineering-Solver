@@ -348,9 +348,18 @@ function validateQ4ResultData(result: Record<string, unknown>, expected: {
   if (quantities.has("equilibrium")) {
     const equilibrium = results.equilibrium;
     if (!isRecord(equilibrium) || !isRecord(equilibrium.forceResidualComponentsN)) throw new Error("Rust Q4 WASM returned incomplete global equilibrium diagnostics.");
-    requireFiniteFields(equilibrium, ["forceResidualN", "momentResidualNm", "relativeForceImbalance"], "equilibrium");
+    requireFiniteFields(equilibrium, [
+      "forceResidualN", "forceBalanceReferenceN", "momentResidualNm",
+      "momentBalanceReferenceNm", "relativeForceImbalance", "relativeMomentImbalance"
+    ], "equilibrium");
     requireFiniteFields(equilibrium.forceResidualComponentsN, ["x", "y"], "equilibrium force residual");
-    if ((equilibrium.forceResidualN as number) < 0 || (equilibrium.relativeForceImbalance as number) < 0) {
+    if (!isRecord(equilibrium.momentBalance)) throw new Error("Rust Q4 WASM returned incomplete global moment-balance diagnostics.");
+    requireFiniteFields(equilibrium.momentBalance, ["appliedMomentNm", "nodalResidualMomentNm", "residualNm"], "equilibrium moment balance");
+    if ((equilibrium.forceResidualN as number) < 0
+      || (equilibrium.forceBalanceReferenceN as number) <= 0
+      || (equilibrium.momentBalanceReferenceNm as number) <= 0
+      || (equilibrium.relativeForceImbalance as number) < 0
+      || (equilibrium.relativeMomentImbalance as number) < 0) {
       throw new Error("Rust Q4 WASM returned negative equilibrium norms.");
     }
     const components = equilibrium.forceResidualComponentsN;
@@ -358,10 +367,20 @@ function validateQ4ResultData(result: Record<string, unknown>, expected: {
     if (!nearlyEqual(equilibrium.forceResidualN as number, componentNorm, 1e-8, 1e-12)) {
       throw new Error("Rust Q4 WASM global force residual norm is inconsistent with its x/y components in newtons.");
     }
-    if ((equilibrium.relativeForceImbalance as number) > 1 + 1e-8
-      || ((equilibrium.forceResidualN as number) === 0 && (equilibrium.relativeForceImbalance as number) !== 0)
-      || ((equilibrium.forceResidualN as number) > 0 && (equilibrium.relativeForceImbalance as number) === 0)) {
-      throw new Error("Rust Q4 WASM relative force imbalance is inconsistent with the global force residual.");
+    const expectedRelativeForce = (equilibrium.forceResidualN as number) / (equilibrium.forceBalanceReferenceN as number);
+    if (!nearlyEqual(equilibrium.relativeForceImbalance as number, expectedRelativeForce, 1e-7, 1e-14)) {
+      throw new Error("Rust Q4 WASM relative force imbalance is inconsistent with its force reference scale.");
+    }
+    const momentBalance = equilibrium.momentBalance;
+    const momentResidual = momentBalance.residualNm as number;
+    const expectedMomentResidual = (momentBalance.appliedMomentNm as number) + (momentBalance.nodalResidualMomentNm as number);
+    if (!nearlyEqual(equilibrium.momentResidualNm as number, momentResidual, 1e-8, 1e-12)
+      || !nearlyEqual(momentResidual, expectedMomentResidual, 1e-8, 1e-12)) {
+      throw new Error("Rust Q4 WASM moment residual is inconsistent with applied and reaction moments.");
+    }
+    const expectedRelativeMoment = Math.abs(momentResidual) / (equilibrium.momentBalanceReferenceNm as number);
+    if (!nearlyEqual(equilibrium.relativeMomentImbalance as number, expectedRelativeMoment, 1e-7, 1e-14)) {
+      throw new Error("Rust Q4 WASM relative moment imbalance is inconsistent with its moment reference scale.");
     }
   } else if (results.equilibrium !== undefined) throw new Error("Rust Q4 WASM returned equilibrium data that was not requested.");
 }
