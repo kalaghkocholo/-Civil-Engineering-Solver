@@ -1328,6 +1328,112 @@ mod tests {
         assert!((scaled_spd / 3.0 - 1.0).abs() < 1.0e-10);
     }
 
+    fn dense_condition_number_1_reference(matrix: &SparseColMat<usize, f64>) -> f64 {
+        // Test-only independent reference: dense Gauss-Jordan inversion with
+        // partial pivoting. This is intentionally limited to moderate matrices.
+        let n = matrix.nrows();
+        assert_eq!(n, matrix.ncols());
+        let mut augmented = vec![vec![0.0_f64; 2 * n]; n];
+        for column in 0..n {
+            for (row, value) in matrix.symbolic().row_idx_of_col(column)
+                .zip(matrix.val_of_col(column))
+            {
+                augmented[row][column] = *value;
+            }
+            augmented[column][n + column] = 1.0;
+        }
+        let matrix_one_norm = (0..n)
+            .map(|column| (0..n).map(|row| augmented[row][column].abs()).sum::<f64>())
+            .fold(0.0_f64, f64::max);
+
+        for pivot_column in 0..n {
+            let pivot_row = (pivot_column..n)
+                .max_by(|&left, &right| {
+                    augmented[left][pivot_column].abs()
+                        .total_cmp(&augmented[right][pivot_column].abs())
+                })
+                .unwrap();
+            let pivot_magnitude = augmented[pivot_row][pivot_column].abs();
+            assert!(pivot_magnitude.is_finite() && pivot_magnitude > f64::MIN_POSITIVE,
+                "reference matrix is singular at pivot {pivot_column}");
+            augmented.swap(pivot_column, pivot_row);
+            let pivot = augmented[pivot_column][pivot_column];
+            for column in pivot_column..(2 * n) {
+                augmented[pivot_column][column] /= pivot;
+            }
+            for row in 0..n {
+                if row == pivot_column { continue; }
+                let multiplier = augmented[row][pivot_column];
+                if multiplier == 0.0 { continue; }
+                for column in pivot_column..(2 * n) {
+                    augmented[row][column] -= multiplier * augmented[pivot_column][column];
+                }
+            }
+        }
+
+        let inverse_one_norm = (0..n)
+            .map(|column| (0..n).map(|row| augmented[row][n + column].abs()).sum::<f64>())
+            .fold(0.0_f64, f64::max);
+        matrix_one_norm * inverse_one_norm
+    }
+
+    #[test]
+    fn validates_hager_higham_against_dense_reference_on_q4_fem_matrices() {
+        let mut cases: Vec<(&str, Q4GlobalModel)> = Vec::new();
+        for divisions in [4usize, 8, 12, 16] {
+            cases.push((match divisions {
+                4 => "regular-4x4",
+                8 => "regular-8x8",
+                12 => "regular-12x12",
+                _ => "regular-16x16",
+            }, manufactured_model(divisions, Q4GlobalFormulation::PlaneStress)));
+        }
+
+        let mut distorted = manufactured_model(12, Q4GlobalFormulation::PlaneStress);
+        distort_interior_nodes(&mut distorted, 12);
+        cases.push(("distorted-12x12", distorted));
+
+        let mut contrast = manufactured_model(8, Q4GlobalFormulation::PlaneStress);
+        contrast.materials.push(Q4GlobalMaterial {
+            id: "high-contrast".into(),
+            youngs_modulus_pa: 1.0e6,
+            poisson_ratio: 0.3,
+            thickness_m: 1.0,
+        });
+        for element in &mut contrast.elements {
+            let indices = element.id.split('-').skip(1)
+                .map(str::parse::<usize>).collect::<Result<Vec<_>, _>>().unwrap();
+            if indices[0] >= 4 {
+                element.material_id = "high-contrast".into();
+            }
+        }
+        cases.push(("material-contrast-1e6", contrast));
+
+        for (case_name, model) in cases {
+            let matrix = reduced_stiffness_for_fill_audit(&model).unwrap();
+            let reference = dense_condition_number_1_reference(&matrix);
+            let result = solve_q4_global(
+                &model,
+                Q4GlobalFormulation::PlaneStress,
+                Q4GlobalSolveOptions { max_dof: 3500, ..load_test_options() },
+            ).unwrap();
+            let estimate = result.condition_estimate_1
+                .expect("Hager-Higham estimate should be available for nonsingular FEM matrix");
+            let ratio = estimate / reference;
+            println!(
+                "CONDITION_FEM_AUDIT case={case_name} free_dof={} matrix_nnz={} hager_higham={estimate:.8e} dense_reference={reference:.8e} estimate_over_reference={ratio:.6e}",
+                matrix.nrows(),
+                matrix.symbolic().compute_nnz(),
+            );
+            assert!(reference.is_finite() && reference >= 1.0);
+            assert!(estimate.is_finite() && estimate >= 1.0);
+            // Hager-Higham is an estimator, not a bound. Keep a deliberately
+            // broad regression envelope while recording the actual ratio.
+            assert!(ratio >= 0.05 && ratio <= 5.0,
+                "{case_name}: estimate/reference ratio {ratio} outside the qualification envelope");
+        }
+    }
+
     fn reduced_stiffness_for_fill_audit(
         model: &Q4GlobalModel,
     ) -> Result<SparseColMat<usize, f64>, String> {
