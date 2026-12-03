@@ -102,20 +102,29 @@ Registry باید یکی از این وضعیت‌ها را به‌صورت صر
 
 ## ۴. سیاست تخمین خطا و تطبیق Q4
 
-### ۴.۱ نسخه‌ی موجود
+### ۴.۱ نسخه‌ی پیاده‌سازی‌شده
 
-شناسه: `q4-zz-spr-interior-jump-v1`
+شناسه: `q4-zz-spr-residual-v2`
 
-ترکیب فعلی:
+ترکیب فعلی شاخص موضعی:
 - اختلاف میدان تنش بازیابی‌شده‌ی ZZ/SPR با تنش خام نقاط گاوس در norm سازگاری؛
-- سهم پرش traction روی edgeهای داخلی هم‌جنس، با مقیاس‌بندی heuristic؛
-- Dörfler marking و refinement موضعی.
+- residual تعادل داخل المان `div(σ_h)+b` با درون‌یابی bilinear تنش از چهار نقطه‌ی گاوس؛
+- پرش traction روی edge داخلی بین دو المان هم‌جنس؛
+- پرش traction روی فصل مشترک دو ماده، با مقیاس‌بندی مبتنی بر مدول و ضخامت هارمونیک؛
+- residual کشش مرزی `t_N-σ_h n` روی edgeهای خارجی؛
+- Dörfler marking و refinement موضعی بر اساس ترکیب مربعی سهم‌های موضعی.
+
+**ملاحظات پیاده‌سازی و اعتبار:**
+- همه‌ی سهم‌های residual با مقیاس‌بندی عملی `h_K` و `h_e` و norm مبتنی بر `1/E` ساخته شده‌اند؛ این انتخاب فعلاً heuristic است و ثابت reliability قابل محاسبه/اثبات‌شده‌ای ارائه نمی‌کند.
+- در residual مرزی، مؤلفه‌هایی که در دو گره‌ی edge به‌صورت جابه‌جایی تجویزشده‌اند، به‌عنوان مؤلفه‌ی Neumann ارزیابی نمی‌شوند؛ مؤلفه‌ی آزاد باقی‌مانده جداگانه بررسی می‌شود.
+- کشش مرزی ثبت‌نشده به‌صورت traction طبیعی صفر تفسیر می‌شود؛ بارهای متمرکز گره‌ای و تکینگی ناشی از آن‌ها هنوز با data oscillation یا مدل singularity پوشش داده نشده‌اند.
+- residual تعادل با درون‌یابی bilinear تنش‌های نقاط گاوس محاسبه می‌شود؛ این بازسازی، میدان تنش H(div)-متعادل‌شده نیست.
+- برای فصل مشترک مواد، پیوستگی traction با نرمال مشترک و مقیاس‌بندی harmonic بررسی می‌شود؛ این کار به معنی مدل‌سازی تماس، چسبندگی غیرخطی یا انتقال حرارت نیست.
 
 خروجی estimator باید این metadata را حفظ کند:
-
 - `evidenceStatus = heuristic-not-certified`
 - `guaranteedUpperBound = false`
-- `omittedContributions` شامل residual مرز Neumann، پرش فصل مشترک مواد، residual تعادل حجمی/body-force و singularity/data oscillation.
+- `omittedContributions` شامل singularity/data oscillation، بازسازی تنش متعادل‌شده‌ی `H(div)` و ثابت reliability قابل محاسبه.
 
 خروجی adaptive solve نیز:
 - `accuracyAssessment` فقط رسیدن یا نرسیدن به هدف heuristic را گزارش می‌کند؛
@@ -125,7 +134,7 @@ Registry باید یکی از این وضعیت‌ها را به‌صورت صر
 
 ### ۴.۲ برنامه‌ی ارتقا
 
-**گام A — residual estimator کامل:**
+**گام A — تکمیل و Qualification residual estimator:**
 - residual داخل المان `div(σ_h)+b)؛
 - پرش traction روی edgeهای داخلی هم‌جنس و فصل مشترک مواد؛
 - residual شرط مرزی طبیعی `t_N-σ_h n) روی مرز Neumann؛
