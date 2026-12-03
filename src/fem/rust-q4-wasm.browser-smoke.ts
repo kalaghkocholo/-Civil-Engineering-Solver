@@ -165,6 +165,9 @@ function assertCrossEngineParity(
       if (!tsPoint || !rustPoint.stress || !rustPoint.strain) {
         throw new Error(`Cross-engine ${caseName} could not match Gauss state for element ${element.id}.`);
       }
+      if ((rustPoint.jacobianDeterminant as number) <= 0 || tsPoint.determinantJ <= 0) {
+        throw new Error(`Cross-engine ${caseName} found a non-positive Q4 Jacobian in element ${element.id}.`);
+      }
       compare(rustPoint.jacobianDeterminant as number, tsPoint.determinantJ,
         `element ${element.id} detJ (m²)`, 1e-12);
       compare(rustPoint.stress.xx, tsPoint.stress.sx, `element ${element.id} sigma_xx (Pa)`, 1e-5);
@@ -288,6 +291,37 @@ function makeStructuredResourceRequest(divisions: number, requestId: string): So
     },
     solverPreferences: { algorithm: "sparse-direct" }
   };
+}
+
+
+/**
+ * A deliberately warped 2x2 Q4 patch. All nine coordinates are non-affine,
+ * while the four elements retain positive Jacobians throughout their domains.
+ */
+function makeDistortedMultiElementRequest(): SolverRequest {
+  const request = makeStructuredResourceRequest(
+    2,
+    "browser-worker-q4-distorted-mesh-smoke"
+  );
+  request.model.modelId = "rust-q4-distorted-2x2";
+  const coordinates: Record<string, { x: number; y: number }> = {
+    "n-0-0": { x: 0.00, y: 0.00 },
+    "n-1-0": { x: 0.48, y: -0.04 },
+    "n-2-0": { x: 1.03, y: 0.02 },
+    "n-0-1": { x: -0.03, y: 0.47 },
+    "n-1-1": { x: 0.58, y: 0.56 },
+    "n-2-1": { x: 1.08, y: 0.49 },
+    "n-0-2": { x: 0.02, y: 1.02 },
+    "n-1-2": { x: 0.52, y: 1.09 },
+    "n-2-2": { x: 1.04, y: 1.03 }
+  };
+  for (const node of q4Model(request).nodes) {
+    const coordinate = coordinates[node.id];
+    if (!coordinate) throw new Error("Distorted Q4 mesh is missing coordinates for " + node.id + ".");
+    node.x = coordinate.x;
+    node.y = coordinate.y;
+  }
+  return request;
 }
 
 function median(values: number[]): number {
@@ -569,18 +603,31 @@ void (async () => {
     throw new Error("Browser Worker 2x2 multi-element Q4 solve returned incomplete or unconverged results.");
   }
 
+  const distortedMeshRequest = makeDistortedMultiElementRequest();
+  const distortedMesh = await solveQ4WithRustWasm(distortedMeshRequest, { timeoutMs: 20_000 });
+  const distortedResults = distortedMesh.results;
+  if (distortedMesh.status !== "completed" || !distortedResults?.solverDiagnostics.converged
+    || distortedResults.displacements?.length !== 9
+    || distortedResults.stresses?.length !== 16
+    || distortedResults.strains?.length !== 16
+    || distortedResults.elementResults?.length !== 4
+    || distortedResults.elementResults.some(element => element.integrationPoints?.length !== 4)) {
+    throw new Error("Browser Worker distorted 2x2 Q4 solve returned incomplete or unconverged results.");
+  }
+
   const crossEngineParity = [
     assertCrossEngineParity(planeStress, request, "single-element nodal-load baseline"),
     assertCrossEngineParity(edgeTraction, edgeTractionRequest, "single-element edge traction"),
     assertCrossEngineParity(bodyForce, bodyForceRequest, "single-element body force"),
-    assertCrossEngineParity(multiElement, multiElementRequest, "2x2 multi-element mesh")
+    assertCrossEngineParity(multiElement, multiElementRequest, "2x2 multi-element mesh"),
+    assertCrossEngineParity(distortedMesh, distortedMeshRequest, "distorted 2x2 multi-element mesh")
   ];
 
   const skipResourceBenchmark =
     new URLSearchParams(window.location.search).get("skipResourceBenchmark") === "1";
   const resourceBenchmark = skipResourceBenchmark ? null : await runResourceBenchmark();
   output.textContent = JSON.stringify({
-    planeStress, planeStrain, edgeTraction, bodyForce, multiElement, crossEngineParity, resourceBenchmark
+    planeStress, planeStrain, edgeTraction, bodyForce, multiElement, distortedMesh, crossEngineParity, resourceBenchmark
   });
   document.body.dataset.status = "passed";
 })().catch(error => {
