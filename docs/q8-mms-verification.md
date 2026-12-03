@@ -81,3 +81,8 @@ The regular-grid study is the reference family, not evidence of general distorte
 The test does **not** impose the regular-grid theoretical convergence rates on the distorted family. It first requires valid geometry, finite errors, solver convergence and equilibrium. The measured rates and monotonicity are reported as evidence and reviewed before any acceptance threshold is adopted.
 
 The first automated test set uses 4×4, 8×8 and 12×12 meshes for both plane stress and plane strain. The opt-in evidence workflow runs a separate 3×3 versus 5×5 stiffness sensitivity on 8×8, 16×16 and 24×24 distorted meshes, plus a five-level affine-skew control (4×4 through 24×24) and the six-level distorted sequence (4×4, 8×8, 12×12, 16×16, 24×24, 32×32), storing separate `q8-mms-affine-skew.json` and `q8-mms-distorted-stress.json` artifacts. The same evidence workflow also runs the five-level seeded-random family (4×4 through 24×24) for both formulations and stores `q8-mms-random-distortion.json`. The random-family results are documented separately; multi-seed/amplitude ensembles, curved-side distortion, midside tangential offsets and Q9 comparison remain follow-up studies.
+
+
+## Scale-aware global force balance
+
+Q8 MMS rows report `forceBalanceReference` as the sum of magnitudes of independently applied load contributions (nodal loads, integrated body forces, edge tractions, and edge pressures). `forceBalanceRelative` is the absolute global force imbalance divided by that reference. This denominator is load-based and is intentionally distinct from the sparse linear-system relative residual. For the current MMS family, the body-force contribution is nonzero, so the relative metric is defined.
