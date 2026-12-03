@@ -63,7 +63,13 @@ describe("TypeScript truss solver contract adapter", () => {
       const scaledRequest: SolverRequest = {
         ...request,
         requestId: `truss-scale-${scale}`,
-        model: { ...request.model, model: scaledModel }
+        model: {
+          contractVersion: SOLVER_CONTRACT_VERSION,
+          modelId: `truss-scale-model-${scale}`,
+          units: "SI",
+          analysis: { type: "linear-static", elementFamily: "truss-2d" },
+          model: scaledModel
+        }
       };
       const result = await new TypeScriptTrussSolverAdapter().solve(scaledRequest);
       expect(result.status).toBe("completed");
