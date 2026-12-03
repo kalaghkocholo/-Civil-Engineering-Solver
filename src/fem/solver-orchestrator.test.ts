@@ -92,7 +92,7 @@ describe("solver engine registry and orchestrator", () => {
   it("does not select a continuum engine for an algorithm it does not declare", async () => {
     const execution = await executeSolverRequest(createCivilSolverRegistry(), {
       ...request, solverPreferences: { algorithm: "sparse-direct-lu" }
-    }, { allowExperimental: true });
+    }, { allowExperimental: true, engineId: "typescript-fem-continuum" });
     expect(execution.selection.selectedEngineId).toBeUndefined();
     expect(execution.selection.status).toBe("unsupported");
     expect(execution.result.diagnostics[0].code).toBe("no-compatible-solver-engine");
@@ -257,6 +257,11 @@ describe("solver engine registry and orchestrator", () => {
     expect(explicitRustOptIn.selectedEngineId).toBe("rust-faer-q4");
     expect(explicitRustOptIn.status).toBe("selected");
     expect(explicitRustOptIn.candidates[0].experimental).toBe(true);
+    const luRequest = { ...request, solverPreferences: { algorithm: "sparse-direct-lu" as const } };
+    expect(registry.select(luRequest, {
+      engineId: "rust-faer-q4",
+      allowExperimental: true
+    }).selectedEngineId).toBe("rust-faer-q4");
   });
 
   it("dispatches an explicitly selected Rust Q4 adapter through the common orchestrator contract", async () => {
