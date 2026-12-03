@@ -46,6 +46,12 @@ describe("TypeScript truss solver contract adapter", () => {
     expect(result.results?.strains?.[0].components.xx).toBeCloseTo(5e-6, 12);
     expect(result.results?.strainEnergyJ).toBeCloseTo(0.05, 10);
     expect(result.results?.equilibrium?.forceResidualN).toBeLessThan(1e-8);
+    expect(result.results?.equilibrium?.forceBalanceReferenceN).toBeCloseTo(10000, 8);
+    expect(result.results?.equilibrium?.forceResidualComponentsN?.x).toBeCloseTo(0, 8);
+    expect(result.results?.equilibrium?.forceResidualComponentsN?.y).toBeCloseTo(0, 8);
+    expect(result.results?.equilibrium?.momentBalance?.appliedMomentNm).toBeCloseTo(0, 8);
+    expect(result.results?.equilibrium?.momentBalance?.nodalResidualMomentNm).toBeCloseTo(0, 8);
+    expect(result.results?.equilibrium?.momentBalance?.residualNm).toBeCloseTo(0, 8);
     expect(result.results?.solverDiagnostics.converged).toBe(true);
   });
 
