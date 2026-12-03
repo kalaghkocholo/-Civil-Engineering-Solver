@@ -17,12 +17,28 @@ describe("Q4 manufactured-solution verification", () => {
       expect(Math.abs(row.momentBalanceResidual)).toBeLessThan(1e-8);
       expect(row.factorNonzeros).toBeGreaterThan(0);
       expect(row.freeDofs).toBe(2 * (row.divisions - 1) ** 2);
+      expect(row.exactStressErrorEnergy).toBeGreaterThan(0);
+      expect(row.estimatorEnergy).toBeGreaterThan(0);
+      expect(Number.isFinite(row.estimatorEffectivityIndex)).toBe(true);
+      expect(row.estimatorEffectivityIndex).toBeGreaterThan(0);
+      expect(row.elementEquilibriumResidualEnergy).toBeGreaterThan(0);
+      expect(row.interiorTractionJumpResidualEnergy).toBeGreaterThan(0);
+      expect(row.materialInterfaceTractionJumpResidualEnergy).toBe(0);
+      expect(row.boundaryTractionResidualEnergy).toBe(0);
     }
     expect(rows[1].relativeL2DisplacementError).toBeLessThan(rows[0].relativeL2DisplacementError);
     expect(rows[2].relativeL2DisplacementError).toBeLessThan(rows[1].relativeL2DisplacementError);
     expect(rows[3].relativeL2DisplacementError).toBeLessThan(rows[2].relativeL2DisplacementError);
     expect(rows[3].observedL2Order).toBeGreaterThan(1.7);
     expect(rows[3].observedL2Order).toBeLessThan(2.3);
+    console.info("Q4_MMS_RESIDUAL_EFFECTIVITY=" + JSON.stringify(rows.map(row => ({
+      divisions: row.divisions,
+      exactStressErrorEnergy: row.exactStressErrorEnergy,
+      estimatorEnergy: row.estimatorEnergy,
+      estimatorEffectivityIndex: row.estimatorEffectivityIndex,
+      elementEquilibriumResidualEnergy: row.elementEquilibriumResidualEnergy,
+      interiorTractionJumpResidualEnergy: row.interiorTractionJumpResidualEnergy
+    }))));
   }, 30_000);
 
   it("shows second-order L2 convergence for plane strain with the Q4 B-bar formulation", () => {
