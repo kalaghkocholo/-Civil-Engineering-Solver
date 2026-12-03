@@ -1380,17 +1380,12 @@ mod tests {
 
     fn measured_forced_supernodal_lu_heap_bytes(
         matrix: &SparseColMat<usize, f64>,
-    ) -> (usize, usize) {
+    ) -> (usize, bool) {
         use faer::dyn_stack::{MemBuffer, MemStack};
         use faer::sparse::linalg::SupernodalThreshold;
-        use faer::sparse::linalg::lu::SymbolicLuRaw;
-        use faer::sparse::linalg::lu::supernodal::{
-            factorize_supernodal_numeric_lu,
-            factorize_supernodal_numeric_lu_scratch,
-            SupernodalLu,
-        };
+        use faer::sparse::linalg::lu::NumericLu;
 
-        let ((symbolic, factor, row_perm, row_perm_inverse, n_supernodes), live_bytes) =
+        let ((symbolic, numeric, selected_supernodal), live_bytes) =
             crate::test_allocation_audit::measure(|| {
                 let symbolic = faer::sparse::linalg::lu::factorize_symbolic_lu(
                     matrix.symbolic(),
@@ -1399,40 +1394,29 @@ mod tests {
                         ..Default::default()
                     },
                 ).unwrap();
-                let supernodal_symbolic = match symbolic.raw() {
-                    SymbolicLuRaw::Supernodal(value) => value,
-                    SymbolicLuRaw::Simplicial { .. } => {
-                        panic!("faer ignored FORCE_SUPERNODAL for the audit matrix");
-                    }
-                };
-                let dimension = matrix.nrows();
-                let mut factor = SupernodalLu::<usize, f64>::new();
-                let mut row_perm = vec![0usize; dimension];
-                let mut row_perm_inverse = vec![0usize; dimension];
-                let mut memory = MemBuffer::new(
-                    factorize_supernodal_numeric_lu_scratch::<usize, f64>(
-                        supernodal_symbolic,
-                        Default::default(),
-                    ),
+                let mut numeric = NumericLu::<usize, f64>::new();
+                let scratch = symbolic.factorize_numeric_lu_scratch::<f64>(
+                    faer::Par::Seq,
+                    Default::default(),
                 );
-                factorize_supernodal_numeric_lu(
-                    &mut row_perm,
-                    &mut row_perm_inverse,
-                    &mut factor,
+                let mut memory = MemBuffer::new(scratch);
+                let factor = symbolic.factorize_numeric_lu(
+                    &mut numeric,
                     matrix.as_ref(),
-                    matrix.as_ref(),
-                    symbolic.col_perm(),
-                    supernodal_symbolic,
                     faer::Par::Seq,
                     &mut MemStack::new(&mut memory),
                     Default::default(),
                 ).unwrap();
-                let n_supernodes = factor.n_supernodes();
-                (symbolic, factor, row_perm, row_perm_inverse, n_supernodes)
+                drop(factor);
+                let selected_supernodal = format!("{numeric:?}").contains("Supernodal");
+                (symbolic, numeric, selected_supernodal)
             });
-        assert!(n_supernodes > 0);
-        drop((symbolic, factor, row_perm, row_perm_inverse));
-        (live_bytes, n_supernodes)
+        assert!(
+            selected_supernodal,
+            "FORCE_SUPERNODAL did not produce a supernodal numeric factor"
+        );
+        drop((symbolic, numeric));
+        (live_bytes, selected_supernodal)
     }
 
     fn distort_interior_nodes(model: &mut Q4GlobalModel, divisions: usize) {
@@ -1542,16 +1526,16 @@ mod tests {
                 },
                 Q4GlobalSolverAlgorithm::SparseLu,
             ).unwrap();
-            let (supernodal_live_bytes, supernode_count) =
+            let (supernodal_live_bytes, selected_supernodal) =
                 measured_forced_supernodal_lu_heap_bytes(&matrix);
 
             println!(
-                "SUPERNODAL_LU_AUDIT case={case_name} elements={} dof={} input_nnz={} symbolic_estimate={} supernodes={} persistent_factor_heap_bytes={} solver_lu_method={} lu_residual={:.4e} llt_residual={:.4e}",
+                "SUPERNODAL_LU_AUDIT case={case_name} elements={} dof={} input_nnz={} symbolic_estimate={} supernodal_selected={} persistent_factor_heap_bytes={} solver_lu_method={} lu_residual={:.4e} llt_residual={:.4e}",
                 model.elements.len(),
                 matrix.nrows(),
                 matrix.symbolic().compute_nnz(),
                 lu.estimated_factor_nonzeros,
-                supernode_count,
+                selected_supernodal,
                 supernodal_live_bytes,
                 lu.solver_method,
                 lu.relative_residual,
