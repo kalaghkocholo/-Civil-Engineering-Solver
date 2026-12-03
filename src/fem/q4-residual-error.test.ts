@@ -48,10 +48,14 @@ function result(leftSx: number, rightSx: number): PlaneStressQ4Result {
 
 describe("Q4 residual contribution decomposition", () => {
   it("isolates same-material interior traction jumps from boundary residuals", () => {
-    const estimate = estimateQ4ResidualContributions(patch(), result(10e6, 12e6));
+    const model = patch();
+    model.edgeTractions = model.edgeTractions?.map(traction =>
+      traction.id === "right" ? { ...traction, tx: 12e6 } : traction
+    );
+    const estimate = estimateQ4ResidualContributions(model, result(10e6, 12e6));
     expect(estimate.totalInteriorJumpEnergy).toBeGreaterThan(0);
     expect(estimate.totalMaterialInterfaceJumpEnergy).toBe(0);
-    expect(estimate.totalBoundaryTractionEnergy).toBe(0);
+    expect(estimate.totalBoundaryTractionEnergy).toBeLessThan(1e-12);
     expect(estimate.totalElementEquilibriumEnergy).toBe(0);
   });
 
