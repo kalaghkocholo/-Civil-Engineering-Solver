@@ -252,26 +252,42 @@ Civil در وضعیت فعلی یک چارچوب تحلیل دوبعدی با چ
 
 ## ۱۳. سیاست تخمین خطا و برنامه‌ی ارتقای تطبیق Q4
 
-نسخه‌ی فعلی estimator با شناسه‌ی `q4-zz-spr-interior-jump-v1` فقط شاخص اولویت‌بندی refinement است. خروجی به‌صورت machine-readable اعلام می‌کند:
+نسخه‌ی پیاده‌سازی‌شده‌ی estimator با شناسه‌ی `q4-zz-spr-residual-v2` ترکیب زیر را برای ranking و marking موضعی ارائه می‌کند:
+
+- اختلاف تنش ZZ/SPR بازیابی‌شده با تنش خام نقاط گاوس؛
+- residual تعادل داخل المان `div(σ_h)+b` با درون‌یابی bilinear از چهار نقطه‌ی گاوس؛
+- پرش traction روی edgeهای داخلی هم‌جنس؛
+- پرش traction روی فصل مشترک مصالح، با مقیاس‌بندی harmonic برای مدول و ضخامت؛
+- residual کشش مرزی `t_N-σ_h n` روی edgeهای خارجی؛
+- Dörfler marking بر اساس ترکیب مربعی سهم‌های موضعی.
+
+پنل Q4 هر سهم را جداگانه نمایش می‌دهد. خروجی به‌صورت machine-readable همچنان اعلام می‌کند:
 
 - `evidenceStatus = heuristic-not-certified`
 - `guaranteedUpperBound = false`
-- فهرست سهم‌های حذف‌شده: residual کشش مرزی، پرش traction در فصل مشترک مصالح، residual حجمی/body-force و singularity/data oscillation.
+- سهم‌های حذف‌شده: singularity/data oscillation، بازسازی تنش متعادل‌شده‌ی `H(div)` و ثابت reliability قابل محاسبه.
 
-رسیدن به `targetGlobalRelativeIndicator` فقط «رسیدن به هدف شاخص heuristic» است. نباید در UI، گزارش یا API با عبارت‌هایی مانند «خطای واقعی کمتر از ۵٪»، «دقت تضمین‌شده» یا «همگرایی قطعی» توصیف شود.
+**محدودیت‌های فعلی پیاده‌سازی:**
+- مقیاس‌بندی `h_K/h_e) با وزن‌دهی `1/E) یک انتخاب عملی/heuristic است؛ ثابت reliability اثبات‌شده یا کران تضمین‌شده ارائه نمی‌کند.
+- residual داخلی با درون‌یابی bilinear تنش‌های Gauss محاسبه می‌شود؛ این میدان لزوماً تعادل موضعی دقیق ندارد و تنش H(div)-متعادل‌شده نیست.
+- edge خارجی بدون traction ثبت‌شده، traction طبیعی صفر فرض می‌شود. مؤلفه‌های جابه‌جایی تجویزشده در دو انتهای edge از residual Neumann متناظر کنار گذاشته می‌شوند.
+- تکینگی بارهای متمرکز، data oscillation و projection بار/مصالح هنوز پوشش داده نشده‌اند.
+- این estimator برای تماس، انتقال نیروی غیرخطی یا تحلیل نزدیک تراکم‌ناپذیری robust qualification نشده است.
 
-### مسیر علمی پیشنهادی
+رسیدن به `targetGlobalRelativeIndicator` فقط «رسیدن به هدف شاخص heuristic» است. نباید در UI، گزارش یا API با عبارت‌هایی مانند «خطای واقعی کمتر از ۵٪»، «دقت تضمین‌شده» یا «همگرایی قطعی» توصیف شود. `errorBoundCertified` همیشه false باقی می‌ماند.
 
-1. **حفظ شاخص فعلی برای marking پژوهشی:** از آن برای انتخاب المان‌های پرشاخص استفاده شود؛ در خروجی همیشه وضعیت heuristic و محدودیت‌ها نمایش داده شود.
-2. **ساخت residual estimator کامل برای الاستیسیته‌ی خطی دوبعدی:** residual داخل المان `div(σ_h)+b`، پرش traction روی edgeهای داخلی هم‌جنس و فصل مشترک مواد، residual مرز Neumann `t_N-σ_h n`، و data oscillation به‌صورت جداگانه محاسبه شوند. سهم‌ها و مقیاس‌بندی h_K/h_e باید در norm انرژی سازگار و با patch/MMS و جواب مرجع ارزیابی شوند.
-3. **مطالعه‌ی estimator متعادل‌شده‌ی تنش (equilibrated stress / H(div)):** بازسازی میدان تنش با تعادل موضعی و شرط مرزی طبیعی، حل مسئله‌های patch/local Neumann و محاسبه‌ی سهم data oscillation. تنها پس از اثبات فرض‌های regularity/coercivity، محاسبه‌ی ثابت‌های لازم و پوشش تمام سهم‌های خطا می‌توان ادعای guaranteed upper bound را برای دامنه‌ی دقیق مجاز کرد.
-4. **رفتار نزدیک تراکم‌ناپذیری:** estimator residual ساده ممکن است به ثابت‌های ماده وابسته باشد. برای ادعای robust نزدیک `ν→0.5` باید فرمول‌بندی mixed/stable و estimator مناسب فشار/تنش جداگانه بررسی شود؛ نتیجه‌ی روش Taylor–Hood یا روش‌های mixed را نمی‌توان بدون تطبیق به Q4 displacement-only فعلی تعمیم داد.
-5. **QoIهای مهندسی و تکینگی:** انرژی خطا، جابه‌جایی، واکنش، تنش نقطه‌ای و تنش میانگین، QoIهای متفاوت‌اند. کران انرژی به‌تنهایی تضمین‌کننده‌ی خطای تنش نقطه‌ای در گوشه‌ی بازورود یا بار نقطه‌ای نیست. برای QoI مشخص، DWR/goal-oriented و مطالعه‌ی singularity-aware جداگانه لازم است.
-6. **دروازه‌ی پذیرش:** manufactured solutions با خطای دقیق، چند خانواده‌ی مش و اعوجاج، فصل مشترک مصالح، بارهای حجمی و مرزی، قیود MPC، داده‌ی نویزی/oscillation، effectivity index، مقایسه با uniform refinement و یک مرجع مستقل. تا پیش از بسته‌شدن این دروازه، estimator متعادل‌شده نیز experimental باقی می‌ماند.
+### مسیر علمی بعدی
+
+1. **تکمیل residual estimator:** افزودن data oscillation و projection خطای بار/مصالح؛ بررسی حساسیت مقیاس‌بندی و وابستگی به نسبت پواسون.
+2. **اعتبارسنجی عددی:** MMS با خطای دقیق، patch/affine، چند سطح مش منظم و اعوجاج‌یافته، بارهای گره‌ای/مرزی/حجمی، قیود و فصل مشترک مصالح؛ محاسبه‌ی effectivity index و بررسی reliability/efficiency تجربی.
+3. **مقایسه‌ی منصفانه‌ی adaptivity:** مقایسه با uniform refinement تحت بودجه‌ی DOF و هزینه‌ی محاسباتی مشابه، با QoIهای از پیش تعیین‌شده.
+4. **تنش متعادل‌شده‌ی H(div):** بازسازی میدان تنش با تعادل موضعی و شرط مرزی طبیعی، حل مسئله‌های patch/local Neumann و محاسبه‌ی data oscillation. فقط پس از اثبات فرض‌های regularity/coercivity و ثابت‌های لازم می‌توان برای دامنه‌ی دقیق مجاز ادعای guaranteed upper bound کرد.
+5. **رفتار نزدیک تراکم‌ناپذیری:** estimator residual ساده ممکن است به ثابت‌های ماده وابسته باشد. برای ادعای robust نزدیک `ν→0.5` باید formulation mixed/stable و estimator مناسب فشار/تنش جداگانه بررسی شود.
+6. **QoIهای مهندسی و تکینگی:** انرژی خطا، جابه‌جایی، واکنش، تنش نقطه‌ای و تنش میانگین QoIهای متفاوت‌اند؛ برای هر QoI باید معیار مناسب و در صورت نیاز DWR/goal-oriented و singularity-aware بررسی شود.
 
 ### شواهد پژوهشی مورد استفاده
 
-- Grätsch & Bathe (2005)، مرور روش‌های a-posteriori در تحلیل اجزای محدود و هشدار درباره‌ی اینکه بسیاری از estimatorهای عملی، کران ریاضی اثبات‌شده نیستند: [Computers & Structures](https://doi.org/10.1016/j.compstruc.2004.08.011).
+- Grätsch & Bathe (2005)، مرور روش‌های a-posteriori و هشدار درباره‌ی اینکه بسیاری از estimatorهای عملی، کران ریاضی اثبات‌شده نیستند: [Computers & Structures](https://doi.org/10.1016/j.compstruc.2004.08.011).
 - مقاله‌ی روش equilibrated residual برای الاستیسیته روی مش‌های مثلثی و چهارضلعی با hanging nodes (2010)، که upper bound را تحت فرض تخمین مناسب ثابت inf-sup و با سهم‌های data oscillation بیان می‌کند: [Journal of Computational and Applied Mathematics](https://doi.org/10.1016/j.cam.2010.05.032).
 - Starke و همکاران (2021)، بازسازی تنش H(div)-conforming و weakly symmetric برای الاستیسیته‌ی خطی با زوج المان mixed پایدار؛ تضمین آن به فرض‌ها و ثابت‌های patch/shape-regularity وابسته است: [Numerical Methods for Partial Differential Equations](https://doi.org/10.1002/num.22741).
 - ASME V&V 10-2019 (R2025)، چارچوب اعتبارسنجی و راستی‌آزمایی برای Computational Solid Mechanics: [ASME V&V 10](https://www.asme.org/codes-standards/find-codes-standards/standard-for-verification-and-validation-in-computational-solid-mechanics/2019).
