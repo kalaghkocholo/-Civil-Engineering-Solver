@@ -14,7 +14,7 @@ export default function Q4StressErrorPanel({estimate}:{estimate:Q4StressErrorEst
   <div className="panel-title"><div><label>POST-PROCESSING / SPR + RESIDUAL ERROR INDICATOR</label><h2>Q4 stress energy error</h2></div><small>HEURISTIC · NOT CERTIFIED</small></div>
   <p className="disclaimer">EVIDENCE STATUS: {estimate.evidenceStatus.toUpperCase()} · GUARANTEED UPPER BOUND: {estimate.guaranteedUpperBound ? "YES" : "NO"} · ESTIMATOR: {estimate.estimatorId}</p>
   <div className="metrics">
-   <div className="metric"><label>GLOBAL RELATIVE INDICATOR</label><strong>{(estimate.globalRelativeError*100).toFixed(3)}<small> %</small></strong></div>
+   <div className="metric"><label>GLOBAL RELATIVE INDICATOR</label><strong>{estimate.relativeIndicatorStatus === "defined" ? (estimate.globalRelativeError*100).toFixed(3) : "N/A"}<small>{estimate.relativeIndicatorStatus === "defined" ? " %" : " zero recovered energy"}</small></strong></div>
    <div className="metric"><label>COMBINED INDICATOR ENERGY</label><strong>{estimate.totalErrorEnergy.toExponential(3)}</strong></div>
    <div className="metric"><label>RECOVERED ENERGY NORM</label><strong>{estimate.totalRecoveredEnergy.toExponential(3)}</strong></div>
    <div className="metric"><label>ELEMENTS</label><strong>{estimate.elements.length}</strong></div>
