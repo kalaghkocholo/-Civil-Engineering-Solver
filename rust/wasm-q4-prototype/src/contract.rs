@@ -692,6 +692,17 @@ mod tests {
         }
         assert_eq!(response["results"]["strains"].as_array().unwrap().len(), 4);
         assert_eq!(response["results"]["elementResults"][0]["integrationPoints"].as_array().unwrap().len(), 4);
+        let equilibrium = &response["results"]["equilibrium"];
+        assert!((equilibrium["forceBalanceReferenceN"].as_f64().unwrap() - 210_000.0).abs() < 1.0e-8);
+        let expected_moment_reference = 210_000.0 * 2.0_f64.sqrt();
+        assert!((equilibrium["momentBalanceReferenceNm"].as_f64().unwrap() - expected_moment_reference).abs() < 1.0e-8);
+        let moment_balance = &equilibrium["momentBalance"];
+        let moment_residual = moment_balance["appliedMomentNm"].as_f64().unwrap()
+            + moment_balance["nodalResidualMomentNm"].as_f64().unwrap();
+        assert!((moment_balance["residualNm"].as_f64().unwrap() - moment_residual).abs() < 1.0e-8);
+        assert!((equilibrium["momentResidualNm"].as_f64().unwrap() - moment_residual).abs() < 1.0e-8);
+        assert!(equilibrium["relativeForceImbalance"].as_f64().unwrap() >= 0.0);
+        assert!(equilibrium["relativeMomentImbalance"].as_f64().unwrap() >= 0.0);
         assert!(response["results"]["solverDiagnostics"]["converged"].as_bool().unwrap());
         assert!(response["results"]["solverDiagnostics"]["runtimeMs"].as_f64().unwrap() >= 0.0);
         let solver_diagnostics = &response["results"]["solverDiagnostics"];
