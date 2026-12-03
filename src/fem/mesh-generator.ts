@@ -85,12 +85,7 @@ export function createStructuredCSTModel(
     || material.thickness <= 0) {
     throw new Error("The selected mesh material has invalid elastic properties or thickness.");
   }
-  return {
-    nodes: mesh.nodes,
-    elements: mesh.elements,
-    materials: materials.map(item => ({ ...item })),
-    loads: [], supports: [], edgeTractions: [], bodyForces: []
-  };
+  return { ...mesh, materials: materials.map(item => ({ ...item })), loads: [], supports: [], edgeTractions: [], bodyForces: [] };
 }
 
 
@@ -150,7 +145,12 @@ export function createStructuredQ4Model(
     || material.nu <= -1 || material.nu >= 0.5 || !Number.isFinite(material.thickness) || material.thickness <= 0) {
     throw new Error("The selected Q4 mesh material has invalid elastic properties or thickness.");
   }
-  return { ...mesh, materials: materials.map(item => ({ ...item })), loads: [], supports: [], edgeTractions: [], bodyForces: [] };
+  return {
+    nodes: mesh.nodes,
+    elements: mesh.elements,
+    materials: materials.map(item => ({ ...item })),
+    loads: [], supports: [], edgeTractions: [], bodyForces: []
+  };
 }
 
 
