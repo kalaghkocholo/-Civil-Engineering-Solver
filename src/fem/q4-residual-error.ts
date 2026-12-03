@@ -171,14 +171,13 @@ export function estimateQ4ResidualContributions(
     if (body.some(force => !Number.isFinite(force.bx) || !Number.isFinite(force.by))) throw new Error(`Q4 residual estimator found non-finite body force on ${element.id}.`);
     const bx = body.reduce((sum, force) => sum + force.bx, 0);
     const by = body.reduce((sum, force) => sum + force.by, 0);
-    const scale = diameter * diameter * state.area * material.thickness / material.E;
     let residualSquared = 0;
     for (const point of state.integrationPoints) {
       const divergence = physicalStressDivergence(model, element, result, point.xi, point.eta);
       const rx = divergence[0] + bx, ry = divergence[1] + by;
       residualSquared += (rx * rx + ry * ry) * point.determinantJ * material.thickness / material.E;
     }
-    add(elementEquilibriumSquared, element.id, scale / state.area * residualSquared);
+    add(elementEquilibriumSquared, element.id, diameter * diameter * residualSquared);
   }
 
   const tractionByElementEdge = new Map<string, PlaneStressQ4EdgeTraction2D[]>();
