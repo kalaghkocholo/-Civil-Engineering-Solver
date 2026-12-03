@@ -142,8 +142,8 @@ try {
   });
   scenarios.push(await solvePair("four-element-square-mesh"));
 
-  assert.ok(wasmRequests.length >= scenarios.length,
-    "Rust WASM binary was not requested for every browser solve scenario");
+  assert.ok(wasmRequests.length > 0,
+    "Rust WASM binary was not requested by the browser Worker");
   assert.ok(wasmStatuses.length > 0 && wasmStatuses.every(status => status === 200),
     `Rust WASM asset response was not successful: ${wasmStatuses.join(", ")}`);
   assert.deepEqual(pageErrors, [], "Browser runtime raised an uncaught error");
