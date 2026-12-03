@@ -108,15 +108,29 @@ afterEach(() => {
 });
 
 describe("Rust Q4 browser Worker bridge", () => {
-  it("loads requests into a module Worker and validates the contract-v1 response", async () => {
+  it("preserves camelCase edgeTractions and bodyForces across the TypeScript-to-Worker JSON boundary", async () => {
     vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
     const input = request();
+    input.model.model.edgeTractions = [
+      { id: "right-edge-load", element: "e1", edge: 1, tx: 1_200, ty: 0 }
+    ];
+    input.model.model.bodyForces = [
+      { id: "gravity", element: "e1", bx: 0, by: -9.81 }
+    ];
     const promise = solveQ4WithRustWasm(input);
     await Promise.resolve();
     const worker = MockWorker.instances[0];
     const posted = worker.posted as { id: number; requestJson: string };
     const dispatched = JSON.parse(posted.requestJson);
     expect(dispatched).toEqual(input);
+    expect(dispatched.model.model.edgeTractions).toEqual([
+      { id: "right-edge-load", element: "e1", edge: 1, tx: 1_200, ty: 0 }
+    ]);
+    expect(dispatched.model.model.bodyForces).toEqual([
+      { id: "gravity", element: "e1", bx: 0, by: -9.81 }
+    ]);
+    expect(dispatched.model.model).not.toHaveProperty("edge_tractions");
+    expect(dispatched.model.model).not.toHaveProperty("body_forces");
     input.model.model.nodes[0].id = "mutated-after-submit";
     expect(dispatched.model.model.nodes[0].id).toBe("n1");
 
