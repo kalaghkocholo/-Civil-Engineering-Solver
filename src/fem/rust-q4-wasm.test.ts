@@ -76,7 +76,13 @@ function result(requestValue = request()): SolverResultEnvelope {
         naturalCoordinates:{xi:p.xi,eta:p.eta},jacobianDeterminant:0.25,position:{x:p.x,y:p.y},
         stress:{xx:0,yy:0,zz:0,xy:0},strain:{xx:0,yy:0,zz:0,xy:0},equivalentStress:0
       }))}],
-      strainEnergyJ:0,equilibrium:{forceResidualN:0,forceResidualComponentsN:{x:0,y:0},momentResidualNm:0,relativeForceImbalance:0},
+      strainEnergyJ:0,equilibrium:{
+        forceResidualN:0,forceBalanceReferenceN:1,
+        forceResidualComponentsN:{x:0,y:0},
+        momentResidualNm:0,momentBalanceReferenceNm:1,
+        momentBalance:{appliedMomentNm:0,nodalResidualMomentNm:0,residualNm:0},
+        relativeForceImbalance:0,relativeMomentImbalance:0
+      },
       solverDiagnostics:{
         matrixClass:requestValue.solverPreferences?.algorithm === "sparse-direct-lu" ? "unknown" : "spd",
         matrixClassBasis:requestValue.solverPreferences?.algorithm === "sparse-direct-lu" ? "unknown" : "factorization-observed",
