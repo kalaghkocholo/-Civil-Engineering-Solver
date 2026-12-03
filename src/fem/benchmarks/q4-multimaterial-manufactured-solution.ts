@@ -123,7 +123,8 @@ export function createQ4MultiMaterialMmsModel(
 function computeExactStressErrorEnergy(
   model: PlaneStressQ4Model,
   result: Awaited<ReturnType<typeof solveQ4_2DSparse>>,
-  loadScale: number
+  loadScale: number,
+  stiffnessScale: number
 ): number {
   const nodeById = new Map(model.nodes.map(node => [node.id, node]));
   const materialById = new Map(model.materials.map(material => [material.id, material]));
@@ -145,7 +146,7 @@ function computeExactStressErrorEnergy(
         (1 - xi) * (1 + eta) / 4
       ];
       const x = vertices.reduce((sum, node, index) => sum + shape[index] * node.x, 0);
-      const exact = exactStress(x, element.material, loadScale, model.materials.find(item => item.id === element.material)!.E / MATERIALS.find(item => item.id === element.material)!.E);
+      const exact = exactStress(x, element.material, loadScale, stiffnessScale);
       const dx = point.stress.sx - exact.sx;
       const dy = point.stress.sy - exact.sy;
       const dz = point.stress.sz - exact.sz;
@@ -192,7 +193,7 @@ export function runQ4MultiMaterialMmsStudy(
       linearSolver: "sparse-direct",
       ordering: "rcm"
     });
-    const exactStressErrorEnergy = computeExactStressErrorEnergy(model, result, loadScale);
+    const exactStressErrorEnergy = computeExactStressErrorEnergy(model, result, loadScale, stiffnessScale);
     const estimator = estimateQ4StressError(model, result, "plane-strain");
     const residualEnergy = (
       key: "elementEquilibriumEnergy" | "equilibriumJumpEnergy"
