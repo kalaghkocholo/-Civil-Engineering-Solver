@@ -14,6 +14,10 @@ describe("CST manufactured-solution verification", () => {
       expect(row.relativeL2DisplacementError).toBeGreaterThan(0);
       expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
       expect(row.forceBalance).toBeLessThan(1e-8);
+      expect(row.forceBalanceReference).toBeGreaterThan(0);
+      expect(row.relativeForceBalance).not.toBeNull();
+      expect(Number.isFinite(row.relativeForceBalance)).toBe(true);
+      expect(row.relativeForceBalance!).toBeLessThanOrEqual(1e-10);
       expect(Math.abs(row.momentBalanceResidual)).toBeLessThan(1e-8);
       expect(row.iterations).toBeGreaterThan(0);
       expect(row.freeDofs).toBe(2 * (row.divisions - 1) ** 2);
@@ -30,7 +34,8 @@ describe("CST manufactured-solution verification", () => {
     expect(rows[3].observedL2Order).toBeGreaterThan(1.7);
     expect(rows[3].observedL2Order).toBeLessThan(2.3);
     expect(rows[3].relativeL2DisplacementError).toBeLessThan(rows[0].relativeL2DisplacementError / 50);
-    expect(rows.every(row => row.relativeResidual <= 1e-8 && row.forceBalance < 1e-8)).toBe(true);
+    expect(rows.every(row => row.relativeResidual <= 1e-8 && row.forceBalance < 1e-8
+      && row.relativeForceBalance !== null && row.relativeForceBalance <= 1e-10)).toBe(true);
   }, 30_000);
 
   it("cross-checks dense and sparse CST displacements and reactions in both formulations", () => {
