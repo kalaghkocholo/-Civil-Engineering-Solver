@@ -1263,6 +1263,64 @@ mod tests {
         assert!((estimate / 1.0e6 - 1.0).abs() < 1.0e-10);
     }
 
+    #[test]
+    fn hager_higham_condition_estimate_handles_nonsymmetric_and_spd_matrices() {
+        // A = [[1, 100], [0, 1]]. Both ||A||_1 and ||A^-1||_1
+        // are 101, so kappa_1(A) = 10201.
+        let triangular = estimate_condition_number_1(
+            2,
+            101.0,
+            |x| {
+                let second = x[1];
+                x[0] -= 100.0 * second;
+            },
+            |x| {
+                let first = x[0];
+                x[1] -= 100.0 * first;
+            },
+        ).unwrap();
+        assert!((triangular / 10_201.0 - 1.0).abs() < 1.0e-10);
+
+        // A = [[2, 1], [1, 2]] is SPD, ||A||_1 = 3 and
+        // ||A^-1||_1 = 1, hence kappa_1(A) = 3.
+        let spd = estimate_condition_number_1(
+            2,
+            3.0,
+            |x| {
+                let first = x[0];
+                let second = x[1];
+                x[0] = (2.0 * first - second) / 3.0;
+                x[1] = (-first + 2.0 * second) / 3.0;
+            },
+            |x| {
+                let first = x[0];
+                let second = x[1];
+                x[0] = (2.0 * first - second) / 3.0;
+                x[1] = (-first + 2.0 * second) / 3.0;
+            },
+        ).unwrap();
+        assert!((spd / 3.0 - 1.0).abs() < 1.0e-10);
+
+        // Uniform scaling must not change the condition number.
+        let scaled_spd = estimate_condition_number_1(
+            2,
+            3.0e-8,
+            |x| {
+                let first = x[0];
+                let second = x[1];
+                x[0] = (2.0 * first - second) / 3.0e-8;
+                x[1] = (-first + 2.0 * second) / 3.0e-8;
+            },
+            |x| {
+                let first = x[0];
+                let second = x[1];
+                x[0] = (2.0 * first - second) / 3.0e-8;
+                x[1] = (-first + 2.0 * second) / 3.0e-8;
+            },
+        ).unwrap();
+        assert!((scaled_spd / 3.0 - 1.0).abs() < 1.0e-10);
+    }
+
     fn reduced_stiffness_for_fill_audit(
         model: &Q4GlobalModel,
     ) -> Result<SparseColMat<usize, f64>, String> {
