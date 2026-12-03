@@ -14,6 +14,7 @@
 .continuum-viewport polygon{vector-effect:non-scaling-stroke}
 .continuum-result-table{overflow-x:auto;border-top:1px solid #2b3b47}
 .continuum-result-table .result-head,.continuum-result-table .result-row{grid-template-columns:.8fr repeat(5,1fr);min-width:620px}
+.q4-residual-breakdown .result-head,.q4-residual-breakdown .result-row{grid-template-columns:.7fr repeat(6,1fr);min-width:850px}
 .continuum-app .member-connect select{max-width:68px}
 .continuum-app .member-props label{min-width:0}
 .continuum-app .member-props .compact-number{margin-top:5px}
