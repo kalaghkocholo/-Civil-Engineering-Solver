@@ -22,3 +22,60 @@ describe("planar global moment equilibrium", () => {
     expect(() => computePlanarMomentBalance(nodes, [0, Number.NaN], [0, 0])).toThrow(/non-finite/);
   });
 });
+
+import type { PlaneStressQ4Model } from "../domain/model";
+import { computeQ4ForceBalanceMetrics } from "./equilibrium";
+
+function createLoadReferenceModel(scale = 1): PlaneStressQ4Model {
+  return {
+    nodes: [
+      { id: "n1", x: 0, y: 0 }, { id: "n2", x: 1, y: 0 },
+      { id: "n3", x: 1, y: 1 }, { id: "n4", x: 0, y: 1 }
+    ],
+    materials: [{ id: "steel", E: 2e11, nu: 0.3, thickness: 2 }],
+    elements: [{ id: "e1", nodes: ["n1", "n2", "n3", "n4"], material: "steel" }],
+    loads: [{ node: "n1", fx: 3 * scale, fy: 4 * scale }],
+    supports: [],
+    bodyForces: [{ id: "b1", element: "e1", bx: 2 * scale, by: 0 }],
+    edgeTractions: [{ id: "t1", element: "e1", edge: 0, tx: 0, ty: 3 * scale }]
+  };
+}
+
+describe("Q4 scale-aware global force-balance metrics", () => {
+  it("uses the sum of load-source magnitudes as a non-cancelling reference", () => {
+    const metrics = computeQ4ForceBalanceMetrics(createLoadReferenceModel(), { resultant: 1 });
+    // Nodal 5 + body (2 * area 1 * thickness 2) 4 + edge (3 * length 1 * thickness 2) 6.
+    expect(metrics.referenceForce).toBeCloseTo(15, 12);
+    expect(metrics.absoluteResidual).toBe(1);
+    expect(metrics.relativeResidual).toBeCloseTo(1 / 15, 12);
+    expect(metrics.status).toBe("defined");
+  });
+
+  it("keeps the relative balance invariant under load-unit scaling", () => {
+    const baseline = computeQ4ForceBalanceMetrics(createLoadReferenceModel(1), { resultant: 1e-8 });
+    for (const scale of [1e-6, 1e-3, 1e3, 1e6]) {
+      const scaled = computeQ4ForceBalanceMetrics(createLoadReferenceModel(scale), {
+        resultant: 1e-8 * scale
+      });
+      expect(scaled.relativeResidual).toBeCloseTo(baseline.relativeResidual!, 12);
+      expect(scaled.referenceForce).toBeCloseTo(baseline.referenceForce * scale, 10);
+    }
+  });
+
+  it("reports an undefined relative metric when no external force scale exists", () => {
+    const model = createLoadReferenceModel();
+    model.loads = [];
+    model.bodyForces = [];
+    model.edgeTractions = [];
+    const metrics = computeQ4ForceBalanceMetrics(model, { resultant: 0 });
+    expect(metrics.referenceForce).toBe(0);
+    expect(metrics.relativeResidual).toBeNull();
+    expect(metrics.status).toBe("zero-reference-force");
+  });
+
+  it("rejects a non-finite or negative absolute residual", () => {
+    const model = createLoadReferenceModel();
+    expect(() => computeQ4ForceBalanceMetrics(model, { resultant: Number.NaN })).toThrow(/finite and non-negative/);
+    expect(() => computeQ4ForceBalanceMetrics(model, { resultant: -1 })).toThrow(/finite and non-negative/);
+  });
+});
