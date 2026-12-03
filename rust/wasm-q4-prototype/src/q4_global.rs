@@ -1267,7 +1267,7 @@ mod tests {
         model: &Q4GlobalModel,
     ) -> Result<SparseColMat<usize, f64>, String> {
         let (node_indices, material_indices) = validate_model(model, Q4GlobalSolveOptions {
-            max_dof: 1000,
+            max_dof: 1500,
             ..load_test_options()
         })?;
         let dof_count = model.nodes.len() * 2;
@@ -1470,7 +1470,7 @@ mod tests {
         ];
 
         for (case_name, remove_element) in cases {
-            let divisions = 16usize;
+            let divisions = 24usize;
             let mut model = manufactured_model(divisions, Q4GlobalFormulation::PlaneStress);
             model.elements.retain(|element| {
                 let indices = element.id.split('-').skip(1)
@@ -1492,13 +1492,13 @@ mod tests {
             let matrix = reduced_stiffness_for_fill_audit(&model).unwrap();
             let llt = solve_q4_global(
                 &model, Q4GlobalFormulation::PlaneStress, Q4GlobalSolveOptions {
-                    max_dof: 1000,
+                    max_dof: 1500,
                     ..load_test_options()
                 },
             ).unwrap();
             let lu = solve_q4_global_with_algorithm(
                 &model, Q4GlobalFormulation::PlaneStress, Q4GlobalSolveOptions {
-                    max_dof: 1000,
+                    max_dof: 1500,
                     ..load_test_options()
                 },
                 Q4GlobalSolverAlgorithm::SparseLu,
