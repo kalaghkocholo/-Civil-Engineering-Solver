@@ -1,4 +1,4 @@
-import type { Node2D } from "../domain/model";
+import type { Node2D, PlaneStressCSTModel, PlaneStressQ4Model } from "../domain/model";
 
 export type PlanarMomentBalance = {
   /** Moment of the consistently assembled external nodal load vector about the global origin. */
@@ -53,19 +53,18 @@ export type PlanarForceBalanceMetrics = {
 };
 
 /**
- * Scale-aware Q4 global force-balance metric.
+ * Scale-aware global force-balance metric for CST and Q4 continuum models.
  *
- * The reference is the sum of magnitudes of nodal, edge-traction and
- * integrated body-force contributions (an L1 sum over load sources), not the
- * magnitude of their possibly-cancelling resultant. This avoids an
- * artificially small denominator for self-equilibrated load systems.
+ * The reference is an L1 sum of independently applied nodal, edge-traction,
+ * and integrated body-force contributions. It deliberately does not use the
+ * magnitude of the possibly-cancelling global load resultant.
  */
-export function computeQ4ForceBalanceMetrics(
-  model: import("../domain/model").PlaneStressQ4Model,
+export function computePlanarContinuumForceBalanceMetrics(
+  model: PlaneStressCSTModel | PlaneStressQ4Model,
   balance: { resultant: number }
 ): PlanarForceBalanceMetrics {
   if (!Number.isFinite(balance.resultant) || balance.resultant < 0) {
-    throw new Error("Q4 force balance residual must be finite and non-negative.");
+    throw new Error("Continuum force balance residual must be finite and non-negative.");
   }
   const nodeById = new Map(model.nodes.map(node => [node.id, node]));
   const elementById = new Map(model.elements.map(element => [element.id, element]));
@@ -73,7 +72,7 @@ export function computeQ4ForceBalanceMetrics(
   let referenceForce = 0;
   for (const load of model.loads) {
     if (![load.fx, load.fy].every(Number.isFinite)) {
-      throw new Error("Q4 force-balance reference contains a non-finite nodal load.");
+      throw new Error("Continuum force-balance reference contains a non-finite nodal load.");
     }
     referenceForce += Math.hypot(load.fx, load.fy);
   }
@@ -82,42 +81,51 @@ export function computeQ4ForceBalanceMetrics(
     const material = element ? materialById.get(element.material) : undefined;
     if (!element || !material || ![body.bx, body.by, material.thickness].every(Number.isFinite)
       || !(material.thickness > 0)) {
-      throw new Error("Q4 force-balance reference contains an invalid body-force or material reference.");
+      throw new Error("Continuum force-balance reference contains an invalid body-force or material reference.");
     }
     const vertices = element.nodes.map(id => nodeById.get(id));
-    if (vertices.some(node => !node)) throw new Error("Q4 force-balance reference cannot find an element node.");
+    if (vertices.length < 3 || vertices.some(node => !node)) {
+      throw new Error("Continuum force-balance reference cannot find valid element nodes.");
+    }
+    const origin = vertices[0]!;
     let twiceArea = 0;
-    for (let index = 0; index < 4; index++) {
+    for (let index = 1; index < vertices.length - 1; index++) {
       const current = vertices[index]!;
-      const next = vertices[(index + 1) % 4]!;
-      twiceArea += current.x * next.y - next.x * current.y;
+      const next = vertices[index + 1]!;
+      twiceArea += (current.x - origin.x) * (next.y - origin.y)
+        - (current.y - origin.y) * (next.x - origin.x);
     }
     const area = Math.abs(twiceArea) / 2;
     if (!(area > 0) || !Number.isFinite(area)) {
-      throw new Error("Q4 force-balance reference encountered an invalid element area.");
+      throw new Error("Continuum force-balance reference encountered an invalid element area.");
     }
     referenceForce += Math.hypot(body.bx, body.by) * area * material.thickness;
   }
-  const edgePairs = [[0, 1], [1, 2], [2, 3], [3, 0]] as const;
   for (const traction of model.edgeTractions ?? []) {
     const element = elementById.get(traction.element);
     const material = element ? materialById.get(element.material) : undefined;
-    const pair = edgePairs[traction.edge];
-    if (!element || !material || !pair || ![traction.tx, traction.ty, material.thickness].every(Number.isFinite)
+    const edgePairs = element?.nodes.length === 3
+      ? [[0, 1], [1, 2], [2, 0]] as const
+      : element?.nodes.length === 4
+        ? [[0, 1], [1, 2], [2, 3], [3, 0]] as const
+        : null;
+    const pair = edgePairs?.[traction.edge];
+    if (!element || !material || !pair || !Number.isInteger(traction.edge)
+      || ![traction.tx, traction.ty, material.thickness].every(Number.isFinite)
       || !(material.thickness > 0)) {
-      throw new Error("Q4 force-balance reference contains an invalid edge traction or material reference.");
+      throw new Error("Continuum force-balance reference contains an invalid edge traction or material reference.");
     }
     const a = nodeById.get(element.nodes[pair[0]]);
     const b = nodeById.get(element.nodes[pair[1]]);
-    if (!a || !b) throw new Error("Q4 force-balance reference cannot find an edge node.");
+    if (!a || !b) throw new Error("Continuum force-balance reference cannot find an edge node.");
     const length = Math.hypot(b.x - a.x, b.y - a.y);
     if (!(length > 0) || !Number.isFinite(length)) {
-      throw new Error("Q4 force-balance reference encountered an invalid edge length.");
+      throw new Error("Continuum force-balance reference encountered an invalid edge length.");
     }
     referenceForce += Math.hypot(traction.tx, traction.ty) * length * material.thickness;
   }
   if (!Number.isFinite(referenceForce)) {
-    throw new Error("Q4 force-balance reference overflowed to a non-finite value.");
+    throw new Error("Continuum force-balance reference overflowed to a non-finite value.");
   }
   if (referenceForce === 0) {
     return {
@@ -133,4 +141,12 @@ export function computeQ4ForceBalanceMetrics(
     relativeResidual: balance.resultant / referenceForce,
     status: "defined"
   };
+}
+
+/** Backward-compatible Q4-specific name; new code should use the planar continuum helper. */
+export function computeQ4ForceBalanceMetrics(
+  model: PlaneStressQ4Model,
+  balance: { resultant: number }
+): PlanarForceBalanceMetrics {
+  return computePlanarContinuumForceBalanceMetrics(model, balance);
 }
