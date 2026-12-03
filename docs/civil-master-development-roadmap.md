@@ -66,7 +66,8 @@ Work:
 - broaden benchmark families (bar/patch, cantilever, Cook membrane, Kirsch, Inglis, Lamé cylinder, L-shaped domain and mixed/interface cases as applicable);
 - separate singular QoIs from nonsingular convergence measures;
 - qualify a-posteriori estimators: distinguish heuristic ZZ/SPR indicators from residual estimators and equilibrated guaranteed bounds;
-- include element residuals, interior/material-interface traction jumps, Neumann boundary residuals and data oscillation in the estimator research plan;
+- implemented Q4 estimator v2 combines ZZ/SPR recovery, element equilibrium/body-force residuals, same-material interior jumps, material-interface traction jumps and Neumann boundary residuals; keep its status heuristic-not-certified;
+- next estimator work: add data oscillation and load/material projection, run MMS/effectivity/reliability/efficiency studies, compare with uniform refinement under matched budgets, then investigate equilibrated H(div) stress reconstruction and computable reliability constants;
 - require effectivity/reliability/efficiency evidence and independent references before promoting an estimator;
 - perform multi-level mesh convergence and observed-order studies where valid;
 - test reactions, force/moment equilibrium, residual normalization and constraint transformations;
