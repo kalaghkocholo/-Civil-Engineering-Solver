@@ -9,7 +9,8 @@ const estimate=(values:number[]):Q4StressErrorEstimate=>({
  omittedContributions:["singularity-and-data-oscillation","equilibrated-stress-reconstruction","computable-reliability-constant"],
  elements:values.map((errorEnergy,index)=>({elementId:"E"+(index+1),errorEnergy,recoveredEnergy:1,relativeError:errorEnergy})),
  totalErrorEnergy:Math.sqrt(values.reduce((sum,value)=>sum+value*value,0)),
- totalRecoveredEnergy:1,globalRelativeError:0,recoveryMethod:"Q4-linear-polynomial-SPR",
+ totalRecoveredEnergy:1,globalRelativeError:0,
+  relativeIndicatorStatus: "defined",recoveryMethod:"Q4-linear-polynomial-SPR",
  note:"test"
 });
 
