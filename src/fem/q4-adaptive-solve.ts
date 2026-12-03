@@ -194,6 +194,9 @@ export type Q4AdaptiveSolveResult = {
   stopReason: Q4AdaptiveStopReason;
   responseStability: Q4AdaptiveResponseStability;
   solverBackend: Q4AdaptiveSolverBackend;
+  /** Adaptive stopping is based on a heuristic indicator, never a certified error bound. */
+  accuracyAssessment: "heuristic-target-reached" | "stopped-before-heuristic-target" | "response-stability-not-met";
+  errorBoundCertified: false;
   note: string;
 };
 
@@ -349,8 +352,16 @@ export function solveQ4Adaptive(
   }
 
   const responseStability = assessAdaptiveResponseStability(history, targetResponseChange);
+  const heuristicIndicatorTargetReached = errorEstimate.globalRelativeError <= target;
+  const accuracyAssessment = !heuristicIndicatorTargetReached
+    ? "stopped-before-heuristic-target" as const
+    : requireResponseStability && responseStability.status !== "stable"
+      ? "response-stability-not-met" as const
+      : "heuristic-target-reached" as const;
   return {
     model, solve, errorEstimate, refinementLevels, history, cyclesCompleted, stopReason, responseStability, solverBackend,
-    note: "Multi-cycle adaptive Q4 linear-static solve completed using the " + solverBackend + " backend. History records the initial mesh (cycle 0) and every solved refined mesh. Stopping uses a heuristic SPR-plus-interior-traction-jump indicator, optional four-level response stability, stagnation, user limits, or the selected solver's DOF ceiling. Local refinement is nonuniform, so response stability is not a Richardson/GCI estimate and neither indicator is a certified error bound or proof of physical validity."
+    accuracyAssessment,
+    errorBoundCertified: false,
+    note: "Multi-cycle adaptive Q4 linear-static solve completed using the " + solverBackend + " backend. History records the initial mesh (cycle 0) and every solved refined mesh. Stopping uses heuristic estimator q4-zz-spr-interior-jump-v1, optional four-level response stability, stagnation, user limits, or the selected solver's DOF ceiling. The machine-readable accuracyAssessment reports only whether the heuristic target was reached; errorBoundCertified is always false. Local refinement is nonuniform, so response stability is not a Richardson/GCI estimate and neither indicator is a certified error bound or proof of physical validity."
   };
 }
