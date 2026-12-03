@@ -1,0 +1,141 @@
+name: Optional numerical evidence suite
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  numerical-studies:
+    name: ${{ matrix.label }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Inglis production
+            flag: RUN_INGLIS_PRODUCTION
+            test_file: src/fem/benchmarks/q4-inglis-production.test.ts
+            artifact: inglis-production
+          - label: Inglis achieved DOF budget
+            flag: RUN_INGLIS_DOF_BUDGET_PRODUCTION
+            test_file: src/fem/benchmarks/q4-inglis-dof-budget-production.test.ts
+            artifact: inglis-dof-budget
+          - label: Q4 locking study
+            flag: RUN_Q4_LOCKING_STUDY
+            test_file: src/fem/benchmarks/q4-locking-study-production.test.ts
+            artifact: q4-locking
+          - label: Q4 sparse solver comparison
+            flag: RUN_Q4_SOLVER_COMPARISON
+            test_file: src/fem/benchmarks/q4-sparse-solver-comparison-production.test.ts
+            artifact: q4-sparse-solver-comparison
+          - label: Q4 sparse ordering
+            flag: RUN_Q4_ORDERING_PRODUCTION
+            test_file: src/fem/benchmarks/q4-sparse-ordering-production.test.ts
+            artifact: q4-sparse-ordering
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Run opt-in numerical study
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts
+          env "${{ matrix.flag }}=1" npx vitest run "${{ matrix.test_file }}" --reporter=verbose --no-color 2>&1 | tee "artifacts/${{ matrix.artifact }}.log"
+      - name: Upload numerical evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.artifact }}-${{ github.sha }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 90
+
+  suitesparse-amd-wasm:
+    name: SuiteSparse AMD WASM integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Install native build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes build-essential python3-venv
+          python3 -m venv "$RUNNER_TEMP/cmake-tools"
+          "$RUNNER_TEMP/cmake-tools/bin/python" -m pip install --disable-pip-version-check cmake==3.31.6 ninja==1.13.2
+          echo "$RUNNER_TEMP/cmake-tools/bin" >> "$GITHUB_PATH"
+      - name: Install pinned Emscripten SDK
+        shell: bash
+        run: |
+          git clone --filter=blob:none --no-checkout --depth=1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          git -C "$RUNNER_TEMP/emsdk" fetch --depth=1 origin a7c808831a666cc903fedb906c171a718cd97341
+          git -C "$RUNNER_TEMP/emsdk" checkout --detach a7c808831a666cc903fedb906c171a718cd97341
+          "$RUNNER_TEMP/emsdk/emsdk" install 7.0.1
+          "$RUNNER_TEMP/emsdk/emsdk" activate 7.0.1
+          echo "EMSDK=$RUNNER_TEMP/emsdk" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/emsdk" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/emsdk/upstream/emscripten" >> "$GITHUB_PATH"
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 26.13.1
+      - name: Pin npm package manager
+        run: npm install --global npm@10.9.9
+      - name: Build native reference and AMD WebAssembly
+        run: |
+          NODE_BIN="$(dirname "$(command -v node)")"
+          source "$EMSDK/emsdk_env.sh"
+          export PATH="$NODE_BIN:$PATH"
+          export CIVIL_AMD_WASM_OUT_DIR="$GITHUB_WORKSPACE/public/wasm"
+          export CIVIL_AMD_WORK_DIR="$RUNNER_TEMP/civil-amd-build"
+          mkdir -p artifacts
+          set -o pipefail
+          bash wasm/suitesparse-amd/build.sh 2>&1 | tee artifacts/amd-build.log
+      - name: Run AMD integration tests
+        env:
+          RUN_SUITE_SPARSE_AMD_INTEGRATION: "1"
+          CIVIL_AMD_WASM_MODULE: ${{ github.workspace }}/public/wasm/suitesparse-amd.mjs
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+          set -o pipefail
+          npx vitest run src/fem/suitesparse-amd-adapter.test.ts src/fem/suitesparse-amd-wasm-runtime.test.ts src/fem/suitesparse-amd-wasm.test.ts src/fem/suitesparse-amd.worker.test.ts src/fem/suitesparse-amd-solver.test.ts src/fem/sparse-cholesky.test.ts src/fem/suitesparse-amd-wasm.integration.test.ts src/fem/benchmarks/q4-sparse-direct-verification.test.ts src/fem/benchmarks/q4-suitesparse-amd.integration.test.ts src/fem/solver-manager.test.ts --reporter=verbose --no-color 2>&1 | tee artifacts/amd-integration.log
+      - name: Install pinned Playwright and Chromium
+        run: |
+          npm install --no-save --package-lock=false playwright@1.65.1
+          npx playwright install --with-deps chromium
+      - name: Start Vite server for browser Worker smoke
+        run: |
+          npm run dev -- --host 127.0.0.1 --port 4174 --strictPort > "$RUNNER_TEMP/vite-amd.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/vite-amd.pid"
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4174/wasm/suitesparse-amd/browser-smoke.html > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/vite-amd.log"
+          exit 1
+      - name: Execute actual SuiteSparse AMD WASM in Chromium module Worker
+        run: node wasm/suitesparse-amd/run-browser-smoke.mjs
+      - name: Stop Vite server
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/vite-amd.pid" ]; then kill "$(cat "$RUNNER_TEMP/vite-amd.pid")" || true; fi
+      - name: Upload AMD build and integration evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: suitesparse-amd-optional-evidence-${{ github.sha }}
+          path: |
+            public/wasm
+            dist/wasm
+            artifacts/
+            ${{ runner.temp }}/vite-amd.log
+          if-no-files-found: warn
+          retention-days: 90
