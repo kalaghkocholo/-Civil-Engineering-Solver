@@ -8,6 +8,7 @@ import { solveQ4WithManagedSolver } from "./solver-manager";
 import { q4ShapeFunctions } from "./q4-element";
 import { computeQ8ElementMatrices, evaluateQ8ElementStateAtNaturalPoint, q8ShapeFunctions } from "./q8-element";
 import { solveQ8_2D } from "./q8-global";
+import { computePlanarContinuumForceBalanceMetrics } from "./equilibrium";
 import {
   isSolverRequestSupported, validateSolverRequest,
   type SolverCapabilities, type SolverEngineAdapter, type SolverRequest,
@@ -98,7 +99,8 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
         entityId, location: "gauss-point" as const,
         components: { xx: state.strain.ex, yy: state.strain.ey, xy: state.strain.gammaXY }
       }));
-      data = normalizeResult(result, stresses, strains, request, startedAt);
+      const forceBalanceReference = computePlanarContinuumForceBalanceMetrics(model, result.forceBalance).referenceForce;
+      data = normalizeResult({ ...result, forceBalanceReference }, stresses, strains, request, startedAt);
       data.elementResults = Object.entries(result.elements).map(([entityId, state]) => {
         const element = model.elements.find(item => item.id === entityId)!;
         const nodes = element.nodes.map(id => model.nodes.find(node => node.id === id)!);
@@ -177,7 +179,8 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
         });
         elementResults.push({ entityId: elementId, measure: state.area, integrationPoints });
       }
-      data = normalizeResult(result, stresses, strains!, request, startedAt);
+      const forceBalanceReference = computePlanarContinuumForceBalanceMetrics(model, result.forceBalance).referenceForce;
+      data = normalizeResult({ ...result, forceBalanceReference }, stresses, strains!, request, startedAt);
       data.elementResults = elementResults;
       data.elementFormulation = result.elementFormulation;
       data.solverSelection = result.solverSelection;
