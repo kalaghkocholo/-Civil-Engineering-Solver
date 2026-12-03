@@ -51,6 +51,17 @@ function largeAffineQ4(divisions: number): PlaneStressQ4Model {
 }
 
 describe("TypeScript continuum engine adapter", () => {
+  it("does not silently reinterpret the Rust-only sparse LU preference", async () => {
+    const result = await new TypeScriptContinuumSolverAdapter().solve({
+      ...request,
+      requestId: "adapter-rust-lu-isolation",
+      solverPreferences: { algorithm: "sparse-direct-lu" }
+    });
+    expect(result.status).toBe("failed");
+    expect(result.diagnostics.some(item => item.severity === "error"
+      && item.message.includes("experimental Rust Q4 bridge"))).toBe(true);
+  });
+
   it("solves CST through the contract and round-trips its constant-strain centroid state", async () => {
     const ex = 1e-4, ey = -2e-4, gammaXY = 3e-4;
     const coordinates = [
