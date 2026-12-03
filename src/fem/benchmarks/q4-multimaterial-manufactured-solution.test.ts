@@ -35,6 +35,48 @@ describe("Q4 two-material plane-strain manufactured solution", () => {
     console.info("Q4_MULTI_MATERIAL_MMS_EFFECTIVITY=" + JSON.stringify(rows));
   }, 30_000);
 
+  it("keeps relative force balance stable across load and stiffness scales", () => {
+    const scaleCases = [
+      { loadScale: 1e-6, stiffnessScale: 1 },
+      { loadScale: 1, stiffnessScale: 1 },
+      { loadScale: 1e6, stiffnessScale: 1 },
+      { loadScale: 1, stiffnessScale: 1e-3 },
+      { loadScale: 1, stiffnessScale: 1e3 },
+      { loadScale: 1e6, stiffnessScale: 1e3 }
+    ];
+    const observations = scaleCases.map(scales => ({
+      scales,
+      rows: runQ4MultiMaterialMmsStudy([4, 8], scales)
+    }));
+    for (const observation of observations) {
+      for (const row of observation.rows) {
+        expect(row.forceBalanceReference).toBeGreaterThan(0);
+        expect(row.relativeForceBalance).not.toBeNull();
+        expect(Number.isFinite(row.relativeForceBalance)).toBe(true);
+        expect(row.relativeForceBalance!).toBeLessThanOrEqual(1e-10);
+        expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
+      }
+    }
+    console.info("Q4_MULTI_MATERIAL_FORCE_BALANCE_SCALE_STUDY=" + JSON.stringify(
+      observations.map(item => ({
+        scales: item.scales,
+        rows: item.rows.map(row => ({
+          divisions: row.divisions,
+          absoluteForceBalance: row.forceBalance,
+          referenceForce: row.forceBalanceReference,
+          relativeForceBalance: row.relativeForceBalance,
+          solverRelativeResidual: row.relativeResidual
+        }))
+      }))
+    ));
+  }, 30_000);
+
+  it("rejects non-positive or non-finite load and stiffness scales", () => {
+    expect(() => createQ4MultiMaterialMmsModel(4, { loadScale: 0 })).toThrow(/scales must be finite and positive/);
+    expect(() => createQ4MultiMaterialMmsModel(4, { stiffnessScale: Number.NaN })).toThrow(/scales must be finite and positive/);
+    expect(() => runQ4MultiMaterialMmsStudy([4, 8], { loadScale: -1 })).toThrow(/scales must be finite and positive/);
+  });
+
   it("keeps the material interface aligned and assigns both material regions", () => {
     const model = createQ4MultiMaterialMmsModel(4);
     const materials = new Set(model.elements.map(element => element.material));
