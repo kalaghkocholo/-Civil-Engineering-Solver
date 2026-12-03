@@ -59,12 +59,12 @@ function exactDisplacementX(x: number, loadScale: number, stiffnessScale: number
       + (stressIntegral(x, loadScale) - interfaceIntegral) / rightModulus;
 }
 
-function exactStress(x: number, materialId: string, loadScale: number): {
+function exactStress(x: number, materialId: string, loadScale: number, stiffnessScale: number): {
   sx: number; sy: number; sz: number; txy: number;
 } {
   const material = MATERIALS.find(item => item.id === materialId);
   if (!material) throw new Error(`Multi-material MMS cannot find material ${materialId}.`);
-  const { lambda, mu } = planeStrainLame(material.E, material.nu);
+  const { lambda, mu } = planeStrainLame(material.E * stiffnessScale, material.nu);
   const strainX = loadScale * (SIGMA_0 + STRESS_GRADIENT * x) / (lambda + 2 * mu);
   return {
     sx: loadScale * (SIGMA_0 + STRESS_GRADIENT * x),
@@ -145,7 +145,7 @@ function computeExactStressErrorEnergy(
         (1 - xi) * (1 + eta) / 4
       ];
       const x = vertices.reduce((sum, node, index) => sum + shape[index] * node.x, 0);
-      const exact = exactStress(x, element.material, loadScale);
+      const exact = exactStress(x, element.material, loadScale, model.materials.find(item => item.id === element.material)!.E / MATERIALS.find(item => item.id === element.material)!.E);
       const dx = point.stress.sx - exact.sx;
       const dy = point.stress.sy - exact.sy;
       const dz = point.stress.sz - exact.sz;
