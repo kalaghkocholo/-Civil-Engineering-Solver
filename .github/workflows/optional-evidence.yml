@@ -106,7 +106,7 @@ jobs:
           npm run typecheck
           npm run build
           set -o pipefail
-          npx vitest run src/fem/suitesparse-amd-adapter.test.ts src/fem/suitesparse-amd-wasm-runtime.test.ts src/fem/suitesparse-amd-wasm.test.ts src/fem/suitesparse-amd.worker.test.ts src/fem/suitesparse-amd-solver.test.ts src/fem/sparse-cholesky.test.ts src/fem/suitesparse-amd-wasm.integration.test.ts src/fem/benchmarks/q4-sparse-direct-verification.test.ts src/fem/benchmarks/q4-suitesparse-amd.integration.test.ts src/fem/solver-manager.test.ts --reporter=verbose --no-color 2>&1 | tee artifacts/amd-integration.log
+          npx vitest run src/fem/suitesparse-amd-adapter.test.ts src/fem/suitesparse-amd-wasm-runtime.test.ts src/fem/suitesparse-amd-wasm.test.ts src/fem/suitesparse-amd-wasm.worker.test.ts src/fem/suitesparse-amd-solver.test.ts src/fem/sparse-cholesky.test.ts src/fem/suitesparse-amd-wasm.integration.test.ts src/fem/benchmarks/q4-sparse-direct-verification.test.ts src/fem/benchmarks/q4-suitesparse-amd.integration.test.ts src/fem/solver-manager.test.ts --reporter=verbose --no-color 2>&1 | tee artifacts/amd-integration.log
       - name: Install pinned Playwright and Chromium
         run: |
           npm install --no-save --package-lock=false playwright@1.65.1
