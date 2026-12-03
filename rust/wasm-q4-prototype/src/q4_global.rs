@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use faer::sparse::linalg::solvers::{Llt, SymbolicLlt};
+use faer::sparse::linalg::solvers::{Lu, Llt, SymbolicLlt, SymbolicLu};
 use faer::sparse::{SparseColMat, Triplet};
 use faer::prelude::Solve;
 use faer::{Mat, Side};
@@ -137,6 +137,9 @@ pub struct Q4GlobalElementResult {
 
 #[derive(Clone, Debug)]
 pub struct Q4GlobalSolveResult {
+    pub solver_method: &'static str,
+    pub matrix_class: &'static str,
+    pub matrix_class_basis: &'static str,
     pub displacements: Vec<Q4GlobalDisplacement>,
     pub reactions: Vec<Q4GlobalReaction>,
     pub element_results: Vec<Q4GlobalElementResult>,
@@ -647,10 +650,27 @@ pub fn solve_q4_plane_strain_bbar_global(
     solve_q4_global(model, Q4GlobalFormulation::PlaneStrainBbar, options)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Q4GlobalSolverAlgorithm {
+    SparseLlt,
+    SparseLu,
+}
+
 pub fn solve_q4_global(
     model: &Q4GlobalModel,
     formulation: Q4GlobalFormulation,
     options: Q4GlobalSolveOptions,
+) -> Result<Q4GlobalSolveResult, String> {
+    solve_q4_global_with_algorithm(model, formulation, options, Q4GlobalSolverAlgorithm::SparseLlt)
+}
+
+/// Explicit sparse-LU path for invertible systems that are not suitable for LLT.
+/// LU success does not establish positive definiteness or structural stability.
+pub fn solve_q4_global_with_algorithm(
+    model: &Q4GlobalModel,
+    formulation: Q4GlobalFormulation,
+    options: Q4GlobalSolveOptions,
+    algorithm: Q4GlobalSolverAlgorithm,
 ) -> Result<Q4GlobalSolveResult, String> {
     let (node_indices, material_indices) = validate_model(model, options)?;
     let dof_count = model.nodes.len() * 2;
@@ -733,9 +753,9 @@ pub fn solve_q4_global(
     for entry in &entries {
         match (free_index[entry.row], free_index[entry.column]) {
             (Some(row), Some(column)) => {
-                if row <= column {
-                    reduced_triplets.push(Triplet::new(row, column, entry.value));
-                }
+                // Keep the full reduced matrix: LLT reads its declared upper
+                // triangle, while pivoted sparse LU requires both triangles.
+                reduced_triplets.push(Triplet::new(row, column, entry.value));
             }
             (Some(row), None) => {
                 if let Some(prescribed_value) = fixed_values[entry.column] {
@@ -757,17 +777,30 @@ pub fn solve_q4_global(
             &reduced_triplets,
         )
         .map_err(|error| format!("failed to assemble reduced sparse stiffness: {error:?}"))?;
-    let symbolic = SymbolicLlt::try_new(reduced_matrix.symbolic(), Side::Upper)
-        .map_err(|error| format!("sparse symbolic LLT failed: {error:?}"))?;
-    let factor = Llt::try_new_with_symbolic(symbolic, reduced_matrix.as_ref(), Side::Upper)
-        .map_err(|error| {
-            format!(
-                "reduced stiffness is not positive definite; check supports and connectivity: {error:?}"
-            )
-        })?;
-
-    let mut rhs_matrix = Mat::from_fn(free_dof_count, 1, |row, _| reduced_rhs[row]);
-    factor.solve_in_place(rhs_matrix.as_mut());
+    let (mut rhs_matrix, solver_method, matrix_class, matrix_class_basis) = match algorithm {
+        Q4GlobalSolverAlgorithm::SparseLlt => {
+            let symbolic = SymbolicLlt::try_new(reduced_matrix.symbolic(), Side::Upper)
+                .map_err(|error| format!("sparse symbolic LLT failed: {error:?}"))?;
+            let factor = Llt::try_new_with_symbolic(symbolic, reduced_matrix.as_ref(), Side::Upper)
+                .map_err(|error| {
+                    format!(
+                        "reduced stiffness is not positive definite; check supports and connectivity or explicitly request sparse-direct-lu: {error:?}"
+                    )
+                })?;
+            let mut rhs = Mat::from_fn(free_dof_count, 1, |row, _| reduced_rhs[row]);
+            factor.solve_in_place(rhs.as_mut());
+            (rhs, "faer-sparse-llt", "spd", "factorization-observed")
+        }
+        Q4GlobalSolverAlgorithm::SparseLu => {
+            let symbolic = SymbolicLu::try_new(reduced_matrix.symbolic())
+                .map_err(|error| format!("sparse symbolic LU failed: {error:?}"))?;
+            let factor = Lu::try_new_with_symbolic(symbolic, reduced_matrix.as_ref())
+                .map_err(|error| format!("sparse numeric LU factorization failed: {error:?}"))?;
+            let mut rhs = Mat::from_fn(free_dof_count, 1, |row, _| reduced_rhs[row]);
+            factor.solve_in_place(rhs.as_mut());
+            (rhs, "faer-sparse-lu", "unknown", "unknown")
+        }
+    };
     let mut displacement = vec![0.0; dof_count];
     for dof in 0..dof_count {
         if let Some(value) = fixed_values[dof] {
@@ -777,7 +810,7 @@ pub fn solve_q4_global(
         }
     }
     if displacement.iter().any(|value| !value.is_finite()) {
-        return Err("sparse LLT produced a non-finite displacement".to_string());
+        return Err(format!("{solver_method} produced a non-finite displacement; the reduced matrix may be singular or numerically unusable"));
     }
 
     let mut internal_forces = vec![0.0; dof_count];
@@ -952,6 +985,9 @@ pub fn solve_q4_global(
         .collect();
 
     Ok(Q4GlobalSolveResult {
+        solver_method,
+        matrix_class,
+        matrix_class_basis,
         displacements,
         reactions,
         element_results,
@@ -1112,6 +1148,47 @@ mod tests {
             absolute_residual_tolerance_n: 1.0e-9,
             force_balance_relative_tolerance: 1.0e-10,
             moment_balance_relative_tolerance: 1.0e-10,
+        }
+    }
+
+    #[test]
+    fn sparse_lu_solves_an_invertible_symmetric_indefinite_system() {
+        // [0 1] [x0] = [2] has the exact solution [3, 2].
+        // This verifies the LU backend on an invertible indefinite matrix;
+        // it does not assert that an FEM equilibrium is structurally stable.
+        let matrix = SparseColMat::<usize, f64>::try_new_from_triplets(
+            2, 2, &[
+                Triplet::new(0, 1, 1.0),
+                Triplet::new(1, 0, 1.0),
+            ],
+        ).unwrap();
+        let symbolic = SymbolicLu::try_new(matrix.symbolic()).unwrap();
+        let factor = Lu::try_new_with_symbolic(symbolic, matrix.as_ref()).unwrap();
+        let mut rhs = Mat::from_fn(2, 1, |row, _| if row == 0 { 2.0 } else { 3.0 });
+        factor.solve_in_place(rhs.as_mut());
+        assert!((rhs[(0, 0)] - 3.0).abs() < 1.0e-12);
+        assert!((rhs[(1, 0)] - 2.0).abs() < 1.0e-12);
+    }
+
+    #[test]
+    fn explicit_sparse_lu_matches_llt_for_a_qualified_q4_patch() {
+        let (model, _) = two_element_patch_model();
+        let llt = solve_q4_global(
+            &model, Q4GlobalFormulation::PlaneStress, load_test_options()
+        ).unwrap();
+        let lu = solve_q4_global_with_algorithm(
+            &model, Q4GlobalFormulation::PlaneStress, load_test_options(),
+            Q4GlobalSolverAlgorithm::SparseLu
+        ).unwrap();
+        assert_eq!(lu.solver_method, "faer-sparse-lu");
+        assert_eq!(lu.matrix_class, "unknown");
+        assert_eq!(lu.matrix_class_basis, "unknown");
+        assert!(lu.converged);
+        assert!((lu.relative_residual - llt.relative_residual).abs() < 1.0e-10);
+        for (a, b) in lu.displacements.iter().zip(&llt.displacements) {
+            assert_eq!(a.node_id, b.node_id);
+            assert!((a.ux_m - b.ux_m).abs() < 1.0e-12);
+            assert!((a.uy_m - b.uy_m).abs() < 1.0e-12);
         }
     }
 
