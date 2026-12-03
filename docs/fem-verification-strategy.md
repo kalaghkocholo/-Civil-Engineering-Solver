@@ -1,0 +1,81 @@
+# FEM verification strategy
+
+## Why verification layers are kept separate
+
+This project distinguishes:
+- **Software quality assurance (SQA):** version control, review, unit/component/system tests, regression tests and repeatable CI.
+- **Code verification:** evidence that a numerical implementation represents its stated mathematical formulation, using exact/simple-load/patch tests and manufactured solutions.
+- **Solution verification:** estimates of numerical error for a particular calculation when an exact solution is unavailable; this includes algebraic, discretization and round-off effects.
+- **Validation:** comparison of a verified mathematical model with physical measurements or trusted experiments.
+
+A code-to-code comparison is useful SQA and differential evidence, but it does not independently establish physical correctness. Verification should precede validation.
+
+## Test layers and application to Civil
+
+| Layer | Required evidence | Civil implementation / current boundary |
+|---|---|---|
+| Input and load mapping | Each load type is checked independently against exact equivalent nodal loads or reactions | Q4 body-force and edge-traction contract tests; an exact single-element reaction test covers one regular geometry and uniform horizontal actions |
+| Element formulation | Constant-strain patch and simple-load tests, including non-rectangular patches | Existing Q4/CST/truss patch and manufactured-solution families; distorted multi-element coverage is still limited |
+| Linear algebra | Matrix-class assumptions, finite residuals, conditioning and solver failure behavior | Sparse LLT default, explicit experimental LU, residual and condition diagnostics; a successful factorization alone is not a stability certificate |
+| Global equilibrium | Force and moment residuals normalized by independent source magnitudes | Scale-aware force and moment diagnostics are reported separately from the reduced-system residual |
+| Code verification | Exact/MMS comparisons over multiple mesh levels and observed-order evidence | Q4 and Q8 MMS families; distorted Q4 MMS is being expanded from three to four levels |
+| Solution verification | Cell-wise residual contributions, effectivity and refinement studies | Q4 residual-v2 estimator and adaptive-vs-uniform studies; it remains heuristic and is not certified |
+| Differential / platform | Same contract and physical cases through independent engines and browser runtimes | TypeScript/Rust comparison and Chromium/Firefox/WebKit Worker smoke; parity is not a substitute for exact references |
+| Release assurance | Reproducible CI, production build and explicit supported-scope gate | GitHub Actions validation; unsupported formulations remain rejected rather than silently substituted |
+
+## Load-mapping protocol
+
+For every new load type and element family, prefer a dedicated fixture with:
+1. one element or a very small patch;
+2. one load type at a time, then a combined-load case;
+3. a simple exact resultant and line of action;
+4. prescribed displacements sufficient to remove rigid-body modes;
+5. reactions compared with analytical equivalent nodal loads;
+6. independent checks of total force and moment.
+
+The current Q4 uniform-load test uses a unit square, 0.01 m thickness, 100 Pa top-edge x-traction and 2 N/m³ x-body force. Its expected total force is 1.02 N and its applied moment about the origin is -1.01 N·m. The solver currently rejects zero-free-DOF models, so the test retains one unloaded y DOF while the x-load reactions remain fully determined. See [Q4 distributed-load verification](q4-distributed-load-verification.md).
+
+Future load qualification must add: vertical and oblique tractions, all four edge orientations, pressure-normal loads, nonuniform traction interpolation, multiple elements, distorted elements, and independent body-force/traction superposition.
+
+## MMS and convergence protocol
+
+For each formulation and materially distinct mesh family:
+- use a smooth exact or manufactured field and derive source terms analytically;
+- measure displacement, strain-energy and stress errors in suitable norms;
+- report mesh size, DOFs, algebraic residual, force balance and moment balance separately;
+- use at least four mesh levels for an observed-order study;
+- fit only within a defensible asymptotic range and report the raw per-level errors;
+- keep regular, distorted and random mesh families separate;
+- do not impose a theoretical order on a mesh family before its geometry and approximation regime justify it.
+
+A fitted slope or a decreasing error sequence is evidence, not by itself a proof of asymptotic convergence. MMS verifies implementation against a mathematical field; it is not experimental validation.
+
+## Adaptive error estimation protocol
+
+Keep the solve-estimate-mark-refine cycle explicit. For Q4, report volume equilibrium residuals, same-material interior traction jumps, material-interface traction jumps and Neumann-boundary traction residuals separately. Check the estimator against exact energy/stress errors on MMS families and report effectivity indices. Compare adaptive and uniform refinement at equal or transparently reported DOF budgets using the same physical quantity of interest.
+
+Do not require a global estimator to decrease monotonically after every refinement step, and do not call a heuristic estimator reliable or certified solely because one family has a stable effectivity index. Singularities, material interfaces, distorted meshes, boundary conditions and estimator constants require separate evidence.
+
+## Solver and browser differential protocol
+
+Keep these quantities distinct:
+- reduced-system relative residual;
+- global force imbalance and its load-based reference;
+- global moment imbalance and its characteristic-length reference;
+- condition estimate;
+- discretization error.
+
+For each browser runtime, verify the actual Worker contract, finite outputs, CSP-compatible loading, WASM memory bounds and a representative set of physical load cases. Resource measurements must identify what is measured: browser page heap is not Worker heap, and summed process RSS can double-count shared pages. Record the runtime and browser version with every benchmark artifact.
+
+## Sources and standards of practice
+
+- SIMULIA, *Abaqus 2025 FD04 Verification Guide*, especially element simple-load tests, element-loading options and patch tests: https://docs.software.vt.edu/abaqusv2025/English/SIMAPDFResources/VERIFICATION.pdf
+- Idaho National Laboratory, BISON, *Verification*: https://mooseframework.inl.gov/bison/assessment/verification.html
+- MOOSE, *Code Verification with MOOSE*: https://mooseframework.inl.gov/getting_started/examples_and_tutorials/tutorial03_verification/presentation/index.html
+- deal.II, *Step 50* residual-based cell-wise error estimation: https://www.dealii.org/9.7.0/doxygen/deal.II/step_50.html
+- deal.II, *Step 6* solve-estimate-mark-refine workflow: https://www.dealii.org/9.4.1/doxygen/deal.II/step_6.html
+- ANSYS Mechanical APDL, *Structural Analysis Guide*, convergence criteria for force and moment equilibrium: https://ansyshelp.ansys.com/public/Views/Secured/corp/v252/en/pdf/ANSYS_Mechanical_APDL_Structural_Analysis_Guide.pdf
+
+## Current limitations
+
+This protocol does not certify Civil as a general-purpose structural analysis package. Current qualified scope remains limited to the documented element families and cases. Experimental validation, broader mesh families, additional load interpolation cases, and independent benchmark comparisons remain necessary before widening scope.
