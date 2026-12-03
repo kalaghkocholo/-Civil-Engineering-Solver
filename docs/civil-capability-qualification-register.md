@@ -258,3 +258,19 @@ For every capability-affecting change, update:
 - source tests and actual workflow/artifact references.
 
 Do not advance a status merely because code compiles, a UI control exists, a solver converges, or a test file is present.
+
+
+## 6. Q4 adaptive evidence update — 2026-12-03
+
+**Evidence commit:** `5c236160a8a276681f90a0ad812364339526565b`  
+**Workflow:** [CI run 47187428409](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47187428409) — successful TypeScript validation, unit/integration tests and production bundle; 646 tests passed and 7 skipped. Skipped opt-in tests remain unqualified by this run.
+
+### Q4-ADAPT addendum
+
+- **Current status remains:** implemented, case-bounded / heuristic; not certified and not a general-purpose goal-oriented adaptive solver.
+- **Estimator calibration:** regular structured quadratic plane-stress MMS produced effectivity indices 4.5732, 4.8987, 5.0536 and 5.1292 for 2×2 through 16×16 meshes. This is one homogeneous all-Dirichlet family and is not a reliability proof.
+- **Global Dörfler Kirsch diagnostic:** base QoI error 0.40962 (64 DOFs), one-cycle adaptive 0.58742 (114 DOFs), uniform 0.38643 (224 DOFs).
+- **Critical-zone diagnostic:** global marking selected 4 elements and gave QoI error 0.39083 (84 DOFs); critical-zone marking selected 5 elements, all inside the prescribed zone, and gave QoI error 0.43921 (92 DOFs); uniform gave 0.36526. Zone coverage improved, target QoI error did not.
+- **Interpretation:** these measurements do not support a claim that the current heuristic reliably improves the target stress QoI. They also do not establish that critical-zone marking is generally worse; more matched-budget studies are required.
+- **Promotion decision:** do not promote Q4-ADAPT to certified estimator, goal-oriented adaptivity, or broadly qualified adaptive accuracy. Preserve `heuristic-not-certified`, `guaranteedUpperBound=false`, and `errorBoundCertified=false`.
+- **Required next evidence:** distorted-mesh MMS with exact stress error; independent tests of material-interface and Neumann residual terms; additional load/geometry families; multiple refinement cycles; matched-DOF comparisons; explicit singularity handling and data-oscillation treatment; independent review of estimator theory and assumptions.
