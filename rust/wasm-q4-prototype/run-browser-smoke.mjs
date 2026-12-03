@@ -131,8 +131,15 @@ try {
   if (!skipResourceBenchmark) {
     assert.equal(envelopes.resourceBenchmark.measurements.length, 3);
   }
-  assert.equal(envelopes.crossEngineParity.length, 3,
-    "Three Rust/TypeScript parity cases must be included in the production browser evidence.");
+  assert.equal(envelopes.multiElement?.status, "completed");
+  assert.equal(envelopes.multiElement.results.displacements.length, 9);
+  assert.equal(envelopes.multiElement.results.stresses.length, 16);
+  assert.equal(envelopes.multiElement.results.strains.length, 16);
+  assert.equal(envelopes.multiElement.results.elementResults.length, 4);
+  assert.ok(envelopes.multiElement.results.elementResults.every(element =>
+    element.integrationPoints.length === 4));
+  assert.equal(envelopes.crossEngineParity.length, 4,
+    "Three single-element cases and one 2x2 multi-element Rust/TypeScript parity case are required.");
   for (const parity of envelopes.crossEngineParity) {
     assert.ok(parity.comparedQuantities >= 50,
       "Each cross-engine case must compare displacements, reactions, Gauss states, energy and equilibrium.");
