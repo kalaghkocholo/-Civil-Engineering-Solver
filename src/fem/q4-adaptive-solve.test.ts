@@ -50,10 +50,10 @@ function structuredQ4Grid(divisions: number): PlaneStressQ4Model {
 }
 
 const estimate: Q4StressErrorEstimate = {
-  estimatorId: "q4-zz-spr-interior-jump-v1",
+  estimatorId: "q4-zz-spr-residual-v2",
   evidenceStatus: "heuristic-not-certified",
   guaranteedUpperBound: false,
-  omittedContributions: ["boundary-traction-residual", "material-interface-traction-jump", "body-force-equilibrium-residual", "singularity-and-data-oscillation"],
+  omittedContributions: ["singularity-and-data-oscillation", "equilibrated-stress-reconstruction", "computable-reliability-constant"],
   elements: [
     { elementId: "Q1", errorEnergy: 10, recoveredEnergy: 20, relativeError: 0.5 },
     { elementId: "Q2", errorEnergy: 1, recoveredEnergy: 20, relativeError: 0.05 }
