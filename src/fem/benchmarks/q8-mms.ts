@@ -59,6 +59,7 @@ export type Q8MmsStudyRow = {
   displacementObservedOrder: number | null;
   strainEnergyObservedOrder: number | null;
   stressObservedOrder: number | null;
+  forceBalanceReference: number;
   forceBalanceRelative: number;
   momentBalanceRelative: number;
   solverRelativeResidual: number;
@@ -687,8 +688,9 @@ export function runQ8MmsStudy(
       displacementObservedOrder: null as number | null,
       strainEnergyObservedOrder: null as number | null,
       stressObservedOrder: null as number | null,
-      forceBalanceRelative: result.forceBalance.resultant
-        / (YOUNGS_MODULUS * AMPLITUDE * THICKNESS * LENGTH),
+      forceBalanceReference: result.forceBalanceReference,
+      forceBalanceRelative: result.relativeForceBalance
+        ?? (result.forceBalance.resultant === 0 ? 0 : Number.MAX_SAFE_INTEGER),
       momentBalanceRelative: Math.abs(result.momentBalance.residual)
         / (YOUNGS_MODULUS * AMPLITUDE * THICKNESS * LENGTH ** 2),
       solverRelativeResidual: result.solver.relativeResidual,
