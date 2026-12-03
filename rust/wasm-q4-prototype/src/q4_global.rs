@@ -2380,14 +2380,19 @@ mod tests {
             ux_m: Some(0.0),
             uy_m: Some(0.0),
         }];
-        let error = solve_q4_plane_stress_global(&model, Q4GlobalSolveOptions {
+        let options = Q4GlobalSolveOptions {
             max_dof: 100,
             relative_residual_tolerance: 1.0e-10,
             absolute_residual_tolerance_n: 1.0e-7,
             force_balance_relative_tolerance: 1.0e-10,
             moment_balance_relative_tolerance: 1.0e-10,
-        }).unwrap_err();
-        assert!(error.contains("1 rigid-body mode(s)"), "unexpected error: {error}");
+        };
+        for algorithm in [Q4GlobalSolverAlgorithm::SparseLlt, Q4GlobalSolverAlgorithm::SparseLu] {
+            let error = solve_q4_global_with_algorithm(
+                &model, Q4GlobalFormulation::PlaneStress, options, algorithm
+            ).unwrap_err();
+            assert!(error.contains("1 rigid-body mode(s)"), "unexpected error for {algorithm:?}: {error}");
+        }
     }
 
     #[test]
