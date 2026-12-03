@@ -19,6 +19,12 @@ describe("Q4 stress-error recovery indicator",()=>{
   expect(estimate.globalRelativeError).toBeCloseTo(0,9);
   expect(estimate.elements.every(row=>row.errorEnergy<1e-5)).toBe(true);
   expect(estimate.totalRecoveredEnergy).toBeGreaterThan(0);
+  expect(estimate).toMatchObject({
+    estimatorId: "q4-zz-spr-interior-jump-v1",
+    evidenceStatus: "heuristic-not-certified",
+    guaranteedUpperBound: false
+  });
+  expect(estimate.omittedContributions).toContain("material-interface-traction-jump");
  });
  it("detects inter-element stress variation after nodal patch averaging",()=>{
   const estimate=estimateQ4StressError(twoElementPatch(),result(10e6,12e6));
