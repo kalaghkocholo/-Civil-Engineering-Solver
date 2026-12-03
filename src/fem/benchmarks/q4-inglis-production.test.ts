@@ -1,3 +1,4 @@
+// Dedicated evidence workflow: intentionally excluded from the default CI test pass.
 declare const process: { env: Record<string, string | undefined> };
 import { describe, expect, it } from "vitest";
 import { runQ4InglisAdaptiveBudgetStudy } from "./q4-inglis-adaptive-study";
