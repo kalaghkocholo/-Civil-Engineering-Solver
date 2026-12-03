@@ -1378,6 +1378,27 @@ mod tests {
         lower_nonzeros + upper_nonzeros - dimension
     }
 
+    fn actual_supernodal_lu_numeric_storage_slots(
+        matrix: &SparseColMat<usize, f64>,
+    ) -> usize {
+        use faer::sparse::linalg::LuError;
+        use faer::sparse::linalg::SupernodalThreshold;
+
+        let symbolic = faer::sparse::linalg::lu::factorize_symbolic_lu(
+            matrix.symbolic(),
+            faer::sparse::linalg::lu::LuSymbolicParams {
+                supernodal_flop_ratio_threshold: SupernodalThreshold::FORCE_SUPERNODAL,
+                ..Default::default()
+            },
+        ).unwrap();
+        let storage_slots = symbolic.len_val();
+        // Exercise the actual numeric supernodal path. The symbolic storage
+        // length is the exact value-buffer length allocated by faer for it.
+        let factor = Lu::try_new_with_symbolic(symbolic, matrix.as_ref());
+        assert!(factor.is_ok(), "forced supernodal LU numeric factorization failed: {:?}", factor.err().map(|error: LuError| format!("{error:?}")));
+        storage_slots
+    }
+
     fn distort_interior_nodes(model: &mut Q4GlobalModel, divisions: usize) {
         for node in &mut model.nodes {
             let indices = node.id.split('-').skip(1)
@@ -1440,6 +1461,65 @@ mod tests {
             assert!(actual_lu >= matrix.nrows());
             assert!(llt_relative_error.is_finite() && lu_relative_error.is_finite());
             assert_eq!(lu_result.input_matrix_nonzeros, matrix.symbolic().compute_nnz());
+        }
+    }
+
+    #[test]
+    fn audits_forced_supernodal_lu_storage_on_topologically_irregular_q4_meshes() {
+        let cases: [(&str, fn(usize, usize) -> bool); 3] = [
+            ("central-hole", |i, j| (i == 3 || i == 4) && (j == 3 || j == 4)),
+            ("edge-notch", |i, j| i <= 1 && (j == 3 || j == 4)),
+            ("stepped-cutout", |i, j| (i == 2 && j >= 2 && j <= 4) || (i == 3 && j == 3)),
+        ];
+
+        for (case_name, remove_element) in cases {
+            let divisions = 8usize;
+            let mut model = manufactured_model(divisions, Q4GlobalFormulation::PlaneStress);
+            model.elements.retain(|element| {
+                let indices = element.id.split('-').skip(1)
+                    .map(str::parse::<usize>)
+                    .collect::<Result<Vec<_>, _>>()
+                    .unwrap();
+                !remove_element(indices[0], indices[1])
+            });
+            let retained_ids = model.elements.iter()
+                .map(|element| element.id.as_str())
+                .collect::<HashSet<_>>();
+            model.body_forces.retain(|load| retained_ids.contains(load.element_id.as_str()));
+
+            let matrix = reduced_stiffness_for_fill_audit(&model).unwrap();
+            let llt = solve_q4_global(
+                &model, Q4GlobalFormulation::PlaneStress, Q4GlobalSolveOptions {
+                    max_dof: 1000,
+                    ..load_test_options()
+                },
+            ).unwrap();
+            let lu = solve_q4_global_with_algorithm(
+                &model, Q4GlobalFormulation::PlaneStress, Q4GlobalSolveOptions {
+                    max_dof: 1000,
+                    ..load_test_options()
+                },
+                Q4GlobalSolverAlgorithm::SparseLu,
+            ).unwrap();
+            let supernodal_slots = actual_supernodal_lu_numeric_storage_slots(&matrix);
+            let supernodal_value_bytes = supernodal_slots * std::mem::size_of::<f64>();
+
+            println!(
+                "SUPERNODAL_LU_AUDIT case={case_name} elements={} dof={} input_nnz={} symbolic_estimate={} supernodal_value_slots={} supernodal_value_bytes={} solver_lu_method={} lu_residual={:.4e} llt_residual={:.4e}",
+                model.elements.len(),
+                matrix.nrows(),
+                matrix.symbolic().compute_nnz(),
+                lu.estimated_factor_nonzeros,
+                supernodal_slots,
+                supernodal_value_bytes,
+                lu.solver_method,
+                lu.relative_residual,
+                llt.relative_residual,
+            );
+            assert!(supernodal_slots >= matrix.nrows());
+            assert!(supernodal_value_bytes >= supernodal_slots * 8);
+            assert!(lu.converged && llt.converged);
+            assert!((lu.relative_residual - llt.relative_residual).abs() < 1.0e-8);
         }
     }
 
