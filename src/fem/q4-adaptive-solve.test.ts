@@ -136,6 +136,8 @@ describe("multi-cycle adaptive Q4 solve", () => {
     expect(result.history).toHaveLength(1);
     expect(result.history[0].cycle).toBe(0);
     expect(result.stopReason).toBe("target-indicator");
+    expect(result.accuracyAssessment).toBe("heuristic-target-reached");
+    expect(result.errorBoundCertified).toBe(false);
   });
 
   it("honors the configured DOF ceiling before changing the mesh", () => {
@@ -174,6 +176,8 @@ describe("multi-cycle adaptive Q4 solve", () => {
     expect(result.history.every(row => row.solverDiagnostics.method === "dense-direct")).toBe(true);
     expect(result.history.every(row => row.solverDiagnostics.iterations === null)).toBe(true);
     expect(result.stopReason).toBe("max-cycles");
+    expect(result.accuracyAssessment).toBe("stopped-before-heuristic-target");
+    expect(result.errorBoundCertified).toBe(false);
   });
 
   it("requires four solved adaptive meshes and stable engineering responses when explicitly enabled", () => {
