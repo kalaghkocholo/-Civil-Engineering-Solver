@@ -41,6 +41,9 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q8 cross-check", () => {
     ];
     const vendorRows = runNafemsP07Ic6Q8Study(meshes, NAFEMS_P07_IC6_Q8_FULL_POINT_LOAD_N);
     const deckRows = runNafemsP07Ic6Q8Study(meshes, NAFEMS_P07_IC6_Q8_INDEPENDENT_DECK_LOAD_N);
+    const planeStrainRows = runNafemsP07Ic6Q8Study(
+      meshes, NAFEMS_P07_IC6_Q8_INDEPENDENT_DECK_LOAD_N, "plane-strain"
+    );
     for (const [rows, loadN] of [
       [vendorRows, NAFEMS_P07_IC6_Q8_FULL_POINT_LOAD_N],
       [deckRows, NAFEMS_P07_IC6_Q8_INDEPENDENT_DECK_LOAD_N]
@@ -50,6 +53,7 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q8 cross-check", () => {
         expect(row.solverDofs).toBeGreaterThan(0);
         expect(row.referenceHoopStressMPa).toBe(53.2);
         expect(row.appliedPointLoadN).toBe(loadN);
+        expect(row.formulation).toBe("plane-stress");
         expect(row.forceReferenceN).toBeCloseTo(loadN, 4);
         expect(Number.isFinite(row.recoveredSignedSigmaYYMPa)).toBe(true);
         expect(Number.isFinite(row.relativeStressErrorPercent)).toBe(true);
@@ -65,6 +69,16 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q8 cross-check", () => {
     expect(deckRows[2].recoveredSignedSigmaYYMPa).toBeCloseTo(-53.2, 0);
     expect(deckRows[2].relativeStressErrorPercent).toBeLessThan(1);
     expect(vendorRows[2].recoveredSignedSigmaYYMPa).toBeCloseTo(deckRows[2].recoveredSignedSigmaYYMPa / 2, 0);
+    expect(planeStrainRows).toHaveLength(3);
+    for (const row of planeStrainRows) {
+      expect(row.formulation).toBe("plane-strain");
+      expect(row.appliedPointLoadN).toBe(NAFEMS_P07_IC6_Q8_INDEPENDENT_DECK_LOAD_N);
+      expect(Number.isFinite(row.recoveredSignedSigmaYYMPa)).toBe(true);
+      expect(row.relativeForceImbalance).toBeLessThan(1e-8);
+      expect(row.reducedSystemResidual).toBeLessThan(1e-8);
+      expect(row.meshJacobianStatus).toBe("valid");
+    }
+    console.info("NAFEMS_P07_IC6_Q8_PLANE_STRAIN_10MN=" + JSON.stringify(planeStrainRows));
   }, 120_000);
 
   it("rejects unsupported Q8 mesh sequences", () => {
