@@ -53,7 +53,7 @@ export type NafemsP07Ic3Row = {
 };
 
 /**
- * The finest 64x64 level uses PCG/IC(0); smaller levels use sparse Cholesky.
+ * The 32x32 and 64x64 levels use PCG/IC(0); smaller levels use sparse Cholesky.
  * Error is compared using |tau_xy| because commercial shell postprocessors
  * may report opposite local-axis signs for the same physical shear state.
  */
@@ -69,7 +69,7 @@ export function runNafemsP07Ic3Study(
 
   return meshDivisions.map(divisions => {
     const model = createNafemsP07Ic3Model(divisions);
-    const useDirect = divisions <= 32;
+    const useDirect = divisions <= 16;
     const result = solveQ4_2DSparse(model, "plane-stress", {
       linearSolver: useDirect ? "sparse-direct" : "pcg",
       ...(useDirect ? { ordering: "rcm" as const } : { preconditioner: "ichol0" as const }),
