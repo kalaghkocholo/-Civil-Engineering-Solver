@@ -7,6 +7,8 @@ import { MAX_CST_DENSE_DOF, solveCST2D, type CSTFormulation, type PlaneStressCST
 import { MAX_SPARSE_CST_DOF, solveCST2DSparse, type SparseCSTOptions, type SparsePlaneStressCSTResult } from "./plane-stress-cst-sparse";
 import { MAX_Q4_DENSE_DOF, solveQ4_2D, type PlaneStressQ4Result, type Q4ElementFormulation } from "./plane-stress-q4";
 import { MAX_SPARSE_Q4_DOF, solveQ4_2DSparse, solveQ4_2DSparseWithSuiteSparseAmd, type SparseQ4Options, type SparsePlaneStressQ4Result } from "./plane-stress-q4-sparse";
+import { MAX_SPARSE_Q4_DIRECT_SOLVER_DOF } from "./plane-stress-q4-sparse";
+import { assessQ4ResourceBudget, Q4_DEFAULT_WORKING_SET_BUDGET_BYTES, type Q4ResourceAlgorithm, type Q4ResourceBudget } from "./q4-resource-budget";
 import type { Q4HangingNodeConstraint } from "./q4-hanging-node";
 
 export type SolverBackend = "auto" | "dense" | "sparse";
@@ -16,6 +18,7 @@ export type SolverSelection = {
   dofCount: number;
   denseThreshold: number;
   reason: string;
+  resourceBudget?: Q4ResourceBudget;
 };
 export type SolverManagerOptions = {
   backend?: SolverBackend;
@@ -27,6 +30,8 @@ export type SolverManagerOptions = {
   q4Ordering?: SparseQ4Options["ordering"];
   q4AmdTimeoutMs?: number;
   q4ElementFormulation?: Q4ElementFormulation | "auto";
+  /** Configured per-request memory admission budget; defaults to the engine policy ceiling. */
+  q4MaxMemoryBytes?: number;
 };
 export type ManagedCSTResult = (PlaneStressCSTResult | SparsePlaneStressCSTResult) & { solverSelection: SolverSelection };
 export type ManagedQ4Result = (PlaneStressQ4Result | SparsePlaneStressQ4Result) & { solverSelection: SolverSelection };
@@ -73,6 +78,38 @@ function configuredThreshold(options: SolverManagerOptions, denseLimit: number):
   return options.denseThreshold ?? denseLimit;
 }
 
+export class Q4ResourceLimitError extends Error {
+  readonly code = "q4-resource-limit";
+  constructor(readonly budget: Q4ResourceBudget) {
+    const reasons = [
+      !budget.dofWithinLimit
+        ? "total DOFs " + budget.totalDofs + " exceed the " + budget.algorithm + " ceiling of " + budget.configuredMaxDof
+        : undefined,
+      !budget.memoryWithinLimit
+        ? "estimated working set " + budget.estimatedWorkingSetBytes + " bytes exceeds memory budget " + budget.configuredMemoryBudgetBytes + " bytes"
+        : undefined
+    ].filter(Boolean);
+    super("Q4 resource preflight rejected the solve before matrix assembly: " + reasons.join("; ") + ".");
+    this.name = "Q4ResourceLimitError";
+  }
+}
+
+function preflightManagedQ4(
+  model: PlaneStressQ4Model,
+  algorithm: Q4ResourceAlgorithm,
+  options: SolverManagerOptions
+): Q4ResourceBudget {
+  const maxDof = algorithm === "dense-direct" ? MAX_Q4_DENSE_DOF
+    : algorithm === "sparse-direct-llt" ? MAX_SPARSE_Q4_DIRECT_SOLVER_DOF
+      : MAX_SPARSE_Q4_DOF;
+  const budget = assessQ4ResourceBudget(model, algorithm, {
+    maxDof,
+    maxMemoryBytes: options.q4MaxMemoryBytes ?? Q4_DEFAULT_WORKING_SET_BUDGET_BYTES
+  });
+  if (budget.status !== "within-budget") throw new Q4ResourceLimitError(budget);
+  return budget;
+}
+
 export function solveCSTWithManagedSolver(
   model: PlaneStressCSTModel, formulation: CSTFormulation = "plane-stress", options: SolverManagerOptions = {}
 ): ManagedCSTResult {
@@ -107,12 +144,19 @@ export function solveQ4WithManagedSolver(
   const requestedBackend = options.backend ?? (sparseAlgorithmRequested ? "sparse" : "auto");
   const baseSelection = chooseLinearSolverBackend(2 * model.nodes.length, requestedBackend,
     configuredThreshold(options, MAX_Q4_DENSE_DOF));
-  const selection = baseSelection.selectedBackend === "sparse" && options.q4LinearSolver === "sparse-direct"
-    ? { ...baseSelection, reason: "Q4 sparse-direct Cholesky was explicitly selected; the experimental sparse-direct kernel enforces its own DOF cap." }
-    : baseSelection.selectedBackend === "sparse" && options.q4LinearSolver === "pcg"
-      ? { ...baseSelection, reason: "Q4 PCG was explicitly selected; PCG requires a suitably constrained SPD reduced system." }
-      : baseSelection;
-  assertBackendCapacity(selection, MAX_Q4_DENSE_DOF, MAX_SPARSE_Q4_DOF, "Q4");
+  const selectedAlgorithm: Q4ResourceAlgorithm = baseSelection.selectedBackend === "dense"
+    ? "dense-direct"
+    : options.q4LinearSolver === "sparse-direct" ? "sparse-direct-llt" : "sparse-pcg";
+  const resourceBudget = preflightManagedQ4(model, selectedAlgorithm, options);
+  const selection: SolverSelection = {
+    ...baseSelection,
+    resourceBudget,
+    ...(baseSelection.selectedBackend === "sparse" && options.q4LinearSolver === "sparse-direct"
+      ? { reason: "Q4 sparse-direct Cholesky was explicitly selected; its dimension and memory budgets passed preflight." }
+      : baseSelection.selectedBackend === "sparse" && options.q4LinearSolver === "pcg"
+        ? { reason: "Q4 PCG was explicitly selected; its memory and DOF budgets passed preflight." }
+        : { reason: baseSelection.reason })
+  };
   const result = selection.selectedBackend === "dense"
     ? solveQ4_2D(model, formulation, hangingNodeConstraints, {
       elementFormulation: options.q4ElementFormulation
@@ -147,12 +191,17 @@ export async function solveQ4WithManagedSolverAsync(
   if (options.q4Preconditioner !== undefined) {
     throw new Error("Q4 preconditioner selection applies only to PCG, not SuiteSparse AMD sparse-direct.");
   }
-  const selection = chooseLinearSolverBackend(
+  const baseSelection = chooseLinearSolverBackend(
     2 * model.nodes.length,
     "sparse",
     configuredThreshold(options, MAX_Q4_DENSE_DOF)
   );
-  assertBackendCapacity(selection, MAX_Q4_DENSE_DOF, MAX_SPARSE_Q4_DOF, "Q4");
+  const resourceBudget = preflightManagedQ4(model, "sparse-direct-llt", options);
+  const selection: SolverSelection = {
+    ...baseSelection,
+    resourceBudget,
+    reason: "SuiteSparse AMD sparse-direct Cholesky selected after DOF and memory preflight."
+  };
   const result = await solveQ4_2DSparseWithSuiteSparseAmd(
     model,
     formulation,
