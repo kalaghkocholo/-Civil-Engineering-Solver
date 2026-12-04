@@ -109,22 +109,19 @@ describe("Global Q4 plane-stress/plane-strain solver", () => {
     const nodes = base.nodes;
     const model: PlaneStressQ4Model = {
       ...base,
+      materials: [{ ...material, thickness: 0.1 }],
       supports: nodes.map(node => ({ node: node.id, ux: 0, uy: 0 })),
-      edgeTractions: [{
-        id: "ic3-edge-shear",
-        element: "TQ2",
-        edge: 1,
-        tx: 0,
-        ty: -100e6
-      }]
+      edgeTractions: [
+        { id: "ic3-edge-shear-lower", element: "TQ2", edge: 1, tx: 0, ty: -100e6 },
+        { id: "ic3-edge-shear-upper", element: "TQ4", edge: 1, tx: 0, ty: -100e6 }
+      ]
     };
     const result = solveQ4_2D(model, "plane-stress");
     const reactions = result.reactions;
-    const loadedEdgeNodes = ["T6", "T9"];
-    for (const id of loadedEdgeNodes) {
-      expect(reactions[id].ry).toBeCloseTo(10e6, 6);
-      expect(reactions[id].rx).toBeCloseTo(0, 6);
-    }
+    expect(reactions.T3.ry).toBeCloseTo(5e6, 6);
+    expect(reactions.T6.ry).toBeCloseTo(10e6, 6);
+    expect(reactions.T9.ry).toBeCloseTo(5e6, 6);
+    for (const id of ["T3", "T6", "T9"]) expect(reactions[id].rx).toBeCloseTo(0, 6);
     expect(reactions.T5.ry).toBeCloseTo(0, 6);
     expect(reactions.T8.ry).toBeCloseTo(0, 6);
     expect(result.forceBalance.resultant).toBeLessThan(1e-7);
