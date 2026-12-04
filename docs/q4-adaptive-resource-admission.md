@@ -30,7 +30,7 @@ The preflight uses an upper bound of 64 local stiffness contributions per Q4 ele
 - IC(0) factor and column traversal structures;
 - element recovery and result storage.
 
-The per-contribution allowance is 320 bytes to account conservatively for simultaneous representations. Shared-node duplicates mean the upper-bound nonzero count exceeds the unique global pattern for ordinary meshes. Method identifier:
+The per-contribution allowance is 320 bytes to account conservatively for simultaneous representations. Shared-node duplicates mean the upper-bound nonzero count exceeds the unique global pattern for ordinary meshes. The preflight also recursively expands hanging-node MPC master relationships and increases the transformed-stiffness contribution bound and transformation-storage allowance accordingly; cyclic or malformed MPC graphs are rejected before assembly. Method identifier:
 
 `typescript-q4-sparse-pcg-conservative-pattern-upper-bound-v1`
 
