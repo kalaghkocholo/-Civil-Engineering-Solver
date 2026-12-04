@@ -19,12 +19,16 @@ const EDGE_TRACTION_PA = 100e6;
  *
  * Even subdivisions are required so the target point B=(0,2) is a mesh node.
  */
-export function createNafemsP07Ic1Model(divisions: number): PlaneStressQ4Model {
-  if (!Number.isSafeInteger(divisions) || divisions < 2 || divisions > 16 || divisions % 2 !== 0) {
-    throw new Error("NAFEMS P07 IC1 Q4 divisions must be an even integer from 2 through 16.");
+export function createNafemsP07TaperedMembraneModel(
+  divisions: number,
+  materialId = "nafems-p07-tapered-membrane-steel"
+): PlaneStressQ4Model {
+  if (!Number.isSafeInteger(divisions) || divisions < 2 || divisions > 64 || divisions % 2 !== 0
+    || !materialId.trim()) {
+    throw new Error("NAFEMS P07 tapered membrane Q4 divisions must be an even integer from 2 through 64 and material ID must be non-empty.");
   }
 
-  const material = { id: MATERIAL_ID, E: 210e9, nu: 0.3, thickness: THICKNESS_M };
+  const material = { id: materialId, E: 210e9, nu: 0.3, thickness: THICKNESS_M };
   const nodeId = (i: number, j: number) => `N${j * (divisions + 1) + i + 1}`;
   const nodes: PlaneStressQ4Model["nodes"] = [];
   for (let j = 0; j <= divisions; j++) {
@@ -43,7 +47,7 @@ export function createNafemsP07Ic1Model(divisions: number): PlaneStressQ4Model {
       elements.push({
         id: `Q${j * divisions + i + 1}`,
         nodes: [nodeId(i, j), nodeId(i + 1, j), nodeId(i + 1, j + 1), nodeId(i, j + 1)],
-        material: MATERIAL_ID
+        material: materialId
       });
     }
   }
@@ -55,9 +59,19 @@ export function createNafemsP07Ic1Model(divisions: number): PlaneStressQ4Model {
       ? [{ node: node.id, ux: 0, uy: atReferencePoint ? 0 : null }]
       : [];
   });
+
+  return { nodes, materials: [material], elements, loads: [], supports, edgeTractions: [], bodyForces: [] };
+}
+
+/** NAFEMS P07 IC1 model: the shared tapered mesh plus a 100 MPa right-edge traction. */
+export function createNafemsP07Ic1Model(divisions: number): PlaneStressQ4Model {
+  if (!Number.isSafeInteger(divisions) || divisions < 2 || divisions > 16 || divisions % 2 !== 0) {
+    throw new Error("NAFEMS P07 IC1 Q4 divisions must be an even integer from 2 through 16.");
+  }
+  const base = createNafemsP07TaperedMembraneModel(divisions, MATERIAL_ID);
   const edgeTractions: NonNullable<PlaneStressQ4Model["edgeTractions"]> = [];
   for (let j = 0; j < divisions; j++) {
-    const element = elements[j * divisions + divisions - 1];
+    const element = base.elements[j * divisions + divisions - 1];
     if (!element) throw new Error("NAFEMS P07 IC1 mesh generation failed to locate a loaded boundary element.");
     edgeTractions.push({
       id: `right-edge-traction-${j + 1}`,
@@ -67,8 +81,7 @@ export function createNafemsP07Ic1Model(divisions: number): PlaneStressQ4Model {
       ty: 0
     });
   }
-
-  return { nodes, materials: [material], elements, loads: [], supports, edgeTractions, bodyForces: [] };
+  return { ...base, edgeTractions };
 }
 
 export type NafemsP07Ic1Row = {
