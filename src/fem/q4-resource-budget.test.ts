@@ -8,20 +8,29 @@ import {
 
 function structuredCounts(divisions: number) {
   const side = divisions + 1;
-  const nodes = side * side;
-  const elements = divisions * divisions;
-  const boundaryNodes = 4 * divisions;
-  return { nodes, elements, supports: Array.from({ length: boundaryNodes }, () => ({ ux: 0, uy: 0 })) };
+  const id = (i: number, j: number) => "N" + i + "_" + j;
+  const nodes = Array.from({ length: side * side }, (_, index) => ({
+    id: id(index % side, Math.floor(index / side))
+  }));
+  const elements: Array<{ nodes: string[] }> = [];
+  for (let j = 0; j < divisions; j++) for (let i = 0; i < divisions; i++) {
+    elements.push({ nodes: [id(i, j), id(i + 1, j), id(i + 1, j + 1), id(i, j + 1)] });
+  }
+  const supports = nodes.filter((node, index) => {
+    const i = index % side, j = Math.floor(index / side);
+    return i === 0 || i === divisions || j === 0 || j === divisions;
+  }).map(() => ({ ux: 0, uy: 0 }));
+  return { nodes, elements, supports };
 }
 
 describe("algorithm-aware Q4 resource preflight", () => {
   it("uses a sparse-pattern upper bound for TypeScript PCG rather than a dense triangular matrix", () => {
     const mesh64 = structuredCounts(64);
     const estimate = estimateTypeScriptQ4PcgWorkingSetBytes(
-      mesh64.nodes, mesh64.elements, mesh64.nodes * 2,
-      mesh64.nodes * 2 - mesh64.supports.length * 2
+      mesh64.nodes.length, mesh64.elements.length, mesh64.nodes.length * 2,
+      mesh64.nodes.length * 2 - mesh64.supports.length * 2
     );
-    expect(estimate.inputNonzerosUpperBound).toBe(mesh64.elements * 64);
+    expect(estimate.inputNonzerosUpperBound).toBe(mesh64.elements.length * 64);
     expect(estimate.bytes).toBeLessThan(Q4_DEFAULT_WORKING_SET_BUDGET_BYTES);
   });
 
@@ -75,7 +84,7 @@ describe("algorithm-aware Q4 resource preflight", () => {
   });
 
   it("reports memory-only, DOF-only and combined resource rejection distinctly", () => {
-    const small = { nodes: Array.from({ length: 4 }, (_, i) => ({ id: String(i) })), elements: [{}] };
+    const small = { nodes: Array.from({ length: 4 }, (_, i) => ({ id: String(i) })), elements: [{ nodes: ["0", "1", "2", "3"] }] };
     expect(assessQ4ResourceBudget(small, "dense-direct", { maxMemoryBytes: 1 }).status)
       .toBe("memory-limit");
     expect(assessQ4ResourceBudget(small, "dense-direct", { maxDof: 2 }).status)
@@ -85,7 +94,7 @@ describe("algorithm-aware Q4 resource preflight", () => {
   });
 
   it("rejects unsafe and inconsistent resource limits", () => {
-    const small = { nodes: [{}, {}, {}, {}], elements: [{}] };
+    const small = { nodes: ["A", "B", "C", "D"].map(id => ({ id })), elements: [{ nodes: ["A", "B", "C", "D"] }] };
     expect(() => assessQ4ResourceBudget(small, "sparse-pcg", { maxDof: 0 })).toThrow(/positive safe integers/);
     expect(() => estimateTypeScriptQ4PcgWorkingSetBytes(0, 1)).toThrow(/positive, consistent/);
   });
