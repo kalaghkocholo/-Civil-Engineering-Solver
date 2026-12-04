@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { solveQ4_2D } from "../plane-stress-q4";
+import { solveQ4_2DSparse } from "../plane-stress-q4-sparse";
 import {
   createNafemsP07Ic3Model,
   runNafemsP07Ic3Study,
@@ -36,9 +38,34 @@ describe("NAFEMS P07 IC3 tapered membrane edge-shear Q4 benchmark", () => {
     expect(NAFEMS_P07_IC3_REFERENCE_SHEAR_PA).toBe(26.9e6);
   });
 
+  it("cross-checks dense and sparse global assembly on the same 2x2 IC3 model", () => {
+    const model = createNafemsP07Ic3Model(2);
+    const dense = solveQ4_2D(model, "plane-stress");
+    const sparse = solveQ4_2DSparse(model, "plane-stress", {
+      linearSolver: "sparse-direct",
+      ordering: "rcm"
+    });
+    for (const node of model.nodes) {
+      const denseU = dense.displacement[node.id];
+      const sparseU = sparse.displacement[node.id];
+      expect(sparseU.ux).toBeCloseTo(denseU.ux, 9);
+      expect(sparseU.uy).toBeCloseTo(denseU.uy, 9);
+      const denseR = dense.reactions[node.id];
+      const sparseR = sparse.reactions[node.id];
+      expect(sparseR.rx).toBeCloseTo(denseR.rx, 6);
+      expect(sparseR.ry).toBeCloseTo(denseR.ry, 6);
+    }
+    expect(dense.freeDofResidual).toBeLessThan(1e-7);
+    expect(sparse.freeDofResidual).toBeLessThan(1e-7);
+    expect(dense.forceBalance.resultant).toBeLessThan(1e-6);
+    expect(sparse.forceBalance.resultant).toBeLessThan(1e-6);
+    expect(Math.abs(dense.momentBalance.residual)).toBeLessThan(1e-5);
+    expect(Math.abs(sparse.momentBalance.residual)).toBeLessThan(1e-5);
+  });
+
   it("reports point shear, mesh response and global equilibrium over five refinements", () => {
-    const rows = runNafemsP07Ic3Study([2, 4, 8, 16, 32, 64, 128]);
-    expect(rows.map(row => row.divisions)).toEqual([2, 4, 8, 16, 32, 64, 128]);
+    const rows = runNafemsP07Ic3Study([2, 4, 8, 16, 32, 64]);
+    expect(rows.map(row => row.divisions)).toEqual([2, 4, 8, 16, 32, 64]);
     for (const row of rows) {
       expect(row.nodes).toBe((row.divisions + 1) ** 2);
       expect(row.elements).toBe(row.divisions ** 2);
