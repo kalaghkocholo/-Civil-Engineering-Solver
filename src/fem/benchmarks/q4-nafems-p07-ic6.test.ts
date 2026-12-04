@@ -40,8 +40,14 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q4 benchmark", () => {
     ];
     const vendorRows = runNafemsP07Ic6Study(meshes, NAFEMS_P07_IC6_FULL_POINT_LOAD_N);
     const deckRows = runNafemsP07Ic6Study(meshes, NAFEMS_P07_IC6_INDEPENDENT_DECK_LOAD_N);
+    const planeStrainMeshes = [
+      { radial: 4, angular: 32 },
+      { radial: 8, angular: 64 },
+      { radial: 16, angular: 128 },
+      { radial: 32, angular: 256 }
+    ];
     const planeStrainRows = runNafemsP07Ic6Study(
-      meshes, NAFEMS_P07_IC6_INDEPENDENT_DECK_LOAD_N, "plane-strain"
+      planeStrainMeshes, NAFEMS_P07_IC6_INDEPENDENT_DECK_LOAD_N, "plane-strain"
     );
     for (const [rows, loadN] of [
       [vendorRows, NAFEMS_P07_IC6_FULL_POINT_LOAD_N],
@@ -72,6 +78,8 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q4 benchmark", () => {
     expect(deckRows[3].relativeStressErrorPercent).toBeLessThan(1);
     expect(vendorRows[3].recoveredSignedSigmaYYMPa).toBeCloseTo(deckRows[3].recoveredSignedSigmaYYMPa / 2, 0);
     expect(planeStrainRows).toHaveLength(4);
+    expect(planeStrainRows[3].relativeStressErrorPercent)
+      .toBeLessThan(planeStrainRows[0].relativeStressErrorPercent);
     for (const row of planeStrainRows) {
       expect(row.formulation).toBe("plane-strain");
       expect(row.appliedPointLoadN).toBe(NAFEMS_P07_IC6_INDEPENDENT_DECK_LOAD_N);
