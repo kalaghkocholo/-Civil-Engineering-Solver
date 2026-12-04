@@ -25,7 +25,7 @@ Run [47297412991](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/act
 
 ### Standard Q4
 
-| Mesh | Recovered |tau_xy| at B (MPa) | Error vs 26.9 MPa |
+| Mesh | Recovered \|tau_xy\| at B (MPa) | Error vs 26.9 MPa |
 |---:|---:|---:|
 | 2x2 | 102.498 | 281.04% |
 | 4x4 | 70.548 | 162.26% |
@@ -35,7 +35,7 @@ Run [47297412991](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/act
 
 ### Enhanced Q4 comparison
 
-| Formulation | Mesh | Recovered |tau_xy| at B (MPa) | Error vs 26.9 MPa | Relative force imbalance | Reduced-system residual |
+| Formulation | Mesh | Recovered \|tau_xy\| at B (MPa) | Error vs 26.9 MPa | Relative force imbalance | Reduced-system residual |
 |---|---:|---:|---:|---:|---:|---:|
 | EAS5 | 16x16 | 31.511 | 17.14% | 1.88e-14 | 2.54e-13 |
 | EAS5 | 32x32 | 29.447 | 9.47% | 2.23e-12 | 5.57e-11 |
