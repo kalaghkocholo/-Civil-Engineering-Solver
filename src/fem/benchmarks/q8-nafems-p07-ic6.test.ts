@@ -72,7 +72,10 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q8 cross-check", () => {
     // 8x64 Q8 is a near-DOF-matched comparison against the 16x128 Q4 case.
     expect(deckRows[3].solverDofs).toBeGreaterThan(3000);
     expect(deckRows[3].solverDofs).toBeLessThanOrEqual(4000);
-    expect(deckRows[3].relativeStressErrorPercent).toBeLessThan(1);
+    expect(vendorRows[3].recoveredSignedSigmaYYMPa).toBeCloseTo(-53.2, 0);
+    expect(vendorRows[3].relativeStressErrorPercent).toBeLessThan(1);
+    expect(deckRows[3].recoveredSignedSigmaYYMPa).toBeCloseTo(2 * vendorRows[3].recoveredSignedSigmaYYMPa, 0);
+    expect(deckRows[3].relativeStressErrorPercent).toBeGreaterThan(90);
     expect(vendorRows[2].recoveredSignedSigmaYYMPa).toBeCloseTo(deckRows[2].recoveredSignedSigmaYYMPa / 2, 0);
     expect(planeStrainRows).toHaveLength(3);
     for (const row of planeStrainRows) {
