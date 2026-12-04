@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { PlaneStressQ4Model } from "../domain/model";
 import type { SolverEngineAdapter, SolverRequest, SolverResultEnvelope } from "./solver-contract";
 import { SOLVER_CONTRACT_VERSION } from "./solver-contract";
 import { createCivilSolverRegistry, executeSolverRequest } from "./solver-orchestrator";
@@ -77,12 +78,12 @@ describe("solver engine registry and orchestrator", () => {
   it("returns a detailed Q4 resource-limit result before dispatch for a 128x128 mesh", async () => {
     const divisions = 128;
     const id = (i: number, j: number) => "N" + i + "_" + j;
-    const nodes = Array.from({ length: (divisions + 1) ** 2 }, (_, index) => ({
+    const nodes: PlaneStressQ4Model["nodes"] = Array.from({ length: (divisions + 1) ** 2 }, (_, index) => ({
       id: id(index % (divisions + 1), Math.floor(index / (divisions + 1))),
       x: (index % (divisions + 1)) / divisions,
       y: Math.floor(index / (divisions + 1)) / divisions
     }));
-    const elements = [];
+    const elements: PlaneStressQ4Model["elements"] = [];
     for (let j = 0; j < divisions; j++) for (let i = 0; i < divisions; i++) {
       elements.push({ id: "Q" + elements.length, nodes: [id(i,j), id(i+1,j), id(i+1,j+1), id(i,j+1)], material: "steel" });
     }
