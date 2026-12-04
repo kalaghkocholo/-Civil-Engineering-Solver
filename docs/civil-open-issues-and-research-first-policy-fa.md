@@ -4,7 +4,7 @@
 - شاخه مرجع: `main`
 - آخرین commit کد/تست IC6: 97dabe39dc3a4fb05b5318d5ef01fd1f9356e59f
 - آخرین commit مستندات IC6: d39dd8ec2d52744435be3e6270d2eb40eee1c179
-- CI جدید: run 47385302375 روی commit تست 97dabe39؛ در آخرین بررسی TypeScript validation موفق و unit/integration tests در حال اجرا بود؛ نتیجه نهایی و Production bundle هنوز تأیید نشده‌اند.
+- CI جدید: run 47385302375 روی commit تست 97dabe39 با conclusion=success؛ TypeScript validation، unit/integration tests و Production bundle همگی موفق شدند. لینک: https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47385302375
 - شکست قبلی run 47384336227 روی commit a8c14b3: 722 passed، 7 skipped، 2 failed؛ مقدار Q4 در 5 MN برابر -123.600611 MPa و Q8 در 10 MN برابر -246.617462 MPa بود.
 - هدف سند: ثبت یکپارچه بدهی‌های فنی/علمی، موارد حل‌شده و قانون اجباری تحقیق پیش از هر تغییر در Civil.
 - این سند، مرجع پیگیری کارهای باز است. با بسته‌شدن هر مورد، وضعیت، commit، CI، شواهد و محدودیت‌ها باید همین‌جا به‌روزرسانی شود.
@@ -128,6 +128,8 @@
 4. **MIDAS Civil Static-43/44 (منبع ثانویه، متن قابل جست‌وجو در Scribd):** مدل «یک‌هشتم حلقه» با شعاع داخلی 10 m، خارجی 11 m، ضخامت 1 m، E=2.1×10² kN/mm²، nu=0.3، بار متمرکز 5000 kN در A؛ لبه AB با DX و لبه CD با Dy در محور محلی مقید شده‌اند. جدول نظری -53.2 MPa و نتیجه MIDAS -52.3 MPa را برای یکی از مش‌ها گزارش می‌کند. شکل هندسه و جهت UCS در متن استخراج‌شده موجود نیست، پس مختصات A و تبدیل محور محلی قابل اثبات نیست: https://www.scribd.com/document/894004193/Static-43
 5. **CIMEC/Universidad Nacional del Litoral (2011):** یک بازسازی دانشگاهی IC6 را plane strain معرفی می‌کند، اما شکل/مختصات در متن استخراج‌شده قابل خواندن نیست؛ این بازسازی را نمی‌توان خودکار معادل مدل shell در SOLIDWORKS/Robot دانست: https://cimec.org.ar/foswiki/pub/Main/Cimec/MetodosNumericosYSimulacion/Guia_Referencia.pdf
 6. **مدل 10 MN:** یک بازسازی ثانویه 10 MN را برای ربع‌حلقه گزارش می‌کند، اما با دو شرح vendor و مدل MIDAS که 5 MN می‌گویند تعارض دارد؛ 10 MN فقط sensitivity است و ورودی benchmark پذیرفته نمی‌شود.
+7. **Autodesk Support رسمی:** مقاله پشتیبانی Autodesk با عنوان ROBOT - Results analysis-Verification manual (29 Apr 2021) دو پیوست `RSA_Verification_NAFEMS_enu` (PDF) و `Verification_Examples_NAFEMS` (ZIP) را معرفی می‌کند. این منبع، وجود مسیر رسمی دریافت راهنما و مدل‌های نمونه را تأیید می‌کند؛ اما در این بررسی لینک مستقیم پیوست‌ها استخراج و خود فایل‌ها دریافت نشده‌اند: https://www.autodesk.com/support/technical/article/caas/tsarticles/ts/551zPIHIzSZBhVZIfm00ru.html
+8. **SOLIDWORKS Education Blog (4 Feb 2025):** یک تصویر overview از benchmarkهای Linear Static منتشر کرده که در آن thumbnail شکل Radial Loading of Circular Membrane دیده می‌شود. این تصویر وجود نمایش شماتیک مدل را تقویت می‌کند، ولی به‌دلیل رزولوشن پایین و نبود جدول ابعاد خوانا، برای تعیین مختصات، شعاع‌ها، زاویه و قیود کافی نیست: https://blogs.solidworks.com/teacher/2025/02/nafems-student-design-contest-in-simulation.html
 
 **نتیجه مهندسی:** بار 5 MN از چند منبع vendor-supported است، اما مدل‌سازی یک‌هشتم حلقه و قیود UCS در MIDAS با بازسازی فعلی ربع‌حلقه/مختصات B=(0,11) تطبیق داده نشده است. shell، plane stress و plane strain نیز بدون تطبیق کینماتیک و تعریف تنش قابل جایگزینی نیستند. اصل شکل P07/FEBSTA Rev.1 یا فایل NAFEMS_IC5_6.SLDPRT برای تعیین قطعی نقاط A/B/C/D، زاویه، محورهای محلی و قیود لازم است.
 
@@ -153,14 +155,16 @@ Run قبلی 47384336227 روی commit a8c14b3 شکست خورد: TypeScript val
 
 **اقدام انجام‌شده:** آزمون‌های قبلی به‌اشتباه بازتولید مرجع را assert می‌کردند. این ادعا حذف شده و تست‌ها اکنون فقط این موارد را کنترل می‌کنند: scaling خطی 5→10 MN، تعادل نیرو/لنگر، residual حل، اعتبار Jacobian برای Q8 و چهار سطح مش با کاهش تغییر در سطوح ریزتر. این تغییر صحت مدل IC6 را ثابت نمی‌کند.
 
-**CI جدید:** run 47385302375 روی commit تست 97dabe39 در آخرین بررسی در حال اجرا بود؛ TypeScript validation موفق و unit/integration tests در حال اجرا. نتیجه نهایی باید پس از اتمام run ثبت شود:
+**وضعیت: CLOSED برای شکست CI و assertionهای نادرست.** run 47385302375 روی commit 97dabe39 با conclusion=success پایان یافت؛ TypeScript validation، unit/integration tests و Production bundle همگی موفق شدند. تست‌های بازنویسی‌شده دیگر ادعای تطبیق مرجع -53.2 MPa ندارند و فقط رفتار عددی بازسازی exploratory را کنترل می‌کنند.
 https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47385302375
+
+این بستن، مسئله علمی OPEN-001 را نمی‌بندد؛ هندسه و شرایط مرزی IC6 همچنان unqualified هستند.
 
 #### OPEN-004 — مستندات IC6 و ادعاهای متناقض
 
-**اقدام انجام‌شده:** docs/nafems-p07-ic6-q4-q8-discrepancy.md و بخش IC6 در docs/fem-verification-strategy.md به‌روزرسانی شدند. منبع MIDAS یک‌هشتم حلقه/5 MN/UCS constraints، منبع SOLIDWORKS و Robot بار 5 MN، مدل فعلی موقت و خروجی‌های CI ناموفق را ثبت می‌کنند. مدل 10 MN فقط sensitivity معرفی شده است.
+**اقدام انجام‌شده:** docs/nafems-p07-ic6-q4-q8-discrepancy.md و بخش IC6 در docs/fem-verification-strategy.md به‌روزرسانی شدند. منبع MIDAS یک‌هشتم حلقه/5 MN/UCS constraints، منبع SOLIDWORKS و Robot بار 5 MN، مدل فعلی موقت و خروجی‌های CI ناموفق را ثبت می‌کنند. مدل 10 MN فقط sensitivity معرفی شده است. این دور تحقیق، صفحه رسمی Autodesk حاوی پیوست‌های PDF و ZIP و تصویر overview در وبلاگ آموزشی SOLIDWORKS را نیز پیدا کرد؛ اما فایل‌های پیوست Autodesk هنوز دریافت و شکل با ابعاد خوانا استخراج نشده‌اند.
 
-**وضعیت:** محتوای اصلی اصلاح شده؛ پس از اتمام CI باید commit و run نهایی در همین سند ثبت شوند.
+**وضعیت:** مستندات اصلاح شده‌اند؛ تطبیق هندسه همچنان به دریافت فایل/شکل اصلی وابسته است. CI run 47385302375 موفق است.
 
 #### OPEN-005 — P07 IC3 برای Q4 هنوز دقت کافی ندارد
 
@@ -309,10 +313,10 @@ Residual-v2 شامل تعادل داخل المان، پرش کشش داخلی،
 
 بدون ایجاد branch و روی `main`، ترتیب شروع کار پس از این ثبت:
 
-1. دریافت نتیجه نهایی CI run 47385302375 و ثبت وضعیت دقیق jobها.
-2. بازیابی اصل P07/FEBSTA یا فایل NAFEMS_IC5_6.SLDPRT و استخراج شکل/محورها/قیود IC6.
-3. ساخت مدل مستقل یک‌هشتم یا هر هندسه‌ای که منبع اصلی اثبات کند؛ بدون حدس و بدون تغییر ورودی برای نزدیک‌کردن خروجی.
-4. اجرای mesh study Q4/Q8 با QoI و فرمول‌بندی همسان و بستن OPEN-001/004 فقط پس از شواهد کامل.
-5. پس از تثبیت IC6، حرکت به OPEN-005.
+1. CI run 47385302375 موفق است؛ OPEN-002 و OPEN-003 فقط در محدوده خطای آزمون/CI بسته شدند.
+2. از صفحه رسمی Autodesk پیوست‌های PDF/ZIP را دریافت کنیم؛ لینک مستقیم در صفحه عمومی فعلاً برای ابزار قابل استخراج نیست. در صورت دسترسی کاربر به Autodesk Robot، دریافت دستی از صفحه پشتیبانی یا ارائه فایل دانلودشده مسیر جایگزین است.
+3. شکل قابل خواندن SOLIDWORKS/Autodesk یا فایل `NAFEMS_IC5_6.SLDPRT` را به دست آوریم؛ تصویر overview موجود فقط شماتیک کم‌وضوح است و برای ابعاد کافی نیست.
+4. پس از استخراج نقاط، ابعاد، زاویه و UCS، مدل مستقل یک‌هشتم یا هر هندسه‌ای که منبع اصلی اثبات کند ساخته شود؛ بدون حدس و بدون تغییر ورودی برای نزدیک‌کردن خروجی.
+5. اجرای mesh study Q4/Q8 با QoI و فرمول‌بندی همسان؛ بستن OPEN-001 فقط پس از شواهد کامل. سپس حرکت به OPEN-005.
 
 **هیچ‌یک از موارد باز صرفاً با ثبت در این سند حل‌شده محسوب نمی‌شوند.**
