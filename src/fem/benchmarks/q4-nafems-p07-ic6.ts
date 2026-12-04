@@ -62,8 +62,8 @@ export function createNafemsP07Ic6Model(
     { node: nodeId(totalAngularDivisions / 2, 0), ux: null, uy: 0 }
   ];
   const loads = Array.from({ length: 8 }, (_, sector) => {
-    const j = sector * angularDivisionsPerEighth;
-    const theta = 2 * Math.PI * sector / 8;
+    const j = sector * angularDivisionsPerEighth + angularDivisionsPerEighth / 2;
+    const theta = 2 * Math.PI * j / totalAngularDivisions;
     const node = nodeId(j, radialDivisions);
     return {
       node,
