@@ -46,9 +46,32 @@ Run [47297412991](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/act
 
 The enhanced formulations improve the point-stress comparison relative to standard Q4. At 64x64, EAS5 and Pian–Sumihara are within 5% of the reference (4.88% and 4.95% respectively), while standard Q4 remains 11.38% away. At 64x64, all three use PCG with IC(0): standard Q4 converged in 106 iterations, EAS5 in 113 and Pian–Sumihara in 110. This is a useful convergence improvement, but a single 64x64 point within 5% is not sufficient for qualification; an independent Q8 comparison and recovery-sensitivity study remain necessary.
 
+## Independent Q8 isoparametric cross-check
+
+The separate Q8 implementation in `src/fem/benchmarks/q8-nafems-p07-ic3.ts` uses the same physical geometry, material, supports, edge shear and target point. It constructs a compatible Q8 mesh from the structured serendipity grid, solves with the independent Q8 global assembly path, and evaluates the stress tensor at physical point B in both adjacent elements by inverse isoparametric mapping. The two values are averaged; their spread is reported.
+
+CI run [47298755077](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47298755077) passed TypeScript validation, all unit/integration tests and production bundling (687 passed, 7 skipped).
+
+| Q8 mesh | Nodes | Elements | Free DOFs | Recovered |tau_xy| at B (MPa) | Error vs 26.9 MPa |
+|---:|---:|---:|---:|---:|---:|
+| 2x2 | 21 | 4 | 32 | 28.7213 | 6.771% |
+| 4x4 | 65 | 16 | 112 | 27.9051 | 3.736% |
+| 8x8 | 225 | 64 | 416 | 27.3472 | 1.662% |
+| 16x16 | 833 | 256 | 1600 | 26.9899 | 0.334% |
+
+At 16x16:
+- force reference: 20,000,000 N;
+- relative force imbalance: 8.81e-14;
+- moment residual: -1.51e-6 N·m;
+- reduced-system relative residual: 5.05e-13;
+- two-sided point-stress spread: 0 MPa at reported precision;
+- Q8 Jacobian status: valid.
+
+This Q8 result independently corroborates the 26.9 MPa reference within 0.34% using a different interpolation family and point-evaluation path. The Q4 enhanced results at 64x64 (EAS5 4.88%, Pian–Sumihara 4.95%) are consistent with that Q8 trend. It is still a single benchmark reproduction; it does not establish general Q8 superiority or validate all mesh geometries and loading cases.
+
 ## Interpretation and next verification step
 
 - The models solve with small reduced-system residuals and very small global force imbalance; the remaining difference is not explained by a failed linear solve or global force imbalance.
 - Standard Q4, EAS5 and Pian–Sumihara all move toward the reference with refinement, but the available meshes do not establish asymptotic convergence to 26.9 MPa.
-- A 64x64 follow-up has now been run for all three formulations. The next controlled study compares these results against an independent Q8 isoparametric model using the same physical point B, with two-sided stress evaluation, and investigates the recovery definition.
+- A 64x64 follow-up has now been run for all three Q4 formulations, and a separate Q8 isoparametric mesh study has been completed through 16x16. Q8 reaches 0.334% from the reference at 16x16 with valid Jacobians, small global imbalance and a two-sided physical-point evaluation.
 - Do not mark IC3 as numerically qualified until that cross-formulation and mesh study closes the remaining discrepancy.
