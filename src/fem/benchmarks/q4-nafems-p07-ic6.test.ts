@@ -15,7 +15,7 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q4 benchmark", () => {
     const pointB = model.nodes.find(node => Math.abs(node.x) < 1e-12 && Math.abs(node.y - 11) < 1e-12);
     expect(pointB).toBeDefined();
     expect(model.loads[0]).toEqual({
-      id: "radial-point-load-at-B", node: pointB!.id, fx: 0, fy: -NAFEMS_P07_IC6_RADIAL_POINT_LOAD_N
+      node: pointB!.id, fx: 0, fy: -NAFEMS_P07_IC6_RADIAL_POINT_LOAD_N
     });
     expect(model.edgeTractions).toHaveLength(0);
     expect(model.supports).toHaveLength(6);
