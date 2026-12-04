@@ -12,6 +12,9 @@ export type Q4ResourceScalingRow = {
   estimatedWorkingSetBytes: number;
   configuredMemoryBudgetBytes: number;
   elapsedMs: number;
+  timingSamplesMs: number[];
+  medianElapsedMs: number;
+  p95ElapsedMs: number;
   iterations: number;
   relativeResidual: number;
   maximumDisplacement: number;
@@ -89,10 +92,18 @@ function measure(divisions: number, distorted: boolean): Q4ResourceScalingRow {
   });
   solve(); // warm-up to reduce one-time initialization effects
   const before = readNodeMemory();
-  const start = typeof performance !== "undefined" ? performance.now() : Date.now();
-  const result = solve();
-  const elapsedMs = (typeof performance !== "undefined" ? performance.now() : Date.now()) - start;
+  const timingSamplesMs: number[] = [];
+  let result = solve();
+  for (let sample = 0; sample < 5; sample++) {
+    const start = typeof performance !== "undefined" ? performance.now() : Date.now();
+    result = solve();
+    timingSamplesMs.push((typeof performance !== "undefined" ? performance.now() : Date.now()) - start);
+  }
   const after = readNodeMemory();
+  const sortedTimings = [...timingSamplesMs].sort((a, b) => a - b);
+  const medianElapsedMs = sortedTimings[Math.floor(sortedTimings.length / 2)];
+  const p95ElapsedMs = sortedTimings[Math.ceil(0.95 * sortedTimings.length) - 1];
+  const elapsedMs = medianElapsedMs;
   if (result.solver.method !== "incomplete-cholesky-zero-fill-pcg"
     || !Number.isFinite(result.solver.relativeResidual)
     || result.solver.relativeResidual > 1e-8
@@ -106,7 +117,7 @@ function measure(divisions: number, distorted: boolean): Q4ResourceScalingRow {
     totalDofs: assessment.totalDofs, freeDofs,
     estimatedWorkingSetBytes: assessment.estimatedWorkingSetBytes,
     configuredMemoryBudgetBytes: assessment.configuredMemoryBudgetBytes,
-    elapsedMs, iterations: result.solver.iterations,
+    elapsedMs, timingSamplesMs, medianElapsedMs, p95ElapsedMs, iterations: result.solver.iterations,
     relativeResidual: result.solver.relativeResidual,
     maximumDisplacement: result.maxDisplacement,
     processHeapUsedBeforeBytes: before?.heapUsed ?? null,
@@ -121,9 +132,9 @@ function measure(divisions: number, distorted: boolean): Q4ResourceScalingRow {
 }
 
 /**
- * Empirical scaling study for TypeScript Q4 IC(0)-PCG. Process memory deltas
- * are intentionally labelled process-wide: they include runtime/GC activity
- * and must not be interpreted as isolated solver peak memory.
+ * Empirical scaling study for TypeScript Q4 IC(0)-PCG. Five timed solves follow
+ * a warm-up; median and nearest-rank P95 are reported. Process memory deltas
+ * are process-wide and must not be interpreted as isolated solver peak memory.
  */
 export function runQ4ResourceScalingStudy(
   divisions: number[] = [16, 24, 32, 40, 48, 56, 64]
