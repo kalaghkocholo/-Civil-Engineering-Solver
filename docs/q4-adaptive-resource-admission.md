@@ -43,7 +43,7 @@ The existing algorithm-aware v2 estimate is shared by the JavaScript adapter and
 
 Method identifier: `conservative-q4-preflight-estimate-v2`.
 
-This is intentionally conservative and is not faer's measured factor storage. The separate graph-based fill estimate and post-solve WASM linear-memory high-water measurement remain diagnostics; neither converts the preflight estimate into a hard process-memory guarantee.
+This is intentionally conservative and is not faer's measured factor storage. The graph-based fill estimate remains structural diagnostic evidence. After a Rust solve, the measured WASM linear-memory high-water is also checked against the effective memory budget (the request budget, or 384 MiB by default) and against the compiled 512 MiB maximum. A Worker whose previous high-water exceeds the next request budget is recycled before reuse. These checks cover WASM linear memory, not total browser or process memory.
 
 ## Example admission results
 
@@ -62,7 +62,7 @@ These values are preflight estimates, not measured memory consumption.
 
 - The TypeScript Q4 solver manager assesses the selected dense, PCG or sparse-direct algorithm before matrix assembly.
 - The TypeScript adapter returns status `resource-limit` with code `q4-resource-limit` when preflight rejects the request.
-- The Rust Q4 adapter performs the same algorithm-specific preflight before transferring the request to its Worker. The Rust contract repeats the preflight before assembling the native sparse system.
+- The Rust Q4 adapter performs the same algorithm-specific preflight before transferring the request to its Worker. The Rust contract repeats the preflight before assembling the native sparse system; the response is accepted only if measured WASM linear-memory high-water also stays within the effective budget.
 - Accepted TypeScript results expose the estimate and method through `solverSelection.resourceBudget` and `solverDiagnostics.estimatedMemoryBytes`.
 - Accepted Rust results expose the same budget summary, plus the WASM linear-memory high-water measurement after solve. This measurement is specifically WASM linear memory; it is not total browser or process memory.
 - A preflight rejection does not trigger a fallback to a different formulation or a less accurate solver.
