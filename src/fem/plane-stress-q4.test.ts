@@ -23,6 +23,33 @@ function patchModel(): PlaneStressQ4Model {
   };
 }
 
+function taperedPatchModel(): PlaneStressQ4Model {
+  const nodes: Node2D[] = [];
+  const nodeId = (i: number, j: number) => `T${j * 3 + i + 1}`;
+  for (let j = 0; j <= 2; j++) for (let i = 0; i <= 2; i++) {
+    const x = 2 * i;
+    const bottom = x / 4;
+    const top = 4 - x / 4;
+    const y = bottom + (top - bottom) * j / 2;
+    nodes.push({ id: nodeId(i, j), x, y });
+  }
+  const elements = [];
+  for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
+    elements.push({
+      id: `TQ${j * 2 + i + 1}`,
+      nodes: [nodeId(i, j), nodeId(i + 1, j), nodeId(i + 1, j + 1), nodeId(i, j + 1)] as [string, string, string, string],
+      material: "steel"
+    });
+  }
+  return {
+    nodes, materials: [material], elements, loads: [],
+    supports: nodes.filter((_, index) => {
+      const i = index % 3, j = Math.floor(index / 3);
+      return i === 0 || i === 2 || j === 0 || j === 2;
+    }).map(node => ({ node: node.id, ...affine(node.x, node.y) }))
+  };
+}
+
 describe("Global Q4 plane-stress/plane-strain solver", () => {
   it("passes an affine displacement patch across four Q4 elements", () => {
     const model = patchModel();
@@ -49,6 +76,60 @@ describe("Global Q4 plane-stress/plane-strain solver", () => {
     expect(result.freeDofResidual).toBeLessThan(1e-4);
     expect(result.forceBalance.resultant).toBeLessThan(1e-4);
     expect(result.solutionDiagnostics.status).toBe("pass");
+  });
+
+  it("passes a multi-element affine patch on the actual tapered-trapezoid mapping", () => {
+    const model = taperedPatchModel();
+    const result = solveQ4_2D(model, "plane-stress");
+    const factor = material.E / (1 - material.nu ** 2);
+    const expected = {
+      sx: factor * (ex + material.nu * ey),
+      sy: factor * (ey + material.nu * ex),
+      txy: material.E / (2 * (1 + material.nu)) * gamma
+    };
+    const center = model.nodes.find(node => node.id === "T5")!;
+    expect(result.displacement.T5.ux).toBeCloseTo(affine(center.x, center.y).ux, 12);
+    expect(result.displacement.T5.uy).toBeCloseTo(affine(center.x, center.y).uy, 12);
+    for (const element of Object.values(result.elements)) {
+      for (const point of element.integrationPoints) {
+        expect(point.strain.ex).toBeCloseTo(ex, 10);
+        expect(point.strain.ey).toBeCloseTo(ey, 10);
+        expect(point.strain.gammaXY).toBeCloseTo(gamma, 10);
+        expect(point.stress.sx).toBeCloseTo(expected.sx, 2);
+        expect(point.stress.sy).toBeCloseTo(expected.sy, 2);
+        expect(point.stress.txy).toBeCloseTo(expected.txy, 2);
+      }
+    }
+    expect(result.freeDofResidual).toBeLessThan(1e-4);
+    expect(result.forceBalance.resultant).toBeLessThan(1e-4);
+  });
+
+  it("maps constant shear traction on the tapered right edge to exact endpoint forces and moment", () => {
+    const base = taperedPatchModel();
+    const nodes = base.nodes;
+    const model: PlaneStressQ4Model = {
+      ...base,
+      supports: nodes.map(node => ({ node: node.id, ux: 0, uy: 0 })),
+      edgeTractions: [{
+        id: "ic3-edge-shear",
+        element: "TQ2",
+        edge: 1,
+        tx: 0,
+        ty: -100e6
+      }]
+    };
+    const result = solveQ4_2D(model, "plane-stress");
+    const reactions = result.reactions;
+    const loadedEdgeNodes = ["T6", "T9"];
+    for (const id of loadedEdgeNodes) {
+      expect(reactions[id].ry).toBeCloseTo(10e6, 6);
+      expect(reactions[id].rx).toBeCloseTo(0, 6);
+    }
+    expect(reactions.T5.ry).toBeCloseTo(0, 6);
+    expect(reactions.T8.ry).toBeCloseTo(0, 6);
+    expect(result.forceBalance.resultant).toBeLessThan(1e-7);
+    expect(Math.abs(result.momentBalance.residual)).toBeLessThan(1e-5);
+    expect(result.momentBalance.appliedMoment).toBeCloseTo(-80e6, 5);
   });
 
   it.each(["plane-stress", "plane-strain"] as const)(
