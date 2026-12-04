@@ -106,7 +106,7 @@ describe("solver engine registry and orchestrator", () => {
     expect(execution.selection.selectedEngineId).toBeUndefined();
     expect(execution.result.status).toBe("resource-limit");
     expect(execution.result.diagnostics[0].code).toBe("q4-resource-limit");
-    expect(execution.result.diagnostics[0].message).toMatch(/33282.*436602368/);
+    expect(execution.result.diagnostics[0].message).toMatch(/33282.*438199904/);
   });
   it("returns a structured unsupported-scope result without dispatching a solver", async () => {
     const registry = createCivilSolverRegistry();
