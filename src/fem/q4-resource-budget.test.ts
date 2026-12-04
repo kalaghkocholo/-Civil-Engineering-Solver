@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import {
+  Q4_DEFAULT_WORKING_SET_BUDGET_BYTES,
+  assessQ4ResourceBudget,
+  estimateRustQ4WorkingSetBytes,
+  estimateTypeScriptQ4PcgWorkingSetBytes
+} from "./q4-resource-budget";
+
+function structuredCounts(divisions: number) {
+  const side = divisions + 1;
+  const nodes = side * side;
+  const elements = divisions * divisions;
+  const boundaryNodes = 4 * divisions;
+  return { nodes, elements, supports: Array.from({ length: boundaryNodes }, () => ({ ux: 0, uy: 0 })) };
+}
+
+describe("algorithm-aware Q4 resource preflight", () => {
+  it("uses a sparse-pattern upper bound for TypeScript PCG rather than a dense triangular matrix", () => {
+    const mesh64 = structuredCounts(64);
+    const estimate = estimateTypeScriptQ4PcgWorkingSetBytes(
+      mesh64.nodes, mesh64.elements, mesh64.nodes * 2,
+      mesh64.nodes * 2 - mesh64.supports.length * 2
+    );
+    expect(estimate.inputNonzerosUpperBound).toBe(mesh64.elements * 64);
+    expect(estimate.bytes).toBeLessThan(Q4_DEFAULT_WORKING_SET_BUDGET_BYTES);
+  });
+
+  it("rejects a 128x128 Q4 mesh under the current 384 MiB TypeScript PCG budget", () => {
+    const mesh128 = structuredCounts(128);
+    const assessment = assessQ4ResourceBudget(mesh128, "sparse-pcg");
+    expect(assessment.totalDofs).toBe(33_282);
+    expect(assessment.status).toBe("dof-limit");
+    expect(assessment.memoryWithinLimit).toBe(false);
+    expect(assessment.estimatedWorkingSetBytes).toBeGreaterThan(Q4_DEFAULT_WORKING_SET_BUDGET_BYTES);
+  });
+
+  it("applies different working-set estimates to LLT and LU", () => {
+    const llt = estimateRustQ4WorkingSetBytes(2401, 2304, "sparse-direct-llt");
+    const lu = estimateRustQ4WorkingSetBytes(2401, 2304, "sparse-direct-lu");
+    expect(llt).toBeGreaterThan(0);
+    expect(lu).toBeGreaterThan(llt);
+    expect(llt).toBeLessThan(Q4_DEFAULT_WORKING_SET_BUDGET_BYTES);
+    expect(estimateRustQ4WorkingSetBytes(4225, 4096, "sparse-direct-llt"))
+      .toBeGreaterThan(Q4_DEFAULT_WORKING_SET_BUDGET_BYTES);
+  });
+
+  it("reports memory-only, DOF-only and combined resource rejection distinctly", () => {
+    const small = { nodes: Array.from({ length: 4 }, (_, i) => ({ id: String(i) })), elements: [{}] };
+    expect(assessQ4ResourceBudget(small, "dense-direct", { maxMemoryBytes: 1 }).status)
+      .toBe("memory-limit");
+    expect(assessQ4ResourceBudget(small, "dense-direct", { maxDof: 2 }).status)
+      .toBe("dof-limit");
+    expect(assessQ4ResourceBudget(small, "dense-direct", { maxDof: 2, maxMemoryBytes: 1 }).status)
+      .toBe("dof-and-memory-limit");
+  });
+
+  it("rejects unsafe and inconsistent resource limits", () => {
+    const small = { nodes: [{}, {}, {}, {}], elements: [{}] };
+    expect(() => assessQ4ResourceBudget(small, "sparse-pcg", { maxDof: 0 })).toThrow(/positive safe integers/);
+    expect(() => estimateTypeScriptQ4PcgWorkingSetBytes(0, 1)).toThrow(/positive, consistent/);
+  });
+});
