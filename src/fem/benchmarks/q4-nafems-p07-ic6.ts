@@ -58,6 +58,7 @@ export type NafemsP07Ic6Row = {
   solverMethod: string;
   iterations: number;
   appliedPointLoadN: number;
+  formulation: "plane-stress" | "plane-strain";
 };
 
 export function runNafemsP07Ic6Study(
@@ -67,7 +68,8 @@ export function runNafemsP07Ic6Study(
     { radial: 8, angular: 64 },
     { radial: 16, angular: 128 }
   ],
-  pointLoadMagnitudeN = NAFEMS_P07_IC6_RADIAL_POINT_LOAD_N
+  pointLoadMagnitudeN = NAFEMS_P07_IC6_RADIAL_POINT_LOAD_N,
+  formulation: "plane-stress" | "plane-strain" = "plane-stress"
 ): NafemsP07Ic6Row[] {
   if (!Array.isArray(meshDivisions) || meshDivisions.length < 2
     || meshDivisions.some((mesh, index) => !mesh
@@ -82,7 +84,7 @@ export function runNafemsP07Ic6Study(
     const model = createNafemsP07Ic6Model(mesh.radial, mesh.angular, pointLoadMagnitudeN);
     const totalDofs = 2 * model.nodes.length;
     const useDirect = totalDofs <= 2000;
-    const result = solveQ4_2DSparse(model, "plane-stress", {
+    const result = solveQ4_2DSparse(model, formulation, {
       linearSolver: useDirect ? "sparse-direct" : "pcg",
       ...(useDirect ? { ordering: "rcm" as const } : { preconditioner: "ichol0" as const }),
       tolerance: 1e-10,
@@ -92,7 +94,7 @@ export function runNafemsP07Ic6Study(
       Math.abs(node.x - NAFEMS_P07_IC5_INNER_RADIUS_M) <= 1e-10 && Math.abs(node.y) <= 1e-10
     );
     if (!target) throw new Error("NAFEMS P07 IC6 target point D=(10,0) is missing from the mesh.");
-    const recovered = recoverQ4NodalStress(model, result, "plane-stress");
+    const recovered = recoverQ4NodalStress(model, result, formulation);
     const contributions = recovered.contributions.filter(item => item.nodeId === target.id);
     if (contributions.length !== 1) {
       throw new Error("NAFEMS P07 IC6 target point D must have one Q4 element-side stress contribution.");
@@ -122,7 +124,8 @@ export function runNafemsP07Ic6Study(
       reducedSystemResidual: result.solver.relativeResidual,
       solverMethod: result.solver.method,
       iterations: result.solver.iterations,
-      appliedPointLoadN: pointLoadMagnitudeN
+      appliedPointLoadN: pointLoadMagnitudeN,
+      formulation
     };
   });
 }
