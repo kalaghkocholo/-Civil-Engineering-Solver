@@ -30,6 +30,7 @@ export type Q4ResourceBudget = {
   configuredMaxDof: number;
   configuredMaxFreeDof: number | null;
   dofWithinLimit: boolean;
+  totalDofWithinLimit: boolean;
   freeDofWithinLimit: boolean;
   memoryWithinLimit: boolean;
   status: "within-budget" | "dof-limit" | "memory-limit" | "dof-and-memory-limit";
@@ -233,8 +234,9 @@ export function assessQ4ResourceBudget(
     estimateMethod = "typescript-q4-dense-direct-working-set-upper-bound-v1";
   }
 
+  const totalDofWithinLimit = totalDofs <= configuredMaxDof;
   const freeDofWithinLimit = configuredMaxFreeDof === null || freeDofUpperBound <= configuredMaxFreeDof;
-  const dofWithinLimit = totalDofs <= configuredMaxDof && freeDofWithinLimit;
+  const dofWithinLimit = totalDofWithinLimit && freeDofWithinLimit;
   const memoryWithinLimit = estimatedWorkingSetBytes <= configuredMemoryBudgetBytes;
   const status = dofWithinLimit
     ? memoryWithinLimit ? "within-budget" : "memory-limit"
@@ -243,7 +245,7 @@ export function assessQ4ResourceBudget(
     algorithm, totalDofs, freeDofUpperBound, nodeCount, elementCount,
     estimatedInputNonzerosUpperBound, estimatedFactorNonzerosUpperBound,
     estimatedWorkingSetBytes, configuredMemoryBudgetBytes, configuredMaxDof, configuredMaxFreeDof,
-    dofWithinLimit, freeDofWithinLimit, memoryWithinLimit, status, estimateMethod,
+    dofWithinLimit, totalDofWithinLimit, freeDofWithinLimit, memoryWithinLimit, status, estimateMethod,
     measurementCoverage: options.measurementCoverage ?? "preflight-only"
   };
 }
