@@ -76,3 +76,50 @@ This Q8 result independently corroborates the 26.9 MPa reference within 0.34% us
 - Standard Q4, EAS5 and Pian–Sumihara all move toward the reference with refinement. At 64x64, EAS5 and Pian–Sumihara are within 5%; standard Q4 remains less accurate.
 - The separate Q8 isoparametric study reaches 0.334% from the reference at 16x16, with valid Jacobians, small global imbalance and a two-sided physical-point evaluation.
 - **For this specific P07 IC3 reproduction, the Q8 result verifies the published point-stress target within 1%, corroborated by the Q4 enhanced-formulation trend.** This does not constitute broad qualification of Q8, Q4, other geometries, or arbitrary load cases.
+
+## Additional implementation checks — 4 December 2026
+
+CI run [47321428622](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47321428622) passed on `main` (702 tests passed, 7 skipped; TypeScript validation and production bundle passed).
+
+### Direct physical-point evaluation
+
+To determine whether the IC3 discrepancy came mainly from generic nodal stress extrapolation, the benchmark now evaluates the stress at B directly from each adjacent element using the corresponding formulation's own physical-point evaluator:
+
+- Standard Q4: isoparametric displacement-gradient stress.
+- EAS5: enhanced-strain stress evaluator using the element's EAS matrices.
+- Pian–Sumihara: assumed-stress evaluator using its element matrices.
+
+Both one-sided element values are reported. At the 64x64 mesh:
+
+| Formulation | Direct \\|tau_xy\\| at B (MPa) | Direct-point error |
+|---|---:|---:|
+| Standard Q4 | 29.9577 | 11.37% |
+| EAS5 | 28.2132 | 4.88% |
+| Pian–Sumihara | 28.2311 | 4.95% |
+
+For the refined meshes, direct physical-point values agree closely with the benchmark's extrapolated/averaged values. The two one-sided values at B also agree to numerical precision. This makes generic nodal extrapolation, stress-region partitioning, or an inter-element jump an unlikely primary explanation for the remaining refined-mesh discrepancy. It does not prove that the discretization itself is free of stress error.
+
+### Patch and edge-load mapping checks
+
+Two further Q4 tests now exercise the actual tapered geometry rather than a rectangular surrogate:
+
+1. A four-element affine patch on the trapezoidal mapping reproduces the prescribed constant displacement field at the free centre node and constant strain/stress at every Gauss point.
+2. A constant 100 MPa negative-Y traction on both right-edge segments of the 2x2 tapered patch reproduces the exact equivalent nodal reactions: 5 MN, 10 MN and 5 MN at the three right-edge nodes. The applied moment about the origin is -80 MN·m; global force and moment residuals remain within the test tolerances.
+
+These checks support the correctness of the Q4 affine kinematics on this trapezoid and the edge-traction integration/resultant mapping. They do not test the IC3 stress convergence rate or establish that the standard Q4 interpolation is adequate for the benchmark's bending/shear field.
+
+### What the evidence says — and does not say
+
+The combined evidence narrows the issue:
+
+- The tapered affine patch passes, so the standard Q4 element reproduces constant strain on this geometry.
+- The exact edge-load reaction/moment test passes, so the applied shear resultant and its moment are mapped correctly.
+- Force balance and reduced-system residuals remain small in the IC3 mesh study.
+- Direct physical-point stress and extrapolated stress agree closely on refined meshes.
+- Nevertheless, standard Q4 remains 11.37% from the target at 64x64, while EAS5 and Pian–Sumihara are about 4.9% away and Q8 is about 0.33% away at 16x16.
+
+This pattern is consistent with a formulation/discretization limitation for this tapered membrane shear/bending field (including a possible locking contribution), rather than a simple force-assembly, linear-solver, or generic stress-recovery defect. The current tests do **not** isolate the exact mathematical mechanism, so the root cause must not be labelled conclusively as shear locking yet.
+
+The current Q4 sparse-system limit is 10,000 total DOFs; the 64x64 study has 8,320 free DOFs and is within the limit. A 128x128 Q4 mesh has 33,282 total DOFs and is rejected by the current preflight limit; it is not a valid completed study level and is intentionally not included in the supported IC3 mesh sequence. Do not raise the limit merely to force a larger run: first add a memory/fill-in budget and a solver path whose limits are independently verified.
+
+**Engineering disposition:** do not use standard Q4 as a qualified point-stress method for this P07 IC3 case on the basis of the current results. EAS5/Pian–Sumihara and Q8 show better agreement here, but their broader qualification still requires additional independent benchmarks and mesh/recovery studies.
