@@ -30,7 +30,7 @@ Implementation: `src/fem/benchmarks/q4-nafems-p07-ic4.ts`.
 
 Run [47299406113](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47299406113) passed TypeScript validation, all unit/integration tests and production bundling (690 passed, 7 skipped).
 
-| Mesh | Recovered |tau_xy| at B (MPa) | Error vs 0.2 MPa | Solver |
+| Mesh | Recovered \|tau_xy\| at B (MPa) | Error vs 0.2 MPa | Solver |
 |---:|---:|---:|---:|---|
 | 2x2 | 0.228941 | 14.471% | sparse Cholesky |
 | 4x4 | 0.221981 | 10.990% | sparse Cholesky |
