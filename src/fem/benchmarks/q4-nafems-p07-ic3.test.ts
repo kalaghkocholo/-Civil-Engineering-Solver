@@ -37,8 +37,8 @@ describe("NAFEMS P07 IC3 tapered membrane edge-shear Q4 benchmark", () => {
   });
 
   it("reports point shear, mesh response and global equilibrium over five refinements", () => {
-    const rows = runNafemsP07Ic3Study([2, 4, 8, 16, 32, 64]);
-    expect(rows.map(row => row.divisions)).toEqual([2, 4, 8, 16, 32, 64]);
+    const rows = runNafemsP07Ic3Study([2, 4, 8, 16, 32, 64, 128]);
+    expect(rows.map(row => row.divisions)).toEqual([2, 4, 8, 16, 32, 64, 128]);
     for (const row of rows) {
       expect(row.nodes).toBe((row.divisions + 1) ** 2);
       expect(row.elements).toBe(row.divisions ** 2);
