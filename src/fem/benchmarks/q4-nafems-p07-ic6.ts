@@ -3,90 +3,39 @@ import { computePlanarContinuumForceBalanceMetrics } from "../equilibrium";
 import { recoverQ4NodalStress } from "../stress-recovery";
 import { solveQ4_2DSparse } from "../plane-stress-q4-sparse";
 import {
+  createNafemsP07Ic5Model,
   NAFEMS_P07_IC5_INNER_RADIUS_M,
   NAFEMS_P07_IC5_OUTER_RADIUS_M
 } from "./q4-nafems-p07-ic5";
 
 export const NAFEMS_P07_IC6_REFERENCE_HOOP_STRESS_PA = 53.2e6;
 export const NAFEMS_P07_IC6_FULL_POINT_LOAD_N = 5e6;
-export const NAFEMS_P07_IC6_RADIAL_POINT_LOAD_N = NAFEMS_P07_IC6_FULL_POINT_LOAD_N;
+/** The point lies on a quarter-model symmetry cut; half the full-model load is assigned to this sector. */
+export const NAFEMS_P07_IC6_RADIAL_POINT_LOAD_N = NAFEMS_P07_IC6_FULL_POINT_LOAD_N / 2;
 
 /**
- * Full-ring representation of P07 IC6's one-eighth periodic point-load pattern.
- * Eight equally spaced radial loads reproduce the sector symmetry without
- * imposing oblique roller constraints in the Cartesian Q4 support contract.
+ * P07 IC6: quarter-annulus circular membrane with a radially inward point load
+ * at outer-arc point B=(0,11). The target is SYY at D=(10,0).
  */
 export function createNafemsP07Ic6Model(
   radialDivisions: number,
-  angularDivisionsPerEighth: number
+  angularDivisions: number
 ): PlaneStressQ4Model {
-  if (!Number.isSafeInteger(radialDivisions) || radialDivisions < 1 || radialDivisions > 32
-    || !Number.isSafeInteger(angularDivisionsPerEighth)
-    || angularDivisionsPerEighth < 1 || angularDivisionsPerEighth > 32) {
-    throw new Error("NAFEMS P07 IC6 mesh requires 1..32 radial and 1..32 angular-per-eighth divisions.");
-  }
-  const materialId = "nafems-p07-ic6-steel";
-  const totalAngularDivisions = 8 * angularDivisionsPerEighth;
-  const nodes = [];
-  for (let j = 0; j < totalAngularDivisions; j++) {
-    const theta = 2 * Math.PI * j / totalAngularDivisions;
-    for (let i = 0; i <= radialDivisions; i++) {
-      const radius = NAFEMS_P07_IC5_INNER_RADIUS_M
-        + (NAFEMS_P07_IC5_OUTER_RADIUS_M - NAFEMS_P07_IC5_INNER_RADIUS_M) * i / radialDivisions;
-      nodes.push({
-        id: `IC6_N_${j}_${i}`,
-        x: radius * Math.cos(theta),
-        y: radius * Math.sin(theta)
-      });
-    }
-  }
-  const nodeId = (j: number, i: number) => `IC6_N_${j % totalAngularDivisions}_${i}`;
-  const elements: PlaneStressQ4Model["elements"] = [];
-  for (let j = 0; j < totalAngularDivisions; j++) {
-    for (let i = 0; i < radialDivisions; i++) {
-      elements.push({
-        id: `IC6_E_${j}_${i}`,
-        nodes: [
-          nodeId(j, i),
-          nodeId(j, i + 1),
-          nodeId(j + 1, i + 1),
-          nodeId(j + 1, i)
-        ],
-        material: materialId
-      });
-    }
-  }
-  const supports: PlaneStressQ4Model["supports"] = [
-    { node: nodeId(0, 0), ux: null, uy: 0 },
-    { node: nodeId(totalAngularDivisions / 4, 0), ux: 0, uy: null },
-    { node: nodeId(totalAngularDivisions / 2, 0), ux: null, uy: 0 }
-  ];
-  const loads = Array.from({ length: 8 }, (_, sector) => {
-    const j = sector * angularDivisionsPerEighth + angularDivisionsPerEighth / 2;
-    const theta = 2 * Math.PI * j / totalAngularDivisions;
-    const node = nodeId(j, radialDivisions);
-    return {
-      node,
-      fx: -NAFEMS_P07_IC6_FULL_POINT_LOAD_N * Math.cos(theta),
-      fy: -NAFEMS_P07_IC6_FULL_POINT_LOAD_N * Math.sin(theta)
-    };
-  });
-
+  const base = createNafemsP07Ic5Model(radialDivisions, angularDivisions);
+  const pointB = base.nodes.find(node =>
+    Math.abs(node.x) <= 1e-10 && Math.abs(node.y - NAFEMS_P07_IC5_OUTER_RADIUS_M) <= 1e-10
+  );
+  if (!pointB) throw new Error("NAFEMS P07 IC6 point B on the outer arc is missing from the mesh.");
   return {
-    nodes,
-    elements,
-    materials: [{ id: materialId, E: 210e9, nu: 0.3, thickness: 1 }],
-    loads,
-    supports,
+    ...base,
     edgeTractions: [],
-    bodyForces: []
+    loads: [{ node: pointB.id, fx: 0, fy: -NAFEMS_P07_IC6_RADIAL_POINT_LOAD_N }]
   };
 }
 
 export type NafemsP07Ic6Row = {
   radialDivisions: number;
-  angularDivisionsPerEighth: number;
-  totalAngularDivisions: number;
+  angularDivisions: number;
   nodes: number;
   elements: number;
   freeDofs: number;
@@ -94,8 +43,6 @@ export type NafemsP07Ic6Row = {
   recoveredSignedSigmaYYMPa: number;
   recoveredHoopStressMagnitudeMPa: number;
   relativeStressErrorPercent: number;
-  recoveryContributionCount: number;
-  recoveryShearSpreadMPa: number;
   forceReferenceN: number;
   relativeForceImbalance: number;
   momentResidualNm: number;
@@ -105,25 +52,24 @@ export type NafemsP07Ic6Row = {
 };
 
 export function runNafemsP07Ic6Study(
-  meshDivisions: Array<{ radial: number; angularPerEighth: number }> = [
-    { radial: 1, angularPerEighth: 4 },
-    { radial: 2, angularPerEighth: 8 },
-    { radial: 4, angularPerEighth: 16 },
-    { radial: 8, angularPerEighth: 32 }
+  meshDivisions: Array<{ radial: number; angular: number }> = [
+    { radial: 2, angular: 16 },
+    { radial: 4, angular: 32 },
+    { radial: 8, angular: 64 },
+    { radial: 16, angular: 128 }
   ]
 ): NafemsP07Ic6Row[] {
   if (!Array.isArray(meshDivisions) || meshDivisions.length < 2
     || meshDivisions.some((mesh, index) => !mesh
       || !Number.isSafeInteger(mesh.radial) || mesh.radial < 1 || mesh.radial > 32
-      || !Number.isSafeInteger(mesh.angularPerEighth)
-      || mesh.angularPerEighth < 1 || mesh.angularPerEighth > 32
+      || !Number.isSafeInteger(mesh.angular) || mesh.angular < 2 || mesh.angular > 256
       || (index > 0 && (mesh.radial <= meshDivisions[index - 1].radial
-        || mesh.angularPerEighth <= meshDivisions[index - 1].angularPerEighth)))) {
-    throw new Error("NAFEMS P07 IC6 study requires strictly increasing valid radial/angular-per-eighth mesh pairs.");
+        || mesh.angular <= meshDivisions[index - 1].angular)))) {
+    throw new Error("NAFEMS P07 IC6 study requires strictly increasing valid radial/angular mesh pairs.");
   }
 
   return meshDivisions.map(mesh => {
-    const model = createNafemsP07Ic6Model(mesh.radial, mesh.angularPerEighth);
+    const model = createNafemsP07Ic6Model(mesh.radial, mesh.angular);
     const totalDofs = 2 * model.nodes.length;
     const useDirect = totalDofs <= 2000;
     const result = solveQ4_2DSparse(model, "plane-stress", {
@@ -135,14 +81,13 @@ export function runNafemsP07Ic6Study(
     const target = model.nodes.find(node =>
       Math.abs(node.x - NAFEMS_P07_IC5_INNER_RADIUS_M) <= 1e-10 && Math.abs(node.y) <= 1e-10
     );
-    if (!target) throw new Error("NAFEMS P07 IC6 target point D=(10,0) is missing from the full-ring mesh.");
+    if (!target) throw new Error("NAFEMS P07 IC6 target point D=(10,0) is missing from the mesh.");
     const recovered = recoverQ4NodalStress(model, result, "plane-stress");
     const contributions = recovered.contributions.filter(item => item.nodeId === target.id);
-    if (contributions.length !== 2) {
-      throw new Error("NAFEMS P07 IC6 target point D must have two adjacent Q4 element contributions.");
+    if (contributions.length !== 1) {
+      throw new Error("NAFEMS P07 IC6 target point D must have one Q4 element-side stress contribution.");
     }
-    const shearValues = contributions.map(item => item.elementState.stress.sy);
-    const signedStressPa = shearValues.reduce((sum, value) => sum + value, 0) / shearValues.length;
+    const signedStressPa = contributions[0].averagedState.stress.sy;
     const magnitudePa = Math.abs(signedStressPa);
     const relativeError = Math.abs(magnitudePa - NAFEMS_P07_IC6_REFERENCE_HOOP_STRESS_PA)
       / NAFEMS_P07_IC6_REFERENCE_HOOP_STRESS_PA;
@@ -153,8 +98,7 @@ export function runNafemsP07Ic6Study(
 
     return {
       radialDivisions: mesh.radial,
-      angularDivisionsPerEighth: mesh.angularPerEighth,
-      totalAngularDivisions: 8 * mesh.angularPerEighth,
+      angularDivisions: mesh.angular,
       nodes: model.nodes.length,
       elements: model.elements.length,
       freeDofs: result.dofAccounting.solverDofs,
@@ -162,8 +106,6 @@ export function runNafemsP07Ic6Study(
       recoveredSignedSigmaYYMPa: signedStressPa / 1e6,
       recoveredHoopStressMagnitudeMPa: magnitudePa / 1e6,
       relativeStressErrorPercent: 100 * relativeError,
-      recoveryContributionCount: contributions.length,
-      recoveryShearSpreadMPa: (Math.max(...shearValues) - Math.min(...shearValues)) / 1e6,
       forceReferenceN: forceMetrics.referenceForce,
       relativeForceImbalance: forceMetrics.relativeResidual,
       momentResidualNm: result.momentBalance.residual,
