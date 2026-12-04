@@ -162,11 +162,18 @@ try {
   assert.equal(envelopes.distortedMesh.results.elementResults.length, 4);
   assert.ok(envelopes.distortedMesh.results.elementResults.every(element =>
     element.integrationPoints.length === 4));
+  assert.equal(envelopes.twoMaterialInterface?.status, "completed");
+  assert.equal(envelopes.twoMaterialInterface.results.displacements.length, 9);
+  assert.equal(envelopes.twoMaterialInterface.results.stresses.length, 16);
+  assert.equal(envelopes.twoMaterialInterface.results.strains.length, 16);
+  assert.equal(envelopes.twoMaterialInterface.results.elementResults.length, 4);
+  assert.ok(envelopes.twoMaterialInterface.results.elementResults.every(element =>
+    element.integrationPoints.length === 4));
   assert.equal(envelopes.combinedLoads?.status, "completed");
   assert.equal(envelopes.combinedLoads.results.displacements.length, 4);
   assert.equal(envelopes.combinedLoads.results.stresses.length, 4);
-  assert.equal(envelopes.crossEngineParity.length, 6,
-    "Four single-element cases (including simultaneous edge traction and body force), one regular multi-element case and one distorted multi-element parity case are required.");
+  assert.equal(envelopes.crossEngineParity.length, 7,
+    "Four single-element cases plus regular, distorted and mesh-aligned two-material multi-element parity cases are required.");
   for (const parity of envelopes.crossEngineParity) {
     assert.ok(parity.comparedQuantities >= 50,
       "Each cross-engine case must compare displacements, reactions, Gauss states, energy and equilibrium.");
