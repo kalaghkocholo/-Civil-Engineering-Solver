@@ -96,7 +96,7 @@ export function runNafemsP07Ic3Study(
     // Keep the benchmark's point value reproducible by averaging the raw
     // extrapolated element contributions, while exposing the partition count
     // and shear spread so this benchmark-only convention cannot hide a jump.
-    const totalWeight = pointContributions.reduce((sum, item) => sum + item.elementState.stress.txy * 0 + 1, 0);
+    const totalWeight = pointContributions.length;
     if (!(totalWeight > 0)) throw new Error("NAFEMS P07 IC3 target recovery has invalid weights.");
     const signedShearPa = pointContributions.reduce(
       (sum, item) => sum + item.elementState.stress.txy, 0
