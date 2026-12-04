@@ -77,6 +77,7 @@ export type NafemsP07Ic6Q8Row = {
   freeDofResidual: number;
   meshJacobianStatus: string;
   appliedPointLoadN: number;
+  formulation: "plane-stress" | "plane-strain";
 };
 
 export function runNafemsP07Ic6Q8Study(
@@ -85,7 +86,8 @@ export function runNafemsP07Ic6Q8Study(
     { radial: 2, angular: 32 },
     { radial: 4, angular: 64 }
   ],
-  pointLoadMagnitudeN = NAFEMS_P07_IC6_Q8_QUARTER_MODEL_LOAD_N
+  pointLoadMagnitudeN = NAFEMS_P07_IC6_Q8_QUARTER_MODEL_LOAD_N,
+  formulation: "plane-stress" | "plane-strain" = "plane-stress"
 ): NafemsP07Ic6Q8Row[] {
   if (!Array.isArray(meshDivisions) || meshDivisions.length < 2
     || meshDivisions.some((mesh, index) => !mesh
@@ -98,7 +100,7 @@ export function runNafemsP07Ic6Q8Study(
 
   return meshDivisions.map(mesh => {
     const model = createNafemsP07Ic6Q8Model(mesh.radial, mesh.angular, pointLoadMagnitudeN);
-    const result = solveQ8_2D(model, "plane-stress", {
+    const result = solveQ8_2D(model, formulation, {
       integrationOrder: 3,
       boundaryIntegrationOrder: 3,
       ordering: "rcm",
@@ -118,7 +120,7 @@ export function runNafemsP07Ic6Q8Study(
       return [value.ux, value.uy];
     }) as [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
     const state = evaluateQ8ElementStateAtPhysicalPoint(
-      nodes, model.materials[0], displacement, target.x, target.y, "plane-stress"
+      nodes, model.materials[0], displacement, target.x, target.y, formulation
     );
     const signedStressPa = state.stress.sy;
     const magnitudePa = Math.abs(signedStressPa);
@@ -144,7 +146,8 @@ export function runNafemsP07Ic6Q8Study(
       reducedSystemResidual: result.solver.relativeResidual,
       freeDofResidual: result.freeDofResidual,
       meshJacobianStatus: result.meshQuality.jacobianStatus,
-      appliedPointLoadN: pointLoadMagnitudeN
+      appliedPointLoadN: pointLoadMagnitudeN,
+      formulation
     };
   });
 }
