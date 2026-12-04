@@ -2,6 +2,8 @@ import type { PlaneStressQ4Model } from "../../domain/model";
 import { computePlanarContinuumForceBalanceMetrics } from "../equilibrium";
 import { recoverQ4NodalStress } from "../stress-recovery";
 import { evaluateQ4ElementStateAtNaturalPoint } from "../q4-element";
+import { computeQ4EAS5ElementMatrices, evaluateQ4EAS5StateAtNaturalPoint } from "../q4-eas5";
+import { computeQ4PianSumiharaElementMatrices, evaluateQ4PianSumiharaStateAtNaturalPoint } from "../q4-pian-sumihara";
 import { solveQ4_2DSparse } from "../plane-stress-q4-sparse";
 import type { Q4ElementFormulation } from "../plane-stress-q4";
 import { createNafemsP07TaperedMembraneModel } from "./q4-nafems-p07-ic1";
@@ -62,9 +64,13 @@ export type NafemsP07Ic3Row = {
   stressRecoveryContributionCount: number;
   stressRecoveryShearSpreadMPa: number;
   directPointShearContributionsMPa: Array<{ elementId: string; localNodeIndex: number; xi: number; eta: number; txyMPa: number }>;
-  directPointRecoveredSignedShearMPa: number | null;
-  directPointShearSpreadMPa: number | null;
-  directPointEvaluationMethod: "Q4-isoparametric-physical-point-two-sided" | "not-available-for-enhanced-formulation";
+  directPointRecoveredSignedShearMPa: number;
+  directPointShearSpreadMPa: number;
+  directPointRelativeStressErrorPercent: number;
+  directPointEvaluationMethod:
+    | "Q4-isoparametric-physical-point-two-sided"
+    | "Q4-EAS5-enhanced-strain-physical-point-two-sided"
+    | "Q4-Pian-Sumihara-assumed-stress-physical-point-two-sided";
   elementFormulation: Q4ElementFormulation;
   comparisonBand: "within-1-percent" | "within-5-percent" | "outside-5-percent";
 };
@@ -125,12 +131,12 @@ export function runNafemsP07Ic3Study(
     const shearMagnitudePa = Math.abs(signedShearPa);
     const relativeStressError = Math.abs(shearMagnitudePa - NAFEMS_P07_IC3_REFERENCE_SHEAR_PA)
       / NAFEMS_P07_IC3_REFERENCE_SHEAR_PA;
-    // Standard Q4 has a displacement-interpolated bilinear stress field, so evaluate
-    // both one-sided element limits at B directly. Enhanced formulations have
-    // additional internal parameters and are deliberately not passed through
-    // the standard Q4 evaluator.
-    const directPointContributions = elementFormulation === "standard"
-      ? model.elements.filter(element => element.nodes.includes(targetNode.id)).map(element => {
+    // Evaluate the formulation's own physical-point stress field on both
+    // element sides. Enhanced formulations must use their own internal/assumed
+    // strain-stress parameters; generic Q4 extrapolation is not a substitute.
+    const directPointContributions = model.elements
+      .filter(element => element.nodes.includes(targetNode.id))
+      .map(element => {
         const localNodeIndex = element.nodes.indexOf(targetNode.id);
         const naturalCoordinates: Array<[number, number]> = [
           [-1, -1], [1, -1], [1, 1], [-1, 1]
@@ -147,30 +153,48 @@ export function runNafemsP07Ic3Study(
           if (!value) throw new Error("NAFEMS P07 IC3 direct point evaluation is missing a nodal displacement.");
           return [value.ux, value.uy];
         }) as [number, number, number, number, number, number, number, number];
-        const state = evaluateQ4ElementStateAtNaturalPoint(
-          elementNodes, material, displacement, naturalPoint[0], naturalPoint[1], "plane-stress"
-        );
+        let txyPa: number;
+        if (elementFormulation === "standard") {
+          txyPa = evaluateQ4ElementStateAtNaturalPoint(
+            elementNodes, material, displacement, naturalPoint[0], naturalPoint[1], "plane-stress"
+          ).stress.txy;
+        } else if (elementFormulation === "eas5") {
+          const matrices = computeQ4EAS5ElementMatrices(elementNodes, material, "plane-stress");
+          txyPa = evaluateQ4EAS5StateAtNaturalPoint(
+            elementNodes, matrices, displacement, material, naturalPoint[0], naturalPoint[1], "plane-stress"
+          ).stress.txy;
+        } else {
+          const matrices = computeQ4PianSumiharaElementMatrices(elementNodes, material, "plane-stress");
+          txyPa = evaluateQ4PianSumiharaStateAtNaturalPoint(
+            elementNodes, matrices, displacement, material, naturalPoint[0], naturalPoint[1], "plane-stress"
+          ).stress.txy;
+        }
         return {
           elementId: element.id,
           localNodeIndex,
           xi: naturalPoint[0],
           eta: naturalPoint[1],
-          txyMPa: state.stress.txy / 1e6
+          txyMPa: txyPa / 1e6
         };
-      })
-      : [];
-    if (elementFormulation === "standard" && directPointContributions.length !== 2) {
-      throw new Error("NAFEMS P07 IC3 standard Q4 target B must have two one-sided element stress evaluations.");
+      });
+    if (directPointContributions.length !== 2) {
+      throw new Error("NAFEMS P07 IC3 target B must have two one-sided element stress evaluations.");
     }
     if (directPointContributions.some(item => !Number.isFinite(item.txyMPa))) {
-      throw new Error("NAFEMS P07 IC3 direct Q4 point stress contains a non-finite value.");
+      throw new Error("NAFEMS P07 IC3 direct point stress contains a non-finite value.");
     }
-    const directPointSignedShearMPa = directPointContributions.length === 2
-      ? directPointContributions.reduce((sum, item) => sum + item.txyMPa, 0) / 2
-      : null;
-    const directPointShearSpreadMPa = directPointContributions.length === 2
-      ? Math.abs(directPointContributions[0].txyMPa - directPointContributions[1].txyMPa)
-      : null;
+    const directPointSignedShearMPa =
+      directPointContributions.reduce((sum, item) => sum + item.txyMPa, 0) / 2;
+    const directPointShearSpreadMPa =
+      Math.abs(directPointContributions[0].txyMPa - directPointContributions[1].txyMPa);
+    const directPointRelativeStressErrorPercent =
+      100 * Math.abs(Math.abs(directPointSignedShearMPa) - NAFEMS_P07_IC3_REFERENCE_SHEAR_PA / 1e6)
+        / (NAFEMS_P07_IC3_REFERENCE_SHEAR_PA / 1e6);
+    const directPointEvaluationMethod = elementFormulation === "standard"
+      ? "Q4-isoparametric-physical-point-two-sided" as const
+      : elementFormulation === "eas5"
+        ? "Q4-EAS5-enhanced-strain-physical-point-two-sided" as const
+        : "Q4-Pian-Sumihara-assumed-stress-physical-point-two-sided" as const;
     const forceMetrics = computePlanarContinuumForceBalanceMetrics(model, result.forceBalance);
     if (forceMetrics.relativeResidual === null) {
       throw new Error("NAFEMS P07 IC3 must have a nonzero applied-force reference.");
@@ -205,9 +229,8 @@ export function runNafemsP07Ic3Study(
       directPointShearContributionsMPa: directPointContributions,
       directPointRecoveredSignedShearMPa: directPointSignedShearMPa,
       directPointShearSpreadMPa,
-      directPointEvaluationMethod: elementFormulation === "standard"
-        ? "Q4-isoparametric-physical-point-two-sided"
-        : "not-available-for-enhanced-formulation",
+      directPointRelativeStressErrorPercent,
+      directPointEvaluationMethod,
       elementFormulation,
       comparisonBand: relativeStressError <= 0.01 ? "within-1-percent"
         : relativeStressError <= 0.05 ? "within-5-percent" : "outside-5-percent"
