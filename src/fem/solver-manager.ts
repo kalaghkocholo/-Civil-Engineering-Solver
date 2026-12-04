@@ -98,14 +98,16 @@ export class Q4ResourceLimitError extends Error {
 function preflightManagedQ4(
   model: PlaneStressQ4Model,
   algorithm: Q4ResourceAlgorithm,
-  options: SolverManagerOptions
+  options: SolverManagerOptions,
+  hangingNodeConstraints: Q4HangingNodeConstraint[] = []
 ): Q4ResourceBudget {
   const maxDof = algorithm === "dense-direct" ? MAX_Q4_DENSE_DOF
     : algorithm === "sparse-direct-llt" ? MAX_SPARSE_Q4_DIRECT_SOLVER_DOF
       : MAX_SPARSE_Q4_DOF;
   const budget = assessQ4ResourceBudget(model, algorithm, {
     maxDof,
-    maxMemoryBytes: options.q4MaxMemoryBytes ?? Q4_DEFAULT_WORKING_SET_BUDGET_BYTES
+    maxMemoryBytes: options.q4MaxMemoryBytes ?? Q4_DEFAULT_WORKING_SET_BUDGET_BYTES,
+    hangingNodeConstraints
   });
   if (budget.status !== "within-budget") throw new Q4ResourceLimitError(budget);
   return budget;
@@ -148,7 +150,7 @@ export function solveQ4WithManagedSolver(
   const selectedAlgorithm: Q4ResourceAlgorithm = baseSelection.selectedBackend === "dense"
     ? "dense-direct"
     : options.q4LinearSolver === "sparse-direct" ? "sparse-direct-llt" : "sparse-pcg";
-  const resourceBudget = preflightManagedQ4(model, selectedAlgorithm, options);
+  const resourceBudget = preflightManagedQ4(model, selectedAlgorithm, options, hangingNodeConstraints);
   const selection: SolverSelection = {
     ...baseSelection,
     resourceBudget,
@@ -197,7 +199,7 @@ export async function solveQ4WithManagedSolverAsync(
     "sparse",
     configuredThreshold(options, MAX_Q4_DENSE_DOF)
   );
-  const resourceBudget = preflightManagedQ4(model, "sparse-direct-llt", options);
+  const resourceBudget = preflightManagedQ4(model, "sparse-direct-llt", options, hangingNodeConstraints);
   const selection: SolverSelection = {
     ...baseSelection,
     resourceBudget,
