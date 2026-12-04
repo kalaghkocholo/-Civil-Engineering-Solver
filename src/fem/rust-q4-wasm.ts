@@ -515,10 +515,11 @@ async function executeRustQ4Request(
   requestJson: string,
   generation: number
 ): Promise<SolverResultEnvelope> {
-  const memoryBudget = request.resourceLimits.maxMemoryBytes;
-  if (memoryBudget !== undefined
-    && workerMemoryHighWaterBytes !== undefined
-    && workerMemoryHighWaterBytes > memoryBudget) {
+  const memoryBudget = Math.min(
+    request.resourceLimits.maxMemoryBytes ?? MAX_RUST_Q4_WORKING_SET_BYTES,
+    MAX_RUST_Q4_WORKING_SET_BYTES
+  );
+  if (workerMemoryHighWaterBytes !== undefined && workerMemoryHighWaterBytes > memoryBudget) {
     // A previous solve may have grown the persistent Worker beyond this request's budget.
     // Reinitialize before dispatch rather than rejecting a model that would fit in a fresh instance.
     worker?.terminate();
