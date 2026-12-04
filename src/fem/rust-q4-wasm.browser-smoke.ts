@@ -326,6 +326,41 @@ function makeDistortedMultiElementRequest(): SolverRequest {
   return request;
 }
 
+/**
+ * A 2x2 patch with a mesh-aligned material interface. The left and right
+ * columns use distinct elastic properties; distributed traction and body
+ * forces are applied in the same request to exercise mixed-material assembly.
+ */
+function makeTwoMaterialInterfaceRequest(): SolverRequest {
+  const request = makeStructuredResourceRequest(
+    2,
+    "browser-worker-q4-two-material-interface-smoke"
+  );
+  request.requestId = "browser-worker-q4-two-material-interface-smoke";
+  request.model.modelId = "rust-q4-two-material-interface-2x2";
+  const model = q4Model(request);
+  model.materials = [
+    { id: "left-material", E: 210_000_000_000, nu: 0.3, thickness: 0.01 },
+    { id: "right-material", E: 70_000_000_000, nu: 0.25, thickness: 0.012 }
+  ];
+  for (const element of model.elements) {
+    const indices = element.id.match(/^e-(\\d+)-(\\d+)$/);
+    if (!indices) throw new Error("Unexpected element identifier in material-interface patch: " + element.id);
+    element.material = Number(indices[1]) === 0 ? "left-material" : "right-material";
+  }
+  model.bodyForces = model.elements.map(element => ({
+    id: "body-" + element.id,
+    element: element.id,
+    bx: 2,
+    by: -3
+  }));
+  model.edgeTractions = [
+    { id: "right-edge-lower-traction", element: "e-1-0", edge: 1, tx: 120, ty: -35 },
+    { id: "right-edge-upper-traction", element: "e-1-1", edge: 1, tx: 120, ty: -35 }
+  ];
+  return request;
+}
+
 function median(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
@@ -713,20 +748,38 @@ void (async () => {
     throw new Error("Browser Worker distorted 2x2 Q4 solve returned incomplete or unconverged results.");
   }
 
+  const twoMaterialInterfaceRequest = makeTwoMaterialInterfaceRequest();
+  const twoMaterialInterface = await solveQ4WithRustWasm(
+    twoMaterialInterfaceRequest,
+    { timeoutMs: 20_000 }
+  );
+  const twoMaterialResults = twoMaterialInterface.results;
+  if (twoMaterialInterface.status !== "completed" || !twoMaterialResults?.solverDiagnostics.converged
+    || twoMaterialResults.displacements?.length !== 9
+    || twoMaterialResults.stresses?.length !== 16
+    || twoMaterialResults.strains?.length !== 16
+    || twoMaterialResults.elementResults?.length !== 4
+    || twoMaterialResults.elementResults.some(element => element.integrationPoints?.length !== 4)) {
+    throw new Error("Browser Worker two-material Q4 interface solve returned incomplete or unconverged results.");
+  }
+
   const crossEngineParity = [
     assertCrossEngineParity(planeStress, request, "single-element nodal-load baseline"),
     assertCrossEngineParity(edgeTraction, edgeTractionRequest, "single-element edge traction"),
     assertCrossEngineParity(bodyForce, bodyForceRequest, "single-element body force"),
     assertCrossEngineParity(combinedLoads, combinedLoadsRequest, "single-element combined edge traction and body force"),
     assertCrossEngineParity(multiElement, multiElementRequest, "2x2 multi-element mesh"),
-    assertCrossEngineParity(distortedMesh, distortedMeshRequest, "distorted 2x2 multi-element mesh")
+    assertCrossEngineParity(distortedMesh, distortedMeshRequest, "distorted 2x2 multi-element mesh"),
+    assertCrossEngineParity(twoMaterialInterface, twoMaterialInterfaceRequest,
+      "2x2 mesh-aligned two-material interface with edge traction and body force")
   ];
 
   const skipResourceBenchmark =
     new URLSearchParams(window.location.search).get("skipResourceBenchmark") === "1";
   const resourceBenchmark = skipResourceBenchmark ? null : await runResourceBenchmark();
   output.textContent = JSON.stringify({
-    planeStress, planeStrain, edgeTraction, bodyForce, combinedLoads, multiElement, distortedMesh, crossEngineParity, resourceBenchmark
+    planeStress, planeStrain, edgeTraction, bodyForce, combinedLoads, multiElement, distortedMesh,
+    twoMaterialInterface, crossEngineParity, resourceBenchmark
   });
   document.body.dataset.status = "passed";
 })().catch(error => {
