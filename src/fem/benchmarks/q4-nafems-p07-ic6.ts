@@ -9,7 +9,9 @@ import {
 } from "./q4-nafems-p07-ic5";
 
 export const NAFEMS_P07_IC6_REFERENCE_HOOP_STRESS_PA = 53.2e6;
-export const NAFEMS_P07_IC6_RADIAL_POINT_LOAD_N = 5e6;
+export const NAFEMS_P07_IC6_FULL_POINT_LOAD_N = 5e6;
+/** The point lies on a quarter-model symmetry cut; half the full-model load is assigned to this sector. */
+export const NAFEMS_P07_IC6_RADIAL_POINT_LOAD_N = NAFEMS_P07_IC6_FULL_POINT_LOAD_N / 2;
 
 /**
  * P07 IC6: quarter-annulus circular membrane with a radially inward point load
