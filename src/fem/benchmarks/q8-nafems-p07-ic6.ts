@@ -5,9 +5,12 @@ import { solveQ8_2D } from "../q8-global";
 
 export const NAFEMS_P07_IC6_Q8_REFERENCE_HOOP_STRESS_PA = 53.2e6;
 export const NAFEMS_P07_IC6_Q8_FULL_POINT_LOAD_N = 5e6;
-export const NAFEMS_P07_IC6_Q8_INDEPENDENT_DECK_LOAD_N = 10e6;
+/** 10 MN is a sensitivity case only; its source geometry/load interpretation is unverified. */
+export const NAFEMS_P07_IC6_Q8_LOAD_SENSITIVITY_N = 10e6;
 export const NAFEMS_P07_IC6_Q8_QUARTER_MODEL_LOAD_N =
   NAFEMS_P07_IC6_Q8_FULL_POINT_LOAD_N;
+
+/** This quarter-annulus mesh is exploratory; it is not qualified to the original IC6 geometry. */
 
 export function createNafemsP07Ic6Q8Model(
   radialDivisions: number,
