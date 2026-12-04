@@ -37,8 +37,8 @@ describe("NAFEMS P07 IC3 tapered membrane edge-shear Q4 benchmark", () => {
   });
 
   it("reports point shear, mesh response and global equilibrium over five refinements", () => {
-    const rows = runNafemsP07Ic3Study([2, 4, 8, 16, 32]);
-    expect(rows.map(row => row.divisions)).toEqual([2, 4, 8, 16, 32]);
+    const rows = runNafemsP07Ic3Study([2, 4, 8, 16, 32, 64]);
+    expect(rows.map(row => row.divisions)).toEqual([2, 4, 8, 16, 32, 64]);
     for (const row of rows) {
       expect(row.nodes).toBe((row.divisions + 1) ** 2);
       expect(row.elements).toBe(row.divisions ** 2);
@@ -60,13 +60,14 @@ describe("NAFEMS P07 IC3 tapered membrane edge-shear Q4 benchmark", () => {
       expect(["within-1-percent", "within-5-percent", "outside-5-percent"]).toContain(row.comparisonBand);
     }
     expect(rows[4].relativeStressErrorPercent).toBeLessThan(rows[0].relativeStressErrorPercent);
+    expect(rows[5].relativeStressErrorPercent).toBeLessThan(rows[4].relativeStressErrorPercent);
     console.info("NAFEMS_P07_IC3_Q4_MESH_STUDY=" + JSON.stringify(rows));
   }, 120_000);
 
   it("compares EAS5 and Pian-Sumihara formulations at matched mesh levels", () => {
     for (const formulation of ["eas5", "pian-sumihara"] as const) {
-      const rows = runNafemsP07Ic3Study([16, 32], formulation);
-      expect(rows.map(row => row.elementFormulation)).toEqual([formulation, formulation]);
+      const rows = runNafemsP07Ic3Study([16, 32, 64], formulation);
+      expect(rows.map(row => row.elementFormulation)).toEqual([formulation, formulation, formulation]);
       for (const row of rows) {
         expect(Number.isFinite(row.recoveredShearMagnitudeMPa)).toBe(true);
         expect(Number.isFinite(row.relativeStressErrorPercent)).toBe(true);
@@ -74,6 +75,7 @@ describe("NAFEMS P07 IC3 tapered membrane edge-shear Q4 benchmark", () => {
         expect(Math.abs(row.momentResidualNm)).toBeLessThan(1e-3);
         expect(row.reducedSystemResidual).toBeLessThan(1e-8);
       }
+      expect(rows[2].relativeStressErrorPercent).toBeLessThan(rows[1].relativeStressErrorPercent);
       console.info(`NAFEMS_P07_IC3_${formulation.toUpperCase()}_MESH_STUDY=` + JSON.stringify(rows));
     }
   }, 120_000);
