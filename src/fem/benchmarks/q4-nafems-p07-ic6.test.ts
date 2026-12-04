@@ -40,6 +40,9 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q4 benchmark", () => {
     ];
     const vendorRows = runNafemsP07Ic6Study(meshes, NAFEMS_P07_IC6_FULL_POINT_LOAD_N);
     const deckRows = runNafemsP07Ic6Study(meshes, NAFEMS_P07_IC6_INDEPENDENT_DECK_LOAD_N);
+    const planeStrainRows = runNafemsP07Ic6Study(
+      meshes, NAFEMS_P07_IC6_INDEPENDENT_DECK_LOAD_N, "plane-strain"
+    );
     for (const [rows, loadN] of [
       [vendorRows, NAFEMS_P07_IC6_FULL_POINT_LOAD_N],
       [deckRows, NAFEMS_P07_IC6_INDEPENDENT_DECK_LOAD_N]
@@ -53,6 +56,7 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q4 benchmark", () => {
         expect(row.freeDofs).toBeGreaterThan(0);
         expect(row.referenceHoopStressMPa).toBe(53.2);
         expect(row.appliedPointLoadN).toBe(loadN);
+        expect(row.formulation).toBe("plane-stress");
         expect(row.forceReferenceN).toBeCloseTo(loadN, 4);
         expect(Number.isFinite(row.recoveredSignedSigmaYYMPa)).toBe(true);
         expect(Number.isFinite(row.relativeStressErrorPercent)).toBe(true);
@@ -67,6 +71,15 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q4 benchmark", () => {
     expect(deckRows[3].recoveredSignedSigmaYYMPa).toBeCloseTo(-53.05, 0);
     expect(deckRows[3].relativeStressErrorPercent).toBeLessThan(1);
     expect(vendorRows[3].recoveredSignedSigmaYYMPa).toBeCloseTo(deckRows[3].recoveredSignedSigmaYYMPa / 2, 0);
+    expect(planeStrainRows).toHaveLength(4);
+    for (const row of planeStrainRows) {
+      expect(row.formulation).toBe("plane-strain");
+      expect(row.appliedPointLoadN).toBe(NAFEMS_P07_IC6_INDEPENDENT_DECK_LOAD_N);
+      expect(Number.isFinite(row.recoveredSignedSigmaYYMPa)).toBe(true);
+      expect(row.relativeForceImbalance).toBeLessThan(1e-8);
+      expect(row.reducedSystemResidual).toBeLessThan(1e-8);
+    }
+    console.info("NAFEMS_P07_IC6_Q4_PLANE_STRAIN_10MN=" + JSON.stringify(planeStrainRows));
   }, 120_000);
 
   it("rejects invalid radial/angular mesh sequences", () => {
