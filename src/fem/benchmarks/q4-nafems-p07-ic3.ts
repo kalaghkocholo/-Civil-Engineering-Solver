@@ -2,6 +2,7 @@ import type { PlaneStressQ4Model } from "../../domain/model";
 import { computePlanarContinuumForceBalanceMetrics } from "../equilibrium";
 import { recoverQ4NodalStress } from "../stress-recovery";
 import { solveQ4_2DSparse } from "../plane-stress-q4-sparse";
+import type { Q4ElementFormulation } from "../plane-stress-q4";
 import { createNafemsP07TaperedMembraneModel } from "./q4-nafems-p07-ic1";
 
 export const NAFEMS_P07_IC3_REFERENCE_SHEAR_PA = 26.9e6;
@@ -49,6 +50,7 @@ export type NafemsP07Ic3Row = {
   solverMethod: string;
   iterations: number;
   stressRecoveryMethod: string;
+  elementFormulation: Q4ElementFormulation;
   comparisonBand: "within-1-percent" | "within-5-percent" | "outside-5-percent";
 };
 
@@ -58,7 +60,8 @@ export type NafemsP07Ic3Row = {
  * may report opposite local-axis signs for the same physical shear state.
  */
 export function runNafemsP07Ic3Study(
-  meshDivisions: number[] = [2, 4, 8, 16, 32, 64]
+  meshDivisions: number[] = [2, 4, 8, 16, 32, 64],
+  elementFormulation: Q4ElementFormulation = "standard"
 ): NafemsP07Ic3Row[] {
   if (!Array.isArray(meshDivisions) || meshDivisions.length < 2
     || meshDivisions.some((value, index) => !Number.isSafeInteger(value)
@@ -74,7 +77,8 @@ export function runNafemsP07Ic3Study(
       linearSolver: useDirect ? "sparse-direct" : "pcg",
       ...(useDirect ? { ordering: "rcm" as const } : { preconditioner: "ichol0" as const }),
       tolerance: 1e-10,
-      maxIterations: 20_000
+      maxIterations: 20_000,
+      elementFormulation
     });
     const targetNode = model.nodes.find(node => Math.abs(node.x) <= 1e-12 && Math.abs(node.y - 2) <= 1e-12);
     if (!targetNode) throw new Error("NAFEMS P07 IC3 target point B=(0,2) is not present in the generated mesh.");
@@ -110,6 +114,7 @@ export function runNafemsP07Ic3Study(
       solverMethod: result.solver.method,
       iterations: result.solver.iterations,
       stressRecoveryMethod: recovered.method,
+      elementFormulation,
       comparisonBand: relativeStressError <= 0.01 ? "within-1-percent"
         : relativeStressError <= 0.05 ? "within-5-percent" : "outside-5-percent"
     };
