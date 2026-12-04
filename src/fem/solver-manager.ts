@@ -84,7 +84,7 @@ export class Q4ResourceLimitError extends Error {
     const reasons = [
       !budget.totalDofWithinLimit
         ? (budget.algorithm === "dense-direct" ? "Dense Q4 solver limit exceeded" : "Sparse Q4 solver limit exceeded")
-          + ": maximum " + budget.configuredMaxDof + " total DOFs, model requires " + budget.totalDofs
+          + ": maximum " + budget.configuredMaxDof + " DOFs total, model requires " + budget.totalDofs
         : undefined,
       !budget.freeDofWithinLimit
         ? "free reduced DOFs " + budget.freeDofUpperBound + " exceed the selected sparse-direct ceiling " + budget.configuredMaxFreeDof
