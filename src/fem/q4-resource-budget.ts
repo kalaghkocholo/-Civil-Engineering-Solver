@@ -200,7 +200,7 @@ function estimateQ4MpcExpansionBounds(
 }
 
 export function assessQ4ResourceBudget(
-  model: { nodes: Array<{ id: string }>; elements: Array<{ nodes: string[] }>; supports?: Array<{ ux?: number | null; uy?: number | null }> },
+  model: { nodes: Array<{ id: string }>; elements: Array<{ nodes: string[] }>; supports?: Array<{ node: string; ux?: number | null; uy?: number | null }> },
   algorithm: Q4ResourceAlgorithm,
   options: Q4ResourceBudgetOptions = {}
 ): Q4ResourceBudget {
@@ -211,9 +211,12 @@ export function assessQ4ResourceBudget(
     throw new Error("Q4 resource assessment requires a non-empty node and element collection.");
   }
   const totalDofs = safeProduct(nodeCount, 2, "total DOFs");
-  const prescribedDofs = (model.supports ?? []).reduce((sum, support) =>
-    sum + (support.ux !== null && support.ux !== undefined ? 1 : 0)
-      + (support.uy !== null && support.uy !== undefined ? 1 : 0), 0);
+  const prescribedDofKeys = new Set<string>();
+  for (const support of model.supports ?? []) {
+    if (support.ux !== null && support.ux !== undefined) prescribedDofKeys.add(support.node + ":ux");
+    if (support.uy !== null && support.uy !== undefined) prescribedDofKeys.add(support.node + ":uy");
+  }
+  const prescribedDofs = prescribedDofKeys.size;
   // A prescribed slave DOF does not independently reduce the MPC system
   // dimension. When MPCs are present, retain total DOFs as the safe upper bound.
   const freeDofUpperBound = (options.hangingNodeConstraints?.length ?? 0) > 0
