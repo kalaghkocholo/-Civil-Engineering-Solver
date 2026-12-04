@@ -37,7 +37,7 @@ describe("algorithm-aware Q4 resource preflight", () => {
   it("applies different working-set estimates to LLT and LU", () => {
     const llt = estimateRustQ4WorkingSetBytes(2401, 2304, "sparse-direct-llt");
     const lu = estimateRustQ4WorkingSetBytes(2401, 2304, "sparse-direct-lu");
-    expect(llt).toBeGreaterThan(0);
+    expect(llt).toBe(384_327_776);
     expect(lu).toBeGreaterThan(llt);
     expect(llt).toBeLessThan(Q4_DEFAULT_WORKING_SET_BUDGET_BYTES);
     expect(estimateRustQ4WorkingSetBytes(4225, 4096, "sparse-direct-llt"))
