@@ -92,11 +92,14 @@ The official NAFEMS *Linear Static Benchmarks, Volume 1 (P07)* catalogue lists:
 - Test 3: Tapered Membrane - Edge Shear (IC3);
 - Test 4: Tapered Membrane - Gravity (IC4).
 
-**IC1 has been implemented in Civil** as an independent Q4 plane-stress benchmark. Its 2x2, 4x4, 8x8 and 16x16 mesh results converge monotonically to the published 61.3 MPa point-stress target; the 16x16 result is 61.385576 MPa (0.1396% difference). The model definition, stress-recovery convention, residuals and observed results are recorded in [NAFEMS P07 IC1 Q4 verification](nafems-p07-ic1-q4-verification.md).
+**IC1 — implemented and CI-verified.** Civil's Q4 plane-stress reproduction uses the 2x2, 4x4, 8x8 and 16x16 mesh sequence. Recovered `sigma_xx(B)` converges monotonically to the published 61.3 MPa target; the 16x16 result is 61.385576 MPa (0.1396% difference). Model definition, recovery convention, residuals and observed results are recorded in [NAFEMS P07 IC1 Q4 verification](nafems-p07-ic1-q4-verification.md).
 
-**IC2 is the next qualification case.** Independent verification documentation specifies a uniform 9.81 m/s² acceleration in global X, density 7000 kg/m³, E=210 GPa, nu=0.3 and thickness 0.1 m, with a 0.247 MPa target for sigma_xx at B. The same tapered geometry and support scheme are used. A Q4 reproduction must use a sufficiently fine mesh and report stress-recovery convention and solver residuals; coarse-mesh agreement must not be assumed.
+**IC2 — implemented; CI re-verification in progress.** Independent verification manuals specify a uniform 9.81 m/s² acceleration in global X, density 7000 kg/m³, E=210 GPa, nu=0.3 and thickness 0.1 m, with a 0.247 MPa target for `sigma_xx` at B. The first CI attempt exposed the sparse-direct 2000-DOF limit at the 32x32 level. The study has been corrected to use sparse Cholesky only through 16x16 and PCG with IC(0) for 32x32 and 64x64. No numerical qualification claim is made until the corrected run passes and the mesh-study output is reviewed.
 
-IC3 (edge shear) and IC4 (gravity in the transverse direction, corresponding to a plate/cantilever behavior in some vendor manuals) remain follow-on cases. Verify the precise original NAFEMS scope and target quantity before implementation; do not merge membrane and plate formulations.
+**IC3 — implemented; CI verification pending.** Published verification material specifies a uniform 100 MPa vertical-Y surface shear traction on the outer edge, a fully fixed inner edge, E=210 GPa, nu=0.3 and thickness 0.1 m. The reference quantity is the magnitude of `tau_xy` at B, 26.9 MPa. Civil's model uses negative global Y traction on the right vertical edge and fully prescribes both in-plane translations on the left edge. Since local shell-axis sign conventions can differ, the benchmark compares the shear magnitude and also reports the signed Civil value. This is a 2D membrane reproduction; it does not qualify tapered-plate bending.
+
+IC4 (transverse gravity/cantilever) requires separate confirmation of the original benchmark formulation and whether the reference quantity is membrane, bending or combined surface stress. Do not implement it as a 2D membrane body-force case.
+
 
 ### P08 Volume 2 remains distinct
 
