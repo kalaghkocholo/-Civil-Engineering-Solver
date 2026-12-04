@@ -58,6 +58,9 @@ export default function ContinuumRawResultsPanel({ view }: { view: ContinuumPost
       <span><b>Relative residual</b>{format(solver.relativeResidual)}</span>
       <span><b>Runtime</b>{solver.runtimeMs.toFixed(2)} ms</span>
       <span><b>Force imbalance</b>{view.equilibrium ? format(view.equilibrium.relativeForceImbalance) : "—"}</span>
+      {solver.estimatedMemoryBytes !== undefined && <span><b>Estimated working set</b>{(solver.estimatedMemoryBytes / 1024 / 1024).toFixed(2)} MiB · preflight</span>}
+      {solver.peakWasmLinearMemoryBytes !== undefined && <span><b>WASM linear-memory high-water</b>{(solver.peakWasmLinearMemoryBytes / 1024 / 1024).toFixed(2)} MiB</span>}
+      {view.solverSelection?.resourceBudget && <span><b>Resource admission</b>{view.solverSelection.resourceBudget.status} · {view.solverSelection.resourceBudget.algorithm}</span>}
       <span><b>Request</b>{view.requestId}</span>
     </div>
     <div className="contract-result-table-wrap">
