@@ -9,7 +9,7 @@ import {
 } from "./q8-nafems-p07-ic6";
 
 describe("NAFEMS P07 IC6 circular membrane point-load Q8 cross-check", () => {
-  it("uses the quarter-annulus and point B=(11,0) on the outer radial edge", () => {
+  it("uses the quarter-annulus and point B=(0,11) on the outer radial edge", () => {
     const model = createNafemsP07Ic6Q8Model(2, 32);
     expect(model.nodes).toHaveLength(3 * 2 * 32 + 2 * 2 + 2 * 32 + 1);
     expect(model.elements).toHaveLength(64);
@@ -18,14 +18,14 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q8 cross-check", () => {
     });
     expect(model.loads).toHaveLength(1);
     const pointB = model.nodes.find(node =>
-      Math.abs(node.x - 11) < 1e-8
-      && Math.abs(node.y) < 1e-8
+      Math.abs(node.x) < 1e-8
+      && Math.abs(node.y - 11) < 1e-8
     );
     expect(pointB).toBeDefined();
     expect(model.loads[0].node).toBe(pointB!.id);
     expect(Math.hypot(model.loads[0].fx, model.loads[0].fy)).toBeCloseTo(5e6, 5);
-    expect(model.loads[0].fx).toBeCloseTo(-5e6, 5);
-    expect(model.loads[0].fy).toBe(0);
+    expect(model.loads[0].fx).toBe(0);
+    expect(model.loads[0].fy).toBeCloseTo(-5e6, 5);
     expect(NAFEMS_P07_IC6_Q8_FULL_POINT_LOAD_N).toBe(5e6);
     expect(NAFEMS_P07_IC6_Q8_QUARTER_MODEL_LOAD_N).toBe(5e6);
     expect(NAFEMS_P07_IC6_Q8_INDEPENDENT_DECK_LOAD_N).toBe(10e6);
