@@ -40,18 +40,18 @@ export function createNafemsP07Ic6Q8Model(
     throw new Error("NAFEMS P07 IC6 Q8 point-load magnitude must be finite and positive.");
   }
   const pointB = nodes.find(node =>
-    Math.abs(node.x - 11) <= 1e-8
-    && Math.abs(node.y) <= 1e-8
+    Math.abs(node.x) <= 1e-8
+    && Math.abs(node.y - 11) <= 1e-8
   );
-  if (!pointB) throw new Error("NAFEMS P07 IC6 Q8 point B=(11,0) on the outer radial edge is missing.");
+  if (!pointB) throw new Error("NAFEMS P07 IC6 Q8 point B=(0,11) on the outer radial edge is missing.");
   return {
     nodes,
     elements: mesh.elements,
     materials: [{ id: materialId, E: 210e9, nu: 0.3, thickness: 1 }],
     loads: [{
       node: pointB.id,
-      fx: -pointLoadMagnitudeN,
-      fy: 0
+      fx: 0,
+      fy: -pointLoadMagnitudeN
     }],
     supports,
     edgeTractions: [],
