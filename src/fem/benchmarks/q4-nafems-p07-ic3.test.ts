@@ -122,6 +122,7 @@ describe("NAFEMS P07 IC3 tapered membrane edge-shear Q4 benchmark", () => {
       )).toBe(true);
       expect(Number.isFinite(row.directPointRecoveredSignedShearMPa)).toBe(true);
       expect(Number.isFinite(row.directPointShearSpreadMPa)).toBe(true);
+      expect(Number.isFinite(row.directPointRelativeStressErrorPercent)).toBe(true);
     }
     expect(rows[4].relativeStressErrorPercent).toBeLessThan(rows[0].relativeStressErrorPercent);
     expect(rows[5].relativeStressErrorPercent).toBeLessThan(rows[4].relativeStressErrorPercent);
@@ -135,10 +136,16 @@ describe("NAFEMS P07 IC3 tapered membrane edge-shear Q4 benchmark", () => {
       for (const row of rows) {
         expect(Number.isFinite(row.recoveredShearMagnitudeMPa)).toBe(true);
         expect(Number.isFinite(row.relativeStressErrorPercent)).toBe(true);
-        expect(row.directPointEvaluationMethod).toBe("not-available-for-enhanced-formulation");
-        expect(row.directPointShearContributionsMPa).toEqual([]);
-        expect(row.directPointRecoveredSignedShearMPa).toBeNull();
-        expect(row.directPointShearSpreadMPa).toBeNull();
+        expect(row.directPointEvaluationMethod).toBe(
+          formulation === "eas5"
+            ? "Q4-EAS5-enhanced-strain-physical-point-two-sided"
+            : "Q4-Pian-Sumihara-assumed-stress-physical-point-two-sided"
+        );
+        expect(row.directPointShearContributionsMPa).toHaveLength(2);
+        expect(row.directPointShearContributionsMPa.map(item => item.localNodeIndex).sort()).toEqual([0, 3]);
+        expect(Number.isFinite(row.directPointRecoveredSignedShearMPa)).toBe(true);
+        expect(Number.isFinite(row.directPointShearSpreadMPa)).toBe(true);
+        expect(Number.isFinite(row.directPointRelativeStressErrorPercent)).toBe(true);
         expect(row.relativeForceImbalance).toBeLessThan(1e-8);
         expect(Math.abs(row.momentResidualNm)).toBeLessThan(1e-3);
         expect(row.reducedSystemResidual).toBeLessThan(1e-8);
