@@ -5,12 +5,14 @@ import { solveQ8_2D } from "../q8-global";
 
 export const NAFEMS_P07_IC6_Q8_REFERENCE_HOOP_STRESS_PA = 53.2e6;
 export const NAFEMS_P07_IC6_Q8_FULL_POINT_LOAD_N = 5e6;
+export const NAFEMS_P07_IC6_Q8_INDEPENDENT_DECK_LOAD_N = 10e6;
 export const NAFEMS_P07_IC6_Q8_QUARTER_MODEL_LOAD_N =
-  NAFEMS_P07_IC6_Q8_FULL_POINT_LOAD_N / 2;
+  NAFEMS_P07_IC6_Q8_FULL_POINT_LOAD_N;
 
 export function createNafemsP07Ic6Q8Model(
   radialDivisions: number,
-  angularDivisions: number
+  angularDivisions: number,
+  pointLoadMagnitudeN = NAFEMS_P07_IC6_Q8_QUARTER_MODEL_LOAD_N
 ): Q8Model2D {
   if (!Number.isSafeInteger(radialDivisions) || radialDivisions < 1 || radialDivisions > 8
     || !Number.isSafeInteger(angularDivisions) || angularDivisions < 2 || angularDivisions > 64) {
@@ -34,13 +36,23 @@ export function createNafemsP07Ic6Q8Model(
     if (Math.abs(node.y) <= 1e-10) supports.push({ node: node.id, ux: null, uy: 0 });
     if (Math.abs(node.x) <= 1e-10) supports.push({ node: node.id, ux: 0, uy: null });
   }
-  const pointB = nodes.find(node => Math.abs(node.x) <= 1e-10 && Math.abs(node.y - 11) <= 1e-10);
-  if (!pointB) throw new Error("NAFEMS P07 IC6 Q8 point B is missing from the outer arc.");
+  if (!Number.isFinite(pointLoadMagnitudeN) || pointLoadMagnitudeN <= 0) {
+    throw new Error("NAFEMS P07 IC6 Q8 point-load magnitude must be finite and positive.");
+  }
+  const pointB = nodes.find(node =>
+    Math.abs(node.x - 11 / Math.SQRT2) <= 1e-8
+    && Math.abs(node.y - 11 / Math.SQRT2) <= 1e-8
+  );
+  if (!pointB) throw new Error("NAFEMS P07 IC6 Q8 point B at the outer-arc midpoint is missing.");
   return {
     nodes,
     elements: mesh.elements,
     materials: [{ id: materialId, E: 210e9, nu: 0.3, thickness: 1 }],
-    loads: [{ node: pointB.id, fx: 0, fy: -NAFEMS_P07_IC6_Q8_QUARTER_MODEL_LOAD_N }],
+    loads: [{
+      node: pointB.id,
+      fx: -pointLoadMagnitudeN / Math.SQRT2,
+      fy: -pointLoadMagnitudeN / Math.SQRT2
+    }],
     supports,
     edgeTractions: [],
     edgePressures: [],
@@ -64,6 +76,7 @@ export type NafemsP07Ic6Q8Row = {
   reducedSystemResidual: number;
   freeDofResidual: number;
   meshJacobianStatus: string;
+  appliedPointLoadN: number;
 };
 
 export function runNafemsP07Ic6Q8Study(
@@ -71,7 +84,8 @@ export function runNafemsP07Ic6Q8Study(
     { radial: 1, angular: 16 },
     { radial: 2, angular: 32 },
     { radial: 4, angular: 64 }
-  ]
+  ],
+  pointLoadMagnitudeN = NAFEMS_P07_IC6_Q8_QUARTER_MODEL_LOAD_N
 ): NafemsP07Ic6Q8Row[] {
   if (!Array.isArray(meshDivisions) || meshDivisions.length < 2
     || meshDivisions.some((mesh, index) => !mesh
@@ -83,7 +97,7 @@ export function runNafemsP07Ic6Q8Study(
   }
 
   return meshDivisions.map(mesh => {
-    const model = createNafemsP07Ic6Q8Model(mesh.radial, mesh.angular);
+    const model = createNafemsP07Ic6Q8Model(mesh.radial, mesh.angular, pointLoadMagnitudeN);
     const result = solveQ8_2D(model, "plane-stress", {
       integrationOrder: 3,
       boundaryIntegrationOrder: 3,
@@ -129,7 +143,8 @@ export function runNafemsP07Ic6Q8Study(
       momentResidualNm: result.momentBalance.residual,
       reducedSystemResidual: result.solver.relativeResidual,
       freeDofResidual: result.freeDofResidual,
-      meshJacobianStatus: result.meshQuality.jacobianStatus
+      meshJacobianStatus: result.meshQuality.jacobianStatus,
+      appliedPointLoadN: pointLoadMagnitudeN
     };
   });
 }
