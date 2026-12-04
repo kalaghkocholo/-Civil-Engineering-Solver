@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+import {
+  createNafemsP07Ic3Model,
+  runNafemsP07Ic3Study,
+  NAFEMS_P07_IC3_EDGE_SHEAR_PA,
+  NAFEMS_P07_IC3_REFERENCE_SHEAR_PA
+} from "./q4-nafems-p07-ic3";
+
+describe("NAFEMS P07 IC3 tapered membrane edge-shear Q4 benchmark", () => {
+  it("uses the tapered geometry, fully fixed left edge and uniform negative-Y edge shear", () => {
+    const model = createNafemsP07Ic3Model(4);
+    expect(model.nodes).toHaveLength(25);
+    expect(model.elements).toHaveLength(16);
+    expect(model.materials[0]).toEqual({
+      id: "nafems-p07-ic3-steel", E: 210e9, nu: 0.3, thickness: 0.1
+    });
+    const leftNodes = model.nodes.filter(node => node.x === 0);
+    expect(leftNodes).toHaveLength(5);
+    expect(model.supports).toHaveLength(leftNodes.length);
+    for (const node of leftNodes) {
+      expect(model.supports.find(support => support.node === node.id)).toEqual({
+        node: node.id, ux: 0, uy: 0
+      });
+    }
+    expect(model.edgeTractions).toHaveLength(4);
+    expect(model.edgeTractions!.every(load =>
+      load.edge === 1 && load.tx === 0 && load.ty === -NAFEMS_P07_IC3_EDGE_SHEAR_PA
+    )).toBe(true);
+    const lineResultant = model.edgeTractions!.reduce((sum, load) => {
+      const element = model.elements.find(item => item.id === load.element)!;
+      const a = model.nodes.find(node => node.id === element.nodes[1])!;
+      const b = model.nodes.find(node => node.id === element.nodes[2])!;
+      return sum + Math.hypot(load.tx, load.ty) * Math.hypot(b.x - a.x, b.y - a.y) * 0.1;
+    }, 0);
+    expect(lineResultant).toBeCloseTo(20e6, 6);
+    expect(NAFEMS_P07_IC3_REFERENCE_SHEAR_PA).toBe(26.9e6);
+  });
+
+  it("reports point shear, mesh response and global equilibrium over five refinements", () => {
+    const rows = runNafemsP07Ic3Study([2, 4, 8, 16, 32]);
+    expect(rows.map(row => row.divisions)).toEqual([2, 4, 8, 16, 32]);
+    for (const row of rows) {
+      expect(row.nodes).toBe((row.divisions + 1) ** 2);
+      expect(row.elements).toBe(row.divisions ** 2);
+      expect(row.freeDofs).toBeGreaterThan(0);
+      expect(row.referenceShearMPa).toBe(26.9);
+      expect(Number.isFinite(row.recoveredSignedShearMPa)).toBe(true);
+      expect(Number.isFinite(row.recoveredShearMagnitudeMPa)).toBe(true);
+      expect(row.recoveredShearMagnitudeMPa).toBeGreaterThan(0);
+      expect(Number.isFinite(row.relativeStressErrorPercent)).toBe(true);
+      expect(row.forceReferenceN).toBeCloseTo(20e6, 4);
+      expect(row.relativeForceImbalance).toBeLessThan(1e-8);
+      expect(Math.abs(row.momentResidualNm)).toBeLessThan(1e-3);
+      expect(row.reducedSystemResidual).toBeLessThan(1e-8);
+      expect(row.stressRecoveryMethod).toBe("Q4-gauss-point-extrapolation-and-area-weighted-material-region-average");
+      expect(["within-1-percent", "within-5-percent", "outside-5-percent"]).toContain(row.comparisonBand);
+    }
+    expect(rows[4].relativeStressErrorPercent).toBeLessThan(rows[0].relativeStressErrorPercent);
+    console.info("NAFEMS_P07_IC3_Q4_MESH_STUDY=" + JSON.stringify(rows));
+  }, 120_000);
+
+  it("rejects invalid and non-increasing mesh sequences", () => {
+    expect(() => createNafemsP07Ic3Model(3)).toThrow(/even integer/);
+    expect(() => runNafemsP07Ic3Study([2])).toThrow(/strictly increasing/);
+    expect(() => runNafemsP07Ic3Study([4, 2])).toThrow(/strictly increasing/);
+    expect(() => runNafemsP07Ic3Study([2, 2])).toThrow(/strictly increasing/);
+  });
+});
