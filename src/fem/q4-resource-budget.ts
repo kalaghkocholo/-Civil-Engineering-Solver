@@ -1,0 +1,181 @@
+/**
+ * Algorithm-aware Q4 preflight resource assessment.
+ *
+ * Estimates are conservative admission-control estimates, not measurements of
+ * browser heap, native RSS, or actual factor storage. Runtime telemetry remains
+ * a separate post-solve signal where the backend exposes it.
+ */
+export const Q4_DEFAULT_WORKING_SET_BUDGET_BYTES = 384 * 1024 * 1024;
+export const Q4_DEFAULT_MAX_TOTAL_DOF = 10_000;
+export const Q4_DEFAULT_MAX_DIRECT_DOF = 2_000;
+export const Q4_WASM_LINEAR_MEMORY_CEILING_BYTES = 512 * 1024 * 1024;
+
+export type Q4ResourceAlgorithm =
+  | "dense-direct"
+  | "sparse-pcg"
+  | "sparse-direct-llt"
+  | "sparse-direct-lu";
+
+export type Q4ResourceBudget = {
+  algorithm: Q4ResourceAlgorithm;
+  totalDofs: number;
+  freeDofUpperBound: number;
+  nodeCount: number;
+  elementCount: number;
+  estimatedInputNonzerosUpperBound: number;
+  estimatedFactorNonzerosUpperBound: number;
+  estimatedWorkingSetBytes: number;
+  configuredMemoryBudgetBytes: number;
+  configuredMaxDof: number;
+  dofWithinLimit: boolean;
+  memoryWithinLimit: boolean;
+  status: "within-budget" | "dof-limit" | "memory-limit" | "dof-and-memory-limit";
+  estimateMethod: string;
+  measurementCoverage: "preflight-only" | "preflight-plus-wasm-linear-memory-after-solve";
+};
+
+export type Q4ResourceBudgetOptions = {
+  maxDof?: number;
+  maxMemoryBytes?: number;
+  measurementCoverage?: Q4ResourceBudget["measurementCoverage"];
+};
+
+function safeInteger(value: number, label: string): number {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new Error(`Q4 resource estimate overflowed while computing ${label}.`);
+  }
+  return value;
+}
+
+function safeProduct(a: number, b: number, label: string): number {
+  return safeInteger(a * b, label);
+}
+
+function safeSum(values: number[], label: string): number {
+  return safeInteger(values.reduce((sum, value) => sum + value, 0), label);
+}
+
+/**
+ * Conservative TypeScript sparse-PCG estimate. The 320-byte per local
+ * stiffness contribution allowance accounts for simultaneous sparse assembly,
+ * transformed/reduced maps, IC(0) factor and column traversal structures.
+ * It intentionally uses 64 local contributions per Q4 element as an upper
+ * bound; shared-node duplicates make the actual unique pattern smaller.
+ */
+export function estimateTypeScriptQ4PcgWorkingSetBytes(
+  nodeCount: number,
+  elementCount: number,
+  totalDofs = safeProduct(nodeCount, 2, "total DOFs"),
+  freeDofUpperBound = totalDofs
+): { bytes: number; inputNonzerosUpperBound: number; factorNonzerosUpperBound: number } {
+  if (![nodeCount, elementCount, totalDofs, freeDofUpperBound].every(Number.isSafeInteger)
+    || nodeCount < 1 || elementCount < 1 || totalDofs < 1
+    || freeDofUpperBound < 1 || freeDofUpperBound > totalDofs) {
+    throw new Error("Q4 PCG resource estimate requires positive, consistent integer model counts.");
+  }
+  const square = safeProduct(freeDofUpperBound, freeDofUpperBound, "reduced matrix capacity");
+  const elementContributionBound = safeProduct(elementCount, 64, "element stiffness contributions");
+  const inputNonzerosUpperBound = Math.min(square, elementContributionBound);
+  const bytes = safeSum([
+    8 * 1024 * 1024,
+    safeProduct(nodeCount, 1024, "node storage"),
+    safeProduct(elementCount, 4096, "element and recovery storage"),
+    safeProduct(totalDofs, 256, "DOF vectors and maps"),
+    safeProduct(inputNonzerosUpperBound, 320, "sparse PCG matrix/factor storage")
+  ], "TypeScript sparse-PCG working set");
+  return { bytes, inputNonzerosUpperBound, factorNonzerosUpperBound: inputNonzerosUpperBound };
+}
+
+/** Matches the Rust contract's conservative algorithm-aware v2 preflight formula. */
+export function estimateRustQ4WorkingSetBytes(
+  nodeCount: number,
+  elementCount: number,
+  algorithm: "sparse-direct-llt" | "sparse-direct-lu"
+): number {
+  if (![nodeCount, elementCount].every(Number.isSafeInteger)
+    || nodeCount < 1 || elementCount < 1) {
+    throw new Error("Rust Q4 resource estimate requires positive integer node and element counts.");
+  }
+  const dofs = safeProduct(nodeCount, 2, "Rust total DOFs");
+  const factorEntries = algorithm === "sparse-direct-llt"
+    ? safeProduct(dofs, dofs + 1, "Rust LLT triangular factor entries") / 2
+    : safeProduct(dofs, dofs, "Rust LU factor entries");
+  return safeSum([
+    1_048_576,
+    safeProduct(factorEntries, 32, "Rust factor allowance"),
+    safeProduct(elementCount, 4096, "Rust local assembly allowance"),
+    safeProduct(dofs, 256, "Rust DOF storage"),
+    safeProduct(nodeCount, 512, "Rust node storage"),
+    safeProduct(elementCount, 1024, "Rust element storage")
+  ], "Rust Q4 working set");
+}
+
+export function assessQ4ResourceBudget(
+  model: { nodes: unknown[]; elements: unknown[]; supports?: Array<{ ux?: number | null; uy?: number | null }> },
+  algorithm: Q4ResourceAlgorithm,
+  options: Q4ResourceBudgetOptions = {}
+): Q4ResourceBudget {
+  const nodeCount = model.nodes.length;
+  const elementCount = model.elements.length;
+  if (!Number.isSafeInteger(nodeCount) || !Number.isSafeInteger(elementCount)
+    || nodeCount < 1 || elementCount < 1) {
+    throw new Error("Q4 resource assessment requires a non-empty node and element collection.");
+  }
+  const totalDofs = safeProduct(nodeCount, 2, "total DOFs");
+  const prescribedDofs = (model.supports ?? []).reduce((sum, support) =>
+    sum + (support.ux !== null && support.ux !== undefined ? 1 : 0)
+      + (support.uy !== null && support.uy !== undefined ? 1 : 0), 0);
+  const freeDofUpperBound = Math.max(1, totalDofs - prescribedDofs);
+  const configuredMaxDof = options.maxDof ?? Q4_DEFAULT_MAX_TOTAL_DOF;
+  const configuredMemoryBudgetBytes = options.maxMemoryBytes ?? Q4_DEFAULT_WORKING_SET_BUDGET_BYTES;
+  if (!Number.isSafeInteger(configuredMaxDof) || configuredMaxDof < 1
+    || !Number.isSafeInteger(configuredMemoryBudgetBytes) || configuredMemoryBudgetBytes < 1) {
+    throw new Error("Q4 resource limits must be positive safe integers.");
+  }
+
+  let estimatedWorkingSetBytes: number;
+  let estimatedInputNonzerosUpperBound: number;
+  let estimatedFactorNonzerosUpperBound: number;
+  let estimateMethod: string;
+  if (algorithm === "sparse-pcg") {
+    const estimate = estimateTypeScriptQ4PcgWorkingSetBytes(
+      nodeCount, elementCount, totalDofs, freeDofUpperBound
+    );
+    estimatedWorkingSetBytes = estimate.bytes;
+    estimatedInputNonzerosUpperBound = estimate.inputNonzerosUpperBound;
+    estimatedFactorNonzerosUpperBound = estimate.factorNonzerosUpperBound;
+    estimateMethod = "typescript-q4-sparse-pcg-conservative-pattern-upper-bound-v1";
+  } else if (algorithm === "sparse-direct-llt" || algorithm === "sparse-direct-lu") {
+    estimatedWorkingSetBytes = estimateRustQ4WorkingSetBytes(nodeCount, elementCount, algorithm);
+    const square = safeProduct(freeDofUpperBound, freeDofUpperBound, "direct matrix capacity");
+    estimatedInputNonzerosUpperBound = Math.min(square, safeProduct(elementCount, 64, "element contributions"));
+    estimatedFactorNonzerosUpperBound = algorithm === "sparse-direct-llt"
+      ? safeProduct(freeDofUpperBound, freeDofUpperBound + 1, "LLT factor upper bound") / 2
+      : square;
+    estimateMethod = "conservative-q4-preflight-estimate-v2";
+  } else {
+    const square = safeProduct(totalDofs, totalDofs, "dense matrix capacity");
+    estimatedInputNonzerosUpperBound = square;
+    estimatedFactorNonzerosUpperBound = square;
+    estimatedWorkingSetBytes = safeSum([
+      2 * 1024 * 1024,
+      safeProduct(square, 32, "dense matrix working set"),
+      safeProduct(elementCount, 2048, "dense element storage"),
+      safeProduct(nodeCount, 1024, "dense node storage")
+    ], "dense Q4 working set");
+    estimateMethod = "typescript-q4-dense-direct-working-set-upper-bound-v1";
+  }
+
+  const dofWithinLimit = totalDofs <= configuredMaxDof;
+  const memoryWithinLimit = estimatedWorkingSetBytes <= configuredMemoryBudgetBytes;
+  const status = dofWithinLimit
+    ? memoryWithinLimit ? "within-budget" : "memory-limit"
+    : memoryWithinLimit ? "dof-limit" : "dof-and-memory-limit";
+  return {
+    algorithm, totalDofs, freeDofUpperBound, nodeCount, elementCount,
+    estimatedInputNonzerosUpperBound, estimatedFactorNonzerosUpperBound,
+    estimatedWorkingSetBytes, configuredMemoryBudgetBytes, configuredMaxDof,
+    dofWithinLimit, memoryWithinLimit, status, estimateMethod,
+    measurementCoverage: options.measurementCoverage ?? "preflight-only"
+  };
+}
