@@ -39,14 +39,16 @@ Run [47297412991](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/act
 |---|---:|---:|---:|---:|---:|---:|
 | EAS5 | 16x16 | 31.511 | 17.14% | 1.88e-14 | 2.54e-13 |
 | EAS5 | 32x32 | 29.447 | 9.47% | 2.23e-12 | 5.57e-11 |
+| EAS5 | 64x64 | 28.213 | 4.88% | 1.09e-11 | 5.90e-11 |
 | Pian–Sumihara | 16x16 | 31.794 | 18.19% | 4.86e-14 | 2.48e-13 |
 | Pian–Sumihara | 32x32 | 29.518 | 9.73% | 8.74e-12 | 8.99e-11 |
+| Pian–Sumihara | 64x64 | 28.231 | 4.95% | 4.17e-12 | 7.26e-11 |
 
-The enhanced formulations improve the 32x32 point-stress comparison relative to standard Q4, but remain about 9.5–9.7% from the published target. They are not yet within a 5% acceptance band. At 32x32, both use PCG with IC(0); EAS5 converged in 58 iterations and Pian–Sumihara in 56.
+The enhanced formulations improve the point-stress comparison relative to standard Q4. At 64x64, EAS5 and Pian–Sumihara are within 5% of the reference (4.88% and 4.95% respectively), while standard Q4 remains 11.38% away. At 64x64, all three use PCG with IC(0): standard Q4 converged in 106 iterations, EAS5 in 113 and Pian–Sumihara in 110. This is a useful convergence improvement, but a single 64x64 point within 5% is not sufficient for qualification; an independent Q8 comparison and recovery-sensitivity study remain necessary.
 
 ## Interpretation and next verification step
 
 - The models solve with small reduced-system residuals and very small global force imbalance; the remaining difference is not explained by a failed linear solve or global force imbalance.
 - Standard Q4, EAS5 and Pian–Sumihara all move toward the reference with refinement, but the available meshes do not establish asymptotic convergence to 26.9 MPa.
-- The next controlled study extends all three formulations to 64x64 and then compares against a Q8 model or an independent reference implementation using the same point-stress recovery definition.
+- A 64x64 follow-up has now been run for all three formulations. The next controlled study compares these results against an independent Q8 isoparametric model using the same physical point B, with two-sided stress evaluation, and investigates the recovery definition.
 - Do not mark IC3 as numerically qualified until that cross-formulation and mesh study closes the remaining discrepancy.
