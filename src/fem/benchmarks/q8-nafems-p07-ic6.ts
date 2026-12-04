@@ -27,7 +27,8 @@ export function createNafemsP07Ic6Q8Model(
 ): Q8Model2D {
   if (!Number.isSafeInteger(radialDivisions) || radialDivisions < 1 || radialDivisions > 4
     || !Number.isSafeInteger(angularDivisionsPerEighth)
-    || angularDivisionsPerEighth < 2 || angularDivisionsPerEighth > 8) {
+    || angularDivisionsPerEighth < 2 || angularDivisionsPerEighth > 8
+    || angularDivisionsPerEighth % 2 !== 0) {
     throw new Error("NAFEMS P07 IC6 Q8 mesh requires 1..4 radial and 2..8 angular-per-eighth divisions.");
   }
 
@@ -52,7 +53,7 @@ export function createNafemsP07Ic6Q8Model(
     .map(node => {
       const { i, j } = parseQ8GridNodeId(node.id);
       const radius = 10 + i / (2 * radialDivisions);
-      const theta = Math.PI * j / maxGridJ;
+      const theta = 2 * Math.PI * j / maxGridJ;
       return { id: periodicNodeId(node.id), x: radius * Math.cos(theta), y: radius * Math.sin(theta) };
     });
 
