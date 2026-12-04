@@ -73,9 +73,9 @@ export function runNafemsP07Ic3Study(
 ): NafemsP07Ic3Row[] {
   if (!Array.isArray(meshDivisions) || meshDivisions.length < 2
     || meshDivisions.some((value, index) => !Number.isSafeInteger(value)
-      || value < 2 || value > 64 || value % 2 !== 0
+      || value < 2 || value > 128 || value % 2 !== 0
       || (index > 0 && value <= meshDivisions[index - 1]))) {
-    throw new Error("NAFEMS P07 IC3 study requires strictly increasing even mesh levels from 2 through 64.");
+    throw new Error("NAFEMS P07 IC3 study requires strictly increasing even mesh levels from 2 through 128.");
   }
 
   return meshDivisions.map(divisions => {
