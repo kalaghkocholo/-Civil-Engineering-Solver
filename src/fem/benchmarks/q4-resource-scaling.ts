@@ -126,7 +126,7 @@ function measure(divisions: number, distorted: boolean): Q4ResourceScalingRow {
  * and must not be interpreted as isolated solver peak memory.
  */
 export function runQ4ResourceScalingStudy(
-  divisions: number[] = [16, 24, 32, 40, 48]
+  divisions: number[] = [16, 24, 32, 40, 48, 56, 64]
 ): Q4ResourceScalingRow[] {
   if (!divisions.length || divisions.some(value => !Number.isSafeInteger(value) || value < 8 || value % 2 !== 0)
     || new Set(divisions).size !== divisions.length) {
