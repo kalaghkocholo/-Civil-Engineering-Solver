@@ -15,6 +15,8 @@ import {
   type SolverResultEnvelope
 } from "./solver-contract";
 import { solveQ4WithRustWasm } from "./rust-q4-wasm";
+import { assessQ4ResourceBudget } from "./q4-resource-budget";
+import type { PlaneStressQ4Model } from "../domain/model";
 
 const ENGINE_ID = "rust-faer-q4";
 const ENGINE_VERSION = "0.1.0";
@@ -77,6 +79,59 @@ export class RustQ4WasmSolverAdapter implements SolverEngineAdapter {
       };
     }
 
-    return this.execute(request);
+    const algorithm = request.solverPreferences?.algorithm === "sparse-direct-lu"
+      ? "sparse-direct-lu" as const : "sparse-direct" as const;
+    const resourceBudget = assessQ4ResourceBudget(
+      request.model.model as PlaneStressQ4Model,
+      algorithm === "sparse-direct-lu" ? "sparse-direct-lu" : "sparse-direct-llt",
+      {
+        maxDof: this.capabilities.maxDof,
+        maxMemoryBytes: Math.min(
+          request.resourceLimits.maxMemoryBytes ?? this.capabilities.maxMemoryBytes!,
+          this.capabilities.maxMemoryBytes!
+        ),
+        measurementCoverage: "preflight-plus-wasm-linear-memory-after-solve"
+      }
+    );
+    if (resourceBudget.status !== "within-budget") {
+      const reasons = [
+        !resourceBudget.dofWithinLimit
+          ? "total DOFs " + resourceBudget.totalDofs + " exceed the engine limit " + resourceBudget.configuredMaxDof
+          : undefined,
+        !resourceBudget.memoryWithinLimit
+          ? "estimated working set " + resourceBudget.estimatedWorkingSetBytes
+            + " bytes exceeds memory budget " + resourceBudget.configuredMemoryBudgetBytes + " bytes"
+          : undefined
+      ].filter(Boolean);
+      return {
+        contractVersion: SOLVER_CONTRACT_VERSION,
+        requestId: request.requestId,
+        modelId: request.model.modelId,
+        engine: { engineId: ENGINE_ID, engineVersion: ENGINE_VERSION },
+        status: "resource-limit",
+        diagnostics: [{
+          code: "q4-resource-limit",
+          severity: "error",
+          message: "Rust Q4 resource preflight rejected the solve before Worker transfer: " + reasons.join("; ") + "."
+        }]
+      };
+    }
+
+    const result = await this.execute(request);
+    if (!result.results) return result;
+    return {
+      ...result,
+      results: {
+        ...result.results,
+        solverSelection: {
+          requestedBackend: "sparse",
+          selectedBackend: "sparse",
+          dofCount: resourceBudget.totalDofs,
+          denseThreshold: 300,
+          reason: "Rust faer sparse direct selected after algorithm-specific DOF and memory preflight.",
+          resourceBudget
+        }
+      }
+    };
   }
 }
