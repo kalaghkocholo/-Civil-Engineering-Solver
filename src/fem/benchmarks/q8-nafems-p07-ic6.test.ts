@@ -10,7 +10,7 @@ import {
 describe("NAFEMS P07 IC6 circular membrane point-load Q8 cross-check", () => {
   it("uses Q8 annular geometry and the quarter-symmetry share of the point load", () => {
     const model = createNafemsP07Ic6Q8Model(2, 32);
-    expect(model.nodes).toHaveLength(4 * 2 * 32 + 2 * 2 + 2 * 32 + 1);
+    expect(model.nodes).toHaveLength(3 * 2 * 32 + 2 * 2 + 2 * 32 + 1);
     expect(model.elements).toHaveLength(64);
     expect(model.materials[0]).toEqual({
       id: "nafems-p07-ic6-q8-steel", E: 210e9, nu: 0.3, thickness: 1
@@ -38,7 +38,7 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q8 cross-check", () => {
       [1, 16], [2, 32], [4, 64]
     ]);
     for (const row of rows) {
-      expect(row.nodes).toBe(4 * row.radialDivisions * row.angularDivisions
+      expect(row.nodes).toBe(3 * row.radialDivisions * row.angularDivisions
         + 2 * row.radialDivisions + 2 * row.angularDivisions + 1);
       expect(row.elements).toBe(row.radialDivisions * row.angularDivisions);
       expect(row.solverDofs).toBeGreaterThan(0);
