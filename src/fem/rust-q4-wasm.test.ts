@@ -271,7 +271,7 @@ describe("Rust Q4 browser Worker bridge", () => {
     const input = request();
     input.resourceLimits.maxMemoryBytes = 1_100_000;
     const promise = solveQ4WithRustWasm(input);
-    const rejection = expect(promise).rejects.toThrow(/actual linear-memory high-water is above the requested maxMemoryBytes/);
+    const rejection = expect(promise).rejects.toThrow(/actual linear-memory high-water is above the effective maxMemoryBytes admission budget/);
     await Promise.resolve();
     const worker = MockWorker.instances[0];
     if (!worker) {
