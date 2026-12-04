@@ -82,10 +82,12 @@ export class Q4ResourceLimitError extends Error {
   readonly code = "q4-resource-limit";
   constructor(readonly budget: Q4ResourceBudget) {
     const reasons = [
-      !budget.dofWithinLimit
-        ? (budget.algorithm === "dense-direct" ? "Dense Q4 solver limit exceeded" : "Sparse Q4 solver limit exceeded")
-          + ": maximum " + budget.configuredMaxDof + " DOFs, model requires " + budget.totalDofs
-        : undefined,
+      !budget.dofWithinLimit && !budget.freeDofWithinLimit
+        ? "Sparse Q4 direct solver limit exceeded: maximum " + budget.configuredMaxFreeDof + " free reduced DOFs, model requires " + budget.freeDofUpperBound
+        : !budget.dofWithinLimit
+          ? (budget.algorithm === "dense-direct" ? "Dense Q4 solver limit exceeded" : "Sparse Q4 solver limit exceeded")
+            + ": maximum " + budget.configuredMaxDof + " total DOFs, model requires " + budget.totalDofs
+          : undefined,
       !budget.memoryWithinLimit
         ? "estimated working set " + budget.estimatedWorkingSetBytes + " bytes exceeds memory budget " + budget.configuredMemoryBudgetBytes + " bytes"
         : undefined
@@ -101,11 +103,10 @@ function preflightManagedQ4(
   options: SolverManagerOptions,
   hangingNodeConstraints: Q4HangingNodeConstraint[] = []
 ): Q4ResourceBudget {
-  const maxDof = algorithm === "dense-direct" ? MAX_Q4_DENSE_DOF
-    : algorithm === "sparse-direct-llt" ? MAX_SPARSE_Q4_DIRECT_SOLVER_DOF
-      : MAX_SPARSE_Q4_DOF;
+  const maxDof = algorithm === "dense-direct" ? MAX_Q4_DENSE_DOF : MAX_SPARSE_Q4_DOF;
+  const maxFreeDof = algorithm === "sparse-direct-llt" ? MAX_SPARSE_Q4_DIRECT_SOLVER_DOF : undefined;
   const budget = assessQ4ResourceBudget(model, algorithm, {
-    maxDof,
+    maxDof, maxFreeDof,
     maxMemoryBytes: options.q4MaxMemoryBytes ?? Q4_DEFAULT_WORKING_SET_BUDGET_BYTES,
     hangingNodeConstraints
   });
