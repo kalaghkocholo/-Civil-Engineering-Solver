@@ -344,7 +344,7 @@ function makeTwoMaterialInterfaceRequest(): SolverRequest {
     { id: "right-material", E: 70_000_000_000, nu: 0.25, thickness: 0.012 }
   ];
   for (const element of model.elements) {
-    const indices = element.id.match(/^e-(\\d+)-(\\d+)$/);
+    const indices = element.id.match(/^e-(\d+)-(\d+)$/);
     if (!indices) throw new Error("Unexpected element identifier in material-interface patch: " + element.id);
     element.material = Number(indices[1]) === 0 ? "left-material" : "right-material";
   }
