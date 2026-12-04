@@ -1,0 +1,52 @@
+# NAFEMS P07 IC3 — Q4 tapered membrane edge-shear study
+
+## Reference case and model
+
+P07 Volume 1 IC3 is the tapered plane-stress membrane under edge shear. This case is distinct from IC1 end load, IC2 inertia and IC4 gravity.
+
+The Civil model uses the P07 trapezoid with vertices (0,0), (0,4), (4,3), (4,1) m; E=210 GPa, nu=0.3 and thickness 0.1 m. The left edge is fixed in both in-plane translations. A uniform global negative-Y shear traction of 100 MPa is applied tangentially to the right vertical edge. The reference quantity is the magnitude of `tau_xy` at B=(0,2) m, with published target 26.9 MPa.
+
+The traction resultant is 20 MN. The solver's global force and moment diagnostics are reported for every mesh.
+
+## Stress recovery convention
+
+The target B is on the fully constrained left boundary. The generic Q4 nodal stress recovery partitions same-material nodal contributions when normalized tensor jumps exceed its threshold. That can split the two element contributions at B for enhanced Q4 formulations.
+
+For this benchmark only, the reported point value is therefore the arithmetic mean of the two raw extrapolated element contributions at B. The point lies on a symmetric boundary patch whose two adjacent elements have equal area. The output also records:
+- number of stress-jump regions represented at B;
+- number of element contributions;
+- range (maximum minus minimum) of extrapolated `tau_xy` contributions.
+
+This explicit benchmark convention is not a change to the generic stress recovery algorithm and is not a certified stress estimator. The tiny contribution spreads in the results show the two sides agree with each other; they do not prove that the common recovered value matches the reference.
+
+## CI results
+
+Run [47297412991](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47297412991) passed TypeScript validation, all unit/integration tests and production bundling (684 passed, 7 skipped).
+
+### Standard Q4
+
+| Mesh | Recovered |tau_xy| at B (MPa) | Error vs 26.9 MPa |
+|---:|---:|---:|
+| 2x2 | 102.498 | 281.04% |
+| 4x4 | 70.548 | 162.26% |
+| 8x8 | 50.217 | 86.68% |
+| 16x16 | 38.963 | 44.85% |
+| 32x32 | 33.024 | 22.76% |
+
+### Enhanced Q4 comparison
+
+| Formulation | Mesh | Recovered |tau_xy| at B (MPa) | Error vs 26.9 MPa | Relative force imbalance | Reduced-system residual |
+|---|---:|---:|---:|---:|---:|---:|
+| EAS5 | 16x16 | 31.511 | 17.14% | 1.88e-14 | 2.54e-13 |
+| EAS5 | 32x32 | 29.447 | 9.47% | 2.23e-12 | 5.57e-11 |
+| Pian–Sumihara | 16x16 | 31.794 | 18.19% | 4.86e-14 | 2.48e-13 |
+| Pian–Sumihara | 32x32 | 29.518 | 9.73% | 8.74e-12 | 8.99e-11 |
+
+The enhanced formulations improve the 32x32 point-stress comparison relative to standard Q4, but remain about 9.5–9.7% from the published target. They are not yet within a 5% acceptance band. At 32x32, both use PCG with IC(0); EAS5 converged in 58 iterations and Pian–Sumihara in 56.
+
+## Interpretation and next verification step
+
+- The models solve with small reduced-system residuals and very small global force imbalance; the remaining difference is not explained by a failed linear solve or global force imbalance.
+- Standard Q4, EAS5 and Pian–Sumihara all move toward the reference with refinement, but the available meshes do not establish asymptotic convergence to 26.9 MPa.
+- The next controlled study extends all three formulations to 64x64 and then compares against a Q8 model or an independent reference implementation using the same point-stress recovery definition.
+- Do not mark IC3 as numerically qualified until that cross-formulation and mesh study closes the remaining discrepancy.
