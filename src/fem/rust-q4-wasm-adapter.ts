@@ -15,7 +15,7 @@ import {
   type SolverResultEnvelope
 } from "./solver-contract";
 import { solveQ4WithRustWasm } from "./rust-q4-wasm";
-import { assessQ4ResourceBudget } from "./q4-resource-budget";
+import { assessQ4ResourceBudget, Q4_DEFAULT_WORKING_SET_BUDGET_BYTES } from "./q4-resource-budget";
 import type { PlaneStressQ4Model } from "../domain/model";
 
 const ENGINE_ID = "rust-faer-q4";
@@ -39,7 +39,7 @@ export class RustQ4WasmSolverAdapter implements SolverEngineAdapter {
     matrixClasses: ["spd", "unknown"],
     maxDof: 10_000,
     maxRuntimeMs: 60_000,
-    maxMemoryBytes: 384 * 1024 * 1024,
+    maxMemoryBytes: Q4_DEFAULT_WORKING_SET_BUDGET_BYTES,
     quantities: ["displacement", "reaction", "stress", "strain", "strain-energy", "equilibrium"],
     experimental: true
   };
