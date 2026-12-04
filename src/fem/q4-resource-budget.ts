@@ -139,17 +139,45 @@ function estimateQ4MpcExpansionBounds(
   }
   const cache = new Map<string, number>();
   const resolving = new Set<string>();
-  const expand = (nodeId: string): number => {
-    const known = cache.get(nodeId);
+  const expand = (rootNodeId: string): number => {
+    const known = cache.get(rootNodeId);
     if (known !== undefined) return known;
-    const masters = slaveMasters.get(nodeId);
-    if (!masters) return 1;
-    if (resolving.has(nodeId)) throw new Error("Q4 resource preflight found a cyclic hanging-node MPC graph.");
-    resolving.add(nodeId);
-    const count = safeSum([expand(masters[0]), expand(masters[1])], "MPC expansion terms");
-    resolving.delete(nodeId);
-    cache.set(nodeId, count);
-    return count;
+    const stack: Array<{ nodeId: string; exit: boolean }> = [{ nodeId: rootNodeId, exit: false }];
+    while (stack.length > 0) {
+      const frame = stack.pop();
+      if (!frame) continue;
+      if (cache.has(frame.nodeId)) continue;
+      const masters = slaveMasters.get(frame.nodeId);
+      if (!masters) {
+        cache.set(frame.nodeId, 1);
+        continue;
+      }
+      if (frame.exit) {
+        const first = cache.get(masters[0]);
+        const second = cache.get(masters[1]);
+        if (first === undefined || second === undefined) {
+          throw new Error("Q4 resource preflight could not resolve the hanging-node MPC dependency graph.");
+        }
+        cache.set(frame.nodeId, safeSum([first, second], "MPC expansion terms"));
+        resolving.delete(frame.nodeId);
+        continue;
+      }
+      if (resolving.has(frame.nodeId)) {
+        throw new Error("Q4 resource preflight found a cyclic hanging-node MPC graph.");
+      }
+      resolving.add(frame.nodeId);
+      stack.push({ nodeId: frame.nodeId, exit: true });
+      for (let index = masters.length - 1; index >= 0; index--) {
+        const masterId = masters[index];
+        if (resolving.has(masterId)) {
+          throw new Error("Q4 resource preflight found a cyclic hanging-node MPC graph.");
+        }
+        if (!cache.has(masterId)) stack.push({ nodeId: masterId, exit: false });
+      }
+    }
+    const result = cache.get(rootNodeId);
+    if (result === undefined) throw new Error("Q4 resource preflight failed to resolve an MPC expansion count.");
+    return result;
   };
   let transformationTermCount = 0;
   for (const node of model.nodes) {
