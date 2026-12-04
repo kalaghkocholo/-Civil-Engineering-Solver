@@ -61,6 +61,26 @@ describe("NAFEMS P07 IC3 tapered membrane edge-shear Q4 benchmark", () => {
     expect(sparse.forceBalance.resultant).toBeLessThan(1e-6);
     expect(Math.abs(dense.momentBalance.residual)).toBeLessThan(1e-5);
     expect(Math.abs(sparse.momentBalance.residual)).toBeLessThan(1e-5);
+    const displacementDifferenceMaxM = Math.max(...model.nodes.map(node => {
+      const a = dense.displacement[node.id], b = sparse.displacement[node.id];
+      return Math.hypot(a.ux - b.ux, a.uy - b.uy);
+    }));
+    const reactionDifferenceMaxN = Math.max(...model.nodes.map(node => {
+      const a = dense.reactions[node.id], b = sparse.reactions[node.id];
+      return Math.hypot(a.rx - b.rx, a.ry - b.ry);
+    }));
+    console.info("NAFEMS_P07_IC3_DENSE_SPARSE_CROSSCHECK=" + JSON.stringify({
+      nodes: model.nodes.length,
+      elements: model.elements.length,
+      displacementDifferenceMaxM,
+      reactionDifferenceMaxN,
+      denseFreeDofResidual: dense.freeDofResidual,
+      sparseFreeDofResidual: sparse.freeDofResidual,
+      denseForceResidualN: dense.forceBalance.resultant,
+      sparseForceResidualN: sparse.forceBalance.resultant,
+      denseMomentResidualNm: dense.momentBalance.residual,
+      sparseMomentResidualNm: sparse.momentBalance.residual
+    }));
   });
 
   it("reports point shear, mesh response and global equilibrium over five refinements", () => {
@@ -70,6 +90,13 @@ describe("NAFEMS P07 IC3 tapered membrane edge-shear Q4 benchmark", () => {
       expect(row.nodes).toBe((row.divisions + 1) ** 2);
       expect(row.elements).toBe(row.divisions ** 2);
       expect(row.freeDofs).toBeGreaterThan(0);
+      expect(Number.isFinite(row.tipDisplacementXM)).toBe(true);
+      expect(Number.isFinite(row.tipDisplacementYM)).toBe(true);
+      expect(row.tipDisplacementMagnitudeM).toBeGreaterThan(0);
+      expect(row.maxDisplacementM).toBeGreaterThan(0);
+      expect(row.meshMinScaledJacobian).toBeGreaterThan(0);
+      expect(row.meshMaxAspectRatio).toBeGreaterThan(0);
+      expect(row.meshMaxSkewness).toBeGreaterThanOrEqual(0);
       expect(row.referenceShearMPa).toBe(26.9);
       expect(Number.isFinite(row.recoveredSignedShearMPa)).toBe(true);
       expect(Number.isFinite(row.recoveredShearMagnitudeMPa)).toBe(true);
