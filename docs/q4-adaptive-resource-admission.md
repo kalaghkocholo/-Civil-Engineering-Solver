@@ -51,7 +51,7 @@ For a regular structured mesh, before accounting for any problem-specific extra 
 
 | Mesh | Nodes | Elements | Total DOFs | TypeScript PCG estimate | Decision under current policy |
 |---|---:|---:|---:|---:|---|
-| 64×64 | 4,225 | 4,096 | 8,450 | 115,541,504 bytes (110.19 MiB) | within configured DOF and memory ceilings |
+| 64×64 | 4,225 | 4,096 | 8,450 | 115,947,104 bytes (110.58 MiB) | within configured DOF and memory ceilings |
 | 128×128 | 16,641 | 16,384 | 33,282 | 436,602,368 bytes (416.38 MiB) | rejected: exceeds both current 10,000-DOF and 384-MiB ceilings |
 
 The 48×48 Rust LLT formula evaluates to 384,327,776 bytes (366.52 MiB), matching the existing benchmark's recorded v2 estimate. A 64×64 Rust LLT estimate is above the 384-MiB policy budget.
