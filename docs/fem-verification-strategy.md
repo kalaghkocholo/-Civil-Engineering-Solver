@@ -84,16 +84,31 @@ This protocol does not certify Civil as a general-purpose structural analysis pa
 
 Internal MMS and patch tests are necessary but do not replace independent benchmark cases. NAFEMS maintains standard finite-element benchmarks, and its code-verification page lists major vendors that include NAFEMS benchmarks in their quality-assurance processes. Abaqus likewise separates its implementation-focused Verification Guide from benchmark problems defined by external organizations.
 
-For Civil's present 2D linear-elastic continuum scope, the NAFEMS *Linear Static Benchmarks, Volume 2* catalogue identifies useful follow-on cases:
-- tapered membrane with edge load;
-- tapered membrane with inertia/gravity loading;
-- tapered membrane with edge shear;
-- circular membrane with edge pressure.
+### P07 Volume 1: tapered membrane sequence
 
-These are candidate qualification cases, not yet Civil test results. Before implementing one, obtain its full authoritative specification and reference values, then reproduce geometry, material, boundary conditions, load conventions, target quantities and mesh assumptions without substituting guessed values. Prefer starting with a tapered membrane edge-load case, followed by gravity/body-force and edge-shear cases because they exercise the load pathways already being strengthened. Circular pressure should follow after pressure-normal integration has its own exact load-mapping tests.
+The official NAFEMS *Linear Static Benchmarks, Volume 1 (P07)* catalogue lists:
+- Test 1: Tapered Membrane - End Load (IC1);
+- Test 2: Tapered Membrane - Inertia (IC2);
+- Test 3: Tapered Membrane - Edge Shear (IC3);
+- Test 4: Tapered Membrane - Gravity (IC4).
+
+**IC1 has been implemented in Civil** as an independent Q4 plane-stress benchmark. Its 2x2, 4x4, 8x8 and 16x16 mesh results converge monotonically to the published 61.3 MPa point-stress target; the 16x16 result is 61.385576 MPa (0.1396% difference). The model definition, stress-recovery convention, residuals and observed results are recorded in [NAFEMS P07 IC1 Q4 verification](nafems-p07-ic1-q4-verification.md).
+
+**IC2 is the next qualification case.** Independent verification documentation specifies a uniform 9.81 m/s² acceleration in global X, density 7000 kg/m³, E=210 GPa, nu=0.3 and thickness 0.1 m, with a 0.247 MPa target for sigma_xx at B. The same tapered geometry and support scheme are used. A Q4 reproduction must use a sufficiently fine mesh and report stress-recovery convention and solver residuals; coarse-mesh agreement must not be assumed.
+
+IC3 (edge shear) and IC4 (gravity in the transverse direction, corresponding to a plate/cantilever behavior in some vendor manuals) remain follow-on cases. Verify the precise original NAFEMS scope and target quantity before implementation; do not merge membrane and plate formulations.
+
+### P08 Volume 2 remains distinct
+
+The NAFEMS *Linear Static Benchmarks, Volume 2 (P08)* catalogue separately lists a “Tapered Membrane - Edge Load” entry. It must not be conflated with P07 IC1, whose well-documented 61.3 MPa target is for the end-load test. The complete P08 test specification and reference values still need to be obtained before Civil implements that separate case.
+
+For Civil's present 2D linear-elastic continuum scope, other useful qualification cases include circular membrane edge pressure after pressure-normal integration has its own exact load-mapping tests.
 
 References:
-- NAFEMS, *Code Verification*: https://www.nafems.org/publications/code-verification/
-- NAFEMS, *Linear Static Benchmarks - Volume 2* (P08): https://www.nafems.org/publications/resource_center/p08/
-- SIMULIA, *Abaqus Benchmarks Guide* overview: https://docs.software.vt.edu/abaqusv2026/English/SIMACAEBMKRefMap/simabmk-c-ov.htm
-
+- NAFEMS, [Linear Static Benchmarks - Volume 1 (P07)](https://www.nafems.org/publications/browse_buy/browse_by_topic/linear/p07/).
+- NAFEMS, [Linear Static Benchmarks - Volume 2 (P08)](https://www.nafems.org/publications/resource_center/p08/).
+- NAFEMS, [Code Verification](https://www.nafems.org/publications/code-verification/).
+- DIANA FEA, [NAFEMS Benchmarks — Tapered Membrane, IC1/IC2](https://manuals.dianafea.com/d103/Verify/Verifyse5.html).
+- SOLIDWORKS, [Tapered Geometry - Gravity Loading](https://help.solidworks.com/2027/english/simtutorialonline/r_tapered_geometry_gravity.htm).
+- Autodesk Robot, [Verification Manual — NAFEMS P07 IC1–IC4](https://www.scribd.com/document/649668482/RSA-Verification-NAFEMS-Enu).
+- SIMULIA, [Abaqus Benchmarks Guide overview](https://docs.software.vt.edu/abaqusv2026/English/SIMACAEBMKRefMap/simabmk-c-ov.htm).
