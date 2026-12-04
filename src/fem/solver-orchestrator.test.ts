@@ -93,7 +93,11 @@ describe("solver engine registry and orchestrator", () => {
     }).map(node => ({ node: node.id, ux: 0, uy: 0 }));
     const largeRequest: SolverRequest = {
       ...request, requestId: "orchestrator-q4-resource-limit",
-      model: { ...request.model, model: { ...model, nodes, elements, supports } },
+      model: {
+        contractVersion: SOLVER_CONTRACT_VERSION, modelId: "orchestrator-q4-large", units: "SI",
+        analysis: { type: "linear-static", elementFamily: "q4-2d", formulation: "plane-stress" },
+        model: { ...model, nodes, elements, supports }
+      },
       resourceLimits: { maxDof: nodes.length * 2 }
     };
     const execution = await executeSolverRequest(createCivilSolverRegistry(), largeRequest, {
