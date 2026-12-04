@@ -87,7 +87,7 @@ export class Q4ResourceLimitError extends Error {
           + ": maximum " + budget.configuredMaxDof + " total DOFs, model requires " + budget.totalDofs
         : undefined,
       !budget.freeDofWithinLimit
-        ? "Sparse Q4 direct solver limit exceeded: maximum " + budget.configuredMaxFreeDof + " free reduced DOFs, model requires " + budget.freeDofUpperBound
+        ? "free reduced DOFs " + budget.freeDofUpperBound + " exceed the selected sparse-direct ceiling " + budget.configuredMaxFreeDof
         : undefined,
       !budget.memoryWithinLimit
         ? "estimated working set " + budget.estimatedWorkingSetBytes + " bytes exceeds memory budget " + budget.configuredMemoryBudgetBytes + " bytes"
