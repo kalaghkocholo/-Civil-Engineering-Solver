@@ -126,6 +126,18 @@ describe("NAFEMS P07 IC3 tapered membrane edge-shear Q4 benchmark", () => {
     }
     expect(rows[4].relativeStressErrorPercent).toBeLessThan(rows[0].relativeStressErrorPercent);
     expect(rows[5].relativeStressErrorPercent).toBeLessThan(rows[4].relativeStressErrorPercent);
+    // On the refined 8–64 sequence, the physical-point stress error should
+    // show an approximately first-order trend. This is diagnostic evidence,
+    // not a universal convergence-rate guarantee for Q4.
+    const observedOrders = rows.slice(2).slice(1).map((row, index) => {
+      const previous = rows[index + 2];
+      return Math.log(previous.directPointRelativeStressErrorPercent / row.directPointRelativeStressErrorPercent)
+        / Math.log(row.divisions / previous.divisions);
+    });
+    expect(observedOrders).toHaveLength(3);
+    for (const order of observedOrders) expect(order).toBeGreaterThan(0.8);
+    for (const order of observedOrders) expect(order).toBeLessThan(1.2);
+    console.info("NAFEMS_P07_IC3_Q4_DIRECT_STRESS_OBSERVED_ORDERS=" + JSON.stringify(observedOrders));
     console.info("NAFEMS_P07_IC3_Q4_MESH_STUDY=" + JSON.stringify(rows));
   }, 120_000);
 
