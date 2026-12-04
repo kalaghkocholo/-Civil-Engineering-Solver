@@ -74,6 +74,35 @@ describe("solver engine registry and orchestrator", () => {
     expect(execution.result.results?.solverDiagnostics.matrixClassBasis).toBe("formulation-assumption");
   });
 
+  it("returns a detailed Q4 resource-limit result before dispatch for a 128x128 mesh", async () => {
+    const divisions = 128;
+    const id = (i: number, j: number) => "N" + i + "_" + j;
+    const nodes = Array.from({ length: (divisions + 1) ** 2 }, (_, index) => ({
+      id: id(index % (divisions + 1), Math.floor(index / (divisions + 1))),
+      x: (index % (divisions + 1)) / divisions,
+      y: Math.floor(index / (divisions + 1)) / divisions
+    }));
+    const elements = [];
+    for (let j = 0; j < divisions; j++) for (let i = 0; i < divisions; i++) {
+      elements.push({ id: "Q" + elements.length, nodes: [id(i,j), id(i+1,j), id(i+1,j+1), id(i,j+1)], material: "steel" });
+    }
+    const supports = nodes.filter((_, index) => {
+      const i = index % (divisions + 1), j = Math.floor(index / (divisions + 1));
+      return i === 0 || i === divisions || j === 0 || j === divisions;
+    }).map(node => ({ node: node.id, ux: 0, uy: 0 }));
+    const largeRequest: SolverRequest = {
+      ...request, requestId: "orchestrator-q4-resource-limit",
+      model: { ...request.model, model: { ...model, nodes, elements, supports } },
+      resourceLimits: { maxDof: nodes.length * 2 }
+    };
+    const execution = await executeSolverRequest(createCivilSolverRegistry(), largeRequest, {
+      allowExperimental: true, engineId: "typescript-fem-continuum"
+    });
+    expect(execution.selection.selectedEngineId).toBeUndefined();
+    expect(execution.result.status).toBe("resource-limit");
+    expect(execution.result.diagnostics[0].code).toBe("q4-resource-limit");
+    expect(execution.result.diagnostics[0].message).toMatch(/33282.*436602368/);
+  });
   it("returns a structured unsupported-scope result without dispatching a solver", async () => {
     const registry = createCivilSolverRegistry();
     const execution = await executeSolverRequest(registry, {
