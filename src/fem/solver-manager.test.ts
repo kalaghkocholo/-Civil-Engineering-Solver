@@ -105,6 +105,11 @@ describe("linear FEM solver manager", () => {
     expect(result.freeDofResidual).toBeLessThan(1e-3);
     expect(result.forceBalance.resultant).toBeLessThan(1e-3);
   });
+  it("enforces sparse-direct Cholesky against reduced free DOFs while retaining the 10,000 total-DOF ceiling", () => {
+    expect(() => solveQ4WithManagedSolver(q4Patch(40), "plane-stress", {
+      backend: "sparse", q4LinearSolver: "sparse-direct", q4Ordering: "rcm"
+    })).toThrow(/free reduced DOFs 3042 exceed the selected sparse-direct ceiling 2000/);
+  });
   it("allows explicit Jacobi selection on the sparse Q4 path", () => {
     const result = solveQ4WithManagedSolver(q4Patch(12), "plane-stress", { backend: "sparse", q4Preconditioner: "jacobi" });
     expect(result.solverSelection.selectedBackend).toBe("sparse");
