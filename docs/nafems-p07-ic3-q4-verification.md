@@ -91,7 +91,7 @@ To determine whether the IC3 discrepancy came mainly from generic nodal stress e
 
 Both one-sided element values are reported. At the 64x64 mesh:
 
-| Formulation | Direct \\|tau_xy\\| at B (MPa) | Direct-point error |
+| Formulation | Direct shear magnitude tau_xy at B (MPa) | Direct-point error |
 |---|---:|---:|
 | Standard Q4 | 29.9577 | 11.37% |
 | EAS5 | 28.2132 | 4.88% |
