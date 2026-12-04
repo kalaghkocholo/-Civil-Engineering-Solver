@@ -64,6 +64,10 @@ export type NafemsP07Ic3Q8Row = {
   momentResidualNm: number;
   reducedSystemResidual: number;
   freeDofResidual: number;
+  tipDisplacementXM: number;
+  tipDisplacementYM: number;
+  tipDisplacementMagnitudeM: number;
+  maxDisplacementM: number;
   meshJacobianStatus: string;
   stressEvaluationMethod: "Q8-isoparametric-physical-point-evaluation-two-sided-average";
 };
@@ -87,6 +91,13 @@ export function runNafemsP07Ic3Q8Study(
       maxDof: 4000
     });
     const target = model.nodes.find(node => Math.abs(node.x) <= 1e-12 && Math.abs(node.y - 2) <= 1e-12);
+    const tipNode = model.nodes.find(node => Math.abs(node.x - 4) <= 1e-12 && Math.abs(node.y - 2) <= 1e-12);
+    if (!tipNode) throw new Error("NAFEMS P07 IC3 loaded-edge midpoint (4,2) is not present in the Q8 mesh.");
+    const tipDisplacement = result.displacement[tipNode.id];
+    if (!tipDisplacement || ![tipDisplacement.ux, tipDisplacement.uy].every(Number.isFinite)) {
+      throw new Error("NAFEMS P07 IC3 Q8 loaded-edge midpoint displacement is missing or non-finite.");
+    }
+    const maxDisplacement = Math.max(0, ...Object.values(result.displacement).map(value => Math.hypot(value.ux, value.uy)));
     if (!target) throw new Error("NAFEMS P07 IC3 Q8 target point B=(0,2) is missing from the mesh.");
     const nodeById = new Map(model.nodes.map(node => [node.id, node]));
     const material = model.materials[0];
@@ -131,6 +142,10 @@ export function runNafemsP07Ic3Q8Study(
       momentResidualNm: result.momentBalance.residual,
       reducedSystemResidual: result.solver.relativeResidual,
       freeDofResidual: result.freeDofResidual,
+      tipDisplacementXM: tipDisplacement.ux,
+      tipDisplacementYM: tipDisplacement.uy,
+      tipDisplacementMagnitudeM: Math.hypot(tipDisplacement.ux, tipDisplacement.uy),
+      maxDisplacementM: maxDisplacement,
       meshJacobianStatus: result.meshQuality.jacobianStatus,
       stressEvaluationMethod: "Q8-isoparametric-physical-point-evaluation-two-sided-average"
     };
