@@ -3,7 +3,7 @@ import {
   type SolverRequest,
   type SolverResultEnvelope
 } from "./solver-contract";
-import { estimateRustQ4WorkingSetBytes } from "./q4-resource-budget";
+import { estimateRustQ4WorkingSetBytes, Q4_DEFAULT_WORKING_SET_BUDGET_BYTES, Q4_WASM_LINEAR_MEMORY_CEILING_BYTES } from "./q4-resource-budget";
 
 type WorkerResponse =
   | { id: number; ok: true; result: unknown }
@@ -23,8 +23,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-const MAX_RUST_Q4_WORKING_SET_BYTES = 384 * 1024 * 1024;
-const MAX_RUST_Q4_WASM_MEMORY_BYTES = 512 * 1024 * 1024;
+const MAX_RUST_Q4_WORKING_SET_BYTES = Q4_DEFAULT_WORKING_SET_BUDGET_BYTES;
+const MAX_RUST_Q4_WASM_MEMORY_BYTES = Q4_WASM_LINEAR_MEMORY_CEILING_BYTES;
 const WASM_MEMORY_PAGE_BYTES = 64 * 1024;
 
 function finiteNumber(value: unknown): value is number {
