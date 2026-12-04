@@ -23,9 +23,9 @@ export function createNafemsP07TaperedMembraneModel(
   divisions: number,
   materialId = "nafems-p07-tapered-membrane-steel"
 ): PlaneStressQ4Model {
-  if (!Number.isSafeInteger(divisions) || divisions < 2 || divisions > 128 || divisions % 2 !== 0
+  if (!Number.isSafeInteger(divisions) || divisions < 2 || divisions > 64 || divisions % 2 !== 0
     || !materialId.trim()) {
-    throw new Error("NAFEMS P07 tapered membrane Q4 divisions must be an even integer from 2 through 128 and material ID must be non-empty.");
+    throw new Error("NAFEMS P07 tapered membrane Q4 divisions must be an even integer from 2 through 64 and material ID must be non-empty.");
   }
 
   const material = { id: materialId, E: 210e9, nu: 0.3, thickness: THICKNESS_M };
