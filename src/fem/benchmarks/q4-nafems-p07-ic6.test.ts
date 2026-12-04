@@ -21,7 +21,7 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q4 benchmark", () => {
     expect(pointB).toBeDefined();
     expect(NAFEMS_P07_IC6_FULL_POINT_LOAD_N).toBe(5e6);
     expect(NAFEMS_P07_IC6_RADIAL_POINT_LOAD_N).toBe(5e6);
-    expect(NAFEMS_P07_IC6_INDEPENDENT_DECK_LOAD_N).toBe(10e6);
+    expect(NAFEMS_P07_IC6_LOAD_SENSITIVITY_N).toBe(10e6);
     expect(model.loads[0].node).toBe(pointB!.id);
     expect(Math.hypot(model.loads[0].fx, model.loads[0].fy)).toBeCloseTo(5e6, 5);
     expect(model.loads[0].fx).toBe(0);
@@ -39,13 +39,13 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q4 benchmark", () => {
       { radial: 16, angular: 128 }
     ];
     const vendorRows = runNafemsP07Ic6Study(meshes, NAFEMS_P07_IC6_FULL_POINT_LOAD_N);
-    const deckRows = runNafemsP07Ic6Study(meshes, NAFEMS_P07_IC6_INDEPENDENT_DECK_LOAD_N);
+    const sensitivityRows = runNafemsP07Ic6Study(meshes, NAFEMS_P07_IC6_LOAD_SENSITIVITY_N);
     const planeStrainRows = runNafemsP07Ic6Study(
-      meshes, NAFEMS_P07_IC6_INDEPENDENT_DECK_LOAD_N, "plane-strain"
+      meshes, NAFEMS_P07_IC6_FULL_POINT_LOAD_N, "plane-strain"
     );
     for (const [rows, loadN] of [
       [vendorRows, NAFEMS_P07_IC6_FULL_POINT_LOAD_N],
-      [deckRows, NAFEMS_P07_IC6_INDEPENDENT_DECK_LOAD_N]
+      [sensitivityRows, NAFEMS_P07_IC6_LOAD_SENSITIVITY_N]
     ] as const) {
       expect(rows.map(row => [row.radialDivisions, row.angularDivisions])).toEqual([
         [2, 16], [4, 32], [8, 64], [16, 128]
@@ -79,7 +79,7 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q4 benchmark", () => {
     expect(planeStrainRows[3].relativeForceImbalance).toBeLessThan(1e-8);
     for (const row of planeStrainRows) {
       expect(row.formulation).toBe("plane-strain");
-      expect(row.appliedPointLoadN).toBe(NAFEMS_P07_IC6_INDEPENDENT_DECK_LOAD_N);
+      expect(row.appliedPointLoadN).toBe(NAFEMS_P07_IC6_FULL_POINT_LOAD_N);
       expect(Number.isFinite(row.recoveredSignedSigmaYYMPa)).toBe(true);
       expect(row.relativeForceImbalance).toBeLessThan(1e-8);
       expect(row.reducedSystemResidual).toBeLessThan(1e-8);
