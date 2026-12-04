@@ -9,14 +9,14 @@ import {
 } from "./q4-nafems-p07-ic6";
 
 describe("NAFEMS P07 IC6 circular membrane point-load Q4 benchmark", () => {
-  it("places the point load at outer radial-edge point B=(11,0) and preserves the vendor-described 5 MN magnitude", () => {
+  it("places the point load at outer radial-edge point B=(0,11) and preserves the vendor-described 5 MN magnitude", () => {
     const model = createNafemsP07Ic6Model(2, 16);
     expect(model.nodes).toHaveLength(51);
     expect(model.elements).toHaveLength(32);
     expect(model.loads).toHaveLength(1);
     const pointB = model.nodes.find(node =>
-      Math.abs(node.x - 11) < 1e-8
-      && Math.abs(node.y) < 1e-8
+      Math.abs(node.x) < 1e-8
+      && Math.abs(node.y - 11) < 1e-8
     );
     expect(pointB).toBeDefined();
     expect(NAFEMS_P07_IC6_FULL_POINT_LOAD_N).toBe(5e6);
@@ -24,8 +24,8 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q4 benchmark", () => {
     expect(NAFEMS_P07_IC6_INDEPENDENT_DECK_LOAD_N).toBe(10e6);
     expect(model.loads[0].node).toBe(pointB!.id);
     expect(Math.hypot(model.loads[0].fx, model.loads[0].fy)).toBeCloseTo(5e6, 5);
-    expect(model.loads[0].fx).toBeCloseTo(-5e6, 5);
-    expect(model.loads[0].fy).toBe(0);
+    expect(model.loads[0].fx).toBe(0);
+    expect(model.loads[0].fy).toBeCloseTo(-5e6, 5);
     expect(model.edgeTractions).toHaveLength(0);
     expect(model.supports).toHaveLength(6);
     expect(NAFEMS_P07_IC6_REFERENCE_HOOP_STRESS_PA).toBe(53.2e6);
