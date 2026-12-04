@@ -35,14 +35,14 @@ Implementation: `src/fem/benchmarks/q4-nafems-p07-ic5.ts`.
 
 ## CI mesh study
 
-Run [47300126233](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47300126233) passed TypeScript validation, all unit/integration tests and production bundling (693 passed, 7 skipped).
+Run [47300537998](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47300537998) passed TypeScript validation, all unit/integration tests and production bundling (693 passed, 7 skipped).
 
-| Radial × angular | Nodes | Elements | Free DOFs | Recovered \|SYY\| at D (MPa) | Error vs 1150 MPa |
-|---:|---:|---:|---:|---:|---:|
-| 2 × 16 | 51 | 32 | 96 | 1162.716 | 1.106% |
-| 4 × 32 | 165 | 128 | 320 | 1158.044 | 0.700% |
-| 8 × 64 | 585 | 512 | 1152 | 1155.339 | 0.464% |
-| 16 × 128 | 2193 | 2048 | 4352 | 1153.892 | 0.338% |
+| Radial × angular | Nodes | Elements | Free DOFs | Recovered \|SYY\| at D (MPa) | Error vs 1150 MPa | Error vs Lamé (1152.381 MPa) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 2 × 16 | 51 | 32 | 96 | 1162.716 | 1.106% | 0.897% |
+| 4 × 32 | 165 | 128 | 320 | 1158.044 | 0.700% | 0.491% |
+| 8 × 64 | 585 | 512 | 1152 | 1155.339 | 0.464% | 0.257% |
+| 16 × 128 | 2193 | 2048 | 4352 | 1153.892 | 0.338% | 0.131% |
 
 At 16×128:
 - relative force imbalance: 4.03e-11;
