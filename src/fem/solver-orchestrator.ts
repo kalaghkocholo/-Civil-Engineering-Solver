@@ -136,11 +136,12 @@ function preflightOversizedQ4Request(
   });
   if (budget.status === "within-budget") return undefined;
   const reasons = [
-    !budget.dofWithinLimit && !budget.freeDofWithinLimit
+    !budget.totalDofWithinLimit
+      ? "total DOFs " + budget.totalDofs + " exceed the selected engine/algorithm ceiling " + budget.configuredMaxDof
+      : undefined,
+    !budget.freeDofWithinLimit
       ? "free reduced DOFs " + budget.freeDofUpperBound + " exceed the selected sparse-direct ceiling " + budget.configuredMaxFreeDof
-      : !budget.dofWithinLimit
-        ? "total DOFs " + budget.totalDofs + " exceed the selected engine/algorithm ceiling " + budget.configuredMaxDof
-        : undefined,
+      : undefined,
     !budget.memoryWithinLimit
       ? "estimated working set " + budget.estimatedWorkingSetBytes + " bytes exceeds memory budget " + budget.configuredMemoryBudgetBytes + " bytes"
       : undefined
