@@ -181,7 +181,10 @@ export function assessQ4ResourceBudget(
   const prescribedDofs = (model.supports ?? []).reduce((sum, support) =>
     sum + (support.ux !== null && support.ux !== undefined ? 1 : 0)
       + (support.uy !== null && support.uy !== undefined ? 1 : 0), 0);
-  const freeDofUpperBound = Math.max(1, totalDofs - prescribedDofs);
+  // A prescribed slave DOF does not independently reduce the MPC system
+  // dimension. When MPCs are present, retain total DOFs as the safe upper bound.
+  const freeDofUpperBound = (options.hangingNodeConstraints?.length ?? 0) > 0
+    ? totalDofs : Math.max(1, totalDofs - prescribedDofs);
   const configuredMaxDof = options.maxDof ?? Q4_DEFAULT_MAX_TOTAL_DOF;
   const configuredMemoryBudgetBytes = options.maxMemoryBytes ?? Q4_DEFAULT_WORKING_SET_BUDGET_BYTES;
   if (!Number.isSafeInteger(configuredMaxDof) || configuredMaxDof < 1
