@@ -92,7 +92,7 @@ describe("linear FEM solver manager", () => {
 
   it("rejects the 128x128 Q4 mesh before assembly under current DOF and memory ceilings", () => {
     expect(() => solveQ4WithManagedSolver(q4Patch(128)))
-      .toThrow(/resource preflight rejected.*total DOFs 33282.*estimated working set/i);
+      .toThrow(/resource preflight rejected.*model requires 33282.*estimated working set/i);
   });
   it("automatically routes a Q4 model above 300 DOFs to sparse IC(0)-PCG", () => {
     const result = solveQ4WithManagedSolver(q4Patch(12), "plane-stress", { sparseTolerance: 1e-10 });
