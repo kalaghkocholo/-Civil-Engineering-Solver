@@ -3,7 +3,8 @@ import {
   createNafemsP07Ic5Model,
   runNafemsP07Ic5Study,
   NAFEMS_P07_IC5_OUTER_PRESSURE_PA,
-  NAFEMS_P07_IC5_REFERENCE_HOOP_STRESS_PA
+  NAFEMS_P07_IC5_REFERENCE_HOOP_STRESS_PA,
+  NAFEMS_P07_IC5_ANALYTIC_HOOP_STRESS_PA
 } from "./q4-nafems-p07-ic5";
 
 describe("NAFEMS P07 IC5 circular membrane edge-pressure Q4 benchmark", () => {
@@ -25,6 +26,7 @@ describe("NAFEMS P07 IC5 circular membrane edge-pressure Q4 benchmark", () => {
     const target = model.nodes.find(node => Math.abs(node.x - 10) < 1e-12 && Math.abs(node.y) < 1e-12);
     expect(target).toBeDefined();
     expect(NAFEMS_P07_IC5_REFERENCE_HOOP_STRESS_PA).toBe(1150e6);
+    expect(NAFEMS_P07_IC5_ANALYTIC_HOOP_STRESS_PA / 1e6).toBeCloseTo(1152.38095238, 6);
   });
 
   it("converges the inner-edge hoop stress under uniform outer pressure", () => {
@@ -45,12 +47,16 @@ describe("NAFEMS P07 IC5 circular membrane edge-pressure Q4 benchmark", () => {
       expect(row.referenceHoopStressMPa).toBe(1150);
       expect(Number.isFinite(row.recoveredSignedSigmaYYMPa)).toBe(true);
       expect(Number.isFinite(row.relativeStressErrorPercent)).toBe(true);
+      expect(row.analyticHoopStressMPa).toBeCloseTo(1152.38095238, 6);
+      expect(Number.isFinite(row.relativeAnalyticStressErrorPercent)).toBe(true);
+      expect(row.recoveredSignedSigmaYYMPa).toBeLessThan(0);
       expect(row.recoveredHoopStressMagnitudeMPa).toBeGreaterThan(0);
       expect(row.relativeForceImbalance).toBeLessThan(1e-8);
       expect(Math.abs(row.momentResidualNm)).toBeLessThan(1e-2);
       expect(row.reducedSystemResidual).toBeLessThan(1e-8);
     }
     expect(rows[3].relativeStressErrorPercent).toBeLessThan(rows[0].relativeStressErrorPercent);
+    expect(rows[3].relativeAnalyticStressErrorPercent).toBeLessThan(0.2);
     console.info("NAFEMS_P07_IC5_Q4_MESH_STUDY=" + JSON.stringify(rows));
   }, 120_000);
 
