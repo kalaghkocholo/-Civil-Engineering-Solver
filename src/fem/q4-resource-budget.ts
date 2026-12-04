@@ -38,6 +38,7 @@ export type Q4ResourceBudgetOptions = {
   maxDof?: number;
   maxMemoryBytes?: number;
   measurementCoverage?: Q4ResourceBudget["measurementCoverage"];
+  hangingNodeConstraints?: Array<{ slaveNodeId: string; masterNodeIds: [string, string] }>;
 };
 
 function safeInteger(value: number, label: string): number {
@@ -66,21 +67,27 @@ export function estimateTypeScriptQ4PcgWorkingSetBytes(
   nodeCount: number,
   elementCount: number,
   totalDofs = safeProduct(nodeCount, 2, "total DOFs"),
-  freeDofUpperBound = totalDofs
+  freeDofUpperBound = totalDofs,
+  transformedContributionUpperBound = safeProduct(elementCount, 64, "element stiffness contributions"),
+  transformationTermCount = totalDofs
 ): { bytes: number; inputNonzerosUpperBound: number; factorNonzerosUpperBound: number } {
   if (![nodeCount, elementCount, totalDofs, freeDofUpperBound].every(Number.isSafeInteger)
     || nodeCount < 1 || elementCount < 1 || totalDofs < 1
     || freeDofUpperBound < 1 || freeDofUpperBound > totalDofs) {
     throw new Error("Q4 PCG resource estimate requires positive, consistent integer model counts.");
   }
+  if (!Number.isSafeInteger(transformedContributionUpperBound) || transformedContributionUpperBound < 1
+    || !Number.isSafeInteger(transformationTermCount) || transformationTermCount < totalDofs) {
+    throw new Error("Q4 PCG resource estimate received invalid MPC transformation bounds.");
+  }
   const square = safeProduct(freeDofUpperBound, freeDofUpperBound, "reduced matrix capacity");
-  const elementContributionBound = safeProduct(elementCount, 64, "element stiffness contributions");
-  const inputNonzerosUpperBound = Math.min(square, elementContributionBound);
+  const inputNonzerosUpperBound = Math.min(square, transformedContributionUpperBound);
   const bytes = safeSum([
     8 * 1024 * 1024,
     safeProduct(nodeCount, 1024, "node storage"),
     safeProduct(elementCount, 4096, "element and recovery storage"),
     safeProduct(totalDofs, 256, "DOF vectors and maps"),
+    safeProduct(transformationTermCount, 48, "MPC transformation storage"),
     safeProduct(inputNonzerosUpperBound, 320, "sparse PCG matrix/factor storage")
   ], "TypeScript sparse-PCG working set");
   return { bytes, inputNonzerosUpperBound, factorNonzerosUpperBound: inputNonzerosUpperBound };
