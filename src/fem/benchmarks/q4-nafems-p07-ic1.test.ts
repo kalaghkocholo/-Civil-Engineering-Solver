@@ -55,6 +55,11 @@ describe("NAFEMS P07 IC1 tapered membrane Q4 benchmark", () => {
       expect(row.stressRecoveryMethod).toBe("Q4-gauss-point-extrapolation-and-area-weighted-material-region-average");
       expect(["within-1-percent", "within-5-percent", "outside-5-percent"]).toContain(row.comparisonBand);
     }
+    for (let index = 1; index < rows.length; index++) {
+      expect(rows[index].relativeStressErrorPercent).toBeLessThan(rows[index - 1].relativeStressErrorPercent);
+    }
+    expect(rows[3].recoveredStressMPa).toBeCloseTo(61.3855762, 5);
+    expect(rows[3].relativeStressErrorPercent).toBeLessThan(0.2);
     console.info("NAFEMS_P07_IC1_Q4_MESH_STUDY=" + JSON.stringify(rows));
   }, 60_000);
 
