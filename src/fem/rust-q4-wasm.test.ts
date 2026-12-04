@@ -301,7 +301,40 @@ describe("Rust Q4 browser Worker bridge", () => {
     await rejection;
   });
 
-  it("recycles a Worker above the default memory budget before the next default-budget solve", async () => {\n    vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);\n    const firstInput = request();\n    const firstPromise = solveQ4WithRustWasm(firstInput);\n    const firstRejection = expect(firstPromise).rejects.toThrow(/actual linear-memory high-water is above the effective maxMemoryBytes admission budget/);\n    await Promise.resolve();\n    const firstWorker = MockWorker.instances[0];\n    if (!firstWorker) {\n      await firstRejection;\n      throw new Error("Expected the first Rust Q4 Worker.");\n    }\n    const firstPosted = firstWorker.posted as { id: number };\n    const overBudget = result(firstInput);\n    if (!overBudget.results) throw new Error("Expected first result payload.");\n    overBudget.results.solverDiagnostics.peakWasmLinearMemoryBytes = 400 * 1024 * 1024;\n    firstWorker.emit("message", { data: { id: firstPosted.id, ok: true, result: overBudget } });\n    await firstRejection;\n\n    const secondInput = request();\n    secondInput.requestId = "rust-worker-default-budget-second";\n    const secondPromise = solveQ4WithRustWasm(secondInput);\n    const secondResolution = expect(secondPromise).resolves.toMatchObject({ status: "completed" });\n    await Promise.resolve();\n    const secondWorker = MockWorker.instances[1];\n    if (!secondWorker) {\n      await secondResolution;\n      throw new Error("Expected a fresh Worker after exceeding the default budget.");\n    }\n    expect(firstWorker.terminated).toBe(true);\n    const secondPosted = secondWorker.posted as { id: number };\n    secondWorker.emit("message", { data: { id: secondPosted.id, ok: true, result: result(secondInput) } });\n    await secondResolution;\n  });\n  it("recycles a Worker whose prior memory high-water exceeds the next request budget", async () => {
+  it("recycles a Worker above the default memory budget before the next default-budget solve", async () => {
+    vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
+    const firstInput = request();
+    const firstPromise = solveQ4WithRustWasm(firstInput);
+    const firstRejection = expect(firstPromise).rejects.toThrow(/actual linear-memory high-water is above the effective maxMemoryBytes admission budget/);
+    await Promise.resolve();
+    const firstWorker = MockWorker.instances[0];
+    if (!firstWorker) {
+      await firstRejection;
+      throw new Error("Expected the first Rust Q4 Worker.");
+    }
+    const firstPosted = firstWorker.posted as { id: number };
+    const overBudget = result(firstInput);
+    if (!overBudget.results) throw new Error("Expected first result payload.");
+    overBudget.results.solverDiagnostics.peakWasmLinearMemoryBytes = 400 * 1024 * 1024;
+    firstWorker.emit("message", { data: { id: firstPosted.id, ok: true, result: overBudget } });
+    await firstRejection;
+
+    const secondInput = request();
+    secondInput.requestId = "rust-worker-default-budget-second";
+    const secondPromise = solveQ4WithRustWasm(secondInput);
+    const secondResolution = expect(secondPromise).resolves.toMatchObject({ status: "completed" });
+    await Promise.resolve();
+    const secondWorker = MockWorker.instances[1];
+    if (!secondWorker) {
+      await secondResolution;
+      throw new Error("Expected a fresh Worker after exceeding the default budget.");
+    }
+    expect(firstWorker.terminated).toBe(true);
+    const secondPosted = secondWorker.posted as { id: number };
+    secondWorker.emit("message", { data: { id: secondPosted.id, ok: true, result: result(secondInput) } });
+    await secondResolution;
+  });
+  it("recycles a Worker whose prior memory high-water exceeds the next request budget", async () => {
     vi.stubGlobal("Worker", MockWorker as unknown as typeof Worker);
     const firstInput = request();
     const firstPromise = solveQ4WithRustWasm(firstInput);
