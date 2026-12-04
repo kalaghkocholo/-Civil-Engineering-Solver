@@ -52,7 +52,7 @@ The separate Q8 implementation in `src/fem/benchmarks/q8-nafems-p07-ic3.ts` uses
 
 CI run [47298755077](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47298755077) passed TypeScript validation, all unit/integration tests and production bundling (687 passed, 7 skipped).
 
-| Q8 mesh | Nodes | Elements | Free DOFs | Recovered |tau_xy| at B (MPa) | Error vs 26.9 MPa |
+| Q8 mesh | Nodes | Elements | Free DOFs | Recovered \|tau_xy\| at B (MPa) | Error vs 26.9 MPa |
 |---:|---:|---:|---:|---:|---:|
 | 2x2 | 21 | 4 | 32 | 28.7213 | 6.771% |
 | 4x4 | 65 | 16 | 112 | 27.9051 | 3.736% |
