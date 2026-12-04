@@ -10,7 +10,7 @@ import {
 
 export const NAFEMS_P07_IC6_REFERENCE_HOOP_STRESS_PA = 53.2e6;
 export const NAFEMS_P07_IC6_FULL_POINT_LOAD_N = 5e6;
-/** Independent university input deck uses a 10 MN resultant at the same mid-arc point. */
+/** A separate 10 MN deck reconstruction is retained only as a load-scaling sensitivity case. */
 export const NAFEMS_P07_IC6_INDEPENDENT_DECK_LOAD_N = 10e6;
 export const NAFEMS_P07_IC6_RADIAL_POINT_LOAD_N = NAFEMS_P07_IC6_FULL_POINT_LOAD_N;
 
