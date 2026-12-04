@@ -1,6 +1,7 @@
 import type { PlaneStressQ4Model } from "../domain/model";
 import type { SolverRequest, SolverResultEnvelope } from "./solver-contract";
 import { solveQ4_2D } from "./plane-stress-q4";
+import { solveQ4_2DSparse } from "./plane-stress-q4-sparse";
 import { disposeRustQ4WasmWorker, solveQ4WithRustWasm } from "./rust-q4-wasm";
 
 function q4Model(request: SolverRequest): PlaneStressQ4Model {
@@ -97,14 +98,15 @@ function assertDisplacementsChanged(
 function assertCrossEngineParity(
   rustEnvelope: SolverResultEnvelope,
   request: SolverRequest,
-  caseName: string
+  caseName: string,
+  sparseTypescriptResult?: ReturnType<typeof solveQ4_2DSparse>
 ): Record<string, number | string> {
   const rust = rustEnvelope.results;
   if (rustEnvelope.status !== "completed" || !rust) {
     throw new Error(`Cross-engine ${caseName} comparison requires a completed Rust result.`);
   }
   const model = q4Model(request);
-  const typescript = solveQ4_2D(model, "plane-stress");
+  const typescript = sparseTypescriptResult ?? solveQ4_2D(model, "plane-stress");
   const normalizedDifferences: number[] = [];
   const compare = (
     rustValue: number,
@@ -435,8 +437,62 @@ function assertResourceEnvelope(
   };
 }
 
+function runSparseTypescriptResourceComparison(
+  rustEnvelope: SolverResultEnvelope,
+  request: SolverRequest,
+  divisions: number,
+  rustRuntimeSamplesMs: number[],
+  rustWallClockSamplesMs: number[]
+) {
+  const model = q4Model(request);
+  const solve = () => solveQ4_2DSparse(model, "plane-stress", {
+    linearSolver: "sparse-direct",
+    ordering: "rcm"
+  });
+  let result = solve(); // warm-up
+  if (result.solver.method !== "sparse-direct-cholesky"
+    || result.solver.relativeResidual > 1e-8) {
+    throw new Error("TypeScript resource comparison warm-up did not converge with sparse Cholesky.");
+  }
+  const timingSamplesMs: number[] = [];
+  for (let sample = 0; sample < RESOURCE_SAMPLE_COUNT; sample += 1) {
+    const startedAt = performance.now();
+    result = solve();
+    timingSamplesMs.push(performance.now() - startedAt);
+  }
+  if (result.solver.method !== "sparse-direct-cholesky"
+    || result.solver.relativeResidual > 1e-8
+    || result.maxDisplacement <= 0) {
+    throw new Error("TypeScript resource comparison did not produce a converged sparse-direct result.");
+  }
+  const parity = assertCrossEngineParity(
+    rustEnvelope,
+    request,
+    "resource-scaling " + divisions + "x" + divisions + " sparse-direct",
+    result
+  );
+  return {
+    divisions,
+    sameModelAndLoads: true,
+    rustBackend: "faer sparse LLT",
+    typescriptBackend: "TypeScript sparse Cholesky with RCM ordering",
+    sampleCount: RESOURCE_SAMPLE_COUNT,
+    rustSolverRuntimeMsMedian: median(rustRuntimeSamplesMs),
+    rustSolverRuntimeMsP95NearestRank: nearestRankP95(rustRuntimeSamplesMs),
+    rustWorkerRoundTripMsMedian: median(rustWallClockSamplesMs),
+    rustWorkerRoundTripMsP95NearestRank: nearestRankP95(rustWallClockSamplesMs),
+    typescriptSolveMsMedian: median(timingSamplesMs),
+    typescriptSolveMsP95NearestRank: nearestRankP95(timingSamplesMs),
+    typescriptRelativeResidual: result.solver.relativeResidual,
+    typescriptIterations: result.solver.iterations,
+    parityComparedQuantities: parity.comparedQuantities,
+    maximumNormalizedParityDifference: parity.maximumNormalizedDifference,
+    timingScopeNote: "Rust solver runtime excludes Worker round-trip; TypeScript timing covers synchronous assembly, factorization, solve and result recovery. Compare both Rust runtime and round-trip separately; do not infer a single speedup ratio."
+  };
+}
+
 async function runResourceBenchmark() {
-  const meshDivisions = [8, 24, 48];
+  const meshDivisions = [8, 16, 24, 48];
   const measurements = [];
 
   for (const divisions of meshDivisions) {
@@ -465,6 +521,7 @@ async function runResourceBenchmark() {
       const residualSamples: number[] = [];
       const forceBalanceSamples: number[] = [];
       const momentResidualSamples: number[] = [];
+      let lastRustEnvelope: SolverResultEnvelope | null = null;
 
       for (let sample = 0; sample < RESOURCE_SAMPLE_COUNT; sample += 1) {
         const sampleRequest = makeStructuredResourceRequest(
@@ -477,6 +534,7 @@ async function runResourceBenchmark() {
         });
         const wallClockMs = performance.now() - startedAt;
         const metrics = assertResourceEnvelope(envelope, divisions);
+        lastRustEnvelope = envelope;
 
         runtimeSamples.push(metrics.runtimeMs);
         wallClockSamples.push(wallClockMs);
@@ -487,8 +545,25 @@ async function runResourceBenchmark() {
         momentResidualSamples.push(metrics.momentResidualNm);
       }
 
+      let engineComparison = null;
+      if (divisions <= 24) {
+        if (!lastRustEnvelope) throw new Error("Rust resource benchmark did not retain a result for cross-engine comparison.");
+        const comparisonRequest = makeStructuredResourceRequest(
+          divisions,
+          "resource-" + divisions + "-cross-engine-comparison"
+        );
+        engineComparison = runSparseTypescriptResourceComparison(
+          lastRustEnvelope,
+          comparisonRequest,
+          divisions,
+          runtimeSamples,
+          wallClockSamples
+        );
+      }
+
       measurements.push({
         divisions,
+        engineComparison,
         nodeCount: (divisions + 1) ** 2,
         elementCount: divisions ** 2,
         dofCount: 2 * (divisions + 1) ** 2,
@@ -519,9 +594,10 @@ async function runResourceBenchmark() {
   }
 
   return {
-    study: "Rust Q4 sparse-LLT browser Worker resource benchmark",
+    study: "Rust faer sparse-LLT and TypeScript sparse-Cholesky matched-model browser benchmark",
     formulation: "plane-stress standard Q4",
     meshDivisions,
+    crossEngineComparisonMeshes: [8, 16, 24],
     warmupPerMesh: 1,
     measuredSamplesPerMesh: RESOURCE_SAMPLE_COUNT,
     limits: {
