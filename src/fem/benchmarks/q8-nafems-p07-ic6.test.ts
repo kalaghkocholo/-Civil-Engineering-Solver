@@ -15,7 +15,11 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q8 cross-check", () => {
       id: "nafems-p07-ic6-q8-steel", E: 210e9, nu: 0.3, thickness: 1
     });
     expect(model.loads).toHaveLength(8);
-    expect(model.loads.every(load => Math.hypot(load.fx, load.fy) === NAFEMS_P07_IC6_Q8_FULL_POINT_LOAD_N)).toBe(true);
+    for (const load of model.loads) {
+      expect(Math.hypot(load.fx, load.fy)).toBeCloseTo(NAFEMS_P07_IC6_Q8_FULL_POINT_LOAD_N, 5);
+    }
+    const firstLoad = model.loads[0];
+    expect(Math.atan2(-firstLoad.fy, -firstLoad.fx)).toBeCloseTo(Math.PI / 8, 6);
     expect(NAFEMS_P07_IC6_Q8_FULL_POINT_LOAD_N).toBe(5e6);
     expect(model.supports).toHaveLength(3);
     const target = model.nodes.find(node => Math.abs(node.x - 10) < 1e-8 && Math.abs(node.y) < 1e-8);
