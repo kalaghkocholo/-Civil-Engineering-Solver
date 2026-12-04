@@ -37,7 +37,8 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q8 cross-check", () => {
     const meshes = [
       { radial: 1, angular: 16 },
       { radial: 2, angular: 32 },
-      { radial: 4, angular: 64 }
+      { radial: 4, angular: 64 },
+      { radial: 8, angular: 64 }
     ];
     const vendorRows = runNafemsP07Ic6Q8Study(meshes, NAFEMS_P07_IC6_Q8_FULL_POINT_LOAD_N);
     const deckRows = runNafemsP07Ic6Q8Study(meshes, NAFEMS_P07_IC6_Q8_INDEPENDENT_DECK_LOAD_N);
@@ -68,6 +69,10 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q8 cross-check", () => {
     console.info("NAFEMS_P07_IC6_Q8_DECK_10MN=" + JSON.stringify(deckRows));
     expect(deckRows[2].recoveredSignedSigmaYYMPa).toBeCloseTo(-53.2, 0);
     expect(deckRows[2].relativeStressErrorPercent).toBeLessThan(1);
+    // 8x64 Q8 is a near-DOF-matched comparison against the 16x128 Q4 case.
+    expect(deckRows[3].solverDofs).toBeGreaterThan(3000);
+    expect(deckRows[3].solverDofs).toBeLessThanOrEqual(4000);
+    expect(deckRows[3].relativeStressErrorPercent).toBeLessThan(1);
     expect(vendorRows[2].recoveredSignedSigmaYYMPa).toBeCloseTo(deckRows[2].recoveredSignedSigmaYYMPa / 2, 0);
     expect(planeStrainRows).toHaveLength(3);
     for (const row of planeStrainRows) {
@@ -86,6 +91,9 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q8 cross-check", () => {
     expect(() => runNafemsP07Ic6Q8Study([{ radial: 1, angular: 16 }])).toThrow(/strictly increasing/);
     expect(() => runNafemsP07Ic6Q8Study([
       { radial: 2, angular: 32 }, { radial: 1, angular: 64 }
+    ])).toThrow(/strictly increasing/);
+    expect(() => runNafemsP07Ic6Q8Study([
+      { radial: 2, angular: 32 }, { radial: 4, angular: 16 }
     ])).toThrow(/strictly increasing/);
   });
 });
