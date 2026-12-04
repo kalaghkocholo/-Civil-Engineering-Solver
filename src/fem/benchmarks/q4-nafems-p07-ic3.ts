@@ -50,6 +50,13 @@ export type NafemsP07Ic3Row = {
   reducedSystemResidual: number;
   solverMethod: string;
   iterations: number;
+  tipDisplacementXM: number;
+  tipDisplacementYM: number;
+  tipDisplacementMagnitudeM: number;
+  maxDisplacementM: number;
+  meshMinScaledJacobian: number;
+  meshMaxAspectRatio: number;
+  meshMaxSkewness: number;
   stressRecoveryMethod: string;
   stressRecoveryRegionCount: number;
   stressRecoveryContributionCount: number;
@@ -89,6 +96,12 @@ export function runNafemsP07Ic3Study(
       elementFormulation
     });
     const targetNode = model.nodes.find(node => Math.abs(node.x) <= 1e-12 && Math.abs(node.y - 2) <= 1e-12);
+    const tipNode = model.nodes.find(node => Math.abs(node.x - 4) <= 1e-12 && Math.abs(node.y - 2) <= 1e-12);
+    if (!tipNode) throw new Error("NAFEMS P07 IC3 loaded-edge midpoint (4,2) is not present in the Q4 mesh.");
+    const tipDisplacement = result.displacement[tipNode.id];
+    if (!tipDisplacement || ![tipDisplacement.ux, tipDisplacement.uy].every(Number.isFinite)) {
+      throw new Error("NAFEMS P07 IC3 loaded-edge midpoint displacement is missing or non-finite.");
+    }
     if (!targetNode) throw new Error("NAFEMS P07 IC3 target point B=(0,2) is not present in the generated mesh.");
 
     const recovered = recoverQ4NodalStress(model, result, "plane-stress");
@@ -178,6 +191,13 @@ export function runNafemsP07Ic3Study(
       reducedSystemResidual: result.solver.relativeResidual,
       solverMethod: result.solver.method,
       iterations: result.solver.iterations,
+      tipDisplacementXM: tipDisplacement.ux,
+      tipDisplacementYM: tipDisplacement.uy,
+      tipDisplacementMagnitudeM: Math.hypot(tipDisplacement.ux, tipDisplacement.uy),
+      maxDisplacementM: result.maxDisplacement,
+      meshMinScaledJacobian: result.meshQuality.minScaledJacobian,
+      meshMaxAspectRatio: result.meshQuality.maxAspectRatio,
+      meshMaxSkewness: result.meshQuality.maxSkewness,
       stressRecoveryMethod: "benchmark-unpartitioned-arithmetic-average-of-Q4-extrapolated-element-contributions",
       stressRecoveryRegionCount: regionCount,
       stressRecoveryContributionCount: pointContributions.length,
