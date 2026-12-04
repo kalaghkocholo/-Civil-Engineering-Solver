@@ -8,6 +8,7 @@
 export const Q4_DEFAULT_WORKING_SET_BUDGET_BYTES = 384 * 1024 * 1024;
 export const Q4_DEFAULT_MAX_TOTAL_DOF = 10_000;
 export const Q4_DEFAULT_MAX_DIRECT_DOF = 2_000;
+export const Q4_DEFAULT_MAX_DENSE_DOF = 300;
 export const Q4_WASM_LINEAR_MEMORY_CEILING_BYTES = 512 * 1024 * 1024;
 
 export type Q4ResourceAlgorithm =
