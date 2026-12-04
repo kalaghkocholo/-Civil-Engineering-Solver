@@ -10,26 +10,34 @@ import {
 
 export const NAFEMS_P07_IC6_REFERENCE_HOOP_STRESS_PA = 53.2e6;
 export const NAFEMS_P07_IC6_FULL_POINT_LOAD_N = 5e6;
-/** The point lies on a quarter-model symmetry cut; half the full-model load is assigned to this sector. */
-export const NAFEMS_P07_IC6_RADIAL_POINT_LOAD_N = NAFEMS_P07_IC6_FULL_POINT_LOAD_N / 2;
+/** Independent university input deck uses a 10 MN resultant at the same mid-arc point. */
+export const NAFEMS_P07_IC6_INDEPENDENT_DECK_LOAD_N = 10e6;
+export const NAFEMS_P07_IC6_RADIAL_POINT_LOAD_N = NAFEMS_P07_IC6_FULL_POINT_LOAD_N;
 
 /**
  * P07 IC6: quarter-annulus circular membrane with a radially inward point load
- * at outer-arc point B=(0,11). The target is SYY at D=(10,0).
+ * at the midpoint of the outer arc, B=(11/sqrt(2),11/sqrt(2)).
+ * The target is SYY at D=(10,0).
  */
 export function createNafemsP07Ic6Model(
   radialDivisions: number,
-  angularDivisions: number
+  angularDivisions: number,
+  pointLoadMagnitudeN = NAFEMS_P07_IC6_RADIAL_POINT_LOAD_N
 ): PlaneStressQ4Model {
   const base = createNafemsP07Ic5Model(radialDivisions, angularDivisions);
+  if (!Number.isFinite(pointLoadMagnitudeN) || pointLoadMagnitudeN <= 0) {
+    throw new Error("NAFEMS P07 IC6 point-load magnitude must be finite and positive.");
+  }
   const pointB = base.nodes.find(node =>
-    Math.abs(node.x) <= 1e-10 && Math.abs(node.y - NAFEMS_P07_IC5_OUTER_RADIUS_M) <= 1e-10
+    Math.abs(node.x - NAFEMS_P07_IC5_OUTER_RADIUS_M / Math.SQRT2) <= 1e-8
+    && Math.abs(node.y - NAFEMS_P07_IC5_OUTER_RADIUS_M / Math.SQRT2) <= 1e-8
   );
-  if (!pointB) throw new Error("NAFEMS P07 IC6 point B on the outer arc is missing from the mesh.");
+  if (!pointB) throw new Error("NAFEMS P07 IC6 point B at the outer-arc midpoint is missing from the mesh.");
+  const radialComponent = pointLoadMagnitudeN / Math.SQRT2;
   return {
     ...base,
     edgeTractions: [],
-    loads: [{ node: pointB.id, fx: 0, fy: -NAFEMS_P07_IC6_RADIAL_POINT_LOAD_N }]
+    loads: [{ node: pointB.id, fx: -radialComponent, fy: -radialComponent }]
   };
 }
 
@@ -49,6 +57,7 @@ export type NafemsP07Ic6Row = {
   reducedSystemResidual: number;
   solverMethod: string;
   iterations: number;
+  appliedPointLoadN: number;
 };
 
 export function runNafemsP07Ic6Study(
@@ -57,7 +66,8 @@ export function runNafemsP07Ic6Study(
     { radial: 4, angular: 32 },
     { radial: 8, angular: 64 },
     { radial: 16, angular: 128 }
-  ]
+  ],
+  pointLoadMagnitudeN = NAFEMS_P07_IC6_RADIAL_POINT_LOAD_N
 ): NafemsP07Ic6Row[] {
   if (!Array.isArray(meshDivisions) || meshDivisions.length < 2
     || meshDivisions.some((mesh, index) => !mesh
@@ -69,7 +79,7 @@ export function runNafemsP07Ic6Study(
   }
 
   return meshDivisions.map(mesh => {
-    const model = createNafemsP07Ic6Model(mesh.radial, mesh.angular);
+    const model = createNafemsP07Ic6Model(mesh.radial, mesh.angular, pointLoadMagnitudeN);
     const totalDofs = 2 * model.nodes.length;
     const useDirect = totalDofs <= 2000;
     const result = solveQ4_2DSparse(model, "plane-stress", {
@@ -111,7 +121,8 @@ export function runNafemsP07Ic6Study(
       momentResidualNm: result.momentBalance.residual,
       reducedSystemResidual: result.solver.relativeResidual,
       solverMethod: result.solver.method,
-      iterations: result.solver.iterations
+      iterations: result.solver.iterations,
+      appliedPointLoadN: pointLoadMagnitudeN
     };
   });
 }
