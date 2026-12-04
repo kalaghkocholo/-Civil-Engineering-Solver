@@ -42,3 +42,18 @@ P07 IC1 is a linear-static plane-stress membrane test. This reproduction qualifi
 The benchmark target is a point stress and is sensitive to element interpolation, mesh density and stress recovery. The NAFEMS target and vendor results are references, not a proof that a Q4 result with a different recovery convention must match at every mesh level. The mesh sequence and numerical residuals must be considered alongside the target difference.
 
 P07 IC1 must not be conflated with P08 Volume 2's separate “Tapered Membrane - Edge Load” catalogue entry, nor with modal tapered-membrane examples.
+
+## Observed Civil CI result (2026-12-04)
+
+The first integrated CI run for the benchmark passed TypeScript validation, all unit/integration tests, and the production bundle. The benchmark's four-level numerical evidence was:
+
+| Q4 mesh | Nodes | Elements | Recovered `sigma_xx(B)` | Relative difference from 61.3 MPa |
+|---:|---:|---:|---:|---:|
+| 2x2 | 9 | 4 | 67.763866 MPa | 10.5446% |
+| 4x4 | 25 | 16 | 62.530251 MPa | 2.0069% |
+| 8x8 | 81 | 64 | 61.569177 MPa | 0.4391% |
+| 16x16 | 289 | 256 | 61.385576 MPa | 0.1396% |
+
+Across these runs the maximum relative global force imbalance was approximately `1.05e-14`, the maximum absolute moment residual was approximately `1.35e-7 N m`, and the maximum reduced-system residual was approximately `2.88e-14`. The final Q4 result is within 0.14% of the published 61.3 MPa target, and the point-stress error decreases at every refinement level.
+
+The test now explicitly locks the monotonic decrease in target-point stress error and requires the 16x16 result to be within 0.2% of the reference. These are regression criteria for this specific benchmark and recovery convention, not universal error bounds for Q4.
