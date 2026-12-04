@@ -27,7 +27,7 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q8 cross-check", () => {
     expect(NAFEMS_P07_IC6_Q8_REFERENCE_HOOP_STRESS_PA).toBe(53.2e6);
   });
 
-  it("evaluates target hoop stress with Q8 physical-point recovery on a refined mesh sequence", () => {
+  it("records Q8 cross-formulation response and exposes the unresolved reference-stress difference", () => {
     const meshes = [
       { radial: 1, angular: 16 },
       { radial: 2, angular: 32 },
@@ -53,6 +53,9 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q8 cross-check", () => {
       expect(row.meshJacobianStatus).toBe("valid");
     }
     console.info("NAFEMS_P07_IC6_Q8_MESH_STUDY=" + JSON.stringify(rows));
+    expect(rows[2].recoveredSignedSigmaYYMPa).toBeCloseTo(-61.6544, 3);
+    expect(rows[2].relativeStressErrorPercent).toBeCloseTo(15.89166, 3);
+    expect(rows[2].relativeStressErrorPercent).toBeGreaterThan(15);
   }, 120_000);
 
   it("rejects unsupported Q8 mesh sequences", () => {
