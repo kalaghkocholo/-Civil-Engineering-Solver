@@ -28,7 +28,9 @@ export type Q4ResourceBudget = {
   estimatedWorkingSetBytes: number;
   configuredMemoryBudgetBytes: number;
   configuredMaxDof: number;
+  configuredMaxFreeDof: number | null;
   dofWithinLimit: boolean;
+  freeDofWithinLimit: boolean;
   memoryWithinLimit: boolean;
   status: "within-budget" | "dof-limit" | "memory-limit" | "dof-and-memory-limit";
   estimateMethod: string;
@@ -37,6 +39,7 @@ export type Q4ResourceBudget = {
 
 export type Q4ResourceBudgetOptions = {
   maxDof?: number;
+  maxFreeDof?: number;
   maxMemoryBytes?: number;
   measurementCoverage?: Q4ResourceBudget["measurementCoverage"];
   hangingNodeConstraints?: Array<{ slaveNodeId: string; masterNodeIds: [string, string] }>;
@@ -187,8 +190,10 @@ export function assessQ4ResourceBudget(
   const freeDofUpperBound = (options.hangingNodeConstraints?.length ?? 0) > 0
     ? totalDofs : Math.max(1, totalDofs - prescribedDofs);
   const configuredMaxDof = options.maxDof ?? Q4_DEFAULT_MAX_TOTAL_DOF;
+  const configuredMaxFreeDof = options.maxFreeDof ?? null;
   const configuredMemoryBudgetBytes = options.maxMemoryBytes ?? Q4_DEFAULT_WORKING_SET_BUDGET_BYTES;
   if (!Number.isSafeInteger(configuredMaxDof) || configuredMaxDof < 1
+    || (configuredMaxFreeDof !== null && (!Number.isSafeInteger(configuredMaxFreeDof) || configuredMaxFreeDof < 1))
     || !Number.isSafeInteger(configuredMemoryBudgetBytes) || configuredMemoryBudgetBytes < 1) {
     throw new Error("Q4 resource limits must be positive safe integers.");
   }
@@ -228,7 +233,8 @@ export function assessQ4ResourceBudget(
     estimateMethod = "typescript-q4-dense-direct-working-set-upper-bound-v1";
   }
 
-  const dofWithinLimit = totalDofs <= configuredMaxDof;
+  const freeDofWithinLimit = configuredMaxFreeDof === null || freeDofUpperBound <= configuredMaxFreeDof;
+  const dofWithinLimit = totalDofs <= configuredMaxDof && freeDofWithinLimit;
   const memoryWithinLimit = estimatedWorkingSetBytes <= configuredMemoryBudgetBytes;
   const status = dofWithinLimit
     ? memoryWithinLimit ? "within-budget" : "memory-limit"
@@ -236,8 +242,8 @@ export function assessQ4ResourceBudget(
   return {
     algorithm, totalDofs, freeDofUpperBound, nodeCount, elementCount,
     estimatedInputNonzerosUpperBound, estimatedFactorNonzerosUpperBound,
-    estimatedWorkingSetBytes, configuredMemoryBudgetBytes, configuredMaxDof,
-    dofWithinLimit, memoryWithinLimit, status, estimateMethod,
+    estimatedWorkingSetBytes, configuredMemoryBudgetBytes, configuredMaxDof, configuredMaxFreeDof,
+    dofWithinLimit, freeDofWithinLimit, memoryWithinLimit, status, estimateMethod,
     measurementCoverage: options.measurementCoverage ?? "preflight-only"
   };
 }
