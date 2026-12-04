@@ -94,7 +94,7 @@ export function runNafemsP07Ic6Q8Study(
       || !Number.isSafeInteger(mesh.radial) || mesh.radial < 1 || mesh.radial > 8
       || !Number.isSafeInteger(mesh.angular) || mesh.angular < 2 || mesh.angular > 64
       || (index > 0 && (mesh.radial <= meshDivisions[index - 1].radial
-        || mesh.angular <= meshDivisions[index - 1].angular)))) {
+        || mesh.angular < meshDivisions[index - 1].angular)))) {
     throw new Error("NAFEMS P07 IC6 Q8 study requires strictly increasing valid radial/angular mesh pairs.");
   }
 
