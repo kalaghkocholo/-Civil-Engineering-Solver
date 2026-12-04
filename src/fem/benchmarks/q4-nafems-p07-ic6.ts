@@ -21,13 +21,13 @@ export function createNafemsP07Ic6Model(
 ): PlaneStressQ4Model {
   const base = createNafemsP07Ic5Model(radialDivisions, angularDivisions);
   const pointB = base.nodes.find(node =>
-    Math.abs(node.x) <= 1e-10 && Math.abs(node.y - NAFEMS_P07_IC6_OUTER_RADIUS_M) <= 1e-10
+    Math.abs(node.x) <= 1e-10 && Math.abs(node.y - NAFEMS_P07_IC5_OUTER_RADIUS_M) <= 1e-10
   );
   if (!pointB) throw new Error("NAFEMS P07 IC6 point B on the outer arc is missing from the mesh.");
   return {
     ...base,
     edgeTractions: [],
-    loads: [{ id: "radial-point-load-at-B", node: pointB.id, fx: 0, fy: -NAFEMS_P07_IC6_RADIAL_POINT_LOAD_N }]
+    loads: [{ node: pointB.id, fx: 0, fy: -NAFEMS_P07_IC6_RADIAL_POINT_LOAD_N }]
   };
 }
 
