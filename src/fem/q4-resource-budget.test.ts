@@ -19,7 +19,7 @@ function structuredCounts(divisions: number) {
   const supports = nodes.filter((_, index) => {
     const i = index % side, j = Math.floor(index / side);
     return i === 0 || i === divisions || j === 0 || j === divisions;
-  }).map(() => ({ ux: 0, uy: 0 }));
+  }).map(node => ({ node: node.id, ux: 0, uy: 0 }));
   return { nodes, elements, supports };
 }
 
@@ -99,6 +99,20 @@ describe("algorithm-aware Q4 resource preflight", () => {
       .toBeGreaterThan(Q4_DEFAULT_WORKING_SET_BUDGET_BYTES);
   });
 
+  it("deduplicates repeated support entries when estimating free DOFs", () => {
+    const model = {
+      nodes: ["A", "B", "C", "D"].map(id => ({ id })),
+      elements: [{ nodes: ["A", "B", "C", "D"] }],
+      supports: [
+        { node: "A", ux: 0, uy: 0 },
+        { node: "A", ux: 0 },
+        { node: "A", uy: 0 }
+      ]
+    };
+    const assessment = assessQ4ResourceBudget(model, "sparse-direct-llt", { maxDof: 10_000, maxFreeDof: 6 });
+    expect(assessment.freeDofUpperBound).toBe(6);
+    expect(assessment.freeDofWithinLimit).toBe(true);
+  });
   it("enforces sparse-direct limits against reduced free DOFs, not total DOFs", () => {
     const model = {
       nodes: ["A", "B", "C", "D"].map(id => ({ id })),
