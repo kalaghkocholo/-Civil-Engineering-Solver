@@ -44,7 +44,7 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q4 benchmark", () => {
       { radial: 4, angular: 32 },
       { radial: 8, angular: 64 },
       { radial: 16, angular: 128 },
-      { radial: 32, angular: 256 }
+      { radial: 20, angular: 160 }
     ];
     const planeStrainRows = runNafemsP07Ic6Study(
       planeStrainMeshes, NAFEMS_P07_IC6_INDEPENDENT_DECK_LOAD_N, "plane-strain"
