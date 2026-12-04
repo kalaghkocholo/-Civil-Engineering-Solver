@@ -50,8 +50,8 @@ export type NafemsP07Ic2Row = {
 };
 
 /**
- * The 64x64 level uses PCG because a direct factorization would exceed the
- * configured sparse-direct DOF envelope. Coarser levels use sparse Cholesky.
+ * The 32x32 and 64x64 levels use PCG because their free-DOF counts exceed
+ * the configured sparse-direct limit. Coarser levels use sparse Cholesky.
  * Point stress uses the same documented Gauss extrapolation and nodal
  * averaging convention as P07 IC1.
  */
@@ -67,7 +67,7 @@ export function runNafemsP07Ic2Study(
 
   return meshDivisions.map(divisions => {
     const model = createNafemsP07Ic2Model(divisions);
-    const useDirect = divisions <= 32;
+    const useDirect = divisions <= 16;
     const result = solveQ4_2DSparse(model, "plane-stress", {
       linearSolver: useDirect ? "sparse-direct" : "pcg",
       ...(useDirect ? { ordering: "rcm" as const } : { preconditioner: "ichol0" as const }),
