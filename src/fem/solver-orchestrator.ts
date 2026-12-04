@@ -123,11 +123,12 @@ function preflightOversizedQ4Request(
   const supportedAlgorithms = capabilities.solverAlgorithms?.["q4-2d"] ?? [];
   if (!supportedAlgorithms.includes(capabilityAlgorithm as typeof supportedAlgorithms[number])) return undefined;
   const algorithmDofLimit = algorithm === "dense-direct" ? Q4_DEFAULT_MAX_DENSE_DOF
-    : algorithm === "sparse-direct-llt" ? (rustEngine ? capabilities.maxDof : Q4_DEFAULT_MAX_DIRECT_DOF)
+    : algorithm === "sparse-direct-llt" ? capabilities.maxDof
       : algorithm === "sparse-direct-lu" ? capabilities.maxDof
         : Math.min(capabilities.maxDof, Q4_DEFAULT_MAX_TOTAL_DOF);
   const budget = assessQ4ResourceBudget(request.model.model as PlaneStressQ4Model, algorithm, {
     maxDof: Math.min(algorithmDofLimit, request.resourceLimits.maxDof),
+    maxFreeDof: !rustEngine && algorithm === "sparse-direct-llt" ? Q4_DEFAULT_MAX_DIRECT_DOF : undefined,
     maxMemoryBytes: Math.min(
       request.resourceLimits.maxMemoryBytes ?? capabilities.maxMemoryBytes ?? Q4_DEFAULT_WORKING_SET_BUDGET_BYTES,
       capabilities.maxMemoryBytes ?? Q4_DEFAULT_WORKING_SET_BUDGET_BYTES
@@ -135,9 +136,11 @@ function preflightOversizedQ4Request(
   });
   if (budget.status === "within-budget") return undefined;
   const reasons = [
-    !budget.dofWithinLimit
-      ? "total DOFs " + budget.totalDofs + " exceed the selected engine/algorithm ceiling " + budget.configuredMaxDof
-      : undefined,
+    !budget.dofWithinLimit && !budget.freeDofWithinLimit
+      ? "free reduced DOFs " + budget.freeDofUpperBound + " exceed the selected sparse-direct ceiling " + budget.configuredMaxFreeDof
+      : !budget.dofWithinLimit
+        ? "total DOFs " + budget.totalDofs + " exceed the selected engine/algorithm ceiling " + budget.configuredMaxDof
+        : undefined,
     !budget.memoryWithinLimit
       ? "estimated working set " + budget.estimatedWorkingSetBytes + " bytes exceeds memory budget " + budget.configuredMemoryBudgetBytes + " bytes"
       : undefined
