@@ -3,6 +3,7 @@ import {
   type SolverRequest,
   type SolverResultEnvelope
 } from "./solver-contract";
+import { estimateRustQ4WorkingSetBytes } from "./q4-resource-budget";
 
 type WorkerResponse =
   | { id: number; ok: true; result: unknown }
@@ -31,20 +32,9 @@ function finiteNumber(value: unknown): value is number {
 }
 
 function estimateQ4WorkingSetBytes(nodeCount: number, elementCount: number, useSparseLu: boolean): number {
-  const dofCount = nodeCount * 2;
-  const factorEntries = useSparseLu
-    ? dofCount * dofCount
-    : dofCount * (dofCount + 1) / 2;
-  const estimate = 1_048_576
-    + factorEntries * 32
-    + elementCount * 64 * 64
-    + dofCount * 256
-    + nodeCount * 512
-    + elementCount * 1_024;
-  if (!Number.isSafeInteger(estimate) || estimate < 1) {
-    throw new Error("Rust Q4 WASM request is too large for safe memory-estimate verification.");
-  }
-  return estimate;
+  return estimateRustQ4WorkingSetBytes(
+    nodeCount, elementCount, useSparseLu ? "sparse-direct-lu" : "sparse-direct-llt"
+  );
 }
 
 function requireFiniteFields(value: Record<string, unknown>, fields: readonly string[], label: string, minimum = -Infinity): void {
