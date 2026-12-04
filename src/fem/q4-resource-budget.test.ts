@@ -29,7 +29,7 @@ describe("algorithm-aware Q4 resource preflight", () => {
     const mesh128 = structuredCounts(128);
     const assessment = assessQ4ResourceBudget(mesh128, "sparse-pcg");
     expect(assessment.totalDofs).toBe(33_282);
-    expect(assessment.status).toBe("dof-limit");
+    expect(assessment.status).toBe("dof-and-memory-limit");
     expect(assessment.memoryWithinLimit).toBe(false);
     expect(assessment.estimatedWorkingSetBytes).toBeGreaterThan(Q4_DEFAULT_WORKING_SET_BUDGET_BYTES);
   });
