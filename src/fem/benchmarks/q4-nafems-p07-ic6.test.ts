@@ -54,10 +54,10 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q4 benchmark", () => {
   }, 120_000);
 
   it("rejects invalid radial/angular mesh sequences", () => {
-    expect(() => createNafemsP07Ic6Model(0, 4)).toThrow(/1..32 radial/);
-    expect(() => runNafemsP07Ic6Study([{ radial: 1, angularPerEighth: 4 }])).toThrow(/strictly increasing/);
+    expect(() => createNafemsP07Ic6Model(0, 16)).toThrow(/1..32 radial/);
+    expect(() => runNafemsP07Ic6Study([{ radial: 2, angular: 16 }])).toThrow(/strictly increasing/);
     expect(() => runNafemsP07Ic6Study([
-      { radial: 2, angularPerEighth: 8 }, { radial: 1, angularPerEighth: 16 }
+      { radial: 4, angular: 32 }, { radial: 2, angular: 64 }
     ])).toThrow(/strictly increasing/);
   });
 });
