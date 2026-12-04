@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PlaneStressCSTModel, PlaneStressQ4Model } from "../domain/model";
-import { chooseLinearSolverBackend, solveCSTWithManagedSolver, solveQ4WithManagedSolver, solveQ4WithManagedSolverAsync } from "./solver-manager";
+import { chooseLinearSolverBackend, Q4ResourceLimitError, solveCSTWithManagedSolver, solveQ4WithManagedSolver, solveQ4WithManagedSolverAsync } from "./solver-manager";
 
 const material = { id: "mat", E: 200e9, nu: 0.3, thickness: 0.01 };
 
@@ -72,6 +72,27 @@ describe("linear FEM solver manager", () => {
     expect(result.solverSelection).toMatchObject({ requestedBackend: "auto", selectedBackend: "dense", dofCount: 18 });
     expect(result.displacement.N1_1.ux).toBeCloseTo(7.5e-5, 12);
     expect(result.forceBalance.resultant).toBeLessThan(1e-4);
+  });
+  it("attaches algorithm-specific resource estimates to every managed Q4 solve", () => {
+    const dense = solveQ4WithManagedSolver(q4Patch(2));
+    expect(dense.solverSelection.resourceBudget).toMatchObject({
+      algorithm: "dense-direct", status: "within-budget", dofWithinLimit: true, memoryWithinLimit: true
+    });
+    const sparse = solveQ4WithManagedSolver(q4Patch(12));
+    expect(sparse.solverSelection.resourceBudget).toMatchObject({
+      algorithm: "sparse-pcg", status: "within-budget", dofWithinLimit: true, memoryWithinLimit: true
+    });
+    expect(sparse.solverSelection.resourceBudget!.estimatedWorkingSetBytes).toBeGreaterThan(0);
+  });
+
+  it("rejects Q4 solves before assembly when the configured memory budget is insufficient", () => {
+    expect(() => solveQ4WithManagedSolver(q4Patch(12), "plane-stress", { q4MaxMemoryBytes: 1024 }))
+      .toThrow(Q4ResourceLimitError);
+  });
+
+  it("rejects the 128x128 Q4 mesh before assembly under current DOF and memory ceilings", () => {
+    expect(() => solveQ4WithManagedSolver(q4Patch(128)))
+      .toThrow(/resource preflight rejected.*total DOFs 33282.*estimated working set/i);
   });
   it("automatically routes a Q4 model above 300 DOFs to sparse IC(0)-PCG", () => {
     const result = solveQ4WithManagedSolver(q4Patch(12), "plane-stress", { sparseTolerance: 1e-10 });
