@@ -34,6 +34,36 @@ describe("algorithm-aware Q4 resource preflight", () => {
     expect(assessment.estimatedWorkingSetBytes).toBeGreaterThan(Q4_DEFAULT_WORKING_SET_BUDGET_BYTES);
   });
 
+  it("accounts for recursive hanging-node MPC expansion in the sparse pattern upper bound", () => {
+    const model = {
+      nodes: ["A", "B", "C", "D", "H", "I"].map(id => ({ id })),
+      elements: [
+        { nodes: ["A", "B", "H", "D"] },
+        { nodes: ["H", "B", "C", "I"] }
+      ]
+    };
+    const withoutMpc = assessQ4ResourceBudget(model, "sparse-pcg");
+    const withMpc = assessQ4ResourceBudget(model, "sparse-pcg", {
+      hangingNodeConstraints: [
+        { slaveNodeId: "H", masterNodeIds: ["A", "B"] },
+        { slaveNodeId: "I", masterNodeIds: ["H", "C"] }
+      ]
+    });
+    expect(withMpc.estimatedInputNonzerosUpperBound)
+      .toBeGreaterThan(withoutMpc.estimatedInputNonzerosUpperBound);
+    expect(withMpc.estimatedWorkingSetBytes).toBeGreaterThan(withoutMpc.estimatedWorkingSetBytes);
+  });
+
+  it("rejects cyclic MPC graphs during resource preflight", () => {
+    const model = { nodes: ["A", "B", "C", "D", "H", "I"].map(id => ({ id })),
+      elements: [{ nodes: ["A", "B", "H", "D"] }] };
+    expect(() => assessQ4ResourceBudget(model, "sparse-pcg", {
+      hangingNodeConstraints: [
+        { slaveNodeId: "H", masterNodeIds: ["I", "A"] },
+        { slaveNodeId: "I", masterNodeIds: ["H", "B"] }
+      ]
+    })).toThrow(/cyclic hanging-node MPC/);
+  });
   it("applies different working-set estimates to LLT and LU", () => {
     const llt = estimateRustQ4WorkingSetBytes(2401, 2304, "sparse-direct-llt");
     const lu = estimateRustQ4WorkingSetBytes(2401, 2304, "sparse-direct-lu");
