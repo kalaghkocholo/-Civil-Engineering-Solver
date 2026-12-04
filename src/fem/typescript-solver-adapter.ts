@@ -4,6 +4,7 @@
  */
 import type { PlaneStressCSTModel, PlaneStressQ4Model, Q8Model2D } from "../domain/model";
 import { Q4ResourceLimitError, solveCSTWithManagedSolver, solveQ4WithManagedSolver } from "./solver-manager";
+import { Q4_DEFAULT_WORKING_SET_BUDGET_BYTES } from "./q4-resource-budget";
 import { q4ShapeFunctions } from "./q4-element";
 import { computeQ8ElementMatrices, evaluateQ8ElementStateAtNaturalPoint, q8ShapeFunctions } from "./q8-element";
 import { solveQ8_2D } from "./q8-global";
@@ -34,7 +35,7 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
     analysisTypes: ["linear-static"],
     matrixClasses: ["spd"],
     maxDof: 10_000,
-    maxMemoryBytes: 384 * 1024 * 1024,
+    maxMemoryBytes: Q4_DEFAULT_WORKING_SET_BUDGET_BYTES,
     quantities: ["displacement", "reaction", "stress", "strain", "equilibrium"],
     experimental: true
   };
