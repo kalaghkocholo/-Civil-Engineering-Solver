@@ -37,7 +37,7 @@ Implementation: `src/fem/benchmarks/q4-nafems-p07-ic5.ts`.
 
 Run [47300126233](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47300126233) passed TypeScript validation, all unit/integration tests and production bundling (693 passed, 7 skipped).
 
-| Radial × angular | Nodes | Elements | Free DOFs | Recovered |SYY| at D (MPa) | Error vs 1150 MPa |
+| Radial × angular | Nodes | Elements | Free DOFs | Recovered \|SYY\| at D (MPa) | Error vs 1150 MPa |
 |---:|---:|---:|---:|---:|---:|
 | 2 × 16 | 51 | 32 | 96 | 1162.716 | 1.106% |
 | 4 × 32 | 165 | 128 | 320 | 1158.044 | 0.700% |
