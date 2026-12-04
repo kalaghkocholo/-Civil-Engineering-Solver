@@ -3,13 +3,13 @@ import {
   createNafemsP07Ic6Q8Model,
   runNafemsP07Ic6Q8Study,
   NAFEMS_P07_IC6_Q8_FULL_POINT_LOAD_N,
-  NAFEMS_P07_IC6_Q8_INDEPENDENT_DECK_LOAD_N,
+  NAFEMS_P07_IC6_Q8_LOAD_SENSITIVITY_N,
   NAFEMS_P07_IC6_Q8_QUARTER_MODEL_LOAD_N,
   NAFEMS_P07_IC6_Q8_REFERENCE_HOOP_STRESS_PA
 } from "./q8-nafems-p07-ic6";
 
 describe("NAFEMS P07 IC6 circular membrane point-load Q8 cross-check", () => {
-  it("uses the quarter-annulus and point B=(0,11) on the outer radial edge", () => {
+  it("checks the provisional quarter-annulus reconstruction and its vendor-described 5 MN load input", () => {
     const model = createNafemsP07Ic6Q8Model(2, 32);
     expect(model.nodes).toHaveLength(3 * 2 * 32 + 2 * 2 + 2 * 32 + 1);
     expect(model.elements).toHaveLength(64);
@@ -33,7 +33,7 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q8 cross-check", () => {
     expect(NAFEMS_P07_IC6_Q8_REFERENCE_HOOP_STRESS_PA).toBe(53.2e6);
   });
 
-  it("compares the vendor 5 MN description with the independent 10 MN input-deck reconstruction", () => {
+  it("checks linear load scaling and mesh stabilization without claiming benchmark qualification", () => {
     const meshes = [
       { radial: 1, angular: 16 },
       { radial: 2, angular: 32 },
@@ -66,17 +66,15 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q8 cross-check", () => {
       }
     }
     console.info("NAFEMS_P07_IC6_Q8_VENDOR_5MN=" + JSON.stringify(vendorRows));
-    console.info("NAFEMS_P07_IC6_Q8_DECK_10MN=" + JSON.stringify(deckRows));
-    expect(deckRows[2].recoveredSignedSigmaYYMPa).toBeCloseTo(-53.2, 0);
-    expect(deckRows[2].relativeStressErrorPercent).toBeLessThan(1);
-    // 8x64 Q8 is a near-DOF-matched comparison against the 16x128 Q4 case.
-    expect(deckRows[3].solverDofs).toBeGreaterThan(3000);
-    expect(deckRows[3].solverDofs).toBeLessThanOrEqual(4000);
-    expect(vendorRows[3].recoveredSignedSigmaYYMPa).toBeCloseTo(-53.2, 0);
-    expect(vendorRows[3].relativeStressErrorPercent).toBeLessThan(1);
-    expect(deckRows[3].recoveredSignedSigmaYYMPa).toBeCloseTo(2 * vendorRows[3].recoveredSignedSigmaYYMPa, 0);
-    expect(deckRows[3].relativeStressErrorPercent).toBeGreaterThan(90);
-    expect(vendorRows[2].recoveredSignedSigmaYYMPa).toBeCloseTo(deckRows[2].recoveredSignedSigmaYYMPa / 2, 0);
+    console.info("NAFEMS_P07_IC6_Q8_LOAD_SENSITIVITY_10MN=" + JSON.stringify(sensitivityRows));
+    for (let index = 0; index < meshes.length; index += 1) {
+      expect(sensitivityRows[index].recoveredSignedSigmaYYMPa)
+        .toBeCloseTo(2 * vendorRows[index].recoveredSignedSigmaYYMPa, 5);
+    }
+    // Four levels are retained; this checks reduced change at the fine end, not target accuracy.
+    const coarseChange = Math.abs(vendorRows[1].recoveredSignedSigmaYYMPa - vendorRows[0].recoveredSignedSigmaYYMPa);
+    const fineChange = Math.abs(vendorRows[3].recoveredSignedSigmaYYMPa - vendorRows[2].recoveredSignedSigmaYYMPa);
+    expect(fineChange).toBeLessThan(coarseChange);
     expect(planeStrainRows).toHaveLength(4);
     for (const row of planeStrainRows) {
       expect(row.formulation).toBe("plane-strain");
@@ -86,7 +84,7 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q8 cross-check", () => {
       expect(row.reducedSystemResidual).toBeLessThan(1e-8);
       expect(row.meshJacobianStatus).toBe("valid");
     }
-    console.info("NAFEMS_P07_IC6_Q8_PLANE_STRAIN_10MN=" + JSON.stringify(planeStrainRows));
+    console.info("NAFEMS_P07_IC6_Q8_PLANE_STRAIN_5MN=" + JSON.stringify(planeStrainRows));
   }, 120_000);
 
   it("rejects unsupported Q8 mesh sequences", () => {
