@@ -10,7 +10,7 @@ import {
 describe("NAFEMS P07 IC6 circular membrane point-load Q4 benchmark", () => {
   it("applies a single radial inward point load at outer-arc point B", () => {
     const model = createNafemsP07Ic6Model(2, 4);
-    expect(model.nodes).toHaveLength(2 * 8 * 4);
+    expect(model.nodes).toHaveLength(3 * 8 * 4);
     expect(model.elements).toHaveLength(2 * 8 * 4);
     expect(model.loads).toHaveLength(8);
     expect(NAFEMS_P07_IC6_FULL_POINT_LOAD_N).toBe(5e6);
