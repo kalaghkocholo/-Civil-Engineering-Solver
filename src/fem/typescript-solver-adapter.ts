@@ -3,8 +3,7 @@
  * Results are normalized into the language-neutral solver contract.
  */
 import type { PlaneStressCSTModel, PlaneStressQ4Model, Q8Model2D } from "../domain/model";
-import { solveCSTWithManagedSolver } from "./solver-manager";
-import { solveQ4WithManagedSolver } from "./solver-manager";
+import { Q4ResourceLimitError, solveCSTWithManagedSolver, solveQ4WithManagedSolver } from "./solver-manager";
 import { q4ShapeFunctions } from "./q4-element";
 import { computeQ8ElementMatrices, evaluateQ8ElementStateAtNaturalPoint, q8ShapeFunctions } from "./q8-element";
 import { solveQ8_2D } from "./q8-global";
@@ -35,6 +34,7 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
     analysisTypes: ["linear-static"],
     matrixClasses: ["spd"],
     maxDof: 10_000,
+    maxMemoryBytes: 384 * 1024 * 1024,
     quantities: ["displacement", "reaction", "stress", "strain", "equilibrium"],
     experimental: true
   };
@@ -146,7 +146,11 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
         q4LinearSolver: algorithm === "sparse-direct" ? "sparse-direct"
           : algorithm === "sparse-pcg" ? "pcg" : undefined,
         q4Ordering: algorithm === "sparse-direct" ? preferences?.ordering ?? "rcm" : undefined,
-        q4ElementFormulation: analysis.elementFormulation ?? "standard"
+        q4ElementFormulation: analysis.elementFormulation ?? "standard",
+        q4MaxMemoryBytes: Math.min(
+          request.resourceLimits.maxMemoryBytes ?? this.capabilities.maxMemoryBytes!,
+          this.capabilities.maxMemoryBytes!
+        )
       });
       const stresses: SolverStressValue[] = [];
       const strains: SolverResultData["strains"] = [];
@@ -254,15 +258,17 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "Unknown numerical solver failure.";
       const normalizedMessage = message.toLowerCase();
-      const code = /singular|ill.conditioned|rigid.body|underconstrained|unconstrained|insufficient restraint/.test(normalizedMessage)
-        ? "singular-or-underconstrained-model"
-        : "solver-execution-failed";
+      const resourceLimit = cause instanceof Q4ResourceLimitError;
+      const code = resourceLimit ? "q4-resource-limit"
+        : /singular|ill.conditioned|rigid.body|underconstrained|unconstrained|insufficient restraint/.test(normalizedMessage)
+          ? "singular-or-underconstrained-model"
+          : "solver-execution-failed";
       return {
         contractVersion: 1,
         requestId: request.requestId,
         modelId: request.model.modelId,
         engine: { engineId: ENGINE_ID, engineVersion: ENGINE_VERSION },
-        status: "failed",
+        status: resourceLimit ? "resource-limit" : "failed",
         diagnostics: [{
           code,
           severity: "error",
@@ -281,7 +287,7 @@ function normalizeResult(
     forceBalance: { x: number; y: number; resultant: number };
     forceBalanceReference?: number;
     momentBalance: { appliedMoment: number; nodalResidualMoment: number; residual: number };
-    solverSelection?: { selectedBackend: string };
+    solverSelection?: SolverResultData["solverSelection"];
     solver?: { method: string; iterations: number; relativeResidual: number };
   },
   stresses: SolverStressValue[],
@@ -328,6 +334,10 @@ function normalizeResult(
       relativeForceImbalance
     } : undefined,
     solverDiagnostics: {
+      ...(result.solverSelection?.resourceBudget ? {
+        estimatedMemoryBytes: result.solverSelection.resourceBudget.estimatedWorkingSetBytes,
+        memoryEstimateMethod: result.solverSelection.resourceBudget.estimateMethod
+      } : {}),
       matrixClass: "spd",
       matrixClassBasis: "formulation-assumption",
       method: result.solver?.method ?? "dense-scaled-pivoting",
