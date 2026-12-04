@@ -83,6 +83,20 @@ describe("algorithm-aware Q4 resource preflight", () => {
       .toBeGreaterThan(Q4_DEFAULT_WORKING_SET_BUDGET_BYTES);
   });
 
+  it("enforces sparse-direct limits against reduced free DOFs, not total DOFs", () => {
+    const model = {
+      nodes: ["A", "B", "C", "D"].map(id => ({ id })),
+      elements: [{ nodes: ["A", "B", "C", "D"] }]
+    };
+    const assessment = assessQ4ResourceBudget(model, "sparse-direct-llt", {
+      maxDof: 10_000, maxFreeDof: 4
+    });
+    expect(assessment.totalDofs).toBe(8);
+    expect(assessment.configuredMaxDof).toBe(10_000);
+    expect(assessment.freeDofUpperBound).toBe(8);
+    expect(assessment.freeDofWithinLimit).toBe(false);
+    expect(assessment.status).toBe("dof-limit");
+  });
   it("reports memory-only, DOF-only and combined resource rejection distinctly", () => {
     const small = { nodes: Array.from({ length: 4 }, (_, i) => ({ id: String(i) })), elements: [{ nodes: ["0", "1", "2", "3"] }] };
     expect(assessQ4ResourceBudget(small, "dense-direct", { maxMemoryBytes: 1 }).status)
