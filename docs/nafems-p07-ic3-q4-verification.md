@@ -32,6 +32,7 @@ Run [47297412991](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/act
 | 8x8 | 50.217 | 86.68% |
 | 16x16 | 38.963 | 44.85% |
 | 32x32 | 33.024 | 22.76% |
+| 64x64 | 29.962 | 11.38% |
 
 ### Enhanced Q4 comparison
 
@@ -72,6 +73,6 @@ This Q8 result independently corroborates the 26.9 MPa reference within 0.34% us
 ## Interpretation and next verification step
 
 - The models solve with small reduced-system residuals and very small global force imbalance; the remaining difference is not explained by a failed linear solve or global force imbalance.
-- Standard Q4, EAS5 and Pian–Sumihara all move toward the reference with refinement, but the available meshes do not establish asymptotic convergence to 26.9 MPa.
-- A 64x64 follow-up has now been run for all three Q4 formulations, and a separate Q8 isoparametric mesh study has been completed through 16x16. Q8 reaches 0.334% from the reference at 16x16 with valid Jacobians, small global imbalance and a two-sided physical-point evaluation.
-- Do not mark IC3 as numerically qualified until that cross-formulation and mesh study closes the remaining discrepancy.
+- Standard Q4, EAS5 and Pian–Sumihara all move toward the reference with refinement. At 64x64, EAS5 and Pian–Sumihara are within 5%; standard Q4 remains less accurate.
+- The separate Q8 isoparametric study reaches 0.334% from the reference at 16x16, with valid Jacobians, small global imbalance and a two-sided physical-point evaluation.
+- **For this specific P07 IC3 reproduction, the Q8 result verifies the published point-stress target within 1%, corroborated by the Q4 enhanced-formulation trend.** This does not constitute broad qualification of Q8, Q4, other geometries, or arbitrary load cases.
