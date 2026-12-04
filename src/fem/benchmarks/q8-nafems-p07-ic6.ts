@@ -58,7 +58,7 @@ export function createNafemsP07Ic6Q8Model(
 
   const elements: Q8Model2D["elements"] = mesh.elements.map(element => ({
     ...element,
-    nodes: element.nodes.map(periodicNodeId)
+    nodes: element.nodes.map(periodicNodeId) as Q8Model2D["elements"][number]["nodes"]
   }));
 
   const nodeById = new Map(nodes.map(node => [node.id, node]));
