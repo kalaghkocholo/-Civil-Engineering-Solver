@@ -62,6 +62,24 @@ describe("TypeScript continuum engine adapter", () => {
       && item.message.includes("experimental Rust Q4 bridge"))).toBe(true);
   });
 
+  it("reports Q4 resource estimates and rejects an insufficient request memory budget", async () => {
+    const adapter = new TypeScriptContinuumSolverAdapter();
+    const completed = await adapter.solve({ ...request, requestId: "adapter-q4-resource-report" });
+    expect(completed.status).toBe("completed");
+    expect(completed.results?.solverSelection?.resourceBudget).toMatchObject({
+      algorithm: "dense-direct", status: "within-budget", measurementCoverage: "preflight-only"
+    });
+    expect(completed.results?.solverDiagnostics.estimatedMemoryBytes).toBeGreaterThan(0);
+    expect(completed.results?.solverDiagnostics.memoryEstimateMethod)
+      .toBe("typescript-q4-dense-direct-working-set-upper-bound-v1");
+
+    const limited = await adapter.solve({
+      ...request, requestId: "adapter-q4-resource-reject",
+      resourceLimits: { ...request.resourceLimits, maxMemoryBytes: 1024 }
+    });
+    expect(limited.status).toBe("resource-limit");
+    expect(limited.diagnostics[0]).toMatchObject({ code: "q4-resource-limit", severity: "error" });
+  });
   it("solves CST through the contract and round-trips its constant-strain centroid state", async () => {
     const ex = 1e-4, ey = -2e-4, gammaXY = 3e-4;
     const coordinates = [
