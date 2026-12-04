@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Q4 resource admission is now algorithm-aware. It evaluates a model's total and free-DOF upper bounds, element count, sparse-pattern upper bound, algorithm-specific factor allowance, and configured working-set budget **before** the numerical kernel starts assembling its global system.
+Q4 resource admission is now algorithm-aware. It evaluates a model's total and free-DOF upper bounds (counting unique prescribed node components rather than duplicate support records), element count, sparse-pattern upper bound, algorithm-specific factor allowance, and configured working-set budget **before** the numerical kernel starts assembling its global system.
 
 This is admission control, not a promise that a browser or host machine has that amount of physical RAM free. Browser JavaScript heap use and native process RSS are not directly measurable through the current TypeScript solver interface.
 
