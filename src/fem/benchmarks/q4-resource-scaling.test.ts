@@ -16,6 +16,10 @@ describe("Q4 TypeScript PCG resource scaling evidence", () => {
       expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
       expect(row.maximumDisplacement).toBeGreaterThan(0);
       expect(Number.isFinite(row.elapsedMs)).toBe(true);
+      expect(row.timingSamplesMs).toHaveLength(5);
+      expect(row.medianElapsedMs).toBe(row.elapsedMs);
+      expect(row.p95ElapsedMs).toBeGreaterThanOrEqual(row.medianElapsedMs);
+      expect(row.timingSamplesMs.every(Number.isFinite)).toBe(true);
       if (row.memoryMeasurementScope === "node-process-wide-delta-not-solver-isolated") {
         expect(row.processHeapUsedBeforeBytes).not.toBeNull();
         expect(row.processHeapUsedAfterBytes).not.toBeNull();
