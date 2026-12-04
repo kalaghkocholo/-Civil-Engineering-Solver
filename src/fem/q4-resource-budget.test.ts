@@ -16,7 +16,7 @@ function structuredCounts(divisions: number) {
   for (let j = 0; j < divisions; j++) for (let i = 0; i < divisions; i++) {
     elements.push({ nodes: [id(i, j), id(i + 1, j), id(i + 1, j + 1), id(i, j + 1)] });
   }
-  const supports = nodes.filter((node, index) => {
+  const supports = nodes.filter((_, index) => {
     const i = index % side, j = Math.floor(index / side);
     return i === 0 || i === divisions || j === 0 || j === divisions;
   }).map(() => ({ ux: 0, uy: 0 }));
