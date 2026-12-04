@@ -77,7 +77,7 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q8 cross-check", () => {
     expect(deckRows[3].recoveredSignedSigmaYYMPa).toBeCloseTo(2 * vendorRows[3].recoveredSignedSigmaYYMPa, 0);
     expect(deckRows[3].relativeStressErrorPercent).toBeGreaterThan(90);
     expect(vendorRows[2].recoveredSignedSigmaYYMPa).toBeCloseTo(deckRows[2].recoveredSignedSigmaYYMPa / 2, 0);
-    expect(planeStrainRows).toHaveLength(3);
+    expect(planeStrainRows).toHaveLength(4);
     for (const row of planeStrainRows) {
       expect(row.formulation).toBe("plane-strain");
       expect(row.appliedPointLoadN).toBe(NAFEMS_P07_IC6_Q8_INDEPENDENT_DECK_LOAD_N);
