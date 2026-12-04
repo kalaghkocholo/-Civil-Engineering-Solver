@@ -59,6 +59,16 @@ describe("NAFEMS P07 IC3 tapered membrane edge-shear Q4 benchmark", () => {
       expect(row.stressRecoveryShearSpreadMPa).toBeGreaterThanOrEqual(0);
       expect(["within-1-percent", "within-5-percent", "outside-5-percent"]).toContain(row.comparisonBand);
     }
+    for (const row of rows) {
+      expect(row.directPointEvaluationMethod).toBe("Q4-isoparametric-physical-point-two-sided");
+      expect(row.directPointShearContributionsMPa).toHaveLength(2);
+      expect(row.directPointShearContributionsMPa.map(item => item.localNodeIndex).sort()).toEqual([0, 3]);
+      expect(row.directPointShearContributionsMPa.every(item =>
+        Number.isFinite(item.txyMPa) && Math.abs(item.xi) === 1 && Math.abs(item.eta) === 1
+      )).toBe(true);
+      expect(Number.isFinite(row.directPointRecoveredSignedShearMPa)).toBe(true);
+      expect(Number.isFinite(row.directPointShearSpreadMPa)).toBe(true);
+    }
     expect(rows[4].relativeStressErrorPercent).toBeLessThan(rows[0].relativeStressErrorPercent);
     expect(rows[5].relativeStressErrorPercent).toBeLessThan(rows[4].relativeStressErrorPercent);
     console.info("NAFEMS_P07_IC3_Q4_MESH_STUDY=" + JSON.stringify(rows));
@@ -71,6 +81,10 @@ describe("NAFEMS P07 IC3 tapered membrane edge-shear Q4 benchmark", () => {
       for (const row of rows) {
         expect(Number.isFinite(row.recoveredShearMagnitudeMPa)).toBe(true);
         expect(Number.isFinite(row.relativeStressErrorPercent)).toBe(true);
+        expect(row.directPointEvaluationMethod).toBe("not-available-for-enhanced-formulation");
+        expect(row.directPointShearContributionsMPa).toEqual([]);
+        expect(row.directPointRecoveredSignedShearMPa).toBeNull();
+        expect(row.directPointShearSpreadMPa).toBeNull();
         expect(row.relativeForceImbalance).toBeLessThan(1e-8);
         expect(Math.abs(row.momentResidualNm)).toBeLessThan(1e-3);
         expect(row.reducedSystemResidual).toBeLessThan(1e-8);
