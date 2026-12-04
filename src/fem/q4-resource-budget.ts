@@ -194,8 +194,10 @@ export function assessQ4ResourceBudget(
   let estimatedFactorNonzerosUpperBound: number;
   let estimateMethod: string;
   if (algorithm === "sparse-pcg") {
+    const mpcBounds = estimateQ4MpcExpansionBounds(model, options.hangingNodeConstraints ?? []);
     const estimate = estimateTypeScriptQ4PcgWorkingSetBytes(
-      nodeCount, elementCount, totalDofs, freeDofUpperBound
+      nodeCount, elementCount, totalDofs, freeDofUpperBound,
+      mpcBounds.transformedContributionUpperBound, mpcBounds.transformationTermCount
     );
     estimatedWorkingSetBytes = estimate.bytes;
     estimatedInputNonzerosUpperBound = estimate.inputNonzerosUpperBound;
