@@ -7,6 +7,9 @@ export const NAFEMS_P07_IC5_REFERENCE_HOOP_STRESS_PA = 1150e6;
 export const NAFEMS_P07_IC5_OUTER_PRESSURE_PA = 100e6;
 export const NAFEMS_P07_IC5_INNER_RADIUS_M = 10;
 export const NAFEMS_P07_IC5_OUTER_RADIUS_M = 11;
+export const NAFEMS_P07_IC5_ANALYTIC_HOOP_STRESS_PA =
+  2 * NAFEMS_P07_IC5_OUTER_PRESSURE_PA * NAFEMS_P07_IC5_OUTER_RADIUS_M ** 2
+  / (NAFEMS_P07_IC5_OUTER_RADIUS_M ** 2 - NAFEMS_P07_IC5_INNER_RADIUS_M ** 2);
 
 /**
  * P07 IC5: quarter-annulus circular membrane under inward outer-arc pressure.
@@ -86,9 +89,11 @@ export type NafemsP07Ic5Row = {
   elements: number;
   freeDofs: number;
   referenceHoopStressMPa: number;
+  analyticHoopStressMPa: number;
   recoveredSignedSigmaYYMPa: number;
   recoveredHoopStressMagnitudeMPa: number;
   relativeStressErrorPercent: number;
+  relativeAnalyticStressErrorPercent: number;
   forceReferenceN: number;
   relativeForceImbalance: number;
   momentResidualNm: number;
@@ -149,9 +154,12 @@ export function runNafemsP07Ic5Study(
       elements: model.elements.length,
       freeDofs: result.dofAccounting.solverDofs,
       referenceHoopStressMPa: NAFEMS_P07_IC5_REFERENCE_HOOP_STRESS_PA / 1e6,
+      analyticHoopStressMPa: NAFEMS_P07_IC5_ANALYTIC_HOOP_STRESS_PA / 1e6,
       recoveredSignedSigmaYYMPa: signedStressPa / 1e6,
       recoveredHoopStressMagnitudeMPa: magnitudePa / 1e6,
       relativeStressErrorPercent: 100 * relativeError,
+      relativeAnalyticStressErrorPercent: 100 * Math.abs(magnitudePa - NAFEMS_P07_IC5_ANALYTIC_HOOP_STRESS_PA)
+        / NAFEMS_P07_IC5_ANALYTIC_HOOP_STRESS_PA,
       forceReferenceN: forceMetrics.referenceForce,
       relativeForceImbalance: forceMetrics.relativeResidual,
       momentResidualNm: result.momentBalance.residual,
