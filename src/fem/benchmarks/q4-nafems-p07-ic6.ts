@@ -16,7 +16,7 @@ export const NAFEMS_P07_IC6_RADIAL_POINT_LOAD_N = NAFEMS_P07_IC6_FULL_POINT_LOAD
 
 /**
  * P07 IC6: quarter-annulus circular membrane with a radially inward point load
- * at outer-edge endpoint B=(11,0), on the radial edge containing D=(10,0).
+ * at outer-edge endpoint B=(0,11), on the radial edge opposite D=(10,0).
  * The target is SYY at D=(10,0).
  */
 export function createNafemsP07Ic6Model(
@@ -29,14 +29,14 @@ export function createNafemsP07Ic6Model(
     throw new Error("NAFEMS P07 IC6 point-load magnitude must be finite and positive.");
   }
   const pointB = base.nodes.find(node =>
-    Math.abs(node.x - NAFEMS_P07_IC5_OUTER_RADIUS_M) <= 1e-8
-    && Math.abs(node.y) <= 1e-8
+    Math.abs(node.x) <= 1e-8
+    && Math.abs(node.y - NAFEMS_P07_IC5_OUTER_RADIUS_M) <= 1e-8
   );
-  if (!pointB) throw new Error("NAFEMS P07 IC6 point B=(11,0) on the outer radial edge is missing from the mesh.");
+  if (!pointB) throw new Error("NAFEMS P07 IC6 point B=(0,11) on the outer radial edge is missing from the mesh.");
   return {
     ...base,
     edgeTractions: [],
-    loads: [{ node: pointB.id, fx: -pointLoadMagnitudeN, fy: 0 }]
+    loads: [{ node: pointB.id, fx: 0, fy: -pointLoadMagnitudeN }]
   };
 }
 
