@@ -3,9 +3,9 @@ import { Q4_DEFAULT_WORKING_SET_BUDGET_BYTES } from "../q4-resource-budget";
 import { runQ4ResourceScalingStudy } from "./q4-resource-scaling";
 
 describe("Q4 TypeScript PCG resource scaling evidence", () => {
-  it("measures regular and distorted meshes through the current 48x48 qualification range", () => {
-    const rows = runQ4ResourceScalingStudy([16, 24, 32, 40, 48]);
-    expect(rows).toHaveLength(10);
+  it("measures regular and distorted meshes through the 64x64 qualification range", () => {
+    const rows = runQ4ResourceScalingStudy([16, 24, 32, 40, 48, 56, 64]);
+    expect(rows).toHaveLength(14);
     for (const row of rows) {
       expect(row.totalDofs).toBe(row.nodes * 2);
       expect(row.totalDofs).toBeLessThanOrEqual(10_000);
