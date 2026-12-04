@@ -130,6 +130,7 @@
 6. **مدل 10 MN:** یک بازسازی ثانویه 10 MN را برای ربع‌حلقه گزارش می‌کند، اما با دو شرح vendor و مدل MIDAS که 5 MN می‌گویند تعارض دارد؛ 10 MN فقط sensitivity است و ورودی benchmark پذیرفته نمی‌شود.
 7. **Autodesk Support رسمی:** مقاله پشتیبانی Autodesk با عنوان ROBOT - Results analysis-Verification manual (29 Apr 2021) دو پیوست `RSA_Verification_NAFEMS_enu` (PDF) و `Verification_Examples_NAFEMS` (ZIP) را معرفی می‌کند. این منبع، وجود مسیر رسمی دریافت راهنما و مدل‌های نمونه را تأیید می‌کند؛ اما در این بررسی لینک مستقیم پیوست‌ها استخراج و خود فایل‌ها دریافت نشده‌اند: https://www.autodesk.com/support/technical/article/caas/tsarticles/ts/551zPIHIzSZBhVZIfm00ru.html
 8. **SOLIDWORKS Education Blog (4 Feb 2025):** یک تصویر overview از benchmarkهای Linear Static منتشر کرده که در آن thumbnail شکل Radial Loading of Circular Membrane دیده می‌شود. این تصویر وجود نمایش شماتیک مدل را تقویت می‌کند، ولی به‌دلیل رزولوشن پایین و نبود جدول ابعاد خوانا، برای تعیین مختصات، شعاع‌ها، زاویه و قیود کافی نیست: https://blogs.solidworks.com/teacher/2025/02/nafems-student-design-contest-in-simulation.html
+9. **Autodesk Support (26 Oct 2026، مقالهٔ جدید):** مقالهٔ «How to download NAFEMS benchmark tests for Robot Structural Analysis» پیوست‌های `NAFEMS.zip` و `RSA_Verification_Manual_NAFEMS_enu.pdf` را معرفی می‌کند. این مورد از مقالهٔ پشتیبانی 2021 مسیر به‌روزتری برای دریافت بستهٔ آزمون‌هاست. صفحهٔ فرانسوی در نتایج جست‌وجو قابل مشاهده است، اما بازکردن/استخراج URL مستقیم پیوست‌ها از این محیط موفق نشد: https://www.autodesk.com/fr/support/technical/article/caas/sfdcarticles/sfdcarticles/FRA/How-to-download-NAFEMS-benchmark-tests-for-Robot-Structural-Analysis.html
 
 **نتیجه مهندسی:** بار 5 MN از چند منبع vendor-supported است، اما مدل‌سازی یک‌هشتم حلقه و قیود UCS در MIDAS با بازسازی فعلی ربع‌حلقه/مختصات B=(0,11) تطبیق داده نشده است. shell، plane stress و plane strain نیز بدون تطبیق کینماتیک و تعریف تنش قابل جایگزینی نیستند. اصل شکل P07/FEBSTA Rev.1 یا فایل NAFEMS_IC5_6.SLDPRT برای تعیین قطعی نقاط A/B/C/D، زاویه، محورهای محلی و قیود لازم است.
 
@@ -314,7 +315,7 @@ Residual-v2 شامل تعادل داخل المان، پرش کشش داخلی،
 بدون ایجاد branch و روی `main`، ترتیب شروع کار پس از این ثبت:
 
 1. CI run 47385302375 موفق است؛ OPEN-002 و OPEN-003 فقط در محدوده خطای آزمون/CI بسته شدند.
-2. از صفحه رسمی Autodesk پیوست‌های PDF/ZIP را دریافت کنیم؛ لینک مستقیم در صفحه عمومی فعلاً برای ابزار قابل استخراج نیست. در صورت دسترسی کاربر به Autodesk Robot، دریافت دستی از صفحه پشتیبانی یا ارائه فایل دانلودشده مسیر جایگزین است.
+2. از مقالهٔ جدید Autodesk در اکتبر 2026 بستهٔ `NAFEMS.zip` و PDF راهنما را دریافت کنیم؛ مقالهٔ رسمی وجود این دو پیوست را اعلام می‌کند، اما URL مستقیم آن‌ها هنوز از این محیط استخراج نشده است. در صورت دسترسی کاربر به Autodesk Robot، دریافت دستی از صفحه پشتیبانی یا ارائه فایل دانلودشده مسیر جایگزین است.
 3. شکل قابل خواندن SOLIDWORKS/Autodesk یا فایل `NAFEMS_IC5_6.SLDPRT` را به دست آوریم؛ تصویر overview موجود فقط شماتیک کم‌وضوح است و برای ابعاد کافی نیست.
 4. پس از استخراج نقاط، ابعاد، زاویه و UCS، مدل مستقل یک‌هشتم یا هر هندسه‌ای که منبع اصلی اثبات کند ساخته شود؛ بدون حدس و بدون تغییر ورودی برای نزدیک‌کردن خروجی.
 5. اجرای mesh study Q4/Q8 با QoI و فرمول‌بندی همسان؛ بستن OPEN-001 فقط پس از شواهد کامل. سپس حرکت به OPEN-005.
