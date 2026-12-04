@@ -63,6 +63,22 @@ describe("algorithm-aware Q4 resource preflight", () => {
     expect(withMpc.estimatedWorkingSetBytes).toBeGreaterThan(withoutMpc.estimatedWorkingSetBytes);
   });
 
+  it("expands a deep acyclic MPC chain without recursive call-stack growth", () => {
+    const depth = 6_000;
+    const chainIds = Array.from({ length: depth }, (_, index) => "H" + index);
+    const fixedIds = ["A", "B", "C"];
+    const model = {
+      nodes: [...chainIds, ...fixedIds].map(id => ({ id })),
+      elements: [{ nodes: [chainIds[0], "A", "B", "C"] }]
+    };
+    const hangingNodeConstraints = chainIds.slice(0, -1).map((slaveNodeId, index) => ({
+      slaveNodeId, masterNodeIds: [chainIds[index + 1], "A"] as [string, string]
+    }));
+    const assessment = assessQ4ResourceBudget(model, "sparse-pcg", { hangingNodeConstraints });
+    expect(assessment.totalDofs).toBe((depth + fixedIds.length) * 2);
+    expect(assessment.estimatedWorkingSetBytes).toBeGreaterThan(Q4_DEFAULT_WORKING_SET_BUDGET_BYTES);
+    expect(assessment.status).toBe("dof-and-memory-limit");
+  });
   it("rejects cyclic MPC graphs during resource preflight", () => {
     const model = { nodes: ["A", "B", "C", "D", "H", "I"].map(id => ({ id })),
       elements: [{ nodes: ["A", "B", "H", "D"] }] };
