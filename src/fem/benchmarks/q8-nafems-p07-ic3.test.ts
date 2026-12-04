@@ -38,6 +38,10 @@ describe("NAFEMS P07 IC3 Q8 tapered membrane edge-shear verification", () => {
       expect(row.nodes).toBe(3 * row.divisions ** 2 + 4 * row.divisions + 1);
       expect(row.elements).toBe(row.divisions ** 2);
       expect(row.solverDofs).toBeGreaterThan(0);
+      expect(Number.isFinite(row.tipDisplacementXM)).toBe(true);
+      expect(Number.isFinite(row.tipDisplacementYM)).toBe(true);
+      expect(row.tipDisplacementMagnitudeM).toBeGreaterThan(0);
+      expect(row.maxDisplacementM).toBeGreaterThan(0);
       expect(row.referenceShearMPa).toBe(26.9);
       expect(Number.isFinite(row.recoveredSignedShearMPa)).toBe(true);
       expect(Number.isFinite(row.relativeStressErrorPercent)).toBe(true);
