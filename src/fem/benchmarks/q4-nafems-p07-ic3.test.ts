@@ -59,6 +59,21 @@ describe("NAFEMS P07 IC3 tapered membrane edge-shear Q4 benchmark", () => {
     console.info("NAFEMS_P07_IC3_Q4_MESH_STUDY=" + JSON.stringify(rows));
   }, 120_000);
 
+  it("compares EAS5 and Pian-Sumihara formulations at matched mesh levels", () => {
+    for (const formulation of ["eas5", "pian-sumihara"] as const) {
+      const rows = runNafemsP07Ic3Study([16, 32], formulation);
+      expect(rows.map(row => row.elementFormulation)).toEqual([formulation, formulation]);
+      for (const row of rows) {
+        expect(Number.isFinite(row.recoveredShearMagnitudeMPa)).toBe(true);
+        expect(Number.isFinite(row.relativeStressErrorPercent)).toBe(true);
+        expect(row.relativeForceImbalance).toBeLessThan(1e-8);
+        expect(Math.abs(row.momentResidualNm)).toBeLessThan(1e-3);
+        expect(row.reducedSystemResidual).toBeLessThan(1e-8);
+      }
+      console.info(`NAFEMS_P07_IC3_${formulation.toUpperCase()}_MESH_STUDY=` + JSON.stringify(rows));
+    }
+  }, 120_000);
+
   it("rejects invalid and non-increasing mesh sequences", () => {
     expect(() => createNafemsP07Ic3Model(3)).toThrow(/even integer/);
     expect(() => runNafemsP07Ic3Study([2])).toThrow(/strictly increasing/);
