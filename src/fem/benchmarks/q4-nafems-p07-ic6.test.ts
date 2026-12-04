@@ -22,7 +22,7 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q4 benchmark", () => {
     expect(NAFEMS_P07_IC6_REFERENCE_HOOP_STRESS_PA).toBe(53.2e6);
   });
 
-  it("converges the inner-edge hoop stress under the radial point load", () => {
+  it("records the mesh response and exposes the unresolved difference from the reference stress", () => {
     const meshes = [
       { radial: 1, angularPerEighth: 4 },
       { radial: 2, angularPerEighth: 8 },
@@ -50,7 +50,9 @@ describe("NAFEMS P07 IC6 circular membrane point-load Q4 benchmark", () => {
       expect(row.reducedSystemResidual).toBeLessThan(1e-8);
     }
     console.info("NAFEMS_P07_IC6_Q4_MESH_STUDY=" + JSON.stringify(rows));
-    expect(rows[3].relativeStressErrorPercent).toBeLessThan(20);
+    expect(rows[3].recoveredSignedSigmaYYMPa).toBeCloseTo(-61.8003, 3);
+    expect(rows[3].relativeStressErrorPercent).toBeCloseTo(16.16599, 3);
+    expect(rows[3].relativeStressErrorPercent).toBeGreaterThan(15);
   }, 120_000);
 
   it("rejects invalid radial/angular mesh sequences", () => {
