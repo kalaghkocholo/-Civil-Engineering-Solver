@@ -129,7 +129,24 @@ try {
   assert.equal(envelopes.planeStrain.results.strains[0].components.zz, 0);
   assert.equal(envelopes.resourceBenchmark === null, skipResourceBenchmark);
   if (!skipResourceBenchmark) {
-    assert.equal(envelopes.resourceBenchmark.measurements.length, 3);
+    assert.equal(envelopes.resourceBenchmark.measurements.length, 4);
+    const matchedEngineComparisons = envelopes.resourceBenchmark.measurements
+      .map(measurement => measurement.engineComparison)
+      .filter(Boolean);
+    assert.equal(matchedEngineComparisons.length, 3,
+      "Matched Rust/TypeScript sparse-direct comparisons are required at 8x8, 16x16 and 24x24.");
+    for (const comparison of matchedEngineComparisons) {
+      assert.equal(comparison.sameModelAndLoads, true);
+      assert.equal(comparison.sampleCount, 7);
+      assert.ok(comparison.parityComparedQuantities >= 50);
+      assert.ok(comparison.maximumNormalizedParityDifference <= 1,
+        "Matched sparse-direct engines exceeded cross-engine numerical tolerances.");
+      assert.ok(comparison.typescriptRelativeResidual <= 1e-8);
+      assert.ok(comparison.typescriptSolveMsP95NearestRank >= comparison.typescriptSolveMsMedian);
+      assert.ok(comparison.rustSolverRuntimeMsP95NearestRank >= comparison.rustSolverRuntimeMsMedian);
+      assert.ok(comparison.rustWorkerRoundTripMsP95NearestRank >= comparison.rustWorkerRoundTripMsMedian);
+      assert.ok(comparison.timingScopeNote.includes("do not infer a single speedup ratio"));
+    }
   }
   assert.equal(envelopes.multiElement?.status, "completed");
   assert.equal(envelopes.multiElement.results.displacements.length, 9);
