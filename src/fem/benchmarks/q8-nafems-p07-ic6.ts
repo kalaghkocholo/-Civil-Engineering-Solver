@@ -29,13 +29,11 @@ export function createNafemsP07Ic6Q8Model(
     const theta = node.y;
     return { ...node, x: radius * Math.cos(theta), y: radius * Math.sin(theta) };
   });
-  const supports = nodes.flatMap(node => {
-    const theta0 = Math.abs(node.y) <= 1e-10;
-    const theta90 = Math.abs(node.x) <= 1e-10;
-    if (theta0) return [{ node: node.id, ux: null, uy: 0 }];
-    if (theta90) return [{ node: node.id, ux: 0, uy: null }];
-    return [];
-  });
+  const supports: Q8Model2D["supports"] = [];
+  for (const node of nodes) {
+    if (Math.abs(node.y) <= 1e-10) supports.push({ node: node.id, ux: null, uy: 0 });
+    if (Math.abs(node.x) <= 1e-10) supports.push({ node: node.id, ux: 0, uy: null });
+  }
   const pointB = nodes.find(node => Math.abs(node.x) <= 1e-10 && Math.abs(node.y - 11) <= 1e-10);
   if (!pointB) throw new Error("NAFEMS P07 IC6 Q8 point B is missing from the outer arc.");
   return {
