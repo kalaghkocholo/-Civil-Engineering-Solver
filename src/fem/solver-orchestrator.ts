@@ -21,6 +21,8 @@ import {
 import { TypeScriptContinuumSolverAdapter } from "./typescript-solver-adapter";
 import { TypeScriptTrussSolverAdapter } from "./typescript-truss-solver-adapter";
 import { RustQ4WasmSolverAdapter } from "./rust-q4-wasm-adapter";
+import type { PlaneStressQ4Model } from "../domain/model";
+import { assessQ4ResourceBudget, Q4_DEFAULT_WORKING_SET_BUDGET_BYTES, Q4_DEFAULT_MAX_DENSE_DOF, Q4_DEFAULT_MAX_DIRECT_DOF, Q4_DEFAULT_MAX_TOTAL_DOF, type Q4ResourceAlgorithm } from "./q4-resource-budget";
 
 export type SolverExecution = {
   scopeAssessment: SolverModelScopeAssessment;
@@ -92,6 +94,66 @@ function validateEngineResult(
   }
 }
 
+function preflightOversizedQ4Request(
+  registry: SolverEngineRegistry, request: SolverRequest, options: SolverEngineSelectionOptions, selection: SolverEngineSelection
+): SolverResultEnvelope | undefined {
+  if (request.model.analysis.elementFamily !== "q4-2d") return undefined;
+  const dofOnlyReasons = new Set(["engine-dof-capability", "request-dof-budget"]);
+  const candidate = selection.candidates.find(item =>
+    (options.engineId === undefined || item.engineId === options.engineId)
+      && item.reasons.length > 0 && item.reasons.every(reason => dofOnlyReasons.has(reason))
+  );
+  if (!candidate) return undefined;
+  const capabilities = registry.listCapabilities().find(item => item.engineId === candidate.engineId);
+  if (!capabilities) return undefined;
+  const rustEngine = capabilities.engineId === "rust-faer-q4";
+  const requested = request.solverPreferences?.algorithm ?? "automatic";
+  const dofCount = 2 * request.model.model.nodes.length;
+  const algorithm: Q4ResourceAlgorithm | undefined = requested === "sparse-direct-lu"
+    ? (rustEngine ? "sparse-direct-lu" : undefined)
+    : requested === "sparse-direct"
+      ? "sparse-direct-llt"
+      : requested === "dense-direct"
+        ? (rustEngine ? undefined : "dense-direct")
+        : requested === "sparse-pcg"
+          ? (rustEngine ? undefined : "sparse-pcg")
+          : rustEngine ? "sparse-direct-llt" : (dofCount <= Q4_DEFAULT_MAX_DENSE_DOF ? "dense-direct" : "sparse-pcg");
+  if (!algorithm) return undefined;
+  const capabilityAlgorithm = algorithm === "sparse-direct-llt" ? "sparse-direct" : algorithm;
+  const supportedAlgorithms = capabilities.solverAlgorithms?.["q4-2d"] ?? [];
+  if (!supportedAlgorithms.includes(capabilityAlgorithm as typeof supportedAlgorithms[number])) return undefined;
+  const algorithmDofLimit = algorithm === "dense-direct" ? Q4_DEFAULT_MAX_DENSE_DOF
+    : algorithm === "sparse-direct-llt" ? (rustEngine ? capabilities.maxDof : Q4_DEFAULT_MAX_DIRECT_DOF)
+      : algorithm === "sparse-direct-lu" ? capabilities.maxDof
+        : Math.min(capabilities.maxDof, Q4_DEFAULT_MAX_TOTAL_DOF);
+  const budget = assessQ4ResourceBudget(request.model.model as PlaneStressQ4Model, algorithm, {
+    maxDof: Math.min(algorithmDofLimit, request.resourceLimits.maxDof),
+    maxMemoryBytes: Math.min(
+      request.resourceLimits.maxMemoryBytes ?? capabilities.maxMemoryBytes ?? Q4_DEFAULT_WORKING_SET_BUDGET_BYTES,
+      capabilities.maxMemoryBytes ?? Q4_DEFAULT_WORKING_SET_BUDGET_BYTES
+    )
+  });
+  if (budget.status === "within-budget") return undefined;
+  const reasons = [
+    !budget.dofWithinLimit
+      ? "total DOFs " + budget.totalDofs + " exceed the selected engine/algorithm ceiling " + budget.configuredMaxDof
+      : undefined,
+    !budget.memoryWithinLimit
+      ? "estimated working set " + budget.estimatedWorkingSetBytes + " bytes exceeds memory budget " + budget.configuredMemoryBudgetBytes + " bytes"
+      : undefined
+  ].filter(Boolean);
+  return {
+    contractVersion: SOLVER_CONTRACT_VERSION,
+    requestId: request.requestId,
+    modelId: request.model.modelId,
+    engine: { engineId: capabilities.engineId, engineVersion: capabilities.engineVersion },
+    status: "resource-limit",
+    diagnostics: [{
+      code: "q4-resource-limit", severity: "error",
+      message: "Q4 resource preflight rejected the request before solver dispatch: " + reasons.join("; ") + "."
+    }]
+  };
+}
 export async function executeSolverRequest(
   registry: SolverEngineRegistry,
   request: SolverRequest,
@@ -117,6 +179,8 @@ export async function executeSolverRequest(
 
   validateSolverRequest(request);
   const selection = registry.select(request, options);
+  const resourceLimitResult = preflightOversizedQ4Request(registry, request, options, selection);
+  if (resourceLimitResult) return { scopeAssessment, selection, result: resourceLimitResult };
   if (!selection.selectedEngineId) {
     const code = selection.status === "experimental-opt-in-required"
       ? "experimental-engine-opt-in-required"
