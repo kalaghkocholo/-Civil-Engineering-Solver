@@ -117,8 +117,57 @@ export function estimateRustQ4WorkingSetBytes(
   ], "Rust Q4 working set");
 }
 
+function estimateQ4MpcExpansionBounds(
+  model: { nodes: Array<{ id: string }>; elements: Array<{ nodes: string[] }> },
+  constraints: Array<{ slaveNodeId: string; masterNodeIds: [string, string] }>
+): { transformationTermCount: number; transformedContributionUpperBound: number } {
+  const nodeIds = new Set(model.nodes.map(node => node.id));
+  const slaveMasters = new Map<string, [string, string]>();
+  for (const constraint of constraints) {
+    const [masterA, masterB] = constraint.masterNodeIds;
+    if (!nodeIds.has(constraint.slaveNodeId) || !nodeIds.has(masterA) || !nodeIds.has(masterB)
+      || masterA === masterB || constraint.slaveNodeId === masterA || constraint.slaveNodeId === masterB
+      || slaveMasters.has(constraint.slaveNodeId)) {
+      throw new Error("Q4 resource preflight found an invalid or duplicate hanging-node MPC.");
+    }
+    slaveMasters.set(constraint.slaveNodeId, [masterA, masterB]);
+  }
+  const cache = new Map<string, number>();
+  const resolving = new Set<string>();
+  const expand = (nodeId: string): number => {
+    const known = cache.get(nodeId);
+    if (known !== undefined) return known;
+    const masters = slaveMasters.get(nodeId);
+    if (!masters) return 1;
+    if (resolving.has(nodeId)) throw new Error("Q4 resource preflight found a cyclic hanging-node MPC graph.");
+    resolving.add(nodeId);
+    const count = safeSum([expand(masters[0]), expand(masters[1])], "MPC expansion terms");
+    resolving.delete(nodeId);
+    cache.set(nodeId, count);
+    return count;
+  };
+  let transformationTermCount = 0;
+  for (const node of model.nodes) {
+    transformationTermCount = safeSum([
+      transformationTermCount, safeProduct(expand(node.id), 2, "node MPC displacement terms")
+    ], "global MPC transformation terms");
+  }
+  let transformedContributionUpperBound = 0;
+  for (const element of model.elements) {
+    if (!Array.isArray(element.nodes) || element.nodes.length !== 4) {
+      throw new Error("Q4 resource preflight requires four-node element connectivity.");
+    }
+    const localTerms = element.nodes.reduce((sum, nodeId) =>
+      safeSum([sum, safeProduct(expand(nodeId), 2, "element MPC displacement terms")], "element MPC terms"), 0);
+    transformedContributionUpperBound = safeSum([
+      transformedContributionUpperBound, safeProduct(localTerms, localTerms, "MPC-transformed element stiffness contributions")
+    ], "global MPC-transformed stiffness contributions");
+  }
+  return { transformationTermCount, transformedContributionUpperBound };
+}
+
 export function assessQ4ResourceBudget(
-  model: { nodes: unknown[]; elements: unknown[]; supports?: Array<{ ux?: number | null; uy?: number | null }> },
+  model: { nodes: Array<{ id: string }>; elements: Array<{ nodes: string[] }>; supports?: Array<{ ux?: number | null; uy?: number | null }> },
   algorithm: Q4ResourceAlgorithm,
   options: Q4ResourceBudgetOptions = {}
 ): Q4ResourceBudget {
