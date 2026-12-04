@@ -3,7 +3,7 @@
 - تاریخ ثبت: 2026-12-04
 - شاخه مرجع: `main`
 - آخرین commit کد/تست IC6: 97dabe39dc3a4fb05b5318d5ef01fd1f9356e59f
-- آخرین commit مستندات IC6: d39dd8ec2d52744435be3e6270d2eb40eee1c179
+- آخرین commit مستندات/تحقیق IC6: 9ce2c117e4107502eeaf96624446672a4c81e07e
 - CI جدید: run 47385302375 روی commit تست 97dabe39 با conclusion=success؛ TypeScript validation، unit/integration tests و Production bundle همگی موفق شدند. لینک: https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47385302375
 - شکست قبلی run 47384336227 روی commit a8c14b3: 722 passed، 7 skipped، 2 failed؛ مقدار Q4 در 5 MN برابر -123.600611 MPa و Q8 در 10 MN برابر -246.617462 MPa بود.
 - هدف سند: ثبت یکپارچه بدهی‌های فنی/علمی، موارد حل‌شده و قانون اجباری تحقیق پیش از هر تغییر در Civil.
