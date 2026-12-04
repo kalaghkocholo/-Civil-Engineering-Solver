@@ -83,7 +83,8 @@ export class Q4ResourceLimitError extends Error {
   constructor(readonly budget: Q4ResourceBudget) {
     const reasons = [
       !budget.dofWithinLimit
-        ? "total DOFs " + budget.totalDofs + " exceed the " + budget.algorithm + " ceiling of " + budget.configuredMaxDof
+        ? (budget.algorithm === "dense-direct" ? "Dense Q4 solver limit exceeded" : "Sparse Q4 solver limit exceeded")
+          + ": maximum " + budget.configuredMaxDof + " DOFs, model requires " + budget.totalDofs
         : undefined,
       !budget.memoryWithinLimit
         ? "estimated working set " + budget.estimatedWorkingSetBytes + " bytes exceeds memory budget " + budget.configuredMemoryBudgetBytes + " bytes"
