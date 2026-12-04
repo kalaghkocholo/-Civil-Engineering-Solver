@@ -52,7 +52,11 @@ describe("NAFEMS P07 IC3 tapered membrane edge-shear Q4 benchmark", () => {
       expect(row.relativeForceImbalance).toBeLessThan(1e-8);
       expect(Math.abs(row.momentResidualNm)).toBeLessThan(1e-3);
       expect(row.reducedSystemResidual).toBeLessThan(1e-8);
-      expect(row.stressRecoveryMethod).toBe("Q4-gauss-point-extrapolation-and-area-weighted-material-region-average");
+      expect(row.stressRecoveryMethod).toBe("benchmark-unpartitioned-arithmetic-average-of-Q4-extrapolated-element-contributions");
+      expect(row.stressRecoveryRegionCount).toBeGreaterThanOrEqual(1);
+      expect(row.stressRecoveryContributionCount).toBeGreaterThanOrEqual(1);
+      expect(Number.isFinite(row.stressRecoveryShearSpreadMPa)).toBe(true);
+      expect(row.stressRecoveryShearSpreadMPa).toBeGreaterThanOrEqual(0);
       expect(["within-1-percent", "within-5-percent", "outside-5-percent"]).toContain(row.comparisonBand);
     }
     expect(rows[4].relativeStressErrorPercent).toBeLessThan(rows[0].relativeStressErrorPercent);
