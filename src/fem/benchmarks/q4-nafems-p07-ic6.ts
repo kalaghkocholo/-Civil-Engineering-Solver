@@ -10,14 +10,14 @@ import {
 
 export const NAFEMS_P07_IC6_REFERENCE_HOOP_STRESS_PA = 53.2e6;
 export const NAFEMS_P07_IC6_FULL_POINT_LOAD_N = 5e6;
-/** A separate 10 MN deck reconstruction is retained only as a load-scaling sensitivity case. */
-export const NAFEMS_P07_IC6_INDEPENDENT_DECK_LOAD_N = 10e6;
+/** 10 MN is retained only as a linear load-scaling sensitivity, not a benchmark input. */
+export const NAFEMS_P07_IC6_LOAD_SENSITIVITY_N = 10e6;
 export const NAFEMS_P07_IC6_RADIAL_POINT_LOAD_N = NAFEMS_P07_IC6_FULL_POINT_LOAD_N;
 
 /**
- * P07 IC6: quarter-annulus circular membrane with a radially inward point load
- * at outer-edge endpoint B=(0,11), on the radial edge opposite D=(10,0).
- * The target is SYY at D=(10,0).
+ * Exploratory IC6 reconstruction only: quarter-annulus, provisional B=(0,11),
+ * radial inward 5 MN load, and SYY sampled at D=(10,0). Geometry/sector are not
+ * qualified against the original NAFEMS figure; do not use as a validated benchmark.
  */
 export function createNafemsP07Ic6Model(
   radialDivisions: number,
