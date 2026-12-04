@@ -169,12 +169,15 @@ function validateQ4ResultData(result: Record<string, unknown>, expected: {
   if (solverDiagnostics.estimatedMemoryBytes !== expectedMemoryBytes) {
     throw new Error("Rust Q4 WASM memory estimate does not match the contract-v1 TypeScript estimate.");
   }
-  const memoryBudget = expected.request.resourceLimits.maxMemoryBytes;
-  if (memoryBudget !== undefined && expectedMemoryBytes > memoryBudget) {
-    throw new Error("Rust Q4 WASM completed a solve above the requested maxMemoryBytes budget.");
+  const memoryBudget = Math.min(
+    expected.request.resourceLimits.maxMemoryBytes ?? MAX_RUST_Q4_WORKING_SET_BYTES,
+    MAX_RUST_Q4_WORKING_SET_BYTES
+  );
+  if (expectedMemoryBytes > memoryBudget) {
+    throw new Error("Rust Q4 WASM completed a solve above the effective maxMemoryBytes admission budget.");
   }
-  if (memoryBudget !== undefined && (peakWasmLinearMemoryBytes as number) > memoryBudget) {
-    throw new Error("Rust Q4 WASM actual linear-memory high-water is above the requested maxMemoryBytes budget.");
+  if ((peakWasmLinearMemoryBytes as number) > memoryBudget) {
+    throw new Error("Rust Q4 WASM actual linear-memory high-water is above the effective maxMemoryBytes admission budget.");
   }
   const runtimeBudget = expected.request.resourceLimits.maxRuntimeMs;
   if (runtimeBudget !== undefined && (solverDiagnostics.runtimeMs as number) > runtimeBudget) {
