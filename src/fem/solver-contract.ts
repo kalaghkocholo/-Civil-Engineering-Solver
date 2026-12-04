@@ -7,6 +7,7 @@
 import type {
   Model, PlaneStressCSTModel, PlaneStressQ4Model, Q8Model2D
 } from "../domain/model";
+import type { Q4ResourceBudget } from "./q4-resource-budget";
 
 export const SOLVER_CONTRACT_VERSION = 1 as const;
 
@@ -130,6 +131,7 @@ export type SolverResultData = {
     dofCount: number;
     denseThreshold: number;
     reason: string;
+    resourceBudget?: Q4ResourceBudget;
   };
   solverDetails?: {
     method: "jacobi-preconditioned-conjugate-gradient" | "incomplete-cholesky-zero-fill-pcg" | "sparse-direct-cholesky";
