@@ -9,7 +9,7 @@ import {
 describe("NAFEMS P07 IC3 Q8 tapered membrane edge-shear verification", () => {
   it("creates a Q8 trapezoid with compatible shared midsides and prescribed edge shear", () => {
     const model = createNafemsP07Ic3Q8Model(4);
-    expect(model.nodes.length).toBe(4 * 4 * 4 + 2 * 4 + 2 * 4 + 1);
+    expect(model.nodes.length).toBe(3 * 4 ** 2 + 4 * 4 + 1);
     expect(model.elements).toHaveLength(16);
     expect(model.materials[0]).toEqual({
       id: "nafems-p07-ic3-q8-steel", E: 210e9, nu: 0.3, thickness: 0.1
@@ -35,7 +35,7 @@ describe("NAFEMS P07 IC3 Q8 tapered membrane edge-shear verification", () => {
     const rows = runNafemsP07Ic3Q8Study([2, 4, 8, 16]);
     expect(rows.map(row => row.divisions)).toEqual([2, 4, 8, 16]);
     for (const row of rows) {
-      expect(row.nodes).toBe(4 * row.divisions ** 2 + 4 * row.divisions + 1);
+      expect(row.nodes).toBe(3 * row.divisions ** 2 + 4 * row.divisions + 1);
       expect(row.elements).toBe(row.divisions ** 2);
       expect(row.solverDofs).toBeGreaterThan(0);
       expect(row.referenceShearMPa).toBe(26.9);
