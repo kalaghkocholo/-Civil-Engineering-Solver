@@ -1,5 +1,5 @@
 import type { Node2D, Q8Element2D, PlaneStressMaterial2D } from "../../domain/model";
-import { evaluateQ8ElementStateAtPhysicalPoint } from "../q8-element";
+import { evaluateQ8ElementStateAtPhysicalPoint, q8ShapeFunctions } from "../q8-element";
 import type { CSTFormulation } from "../plane-stress-cst";
 import type { S235DisplacementPoint } from "./s235-dic";
 
@@ -62,7 +62,6 @@ export function compareS235RawDIC(input: {
         );
         const shape = state.naturalCoordinates;
         // Reconstruct displacement from Q8 shape functions at the inverse-mapped point.
-        const { q8ShapeFunctions } = requireQ8ShapeFunctions();
         const N = q8ShapeFunctions(shape.xi, shape.eta);
         let ux = 0, uy = 0;
         for (let i = 0; i < 8; i++) { ux += N[i] * element.displacement[2*i]; uy += N[i] * element.displacement[2*i+1]; }
@@ -101,6 +100,3 @@ export function compareS235RawDIC(input: {
   };
 }
 
-// Static import kept separate to make the Q8 interpolation dependency explicit.
-import { q8ShapeFunctions } from "../q8-element";
-function requireQ8ShapeFunctions() { return { q8ShapeFunctions }; }
