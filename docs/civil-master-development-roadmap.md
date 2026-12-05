@@ -4,6 +4,7 @@
 **Adopted:** 2026-11-30  
 **Repository policy:** Single `main` branch; do not create development branches.  
 **Authority:** Read with [Scientific & Engineering Requirements](civil-scientific-engineering-requirements.md) and [V&V & Qualification Plan](civil-verification-validation-qualification-plan.md).
+**Post-IC6 test execution queue:** [Post-IC6 Verification Roadmap (FA)](post-ic6-verification-roadmap-fa.md).
 
 ## 1. North-star objective
 
