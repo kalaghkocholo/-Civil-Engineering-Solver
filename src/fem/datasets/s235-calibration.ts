@@ -433,7 +433,7 @@ function trainingOnlyJointLoadMaterialCalibration(
   };
 }
 
-function jointLoadMaterialSensitivity(
+function computeJointLoadMaterialSensitivity(
   data: S235DICImport,
   observations: PreparedObservation[],
   optimum: { alpha: number; E_Pa: number; nu: number; K_Pa: number; G_Pa: number }
@@ -926,7 +926,7 @@ export function calibrateS235SpatialHoldout(data: S235DICImport): S235SpatialCal
   const jointLoadMaterialCalibration = trainingOnlyJointLoadMaterialCalibration(
     data, training.observations
   );
-  const jointLoadMaterialSensitivity = jointLoadMaterialSensitivity(
+  const jointLoadMaterialSensitivity = computeJointLoadMaterialSensitivity(
     data, training.observations, {
       alpha: jointLoadMaterialCalibration.selectedAlpha,
       E_Pa: jointLoadMaterialCalibration.E_Pa,
