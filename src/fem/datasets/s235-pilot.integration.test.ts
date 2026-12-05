@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+// @ts-expect-error Node built-ins are used only by the Vitest runner, not the browser app.\nimport { readFileSync, writeFileSync } from "node:fs";\ndeclare const process: { env: Record<string, string | undefined> };
 import { describe, expect, it } from "vitest";
 import { importS235DICDataset } from "./s235-dic";
 import { runS235Q8Pilot } from "./s235-pilot";
