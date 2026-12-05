@@ -288,6 +288,43 @@ function rigidBodyResidualDiagnostic(training: PredictedObservation[], holdout: 
   };
 }
 
+function trainingOnlyLoadProfileSensitivity(
+  data: S235DICImport,
+  observations: PreparedObservation[],
+  E: number,
+  nu: number,
+  baselinePredictions: PredictedObservation[]
+) {
+  // A bounded linear traction gradient is a deliberately small model-form
+  // perturbation. The edge tractions are renormalized so the total axial
+  // resultant remains exactly equal to the measured nominal force.
+  // Material parameters are held fixed: this is a sensitivity experiment,
+  // not a refit or a model-selection step.
+  const gradients = [-0.25, 0, 0.25] as const;
+  const cases = gradients.map(loadGradient => {
+    const boundary = createS235PilotBoundary(data, loadGradient);
+    const predictions = loadGradient === 0
+      ? baselinePredictions
+      : predict(observations, solveAtMaterial(data, boundary, E, nu).displacement);
+    const score = metrics(predictions);
+    return {
+      loadGradient,
+      appliedResultantN: boundary.appliedResultantN,
+      trainingUxRmseMm: score.ux.rmseMm,
+      trainingUyRmseMm: score.uy.rmseMm,
+      trainingWeightedRmsSigma: score.weightedRmsSigma
+    };
+  });
+  return {
+    fittedOn: "Training only" as const,
+    materialParameters: "Held fixed at the primary Training-only weighted-least-squares estimate",
+    profile: "tx(y) proportional to 1 + alpha * (y - yCenter) / halfHeight; normalized to preserve total axial resultant",
+    testedGradients: [...gradients],
+    cases,
+    interpretation: "Diagnostic only. No gradient is fitted or selected, no material parameter is re-estimated, and Hold-out is not accessed."
+  };
+}
+
 function admissibleEBounds(nu: number) {
   const eMin = Math.max(
     3 * (1 - 2 * nu) * S235_CALIBRATION_BOUNDS.KMinPa,
@@ -412,6 +449,7 @@ export type S235SpatialCalibrationResult = {
     trainingSpatialBands: ReturnType<typeof spatialBandMetrics>;
     holdoutSpatialBands: ReturnType<typeof spatialBandMetrics>;
     rigidBodyResidual: ReturnType<typeof rigidBodyResidualDiagnostic>;
+    boundaryLoadSensitivity: ReturnType<typeof trainingOnlyLoadProfileSensitivity>;
   };
   trainingMetrics: ReturnType<typeof metrics>;
   holdoutMetrics: ReturnType<typeof metrics>;
@@ -697,6 +735,9 @@ export function calibrateS235SpatialHoldout(data: S235DICImport): S235SpatialCal
   const trainingPredictions = predict(training.observations, finalSolution.displacement);
   const trainingMetrics = metrics(trainingPredictions);
   const sensitivity = weightedSensitivity(data, boundary, training.observations, optimum);
+  const boundaryLoadSensitivity = trainingOnlyLoadProfileSensitivity(
+    data, training.observations, optimum.E, optimum.nu, trainingPredictions
+  );
 
   // The Hold-out block is first mapped and scored only after the fit and diagnostics are frozen.
   const holdout = prepareObservations(data.nodes, data.elements, partition.holdout);
@@ -772,7 +813,8 @@ export function calibrateS235SpatialHoldout(data: S235DICImport): S235SpatialCal
       sensitivity,
       trainingSpatialBands: spatialBandMetrics(trainingPredictions),
       holdoutSpatialBands: spatialBandMetrics(holdoutPredictions),
-      rigidBodyResidual
+      rigidBodyResidual,
+      boundaryLoadSensitivity
     },
     trainingMetrics,
     holdoutMetrics,
