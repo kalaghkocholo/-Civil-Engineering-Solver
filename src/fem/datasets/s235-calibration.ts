@@ -300,7 +300,7 @@ function trainingOnlyLoadProfileSensitivity(
   // resultant remains exactly equal to the measured nominal force.
   // Material parameters are held fixed: this is a sensitivity experiment,
   // not a refit or a model-selection step.
-  const gradients = [-0.25, 0, 0.25] as const;
+  const gradients = [-0.25, -0.1, -0.05, 0, 0.05, 0.1, 0.25] as const;
   const cases = gradients.map(loadGradient => {
     const boundary = createS235PilotBoundary(data, loadGradient);
     const predictions = loadGradient === 0
