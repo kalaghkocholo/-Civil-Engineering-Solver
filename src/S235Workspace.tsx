@@ -140,7 +140,7 @@ export default function S235Workspace({ onBack }: { onBack: () => void }) {
         <p className="hint">ماده: E = 185.8636149 GPa و ν = 0.26097727 (میانگین پسین MCMC، نه گواهی مستقل ماده)؛ ضخامت 3.05 mm؛ کشش 106.26 MPa. Plane stress/plane strain انتخابی، فرض مدل‌سازی است.</p>
         <div className="analysis-controls"><button className="solve-button" onClick={() => void solve()} disabled={busy}><Play size={14}/>{busy ? "در حال حل…" : "اجرای تحلیل Q8"}</button><span className="hint">Sparse Cholesky · RCM · 3×3 Gauss · Worker</span></div>
       </section>}
-      {result && model && comparison && <section className="panel">
+      {result && model && data && comparison && <section className="panel">
         <div className="panel-title"><div><label>03 / SOLUTION & DIC COMPARISON</label><h2>نتایج تحلیل</h2></div><small className="success">SOLVED</small></div>
         <div className="benchmark-report">
           <div><label>DOF حل‌شده</label><strong>{result.dofAccounting.solverDofs}<small>از {result.dofAccounting.nodalDofs}</small></strong></div>
