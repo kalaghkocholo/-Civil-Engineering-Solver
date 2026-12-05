@@ -1,0 +1,374 @@
+#!/usr/bin/env python3
+"""Matched Civil TypeScript Q4 versus CalculiX CPS4 plane-stress patch."""
+from pathlib import Path
+import argparse
+import json
+import math
+import re
+import shutil
+import subprocess
+
+HERE = Path(__file__).resolve().parent
+STRESS_KEYS = ("SXX", "SYY", "SZZ", "SXY", "SYZ", "SZX")
+STRAIN_KEYS = ("E11", "E22", "E33", "E12", "E23", "E31")
+
+
+def node_number(node_id):
+    match = re.fullmatch(r"n(\d+)", node_id)
+    if not match:
+        raise ValueError(f"Unexpected Civil node id: {node_id}")
+    return int(match.group(1))
+
+
+def build_deck(reference):
+    model = reference["model"]
+    material = model["materials"][0]
+    element = model["elements"][0]
+    node_ids = {node["id"]: node_number(node["id"]) for node in model["nodes"]}
+    element_id = 1
+    lines = [
+        "*HEADING",
+        "Civil TypeScript Q4 matched with CalculiX CPS4, plane stress",
+        "*NODE",
+    ]
+    for node in model["nodes"]:
+        lines.append(
+            f"{node_ids[node['id']]}, {node['x']:.16g}, {node['y']:.16g}, 0.0"
+        )
+    connectivity = ", ".join(str(node_ids[node]) for node in element["nodes"])
+    lines += [
+        "*ELEMENT, TYPE=CPS4, ELSET=EALL",
+        f"{element_id}, {connectivity}",
+        f"*MATERIAL, NAME={material['id']}",
+        "*ELASTIC",
+        f"{material['E']:.16g}, {material['nu']:.16g}",
+        "*SOLID SECTION, ELSET=EALL, MATERIAL=" + material["id"],
+        f"{material['thickness']:.16g}",
+        "*NSET, NSET=NALL",
+        ", ".join(str(node_ids[node["id"]]) for node in model["nodes"]),
+        "*STEP",
+        "*STATIC",
+        "*BOUNDARY",
+    ]
+    for support in model["supports"]:
+        node = node_ids[support["node"]]
+        for dof, key in ((1, "ux"), (2, "uy")):
+            value = support.get(key)
+            if value is not None:
+                lines.append(f"{node}, {dof}, {dof}, {value:.16g}")
+    lines.append("*CLOAD")
+    for load in model["loads"]:
+        node = node_ids[load["node"]]
+        if load["fx"] != 0:
+            lines.append(f"{node}, 1, {load['fx']:.16g}")
+        if load["fy"] != 0:
+            lines.append(f"{node}, 2, {load['fy']:.16g}")
+    lines += [
+        "*NODE FILE",
+        "U, RF",
+        "*EL FILE",
+        "S, E",
+        "*NODE PRINT, NSET=NALL",
+        "U, RF",
+        "*EL PRINT, ELSET=EALL",
+        "S",
+        "*EL PRINT, ELSET=EALL",
+        "E",
+        "*END STEP",
+        "",
+    ]
+    return "\n".join(lines), node_ids
+
+
+def parse_frd(path):
+    blocks = {}
+    coordinates = {}
+    current = None
+    labels = []
+    in_coordinates = True
+    for line in path.read_text(errors="replace").splitlines():
+        record = line[:3]
+        if record == " -4":
+            in_coordinates = False
+            current = line[5:13].strip().upper()
+            labels = []
+            blocks.setdefault(current, {})
+        elif record == " -5" and current:
+            label = line[5:13].strip().upper()
+            if label and label != "ALL":
+                labels.append(label)
+        elif record == " -1":
+            try:
+                entity = int(line[3:13])
+                width = 3 if in_coordinates else len(labels)
+                values = [
+                    float(line[13 + 12 * i:25 + 12 * i].strip().replace("D", "E"))
+                    for i in range(width)
+                ]
+                if in_coordinates:
+                    coordinates[entity] = values
+                elif current and len(values) == len(labels):
+                    blocks[current][entity] = dict(zip(labels, values))
+            except (ValueError, IndexError):
+                continue
+        elif record == " -3":
+            in_coordinates = False
+            current = None
+    blocks["_COORDS"] = coordinates
+    return blocks
+
+
+def parse_dat_table(path, quantity, keys):
+    header_pattern = re.compile(
+        rf"{quantity}\s*\(elem,\s*integ\.pnt\.", re.IGNORECASE
+    )
+    lines = path.read_text(errors="replace").splitlines()
+    header = next((i for i, line in enumerate(lines) if header_pattern.search(line)), None)
+    if header is None:
+        raise RuntimeError(f"{path.name}: {quantity} integration-point heading not found")
+    number = re.compile(
+        r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][+-]?\d+)?$"
+    )
+    rows = []
+    for line in lines[header + 1:]:
+        fields = line.split()
+        if len(fields) < 2:
+            if rows:
+                break
+            continue
+        if not fields[0].isdigit() or not fields[1].isdigit():
+            if rows:
+                break
+            continue
+        if len(fields) < 2 + len(keys):
+            raise RuntimeError(f"{path.name}: incomplete {quantity} integration-point row: {line}")
+        values = fields[:2 + len(keys)]
+        if not all(number.match(value) for value in values):
+            if rows:
+                break
+            continue
+        values = [float(value.replace("D", "E").replace("d", "e")) for value in values]
+        rows.append({
+            "element": int(values[0]),
+            "integrationPoint": int(values[1]),
+            **{key: values[index + 2] for index, key in enumerate(keys)},
+        })
+    if not rows:
+        raise RuntimeError(f"{path.name}: no {quantity} integration-point rows parsed")
+    return rows
+
+
+def compare(name, calculix, civil, absolute_tolerance, relative_tolerance, rows):
+    if not math.isfinite(calculix) or not math.isfinite(civil):
+        raise RuntimeError(f"{name}: non-finite value")
+    difference = abs(calculix - civil)
+    tolerance = max(
+        absolute_tolerance,
+        relative_tolerance * max(abs(calculix), abs(civil)),
+    )
+    normalized = difference / tolerance
+    rows.append({
+        "quantity": name,
+        "calculix": calculix,
+        "civilTypeScript": civil,
+        "absoluteDifference": difference,
+        "allowedDifference": tolerance,
+        "normalizedDifference": normalized,
+    })
+    if difference > tolerance:
+        raise RuntimeError(
+            f"{name}: CalculiX={calculix}, Civil={civil}, "
+            f"difference={difference}, tolerance={tolerance}"
+        )
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--typescript-reference", required=True)
+    args = parser.parse_args()
+    reference_path = Path(args.typescript_reference)
+    reference = json.loads(reference_path.read_text())
+    (HERE / "typescript_reference.json").write_text(json.dumps(reference, indent=2) + "\n")
+    deck, node_ids = build_deck(reference)
+    job = "civil_q4_cps4_uniaxial_patch"
+    (HERE / f"{job}.inp").write_text(deck)
+
+    if not shutil.which("ccx"):
+        raise SystemExit("CalculiX executable ccx is not installed")
+    for extension in ("frd", "dat", "sta", "cvg", "12d"):
+        stale = HERE / f"{job}.{extension}"
+        if stale.exists():
+            stale.unlink()
+    process = subprocess.run(
+        ["ccx", "-i", job],
+        cwd=HERE,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        timeout=300,
+    )
+    (HERE / f"{job}.log").write_text(process.stdout)
+    if process.returncode != 0 or "job finished" not in process.stdout.lower():
+        raise RuntimeError(f"CalculiX job did not finish; inspect {job}.log")
+    frd_path = HERE / f"{job}.frd"
+    dat_path = HERE / f"{job}.dat"
+    for path in (frd_path, dat_path, HERE / f"{job}.sta"):
+        if not path.exists() or path.stat().st_size == 0:
+            raise RuntimeError(f"Missing or empty CalculiX output {path.name}")
+
+    blocks = parse_frd(frd_path)
+    displacement_block = blocks.get("DISP", {})
+    force_block = blocks.get("FORC", {})
+    if not displacement_block or not force_block:
+        raise RuntimeError("CalculiX FRD is missing DISP or FORC result blocks")
+
+    civil = reference["results"]
+    comparisons = []
+    max_displacement_difference = 0.0
+    for value in civil["displacements"]:
+        node = node_ids[value["entityId"]]
+        row = displacement_block.get(node)
+        if not row:
+            raise RuntimeError(f"CalculiX FRD is missing displacement for node {node}")
+        compare(f"node {value['entityId']} ux (m)", row["D1"], value["ux"], 1e-12, 1e-6, comparisons)
+        compare(f"node {value['entityId']} uy (m)", row["D2"], value["uy"], 1e-12, 1e-6, comparisons)
+        max_displacement_difference = max(
+            max_displacement_difference,
+            abs(row["D1"] - value["ux"]),
+            abs(row["D2"] - value["uy"]),
+        )
+
+    reaction_rows = []
+    for value in civil["reactions"]:
+        node = node_ids[value["entityId"]]
+        row = force_block.get(node)
+        if not row:
+            raise RuntimeError(f"CalculiX FRD is missing reaction force for node {node}")
+        compare(f"support {value['entityId']} rx (N)", row["F1"], value["rx"], 1e-3, 1e-6, comparisons)
+        compare(f"support {value['entityId']} ry (N)", row["F2"], value["ry"], 1e-3, 1e-6, comparisons)
+        reaction_rows.append({"entityId": value["entityId"], "rx": row["F1"], "ry": row["F2"]})
+
+    stress_rows = parse_dat_table(dat_path, "stresses", STRESS_KEYS)
+    strain_rows = parse_dat_table(dat_path, "strains", STRAIN_KEYS)
+    if len(stress_rows) != 4 or len(strain_rows) != 4:
+        raise RuntimeError(
+            f"Expected four CPS4 integration points; got {len(stress_rows)} stress and {len(strain_rows)} strain rows"
+        )
+    civil_points = civil["gaussPoints"]
+    if len(civil_points) != 4:
+        raise RuntimeError("Civil reference must contain four Q4 Gauss points")
+    civil_stress = {
+        key: sum(point["stress"][component] for point in civil_points) / 4
+        for key, component in (("SXX", "xx"), ("SYY", "yy"), ("SZZ", "zz"), ("SXY", "xy"))
+    }
+    civil_strain = {
+        key: sum(point["strain"][component] for point in civil_points) / 4
+        for key, component in (("E11", "xx"), ("E22", "yy"), ("E12", "gammaXY"))
+    }
+    for point in stress_rows:
+        for key in ("SXX", "SYY", "SZZ", "SXY"):
+            compare(
+                f"Gauss point {point['integrationPoint']} {key} (Pa)",
+                point[key], civil_stress[key], 1.0, 1e-6, comparisons
+            )
+    for point in strain_rows:
+        for key in ("E11", "E22", "E12"):
+            compare(
+                f"Gauss point {point['integrationPoint']} {key}",
+                point[key], civil_strain[key], 1e-12, 1e-6, comparisons
+            )
+
+    applied_loads = reference["model"]["loads"]
+    displacements_by_node = {
+        value["entityId"]: value for value in civil["displacements"]
+    }
+    calculix_external_work = 0.5 * sum(
+        load["fx"] * displacement_block[node_ids[load["node"]]]["D1"]
+        + load["fy"] * displacement_block[node_ids[load["node"]]]["D2"]
+        for load in applied_loads
+    )
+    compare(
+        "global strain energy (J)",
+        calculix_external_work,
+        civil["strainEnergyJ"],
+        1e-12,
+        1e-6,
+        comparisons,
+    )
+
+    support_force_x = sum(row["rx"] for row in reaction_rows)
+    support_force_y = sum(row["ry"] for row in reaction_rows)
+    applied_force_x = sum(load["fx"] for load in applied_loads)
+    applied_force_y = sum(load["fy"] for load in applied_loads)
+    calculix_force_x = support_force_x + applied_force_x
+    calculix_force_y = support_force_y + applied_force_y
+    compare(
+        "global force residual x (N)",
+        calculix_force_x,
+        civil["forceBalance"]["x"],
+        1e-5,
+        1e-7,
+        comparisons,
+    )
+    compare(
+        "global force residual y (N)",
+        calculix_force_y,
+        civil["forceBalance"]["y"],
+        1e-5,
+        1e-7,
+        comparisons,
+    )
+
+    coordinates = {
+        node["id"]: (node["x"], node["y"]) for node in reference["model"]["nodes"]
+    }
+    calculix_moment = 0.0
+    for load in applied_loads:
+        x, y = coordinates[load["node"]]
+        calculix_moment += x * load["fy"] - y * load["fx"]
+    for reaction in reaction_rows:
+        x, y = coordinates[reaction["entityId"]]
+        calculix_moment += x * reaction["ry"] - y * reaction["rx"]
+    compare(
+        "global moment residual (N m)",
+        calculix_moment,
+        civil["momentBalance"]["residual"],
+        1e-7,
+        1e-7,
+        comparisons,
+    )
+
+    total_force_scale = math.hypot(applied_force_x, applied_force_y)
+    relative_force_balance = math.hypot(calculix_force_x, calculix_force_y) / max(total_force_scale, 1e-30)
+    if relative_force_balance > 1e-8:
+        raise RuntimeError(f"CalculiX relative force balance {relative_force_balance:.3e} exceeds 1e-8")
+
+    summary = {
+        "status": "PASS",
+        "qualification": "matched single-element Q4/CPS4 plane-stress differential check",
+        "civilEngine": "TypeScript solveQ4_2D standard Q4, full 2x2 Gauss integration",
+        "externalEngine": "CalculiX CPS4 plane-stress, full integration",
+        "model": reference["model"],
+        "sameGeometryMaterialLoadsSupports": True,
+        "sameIntegration": "four 2x2 Gauss points; uniform stress/strain field",
+        "calculixVersion": next(
+            (line.strip() for line in process.stdout.splitlines() if "version" in line.lower()),
+            "version not reported",
+        ),
+        "integrationPointStressRows": stress_rows,
+        "integrationPointStrainRows": strain_rows,
+        "calculixSupportReactions": reaction_rows,
+        "calculixExternalWorkJ": calculix_external_work,
+        "calculixRelativeForceBalance": relative_force_balance,
+        "maxDisplacementAbsoluteDifferenceM": max_displacement_difference,
+        "comparisons": comparisons,
+        "maximumNormalizedDifference": max(row["normalizedDifference"] for row in comparisons),
+        "interpretation": "This is a matched linear-elastic patch differential check, not experimental validation or broad commercial-solver qualification.",
+    }
+    summary_path = HERE / "calculix_q4_cross_engine_summary.json"
+    summary_path.write_text(json.dumps(summary, indent=2) + "\n")
+    print(json.dumps(summary, indent=2))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,58 @@
+name: CalculiX matched Q4 cross-engine
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "verification/calculix/q4-cross-engine/**"
+      - "src/fem/benchmarks/calculix-q4-patch.test.ts"
+      - ".github/workflows/calculix-q4-cross-engine.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: calculix-q4-cross-engine-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  matched-q4:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install application dependencies
+        run: npm ci
+      - name: Emit the Civil TypeScript Q4 reference from the shared model
+        env:
+          CIVIL_Q4_CALCULIX_REFERENCE_PATH: ${{ runner.temp }}/civil-q4-typescript-reference.json
+        run: npm test -- src/fem/benchmarks/calculix-q4-patch.test.ts
+      - name: Install CalculiX
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y calculix-ccx
+      - name: Run matched CalculiX CPS4 comparison
+        run: |
+          python3 verification/calculix/q4-cross-engine/run_calculix_q4_patch.py \
+            --typescript-reference "${{ runner.temp }}/civil-q4-typescript-reference.json"
+      - name: Upload matched Q4 cross-engine evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: calculix-q4-cross-engine
+          path: |
+            verification/calculix/q4-cross-engine/*.inp
+            verification/calculix/q4-cross-engine/*.log
+            verification/calculix/q4-cross-engine/*.frd
+            verification/calculix/q4-cross-engine/*.dat
+            verification/calculix/q4-cross-engine/*.sta
+            verification/calculix/q4-cross-engine/typescript_reference.json
+            verification/calculix/q4-cross-engine/calculix_q4_cross_engine_summary.json
+          if-no-files-found: warn
+          retention-days: 30
