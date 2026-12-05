@@ -83,7 +83,7 @@ All four S4 levels passed the 2% global force-balance gate; the largest measured
 5. Check applied force, moment, reaction balance, local coordinate restraints and the exact stress quantity at D.
 6. Run at least four mesh levels and compare Q4/Q8 with the same geometry, formulation and quantity of interest. Do not infer GCI/Richardson bounds unless the refinement ratios and asymptotic assumptions are justified.
 7. Update this document and `docs/fem-verification-strategy.md`; record raw outputs and CI commit.
-8. Keep IC6 marked exploratory/unqualified until all criteria pass.
+8. Keep the current status split explicit: the provisional CalculiX S4 study is closed as exploratory evidence, while original NAFEMS P07 IC6 remains unqualified. These open criteria do not block the independent Civil verification roadmap. Reopen this qualification review only when the original model/specification or sufficiently detailed Abaqus/ANSYS comparison data become available.
 
 ## References
 
