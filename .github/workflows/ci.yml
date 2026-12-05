@@ -38,3 +38,30 @@ jobs:
         run: npm test
       - name: Production bundle
         run: npx vite build
+
+  calculix-ic6:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install CalculiX
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y calculix-ccx
+      - name: Run independent IC6 verification
+        working-directory: verification/nafems/ic6-calculix
+        run: python3 run_calculix_ic6.py
+      - name: Upload CalculiX evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: calculix-ic6-evidence
+          path: |
+            verification/nafems/ic6-calculix/*.inp
+            verification/nafems/ic6-calculix/*.log
+            verification/nafems/ic6-calculix/*.frd
+            verification/nafems/ic6-calculix/*.dat
+            verification/nafems/ic6-calculix/*.sta
+            verification/nafems/ic6-calculix/calculix_ic6_summary.json
+          if-no-files-found: warn
+          retention-days: 14
