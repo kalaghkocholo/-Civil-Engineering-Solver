@@ -28,6 +28,7 @@ The same benchmark may have several runs. Prefer the latest run that matches the
 | Q4-INGLIS | Q4 elliptical-hole stress concentration; CST cross-check; adaptive strategies | `sigma_yy` at fixed physical major-axis points / Oore & Oore analytical field | `src/fem/benchmarks/q4-inglis-ellipse.test.ts`, `q4-inglis-adaptive*.test.ts`, `docs/benchmark-comparison-matrix.md` | Finite square domain and faceted ellipse; heuristic estimator; equal-DOF matching must be reported explicitly |
 | Q4-LAME | Q4 plane-strain quarter-annulus; standard, Pian–Sumihara and EAS5 | Inner/outer radial displacement plus radial/hoop stresses at three fixed physical radii / exact plane-strain Lamé field | `src/fem/benchmarks/q4-lame-cylinder.test.ts` | Nearest-Gauss-point offsets are reported; polygonal annulus and linear-elastic assumptions; not pressure-vessel or experimental validation |
 | Q4-CANTILEVER | Q4 bending response; three mesh levels with measured maximum edge length | Tip displacement and successive relative changes / Timoshenko beam approximation | `src/fem/benchmarks/q4-cantilever.test.ts` | Beam approximation includes 2D end effects; useful as a locking diagnostic, not exact 2D reference; monotonic error decay is not assumed |
+| RUST-TS-Q4-DIFF | Contract-v1 matched standard plane-stress Q4, single and multi-element; regular, distorted and two-material meshes | Nodal displacement, support reaction, Gauss stress/strain, von Mises, strain energy, area/Jacobian and force/moment residual | `src/fem/rust-q4-wasm.browser-smoke.ts::assertCrossEngineParity`; `src/fem/benchmarks/rust-q4-mms-cross-engine.test.ts` | Case-bounded TypeScript↔Rust differential verification; not experimental validation, not matched CalculiX/Abaqus/ANSYS parity; Rust remains experimental |
 | Q4-LSHAPE | Q4 re-entrant-corner singularity | Principal stress at finite radii / Williams asymptotic exponent | `src/fem/benchmarks/l-shape-singularity.test.ts` | Never use singular corner peak as a finite convergence QoI |
 | MAT-INTERFACE | Two-material CST/Q4 patch | Displacement compatibility and traction continuity / exact affine field | `src/fem/benchmarks/material-interface-patch.test.ts` | Does not verify debonding or general interface-aware adaptivity |
 | Q4-SPARSE | Q4 sparse PCG versus sparse-direct Cholesky; three requested PCG tolerances on one fixed model | Displacement/reaction agreement, residual, equilibrium, runtime/fill and tolerance sensitivity | `src/fem/benchmarks/q4-sparse-solver-comparison.test.ts` | Selected SPD fixtures and one runner; peak memory not measured; tolerance study is case-specific |
@@ -118,7 +119,28 @@ The SPR-only Kirsch recovery effectivity (recovery difference / exact reference 
 
 The estimator is Q4-only and remains `heuristic-not-certified`, with `guaranteedUpperBound=false`. Singularity/data oscillation, equilibrated-stress reconstruction and a computable reliability constant remain omitted. This evidence does not extend to CST or Q8 and does not establish universal adaptive superiority.
 
-## 4. Ordinary CI evidence
+## 4. Stage H — TypeScript/Rust differential evidence
+
+| Evidence | Run | Commit | Result |
+|---|---|---|---|
+| Rust/WASM native, Node Worker and real-browser cross-engine checks | [47353146979](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47353146979) | `dd6fc1a060202f9dd6c5fc0c6c07287125928eb2` | Completed / success; Chromium, Firefox and WebKit Worker comparisons passed; artifacts [15848979680](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47353146979/artifacts/15848979680) and [15852330257](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47353146979/artifacts/15852330257) |
+| Production-style browser UI / WASM path | [47353146828](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47353146828) | `dd6fc1a060202f9dd6c5fc0c6c07287125928eb2` | Completed / success; browser artifact [15852175119](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47353146828/artifacts/15852175119) |
+
+Seven matched contract-v1 Q4 plane-stress cases were compared: single-element nodal load, edge traction, body force, combined edge/body loads, regular 2×2 mesh, distorted 2×2 mesh and a mesh-aligned two-material interface with edge/body loads. Each case compared 54 or 177 quantities. The maximum normalized difference (absolute difference divided by the predeclared mixed absolute/relative tolerance) was 0.0145519. This is 1.46% of the allowed tolerance, **not** a 1.46% physical relative error.
+
+The larger same-model/same-load browser comparison used Rust faer sparse LLT and TypeScript sparse Cholesky with RCM:
+
+| Mesh | Elements | DOF | Compared quantities | Maximum normalized difference |
+|---|---:|---:|---:|---:|
+| 8×8 | 64 | 162 | 2,553 | 0.0027285 |
+| 16×16 | 256 | 578 | 10,089 | 0.0039790 |
+| 24×24 | 576 | 1,250 | 22,617 | 0.0110845 |
+
+The comparison includes nodal displacements, support reactions, Gauss-point stress/strain components, von Mises stress, strain energy, element area and Jacobian, and global force/moment residuals. The same browser workflow passed on Chromium, Firefox and WebKit. Plane-stress MMS uses the same standard Q4 formulation; the four-level relative L2 error difference was at most about (3.8\times10^{-13}). For plane-strain, Rust B-bar and TypeScript standard Q4 are different formulations, so only monotone error reduction and observed convergence order are compared—not pointwise equality.
+
+Timing evidence is descriptive only: Rust kernel time excludes Worker round-trip while TypeScript timing includes synchronous assembly, factorization, solve and recovery. No general speedup claim is made. The earlier CalculiX IC6 S4/CPS4 reconstruction is a different model and is **not** counted as matched parity. A matched third-party CalculiX case, and any Abaqus/ANSYS comparison, remain open. This gate closes only the documented TypeScript↔Rust Q4 differential cases; it is not experimental validation or Production qualification.
+
+## 5. Ordinary CI evidence
 
 | Run | Commit | Result | Meaning |
 |---|---|---|---|
@@ -133,7 +155,7 @@ The estimator is Q4-only and remains `heuristic-not-certified`, with `guaranteed
 
 The current CI workflow ignores Markdown/documentation-only changes. This index and the other governance documents therefore do not require a new numerical CI run.
 
-## 5. Rust/WASM second-engine P0–P5 feasibility evidence
+## 6. Rust/WASM second-engine P0–P5 feasibility evidence
 
 ### P0 — sparse library and target smoke
 
@@ -185,7 +207,7 @@ The current CI workflow ignores Markdown/documentation-only changes. This index 
 - **Near-incompressible distorted-mesh B-bar MMS:** [Rust run 46956793115](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46956793115), artifact [15646986998](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46956793115/artifacts/15646986998), passed 38 native tests, wasm32 release, Node Worker and real Chromium Worker. The divergence-free exact field was solved on a smoothly warped unit-square mesh (warp amplitudes +0.08/-0.06), with `nu=0.30, 0.45, 0.49, 0.499` and 2/4/8/16 divisions. Final displacement L2 orders ranged from 1.996101 to 1.996626; the fine-mesh displacement error ratio `nu=0.499 / nu=0.30` was 0.995345, below the 1.10 regression threshold. Displacement, Gauss strain/stress, energy and volumetric-strain errors decreased monotonically; residual and force/moment imbalance remained within test limits. Ordinary CI [46956793059](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46956793059) passed 629 tests, 7 intentionally gated skips and the production bundle. This is case-bounded verification, not universal locking qualification.
 - The full-domain Jacobian regression and pinned-lockfile native/WASM/Chromium workflow passed in [Rust run 46935220132](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46935220132): 33 Rust tests passed, wasm32 release build and Chromium Worker passed. Contract tolerance/quantity parity and the local browser build script passed in [Rust run 46935491360](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46935491360): 34 Rust tests, locked wasm32 build, Node Worker and real Chromium Worker passed; artifact [15637301972](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46935491360/artifacts/15637301972). Still open: more severe/skew/trapezoidal mesh families, independent stress/energy references, production CSP/non-root base path and resource qualification. Keep production registration disabled.
 
-## 6. SuiteSparse AMD C/WASM ordering evidence (separate from Rust Q4)
+## 7. SuiteSparse AMD C/WASM ordering evidence (separate from Rust Q4)
 
 - Dedicated workflow [46936225955](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955) passed native C smoke, Emscripten WASM smoke, 9 Vitest files/53 tests, actual SuiteSparse AMD 3.3.4 Node integration, Q4 reduced-system benchmark and real Chromium module-Worker smoke. Artifact: [15637094800](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955/artifacts/15637094800).
 - A second independent workflow execution [46936832825](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936832825) also passed the full build, Node integration, Q4 benchmark and Chromium Worker smoke. Artifact: [15638815487](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936832825/artifacts/15638815487).
