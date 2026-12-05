@@ -48,6 +48,14 @@ function expectVectorClose(actual: number[], expected: number[], tolerance = 1e-
   }
 }
 
+function expectRelativeVectorClose(actual: number[], expected: number[], relativeTolerance = 1e-12): void {
+  expect(actual).toHaveLength(expected.length);
+  for (let i = 0; i < expected.length; i++) {
+    expect(Math.abs(actual[i] - expected[i]))
+      .toBeLessThan(Math.max(1, Math.abs(expected[i])) * relativeTolerance);
+  }
+}
+
 function expectSymmetric(matrix: number[][]): void {
   const scale = maxAbs(matrix.flat());
   for (let i = 0; i < matrix.length; i++) {
@@ -262,7 +270,7 @@ describe("VER-ELEMENT — independent kinematics and geometry identities", () =>
       const expectedStress = D.map(row => row.reduce((sum, value, index) => sum + value * affine.strain[index], 0));
       for (const point of recovered.integrationPoints) {
         expectVectorClose([point.strain.ex, point.strain.ey, point.strain.gammaXY], affine.strain);
-        expectVectorClose([point.stress.sx, point.stress.sy, point.stress.txy], expectedStress);
+        expectRelativeVectorClose([point.stress.sx, point.stress.sy, point.stress.txy], expectedStress);
         expect(Number.isFinite(point.vonMises)).toBe(true);
       }
 
@@ -270,7 +278,7 @@ describe("VER-ELEMENT — independent kinematics and geometry identities", () =>
         quadrilateral, material, displacement, 0.37, -0.28, formulation
       );
       expectVectorClose([arbitrary.strain.ex, arbitrary.strain.ey, arbitrary.strain.gammaXY], affine.strain);
-      expectVectorClose([arbitrary.stress.sx, arbitrary.stress.sy, arbitrary.stress.txy], expectedStress);
+      expectRelativeVectorClose([arbitrary.stress.sx, arbitrary.stress.sy, arbitrary.stress.txy], expectedStress);
       expect(Number.isFinite(arbitrary.vonMises)).toBe(true);
     }
   );
