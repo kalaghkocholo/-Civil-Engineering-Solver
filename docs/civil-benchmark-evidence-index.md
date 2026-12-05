@@ -137,7 +137,7 @@ The larger same-model/same-load browser comparison used Rust faer sparse LLT and
 | 16×16 | 256 | 578 | 10,089 | 0.0039790 |
 | 24×24 | 576 | 1,250 | 22,617 | 0.0110845 |
 
-The comparison includes nodal displacements, support reactions, Gauss-point stress/strain components, von Mises stress, strain energy, element area and Jacobian, and global force/moment residuals. The same browser workflow passed on Chromium, Firefox and WebKit. Plane-stress MMS uses the same standard Q4 formulation; the four-level relative L2 error difference was at most about (3.8\times10^{-13}). For plane-strain, Rust B-bar and TypeScript standard Q4 are different formulations, so only monotone error reduction and observed convergence order are compared—not pointwise equality.
+The comparison includes nodal displacements, support reactions, Gauss-point stress/strain components, von Mises stress, strain energy, element area and Jacobian, and global force/moment residuals. The same browser workflow passed on Chromium, Firefox and WebKit. Plane-stress MMS uses the same standard Q4 formulation; the four-level relative L2 error difference was at most about 3.8 × 10⁻¹³. For plane-strain, Rust B-bar and TypeScript standard Q4 are different formulations, so only monotone error reduction and observed convergence order are compared—not pointwise equality.
 
 Timing evidence is descriptive only: Rust kernel time excludes Worker round-trip while TypeScript timing includes synchronous assembly, factorization, solve and recovery. No general speedup claim is made. The earlier CalculiX IC6 S4/CPS4 reconstruction is a different model and is **not** counted as matched parity.
 
@@ -148,13 +148,19 @@ Timing evidence is descriptive only: Rust kernel time excludes Worker round-trip
 | One-element unit-square uniaxial plane-stress patch; 72 scalar comparisons | [47520476118](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47520476118) | `c56a938eb3bcedf83d37c0112a7c726c938f619b` | Completed / success; CalculiX 2.21; artifact [15932369233](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47520476118/artifacts/15932369233) |
 
 The same Q4/CPS4 geometry, material ((E=210) GPa, (
-u=0.3), thickness 0.01 m), nodal loads and supports were used. The maximum normalized difference was 0.30000000003 of the allowed tolerance; maximum absolute displacement difference was (4.2857\times10^{-13}) m and CalculiX relative force-balance error was (1.7457\times10^{-14}). The eight CalculiX integration-point records were compared with the constant Civil/analytical patch field. This is a one-element differential patch only; it does not qualify multi-element CalculiX parity.
+u=0.3), thickness 0.01 m), nodal loads and supports were used. The maximum normalized difference was 0.30000000003 of the allowed tolerance; maximum absolute displacement difference was 4.2857 × 10⁻¹³ m and CalculiX relative force-balance error was 1.7457 × 10⁻¹⁴. The eight CalculiX integration-point records were compared with the constant Civil/analytical patch field. This is a one-element differential patch only; it does not qualify multi-element CalculiX parity.
 
 Ordinary CI for the final code commit: [47520476254](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47520476254), completed / success; 105 test files passed, 757 tests passed, 7 skipped; TypeScript validation and production bundle passed.
 
 A matched third-party CalculiX case is now complete for this single-element patch; multi-element CalculiX and Abaqus/ANSYS comparisons remain open. The broad commercial comparison remains scheduled after all verification stages. This gate is not experimental validation or Production qualification.
 
-## 5. Ordinary CI evidence
+## 5. Stage I — experimental validation candidate screening (not yet validated)
+
+The initial source screen is documented in [experimental-validation-dataset-screening-fa.md](experimental-validation-dataset-screening-fa.md). The leading candidate is Mendeley Data V2, [DOI 10.17632/p5tknb3tkm.2](https://doi.org/10.17632/p5tknb3tkm.2), with CC BY 4.0: an open-hole plate under quasi-static axial tension with 24 strain-rosette locations and three load levels. Before adoption, the raw archive must be inspected for exact specimen geometry, material/thickness, supports/load path, rosette orientation and calibration, and measurement uncertainty. The accompanying 54,013-node Abaqus field is simulation data, not experimental truth. No Validation result has been produced.
+
+The ETH Zürich Plate Tensile Test dataset is a second candidate because its ReadMe describes force/displacement/strain-gauge CSVs and full-field DIC data, but asynchronous DIC/strain acquisition, inconsistent DIC sampling, unresolved specimen/simulation geometry differences and unverified license/uncertainty details currently prevent adoption. The Liverpool thesis provides six repeated strain-gauge sets and parameter uncertainty ranges, but the public values are presented in figures rather than a raw CSV. MIT Lab 4 provides a useful specimen/test description but not the raw measured strain table.
+
+## 6. Ordinary CI evidence
 
 | Workflow run | Commit | Result | Scope |
 |---|---|---|---|
@@ -173,7 +179,7 @@ A matched third-party CalculiX case is now complete for this single-element patc
 
 The current CI workflow ignores Markdown/documentation-only changes. This index and the other governance documents therefore do not require a new numerical CI run.
 
-## 6. Rust/WASM second-engine P0–P5 feasibility evidence
+## 7. Rust/WASM second-engine P0–P5 feasibility evidence
 
 ### P0 — sparse library and target smoke
 
@@ -225,7 +231,7 @@ The current CI workflow ignores Markdown/documentation-only changes. This index 
 - **Near-incompressible distorted-mesh B-bar MMS:** [Rust run 46956793115](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46956793115), artifact [15646986998](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46956793115/artifacts/15646986998), passed 38 native tests, wasm32 release, Node Worker and real Chromium Worker. The divergence-free exact field was solved on a smoothly warped unit-square mesh (warp amplitudes +0.08/-0.06), with `nu=0.30, 0.45, 0.49, 0.499` and 2/4/8/16 divisions. Final displacement L2 orders ranged from 1.996101 to 1.996626; the fine-mesh displacement error ratio `nu=0.499 / nu=0.30` was 0.995345, below the 1.10 regression threshold. Displacement, Gauss strain/stress, energy and volumetric-strain errors decreased monotonically; residual and force/moment imbalance remained within test limits. Ordinary CI [46956793059](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46956793059) passed 629 tests, 7 intentionally gated skips and the production bundle. This is case-bounded verification, not universal locking qualification.
 - The full-domain Jacobian regression and pinned-lockfile native/WASM/Chromium workflow passed in [Rust run 46935220132](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46935220132): 33 Rust tests passed, wasm32 release build and Chromium Worker passed. Contract tolerance/quantity parity and the local browser build script passed in [Rust run 46935491360](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46935491360): 34 Rust tests, locked wasm32 build, Node Worker and real Chromium Worker passed; artifact [15637301972](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46935491360/artifacts/15637301972). Still open: more severe/skew/trapezoidal mesh families, independent stress/energy references, production CSP/non-root base path and resource qualification. Keep production registration disabled.
 
-## 7. SuiteSparse AMD C/WASM ordering evidence (separate from Rust Q4)
+## 8. SuiteSparse AMD C/WASM ordering evidence (separate from Rust Q4)
 
 - Dedicated workflow [46936225955](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955) passed native C smoke, Emscripten WASM smoke, 9 Vitest files/53 tests, actual SuiteSparse AMD 3.3.4 Node integration, Q4 reduced-system benchmark and real Chromium module-Worker smoke. Artifact: [15637094800](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936225955/artifacts/15637094800).
 - A second independent workflow execution [46936832825](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936832825) also passed the full build, Node integration, Q4 benchmark and Chromium Worker smoke. Artifact: [15638815487](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46936832825/artifacts/15638815487).
@@ -251,7 +257,7 @@ For a 144-DOF structured graph Laplacian plus identity, AMD/RCM total times were
 
 **Decision:** retain the current ordering default; AMD remains optional/experimental. Worker-inclusive timing, larger and irregular Q4 meshes, peak memory, cross-run stability, production CSP/non-root base path and broader qualification remain open.
 
-## 7. Reproduction entry points
+## 9. Reproduction entry points
 
 Run the standard code-health gate from the repository root:
 
@@ -271,7 +277,7 @@ Primary reproduction specifications:
 - `docs/q4-q8-cook-membrane-evidence-2026-11-30.md`
 - `docs/benchmark-comparison-matrix.md`
 
-## 8. Evidence retention and release packaging
+## 10. Evidence retention and release packaging
 
 1. Preserve the exact source commit, workflow run, artifact ID, input parameters, mesh family, material, boundary conditions, solver/preconditioner and tolerances.
 2. Download artifacts before their 90-day expiry when they are required for a release or qualification record.
@@ -281,7 +287,7 @@ Primary reproduction specifications:
 6. Re-run a benchmark only when source, input, dependency, runner or protocol changes materially, or when the artifact is missing/expired and the evidence is needed.
 7. Do not repeatedly poll completed runs or launch CI for documentation-only changes.
 
-## 9. Open evidence gaps
+## 11. Open evidence gaps
 
 - A single controlled archive/reproducibility manifest that bundles input model, mesh, dependencies, environment, solver settings, raw results and hashes is not yet implemented.
 - Some benchmark documents have workflow/artifact references but do not yet share one machine-readable metadata schema.
@@ -291,7 +297,7 @@ Primary reproduction specifications:
 - Q9 remains a comparison kernel; its evidence does not establish a general Q9 solver.
 - No controlled experimental validation dataset is indexed.
 
-## 10. Change control
+## 12. Change control
 
 Whenever a new benchmark or evidence workflow is added:
 - add its problem definition and QoI to the catalogue;
