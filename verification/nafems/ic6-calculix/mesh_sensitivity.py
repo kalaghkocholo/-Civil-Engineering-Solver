@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve().parent
 R0, R1 = 10.0, 11.0
 LOAD = -5.0e6 / math.sqrt(2.0)
 TARGET = -53.2
-LEVELS = [(16, 2), (32, 4), (64, 8)]
+LEVELS = [(16, 2), (32, 4), (64, 8), (128, 16)]
 
 
 def node_id(k, j, nrad):
@@ -118,6 +118,37 @@ def map_xy(coords, point):
             if abs(xyz[0] - x) < 2e-5 and abs(xyz[1] - y) < 2e-5]
 
 
+def parse_dat_integration_stresses(path):
+    """Parse CalculiX *EL PRINT S rows: element, integration point, six stresses."""
+    lines = path.read_text(errors="replace").splitlines()
+    header = next((i for i, line in enumerate(lines)
+                   if re.search(r"stresses\s*\(elem,\s*integ\.pnt\.", line, re.I)), None)
+    if header is None:
+        raise RuntimeError(str(path.name) + ": integration-point stress heading not found")
+    rows = []
+    number = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][+-]?\d+)?$")
+    for line in lines[header + 1:]:
+        fields = line.split()
+        if len(fields) < 8:
+            if rows and (not fields or not fields[0].lstrip("+-").isdigit()):
+                break
+            continue
+        if not fields[0].isdigit() or not fields[1].isdigit():
+            if rows:
+                break
+            continue
+        vals = fields[:8]
+        if not all(number.match(v) for v in vals):
+            continue
+        vals = [v.replace("D", "E").replace("d", "e") for v in vals]
+        rows.append({"element": int(vals[0]), "integration_point": int(vals[1]),
+                     "SXX": float(vals[2]), "SYY": float(vals[3]),
+                     "SZZ": float(vals[4]), "SXY": float(vals[5]),
+                     "SXZ": float(vals[6]), "SYZ": float(vals[7])})
+    if not rows:
+        raise RuntimeError(str(path.name) + ": no integration-point stress rows parsed")
+    return rows
+
 def run_level(nth, nrad):
     job = f"ic6_s4_mesh_{nth}x{nrad}"
     nodes, elements, edge0, edge45, target_id, loaded_id = make_deck(nth, nrad, job)
@@ -140,13 +171,23 @@ def run_level(nth, nrad):
     if not vals:
         raise RuntimeError(f"{job}: no SYY result mapped to target D")
     target_pa = sum(vals) / len(vals)
-    # The .dat S listing is retained for direct integration-point inspection.
-    dat_text = (HERE / f"{job}.dat").read_text(errors="replace")
+    dat_path = HERE / f"{job}.dat"
+    dat_rows = parse_dat_integration_stresses(dat_path)
+    adjacent_elements = [eid for eid, conn in enumerate(elements, 1) if target_id in conn]
+    adjacent_rows = [row for row in dat_rows if row["element"] in adjacent_elements]
+    if not adjacent_rows:
+        raise RuntimeError(f"{job}: no integration-point stresses found in elements adjacent to D")
+    ip_syy = [row["SYY"] for row in adjacent_rows]
     dat_info = {
-        "file": f"{job}.dat",
-        "bytes": len(dat_text.encode()),
-        "contains_stress_listing": bool(re.search(r"stress", dat_text, re.I)),
-        "output_type": "EL PRINT S: integration-point stress values",
+        "file": dat_path.name,
+        "bytes": dat_path.stat().st_size,
+        "parsed_integration_point_rows": len(dat_rows),
+        "elements_adjacent_to_D": adjacent_elements,
+        "adjacent_D_integration_points": len(adjacent_rows),
+        "adjacent_D_Syy_MPa_min": min(ip_syy) / 1e6,
+        "adjacent_D_Syy_MPa_max": max(ip_syy) / 1e6,
+        "adjacent_D_Syy_MPa_mean": sum(ip_syy) / len(ip_syy) / 1e6,
+        "output_type": "Parsed *EL PRINT S integration-point stresses",
     }
     return {
         "mesh_nth_nrad": [nth, nrad],
@@ -160,6 +201,7 @@ def run_level(nth, nrad):
         "reference_Syy_MPa": TARGET,
         "relative_difference_percent": abs(target_pa/1e6 - TARGET) / abs(TARGET) * 100,
         "integration_point_output": dat_info,
+        "FRD_minus_adjacent_IP_mean_MPa": target_pa / 1e6 - dat_info["adjacent_D_Syy_MPa_mean"],
         "job_finished": True,
     }
 
