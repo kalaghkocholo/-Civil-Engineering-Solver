@@ -1,0 +1,74 @@
+# S235 DIC dataset — Stage I pilot integration
+
+**Status:** importer and model adapter added; experimental validation not yet run.  
+**Dataset:** Tröger, Hartmann, Anton & Wessels (2024), *Digital image correlation measurement of linear elastic steel specimen*, Zenodo, DOI [10.5281/zenodo.11257192](https://doi.org/10.5281/zenodo.11257192), CC BY 4.0.  
+**Related paper:** Anton et al. (2025), DOI [10.1186/s40323-025-00285-7](https://doi.org/10.1186/s40323-025-00285-7).
+
+## 1. Scope and provenance
+
+This is a static, linear-elastic, two-dimensional pilot dataset for the S235 steel specimen. The archive contains raw DIC displacements, interpolated displacements, Q8 node coordinates, Q8 element incidences, specimen/geometry images, a MATLAB interpolation script and MCMC calibration samples.
+
+The archive is stored separately from the source repository. The importer accepts the four CSV texts as inputs; it does not embed or redistribute the dataset.
+
+## 2. Import contract
+
+Source CSV columns:
+
+- Node coordinates: `node ID`, `x-coordinate [mm]`, `y-coordinate [mm]`.
+- Q8 incidences: `element ID`, `node 1` through `node 8`.
+- DIC displacement files: `x-coordinate [mm]`, `y-coordinate [mm]`, `x-displacement [mm]`, `y-displacement [mm]`.
+
+The adapter in `src/fem/datasets/s235-dic.ts`:
+
+1. checks required columns, finite numeric values, unique integer IDs and eight distinct valid connectivity nodes;
+2. converts coordinates and displacements from mm to m for Civil's SI solver contract;
+3. maps each interpolated DIC point to a Q8 node using the published coordinates (with a serialization tolerance of (10^{-8}) mm);
+4. retains raw DIC points in the measured window (0\le x\le80) mm and (0\le y\le20) mm separately from interpolated data;
+5. exposes source counts and does not infer boundary conditions or material constants.
+
+## 3. Dataset audit already performed
+
+The stored archive passed ZIP integrity checking. Its canonical CSV files contain:
+
+| Quantity | Count |
+|---|---:|
+| Q8 mesh nodes | 1,332 |
+| Q8 elements | 400 |
+| Interpolated DIC points | 1,124 |
+| Raw DIC points | 5,475 |
+| Raw DIC points in the measured rectangular window | 5,244 |
+
+The 1,124 interpolated coordinates coincide with Q8 mesh nodes in the measured region. Three copies of the interpolated CSV in the archive have identical content; the importer should be given the canonical `20231116_displacements_interpolated.csv` file only.
+
+A preliminary topology audit found eight distinct nodes per element, valid connectivity, no orphan nodes, consistent shared midside nodes and no non-manifold edges. A 5×5 sampled Jacobian check was positive for every element; this sampled check is not a proof of positivity everywhere.
+
+## 4. Boundary-condition gate — do not bypass
+
+The paper describes the specimen as clamped on the left and pulled axially on the right, with free upper/lower boundaries and a free hole boundary. It also describes a simplified transfer of the traction to the right end of the parallel section. However, the exact correspondence between those physical boundaries and the dataset's Q8 element-edge IDs must be confirmed against the paper's model figure and the mesh before solving.
+
+The adapter therefore requires the caller to provide explicit support nodes and loaded Q8 element-edge records. It intentionally has no default support set, no default loaded edge, and no default material values.
+
+The paper reports a maximum traction of 106.26 N/mm². This is 106.26 MPa, or (1.0626\times10^8) Pa in Civil's SI input. The specimen thickness reported in the dataset is 3.05 mm (0.00305 m). A nominal force estimate based on uniform traction over a 20.05 mm by 3.05 mm section is about 6.50 kN; this is a consistency estimate, not a substitute for checking the paper's precise load-transfer definition.
+
+Plane stress is a plausible first modeling assumption for the thin plate with free faces, but the experimental section does not explicitly identify its 2D formulation. Record plane stress as an assumption, not as an experimentally established fact.
+
+## 5. Material and calibration data
+
+The archive's MCMC samples are calibration/posterior samples, not independently certified material-property measurements. The importer does not silently choose their means as the Civil material input. Any selected (E), (\nu), and thickness must be recorded with provenance and a sensitivity study.
+
+The paper's heuristic displacement-weight parameters are not actual instrument-noise certification. Do not label them as measured DIC uncertainty.
+
+## 6. Validation protocol after boundary mapping
+
+The first run should be a reproducibility benchmark against the published interpolated-data path, not independent validation. A stronger evaluation should keep spatially blocked raw DIC hold-out points out of calibration and compare Civil-predicted displacement at those locations. Random point splitting is not appropriate because nearby DIC observations are spatially correlated.
+
+Report at least separate (u_x) and (u_y) MAE/RMSE, normalized displacement error, solver residual, force and moment balance, mesh-quality status, and sensitivity to boundary-condition, material and plane-formulation assumptions. Do not claim experimental stress validation: this dataset does not provide an independently measured stress field.
+
+The dataset represents one final static loading stage. It does not validate dynamic response, plasticity, fracture, contact or large-deformation behavior.
+
+## 7. Status labels
+
+- **Implemented:** CSV import adapter, SI conversion, interpolated-point-to-node matching and explicit-BC Q8 model factory.
+- **Test added:** synthetic adapter tests for units, coordinate mapping, raw-window filtering and explicit boundary-condition requirement.
+- **Not yet tested in CI:** these new tests have not been run in this change.
+- **Not yet validated:** no S235 Civil solution or experimental hold-out comparison has been completed.
