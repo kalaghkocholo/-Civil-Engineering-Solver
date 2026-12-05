@@ -72,10 +72,38 @@ jobs:
                 path: public/wasm
                 destination: suitesparse-amd-wasm
 
+  calculix-ic6:
+    docker:
+      - image: cimg/python:3.13
+    resource_class: small
+    working_directory: ~/project
+    steps:
+      - checkout
+      - run:
+          name: Install CalculiX solver
+          command: |
+            sudo apt-get update -qq
+            sudo apt-get install --yes calculix-ccx
+            dpkg-query -W -f='calculix-ccx ${Version}\n' calculix-ccx
+      - run:
+          name: Run independent IC6 shell and membrane analyses
+          command: |
+            python3 verification/nafems/ic6-calculix/run_calculix_ic6.py
+      - when:
+          condition: always
+          steps:
+            - store_artifacts:
+                path: verification/nafems/ic6-calculix
+                destination: calculix-ic6-evidence
+
 workflows:
   civil-main:
     jobs:
       - civil-verify:
+          filters:
+            branches:
+              only: main
+      - calculix-ic6:
           filters:
             branches:
               only: main
