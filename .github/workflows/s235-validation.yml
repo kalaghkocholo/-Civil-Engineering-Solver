@@ -1,0 +1,58 @@
+name: S235 experimental reproducibility benchmark
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/fem/datasets/s235-*.ts"
+      - "src/fem/datasets/s235-*.test.ts"
+      - ".github/workflows/s235-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: s235-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  s235-reproducibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Download canonical public Zenodo CSV files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .s235-data
+          base="https://zenodo.org/api/records/11257192/files"
+          curl --fail --location --retry 3 "$base/20231116_fem_node_coordinate.csv/content" -o .s235-data/20231116_fem_node_coordinate.csv
+          curl --fail --location --retry 3 "$base/20231116_fem_element_incidences.csv/content" -o .s235-data/20231116_fem_element_incidences.csv
+          curl --fail --location --retry 3 "$base/20231116_displacements_interpolated.csv/content" -o .s235-data/20231116_displacements_interpolated.csv
+          curl --fail --location --retry 3 "$base/20231116_displacements_raw.csv/content" -o .s235-data/20231116_displacements_raw.csv
+          cd .s235-data
+          printf '%s  %s\n' \
+            "51b7dcf3408ec1da3bddb9ac8489815b" "20231116_fem_node_coordinate.csv" \
+            "478776b1b33216ea81e0ef77ca17830d" "20231116_fem_element_incidences.csv" \
+            "9a1bdb04f59cd80916cdee8643571b4d" "20231116_displacements_interpolated.csv" \
+            "867fb774ac8dc7d57078ec4e395a34ca" "20231116_displacements_raw.csv" | md5sum --check
+      - name: Run S235 Q8 solve and DIC comparison
+        env:
+          S235_DATA_DIR: .s235-data
+          S235_REPORT_PATH: s235-validation-report.json
+        run: npx vitest run src/fem/datasets/s235-pilot.integration.test.ts --reporter=verbose
+      - name: Upload numerical validation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s235-validation-report
+          path: s235-validation-report.json
+          if-no-files-found: ignore

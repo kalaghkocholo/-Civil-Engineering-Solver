@@ -1,6 +1,6 @@
 # S235 DIC dataset — Stage I pilot integration
 
-**Status:** importer and model adapter added; experimental validation not yet run.  
+**Status:** importer, guarded Q8 pilot runner and automated reproducibility benchmark are implemented; the latest benchmark result is tracked by the S235 Validation workflow and its JSON artifact.  
 **Dataset:** Tröger, Hartmann, Anton & Wessels (2024), *Digital image correlation measurement of linear elastic steel specimen*, Zenodo, DOI [10.5281/zenodo.11257192](https://doi.org/10.5281/zenodo.11257192), CC BY 4.0.  
 **Related paper:** Anton et al. (2025), DOI [10.1186/s40323-025-00285-7](https://doi.org/10.1186/s40323-025-00285-7).
 
@@ -48,7 +48,7 @@ The paper describes the specimen as clamped on the left and pulled axially on th
 
 The general importer still requires explicit boundary conditions and has no hidden defaults. The S235 pilot module supplies a dataset-specific guarded mapping only after checking audited element-edge IDs, boundary-node counts and vertical extents. It fixes all 17 nodes on x = -20 mm in both in-plane DOFs and applies the reported +x traction to the eight Q8 edges on x = 80 mm.
 
-The paper reports a maximum traction of 106.26 N/mm². This is 106.26 MPa, or (1.0626\times10^8) Pa in Civil's SI input. The specimen thickness reported in the dataset is 3.05 mm (0.00305 m). A nominal force estimate based on uniform traction over a 20.05 mm by 3.05 mm section is about 6.50 kN; this is a consistency estimate, not a substitute for checking the paper's precise load-transfer definition.
+The paper reports a maximum traction of 106.26 N/mm². This is 106.26 MPa, or (1.0626\times10^8) Pa in Civil's SI input. The specimen thickness reported in the dataset is 3.05 mm (0.00305 m). For the actual mapped mesh edge (20.00 mm high) and 3.05 mm thickness, the integrated resultant is 6,481.86 N (6.48186 kN). The 20.05 mm specimen-width estimate is not the load resultant for the mapped mesh edge.
 
 Plane stress is a plausible first modeling assumption for the thin plate with free faces, but the experimental section does not explicitly identify its 2D formulation. Record plane stress as an assumption, not as an experimentally established fact.
 
@@ -99,4 +99,5 @@ The dataset represents one final static loading stage. It does not validate dyna
 
 برای اجرای بازتولیدپذیر اولیه، خواص مرجع ماده از میانگین نمونه‌های پسین فایل MCMC مشتق شده‌اند: E ≈ 185.864 GPa و ν ≈ 0.26098؛ ضخامت 3.05 mm است. این مقادیر خواص گواهی‌شدهٔ مستقل نیستند و باید همراه با منشأ کالیبراسیون و تحلیل حساسیت گزارش شوند. فرمول‌بندی plane stress نیز فرض مدل‌سازی این پایلوت است، نه گزاره‌ای صریح در بخش آزمایش مقاله.
 
-**وضعیت این تغییر:** نگاشت اجرایی و runner اضافه شده‌اند؛ تست‌های کمکی افزوده شده‌اند؛ اجرای واقعی S235 و مقایسه با DIC تا اجرای runner روی آرشیو و ثبت نتایج، «انجام‌نشده» محسوب می‌شود. این تغییر هنوز منتظر CI است.
+**وضعیت اجرای واقعی:** workflow اختصاصی `S235 experimental reproducibility benchmark` روی شاخهٔ main اجرا می‌شود. این workflow چهار CSV اصلی Zenodo را دانلود و checksum آن‌ها را کنترل می‌کند، حل Q8 را بدون دور زدن گواهی مثبت بودن ژاکوبین اجرا می‌کند و گزارش JSON شامل خطای جابه‌جایی، باقیماندهٔ حل‌گر، تعادل نیرو/ممان و کیفیت مش را به‌عنوان artifact ذخیره می‌کند. نتیجهٔ نهایی فقط پس از موفقیت workflow و بررسی artifact قابل اعلام است. این benchmark بازتولیدپذیری روی دادهٔ درون‌یابی‌شده است؛ اعتبارسنجی مستقل با نقاط خامِ کنارگذاشته‌شده همچنان مرحله‌ای جداگانه است.
+\n\n## 10. اجرای بازتولیدپذیر خودکار\n\nWorkflow مستقل `.github/workflows/s235-validation.yml` فقط با تغییر فایل‌های S235 یا اجرای دستی فعال می‌شود. داده‌ها از رکورد عمومی Zenodo دریافت و با MD5 منتشرشده کنترل می‌شوند؛ هیچ فایل داده‌ای در مخزن کپی نمی‌شود. گزارش عددی به‌صورت artifact با نام `s235-validation-report` منتشر می‌شود. در صورت نامعتبر یا نامطمئن بودن گواهی ژاکوبین، شکست حل‌گر، خطای تعادل یا خطای آزمون، workflow باید ناموفق بماند؛ گزینهٔ `allowUncertainJacobian` عمداً فعال نشده است.\n
