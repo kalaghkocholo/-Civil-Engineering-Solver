@@ -396,9 +396,11 @@ function trainingOnlyJointLoadMaterialCalibration(
         }
       }
     }
-    const candidates = [...coarse, ...cache.entries()]
-      .filter(item => Array.isArray(item) ? item[0].startsWith(alpha.toFixed(8) + ":") : true)
-      .map(item => Array.isArray(item) ? item[1] as ProfileResult : item as ProfileResult);
+    const candidates = [...coarse];
+    const prefix = alpha.toFixed(8) + ":";
+    for (const [key, value] of cache.entries()) {
+      if (key.startsWith(prefix)) candidates.push(value);
+    }
     const best = candidates.reduce((current, value) =>
       value.objectiveWeighted < current.objectiveWeighted ? value : current
     );
@@ -631,6 +633,8 @@ export type S235SpatialCalibrationResult = {
     holdoutSpatialBands: ReturnType<typeof spatialBandMetrics>;
     rigidBodyResidual: ReturnType<typeof rigidBodyResidualDiagnostic>;
     boundaryLoadSensitivity: ReturnType<typeof trainingOnlyLoadProfileSensitivity>;
+    jointLoadMaterialCalibration: ReturnType<typeof trainingOnlyJointLoadMaterialCalibration>;
+    jointLoadMaterialSensitivity: ReturnType<typeof jointLoadMaterialSensitivity>;
   };
   trainingMetrics: ReturnType<typeof metrics>;
   holdoutMetrics: ReturnType<typeof metrics>;
@@ -919,6 +923,18 @@ export function calibrateS235SpatialHoldout(data: S235DICImport): S235SpatialCal
   const boundaryLoadSensitivity = trainingOnlyLoadProfileSensitivity(
     data, training.observations, optimum.E, optimum.nu, trainingPredictions
   );
+  const jointLoadMaterialCalibration = trainingOnlyJointLoadMaterialCalibration(
+    data, training.observations
+  );
+  const jointLoadMaterialSensitivity = jointLoadMaterialSensitivity(
+    data, training.observations, {
+      alpha: jointLoadMaterialCalibration.selectedAlpha,
+      E_Pa: jointLoadMaterialCalibration.E_Pa,
+      nu: jointLoadMaterialCalibration.nu,
+      K_Pa: jointLoadMaterialCalibration.K_Pa,
+      G_Pa: jointLoadMaterialCalibration.G_Pa
+    }
+  );
 
   // The Hold-out block is first mapped and scored only after the fit and diagnostics are frozen.
   const holdout = prepareObservations(data.nodes, data.elements, partition.holdout);
@@ -995,7 +1011,9 @@ export function calibrateS235SpatialHoldout(data: S235DICImport): S235SpatialCal
       trainingSpatialBands: spatialBandMetrics(trainingPredictions),
       holdoutSpatialBands: spatialBandMetrics(holdoutPredictions),
       rigidBodyResidual,
-      boundaryLoadSensitivity
+      boundaryLoadSensitivity,
+      jointLoadMaterialCalibration,
+      jointLoadMaterialSensitivity
     },
     trainingMetrics,
     holdoutMetrics,
