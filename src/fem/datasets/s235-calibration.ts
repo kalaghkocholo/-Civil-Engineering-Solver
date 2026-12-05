@@ -27,6 +27,8 @@ const ZERO_Q8 = Array(16).fill(0) as [
   number, number, number, number, number, number, number, number
 ];
 
+export type S235SpatialSplitBounds = { trainingXMaxMm: number; holdoutXMinMm: number; bufferWidthMm: number };
+
 export type S235SpatialPartition = {
   training: S235DisplacementPoint[];
   embargo: S235DisplacementPoint[];
@@ -36,9 +38,10 @@ export type S235SpatialPartition = {
 
 export function splitS235RawDICSpatially(
   points: S235DisplacementPoint[],
-  boundaries = S235_SPATIAL_SPLIT
+  boundaries: S235SpatialSplitBounds = S235_SPATIAL_SPLIT
 ): S235SpatialPartition {
-  if (!(boundaries.trainingXMaxMm < boundaries.holdoutXMinMm)) {
+  if (!(boundaries.trainingXMaxMm < boundaries.holdoutXMinMm)
+    || Math.abs((boundaries.holdoutXMinMm - boundaries.trainingXMaxMm) - boundaries.bufferWidthMm) > 1e-9) {
     throw new Error("S235 spatial split requires a positive embargo gap between training and hold-out.");
   }
   const training: S235DisplacementPoint[] = [];
