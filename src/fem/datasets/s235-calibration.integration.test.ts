@@ -34,11 +34,18 @@ describe.skipIf(!dataDir)("S235 spatially separated training/hold-out calibratio
     expect(result.split.holdoutEvaluated).toBeGreaterThan(0);
     expect(result.split.trainingMappingCoverage).toBeGreaterThan(0.99);
     expect(result.split.holdoutMappingCoverage).toBeGreaterThan(0.99);
-    expect(result.calibration.nuAtLowerBound || result.calibration.nuAtUpperBound
-      || result.calibration.EAtLowerBound || result.calibration.EAtUpperBound).toBe(true);
     expect(result.assessment.status).toBe("insufficient_evidence");
     expect(result.calibration.E_Pa).toBeGreaterThanOrEqual(result.calibration.E_bounds_Pa.min);
     expect(result.calibration.E_Pa).toBeLessThanOrEqual(result.calibration.E_bounds_Pa.max);
+    expect(result.calibration.K_Pa).toBeGreaterThanOrEqual(result.calibration.K_bounds_Pa.min);
+    expect(result.calibration.K_Pa).toBeLessThanOrEqual(result.calibration.K_bounds_Pa.max);
+    expect(result.calibration.G_Pa).toBeGreaterThanOrEqual(result.calibration.G_bounds_Pa.min);
+    expect(result.calibration.G_Pa).toBeLessThanOrEqual(result.calibration.G_bounds_Pa.max);
+    expect(result.calibration.weightingScalesMm.ux).toBe(0.0401);
+    expect(result.calibration.weightingScalesMm.uy).toBe(0.0017);
+    expect(Number.isFinite(result.diagnostics.sensitivity.weightedColumnCorrelation)).toBe(true);
+    expect(result.diagnostics.trainingSpatialBands.length).toBeGreaterThan(0);
+    expect(result.diagnostics.holdoutSpatialBands.length).toBeGreaterThan(0);
     expect(result.calibration.nu).toBeGreaterThanOrEqual(result.calibration.nu_bounds.min);
     expect(result.calibration.nu).toBeLessThanOrEqual(result.calibration.nu_bounds.max);
     expect(result.calibration.profileEvaluations).toBeGreaterThanOrEqual(5);
@@ -47,5 +54,5 @@ describe.skipIf(!dataDir)("S235 spatially separated training/hold-out calibratio
     expect(Number.isFinite(result.holdoutMetrics.ux.rmseMm)).toBe(true);
     expect(Number.isFinite(result.holdoutMetrics.uy.rmseMm)).toBe(true);
     expect(result.solver.relativeResidual).toBeLessThan(1e-8);
-  }, 30000);
+  }, 120000);
 });

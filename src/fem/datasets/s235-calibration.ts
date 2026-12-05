@@ -10,15 +10,32 @@ export const S235_SPATIAL_SPLIT = {
   bufferWidthMm: 8
 } as const;
 
+// These are the rectangular parameter bounds used in the S235 reference study.
+// E and nu are derived quantities; their admissible interval is coupled, not rectangular.
 export const S235_CALIBRATION_BOUNDS = {
+  KMinPa: 100e9,
+  KMaxPa: 200e9,
+  GMinPa: 60e9,
+  GMaxPa: 100e9,
   EMinPa: 150e9,
-  EMaxPa: 257.143e9,
+  EMaxPa: 257.14285714285714e9,
   nuMin: 0.125,
-  nuMax: 0.3636
+  nuMax: 0.36363636363636365
+} as const;
+
+// Effective component scales reported for the experimental S235 FEMU weighting.
+// The source paper explicitly cautions that these are weighting-derived scales,
+// not independently measured instrument-noise standard deviations.
+export const S235_DIC_WEIGHTING_SCALES = {
+  uxSigmaMm: 0.0401,
+  uySigmaMm: 0.0017,
+  source: "Anton et al. (2025), Section 6.3; covariance derived from NLS-FEM weights"
 } as const;
 
 const REFERENCE_E_PA = 200e9;
 const FIXED_THICKNESS_M = 0.00305;
+const SIGMA_UX_M = S235_DIC_WEIGHTING_SCALES.uxSigmaMm / 1000;
+const SIGMA_UY_M = S235_DIC_WEIGHTING_SCALES.uySigmaMm / 1000;
 const MAPPING_MATERIAL: PlaneStressMaterial2D = {
   id: "s235-geometric-map-only", E: REFERENCE_E_PA, nu: 0.3, thickness: FIXED_THICKNESS_M
 };
@@ -71,6 +88,8 @@ export function splitS235RawDICSpatially(
 type PreparedObservation = {
   nodeIds: Q8Element2D["nodes"];
   shape: number[];
+  xMm: number;
+  yMm: number;
   ux: number;
   uy: number;
 };
@@ -113,6 +132,8 @@ function prepareObservations(
         mapped = {
           nodeIds: element.nodeIds,
           shape: q8ShapeFunctions(state.naturalCoordinates.xi, state.naturalCoordinates.eta),
+          xMm: point.x * 1000,
+          yMm: point.y * 1000,
           ux: point.ux,
           uy: point.uy
         };
@@ -127,10 +148,19 @@ function prepareObservations(
   return { observations, skipped };
 }
 
+type PredictedObservation = {
+  predictedUx: number;
+  predictedUy: number;
+  observedUx: number;
+  observedUy: number;
+  xMm: number;
+  yMm: number;
+};
+
 function predict(
   observations: PreparedObservation[],
   displacement: Record<string, { ux: number; uy: number }>
-): Array<{ predictedUx: number; predictedUy: number; observedUx: number; observedUy: number }> {
+): PredictedObservation[] {
   return observations.map(observation => {
     let predictedUx = 0, predictedUy = 0;
     for (let i = 0; i < 8; i++) {
@@ -139,11 +169,15 @@ function predict(
       predictedUx += observation.shape[i] * value.ux;
       predictedUy += observation.shape[i] * value.uy;
     }
-    return { predictedUx, predictedUy, observedUx: observation.ux, observedUy: observation.uy };
+    return {
+      predictedUx, predictedUy,
+      observedUx: observation.ux, observedUy: observation.uy,
+      xMm: observation.xMm, yMm: observation.yMm
+    };
   });
 }
 
-function metrics(values: ReturnType<typeof predict>) {
+function metrics(values: PredictedObservation[]) {
   if (!values.length) throw new Error("S235 metric calculation requires at least one evaluated point.");
   const uxErrors = values.map(value => value.predictedUx - value.observedUx);
   const uyErrors = values.map(value => value.predictedUy - value.observedUy);
@@ -153,6 +187,7 @@ function metrics(values: ReturnType<typeof predict>) {
     return {
       maeMm: errors.reduce((sum, value) => sum + Math.abs(value), 0) / errors.length * 1000,
       rmseMm: Math.sqrt(sumSquares / errors.length) * 1000,
+      meanErrorMm: errors.reduce((sum, value) => sum + value, 0) / errors.length * 1000,
       normalizedL2: referenceNorm > 0 ? Math.sqrt(sumSquares) / referenceNorm : null
     };
   };
@@ -162,17 +197,78 @@ function metrics(values: ReturnType<typeof predict>) {
     + uyErrors.reduce((sum, value) => sum + value * value, 0));
   const combinedReference = Math.sqrt(values.reduce((sum, value) =>
     sum + value.observedUx * value.observedUx + value.observedUy * value.observedUy, 0));
+  const weightedRmsSigma = Math.sqrt(values.reduce((sum, value) =>
+    sum + ((value.predictedUx - value.observedUx) / SIGMA_UX_M) ** 2
+      + ((value.predictedUy - value.observedUy) / SIGMA_UY_M) ** 2, 0) / (2 * values.length));
   return {
     count: values.length,
     ux, uy,
-    combinedNormalizedL2: combinedReference > 0 ? combinedError / combinedReference : null
+    combinedNormalizedL2: combinedReference > 0 ? combinedError / combinedReference : null,
+    weightedRmsSigma
+  };
+}
+
+function spatialBandMetrics(values: PredictedObservation[], widthMm = 8) {
+  const bands = new Map<number, PredictedObservation[]>();
+  for (const value of values) {
+    const lower = Math.floor(value.xMm / widthMm) * widthMm;
+    const bucket = bands.get(lower) ?? [];
+    bucket.push(value);
+    bands.set(lower, bucket);
+  }
+  return [...bands.entries()].sort((a, b) => a[0] - b[0]).map(([xMinMm, band]) => {
+    const ux = band.map(value => value.predictedUx - value.observedUx);
+    const uy = band.map(value => value.predictedUy - value.observedUy);
+    const rmse = (errors: number[]) =>
+      Math.sqrt(errors.reduce((sum, error) => sum + error * error, 0) / errors.length) * 1000;
+    const bias = (errors: number[]) =>
+      errors.reduce((sum, error) => sum + error, 0) / errors.length * 1000;
+    return {
+      xMinMm,
+      xMaxMm: xMinMm + widthMm,
+      count: band.length,
+      uxRmseMm: rmse(ux),
+      uyRmseMm: rmse(uy),
+      uxMeanErrorMm: bias(ux),
+      uyMeanErrorMm: bias(uy)
+    };
+  });
+}
+
+function admissibleEBounds(nu: number) {
+  const eMin = Math.max(
+    3 * (1 - 2 * nu) * S235_CALIBRATION_BOUNDS.KMinPa,
+    2 * (1 + nu) * S235_CALIBRATION_BOUNDS.GMinPa
+  );
+  const eMax = Math.min(
+    3 * (1 - 2 * nu) * S235_CALIBRATION_BOUNDS.KMaxPa,
+    2 * (1 + nu) * S235_CALIBRATION_BOUNDS.GMaxPa
+  );
+  if (!(eMin <= eMax)) throw new Error(`S235 nu=${nu} has no admissible E within the reference K/G bounds.`);
+  return { min: eMin, max: eMax };
+}
+
+function elasticModuliFromEnu(E: number, nu: number) {
+  return {
+    K: E / (3 * (1 - 2 * nu)),
+    G: E / (2 * (1 + nu))
+  };
+}
+
+function elasticParametersFromKG(K: number, G: number) {
+  return {
+    E: 9 * K * G / (3 * K + G),
+    nu: (3 * K - 2 * G) / (2 * (3 * K + G))
   };
 }
 
 type ProfileResult = {
   nu: number;
   E: number;
-  objectiveM2: number;
+  K: number;
+  G: number;
+  objectiveWeighted: number;
+  objectiveUnweightedM2: number;
   referenceScale: number;
 };
 
@@ -194,15 +290,39 @@ export type S235SpatialCalibrationResult = {
   calibration: {
     E_Pa: number;
     nu: number;
+    K_Pa: number;
+    G_Pa: number;
     E_bounds_Pa: { min: number; max: number };
+    E_bounds_at_optimum_Pa: { min: number; max: number };
+    K_bounds_Pa: { min: number; max: number };
+    G_bounds_Pa: { min: number; max: number };
     nu_bounds: { min: number; max: number };
-    objectiveRmseMm: number;
+    objectiveWeightedRmsSigma: number;
+    objectiveUnweightedRmseMm: number;
+    weightingScalesMm: { ux: number; uy: number; interpretation: string };
     profileEvaluations: number;
-    nuAtLowerBound: boolean;
-    nuAtUpperBound: boolean;
-    EAtLowerBound: boolean;
-    EAtUpperBound: boolean;
-    profile: Array<{ nu: number; E_Pa: number; trainingRmseMm: number }>;
+    KAtLowerBound: boolean;
+    KAtUpperBound: boolean;
+    GAtLowerBound: boolean;
+    GAtUpperBound: boolean;
+    profile: Array<{
+      nu: number; E_Pa: number; K_Pa: number; G_Pa: number;
+      E_min_Pa: number; E_max_Pa: number;
+      trainingWeightedRmsSigma: number; trainingRmseMm: number;
+    }>;
+  };
+  diagnostics: {
+    sensitivity: {
+      parameterization: "log(K), log(G)";
+      method: string;
+      weightedColumnNorms: { logK: number; logG: number };
+      weightedColumnCorrelation: number | null;
+      collinearityIndex: number | null;
+      singularValues: [number, number];
+      conditionNumber: number | null;
+    };
+    trainingSpatialBands: ReturnType<typeof spatialBandMetrics>;
+    holdoutSpatialBands: ReturnType<typeof spatialBandMetrics>;
   };
   trainingMetrics: ReturnType<typeof metrics>;
   holdoutMetrics: ReturnType<typeof metrics>;
@@ -219,11 +339,77 @@ export type S235SpatialCalibrationResult = {
   limitations: string[];
 };
 
+function solveAtMaterial(
+  data: S235DICImport,
+  boundary: ReturnType<typeof createS235PilotBoundary>,
+  E: number,
+  nu: number
+) {
+  const model = createS235Q8Model(data, {
+    E, nu, thickness: FIXED_THICKNESS_M
+  }, { supports: boundary.supports, edgeTractions: boundary.edgeTractions });
+  return solveQ8_2D(model, "plane-stress", {
+    maxDof: 3000, ordering: "rcm", integrationOrder: 3, boundaryIntegrationOrder: 3
+  });
+}
+
+function weightedSensitivity(
+  data: S235DICImport,
+  boundary: ReturnType<typeof createS235PilotBoundary>,
+  observations: PreparedObservation[],
+  optimum: ProfileResult
+) {
+  const relativeStep = 0.01;
+  const predictFor = (K: number, G: number) => {
+    const { E, nu } = elasticParametersFromKG(K, G);
+    const solution = solveAtMaterial(data, boundary, E, nu);
+    return predict(observations, solution.displacement);
+  };
+  const kMinus = Math.max(S235_CALIBRATION_BOUNDS.KMinPa, optimum.K * (1 - relativeStep));
+  const kPlus = Math.min(S235_CALIBRATION_BOUNDS.KMaxPa, optimum.K * (1 + relativeStep));
+  const gMinus = Math.max(S235_CALIBRATION_BOUNDS.GMinPa, optimum.G * (1 - relativeStep));
+  const gPlus = Math.min(S235_CALIBRATION_BOUNDS.GMaxPa, optimum.G * (1 + relativeStep));
+  const pKm = predictFor(kMinus, optimum.G);
+  const pKp = predictFor(kPlus, optimum.G);
+  const pGm = predictFor(optimum.K, gMinus);
+  const pGp = predictFor(optimum.K, gPlus);
+  const deltaK = Math.log(kPlus / kMinus);
+  const deltaG = Math.log(gPlus / gMinus);
+  const jK: number[] = [];
+  const jG: number[] = [];
+  for (let i = 0; i < observations.length; i++) {
+    jK.push((pKp[i].predictedUx - pKm[i].predictedUx) / deltaK / SIGMA_UX_M);
+    jK.push((pKp[i].predictedUy - pKm[i].predictedUy) / deltaK / SIGMA_UY_M);
+    jG.push((pGp[i].predictedUx - pGm[i].predictedUx) / deltaG / SIGMA_UX_M);
+    jG.push((pGp[i].predictedUy - pGm[i].predictedUy) / deltaG / SIGMA_UY_M);
+  }
+  const dot = (a: number[], b: number[]) => a.reduce((sum, value, i) => sum + value * b[i], 0);
+  const normK2 = dot(jK, jK), normG2 = dot(jG, jG), cross = dot(jK, jG);
+  const normK = Math.sqrt(normK2), normG = Math.sqrt(normG2);
+  const correlation = normK > 0 && normG > 0 ? cross / (normK * normG) : null;
+  const trace = normK2 + normG2;
+  const discriminant = Math.sqrt(Math.max(0, (normK2 - normG2) ** 2 + 4 * cross * cross));
+  const lambdaMax = Math.max(0, (trace + discriminant) / 2);
+  const lambdaMin = Math.max(0, (trace - discriminant) / 2);
+  const singularMax = Math.sqrt(lambdaMax);
+  const singularMin = Math.sqrt(lambdaMin);
+  return {
+    parameterization: "log(K), log(G)" as const,
+    method: "Finite-difference Training-only prediction Jacobian, standardized by the published component weighting scales.",
+    weightedColumnNorms: { logK: normK, logG: normG },
+    weightedColumnCorrelation: correlation,
+    collinearityIndex: correlation === null || Math.abs(correlation) >= 1
+      ? null : 1 / Math.sqrt(1 - correlation * correlation),
+    singularValues: [singularMax, singularMin] as [number, number],
+    conditionNumber: singularMin > 0 ? singularMax / singularMin : null
+  };
+}
+
 /**
- * Calibrate E and nu using only the pre-registered left training region.
- * For each nu, E is profiled analytically because the linear-elastic displacement
- * field scales as 1/E under fixed traction. The right spatial block is evaluated
- * only after the parameters have been frozen.
+ * Calibrate only on the pre-registered left Training region.
+ * The search respects the original rectangular K/G parameter domain and uses
+ * paper-reported component-specific weighting scales. Hold-out data are not
+ * mapped or inspected until the fitted material parameters are frozen.
  */
 export function calibrateS235SpatialHoldout(data: S235DICImport): S235SpatialCalibrationResult {
   const partition = splitS235RawDICSpatially(data.rawMeasuredRegion);
@@ -237,43 +423,48 @@ export function calibrateS235SpatialHoldout(data: S235DICImport): S235SpatialCal
   const evaluateNu = (nu: number): ProfileResult => {
     const cached = profileCache.get(nu);
     if (cached) return cached;
-    const model = createS235Q8Model(data, {
-      E: REFERENCE_E_PA, nu, thickness: FIXED_THICKNESS_M
-    }, { supports: boundary.supports, edgeTractions: boundary.edgeTractions });
-    const solution = solveQ8_2D(model, "plane-stress", {
-      maxDof: 3000, ordering: "rcm", integrationOrder: 3, boundaryIntegrationOrder: 3
-    });
+    const eBounds = admissibleEBounds(nu);
+    const solution = solveAtMaterial(data, boundary, REFERENCE_E_PA, nu);
     const values = predict(training.observations, solution.displacement);
-    const dotPredObs = values.reduce((sum, value) =>
-      sum + value.predictedUx * value.observedUx + value.predictedUy * value.observedUy, 0);
-    const dotPredPred = values.reduce((sum, value) =>
-      sum + value.predictedUx * value.predictedUx + value.predictedUy * value.predictedUy, 0);
+    const dotPredObs =
+      values.reduce((sum, value) =>
+        sum + value.predictedUx * value.observedUx / (SIGMA_UX_M * SIGMA_UX_M)
+          + value.predictedUy * value.observedUy / (SIGMA_UY_M * SIGMA_UY_M), 0);
+    const dotPredPred =
+      values.reduce((sum, value) =>
+        sum + value.predictedUx * value.predictedUx / (SIGMA_UX_M * SIGMA_UX_M)
+          + value.predictedUy * value.predictedUy / (SIGMA_UY_M * SIGMA_UY_M), 0);
     if (!(dotPredObs > 0) || !(dotPredPred > 0)) {
-      throw new Error("S235 training calibration produced a non-positive displacement scale.");
+      throw new Error("S235 weighted Training calibration produced a non-positive displacement scale.");
     }
-    const minScale = REFERENCE_E_PA / S235_CALIBRATION_BOUNDS.EMaxPa;
-    const maxScale = REFERENCE_E_PA / S235_CALIBRATION_BOUNDS.EMinPa;
-    const scale = Math.max(minScale, Math.min(maxScale, dotPredObs / dotPredPred));
-    const sumSquares = values.reduce((sum, value) =>
+    const unconstrainedScale = dotPredObs / dotPredPred;
+    const minScale = REFERENCE_E_PA / eBounds.max;
+    const maxScale = REFERENCE_E_PA / eBounds.min;
+    const scale = Math.max(minScale, Math.min(maxScale, unconstrainedScale));
+    const E = REFERENCE_E_PA / scale;
+    const { K, G } = elasticModuliFromEnu(E, nu);
+    const weightedSumSquares = values.reduce((sum, value) =>
+      sum + ((scale * value.predictedUx - value.observedUx) / SIGMA_UX_M) ** 2
+        + ((scale * value.predictedUy - value.observedUy) / SIGMA_UY_M) ** 2, 0);
+    const unweightedSumSquares = values.reduce((sum, value) =>
       sum + (scale * value.predictedUx - value.observedUx) ** 2
         + (scale * value.predictedUy - value.observedUy) ** 2, 0);
     const result = {
-      nu,
-      E: REFERENCE_E_PA / scale,
-      referenceScale: scale,
-      objectiveM2: sumSquares / (2 * values.length)
+      nu, E, K, G, referenceScale: scale,
+      objectiveWeighted: weightedSumSquares / (2 * values.length),
+      objectiveUnweightedM2: unweightedSumSquares / (2 * values.length)
     };
     profileCache.set(nu, result);
     return result;
   };
 
-  const coarse = Array.from({ length: 5 }, (_, index) =>
+  const coarse = Array.from({ length: 9 }, (_, index) =>
     S235_CALIBRATION_BOUNDS.nuMin
-      + (S235_CALIBRATION_BOUNDS.nuMax - S235_CALIBRATION_BOUNDS.nuMin) * index / 4
+      + (S235_CALIBRATION_BOUNDS.nuMax - S235_CALIBRATION_BOUNDS.nuMin) * index / 8
   ).map(evaluateNu);
   let bestIndex = 0;
   for (let i = 1; i < coarse.length; i++) {
-    if (coarse[i].objectiveM2 < coarse[bestIndex].objectiveM2) bestIndex = i;
+    if (coarse[i].objectiveWeighted < coarse[bestIndex].objectiveWeighted) bestIndex = i;
   }
   let left = coarse[Math.max(0, bestIndex - 1)].nu;
   let right = coarse[Math.min(coarse.length - 1, bestIndex + 1)].nu;
@@ -282,8 +473,8 @@ export function calibrateS235SpatialHoldout(data: S235DICImport): S235SpatialCal
     let c = right - ratio * (right - left);
     let d = left + ratio * (right - left);
     let fc = evaluateNu(c), fd = evaluateNu(d);
-    for (let iteration = 0; iteration < 10; iteration++) {
-      if (fc.objectiveM2 <= fd.objectiveM2) {
+    for (let iteration = 0; iteration < 12; iteration++) {
+      if (fc.objectiveWeighted <= fd.objectiveWeighted) {
         right = d; d = c; fd = fc;
         c = right - ratio * (right - left); fc = evaluateNu(c);
       } else {
@@ -294,49 +485,64 @@ export function calibrateS235SpatialHoldout(data: S235DICImport): S235SpatialCal
   }
   const candidates = [...coarse, ...profileCache.values()];
   const optimum = candidates.reduce((best, value) =>
-    value.objectiveM2 < best.objectiveM2 ? value : best
+    value.objectiveWeighted < best.objectiveWeighted ? value : best
   );
-  const nuAtLowerBound = Math.abs(optimum.nu - S235_CALIBRATION_BOUNDS.nuMin) < 1e-8;
-  const nuAtUpperBound = Math.abs(optimum.nu - S235_CALIBRATION_BOUNDS.nuMax) < 1e-8;
-  const EAtLowerBound = Math.abs(optimum.E - S235_CALIBRATION_BOUNDS.EMinPa) < 1;
-  const EAtUpperBound = Math.abs(optimum.E - S235_CALIBRATION_BOUNDS.EMaxPa) < 1;
-  const parameterAtBound = nuAtLowerBound || nuAtUpperBound || EAtLowerBound || EAtUpperBound;
+  const tolerance = 1e-7;
+  const KAtLowerBound = Math.abs(optimum.K - S235_CALIBRATION_BOUNDS.KMinPa) <= S235_CALIBRATION_BOUNDS.KMinPa * tolerance;
+  const KAtUpperBound = Math.abs(optimum.K - S235_CALIBRATION_BOUNDS.KMaxPa) <= S235_CALIBRATION_BOUNDS.KMaxPa * tolerance;
+  const GAtLowerBound = Math.abs(optimum.G - S235_CALIBRATION_BOUNDS.GMinPa) <= S235_CALIBRATION_BOUNDS.GMinPa * tolerance;
+  const GAtUpperBound = Math.abs(optimum.G - S235_CALIBRATION_BOUNDS.GMaxPa) <= S235_CALIBRATION_BOUNDS.GMaxPa * tolerance;
+  const parameterAtBound = KAtLowerBound || KAtUpperBound || GAtLowerBound || GAtUpperBound;
   const profile = [...profileCache.values()]
     .sort((a, b) => a.nu - b.nu)
-    .map(value => ({
-      nu: value.nu,
-      E_Pa: value.E,
-      trainingRmseMm: Math.sqrt(value.objectiveM2) * 1000
-    }));
+    .map(value => {
+      const bounds = admissibleEBounds(value.nu);
+      return {
+        nu: value.nu,
+        E_Pa: value.E,
+        K_Pa: value.K,
+        G_Pa: value.G,
+        E_min_Pa: bounds.min,
+        E_max_Pa: bounds.max,
+        trainingWeightedRmsSigma: Math.sqrt(value.objectiveWeighted),
+        trainingRmseMm: Math.sqrt(value.objectiveUnweightedM2) * 1000
+      };
+    });
 
-  // Re-solve at the frozen training-only parameter estimate before touching hold-out observations.
-  const finalModel = createS235Q8Model(data, {
-    E: optimum.E, nu: optimum.nu, thickness: FIXED_THICKNESS_M
-  }, { supports: boundary.supports, edgeTractions: boundary.edgeTractions });
-  const finalSolution = solveQ8_2D(finalModel, "plane-stress", {
-    maxDof: 3000, ordering: "rcm", integrationOrder: 3, boundaryIntegrationOrder: 3
-  });
-  const trainingMetrics = metrics(predict(training.observations, finalSolution.displacement));
+  // Freeze the Training-only estimate and solve once before opening Hold-out observations.
+  const finalSolution = solveAtMaterial(data, boundary, optimum.E, optimum.nu);
+  const trainingPredictions = predict(training.observations, finalSolution.displacement);
+  const trainingMetrics = metrics(trainingPredictions);
+  const sensitivity = weightedSensitivity(data, boundary, training.observations, optimum);
 
-  // Do not map or inspect hold-out displacement values until the training-only
-  // parameters have been selected and the final Q8 solution has been frozen.
+  // The Hold-out block is first mapped and scored only after the fit and diagnostics are frozen.
   const holdout = prepareObservations(data.nodes, data.elements, partition.holdout);
   if (!holdout.observations.length) {
     throw new Error("S235 spatial calibration has no mappable hold-out points.");
   }
-  const holdoutMetrics = metrics(predict(holdout.observations, finalSolution.displacement));
+  const holdoutPredictions = predict(holdout.observations, finalSolution.displacement);
+  const holdoutMetrics = metrics(holdoutPredictions);
+  const sensitivityWeak = sensitivity.conditionNumber === null
+    || !Number.isFinite(sensitivity.conditionNumber)
+    || sensitivity.conditionNumber > 1e6
+    || (sensitivity.weightedColumnCorrelation !== null
+      && Math.abs(sensitivity.weightedColumnCorrelation) > 0.995);
   const assessmentReasons: string[] = [];
   if (parameterAtBound) {
-    assessmentReasons.push("At least one calibrated material parameter reached a pre-set search bound; parameter identification is not demonstrated to be interior/stable.");
+    assessmentReasons.push("At least one calibrated K/G parameter reached a pre-registered bound; interior parameter identification is not demonstrated.");
+  }
+  if (sensitivityWeak) {
+    assessmentReasons.push("The Training-only weighted sensitivity Jacobian is singular or poorly conditioned; K and G are not separately identified with adequate local stability.");
   }
   if (training.skipped > 0) {
     assessmentReasons.push(`${training.skipped} Training raw DIC points could not be mapped to the Q8 mesh and were excluded from fitting.`);
   }
+  assessmentReasons.push("The source paper documents raw-DIC outliers and a lateral displacement component potentially caused by eccentric clamping; this implementation reports residuals but does not yet fit extra boundary/nuisance parameters or apply a robust loss.");
   assessmentReasons.push("The hold-out is a spatial block from the same specimen and DIC acquisition, not an independent experiment or specimen.");
   assessmentReasons.push("No quantitative acceptance thresholds for prediction errors were pre-registered; the metrics are reported without a pass/fail accuracy claim.");
 
   return {
-    method: "training-only profiled nonlinear least squares: coarse nu grid + golden-section refinement; analytical E profiling",
+    method: "Training-only component-weighted profiled nonlinear least squares; original rectangular K/G bounds; coarse nu grid + golden-section refinement; analytical scale profiling",
     formulation: "plane-stress",
     split: {
       trainingPoints: partition.training.length,
@@ -353,20 +559,36 @@ export function calibrateS235SpatialHoldout(data: S235DICImport): S235SpatialCal
     calibration: {
       E_Pa: optimum.E,
       nu: optimum.nu,
+      K_Pa: optimum.K,
+      G_Pa: optimum.G,
       E_bounds_Pa: { min: S235_CALIBRATION_BOUNDS.EMinPa, max: S235_CALIBRATION_BOUNDS.EMaxPa },
+      E_bounds_at_optimum_Pa: admissibleEBounds(optimum.nu),
+      K_bounds_Pa: { min: S235_CALIBRATION_BOUNDS.KMinPa, max: S235_CALIBRATION_BOUNDS.KMaxPa },
+      G_bounds_Pa: { min: S235_CALIBRATION_BOUNDS.GMinPa, max: S235_CALIBRATION_BOUNDS.GMaxPa },
       nu_bounds: { min: S235_CALIBRATION_BOUNDS.nuMin, max: S235_CALIBRATION_BOUNDS.nuMax },
-      objectiveRmseMm: Math.sqrt(optimum.objectiveM2) * 1000,
+      objectiveWeightedRmsSigma: Math.sqrt(optimum.objectiveWeighted),
+      objectiveUnweightedRmseMm: Math.sqrt(optimum.objectiveUnweightedM2) * 1000,
+      weightingScalesMm: {
+        ux: S235_DIC_WEIGHTING_SCALES.uxSigmaMm,
+        uy: S235_DIC_WEIGHTING_SCALES.uySigmaMm,
+        interpretation: "Paper-reported effective NLS-FEM weighting scales; not independently measured DIC sensor noise."
+      },
       profileEvaluations: profileCache.size,
-      nuAtLowerBound,
-      nuAtUpperBound,
-      EAtLowerBound,
-      EAtUpperBound,
+      KAtLowerBound,
+      KAtUpperBound,
+      GAtLowerBound,
+      GAtUpperBound,
       profile
+    },
+    diagnostics: {
+      sensitivity,
+      trainingSpatialBands: spatialBandMetrics(trainingPredictions),
+      holdoutSpatialBands: spatialBandMetrics(holdoutPredictions)
     },
     trainingMetrics,
     holdoutMetrics,
     assessment: {
-      status: parameterAtBound ? "insufficient_evidence" : "spatial_holdout_evaluated",
+      status: "insufficient_evidence",
       reasons: assessmentReasons
     },
     solver: {
@@ -376,10 +598,12 @@ export function calibrateS235SpatialHoldout(data: S235DICImport): S235SpatialCal
       solverDofs: finalSolution.dofAccounting.solverDofs
     },
     limitations: [
-      "Hold-out observations were not used for parameter fitting or selection.",
+      "Hold-out observations were not used for parameter fitting, sensitivity analysis, or selection.",
       "The hold-out is spatially separated within the same specimen and DIC acquisition; it is not an independent experiment or independent specimen.",
       "The 8 mm embargo band is excluded from both fitting and final hold-out scoring.",
-      "The plane-stress model, thickness, traction, support mapping and parameter bounds are fixed assumptions.",
+      "The paper-reported component weighting scales are effective calibration scales, not measured sensor-noise standard deviations.",
+      "The source paper documents raw-DIC outliers and possible eccentric-clamping lateral displacement; no robust loss or nuisance boundary parameters are yet included.",
+      "The plane-stress model, thickness, traction, support mapping and K/G parameter bounds are fixed assumptions.",
       "This deterministic fit does not provide Bayesian parameter uncertainty or validate an independent stress field."
     ]
   };
