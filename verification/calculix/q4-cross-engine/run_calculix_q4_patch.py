@@ -160,12 +160,12 @@ def parse_dat_table(path, quantity, keys):
 
 def parse_dat_nodal_table(path, quantity):
     """Parse CalculiX .dat nodal displacement or force rows (higher precision than FRD)."""
-    header_pattern = re.compile(rf"^\\s*{re.escape(quantity)}\\s*\\(", re.IGNORECASE)
+    header_pattern = re.compile(rf"^\s*{re.escape(quantity)}\s*\(", re.IGNORECASE)
     lines = path.read_text(errors="replace").splitlines()
     header = next((i for i, line in enumerate(lines) if header_pattern.search(line)), None)
     if header is None:
         raise RuntimeError(f"{path.name}: {quantity} nodal heading not found")
-    number = re.compile(r"^[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[EeDd][+-]?\\d+)?$")
+    number = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][+-]?\d+)?$")
     rows = {}
     for line in lines[header + 1:]:
         fields = line.split()
