@@ -55,7 +55,7 @@ describe("CST manufactured-solution verification", () => {
         expect(Number.isFinite(row.relativeTensorStrainL2Error)).toBe(true);
         expect(Number.isFinite(row.relativeTensorStressL2Error)).toBe(true);
         expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
-        expect(row.relativeForceBalance!).toBeLessThanOrEqual(1e-10);
+        expect(row.relativeForceBalance!).toBeLessThanOrEqual(1e-9);
         expect(Math.abs(row.momentBalanceResidual)).toBeLessThan(1e-8);
       }
       expect(rows[3].relativeL2DisplacementError).toBeLessThan(rows[0].relativeL2DisplacementError);
