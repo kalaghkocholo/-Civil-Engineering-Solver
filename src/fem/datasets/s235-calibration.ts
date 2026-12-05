@@ -244,7 +244,16 @@ function admissibleEBounds(nu: number) {
     3 * (1 - 2 * nu) * S235_CALIBRATION_BOUNDS.KMaxPa,
     2 * (1 + nu) * S235_CALIBRATION_BOUNDS.GMaxPa
   );
-  if (!(eMin <= eMax)) throw new Error(`S235 nu=${nu} has no admissible E within the reference K/G bounds.`);
+  const tolerance = Math.max(Math.abs(eMin), Math.abs(eMax)) * 1e-12;
+  if (eMin > eMax + tolerance) {
+    throw new Error(`S235 nu=${nu} has no admissible E within the reference K/G bounds.`);
+  }
+  // At the K/G rectangle's corner points, floating-point roundoff can reverse
+  // two mathematically equal E bounds by a few ulps. Collapse that interval.
+  if (eMin > eMax) {
+    const cornerValue = (eMin + eMax) / 2;
+    return { min: cornerValue, max: cornerValue };
+  }
   return { min: eMin, max: eMax };
 }
 
