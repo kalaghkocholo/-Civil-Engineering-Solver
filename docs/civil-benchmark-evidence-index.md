@@ -33,6 +33,7 @@ The same benchmark may have several runs. Prefer the latest run that matches the
 | Q4-SPARSE | Q4 sparse PCG versus sparse-direct Cholesky; three requested PCG tolerances on one fixed model | Displacement/reaction agreement, residual, equilibrium, runtime/fill and tolerance sensitivity | `src/fem/benchmarks/q4-sparse-solver-comparison.test.ts` | Selected SPD fixtures and one runner; peak memory not measured; tolerance study is case-specific |
 | Q4-ORDERING | Natural, RCM and simple minimum-degree ordering | Factor fill, residual, runtime and solution agreement | `src/fem/benchmarks/q4-sparse-ordering.test.ts` | Simple minimum-degree is not AMD; no universal ordering winner |
 | Q4-LOCKING | Standard Q4 versus EAS5 and Pian–Sumihara Q1/PS | Cook midpoint and slender-cantilever displacement errors | `src/fem/q4-eas5.test.ts`, `src/fem/q4-pian-sumihara.test.ts`; production review below | Only tested linear-elastic geometries; no universal locking cure |
+| Q4-ADAPTIVE-ESTIMATOR | Q4-only ZZ/SPR plus equilibrium, interior/material-interface traction jumps and Neumann residuals | MMS true-stress error effectivity; Kirsch fine-reference element-ranking correlation; near-hole error capture and budget-matched marking | `src/fem/q4-stress-error.test.ts`, `src/fem/q4-residual-error.test.ts`, `src/fem/benchmarks/q4-manufactured-solution.test.ts`, `src/fem/benchmarks/q4-adaptive-vs-uniform.test.ts` | `heuristic-not-certified`; no guaranteed upper bound, reliability constant or generalization to CST/Q8; adaptive is not universally superior |
 | Q8-MMS | Q8 plane stress and plane strain | Displacement L2, strain-energy and tensor-stress errors / exact manufactured field | `src/fem/benchmarks/q8-mms.test.ts`, `docs/q8-mms-stress-verification.md` | Exact smooth field; rates are descriptive, not GCI or experimental validation |
 | Q8-DISTORT | Q8 bilinear-angular, affine-skew, random, curved-top, parasitic internal-edge and tangential mesh families | Separate displacement/energy/stress errors, interpolant diagnostics, Jacobian quality and equilibrium | `docs/q8-distorted-mesh-research-and-verification-plan.md` | Families must remain separate; no universal distorted-mesh claim |
 | Q8-Q9-TANGENTIAL | Matched Q8/Q9 tangential-interior and tangential-boundary MMS | Five-level errors and 3×3/5×5 stiffness sensitivity | Same research plan, Section 8; code commit `44b6c9194ca1c412ee7c788056d5eccd02eb1937` | Q9 remains a comparison kernel, not a general production solver |
@@ -85,7 +86,8 @@ The latest Q8 crossed random ensemble artifact was confirmed present and unexpir
 
 | Study | Workflow run | Source commit | Result / retained evidence |
 |---|---|---|---|
-| Stage E analytic benchmark suite: Kirsch, Inglis, Lamé, cantilever, Cook membrane and L-shape | [47518050240](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47518050240) | `79a74aec81660786b4c6173eb65d1094629ffd0f` | Completed / success | Stage F solution verification; 104 files and 756 tests passed, 7 skipped; TypeScript and production bundle passed |
+| Stage E analytic benchmark suite: Kirsch, Inglis, Lamé, cantilever, Cook membrane and L-shape | [47518050240](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47518050240) | `79a74aec81660786b4c6173eb65d1094629ffd0f` | Completed / success | Stage G estimator/effectivity audit; 104 files and 756 tests passed, 7 skipped; TypeScript and production bundle passed |
+| [47518050240](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47518050240) | `79a74aec81660786b4c6173eb65d1094629ffd0f` | Completed / success | Stage F solution verification; 104 files and 756 tests passed, 7 skipped; TypeScript and production bundle passed |
 | [47516812750](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47516812750) | `9d49cf7e83751e2f58e8c2e80b78bb0c72ed6d82` | Completed / success; 104 test files passed, 754 tests passed, 7 skipped; TypeScript validation and production bundle passed |
 | Q4 locking evidence paired with the Stage E commit | [47516812709](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47516812709) | `9d49cf7e83751e2f58e8c2e80b78bb0c72ed6d82` | Completed / success; locking-study job and evidence upload passed |
 
@@ -103,6 +105,20 @@ Lamé four-level data (near-incompressible plane strain, EAS5) records maximum Q
 The PCG tolerance study on one fixed Q4 model compares requested tolerances (10^{-5}), (10^{-7}), (10^{-9}) with sparse-direct. Iterations are 12, 14 and 16; achieved residuals are (7.35\times10^{-6}), (7.69\times10^{-8}), (5.23\times10^{-10}); relative maximum displacement differences are (9.97\times10^{-7}), (6.84\times10^{-9}), (5.50\times10^{-11}).
 
 No Richardson extrapolation or GCI is claimed: local sampling, non-monotonic stress sequences, finite-domain references and asymptotic-range assumptions do not support a universal GCI across these cases. Adaptive Q4 retains an explicitly labelled area-based (hProxy), not a local mesh-size field. Stage F closes only the documented cases and verification metrics, not general mesh independence or qualification.
+
+### Stage G — estimator effectivity and adaptive-ranking evidence (2026-12-05)
+
+| Evidence | Workflow run | Source commit | Result / interpretation |
+|---|---|---|---|
+| Q4 residual/SPR estimator, manufactured-solution effectivity, Kirsch reference ranking, critical-zone marking and budget-matched adaptive/uniform comparisons | [47518050240](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47518050240) | `79a74aec81660786b4c6173eb65d1094629ffd0f` | Completed / success; 104 test files passed, 756 tests passed, 7 skipped; TypeScript and production bundle passed |
+
+Q4 MMS combined-estimator effectivity (estimator energy / exact stress-error energy) was approximately 4.57–5.13 on the regular family, 4.99–5.17 on the distorted plane-stress family and 5.45–5.69 on distorted plane-strain B-bar. The estimator therefore overestimates the exact stress error by a factor around 4.6–5.7 in these tested families. The ratio is reported as case-bounded behavior, not a reliability bound.
+
+For the Kirsch critical-zone marking study, Spearman ranking correlations against a same-family fine-Q4 reference ranged from 0.402 to 0.756. Selecting roughly half the indicator energy captured around 0.252–0.483 of the reference error energy. Budget-matched critical-zone refinement was better in some cases and worse in others. The adaptive-vs-uniform test explicitly preserves cases where uniform refinement has lower physical QoI error.
+
+The SPR-only Kirsch recovery effectivity (recovery difference / exact reference error) ranged approximately 0.285–0.666; it is a different quantity from the combined Q4 MMS estimator effectivity and must not be conflated. Residual decomposition tests separately cover element/body-force equilibrium, same-material interior traction jumps, material-interface traction jumps and Neumann boundary mismatch.
+
+The estimator is Q4-only and remains `heuristic-not-certified`, with `guaranteedUpperBound=false`. Singularity/data oscillation, equilibrated-stress reconstruction and a computable reliability constant remain omitted. This evidence does not extend to CST or Q8 and does not establish universal adaptive superiority.
 
 ## 4. Ordinary CI evidence
 
