@@ -144,7 +144,6 @@ function computeCSTErrorNorms(
     const area = Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) / 2;
     const numerical = result.elements[element.id].strain;
     const epsN: [number, number, number] = [numerical.ex, numerical.ey, numerical.gammaXY];
-    const numericalStress = result.elements[element.id].stress;
     for (const point of TRIANGLE_GAUSS) {
       const [n1, n2, n3] = point.barycentric;
       const x = n1 * a.x + n2 * b.x + n3 * c.x;
