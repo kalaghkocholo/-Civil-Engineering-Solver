@@ -634,7 +634,7 @@ export type S235SpatialCalibrationResult = {
     rigidBodyResidual: ReturnType<typeof rigidBodyResidualDiagnostic>;
     boundaryLoadSensitivity: ReturnType<typeof trainingOnlyLoadProfileSensitivity>;
     jointLoadMaterialCalibration: ReturnType<typeof trainingOnlyJointLoadMaterialCalibration>;
-    jointLoadMaterialSensitivity: ReturnType<typeof jointLoadMaterialSensitivity>;
+    jointLoadMaterialSensitivity: ReturnType<typeof computeJointLoadMaterialSensitivity>;
   };
   trainingMetrics: ReturnType<typeof metrics>;
   holdoutMetrics: ReturnType<typeof metrics>;
