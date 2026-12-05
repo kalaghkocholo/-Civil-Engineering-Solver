@@ -3,6 +3,7 @@ import type { S235DICImport } from "./s235-dic";
 import { createS235Q8Model } from "./s235-dic";
 import { solveQ8_2D, type Q8GlobalSolveResult } from "../q8-global";
 
+const FIXED_THICKNESS_M = 0.00305;
 const EDGE_NODE_POSITIONS = [[0, 1, 4], [1, 2, 5], [2, 3, 6], [3, 0, 7]] as const;
 
 export type Q8VerticalBoundaryAudit = {
@@ -47,9 +48,13 @@ function sameKeys(actual: string[], expected: string[]): boolean {
 }
 
 /** Dataset-specific BC mapping verified against the article's simplified geometry and archived Q8 mesh. */
-export function createS235PilotBoundary(data: S235DICImport): {
+export function createS235PilotBoundary(data: S235DICImport, loadGradient = 0): {
   audit: Q8VerticalBoundaryAudit; supports: Q8Support2D[]; edgeTractions: Q8EdgeTraction2D[];
+  appliedResultantN: number; loadGradient: number;
 } {
+  if (!Number.isFinite(loadGradient) || Math.abs(loadGradient) > 0.5) {
+    throw new Error("S235 load-gradient parameter must be finite and within [-0.5, 0.5].");
+  }
   const audit = identifyVerticalQ8BoundaryEdges(data.nodes, data.elements);
   if (Math.abs(audit.minX + 0.02) > 1e-10 || Math.abs(audit.maxX - 0.08) > 1e-10) throw new Error("S235 mesh horizontal extent differs from the audited simplified model [-20, 80] mm.");
   if (audit.leftEdges.length !== 8 || audit.rightEdges.length !== 8 || audit.leftNodeIds.length !== 17 || audit.rightNodeIds.length !== 17
@@ -62,10 +67,36 @@ export function createS235PilotBoundary(data: S235DICImport): {
   if (!close(Math.min(...leftY), -0.005) || !close(Math.max(...leftY), 0.025) || !close(Math.min(...rightY), 0) || !close(Math.max(...rightY), 0.02)) {
     throw new Error("S235 end-boundary vertical extents differ from the audited 30 mm clamp and 20 mm traction sections.");
   }
+  const edgeLoadGeometry = audit.rightEdges.map(({ element, edge }) => {
+    const elementRecord = data.elements.find(value => value.id === element);
+    if (!elementRecord) throw new Error(`S235 right boundary references missing element ${element}.`);
+    const edgeNodeIds = EDGE_NODE_POSITIONS[edge].map(position => elementRecord.nodes[position]);
+    const edgeNodes = edgeNodeIds.map(id => nodeById.get(id));
+    if (edgeNodes.some(node => !node)) throw new Error(`S235 right boundary edge ${element}:${edge} references a missing node.`);
+    const ys = (edgeNodes as Node2D[]).map(node => node.y);
+    const length = Math.max(...ys) - Math.min(...ys);
+    const midpointY = nodeById.get(elementRecord.nodes[EDGE_NODE_POSITIONS[edge][2]])!.y;
+    const centerY = (Math.min(...rightY) + Math.max(...rightY)) / 2;
+    const halfHeight = (Math.max(...rightY) - Math.min(...rightY)) / 2;
+    if (!(length > 0) || !(halfHeight > 0)) throw new Error("S235 right traction edge has invalid vertical geometry.");
+    const normalizedPosition = (midpointY - centerY) / halfHeight;
+    return { element, edge, length, normalizedPosition, rawFactor: 1 + loadGradient * normalizedPosition };
+  });
+  const totalLength = edgeLoadGeometry.reduce((sum, item) => sum + item.length, 0);
+  const weightedFactor = edgeLoadGeometry.reduce((sum, item) => sum + item.length * item.rawFactor, 0) / totalLength;
+  if (!(weightedFactor > 0)) throw new Error("S235 load-gradient profile has a non-positive resultant normalization.");
+  const edgeTractions = edgeLoadGeometry.map(({ element, edge, rawFactor }) => ({
+    id: `s235-right-traction-${element}-${edge}`, element, edge,
+    tx: 106.26e6 * rawFactor / weightedFactor, ty: 0
+  }));
+  const appliedResultantN = edgeTractions.reduce((sum, traction, index) =>
+    sum + traction.tx * edgeLoadGeometry[index].length * FIXED_THICKNESS_M, 0);
   return {
     audit,
     supports: audit.leftNodeIds.map(node => ({ node, ux: 0, uy: 0 })),
-    edgeTractions: audit.rightEdges.map(({ element, edge }) => ({ id: `s235-right-traction-${element}-${edge}`, element, edge, tx: 106.26e6, ty: 0 }))
+    edgeTractions,
+    appliedResultantN,
+    loadGradient
   };
 }
 
