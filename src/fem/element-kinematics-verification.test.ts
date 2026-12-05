@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Node2D, PlaneStressMaterial2D } from "../domain/model";
 import { computeCSTElementMatrices } from "./plane-stress-cst";
-import { computeQ4ElementMatrices, q4ShapeFunctions } from "./q4-element";
+import { computeQ4ElementMatrices, q4ShapeFunctionDerivatives, q4ShapeFunctions } from "./q4-element";
 
 const material: PlaneStressMaterial2D = {
   id: "element-kinematics-material",
@@ -141,4 +141,54 @@ describe("VER-ELEMENT — independent kinematics and geometry identities", () =>
     ];
     expect(() => computeQ4ElementMatrices(clockwise, material)).toThrow(/non-positive.*Jacobian/i);
   });
+
+  it("Q4 physical shape-function gradients agree with an independent finite-difference Jacobian", () => {
+    const element = computeQ4ElementMatrices(quadrilateral, material);
+    const h = 1e-6;
+    const map = (xi: number, eta: number) => {
+      const N = q4ShapeFunctions(xi, eta);
+      return [
+        N.reduce((sum, value, index) => sum + value * quadrilateral[index].x, 0),
+        N.reduce((sum, value, index) => sum + value * quadrilateral[index].y, 0)
+      ] as const;
+    };
+    for (const point of element.integrationPoints) {
+      const derivatives = q4ShapeFunctionDerivatives(point.xi, point.eta);
+      const xXi = quadrilateral.reduce((sum, node, i) => sum + derivatives.dXi[i] * node.x, 0);
+      const xEta = quadrilateral.reduce((sum, node, i) => sum + derivatives.dEta[i] * node.x, 0);
+      const yXi = quadrilateral.reduce((sum, node, i) => sum + derivatives.dXi[i] * node.y, 0);
+      const yEta = quadrilateral.reduce((sum, node, i) => sum + derivatives.dEta[i] * node.y, 0);
+      const detJ = xXi * yEta - xEta * yXi;
+      const [xPlusXi, yPlusXi] = map(point.xi + h, point.eta);
+      const [xMinusXi, yMinusXi] = map(point.xi - h, point.eta);
+      const [xPlusEta, yPlusEta] = map(point.xi, point.eta + h);
+      const [xMinusEta, yMinusEta] = map(point.xi, point.eta - h);
+      const fdXXi = (xPlusXi - xMinusXi) / (2 * h);
+      const fdYXi = (yPlusXi - yMinusXi) / (2 * h);
+      const fdXEta = (xPlusEta - xMinusEta) / (2 * h);
+      const fdYEta = (yPlusEta - yMinusEta) / (2 * h);
+      expect(point.determinantJ).toBeCloseTo(detJ, 11);
+      expect(fdXXi).toBeCloseTo(xXi, 8);
+      expect(fdYXi).toBeCloseTo(yXi, 8);
+      expect(fdXEta).toBeCloseTo(xEta, 8);
+      expect(fdYEta).toBeCloseTo(yEta, 8);
+      for (let node = 0; node < 4; node++) {
+        const dNdx = (yEta * derivatives.dXi[node] - yXi * derivatives.dEta[node]) / detJ;
+        const dNdy = (-xEta * derivatives.dXi[node] + xXi * derivatives.dEta[node]) / detJ;
+        expect(point.B[0][2 * node]).toBeCloseTo(dNdx, 11);
+        expect(point.B[1][2 * node + 1]).toBeCloseTo(dNdy, 11);
+      }
+    }
+  });
+
+  it("rejects a folded Q4 mapping whose Jacobian changes sign inside the parent square", () => {
+    const folded: [Node2D, Node2D, Node2D, Node2D] = [
+      { id: "a", x: 0, y: 0 },
+      { id: "b", x: 2, y: 0 },
+      { id: "c", x: 0, y: 1 },
+      { id: "d", x: 2, y: 1 }
+    ];
+    expect(() => computeQ4ElementMatrices(folded, material)).toThrow(/non-positive.*Jacobian/i);
+  });
+
 });
