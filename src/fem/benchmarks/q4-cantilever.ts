@@ -25,7 +25,9 @@ export type Q4CantileverStudyRow = {
   nodes: number;
   elements: number;
   dofs: number;
+  maximumElementEdgeLength: number;
   tipDeflection: number;
+  tipDeflectionRelativeChangeFromPrevious: number | null;
   analyticalTimoshenkoDeflection: number;
   relativeDeflectionError: number;
   forceBalance: number;
@@ -145,6 +147,17 @@ export function runQ4CantileverStudy(
   const rows = resolutions.map(resolution => {
     const model = createCantileverModel(resolution.divisionsX, resolution.divisionsY, options);
     const dofs = model.nodes.length * 2;
+    const nodeById = new Map(model.nodes.map(node => [node.id, node]));
+    let maximumElementEdgeLength = 0;
+    for (const element of model.elements) {
+      const vertices = element.nodes.map(id => nodeById.get(id));
+      if (vertices.some(node => !node)) throw new Error("Cantilever Q4 mesh references a missing node.");
+      const corners = vertices as [{x:number;y:number},{x:number;y:number},{x:number;y:number},{x:number;y:number}];
+      for (const [a, b] of [[0, 1], [1, 2], [2, 3], [3, 0]] as const) {
+        maximumElementEdgeLength = Math.max(maximumElementEdgeLength,
+          Math.hypot(corners[a].x - corners[b].x, corners[a].y - corners[b].y));
+      }
+    }
     const start = performance.now();
     const dense = dofs <= MAX_Q4_DENSE_DOF
       ? solveQ4_2D(model, "plane-stress", [], { elementFormulation: options.elementFormulation })
@@ -166,6 +179,7 @@ export function runQ4CantileverStudy(
       nodes: model.nodes.length,
       elements: model.elements.length,
       dofs,
+      maximumElementEdgeLength,
       tipDeflection,
       analyticalTimoshenkoDeflection: analyticalDeflection,
       relativeDeflectionError,
@@ -188,13 +202,19 @@ export function runQ4CantileverStudy(
     };
   });
 
+  const rowsWithMeshChanges = rows.map((row, index) => ({
+    ...row,
+    tipDeflectionRelativeChangeFromPrevious: index === 0 ? null
+      : Math.abs(row.tipDeflection - rows[index - 1].tipDeflection)
+        / Math.max(Math.abs(row.tipDeflection), Math.abs(rows[index - 1].tipDeflection), 1e-30)
+  }));
   return {
     assumptions: {
       reference: "Timoshenko beam approximation",
       shearCorrection: options.shearCorrection,
       elementFormulation: options.elementFormulation,
-      note: "Uniform end traction is compared with a 1D Timoshenko beam estimate. End effects, 2D elasticity, mesh locking and discretization error are not removed; this is a diagnostic trend study, not an exact-solution proof."
+      note: "Uniform end traction is compared with a 1D Timoshenko beam estimate. End effects, 2D elasticity, mesh locking and discretization error are not removed; this is a diagnostic trend study, not an exact-solution proof. Maximum physical Q4 edge length and successive tip-deflection changes are reported; monotonic convergence is not assumed."
     },
-    rows
+    rows: rowsWithMeshChanges
   };
 }

@@ -232,7 +232,9 @@ export type Q4KirschConvergenceStudy = {
   changes: Q4KirschConvergenceChange[];
   /** Dimensionless resolution proxy 1/sqrt(n_theta * n_radial), not a measured element diameter. */
   resolutionProxy: number[];
-  /** Least-squares log(error)-log(h) fit; null unless at least three valid levels are available. */
+  /** Measured maximum edge length in the first annular Q4 layer for each mesh. */
+  nearHoleCharacteristicSize: number[];
+  /** Least-squares log(error)-log(h) fit using the measured near-hole edge length. */
   observedOrder: ObservedOrderResult | null;
   observedOrderNote: string;
   note: string;
@@ -295,21 +297,47 @@ export function runQ4KirschConvergenceStudy(
   const resolutionProxy = resolutions.map(item =>
     1 / Math.sqrt(item.circumferentialDivisions * item.radialDivisions)
   );
+  const nearHoleCharacteristicSize = resolutions.map(resolution => {
+    const generated = generateQ4PlateWithCircularHole({
+      ...options,
+      circumferentialDivisions: resolution.circumferentialDivisions,
+      radialDivisions: resolution.radialDivisions
+    });
+    const nodeById = new Map(generated.model.nodes.map(node => [node.id, node]));
+    const count = resolution.circumferentialDivisions;
+    let maximumEdgeLength = 0;
+    for (let angular = 0; angular < count; angular++) {
+      const next = (angular + 1) % count;
+      const edgeIds = [
+        ["R0_" + angular, "R0_" + next],
+        ["R1_" + angular, "R1_" + next],
+        ["R0_" + angular, "R1_" + angular]
+      ] as const;
+      for (const [aId, bId] of edgeIds) {
+        const a = nodeById.get(aId), b = nodeById.get(bId);
+        if (!a || !b) throw new Error("Kirsch first-layer mesh is missing a boundary node.");
+        maximumEdgeLength = Math.max(maximumEdgeLength, Math.hypot(a.x - b.x, a.y - b.y));
+      }
+    }
+    return maximumEdgeLength;
+  });
   const canFitObservedOrder = rows.length >= 3
     && rows.every(row => Number.isFinite(row.rmsRelativeError) && row.rmsRelativeError > 0)
-    && resolutionProxy.every((value, index) => index === 0 || value < resolutionProxy[index - 1]);
+    && nearHoleCharacteristicSize.every((value, index) =>
+      Number.isFinite(value) && value > 0 && (index === 0 || value < nearHoleCharacteristicSize[index - 1]));
   const observedOrder = canFitObservedOrder
-    ? computeObservedOrder(resolutionProxy, rows.map(row => row.rmsRelativeError))
+    ? computeObservedOrder(nearHoleCharacteristicSize, rows.map(row => row.rmsRelativeError))
     : null;
   return {
     rows,
     changes,
     resolutionProxy,
+    nearHoleCharacteristicSize,
     observedOrder,
     observedOrderNote: observedOrder
-      ? "Diagnostic least-squares slope of log(RMS relative stress error) against log(1/sqrt(n_theta*n_radial)). This dimensionless resolution proxy is not a measured element diameter; the mesh is geometrically graded and the two refinement directions need not scale identically. Interpret the fitted order only as a trend for this fixed benchmark, sampling rule and tested range; it is not a convergence certificate."
+      ? "Diagnostic least-squares slope of log(RMS relative stress error) against log of the measured maximum edge length in the first annular Q4 layer. The global mesh is geometrically graded, so this local h does not characterize every element; interpret the fitted order only as a trend for this fixed benchmark, sampling rule and tested range, not as a convergence certificate."
       : "Observed order omitted: at least three strictly refining levels and finite positive RMS errors are required.",
-    note: "Each mesh is compared with the same infinite-domain Kirsch field at the same physical sampling ring. Pairwise changes compare samples at matching angular target indices, but each stress value is taken from its nearest Gauss point; reported sampling offsets, finite outer-boundary effects and polygonal-hole approximation remain. Relative changes are observed diagnostics, not proof of convergence, and are not required to decrease monotonically."
+    note: "Each mesh is compared with the same infinite-domain Kirsch field at the same physical sampling ring. The observed-order fit uses the measured maximum edge length in the first annular layer; the separate dimensionless resolution proxy is retained for reference. Pairwise changes compare matching angular target indices, but each stress value is taken from its nearest Gauss point; reported sampling offsets, finite outer-boundary effects and polygonal-hole approximation remain. Relative changes are diagnostics, not proof of convergence, and need not decrease monotonically."
   };
 }
 

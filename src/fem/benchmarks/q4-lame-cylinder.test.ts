@@ -38,6 +38,39 @@ describe("near-incompressible Lamé cylinder Q4 benchmark", () => {
     expect(() => lamePlaneStrainStresses(0.9, options)).toThrow(/innerRadius <= radius/);
   });
 
+  it("records four-level near-incompressible Lamé mesh sensitivity at fixed physical stress radii", () => {
+    const rows = runQ4LameCylinderStudy({
+      poissonRatio: 0.499,
+      radialDivisions: [4, 8, 16, 24],
+      angularDivisions: [8, 16, 32, 48],
+      elementFormulation: "eas5"
+    });
+    expect(rows).toHaveLength(4);
+    for (let index = 0; index < rows.length; index++) {
+      const row = rows[index];
+      expect(row.maximumElementEdgeLength).toBeGreaterThan(0);
+      if (index > 0) {
+        expect(row.maximumElementEdgeLength).toBeLessThan(rows[index - 1].maximumElementEdgeLength);
+      }
+      expect(Number.isFinite(row.innerRelativeError)).toBe(true);
+      expect(Number.isFinite(row.outerRelativeError)).toBe(true);
+      expect(row.stressSamples).toHaveLength(3);
+      expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
+      expect(row.forceBalance).toBeLessThan(1e-5);
+      expect(Math.abs(row.momentBalanceResidual)).toBeLessThan(1e-5);
+    }
+    // Preserve the raw error sequence: no monotone trend or GCI is assumed in advance.
+    console.info("LAME_FOUR_LEVEL_MESH_SENSITIVITY=" + JSON.stringify(rows.map(row => ({
+      radialDivisions: row.radialDivisions,
+      angularDivisions: row.angularDivisions,
+      maximumElementEdgeLength: row.maximumElementEdgeLength,
+      innerRelativeError: row.innerRelativeError,
+      outerRelativeError: row.outerRelativeError,
+      radialStressErrors: row.stressSamples.map(sample => sample.normalizedRadialError),
+      hoopStressErrors: row.stressSamples.map(sample => sample.normalizedHoopError)
+    }))));
+  }, 60_000);
+
   it.each([0.45, 0.49, 0.499])(
     "compares available formulations over a near-incompressible Poisson-ratio sweep (nu=%s)",
     poissonRatio => {

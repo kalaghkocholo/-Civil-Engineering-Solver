@@ -8,6 +8,7 @@ export type Q4LameCylinderRow = {
   angularDivisions: number;
   poissonRatio: number;
   totalDofs: number;
+  maximumElementEdgeLength: number;
   innerRadialDisplacement: number;
   outerRadialDisplacement: number;
   exactInnerRadialDisplacement: number;
@@ -178,6 +179,17 @@ export function runQ4LameCylinderStudy(
       maxIterations: 100000,
       elementFormulation: options.elementFormulation
     });
+    const nodeById = new Map(model.nodes.map(node => [node.id, node]));
+    let maximumElementEdgeLength = 0;
+    for (const element of model.elements) {
+      const vertices = element.nodes.map(id => nodeById.get(id));
+      if (vertices.some(node => !node)) throw new Error("Lamé Q4 mesh references a missing node.");
+      const corners = vertices as [{x:number;y:number},{x:number;y:number},{x:number;y:number},{x:number;y:number}];
+      for (const [a, b] of [[0, 1], [1, 2], [2, 3], [3, 0]] as const) {
+        maximumElementEdgeLength = Math.max(maximumElementEdgeLength,
+          Math.hypot(corners[a].x - corners[b].x, corners[a].y - corners[b].y));
+      }
+    }
     const innerRadialDisplacement = 0.5 * (
       solved.displacement[innerXNodeId].ux + solved.displacement[innerYNodeId].uy
     );
@@ -242,6 +254,7 @@ export function runQ4LameCylinderStudy(
     });
     return {
       radialDivisions, angularDivisions, poissonRatio: options.poissonRatio, totalDofs: model.nodes.length * 2,
+      maximumElementEdgeLength,
       innerRadialDisplacement, outerRadialDisplacement,
       exactInnerRadialDisplacement: exactInner, exactOuterRadialDisplacement: exactOuter,
       innerRelativeError: Math.abs(innerRadialDisplacement - exactInner) / Math.abs(exactInner),

@@ -51,11 +51,14 @@ describe("Q4 circular-hole Kirsch benchmark", () => {
     expect(study.resolutionProxy).toHaveLength(3);
     expect(study.resolutionProxy[0]).toBeGreaterThan(study.resolutionProxy[1]);
     expect(study.resolutionProxy[1]).toBeGreaterThan(study.resolutionProxy[2]);
+    expect(study.nearHoleCharacteristicSize).toHaveLength(3);
+    expect(study.nearHoleCharacteristicSize[0]).toBeGreaterThan(study.nearHoleCharacteristicSize[1]);
+    expect(study.nearHoleCharacteristicSize[1]).toBeGreaterThan(study.nearHoleCharacteristicSize[2]);
     expect(study.observedOrder).not.toBeNull();
     expect(Number.isFinite(study.observedOrder!.order)).toBe(true);
     expect(Number.isFinite(study.observedOrder!.rSquared)).toBe(true);
     expect(study.observedOrder!.levels).toBe(3);
-    expect(study.observedOrderNote).toMatch(/not a measured element diameter/);
+    expect(study.observedOrderNote).toMatch(/measured maximum edge length/);
     for (const change of study.changes) {
       expect(change.fromMesh).not.toBe(change.toMesh);
       expect(Number.isFinite(change.sampledHoopStressRelativeChange)).toBe(true);
