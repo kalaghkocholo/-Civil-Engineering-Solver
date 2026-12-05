@@ -9,7 +9,7 @@ describe("Q4 cantilever bending benchmark", () => {
       { divisionsX: 36, divisionsY: 12 }
     ]);
     expect(study.assumptions.reference).toBe("Timoshenko beam approximation");
-    expect(study.rows).toHaveLength(2);
+    expect(study.rows).toHaveLength(3);
     expect(study.rows[0].solver).toBe("dense-direct");
     expect(study.rows[1].solver).toBe("sparse-ic0-pcg");
     for (const row of study.rows) {
