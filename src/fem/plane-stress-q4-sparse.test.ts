@@ -162,6 +162,47 @@ describe("Sparse Q4 continuum solver", () => {
     expect(sparse.forceBalance.resultant).toBeLessThan(1e-10);
   });
 
+  it("assembles distributed body forces across adjacent Q4 elements and shared nodes", () => {
+    const nodes = [
+      { id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 }, { id: "C", x: 2, y: 0 },
+      { id: "D", x: 0, y: 1 }, { id: "E", x: 1, y: 1 }, { id: "F", x: 2, y: 1 }
+    ];
+    const model: PlaneStressQ4Model = {
+      nodes,
+      materials: [{ id: "mat", E, nu, thickness }],
+      elements: [
+        { id: "Q1", nodes: ["A", "B", "E", "D"], material: "mat" },
+        { id: "Q2", nodes: ["B", "C", "F", "E"], material: "mat" }
+      ],
+      loads: [],
+      supports: nodes.map(node => ({ node: node.id, ux: 0, uy: 0 })),
+      bodyForces: [
+        { id: "BF1", element: "Q1", bx: 1000, by: -500 },
+        { id: "BF2", element: "Q2", bx: 1000, by: -500 }
+      ]
+    };
+    const dense = solveQ4_2D(model), sparse = solveQ4_2DSparse(model);
+    const shared = new Set(["B", "E"]);
+    for (const result of [dense, sparse]) {
+      for (const node of nodes) {
+        const factor = shared.has(node.id) ? 2 : 1;
+        expect(result.reactions[node.id].rx).toBeCloseTo(-2.5 * factor, 9);
+        expect(result.reactions[node.id].ry).toBeCloseTo(1.25 * factor, 9);
+      }
+      expect(Object.values(result.reactions).reduce((sum, value) => sum + value.rx, 0)).toBeCloseTo(-20, 9);
+      expect(Object.values(result.reactions).reduce((sum, value) => sum + value.ry, 0)).toBeCloseTo(10, 9);
+      const reactionMoment = nodes.reduce((sum, node) =>
+        sum + node.x * result.reactions[node.id].ry - node.y * result.reactions[node.id].rx, 0);
+      expect(reactionMoment).toBeCloseTo(20, 9);
+      expect(result.forceBalance.resultant).toBeLessThan(1e-8);
+      expect(Math.abs(result.momentBalance.residual)).toBeLessThan(1e-8);
+    }
+    for (const node of nodes) {
+      expect(sparse.reactions[node.id].rx).toBeCloseTo(dense.reactions[node.id].rx, 9);
+      expect(sparse.reactions[node.id].ry).toBeCloseTo(dense.reactions[node.id].ry, 9);
+    }
+  });
+
   it("matches dense and sparse B-bar plane-strain results near incompressibility", () => {
     const base = rectangularPatch(2);
     const model: PlaneStressQ4Model = {
