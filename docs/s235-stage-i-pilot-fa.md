@@ -44,9 +44,9 @@ A preliminary topology audit found eight distinct nodes per element, valid conne
 
 ## 4. Boundary-condition gate — do not bypass
 
-The paper describes the specimen as clamped on the left and pulled axially on the right, with free upper/lower boundaries and a free hole boundary. It also describes a simplified transfer of the traction to the right end of the parallel section. However, the exact correspondence between those physical boundaries and the dataset's Q8 element-edge IDs must be confirmed against the paper's model figure and the mesh before solving.
+The paper describes the specimen as clamped on the left and pulled axially on the right, with free upper/lower boundaries and a free hole boundary. It transfers the traction to the right end of the parallel section under a homogeneous-through-height force assumption. The simplified model figure, specimen geometry image and Q8 mesh coordinates provide a consistent mapping: x = -20 mm is the left clamp (30 mm high), and x = 80 mm is the right traction boundary (20 mm high).
 
-The adapter therefore requires the caller to provide explicit support nodes and loaded Q8 element-edge records. It intentionally has no default support set, no default loaded edge, and no default material values.
+The general importer still requires explicit boundary conditions and has no hidden defaults. The S235 pilot module supplies a dataset-specific guarded mapping only after checking audited element-edge IDs, boundary-node counts and vertical extents. It fixes all 17 nodes on x = -20 mm in both in-plane DOFs and applies the reported +x traction to the eight Q8 edges on x = 80 mm.
 
 The paper reports a maximum traction of 106.26 N/mm². This is 106.26 MPa, or (1.0626\times10^8) Pa in Civil's SI input. The specimen thickness reported in the dataset is 3.05 mm (0.00305 m). A nominal force estimate based on uniform traction over a 20.05 mm by 3.05 mm section is about 6.50 kN; this is a consistency estimate, not a substitute for checking the paper's precise load-transfer definition.
 
@@ -84,3 +84,19 @@ The dataset represents one final static loading stage. It does not validate dyna
 این نتیجه از توپولوژی و مختصات CSV به دست آمده و شناسایی هندسی مرزهاست؛ به‌تنهایی اثبات نمی‌کند که هر دو مرز دقیقاً همان سطح بارگذاری/گیره در صورت‌بندی ساده‌شدهٔ مقاله هستند. شکل 4 مقاله، انتهای چپِ مدل ساده‌شده را با u_x = 0 و u_y = 0 و انتهای راست را با کشش محوری نشان می‌دهد؛ مقاله همچنین فرض انتقال یکنواخت نیرو در ارتفاع را تصریح می‌کند. پیش از ساخت مدل حل، باید تطبیق جهت و مبدأ مختصات شکل 4 با مختصات مش ثبت و بازبینی شود. تا آن زمان این زوج‌های (element, edge) فقط نامزدهای هندسی‌اند و نباید به‌طور خودکار به قید یا بار تبدیل شوند.
 
 در صورت تأیید این نگاشت، کشش گزارش‌شده 106.26 N/mm² برابر با 1.0626×10^8 Pa است. ضخامت 3.05 mm برابر با 0.00305 m است. مرزهای بالایی/پایینی و مرز سوراخ در مقاله آزاد (traction-free) توصیف شده‌اند؛ در مدل FEM، بارگذاری روی آن‌ها نباید اعمال شود.
+
+
+## 9. نگاشت اجرایی مرزها و اجرای پایلوت Q8
+
+با تطبیق شکل 4 مقاله، تصویر هندسهٔ نمونه و مختصات/اتصال مش، نگاشت مدل ساده‌شده برای پایلوت ثبت شد:
+
+- مرز گیردار چپ: x = -20 mm، ارتفاع 30 mm؛ 8 یال Q8 و 17 گره یکتا. هر دو درجه آزادی هر گره صفر هستند.
+- مرز کششی راست: x = 80 mm، ارتفاع 20 mm؛ 8 یال Q8 و 17 گره یکتا. کشش یکنواخت در راستای +x برابر 106.26 MPa است.
+- یال‌های دقیق مطابق قرارداد محلی حل‌گر: چپ (6,0)، (12,0)، (18,0)، (24,0)، (45,1)، (46,1)، (47,1)، (48,1)؛ راست (285,1)، (286,1)، (287,1)، (288,1)، (317,1)، (318,1)، (319,1)، (320,1).
+- مرزهای بالایی، پایینی و سوراخ بدون بار باقی می‌مانند؛ قید اضافی روی آن‌ها اعمال نمی‌شود.
+
+ماژول `src/fem/datasets/s235-pilot.ts` نگاشت را از روی مختصات و اتصال Q8 استخراج می‌کند و سپس آن را با زوج‌های المان/یال ممیزی‌شده و ابعاد مرزها تطبیق می‌دهد؛ در صورت هر اختلاف، ساخت مدل متوقف می‌شود. runner از حل‌گر Q8 موجود با 2,664 درجه آزادی، انتگرال‌گیری 3×3 و ترتیب‌دهی RCM استفاده می‌کند و خروجی را در 1,124 نقطهٔ درون‌یابی‌شدهٔ منطبق با گره‌ها مقایسه می‌کند.
+
+برای اجرای بازتولیدپذیر اولیه، خواص مرجع ماده از میانگین نمونه‌های پسین فایل MCMC مشتق شده‌اند: E ≈ 185.864 GPa و ν ≈ 0.26098؛ ضخامت 3.05 mm است. این مقادیر خواص گواهی‌شدهٔ مستقل نیستند و باید همراه با منشأ کالیبراسیون و تحلیل حساسیت گزارش شوند. فرمول‌بندی plane stress نیز فرض مدل‌سازی این پایلوت است، نه گزاره‌ای صریح در بخش آزمایش مقاله.
+
+**وضعیت این تغییر:** نگاشت اجرایی و runner اضافه شده‌اند؛ تست‌های کمکی افزوده شده‌اند؛ اجرای واقعی S235 و مقایسه با DIC تا اجرای runner روی آرشیو و ثبت نتایج، «انجام‌نشده» محسوب می‌شود. این تغییر هنوز منتظر CI است.
