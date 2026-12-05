@@ -6,6 +6,14 @@ on:
     paths:
       - "src/fem/datasets/s235-*.ts"
       - "src/fem/datasets/s235-*.test.ts"
+      - "src/fem/solver-client.ts"
+      - "src/fem/q8-global.ts"
+      - "src/fem/q8-element.ts"
+      - "src/fem/q8-mesh-quality.ts"
+      - "src/fem/sparse-cholesky.ts"
+      - "src/domain/model.ts"
+      - "src/S235Workspace.tsx"
+      - "src/App.tsx"
       - ".github/workflows/s235-validation.yml"
   workflow_dispatch:
 
