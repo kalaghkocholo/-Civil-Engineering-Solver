@@ -1,4 +1,3 @@
-import { writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { PlaneStressQ4Model } from "../../domain/model";
 import { solveQ4_2D } from "../plane-stress-q4";
@@ -67,7 +66,6 @@ describe("Civil Q4 / CalculiX CPS4 matched plane-stress patch", () => {
       xi: point.xi,
       eta: point.eta,
       determinantJ: point.determinantJ,
-      position: { x: point.x, y: point.y },
       stress: {
         xx: point.stress.sx,
         yy: point.stress.sy,
@@ -132,7 +130,6 @@ describe("Civil Q4 / CalculiX CPS4 matched plane-stress patch", () => {
       }
     };
 
-    const outputPath = process.env.CIVIL_Q4_CALCULIX_REFERENCE_PATH;
-    if (outputPath) writeFileSync(outputPath, JSON.stringify(reference, null, 2) + "\n");
+    console.log("CIVIL_Q4_CALCULIX_REFERENCE_JSON=" + JSON.stringify(reference));
   });
 });

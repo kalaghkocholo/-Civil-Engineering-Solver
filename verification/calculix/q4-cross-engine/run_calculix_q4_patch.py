@@ -9,8 +9,8 @@ import shutil
 import subprocess
 
 HERE = Path(__file__).resolve().parent
-STRESS_KEYS = ("SXX", "SYY", "SZZ", "SXY", "SYZ", "SZX")
-STRAIN_KEYS = ("E11", "E22", "E33", "E12", "E23", "E31")
+STRESS_KEYS = ("SXX", "SYY", "SZZ", "SXY", "SXZ", "SYZ")
+STRAIN_KEYS = ("E11", "E22", "E33", "E12", "E13", "E23")
 
 
 def node_number(node_id):
@@ -158,6 +158,32 @@ def parse_dat_table(path, quantity, keys):
     return rows
 
 
+def parse_dat_nodal_table(path, quantity):
+    """Parse CalculiX .dat nodal displacement or force rows (higher precision than FRD)."""
+    header_pattern = re.compile(rf"^\\s*{re.escape(quantity)}\\s*\\(", re.IGNORECASE)
+    lines = path.read_text(errors="replace").splitlines()
+    header = next((i for i, line in enumerate(lines) if header_pattern.search(line)), None)
+    if header is None:
+        raise RuntimeError(f"{path.name}: {quantity} nodal heading not found")
+    number = re.compile(r"^[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[EeDd][+-]?\\d+)?$")
+    rows = {}
+    for line in lines[header + 1:]:
+        fields = line.split()
+        if len(fields) < 4 or not fields[0].isdigit():
+            if rows:
+                break
+            continue
+        if not all(number.match(value) for value in fields[1:4]):
+            if rows:
+                break
+            continue
+        values = [float(value.replace("D", "E").replace("d", "e")) for value in fields[1:4]]
+        rows[int(fields[0])] = {"x": values[0], "y": values[1], "z": values[2]}
+    if not rows:
+        raise RuntimeError(f"{path.name}: no {quantity} nodal rows parsed")
+    return rows
+
+
 def compare(name, calculix, civil, absolute_tolerance, relative_tolerance, rows):
     if not math.isfinite(calculix) or not math.isfinite(civil):
         raise RuntimeError(f"{name}: non-finite value")
@@ -216,11 +242,11 @@ def main():
         if not path.exists() or path.stat().st_size == 0:
             raise RuntimeError(f"Missing or empty CalculiX output {path.name}")
 
-    blocks = parse_frd(frd_path)
-    displacement_block = blocks.get("DISP", {})
-    force_block = blocks.get("FORC", {})
-    if not displacement_block or not force_block:
+    frd_blocks = parse_frd(frd_path)
+    if not frd_blocks.get("DISP") or not frd_blocks.get("FORC"):
         raise RuntimeError("CalculiX FRD is missing DISP or FORC result blocks")
+    displacement_block = parse_dat_nodal_table(dat_path, "displacements")
+    force_block = parse_dat_nodal_table(dat_path, "forces")
 
     civil = reference["results"]
     comparisons = []
@@ -229,13 +255,13 @@ def main():
         node = node_ids[value["entityId"]]
         row = displacement_block.get(node)
         if not row:
-            raise RuntimeError(f"CalculiX FRD is missing displacement for node {node}")
-        compare(f"node {value['entityId']} ux (m)", row["D1"], value["ux"], 1e-12, 1e-6, comparisons)
-        compare(f"node {value['entityId']} uy (m)", row["D2"], value["uy"], 1e-12, 1e-6, comparisons)
+            raise RuntimeError(f"CalculiX DAT is missing displacement for node {node}")
+        compare(f"node {value['entityId']} ux (m)", row["x"], value["ux"], 1e-12, 1e-6, comparisons)
+        compare(f"node {value['entityId']} uy (m)", row["y"], value["uy"], 1e-12, 1e-6, comparisons)
         max_displacement_difference = max(
             max_displacement_difference,
-            abs(row["D1"] - value["ux"]),
-            abs(row["D2"] - value["uy"]),
+            abs(row["x"] - value["ux"]),
+            abs(row["y"] - value["uy"]),
         )
 
     reaction_rows = []
@@ -243,16 +269,16 @@ def main():
         node = node_ids[value["entityId"]]
         row = force_block.get(node)
         if not row:
-            raise RuntimeError(f"CalculiX FRD is missing reaction force for node {node}")
-        compare(f"support {value['entityId']} rx (N)", row["F1"], value["rx"], 1e-3, 1e-6, comparisons)
-        compare(f"support {value['entityId']} ry (N)", row["F2"], value["ry"], 1e-3, 1e-6, comparisons)
-        reaction_rows.append({"entityId": value["entityId"], "rx": row["F1"], "ry": row["F2"]})
+            raise RuntimeError(f"CalculiX DAT is missing reaction force for node {node}")
+        compare(f"support {value['entityId']} rx (N)", row["x"], value["rx"], 1e-3, 1e-6, comparisons)
+        compare(f"support {value['entityId']} ry (N)", row["y"], value["ry"], 1e-3, 1e-6, comparisons)
+        reaction_rows.append({"entityId": value["entityId"], "rx": row["x"], "ry": row["y"]})
 
     stress_rows = parse_dat_table(dat_path, "stresses", STRESS_KEYS)
     strain_rows = parse_dat_table(dat_path, "strains", STRAIN_KEYS)
-    if len(stress_rows) != 4 or len(strain_rows) != 4:
+    if len(stress_rows) != 8 or len(strain_rows) != 8:
         raise RuntimeError(
-            f"Expected four CPS4 integration points; got {len(stress_rows)} stress and {len(strain_rows)} strain rows"
+            f"Expected eight CalculiX CPS4 integration-point records; got {len(stress_rows)} stress and {len(strain_rows)} strain rows"
         )
     civil_points = civil["gaussPoints"]
     if len(civil_points) != 4:
@@ -283,8 +309,8 @@ def main():
         value["entityId"]: value for value in civil["displacements"]
     }
     calculix_external_work = 0.5 * sum(
-        load["fx"] * displacement_block[node_ids[load["node"]]]["D1"]
-        + load["fy"] * displacement_block[node_ids[load["node"]]]["D2"]
+        load["fx"] * displacement_block[node_ids[load["node"]]]["x"]
+        + load["fy"] * displacement_block[node_ids[load["node"]]]["y"]
         for load in applied_loads
     )
     compare(
@@ -350,11 +376,12 @@ def main():
         "externalEngine": "CalculiX CPS4 plane-stress, full integration",
         "model": reference["model"],
         "sameGeometryMaterialLoadsSupports": True,
-        "sameIntegration": "four 2x2 Gauss points; uniform stress/strain field",
+        "sameIntegration": "Civil standard Q4 uses 2x2 Gauss integration; every reported CalculiX CPS4 integration-point value is compared against the constant analytical/Civil patch field",
         "calculixVersion": next(
             (line.strip() for line in process.stdout.splitlines() if "version" in line.lower()),
             "version not reported",
         ),
+        "calculixIntegrationPointRecordCount": len(stress_rows),
         "integrationPointStressRows": stress_rows,
         "integrationPointStrainRows": strain_rows,
         "calculixSupportReactions": reaction_rows,
