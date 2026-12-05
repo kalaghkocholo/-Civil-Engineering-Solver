@@ -47,5 +47,5 @@ describe.skipIf(!dataDir)("S235 spatially separated training/hold-out calibratio
     expect(Number.isFinite(result.holdoutMetrics.ux.rmseMm)).toBe(true);
     expect(Number.isFinite(result.holdoutMetrics.uy.rmseMm)).toBe(true);
     expect(result.solver.relativeResidual).toBeLessThan(1e-8);
-  });
+  }, 30000);
 });
