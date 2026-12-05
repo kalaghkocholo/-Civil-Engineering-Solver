@@ -33,6 +33,7 @@ export const S235_DIC_WEIGHTING_SCALES = {
 } as const;
 
 const REFERENCE_E_PA = 200e9;
+const HUBER_DELTA = 1.345;
 const FIXED_THICKNESS_M = 0.00305;
 const SIGMA_UX_M = S235_DIC_WEIGHTING_SCALES.uxSigmaMm / 1000;
 const SIGMA_UY_M = S235_DIC_WEIGHTING_SCALES.uySigmaMm / 1000;
@@ -331,6 +332,15 @@ type ProfileResult = {
   objectiveWeighted: number;
   objectiveUnweightedM2: number;
   referenceScale: number;
+  referencePredictions: PredictedObservation[];
+};
+
+type HuberProfileResult = {
+  nu: number;
+  E: number;
+  K: number;
+  G: number;
+  objective: number;
 };
 
 export type S235SpatialCalibrationResult = {
@@ -373,6 +383,23 @@ export type S235SpatialCalibrationResult = {
     }>;
   };
   diagnostics: {
+    robustFitSensitivity: {
+      fittedOn: "Training only";
+      loss: "Huber";
+      delta: number;
+      E_Pa: number;
+      nu: number;
+      K_Pa: number;
+      G_Pa: number;
+      objective: number;
+      parameterShiftFromWeightedLeastSquares: {
+        EPercent: number;
+        nuAbsolute: number;
+        KPercent: number;
+        GPercent: number;
+      };
+      interpretation: string;
+    };
     sensitivity: {
       parameterization: "log(K), log(G)";
       method: string;
@@ -413,6 +440,14 @@ function solveAtMaterial(
   return solveQ8_2D(model, "plane-stress", {
     maxDof: 3000, ordering: "rcm", integrationOrder: 3, boundaryIntegrationOrder: 3
   });
+}
+
+
+function huberLoss(standardizedResidual: number): number {
+  const magnitude = Math.abs(standardizedResidual);
+  return magnitude <= HUBER_DELTA
+    ? 0.5 * magnitude * magnitude
+    : HUBER_DELTA * (magnitude - 0.5 * HUBER_DELTA);
 }
 
 function weightedSensitivity(
@@ -514,7 +549,8 @@ export function calibrateS235SpatialHoldout(data: S235DICImport): S235SpatialCal
     const result = {
       nu, E, K, G, referenceScale: scale,
       objectiveWeighted: weightedSumSquares / (2 * values.length),
-      objectiveUnweightedM2: unweightedSumSquares / (2 * values.length)
+      objectiveUnweightedM2: unweightedSumSquares / (2 * values.length),
+      referencePredictions: values
     };
     profileCache.set(nu, result);
     return result;
@@ -572,6 +608,91 @@ export function calibrateS235SpatialHoldout(data: S235DICImport): S235SpatialCal
     });
 
   // Freeze the Training-only estimate and solve once before opening Hold-out observations.
+
+  // Training-only robustness sensitivity: compare the primary weighted least-squares
+  // estimate with a fixed Huber M-estimator. This does not select the primary model
+  // and never uses Hold-out values.
+  const huberCache = new Map<number, HuberProfileResult>();
+  const evaluateHuberNu = (nu: number): HuberProfileResult => {
+    const cached = huberCache.get(nu);
+    if (cached) return cached;
+    const profile = evaluateNu(nu);
+    const eBounds = admissibleEBounds(nu);
+    const minScale = REFERENCE_E_PA / eBounds.max;
+    const maxScale = REFERENCE_E_PA / eBounds.min;
+    const objective = (scale: number) => profile.referencePredictions.reduce((sum, value) =>
+      sum + huberLoss((scale * value.predictedUx - value.observedUx) / SIGMA_UX_M)
+        + huberLoss((scale * value.predictedUy - value.observedUy) / SIGMA_UY_M), 0)
+      / (2 * profile.referencePredictions.length);
+    let leftScale = minScale, rightScale = maxScale;
+    if (rightScale - leftScale > Math.max(1, Math.abs(rightScale)) * 1e-14) {
+      const ratio = (Math.sqrt(5) - 1) / 2;
+      let c = rightScale - ratio * (rightScale - leftScale);
+      let d = leftScale + ratio * (rightScale - leftScale);
+      let fc = objective(c), fd = objective(d);
+      for (let iteration = 0; iteration < 32; iteration++) {
+        if (fc <= fd) {
+          rightScale = d; d = c; fd = fc;
+          c = rightScale - ratio * (rightScale - leftScale); fc = objective(c);
+        } else {
+          leftScale = c; c = d; fc = fd;
+          d = leftScale + ratio * (rightScale - leftScale); fd = objective(d);
+        }
+      }
+    }
+    const scale = (leftScale + rightScale) / 2;
+    const E = REFERENCE_E_PA / scale;
+    const { K, G } = elasticModuliFromEnu(E, nu);
+    const result = { nu, E, K, G, objective: objective(scale) };
+    huberCache.set(nu, result);
+    return result;
+  };
+  const huberCoarse = Array.from({ length: 9 }, (_, index) =>
+    S235_CALIBRATION_BOUNDS.nuMin
+      + (S235_CALIBRATION_BOUNDS.nuMax - S235_CALIBRATION_BOUNDS.nuMin) * index / 8
+  ).map(evaluateHuberNu);
+  let huberBestIndex = 0;
+  for (let i = 1; i < huberCoarse.length; i++) {
+    if (huberCoarse[i].objective < huberCoarse[huberBestIndex].objective) huberBestIndex = i;
+  }
+  let huberLeft = huberCoarse[Math.max(0, huberBestIndex - 1)].nu;
+  let huberRight = huberCoarse[Math.min(huberCoarse.length - 1, huberBestIndex + 1)].nu;
+  if (huberRight > huberLeft) {
+    const ratio = (Math.sqrt(5) - 1) / 2;
+    let c = huberRight - ratio * (huberRight - huberLeft);
+    let d = huberLeft + ratio * (huberRight - huberLeft);
+    let fc = evaluateHuberNu(c), fd = evaluateHuberNu(d);
+    for (let iteration = 0; iteration < 12; iteration++) {
+      if (fc.objective <= fd.objective) {
+        huberRight = d; d = c; fd = fc;
+        c = huberRight - ratio * (huberRight - huberLeft); fc = evaluateHuberNu(c);
+      } else {
+        huberLeft = c; c = d; fc = fd;
+        d = huberLeft + ratio * (huberRight - huberLeft); fd = evaluateHuberNu(d);
+      }
+    }
+  }
+  const huberOptimum = [...huberCoarse, ...huberCache.values()].reduce((best, value) =>
+    value.objective < best.objective ? value : best
+  );
+  const robustFitSensitivity = {
+    fittedOn: "Training only" as const,
+    loss: "Huber" as const,
+    delta: HUBER_DELTA,
+    E_Pa: huberOptimum.E,
+    nu: huberOptimum.nu,
+    K_Pa: huberOptimum.K,
+    G_Pa: huberOptimum.G,
+    objective: huberOptimum.objective,
+    parameterShiftFromWeightedLeastSquares: {
+      EPercent: (huberOptimum.E / optimum.E - 1) * 100,
+      nuAbsolute: huberOptimum.nu - optimum.nu,
+      KPercent: (huberOptimum.K / optimum.K - 1) * 100,
+      GPercent: (huberOptimum.G / optimum.G - 1) * 100
+    },
+    interpretation: "Training-only robustness sensitivity; it is not used to select the primary weighted least-squares estimate or to tune Hold-out."
+  };
+
   const finalSolution = solveAtMaterial(data, boundary, optimum.E, optimum.nu);
   const trainingPredictions = predict(training.observations, finalSolution.displacement);
   const trainingMetrics = metrics(trainingPredictions);
@@ -647,6 +768,7 @@ export function calibrateS235SpatialHoldout(data: S235DICImport): S235SpatialCal
       profile
     },
     diagnostics: {
+      robustFitSensitivity,
       sensitivity,
       trainingSpatialBands: spatialBandMetrics(trainingPredictions),
       holdoutSpatialBands: spatialBandMetrics(holdoutPredictions),
@@ -669,6 +791,7 @@ export function calibrateS235SpatialHoldout(data: S235DICImport): S235SpatialCal
       "The hold-out is spatially separated within the same specimen and DIC acquisition; it is not an independent experiment or independent specimen.",
       "The 8 mm embargo band is excluded from both fitting and final hold-out scoring.",
       "The paper-reported component weighting scales are effective calibration scales, not measured sensor-noise standard deviations.",
+      "A Training-only Huber fit is reported as a robustness sensitivity; the primary result remains weighted least squares and the Huber fit is not evaluated on Hold-out or used for model selection.",
       "The source paper documents raw-DIC outliers and possible eccentric-clamping lateral displacement; a Training-fitted rigid-body residual diagnostic is reported, but it is not applied to the material fit or primary scores.",
       "The plane-stress model, thickness, traction, support mapping and K/G parameter bounds are fixed assumptions.",
       "This deterministic fit does not provide Bayesian parameter uncertainty or validate an independent stress field."
