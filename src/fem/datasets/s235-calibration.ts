@@ -325,6 +325,187 @@ function trainingOnlyLoadProfileSensitivity(
   };
 }
 
+function trainingOnlyJointLoadMaterialCalibration(
+  data: S235DICImport,
+  observations: PreparedObservation[]
+) {
+  const alphaGrid = [-0.25, -0.1, -0.05, 0, 0.05, 0.1, 0.25] as const;
+  const nuGrid = Array.from({ length: 9 }, (_, index) =>
+    S235_CALIBRATION_BOUNDS.nuMin
+      + (S235_CALIBRATION_BOUNDS.nuMax - S235_CALIBRATION_BOUNDS.nuMin) * index / 8
+  );
+  const cache = new Map<string, ProfileResult>();
+  const evaluate = (alpha: number, nu: number): ProfileResult => {
+    const key = alpha.toFixed(8) + ":" + nu.toFixed(8);
+    const cached = cache.get(key);
+    if (cached) return cached;
+    const eBounds = admissibleEBounds(nu);
+    const boundary = createS235PilotBoundary(data, alpha);
+    const solution = solveAtMaterial(data, boundary, REFERENCE_E_PA, nu);
+    const values = predict(observations, solution.displacement);
+    const dotPredObs = values.reduce((sum, value) =>
+      sum + value.predictedUx * value.observedUx / (SIGMA_UX_M * SIGMA_UX_M)
+        + value.predictedUy * value.observedUy / (SIGMA_UY_M * SIGMA_UY_M), 0);
+    const dotPredPred = values.reduce((sum, value) =>
+      sum + value.predictedUx * value.predictedUx / (SIGMA_UX_M * SIGMA_UX_M)
+        + value.predictedUy * value.predictedUy / (SIGMA_UY_M * SIGMA_UY_M), 0);
+    if (!(dotPredObs > 0) || !(dotPredPred > 0)) {
+      throw new Error("S235 joint Training calibration produced a non-positive displacement scale.");
+    }
+    const unconstrainedScale = dotPredObs / dotPredPred;
+    const scale = Math.max(REFERENCE_E_PA / eBounds.max,
+      Math.min(REFERENCE_E_PA / eBounds.min, unconstrainedScale));
+    const E = REFERENCE_E_PA / scale;
+    const { K, G } = elasticModuliFromEnu(E, nu);
+    const objectiveWeighted = values.reduce((sum, value) =>
+      sum + ((scale * value.predictedUx - value.observedUx) / SIGMA_UX_M) ** 2
+        + ((scale * value.predictedUy - value.observedUy) / SIGMA_UY_M) ** 2, 0)
+      / (2 * values.length);
+    const objectiveUnweightedM2 = values.reduce((sum, value) =>
+      sum + (scale * value.predictedUx - value.observedUx) ** 2
+        + (scale * value.predictedUy - value.observedUy) ** 2, 0)
+      / (2 * values.length);
+    const result: ProfileResult = {
+      nu, E, K, G, referenceScale: scale, objectiveWeighted,
+      objectiveUnweightedM2, referencePredictions: values
+    };
+    cache.set(key, result);
+    return result;
+  };
+
+  const profileByGradient = alphaGrid.map(alpha => {
+    const coarse = nuGrid.map(nu => evaluate(alpha, nu));
+    let bestIndex = 0;
+    for (let index = 1; index < coarse.length; index++) {
+      if (coarse[index].objectiveWeighted < coarse[bestIndex].objectiveWeighted) bestIndex = index;
+    }
+    let left = coarse[Math.max(0, bestIndex - 1)].nu;
+    let right = coarse[Math.min(coarse.length - 1, bestIndex + 1)].nu;
+    if (right > left) {
+      const ratio = (Math.sqrt(5) - 1) / 2;
+      let c = right - ratio * (right - left);
+      let d = left + ratio * (right - left);
+      let fc = evaluate(alpha, c), fd = evaluate(alpha, d);
+      for (let iteration = 0; iteration < 12; iteration++) {
+        if (fc.objectiveWeighted <= fd.objectiveWeighted) {
+          right = d; d = c; fd = fc;
+          c = right - ratio * (right - left); fc = evaluate(alpha, c);
+        } else {
+          left = c; c = d; fc = fd;
+          d = left + ratio * (right - left); fd = evaluate(alpha, d);
+        }
+      }
+    }
+    const candidates = [...coarse, ...cache.entries()]
+      .filter(item => Array.isArray(item) ? item[0].startsWith(alpha.toFixed(8) + ":") : true)
+      .map(item => Array.isArray(item) ? item[1] as ProfileResult : item as ProfileResult);
+    const best = candidates.reduce((current, value) =>
+      value.objectiveWeighted < current.objectiveWeighted ? value : current
+    );
+    return {
+      alpha,
+      nu: best.nu,
+      E_Pa: best.E,
+      K_Pa: best.K,
+      G_Pa: best.G,
+      trainingWeightedRmsSigma: Math.sqrt(best.objectiveWeighted),
+      trainingRmseMm: Math.sqrt(best.objectiveUnweightedM2) * 1000
+    };
+  });
+  const selected = profileByGradient.reduce((best, value) =>
+    value.trainingWeightedRmsSigma < best.trainingWeightedRmsSigma ? value : best
+  );
+  return {
+    fittedOn: "Training only" as const,
+    method: "Coarse profile grid over alpha with analytical weighted scale profiling and golden-section refinement over nu; original K/G bounds retained",
+    alphaGrid: [...alphaGrid],
+    selectedAlpha: selected.alpha,
+    E_Pa: selected.E_Pa,
+    nu: selected.nu,
+    K_Pa: selected.K_Pa,
+    G_Pa: selected.G_Pa,
+    objectiveWeightedRmsSigma: selected.trainingWeightedRmsSigma,
+    profileByGradient,
+    evaluations: cache.size,
+    interpretation: "Exploratory grid-profile estimate only. Alpha is selected from the predeclared finite grid, not continuously optimized. Hold-out is not accessed."
+  };
+}
+
+function jointLoadMaterialSensitivity(
+  data: S235DICImport,
+  observations: PreparedObservation[],
+  optimum: { alpha: number; E_Pa: number; nu: number; K_Pa: number; G_Pa: number }
+) {
+  const predictFor = (alpha: number, K: number, G: number) => {
+    const { E, nu } = elasticParametersFromKG(K, G);
+    const boundary = createS235PilotBoundary(data, alpha);
+    return predict(observations, solveAtMaterial(data, boundary, E, nu).displacement);
+  };
+  const alphaStep = 0.005;
+  const relativeStep = 0.01;
+  const pAlphaMinus = predictFor(optimum.alpha - alphaStep, optimum.K_Pa, optimum.G_Pa);
+  const pAlphaPlus = predictFor(optimum.alpha + alphaStep, optimum.K_Pa, optimum.G_Pa);
+  const kMinus = Math.max(S235_CALIBRATION_BOUNDS.KMinPa, optimum.K_Pa * (1 - relativeStep));
+  const kPlus = Math.min(S235_CALIBRATION_BOUNDS.KMaxPa, optimum.K_Pa * (1 + relativeStep));
+  const gMinus = Math.max(S235_CALIBRATION_BOUNDS.GMinPa, optimum.G_Pa * (1 - relativeStep));
+  const gPlus = Math.min(S235_CALIBRATION_BOUNDS.GMaxPa, optimum.G_Pa * (1 + relativeStep));
+  const pKMinus = predictFor(optimum.alpha, kMinus, optimum.G_Pa);
+  const pKPlus = predictFor(optimum.alpha, kPlus, optimum.G_Pa);
+  const pGMinus = predictFor(optimum.alpha, optimum.K_Pa, gMinus);
+  const pGPlus = predictFor(optimum.alpha, optimum.K_Pa, gPlus);
+  const deltaLogK = Math.log(kPlus / kMinus);
+  const deltaLogG = Math.log(gPlus / gMinus);
+  const columns = [[], [], []] as [number[], number[], number[]];
+  for (let index = 0; index < observations.length; index++) {
+    columns[0].push((pAlphaPlus[index].predictedUx - pAlphaMinus[index].predictedUx) / (2 * alphaStep) / SIGMA_UX_M);
+    columns[0].push((pAlphaPlus[index].predictedUy - pAlphaMinus[index].predictedUy) / (2 * alphaStep) / SIGMA_UY_M);
+    columns[1].push((pKPlus[index].predictedUx - pKMinus[index].predictedUx) / deltaLogK / SIGMA_UX_M);
+    columns[1].push((pKPlus[index].predictedUy - pKMinus[index].predictedUy) / deltaLogK / SIGMA_UY_M);
+    columns[2].push((pGPlus[index].predictedUx - pGMinus[index].predictedUx) / deltaLogG / SIGMA_UX_M);
+    columns[2].push((pGPlus[index].predictedUy - pGMinus[index].predictedUy) / deltaLogG / SIGMA_UY_M);
+  }
+  const dot = (a: number[], b: number[]) => a.reduce((sum, value, index) => sum + value * b[index], 0);
+  const norms = columns.map(column => Math.sqrt(dot(column, column)));
+  const correlations = Array.from({ length: 3 }, (_, i) =>
+    Array.from({ length: 3 }, (_, j) =>
+      norms[i] > 0 && norms[j] > 0 ? dot(columns[i], columns[j]) / (norms[i] * norms[j]) : null
+    )
+  );
+  const gram = Array.from({ length: 3 }, (_, i) =>
+    Array.from({ length: 3 }, (_, j) => dot(columns[i], columns[j]))
+  );
+  for (let iteration = 0; iteration < 40; iteration++) {
+    let p = 0, q = 1;
+    for (const [i, j] of [[0, 1], [0, 2], [1, 2]] as const) {
+      if (Math.abs(gram[i][j]) > Math.abs(gram[p][q])) { p = i; q = j; }
+    }
+    if (Math.abs(gram[p][q]) <= 1e-12 * Math.max(1, ...gram.map(row => Math.max(...row.map(Math.abs))))) break;
+    const angle = 0.5 * Math.atan2(2 * gram[p][q], gram[q][q] - gram[p][p]);
+    const cosine = Math.cos(angle), sine = Math.sin(angle);
+    const app = gram[p][p], aqq = gram[q][q], apq = gram[p][q];
+    for (let k = 0; k < 3; k++) if (k !== p && k !== q) {
+      const gkp = gram[k][p], gkq = gram[k][q];
+      gram[k][p] = gram[p][k] = cosine * gkp - sine * gkq;
+      gram[k][q] = gram[q][k] = sine * gkp + cosine * gkq;
+    }
+    gram[p][p] = cosine * cosine * app - 2 * sine * cosine * apq + sine * sine * aqq;
+    gram[q][q] = sine * sine * app + 2 * sine * cosine * apq + cosine * cosine * aqq;
+    gram[p][q] = gram[q][p] = 0;
+  }
+  const eigenvalues = gram.map((row, index) => Math.max(0, row[index])).sort((a, b) => b - a);
+  const singularValues = eigenvalues.map(value => Math.sqrt(value));
+  return {
+    fittedOn: "Training only" as const,
+    parameterization: ["alpha", "log(K)", "log(G)"] as const,
+    method: "Central finite-difference prediction Jacobian; residual components standardized by published effective DIC weighting scales; 3x3 Gram matrix diagonalized by Jacobi rotations",
+    columnNorms: { alpha: norms[0], logK: norms[1], logG: norms[2] },
+    columnCorrelations: correlations,
+    singularValues,
+    conditionNumber: singularValues[2] > 0 ? singularValues[0] / singularValues[2] : null,
+    interpretation: "Local Training-only identifiability diagnostic at the selected grid point. A well-conditioned local Jacobian does not establish global identifiability or independent validation."
+  };
+}
+
 function admissibleEBounds(nu: number) {
   const eMin = Math.max(
     3 * (1 - 2 * nu) * S235_CALIBRATION_BOUNDS.KMinPa,
