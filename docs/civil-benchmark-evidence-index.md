@@ -28,7 +28,8 @@ The same benchmark may have several runs. Prefer the latest run that matches the
 | Q4-INGLIS | Q4 elliptical-hole stress concentration; CST cross-check; adaptive strategies | `sigma_yy` at fixed physical major-axis points / Oore & Oore analytical field | `src/fem/benchmarks/q4-inglis-ellipse.test.ts`, `q4-inglis-adaptive*.test.ts`, `docs/benchmark-comparison-matrix.md` | Finite square domain and faceted ellipse; heuristic estimator; equal-DOF matching must be reported explicitly |
 | Q4-LAME | Q4 plane-strain quarter-annulus; standard, Pian–Sumihara and EAS5 | Inner/outer radial displacement plus radial/hoop stresses at three fixed physical radii / exact plane-strain Lamé field | `src/fem/benchmarks/q4-lame-cylinder.test.ts` | Nearest-Gauss-point offsets are reported; polygonal annulus and linear-elastic assumptions; not pressure-vessel or experimental validation |
 | Q4-CANTILEVER | Q4 bending response; three mesh levels with measured maximum edge length | Tip displacement and successive relative changes / Timoshenko beam approximation | `src/fem/benchmarks/q4-cantilever.test.ts` | Beam approximation includes 2D end effects; useful as a locking diagnostic, not exact 2D reference; monotonic error decay is not assumed |
-| RUST-TS-Q4-DIFF | Contract-v1 matched standard plane-stress Q4, single and multi-element; regular, distorted and two-material meshes | Nodal displacement, support reaction, Gauss stress/strain, von Mises, strain energy, area/Jacobian and force/moment residual | `src/fem/rust-q4-wasm.browser-smoke.ts::assertCrossEngineParity`; `src/fem/benchmarks/rust-q4-mms-cross-engine.test.ts` | Case-bounded TypeScript↔Rust differential verification; not experimental validation, not matched CalculiX/Abaqus/ANSYS parity; Rust remains experimental |
+| RUST-TS-Q4-DIFF | Contract-v1 matched standard plane-stress Q4, single and multi-element; regular, distorted and two-material meshes | Nodal displacement, support reaction, Gauss stress/strain, von Mises, strain energy, area/Jacobian and force/moment residual | `src/fem/rust-q4-wasm.browser-smoke.ts::assertCrossEngineParity`; `src/fem/benchmarks/rust-q4-mms-cross-engine.test.ts` | Case-bounded TypeScript↔Rust differential verification; not experimental validation or broad commercial-solver parity; Rust remains experimental |
+| CIVIL-CALCULIX-Q4-CPS4 | One-element unit-square uniaxial plane-stress patch; same geometry/material/thickness/nodal loads/supports | 8 nodal displacement components, 4 support reaction components, 8 CalculiX integration-point records for S/E, strain energy, force and moment balance; 72 scalar comparisons | `src/fem/benchmarks/calculix-q4-patch.test.ts`; `verification/calculix/q4-cross-engine/run_calculix_q4_patch.py` | CalculiX 2.21 CPS4 versus Civil standard Q4; one uniform patch only; not multi-element, nonlinear, 3D or experimental validation |
 | Q4-LSHAPE | Q4 re-entrant-corner singularity | Principal stress at finite radii / Williams asymptotic exponent | `src/fem/benchmarks/l-shape-singularity.test.ts` | Never use singular corner peak as a finite convergence QoI |
 | MAT-INTERFACE | Two-material CST/Q4 patch | Displacement compatibility and traction continuity / exact affine field | `src/fem/benchmarks/material-interface-patch.test.ts` | Does not verify debonding or general interface-aware adaptivity |
 | Q4-SPARSE | Q4 sparse PCG versus sparse-direct Cholesky; three requested PCG tolerances on one fixed model | Displacement/reaction agreement, residual, equilibrium, runtime/fill and tolerance sensitivity | `src/fem/benchmarks/q4-sparse-solver-comparison.test.ts` | Selected SPD fixtures and one runner; peak memory not measured; tolerance study is case-specific |
@@ -119,7 +120,7 @@ The SPR-only Kirsch recovery effectivity (recovery difference / exact reference 
 
 The estimator is Q4-only and remains `heuristic-not-certified`, with `guaranteedUpperBound=false`. Singularity/data oscillation, equilibrated-stress reconstruction and a computable reliability constant remain omitted. This evidence does not extend to CST or Q8 and does not establish universal adaptive superiority.
 
-## 4. Stage H — TypeScript/Rust differential evidence
+## 4. Stage H — TypeScript/Rust/CalculiX differential evidence
 
 | Evidence | Run | Commit | Result |
 |---|---|---|---|
@@ -138,9 +139,26 @@ The larger same-model/same-load browser comparison used Rust faer sparse LLT and
 
 The comparison includes nodal displacements, support reactions, Gauss-point stress/strain components, von Mises stress, strain energy, element area and Jacobian, and global force/moment residuals. The same browser workflow passed on Chromium, Firefox and WebKit. Plane-stress MMS uses the same standard Q4 formulation; the four-level relative L2 error difference was at most about (3.8\times10^{-13}). For plane-strain, Rust B-bar and TypeScript standard Q4 are different formulations, so only monotone error reduction and observed convergence order are compared—not pointwise equality.
 
-Timing evidence is descriptive only: Rust kernel time excludes Worker round-trip while TypeScript timing includes synchronous assembly, factorization, solve and recovery. No general speedup claim is made. The earlier CalculiX IC6 S4/CPS4 reconstruction is a different model and is **not** counted as matched parity. A matched third-party CalculiX case, and any Abaqus/ANSYS comparison, remain open. This gate closes only the documented TypeScript↔Rust Q4 differential cases; it is not experimental validation or Production qualification.
+Timing evidence is descriptive only: Rust kernel time excludes Worker round-trip while TypeScript timing includes synchronous assembly, factorization, solve and recovery. No general speedup claim is made. The earlier CalculiX IC6 S4/CPS4 reconstruction is a different model and is **not** counted as matched parity.
+
+### Matched Civil Q4 ↔ CalculiX CPS4 patch
+
+| Evidence | Run | Commit | Result |
+|---|---|---|---|
+| One-element unit-square uniaxial plane-stress patch; 72 scalar comparisons | [47520476118](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47520476118) | `c56a938eb3bcedf83d37c0112a7c726c938f619b` | Completed / success; CalculiX 2.21; artifact [15932369233](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47520476118/artifacts/15932369233) |
+
+The same Q4/CPS4 geometry, material ((E=210) GPa, (
+u=0.3), thickness 0.01 m), nodal loads and supports were used. The maximum normalized difference was 0.30000000003 of the allowed tolerance; maximum absolute displacement difference was (4.2857\times10^{-13}) m and CalculiX relative force-balance error was (1.7457\times10^{-14}). The eight CalculiX integration-point records were compared with the constant Civil/analytical patch field. This is a one-element differential patch only; it does not qualify multi-element CalculiX parity.
+
+Ordinary CI for the final code commit: [47520476254](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47520476254), completed / success; 105 test files passed, 757 tests passed, 7 skipped; TypeScript validation and production bundle passed.
+
+A matched third-party CalculiX case is now complete for this single-element patch; multi-element CalculiX and Abaqus/ANSYS comparisons remain open. The broad commercial comparison remains scheduled after all verification stages. This gate is not experimental validation or Production qualification.
 
 ## 5. Ordinary CI evidence
+
+| Workflow run | Commit | Result | Scope |
+|---|---|---|---|
+| [47520476254](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47520476254) | `c56a938eb3bcedf83d37c0112a7c726c938f619b` | Completed / success | 105 test files passed, 757 tests passed, 7 skipped; TypeScript validation and production bundle passed |
 
 | Run | Commit | Result | Meaning |
 |---|---|---|---|
