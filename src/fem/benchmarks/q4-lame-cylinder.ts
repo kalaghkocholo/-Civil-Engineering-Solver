@@ -1,4 +1,5 @@
-import type { PlaneStressQ4Model, PlaneStressMaterial2D } from "../../domain/model";
+import type { Node2D, PlaneStressQ4Model, PlaneStressMaterial2D } from "../../domain/model";
+import { q4ShapeFunctions } from "../q4-element";
 import { solveQ4_2DSparse } from "../plane-stress-q4-sparse";
 import type { Q4ElementFormulation } from "../plane-stress-q4";
 
@@ -22,6 +23,24 @@ export type Q4LameCylinderRow = {
   requestedPreconditioner: "auto" | "ichol0" | "jacobi";
   fallbackReason: string | null;
   elementFormulation: Q4ElementFormulation;
+  stressSamples: Q4LameStressSample[];
+};
+
+export type Q4LameStressSample = {
+  targetRadius: number;
+  targetX: number;
+  targetY: number;
+  gaussRadius: number;
+  gaussAngleRadians: number;
+  samplingDistance: number;
+  elementId: string;
+  gaussPoint: number;
+  finiteElementRadialStress: number;
+  analyticalRadialStress: number;
+  normalizedRadialError: number;
+  finiteElementHoopStress: number;
+  analyticalHoopStress: number;
+  normalizedHoopError: number;
 };
 
 export type Q4LameCylinderOptions = {
@@ -109,6 +128,25 @@ export function lamePlaneStrainRadialDisplacement(
   return (1 + nu) / E * ((1 - 2 * nu) * A * radius + B / radius);
 }
 
+/** Exact Lamé stresses for an internally pressurized, externally traction-free thick cylinder. */
+export function lamePlaneStrainStresses(
+  radius: number,
+  options: { innerRadius: number; outerRadius: number; pressure: number; poissonRatio: number }
+): { radialStress: number; hoopStress: number; axialStress: number } {
+  const { innerRadius: a, outerRadius: b, pressure: p, poissonRatio: nu } = options;
+  if (![radius, a, b, p, nu].every(Number.isFinite)
+    || a <= 0 || b <= a || radius < a || radius > b || p <= 0 || nu <= -1 || nu >= 0.5) {
+    throw new Error("Lamé stress evaluation requires innerRadius <= radius <= outerRadius, positive pressure and valid finite parameters.");
+  }
+  const A = p * a * a / (b * b - a * a);
+  const B = p * a * a * b * b / (b * b - a * a);
+  return {
+    radialStress: A - B / (radius * radius),
+    hoopStress: A + B / (radius * radius),
+    axialStress: 2 * nu * A
+  };
+}
+
 export function runQ4LameCylinderStudy(
   suppliedOptions: Q4LameCylinderOptions = {}
 ): Q4LameCylinderRow[] {
@@ -146,6 +184,62 @@ export function runQ4LameCylinderStudy(
     const outerRadialDisplacement = 0.5 * (
       solved.displacement[outerXNodeId].ux + solved.displacement[outerYNodeId].uy
     );
+
+    // Compare radial and hoop stresses at fixed physical radii on the 45-degree ray.
+    // The nearest integration-point offset is retained explicitly; no nodal smoothing is applied.
+    const nodeById = new Map(model.nodes.map(node => [node.id, node]));
+    const gaussPoints: {
+      elementId: string; gaussPoint: number; x: number; y: number;
+      radialStress: number; hoopStress: number;
+    }[] = [];
+    for (const element of model.elements) {
+      const vertices = element.nodes.map(id => nodeById.get(id));
+      if (vertices.some(node => !node)) throw new Error("Lamé Q4 element references a missing node.");
+      const corners = vertices as [Node2D, Node2D, Node2D, Node2D];
+      for (const [index, point] of solved.elements[element.id].integrationPoints.entries()) {
+        const shape = q4ShapeFunctions(point.xi, point.eta);
+        const x = shape.reduce((sum, value, corner) => sum + value * corners[corner].x, 0);
+        const y = shape.reduce((sum, value, corner) => sum + value * corners[corner].y, 0);
+        const theta = Math.atan2(y, x);
+        const cosine = Math.cos(theta), sine = Math.sin(theta);
+        gaussPoints.push({
+          elementId: element.id, gaussPoint: index + 1, x, y,
+          radialStress: point.stress.sx * cosine * cosine
+            + point.stress.sy * sine * sine + 2 * point.stress.txy * sine * cosine,
+          hoopStress: point.stress.sx * sine * sine
+            + point.stress.sy * cosine * cosine - 2 * point.stress.txy * sine * cosine
+        });
+      }
+    }
+    const stressSamples: Q4LameStressSample[] = [0.25, 0.5, 0.75].map(fraction => {
+      const targetRadius = options.innerRadius + fraction * (options.outerRadius - options.innerRadius);
+      const targetX = targetRadius / Math.sqrt(2), targetY = targetX;
+      let nearest = gaussPoints[0];
+      let samplingDistance = Number.POSITIVE_INFINITY;
+      for (const point of gaussPoints) {
+        const distance = Math.hypot(point.x - targetX, point.y - targetY);
+        if (distance < samplingDistance) {
+          nearest = point;
+          samplingDistance = distance;
+        }
+      }
+      if (!nearest) throw new Error("Lamé Q4 benchmark has no integration-point stress samples.");
+      const gaussRadius = Math.hypot(
+        targetX + (nearest.x - targetX), targetY + (nearest.y - targetY)
+      );
+      const exact = lamePlaneStrainStresses(gaussRadius, options);
+      return {
+        targetRadius, targetX, targetY, gaussRadius,
+        gaussAngleRadians: Math.atan2(nearest.y, nearest.x),
+        samplingDistance, elementId: nearest.elementId, gaussPoint: nearest.gaussPoint,
+        finiteElementRadialStress: nearest.radialStress,
+        analyticalRadialStress: exact.radialStress,
+        normalizedRadialError: Math.abs(nearest.radialStress - exact.radialStress) / options.pressure,
+        finiteElementHoopStress: nearest.hoopStress,
+        analyticalHoopStress: exact.hoopStress,
+        normalizedHoopError: Math.abs(nearest.hoopStress - exact.hoopStress) / options.pressure
+      };
+    });
     return {
       radialDivisions, angularDivisions, poissonRatio: options.poissonRatio, totalDofs: model.nodes.length * 2,
       innerRadialDisplacement, outerRadialDisplacement,
@@ -160,7 +254,8 @@ export function runQ4LameCylinderStudy(
       solverMethod: solved.solver.method,
       requestedPreconditioner: solved.solver.requestedPreconditioner,
       fallbackReason: solved.solver.fallbackReason,
-      elementFormulation: options.elementFormulation
+      elementFormulation: options.elementFormulation,
+      stressSamples
     };
   });
 }

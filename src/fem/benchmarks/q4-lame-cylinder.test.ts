@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createQuarterLameCylinderModel,
   lamePlaneStrainRadialDisplacement,
+  lamePlaneStrainStresses,
   runQ4LameCylinderStudy
 } from "./q4-lame-cylinder";
 
@@ -18,13 +19,23 @@ describe("near-incompressible Lamé cylinder Q4 benchmark", () => {
     expect(model.edgeTractions?.every(load => load.edge === 3)).toBe(true);
   });
 
-  it("matches the plane-strain Lamé radial displacement formula at both radii", () => {
-    const options = { innerRadius: 1, outerRadius: 2, pressure: 1, youngsModulus: 1000, poissonRatio: 0.499 };
+  it("matches exact plane-strain Lamé displacement and stress boundary values", () => {
+    const options = { innerRadius: 1, outerRadius: 2, pressure: 1, youngsModulus: 1000, poissonRatio: 0.25 };
     expect(lamePlaneStrainRadialDisplacement(1, options)).toBeGreaterThan(0);
     expect(lamePlaneStrainRadialDisplacement(2, options)).toBeGreaterThan(0);
     expect(lamePlaneStrainRadialDisplacement(1, options)).toBeGreaterThan(
       lamePlaneStrainRadialDisplacement(2, options)
     );
+
+    const inner = lamePlaneStrainStresses(1, options);
+    const outer = lamePlaneStrainStresses(2, options);
+    expect(inner.radialStress).toBeCloseTo(-1, 12);
+    expect(inner.hoopStress).toBeCloseTo(5 / 3, 12);
+    expect(inner.axialStress).toBeCloseTo(1 / 6, 12);
+    expect(outer.radialStress).toBeCloseTo(0, 12);
+    expect(outer.hoopStress).toBeCloseTo(2 / 3, 12);
+    expect(outer.axialStress).toBeCloseTo(1 / 6, 12);
+    expect(() => lamePlaneStrainStresses(0.9, options)).toThrow(/innerRadius <= radius/);
   });
 
   it.each([0.45, 0.49, 0.499])(
@@ -47,6 +58,18 @@ describe("near-incompressible Lamé cylinder Q4 benchmark", () => {
           expect(row.forceBalance).toBeLessThan(1e-5);
           expect(Math.abs(row.momentBalanceResidual)).toBeLessThan(1e-5);
           expect(Number.isFinite(row.solverIterations)).toBe(true);
+          expect(row.stressSamples).toHaveLength(3);
+          for (const sample of row.stressSamples) {
+            expect(sample.gaussRadius).toBeGreaterThanOrEqual(1);
+            expect(sample.gaussRadius).toBeLessThanOrEqual(2);
+            expect(sample.samplingDistance).toBeGreaterThanOrEqual(0);
+            expect(sample.analyticalRadialStress).toBeLessThan(0);
+            expect(sample.analyticalHoopStress).toBeGreaterThan(0);
+            expect(Number.isFinite(sample.finiteElementRadialStress)).toBe(true);
+            expect(Number.isFinite(sample.finiteElementHoopStress)).toBe(true);
+            expect(Number.isFinite(sample.normalizedRadialError)).toBe(true);
+            expect(Number.isFinite(sample.normalizedHoopError)).toBe(true);
+          }
         }
       }
     }, 60_000
