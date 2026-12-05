@@ -84,6 +84,24 @@ describe("Q4 manufactured-solution verification", () => {
     expect(rows.every(row => row.relativeResidual <= 1e-8 && row.forceBalance < 1e-8)).toBe(true);
   }, 30_000);
 
+  it("checks four-level distorted Q4 plane-strain MMS with B-bar", () => {
+    const rows = runQ4ManufacturedSolutionStudy([4, 8, 16, 32], "plane-strain", 0.1);
+    expect(rows.map(row => row.divisions)).toEqual([4, 8, 16, 32]);
+    for (const row of rows) {
+      expect(row.relativeL2DisplacementError).toBeGreaterThan(0);
+      expect(row.exactStressErrorEnergy).toBeGreaterThan(0);
+      expect(Number.isFinite(row.exactStressErrorEnergy)).toBe(true);
+      expect(Number.isFinite(row.estimatorEffectivityIndex)).toBe(true);
+      expect(row.estimatorEffectivityIndex).toBeGreaterThan(0);
+      expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
+      expect(row.forceBalance).toBeLessThan(1e-8);
+      expect(Math.abs(row.momentBalanceResidual)).toBeLessThan(1e-8);
+    }
+    expect(rows[3].relativeL2DisplacementError).toBeLessThan(rows[0].relativeL2DisplacementError);
+    expect(rows[3].exactStressErrorEnergy).toBeLessThan(rows[0].exactStressErrorEnergy);
+    console.info("Q4_MMS_DISTORTED_PLANE_STRAIN_BBAR=" + JSON.stringify(rows));
+  }, 30_000);
+
   it("agrees between dense and sparse-direct solutions in both plane formulations", () => {
     for (const formulation of ["plane-stress", "plane-strain"] as const) {
     const model = createQ4ManufacturedSolutionModel(4, formulation);

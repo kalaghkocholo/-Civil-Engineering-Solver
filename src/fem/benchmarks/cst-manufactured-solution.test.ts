@@ -12,6 +12,9 @@ describe("CST manufactured-solution verification", () => {
     expect(rows.map(row => row.divisions)).toEqual([2, 4, 8, 16]);
     for (const row of rows) {
       expect(row.relativeL2DisplacementError).toBeGreaterThan(0);
+      expect(row.relativeStrainEnergyError).toBeGreaterThan(0);
+      expect(row.relativeTensorStrainL2Error).toBeGreaterThan(0);
+      expect(row.relativeTensorStressL2Error).toBeGreaterThan(0);
       expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
       expect(row.forceBalance).toBeLessThan(1e-8);
       expect(row.forceBalanceReference).toBeGreaterThan(0);
@@ -36,6 +39,30 @@ describe("CST manufactured-solution verification", () => {
     expect(rows[3].relativeL2DisplacementError).toBeLessThan(rows[0].relativeL2DisplacementError / 50);
     expect(rows.every(row => row.relativeResidual <= 1e-8 && row.forceBalance < 1e-8
       && row.relativeForceBalance !== null && row.relativeForceBalance <= 1e-10)).toBe(true);
+  }, 30_000);
+
+  it("reports four-level distorted-mesh MMS norms for CST in plane stress and plane strain", () => {
+    for (const formulation of ["plane-stress", "plane-strain"] as const) {
+      const rows = runCSTManufacturedSolutionStudy([4, 8, 16, 32], formulation, 0.1);
+      expect(rows.map(row => row.divisions)).toEqual([4, 8, 16, 32]);
+      for (const row of rows) {
+        expect(row.relativeL2DisplacementError).toBeGreaterThan(0);
+        expect(row.relativeStrainEnergyError).toBeGreaterThan(0);
+        expect(row.relativeTensorStrainL2Error).toBeGreaterThan(0);
+        expect(row.relativeTensorStressL2Error).toBeGreaterThan(0);
+        expect(Number.isFinite(row.relativeL2DisplacementError)).toBe(true);
+        expect(Number.isFinite(row.relativeStrainEnergyError)).toBe(true);
+        expect(Number.isFinite(row.relativeTensorStrainL2Error)).toBe(true);
+        expect(Number.isFinite(row.relativeTensorStressL2Error)).toBe(true);
+        expect(row.relativeResidual).toBeLessThanOrEqual(1e-8);
+        expect(row.relativeForceBalance!).toBeLessThanOrEqual(1e-10);
+        expect(Math.abs(row.momentBalanceResidual)).toBeLessThan(1e-8);
+      }
+      expect(rows[3].relativeL2DisplacementError).toBeLessThan(rows[0].relativeL2DisplacementError);
+      expect(rows[3].relativeStrainEnergyError).toBeLessThan(rows[0].relativeStrainEnergyError);
+      expect(rows[3].relativeTensorStressL2Error).toBeLessThan(rows[0].relativeTensorStressL2Error);
+      console.info("CST_MMS_DISTORTED_" + formulation + "=" + JSON.stringify(rows));
+    }
   }, 30_000);
 
   it("cross-checks dense and sparse CST displacements and reactions in both formulations", () => {
