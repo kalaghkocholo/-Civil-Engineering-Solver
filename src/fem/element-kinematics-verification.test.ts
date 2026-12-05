@@ -244,7 +244,9 @@ describe("VER-ELEMENT — independent kinematics and geometry identities", () =>
       }, []);
       const energy = (K: number[][], d: number[]) =>
         d.reduce((sum, value, i) => sum + value * K[i].reduce((rowSum, kij, j) => rowSum + kij * d[j], 0), 0);
-      expect(energy(rotated.stiffness, rotatedU)).toBeCloseTo(energy(original.stiffness, u), 10);
+      const originalEnergy = energy(original.stiffness, u);
+      const rotatedEnergy = energy(rotated.stiffness, rotatedU);
+      expect(Math.abs(rotatedEnergy - originalEnergy)).toBeLessThan(Math.abs(originalEnergy) * 1e-11);
     }
   );
 
