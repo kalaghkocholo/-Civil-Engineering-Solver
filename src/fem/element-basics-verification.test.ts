@@ -31,6 +31,11 @@ function maxAbs(values: number[]): number {
   return Math.max(0, ...values.map(Math.abs));
 }
 
+function expectRelativeClose(actual: number, expected: number, relativeTolerance = 1e-12): void {
+  const tolerance = Math.max(1, Math.abs(expected)) * relativeTolerance;
+  expect(Math.abs(actual - expected)).toBeLessThanOrEqual(tolerance);
+}
+
 function numericalRank(matrix: number[][]): number {
   const a = matrix.map(row => [...row]);
   const scale = maxAbs(a.flat());
@@ -98,8 +103,8 @@ describe("VER-ELEMENT — independent constitutive and element algebra", () => {
         })();
 
       for (let row = 0; row < 3; row++) for (let column = 0; column < 3; column++) {
-        expect(D[row][column]).toBeCloseTo(expected[row][column], 5);
-        expect(D[row][column]).toBeCloseTo(D[column][row], 5);
+        expectRelativeClose(D[row][column], expected[row][column]);
+        expectRelativeClose(D[row][column], D[column][row]);
       }
       expect(D[0][0]).toBeGreaterThan(0);
       expect(D[0][0] * D[1][1] - D[0][1] ** 2).toBeGreaterThan(0);
