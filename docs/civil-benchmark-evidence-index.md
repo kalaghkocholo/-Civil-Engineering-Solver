@@ -38,10 +38,19 @@ The same benchmark may have several runs. Prefer the latest run that matches the
 | Q8-Q9-TANGENTIAL | Matched Q8/Q9 tangential-interior and tangential-boundary MMS | Five-level errors and 3×3/5×5 stiffness sensitivity | Same research plan, Section 8; code commit `44b6c9194ca1c412ee7c788056d5eccd02eb1937` | Q9 remains a comparison kernel, not a general production solver |
 | Q8-Q9-QUAD | Q9 3×3 versus 5×5 stiffness quadrature | Nodal displacement and independent displacement/energy/stress error norms | Same research plan, V&V Plan Section 10.1 | Sensitivity result is specific to the tested smooth fields and two mesh families |
 | Q4-Q8-COOK | Q4 formulations versus Q8 numerical reference | Mid-edge displacement, sampled stress and overlay-integrated tensor/energy differences | `docs/q4-q8-cook-membrane-evidence-2026-11-30.md` | Finite numerical reference; not exact or certified error bound |
+| IC6-S4-CALCULIX | Independent CalculiX 2.21 S4 shell study on a provisional Autodesk Robot-style reconstruction | Recovered nodal `Syy(D)` versus vendor-reported −53.2 MPa; adjacent-element DAT section/integration-point stresses; support force balance; four-level mesh sensitivity | `verification/nafems/ic6-calculix/run_calculix_ic6.py`, `verification/nafems/ic6-calculix/mesh_sensitivity.py`, `docs/nafems-p07-ic6-q4-q8-discrepancy.md` | Exploratory external-code evidence only; geometry/UCS are not proven against original NAFEMS P07/FEBSTA input; not Civil native solver qualification or original IC6 qualification |
 
 ## 3. Production workflow and artifact register
 
 All run IDs below were confirmed as completed successfully in the repository's recorded evidence or by current GitHub workflow metadata. Artifact IDs identify retained workflow artifacts; GitHub retention is finite, so download and archive required release evidence before expiry.
+
+### IC6 exploratory independent-code evidence
+
+| Study | Workflow run | Source commit | Artifact | Primary source |
+|---|---|---|---|---|
+| CalculiX 2.21 S4 shell baseline plus four-level mesh sensitivity (16×2 through 128×16) | [47467886136](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47467886136) | `203aa40b43a736417bc159de6c471b63f040b6b4` | [15909209450](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47467886136/artifacts/15909209450) | `docs/nafems-p07-ic6-q4-q8-discrepancy.md` |
+
+The finest recovered nodal `Syy(D)` was −53.4215 MPa (0.416% from the vendor-reported −53.2 MPa); the last two mesh levels differed by 0.0061 MPa. The four-level sequence is non-monotonic, so no GCI or monotone-convergence claim is made. Actual DAT stress rows and support-force balance are retained. This closes only the provisional exploratory reconstruction; original NAFEMS P07 IC6 remains unqualified because the original geometry and local coordinate-system definition are unresolved.
 
 ### Q4 adaptive, sparse and formulation evidence
 
