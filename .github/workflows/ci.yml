@@ -41,7 +41,7 @@ jobs:
 
   calculix-ic6:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
       - name: Install CalculiX
@@ -51,6 +51,9 @@ jobs:
       - name: Run independent IC6 verification
         working-directory: verification/nafems/ic6-calculix
         run: python3 run_calculix_ic6.py
+      - name: Run S4 mesh sensitivity study
+        working-directory: verification/nafems/ic6-calculix
+        run: python3 mesh_sensitivity.py
       - name: Upload CalculiX evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -63,5 +66,6 @@ jobs:
             verification/nafems/ic6-calculix/*.dat
             verification/nafems/ic6-calculix/*.sta
             verification/nafems/ic6-calculix/calculix_ic6_summary.json
+            verification/nafems/ic6-calculix/calculix_ic6_mesh_sensitivity.json
           if-no-files-found: warn
           retention-days: 14
