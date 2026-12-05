@@ -1,4 +1,4 @@
-import type { PlaneStressQ4Model } from "../../domain/model";
+import type { Node2D, PlaneStressQ4Model } from "../../domain/model";
 import { generateStructuredQ4Rectangle } from "../mesh-generator";
 import { solveQ4_2D, MAX_Q4_DENSE_DOF, type Q4ElementFormulation } from "../plane-stress-q4";
 import { solveQ4_2DSparse } from "../plane-stress-q4-sparse";
@@ -152,7 +152,7 @@ export function runQ4CantileverStudy(
     for (const element of model.elements) {
       const vertices = element.nodes.map(id => nodeById.get(id));
       if (vertices.some(node => !node)) throw new Error("Cantilever Q4 mesh references a missing node.");
-      const corners = vertices as [{x:number;y:number},{x:number;y:number},{x:number;y:number},{x:number;y:number}];
+      const corners: [Node2D, Node2D, Node2D, Node2D] = [vertices[0]!, vertices[1]!, vertices[2]!, vertices[3]!];
       for (const [a, b] of [[0, 1], [1, 2], [2, 3], [3, 0]] as const) {
         maximumElementEdgeLength = Math.max(maximumElementEdgeLength,
           Math.hypot(corners[a].x - corners[b].x, corners[a].y - corners[b].y));
