@@ -147,8 +147,7 @@ Timing evidence is descriptive only: Rust kernel time excludes Worker round-trip
 |---|---|---|---|
 | One-element unit-square uniaxial plane-stress patch; 72 scalar comparisons | [47520476118](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47520476118) | `c56a938eb3bcedf83d37c0112a7c726c938f619b` | Completed / success; CalculiX 2.21; artifact [15932369233](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47520476118/artifacts/15932369233) |
 
-The same Q4/CPS4 geometry, material ((E=210) GPa, (
-u=0.3), thickness 0.01 m), nodal loads and supports were used. The maximum normalized difference was 0.30000000003 of the allowed tolerance; maximum absolute displacement difference was 4.2857 × 10⁻¹³ m and CalculiX relative force-balance error was 1.7457 × 10⁻¹⁴. The eight CalculiX integration-point records were compared with the constant Civil/analytical patch field. This is a one-element differential patch only; it does not qualify multi-element CalculiX parity.
+The same Q4/CPS4 geometry, material (E = 210 GPa, nu = 0.3, thickness 0.01 m), nodal loads and supports were used. The maximum normalized difference was 0.30000000003 of the allowed tolerance; maximum absolute displacement difference was 4.2857 × 10⁻¹³ m and CalculiX relative force-balance error was 1.7457 × 10⁻¹⁴. The eight CalculiX integration-point records were compared with the constant Civil/analytical patch field. This is a one-element differential patch only; it does not qualify multi-element CalculiX parity.
 
 Ordinary CI for the final code commit: [47520476254](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47520476254), completed / success; 105 test files passed, 757 tests passed, 7 skipped; TypeScript validation and production bundle passed.
 
