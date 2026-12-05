@@ -16,6 +16,6 @@ The manual describes radial-edge rollers with zero hoop displacement, perpendicu
 Requires CalculiX ccx and Python 3:
 python3 run_calculix_ic6.py
 
-The CircleCI job installs calculix-ccx, runs both S4 shell and CPS4 plane-stress models, and stores the decks, solver logs, FRD/DAT/STA outputs and JSON summary as artifacts.
+The GitHub Actions `calculix-ic6` job installs `calculix-ccx`, runs both S4 shell and CPS4 plane-stress models, and uploads the decks, solver logs, FRD/DAT/STA outputs and JSON summary as the `calculix-ic6-evidence` artifact. The existing `verify` job continues to run TypeScript validation, tests and the production build independently.
 
 FRD nodal stresses are extrapolated/recovered values; do not silently equate them to integration-point or shell section-point stresses. A successful CalculiX run is independent comparison evidence, not by itself NAFEMS validation. Do not call this an Abaqus or ANSYS run.
