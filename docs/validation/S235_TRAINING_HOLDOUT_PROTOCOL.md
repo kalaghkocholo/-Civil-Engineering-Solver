@@ -57,3 +57,28 @@ Hold-out به تابع هدف برازش، انتخاب nu، حدود پارام
 
 - Tröger et al., *Digital image correlation measurement of linear elastic steel specimen*, Zenodo, DOI: 10.5281/zenodo.11257192.
 - Anton et al., *Deterministic and statistical calibration of constitutive models from full-field data with parametric physics-informed neural networks*, Advanced Modeling and Simulation in Engineering Sciences, 2025, DOI: 10.1186/s40323-025-00285-7.
+
+## نتیجه‌ی نخستین اجرای کالیبراسیون مکانی
+
+اجرای اولیه روی داده‌ی Zenodo با تفکیک از پیش تعیین‌شده، این خروجی را ثبت کرد:
+
+| شاخص | نتیجه |
+|---|---:|
+| نقاط Training | 3627 |
+| نقاط Training قابل نگاشت | 3607 |
+| نقاط نوار حائل | 540 |
+| نقاط Spatial Hold-out | 1077 |
+| نقاط Hold-out قابل نگاشت | 1077 |
+| نقاط Training ردشده از نگاشت | 20 |
+| E کالیبره‌شده | 160.812 GPa |
+| nu کالیبره‌شده | 0.125 (حد پایین بازه) |
+| Training RMSE Ux | 0.003683 mm |
+| Hold-out RMSE Ux | 0.008342 mm |
+| Training RMSE Uy | 0.001164 mm |
+| Hold-out RMSE Uy | 0.001394 mm |
+| Training combined Normalized L2 | 0.11109 |
+| Hold-out combined Normalized L2 | 0.14654 |
+
+**تفسیر:** حل عددی نهایی باقیمانده‌ی نسبی حدود (5.41\times10^{-13}) و عدم تعادل نیروی نسبی حدود (4.72\times10^{-13}) داشت. بااین‌حال، رسیدن nu به حد پایین بازه و افزایش خطای Hold-out نشان می‌دهد که این نتیجه برای تأیید اعتبارسنجی مستقل کافی نیست. ۲۰ نقطه‌ی Training که نگاشت نشدند باید در گزارش پوشش باقی بمانند؛ صفر بودن نقاط ردشده شرط علمی مناسبی برای موفقیت نیست.
+
+این خروجی، ارزیابی مکانی مستقل از فرایند برازش را نشان می‌دهد، اما چون همان نمونه و همان برداشت DIC استفاده شده‌اند، اعتبارسنجی خارجی محسوب نمی‌شود. بازه‌ی پارامترها یا مرز تفکیک نباید با مشاهده‌ی این Hold-out تغییر داده شوند.

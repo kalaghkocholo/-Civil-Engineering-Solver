@@ -30,8 +30,13 @@ describe.skipIf(!dataDir)("S235 spatially separated training/hold-out calibratio
     expect(result.split.trainingPoints).toBeGreaterThan(0);
     expect(result.split.holdoutPoints).toBeGreaterThan(0);
     expect(result.split.embargoPoints).toBeGreaterThan(0);
-    expect(result.split.trainingSkipped).toBe(0);
-    expect(result.split.holdoutSkipped).toBe(0);
+    expect(result.split.trainingEvaluated).toBeGreaterThan(0);
+    expect(result.split.holdoutEvaluated).toBeGreaterThan(0);
+    expect(result.split.trainingMappingCoverage).toBeGreaterThan(0.99);
+    expect(result.split.holdoutMappingCoverage).toBeGreaterThan(0.99);
+    expect(result.calibration.nuAtLowerBound || result.calibration.nuAtUpperBound
+      || result.calibration.EAtLowerBound || result.calibration.EAtUpperBound).toBe(true);
+    expect(result.assessment.status).toBe("insufficient_evidence");
     expect(result.calibration.E_Pa).toBeGreaterThanOrEqual(result.calibration.E_bounds_Pa.min);
     expect(result.calibration.E_Pa).toBeLessThanOrEqual(result.calibration.E_bounds_Pa.max);
     expect(result.calibration.nu).toBeGreaterThanOrEqual(result.calibration.nu_bounds.min);

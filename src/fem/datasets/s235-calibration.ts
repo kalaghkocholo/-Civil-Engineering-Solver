@@ -187,6 +187,8 @@ export type S235SpatialCalibrationResult = {
     holdoutEvaluated: number;
     trainingSkipped: number;
     holdoutSkipped: number;
+    trainingMappingCoverage: number;
+    holdoutMappingCoverage: number;
     boundariesMm: S235SpatialPartition["boundariesMm"];
   };
   calibration: {
@@ -196,9 +198,18 @@ export type S235SpatialCalibrationResult = {
     nu_bounds: { min: number; max: number };
     objectiveRmseMm: number;
     profileEvaluations: number;
+    nuAtLowerBound: boolean;
+    nuAtUpperBound: boolean;
+    EAtLowerBound: boolean;
+    EAtUpperBound: boolean;
+    profile: Array<{ nu: number; E_Pa: number; trainingRmseMm: number }>;
   };
   trainingMetrics: ReturnType<typeof metrics>;
   holdoutMetrics: ReturnType<typeof metrics>;
+  assessment: {
+    status: "insufficient_evidence" | "spatial_holdout_evaluated";
+    reasons: string[];
+  };
   solver: {
     method: string;
     relativeResidual: number;
@@ -286,6 +297,18 @@ export function calibrateS235SpatialHoldout(data: S235DICImport): S235SpatialCal
   const optimum = candidates.reduce((best, value) =>
     value.objectiveM2 < best.objectiveM2 ? value : best
   );
+  const nuAtLowerBound = Math.abs(optimum.nu - S235_CALIBRATION_BOUNDS.nuMin) < 1e-8;
+  const nuAtUpperBound = Math.abs(optimum.nu - S235_CALIBRATION_BOUNDS.nuMax) < 1e-8;
+  const EAtLowerBound = Math.abs(optimum.E - S235_CALIBRATION_BOUNDS.EMinPa) < 1;
+  const EAtUpperBound = Math.abs(optimum.E - S235_CALIBRATION_BOUNDS.EMaxPa) < 1;
+  const parameterAtBound = nuAtLowerBound || nuAtUpperBound || EAtLowerBound || EAtUpperBound;
+  const profile = [...profileCache.values()]
+    .sort((a, b) => a.nu - b.nu)
+    .map(value => ({
+      nu: value.nu,
+      E_Pa: value.E,
+      trainingRmseMm: Math.sqrt(value.objectiveM2) * 1000
+    }));
 
   // Re-solve at the frozen training-only parameter estimate before touching hold-out observations.
   const finalModel = createS235Q8Model(data, {
@@ -296,6 +319,15 @@ export function calibrateS235SpatialHoldout(data: S235DICImport): S235SpatialCal
   });
   const trainingMetrics = metrics(predict(training.observations, finalSolution.displacement));
   const holdoutMetrics = metrics(predict(holdout.observations, finalSolution.displacement));
+  const assessmentReasons: string[] = [];
+  if (parameterAtBound) {
+    assessmentReasons.push("At least one calibrated material parameter reached a pre-set search bound; parameter identification is not demonstrated to be interior/stable.");
+  }
+  if (training.skipped > 0) {
+    assessmentReasons.push(`${training.skipped} Training raw DIC points could not be mapped to the Q8 mesh and were excluded from fitting.`);
+  }
+  assessmentReasons.push("The hold-out is a spatial block from the same specimen and DIC acquisition, not an independent experiment or specimen.");
+  assessmentReasons.push("No quantitative acceptance thresholds for prediction errors were pre-registered; the metrics are reported without a pass/fail accuracy claim.");
 
   return {
     method: "training-only profiled nonlinear least squares: coarse nu grid + golden-section refinement; analytical E profiling",
@@ -308,6 +340,8 @@ export function calibrateS235SpatialHoldout(data: S235DICImport): S235SpatialCal
       holdoutEvaluated: holdout.observations.length,
       trainingSkipped: training.skipped,
       holdoutSkipped: holdout.skipped,
+      trainingMappingCoverage: training.observations.length / partition.training.length,
+      holdoutMappingCoverage: holdout.observations.length / partition.holdout.length,
       boundariesMm: partition.boundariesMm
     },
     calibration: {
@@ -316,10 +350,19 @@ export function calibrateS235SpatialHoldout(data: S235DICImport): S235SpatialCal
       E_bounds_Pa: { min: S235_CALIBRATION_BOUNDS.EMinPa, max: S235_CALIBRATION_BOUNDS.EMaxPa },
       nu_bounds: { min: S235_CALIBRATION_BOUNDS.nuMin, max: S235_CALIBRATION_BOUNDS.nuMax },
       objectiveRmseMm: Math.sqrt(optimum.objectiveM2) * 1000,
-      profileEvaluations: profileCache.size
+      profileEvaluations: profileCache.size,
+      nuAtLowerBound,
+      nuAtUpperBound,
+      EAtLowerBound,
+      EAtUpperBound,
+      profile
     },
     trainingMetrics,
     holdoutMetrics,
+    assessment: {
+      status: parameterAtBound ? "insufficient_evidence" : "spatial_holdout_evaluated",
+      reasons: assessmentReasons
+    },
     solver: {
       method: finalSolution.solver.method,
       relativeResidual: finalSolution.solver.relativeResidual,
