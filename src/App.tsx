@@ -9,6 +9,7 @@ import PlaneStressQ4Workspace from "./PlaneStressQ4Workspace";
 import PlaneStressQ8Workspace from "./PlaneStressQ8Workspace";
 import EngineeringReport from "./EngineeringReport";
 import IntegralCalculatorWorkspace from "./IntegralCalculatorWorkspace";
+import S235Workspace from "./S235Workspace";
 
 const initialModel: Model = {
   nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 2, y: 0 }],
@@ -38,7 +39,7 @@ function App() {
   const [projectName, setProjectName] = useState("Structural model");
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [activeProjectCreatedAt, setActiveProjectCreatedAt] = useState<string | null>(null);
-  const [workspace, setWorkspace] = useState<"truss" | "continuum" | "q4" | "q8" | "integral">("truss");
+  const [workspace, setWorkspace] = useState<"truss" | "continuum" | "q4" | "q8" | "integral" | "s235">("truss");
   const [savedProjects, setSavedProjects] = useState<Awaited<ReturnType<typeof listProjectsLocally>>>([]);
   const [savedProjectSelection, setSavedProjectSelection] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
@@ -201,6 +202,7 @@ function App() {
   if (workspace === "q4") return <PlaneStressQ4Workspace onBack={() => setWorkspace("continuum")} />;
   if (workspace === "q8") return <PlaneStressQ8Workspace onBack={() => setWorkspace("q4")} />;
   if (workspace === "integral") return <IntegralCalculatorWorkspace onBack={() => setWorkspace("truss")} />;
+  if (workspace === "s235") return <S235Workspace onBack={() => setWorkspace("q8")} />;
 
   const maxStress = result ? Math.max(0, ...Object.values(result.stress).map(Math.abs)) : 0;
   const reportTables = result ? [
@@ -217,6 +219,7 @@ function App() {
           <button className="header-button" onClick={() => setWorkspace("continuum")}><Layers size={14} /> 2D CST FEM</button>
           <button className="header-button" onClick={() => setWorkspace("q4")}><Grid3X3 size={14} /> 2D Q4 FEM</button>
           <button className="header-button" onClick={() => setWorkspace("q8")}>2D Q8 FEM</button>
+          <button className="header-button" onClick={() => setWorkspace("s235")}>S235 DIC Benchmark</button>
           <button className="header-button" onClick={() => setWorkspace("integral")}><Activity size={14} /> Integral calculator</button>
           <input className="project-name-input" aria-label="Project name" value={projectName} onChange={event => setProjectName(event.target.value)} />
           <button className="header-button" onClick={startNewProject}><Plus size={14} /> New</button>
