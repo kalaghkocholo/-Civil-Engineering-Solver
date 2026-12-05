@@ -87,7 +87,6 @@ The latest Q8 crossed random ensemble artifact was confirmed present and unexpir
 | Study | Workflow run | Source commit | Result / retained evidence |
 |---|---|---|---|
 | Stage E analytic benchmark suite: Kirsch, Inglis, Lamé, cantilever, Cook membrane and L-shape | [47516812750](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47516812750) | `9d49cf7e83751e2f58e8c2e80b78bb0c72ed6d82` | Completed / success; 104 test files passed, 754 tests passed, 7 skipped; TypeScript validation and production bundle passed |
-| [47516812750](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47516812750) | `9d49cf7e83751e2f58e8c2e80b78bb0c72ed6d82` | Completed / success; 104 test files passed, 754 tests passed, 7 skipped; TypeScript validation and production bundle passed |
 | Q4 locking evidence paired with the Stage E commit | [47516812709](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47516812709) | `9d49cf7e83751e2f58e8c2e80b78bb0c72ed6d82` | Completed / success; locking-study job and evidence upload passed |
 
 The Lamé benchmark now reports Q4 integration-point radial and hoop stresses at three fixed physical radii, with nearest-Gauss-point offsets, and checks exact analytical boundary stresses. The stage closes only the documented benchmark cases and assumptions; it does not establish experimental validation or universal element qualification.
