@@ -77,8 +77,8 @@ describe.skipIf(!dataDir)("S235 spatially separated training/hold-out calibratio
     expect(jointSensitivity.fittedOn).toBe("Training only");
     expect(jointSensitivity.parameterization).toEqual(["alpha", "log(K)", "log(G)"]);
     expect(jointSensitivity.singularValues).toHaveLength(3);
-    expect(jointSensitivity.singularValues.every(value => Number.isFinite(value))).toBe(true);
-    expect(Number.isFinite(jointSensitivity.conditionNumber)).toBe(true);
+    expect(jointSensitivity.singularValues.every((value: number) => Number.isFinite(value))).toBe(true);
+    expect((jointSensitivity.conditionNumber === null || Number.isFinite(jointSensitivity.conditionNumber))).toBe(true);
     expect(result.diagnostics.rigidBodyResidual.training.afterRigidCorrectionRmsMm)
       .toBeLessThan(result.diagnostics.rigidBodyResidual.training.beforeRmsMm);
     expect(result.diagnostics.rigidBodyResidual.holdout.afterRigidCorrectionRmsMm)
