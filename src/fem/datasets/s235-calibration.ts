@@ -48,8 +48,8 @@ export function splitS235RawDICSpatially(
   const embargo: S235DisplacementPoint[] = [];
   const holdout: S235DisplacementPoint[] = [];
   for (const point of points) {
-    if (![point.x, point.y, point.ux, point.uy].every(Number.isFinite)) {
-      throw new Error("S235 raw DIC split received a non-finite observation.");
+    if (![point.x, point.y].every(Number.isFinite)) {
+      throw new Error("S235 raw DIC split received non-finite spatial coordinates.");
     }
     const xMm = point.x * 1000;
     if (xMm < boundaries.trainingXMaxMm) training.push(point);
@@ -228,9 +228,8 @@ export type S235SpatialCalibrationResult = {
 export function calibrateS235SpatialHoldout(data: S235DICImport): S235SpatialCalibrationResult {
   const partition = splitS235RawDICSpatially(data.rawMeasuredRegion);
   const training = prepareObservations(data.nodes, data.elements, partition.training);
-  const holdout = prepareObservations(data.nodes, data.elements, partition.holdout);
-  if (!training.observations.length || !holdout.observations.length) {
-    throw new Error("S235 spatial calibration has no mappable training or hold-out points.");
+  if (!training.observations.length) {
+    throw new Error("S235 spatial calibration has no mappable training points.");
   }
 
   const boundary = createS235PilotBoundary(data);
@@ -318,6 +317,13 @@ export function calibrateS235SpatialHoldout(data: S235DICImport): S235SpatialCal
     maxDof: 3000, ordering: "rcm", integrationOrder: 3, boundaryIntegrationOrder: 3
   });
   const trainingMetrics = metrics(predict(training.observations, finalSolution.displacement));
+
+  // Do not map or inspect hold-out displacement values until the training-only
+  // parameters have been selected and the final Q8 solution has been frozen.
+  const holdout = prepareObservations(data.nodes, data.elements, partition.holdout);
+  if (!holdout.observations.length) {
+    throw new Error("S235 spatial calibration has no mappable hold-out points.");
+  }
   const holdoutMetrics = metrics(predict(holdout.observations, finalSolution.displacement));
   const assessmentReasons: string[] = [];
   if (parameterAtBound) {
