@@ -98,21 +98,42 @@ describe("VER-ELEMENT — independent kinematics and geometry identities", () =>
       const N = q4ShapeFunctions(xi, eta);
       const x = N.reduce((sum, value, index) => sum + value * quadrilateral[index].x, 0);
       const y = N.reduce((sum, value, index) => sum + value * quadrilateral[index].y, 0);
-      expect(Number.isFinite(x)).toBe(true);
-      expect(Number.isFinite(y)).toBe(true);
       expect(N.reduce((sum, value) => sum + value, 0)).toBeCloseTo(1, 14);
+      if (xi === -1 && eta === -1) {
+        expect(x).toBeCloseTo(quadrilateral[0].x, 14);
+        expect(y).toBeCloseTo(quadrilateral[0].y, 14);
+      }
+      if (xi === 1 && eta === -1) {
+        expect(x).toBeCloseTo(quadrilateral[1].x, 14);
+        expect(y).toBeCloseTo(quadrilateral[1].y, 14);
+      }
+      if (xi === 1 && eta === 1) {
+        expect(x).toBeCloseTo(quadrilateral[2].x, 14);
+        expect(y).toBeCloseTo(quadrilateral[2].y, 14);
+      }
+      if (xi === -1 && eta === 1) {
+        expect(x).toBeCloseTo(quadrilateral[3].x, 14);
+        expect(y).toBeCloseTo(quadrilateral[3].y, 14);
+      }
+      if (xi === 0 && eta === 0) {
+        expect(x).toBeCloseTo(quadrilateral.reduce((sum, node) => sum + node.x, 0) / 4, 14);
+        expect(y).toBeCloseTo(quadrilateral.reduce((sum, node) => sum + node.y, 0) / 4, 14);
+      }
     }
   });
 
-  it("Q4 isoparametric B matrices reproduce the same affine strain at every Gauss point", () => {
-    const element = computeQ4ElementMatrices(quadrilateral, material);
-    const ue = affineDofs(quadrilateral);
-    expect(element.integrationPoints).toHaveLength(4);
-    for (const point of element.integrationPoints) {
-      expectVectorClose(multiply(point.B, ue), affine.strain);
+  it.each(["plane-stress", "plane-strain"] as const)(
+    "Q4 %s B matrices reproduce the same affine strain at every Gauss point",
+    formulation => {
+      const element = computeQ4ElementMatrices(quadrilateral, material, formulation);
+      const ue = affineDofs(quadrilateral);
+      expect(element.integrationPoints).toHaveLength(4);
+      for (const point of element.integrationPoints) {
+        expectVectorClose(multiply(point.B, ue), affine.strain);
+      }
+      expectSymmetric(element.stiffness);
     }
-    expectSymmetric(element.stiffness);
-  });
+  );
 
   it("rejects a clockwise Q4 mapping with a negative Jacobian", () => {
     const clockwise: [Node2D, Node2D, Node2D, Node2D] = [
