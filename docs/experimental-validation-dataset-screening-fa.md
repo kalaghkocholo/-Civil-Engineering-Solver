@@ -68,3 +68,22 @@ u=0.2	ext{–}0.4) و ضخامت (5.9	ext{–}6.2) mm هستند. پایان‌�
 4. اگر عدم‌قطعیت و شرایط آزمون از داده‌های منتشرشده قابل استخراج نباشد، باید از نویسندگان/متولی داده درخواست شود یا نامزد دیگری انتخاب گردد. دسترسی‌پذیری صفحهٔ dataset یا مجوز CC BY به‌تنهایی به معنی کفایت داده برای Validation نیست.
 5. مدل فعلی Civil فقط در محدودهٔ خطی الاستیک دوبعدی Q4 قابل ارزیابی است؛ ترک، تماس، پلاستیسیته، اثر سه‌بعدی و تغییرشکل بزرگ خارج از دامنهٔ Validation اولیه‌اند.
 
+
+
+## پیوست تکمیلی — مقایسهٔ نسخه‌ها و وضعیت دریافت فایل خام (2026-12-05)
+
+### آنچه از metadata عمومی قابل تأیید است
+
+- [صفحهٔ نسخهٔ 1](https://data.mendeley.com/datasets/p5tknb3tkm/1) با DOI `10.17632/p5tknb3tkm.1)، تاریخ انتشار 24 نوامبر 2025 و مجوز CC BY 4.0، سه فایل را در توضیح خود نام می‌برد:
+  1. `The full-field simulation data of the open-hole plate under various load levels.xlsx`؛ دادهٔ شبیه‌سازی میدان کامل با مختصات و von Mises برای 54,013 گره؛
+  2. `The sensor data corresponding to the 24 strain rosettes of the open-hole plate under various load levels.xlsx`؛ 24 روزت، شناسه و مختصات و سه کانال `LE_0`، `LE_45` و `LE_90` بر حسب میکروکرنش، به‌علاوهٔ von Mises؛
+  3. `The-quasi-static-axial-tension-test-simulation-model-of-the-open-hole-plate.inp`؛ ورودی Abaqus.
+- [صفحهٔ نسخهٔ 2](https://data.mendeley.com/datasets/p5tknb3tkm/2) با DOI `10.17632/p5tknb3tkm.2)، تاریخ انتشار 22 ژانویهٔ 2026 و همان مجوز CC BY 4.0، مجموعه را به دو پوشهٔ open-hole plate و hierarchical stiffened plate گسترش می‌دهد. برای open-hole plate، metadata سه سطح بار نمونهٔ 8، 16 و 24 kN را ذکر می‌کند؛ اما شرح فایل حسگر در V2 فقط شناسه/مختصات 24 روزت و von Mises را صریحاً نام می‌برد.
+- [صفحهٔ مقایسهٔ نسخه‌ها](https://data.mendeley.com/datasets/compare/p5tknb3tkm) نشان می‌دهد سه کانال روزت در شرح V1 وجود داشته و در شرح V2 حذف شده‌اند. این فقط تفاوت metadata است؛ از آن نمی‌توان نتیجه گرفت که workbook نسخهٔ 2 قطعاً فاقد این ستون‌هاست.
+- مقالهٔ مرتبط [A general digital twin modeling framework for full-field structural strength assessment and prediction](https://doi.org/10.1016/j.ast.2026.111766) در بخش Data Availability به مجموعهٔ V2 و مجوز CC BY 4.0 ارجاع می‌دهد. این ارجاع، منشأ تجربی هر ستون یا عدم‌قطعیت حسگر را به‌تنهایی اثبات نمی‌کند.
+
+### وضعیت فایل خام
+
+صفحهٔ Mendeley گزینهٔ Download All را نشان می‌دهد و مستندات Mendeley Data مسیرهای API برای فهرست فایل‌ها و دریافت ZIP را معرفی می‌کنند؛ با این حال در این مرحله فایل ZIP و workbookها دریافت و بازگشایی نشدند. بنابراین هنوز موارد زیر بررسی نشده‌اند: نام واقعی sheetها، سرستون‌ها، فرمول‌ها، سلول‌های پنهان، واحد و علامت کانال‌ها، ردیف‌های خالی/تکراری، داده‌های هر بارگذاری، و انطباق مختصات حسگرها با مدل `.inp`.
+
+**گام بعدی لازم:** فایل ZIP نسخهٔ 1 را از Download All دریافت و در همین گفتگو بارگذاری کن. اگر ممکن است ZIP نسخهٔ 2 را نیز جداگانه بارگذاری کن تا تفاوت workbookها و وجود/عدم وجود سه کانال روزت با خود فایل‌ها بررسی شود. تا دریافت فایل خام، V1 فقط نامزد metadata است و هیچ داده‌ای به Civil وارد یا برای Validation استفاده نمی‌شود.
