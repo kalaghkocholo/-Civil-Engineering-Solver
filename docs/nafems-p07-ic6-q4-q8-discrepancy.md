@@ -74,7 +74,7 @@ All four S4 levels passed the 2% global force-balance gate; the largest measured
 
 **Decision:** the provisional S4 reconstruction is closed as an exploratory independent-code study. It is not a reproduction or qualification of original NAFEMS P07 IC6. The missing original FEBSTA drawing/model, exact sector geometry, A/B/C/D coordinates, local UCS orientation and symmetry interpretation remain blockers to original-benchmark qualification.
 
-## Acceptance criteria to qualify IC6
+## Evidence required to reopen qualification of original IC6
 
 1. Obtain the original NAFEMS figure/specification or original model file.
 2. Extract and independently review exact ring sector, points A/B/C/D, coordinate systems, radial directions and all boundary constraints.
