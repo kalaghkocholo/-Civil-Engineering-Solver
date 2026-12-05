@@ -191,7 +191,7 @@ t_x(y)=c\,t_0\left[1+\alpha\frac{y-y_c}{h}\right],
 \qquad t_0=106.26\;\mathrm{MPa}
 \]
 
-که در آن \(y_c\) مرکز ارتفاع لبه، \(h\) نیم‌ارتفاع و \(\alpha\in\{-0.25,0,+0.25\}\) است. ضریب \(c\) با طول واقعی قطعات لبه محاسبه می‌شود تا برآیند نیروی محوری در هر سه حالت دقیقاً برابر بماند:
+که در آن \(y_c\) مرکز ارتفاع لبه، \(h\) نیم‌ارتفاع و \(\alpha\in\{-0.25,-0.10,-0.05,0,+0.05,+0.10,+0.25\}\) است. ضریب \(c\) با طول واقعی قطعات لبه محاسبه می‌شود تا برآیند نیروی محوری در هر سه حالت دقیقاً برابر بماند:
 
 \[
 \int_{\Gamma_R}t_x(y)\,t_{\mathrm{specimen}}\,ds
@@ -217,3 +217,6 @@ t_x(y)=c\,t_0\left[1+\alpha\frac{y-y_c}{h}\right],
 منابع روش‌شناختی:
 - Chen et al., *Finite Element Model Updating for Material Model Calibration: A Review and Guide to Practice*, 2024, DOI: 10.1007/s11831-024-10200-9.
 - *Towards Material Testing 2.0: A review of test design for identification of constitutive parameters from full-field measurements*, DOI: 10.1111/STR.12370.
+
+
+دامنه‌ی گرادیان شامل تغییرات انتهایی ۵٪، ۱۰٪ و ۲۵٪ نسبت به کشش میانگین است. این sweep برای دیدن روند حساسیت در اغتشاش‌های کوچک و متوسط گسترش داده شده است؛ هنوز هیچ‌یک از این گرادیان‌ها به‌عنوان توزیع واقعی یا بهترین مدل مرزی انتخاب نشده‌اند. گزارش عددی نهایی این sweep پس از اجرای workflow ثبت خواهد شد.
