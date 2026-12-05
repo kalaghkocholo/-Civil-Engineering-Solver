@@ -235,6 +235,58 @@ function spatialBandMetrics(values: PredictedObservation[], widthMm = 8) {
   });
 }
 
+
+function rigidBodyResidualDiagnostic(training: PredictedObservation[], holdout: PredictedObservation[]) {
+  // Fit only a two-dimensional rigid translation + infinitesimal rotation to
+  // Training residuals. This is diagnostic only: it does not alter E, nu, or
+  // the primary raw-error scores. The fitted correction is carried unchanged
+  // to Hold-out solely to test whether a global frame/clamping motion explains
+  // part of the spatial residual pattern.
+  const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+  const xCenterMm = mean(training.map(value => value.xMm));
+  const yCenterMm = mean(training.map(value => value.yMm));
+  const rxTraining = training.map(value => (value.predictedUx - value.observedUx) * 1000);
+  const ryTraining = training.map(value => (value.predictedUy - value.observedUy) * 1000);
+  const translationUxMm = mean(rxTraining);
+  const translationUyMm = mean(ryTraining);
+  let numerator = 0, denominator = 0;
+  for (let i = 0; i < training.length; i++) {
+    const dx = training[i].xMm - xCenterMm;
+    const dy = training[i].yMm - yCenterMm;
+    numerator += -dy * (rxTraining[i] - translationUxMm)
+      + dx * (ryTraining[i] - translationUyMm);
+    denominator += dx * dx + dy * dy;
+  }
+  const rotationRad = denominator > 0 ? numerator / denominator : 0;
+  const score = (values: PredictedObservation[]) => {
+    const beforeSquares: number[] = [];
+    const afterSquares: number[] = [];
+    for (const value of values) {
+      const rx = (value.predictedUx - value.observedUx) * 1000;
+      const ry = (value.predictedUy - value.observedUy) * 1000;
+      const dx = value.xMm - xCenterMm;
+      const dy = value.yMm - yCenterMm;
+      const rigidX = translationUxMm - rotationRad * dy;
+      const rigidY = translationUyMm + rotationRad * dx;
+      beforeSquares.push(rx * rx, ry * ry);
+      afterSquares.push((rx - rigidX) ** 2, (ry - rigidY) ** 2);
+    }
+    const rms = (squares: number[]) => Math.sqrt(squares.reduce((sum, value) => sum + value, 0) / squares.length);
+    return { beforeRmsMm: rms(beforeSquares), afterRigidCorrectionRmsMm: rms(afterSquares) };
+  };
+  return {
+    fittedOn: "Training only" as const,
+    model: "constant ux/uy translation + infinitesimal in-plane rotation",
+    translationUxMm,
+    translationUyMm,
+    rotationRad,
+    rotationMilliRad: rotationRad * 1000,
+    training: score(training),
+    holdout: score(holdout),
+    interpretation: "Diagnostic only; the correction is not applied to the primary calibration or reported primary prediction metrics."
+  };
+}
+
 function admissibleEBounds(nu: number) {
   const eMin = Math.max(
     3 * (1 - 2 * nu) * S235_CALIBRATION_BOUNDS.KMinPa,
@@ -332,6 +384,7 @@ export type S235SpatialCalibrationResult = {
     };
     trainingSpatialBands: ReturnType<typeof spatialBandMetrics>;
     holdoutSpatialBands: ReturnType<typeof spatialBandMetrics>;
+    rigidBodyResidual: ReturnType<typeof rigidBodyResidualDiagnostic>;
   };
   trainingMetrics: ReturnType<typeof metrics>;
   holdoutMetrics: ReturnType<typeof metrics>;
@@ -592,7 +645,8 @@ export function calibrateS235SpatialHoldout(data: S235DICImport): S235SpatialCal
     diagnostics: {
       sensitivity,
       trainingSpatialBands: spatialBandMetrics(trainingPredictions),
-      holdoutSpatialBands: spatialBandMetrics(holdoutPredictions)
+      holdoutSpatialBands: spatialBandMetrics(holdoutPredictions),
+      rigidBodyResidual: rigidBodyResidualDiagnostic(trainingPredictions, holdoutPredictions)
     },
     trainingMetrics,
     holdoutMetrics,
@@ -611,7 +665,7 @@ export function calibrateS235SpatialHoldout(data: S235DICImport): S235SpatialCal
       "The hold-out is spatially separated within the same specimen and DIC acquisition; it is not an independent experiment or independent specimen.",
       "The 8 mm embargo band is excluded from both fitting and final hold-out scoring.",
       "The paper-reported component weighting scales are effective calibration scales, not measured sensor-noise standard deviations.",
-      "The source paper documents raw-DIC outliers and possible eccentric-clamping lateral displacement; no robust loss or nuisance boundary parameters are yet included.",
+      "The source paper documents raw-DIC outliers and possible eccentric-clamping lateral displacement; a Training-fitted rigid-body residual diagnostic is reported, but it is not applied to the material fit or primary scores.",
       "The plane-stress model, thickness, traction, support mapping and K/G parameter bounds are fixed assumptions.",
       "This deterministic fit does not provide Bayesian parameter uncertainty or validate an independent stress field."
     ]
