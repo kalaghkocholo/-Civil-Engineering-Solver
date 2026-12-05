@@ -584,6 +584,7 @@ export function calibrateS235SpatialHoldout(data: S235DICImport): S235SpatialCal
   }
   const holdoutPredictions = predict(holdout.observations, finalSolution.displacement);
   const holdoutMetrics = metrics(holdoutPredictions);
+  const rigidBodyResidual = rigidBodyResidualDiagnostic(trainingPredictions, holdoutPredictions);
   const sensitivityWeak = sensitivity.conditionNumber === null
     || !Number.isFinite(sensitivity.conditionNumber)
     || sensitivity.conditionNumber > 1e6
@@ -599,7 +600,10 @@ export function calibrateS235SpatialHoldout(data: S235DICImport): S235SpatialCal
   if (training.skipped > 0) {
     assessmentReasons.push(`${training.skipped} Training raw DIC points could not be mapped to the Q8 mesh and were excluded from fitting.`);
   }
-  assessmentReasons.push("The source paper documents raw-DIC outliers and a lateral displacement component potentially caused by eccentric clamping; this implementation reports residuals but does not yet fit extra boundary/nuisance parameters or apply a robust loss.");
+  if (rigidBodyResidual.holdout.afterRigidCorrectionRmsMm > rigidBodyResidual.holdout.beforeRmsMm) {
+    assessmentReasons.push("A rigid translation/rotation correction fitted only on Training lowers its Training residual RMS but worsens the untouched Hold-out RMS; it therefore does not transfer spatially and is not applied to the primary results.");
+  }
+  assessmentReasons.push("The source paper documents raw-DIC outliers and a lateral displacement component potentially caused by eccentric clamping. A rigid-body residual diagnostic is reported, but no extra boundary/nuisance parameters or robust loss are yet included in the primary fit.");
   assessmentReasons.push("The hold-out is a spatial block from the same specimen and DIC acquisition, not an independent experiment or specimen.");
   assessmentReasons.push("No quantitative acceptance thresholds for prediction errors were pre-registered; the metrics are reported without a pass/fail accuracy claim.");
 
@@ -646,7 +650,7 @@ export function calibrateS235SpatialHoldout(data: S235DICImport): S235SpatialCal
       sensitivity,
       trainingSpatialBands: spatialBandMetrics(trainingPredictions),
       holdoutSpatialBands: spatialBandMetrics(holdoutPredictions),
-      rigidBodyResidual: rigidBodyResidualDiagnostic(trainingPredictions, holdoutPredictions)
+      rigidBodyResidual
     },
     trainingMetrics,
     holdoutMetrics,

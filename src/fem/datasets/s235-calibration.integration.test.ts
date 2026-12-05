@@ -46,6 +46,11 @@ describe.skipIf(!dataDir)("S235 spatially separated training/hold-out calibratio
     expect(Number.isFinite(result.diagnostics.sensitivity.weightedColumnCorrelation)).toBe(true);
     expect(result.diagnostics.trainingSpatialBands.length).toBeGreaterThan(0);
     expect(result.diagnostics.holdoutSpatialBands.length).toBeGreaterThan(0);
+    expect(Number.isFinite(result.diagnostics.rigidBodyResidual.rotationRad)).toBe(true);
+    expect(result.diagnostics.rigidBodyResidual.training.afterRigidCorrectionRmsMm)
+      .toBeLessThan(result.diagnostics.rigidBodyResidual.training.beforeRmsMm);
+    expect(result.diagnostics.rigidBodyResidual.holdout.afterRigidCorrectionRmsMm)
+      .toBeGreaterThan(result.diagnostics.rigidBodyResidual.holdout.beforeRmsMm);
     expect(result.calibration.nu).toBeGreaterThanOrEqual(result.calibration.nu_bounds.min);
     expect(result.calibration.nu).toBeLessThanOrEqual(result.calibration.nu_bounds.max);
     expect(result.calibration.profileEvaluations).toBeGreaterThanOrEqual(5);
