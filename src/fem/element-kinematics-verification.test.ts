@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Node2D, PlaneStressMaterial2D } from "../domain/model";
 import { computeCSTElementMatrices } from "./plane-stress-cst";
-import { computeQ4ElementMatrices, q4ShapeFunctionDerivatives, q4ShapeFunctions } from "./q4-element";
+import { computeQ4ElementMatrices, evaluateQ4ElementStateAtNaturalPoint, q4ShapeFunctionDerivatives, q4ShapeFunctions, recoverQ4ElementState } from "./q4-element";
 
 const material: PlaneStressMaterial2D = {
   id: "element-kinematics-material",
@@ -247,6 +247,31 @@ describe("VER-ELEMENT — independent kinematics and geometry identities", () =>
       const originalEnergy = energy(original.stiffness, u);
       const rotatedEnergy = energy(rotated.stiffness, rotatedU);
       expect(Math.abs(rotatedEnergy - originalEnergy)).toBeLessThan(Math.abs(originalEnergy) * 1e-11);
+    }
+  );
+
+  it.each(["plane-stress", "plane-strain"] as const)(
+    "Q4 %s stress recovery reproduces an affine displacement field at integration and arbitrary natural points",
+    formulation => {
+      const matrices = computeQ4ElementMatrices(quadrilateral, material, formulation);
+      const displacement = affineDofs(quadrilateral) as [number, number, number, number, number, number, number, number];
+      const recovered = recoverQ4ElementState(matrices, displacement, material, formulation);
+      expect(recovered.integrationPoints).toHaveLength(4);
+
+      const D = matrices.D;
+      const expectedStress = D.map(row => row.reduce((sum, value, index) => sum + value * affine.strain[index], 0));
+      for (const point of recovered.integrationPoints) {
+        expectVectorClose([point.strain.ex, point.strain.ey, point.strain.gammaXY], affine.strain);
+        expectVectorClose([point.stress.sx, point.stress.sy, point.stress.txy], expectedStress);
+        expect(Number.isFinite(point.vonMises)).toBe(true);
+      }
+
+      const arbitrary = evaluateQ4ElementStateAtNaturalPoint(
+        quadrilateral, material, displacement, 0.37, -0.28, formulation
+      );
+      expectVectorClose([arbitrary.strain.ex, arbitrary.strain.ey, arbitrary.strain.gammaXY], affine.strain);
+      expectVectorClose([arbitrary.stress.sx, arbitrary.stress.sy, arbitrary.stress.txy], expectedStress);
+      expect(Number.isFinite(arbitrary.vonMises)).toBe(true);
     }
   );
 
