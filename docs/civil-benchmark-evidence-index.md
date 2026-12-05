@@ -86,8 +86,7 @@ The latest Q8 crossed random ensemble artifact was confirmed present and unexpir
 
 | Study | Workflow run | Source commit | Result / retained evidence |
 |---|---|---|---|
-| Stage E analytic benchmark suite: Kirsch, Inglis, Lamé, cantilever, Cook membrane and L-shape | [47518050240](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47518050240) | `79a74aec81660786b4c6173eb65d1094629ffd0f` | Completed / success | Stage G estimator/effectivity audit; 104 files and 756 tests passed, 7 skipped; TypeScript and production bundle passed |
-| [47518050240](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47518050240) | `79a74aec81660786b4c6173eb65d1094629ffd0f` | Completed / success | Stage F solution verification; 104 files and 756 tests passed, 7 skipped; TypeScript and production bundle passed |
+| Stage E analytic benchmark suite: Kirsch, Inglis, Lamé, cantilever, Cook membrane and L-shape | [47516812750](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47516812750) | `9d49cf7e83751e2f58e8c2e80b78bb0c72ed6d82` | Completed / success; 104 test files passed, 754 tests passed, 7 skipped; TypeScript validation and production bundle passed |
 | [47516812750](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47516812750) | `9d49cf7e83751e2f58e8c2e80b78bb0c72ed6d82` | Completed / success; 104 test files passed, 754 tests passed, 7 skipped; TypeScript validation and production bundle passed |
 | Q4 locking evidence paired with the Stage E commit | [47516812709](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47516812709) | `9d49cf7e83751e2f58e8c2e80b78bb0c72ed6d82` | Completed / success; locking-study job and evidence upload passed |
 
@@ -124,6 +123,7 @@ The estimator is Q4-only and remains `heuristic-not-certified`, with `guaranteed
 
 | Run | Commit | Result | Meaning |
 |---|---|---|---|
+| [47518050240](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47518050240) | `79a74aec81660786b4c6173eb65d1094629ffd0f` | Completed / success | Stages F and G: mesh/solution verification and Q4 estimator audit; 104 files, 756 tests passed, 7 skipped; TypeScript and production bundle passed |
 | [47516812750](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47516812750) | `9d49cf7e83751e2f58e8c2e80b78bb0c72ed6d82` | Completed / success | Stage E analytical benchmarks; 104 files and 754 tests passed, 7 skipped; TypeScript and production bundle passed |
 | [46956793059](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46956793059) | `cb8a3d28978dc102c6e06f102a1687e48a4a3639` | Completed / success | TypeScript validation, 629 tests passed, 7 intentional skips and production bundle; includes B-bar no-locking regression threshold |
 | [47467886136](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47467886136) | `203aa40b43a736417bc159de6c471b63f040b6b4` | Completed / success | TypeScript validation, unit/integration tests and production bundle passed; paired with the independent CalculiX IC6 S4 study |
