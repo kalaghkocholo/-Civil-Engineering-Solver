@@ -37,19 +37,42 @@ The benchmark target and vendor-described 5 MN load remain supported by public d
 
 ## Current Civil test meaning
 
-The Q4/Q8 tests now exercise only the *existing provisional reconstruction*:
+The Q4/Q8 tests exercise only the *earlier provisional 2D reconstruction*:
 - finite, stable computed stress at D for each documented mesh;
 - applied point-load resultant and global force/moment balance;
 - reduced-system residual and Q8 Jacobian validity;
-- four mesh levels, with the last observed change smaller than the coarse change;
-- linear stress scaling when the applied load is doubled from 5 MN to 10 MN.
+- four mesh levels and linear stress scaling when the load is doubled from 5 MN to 10 MN.
 
-These are implementation and solution-behaviour checks for the provisional model. They do **not** assert that the stress matches -53.2 MPa, and they do not qualify the original benchmark. The 10 MN case is named load-scaling sensitivity only.
+These checks do **not** qualify the original benchmark. The 10 MN case is load-scaling sensitivity only. The separate CalculiX S4 shell reconstruction and its four-level results are recorded below.
 
-Latest observed CI values before the test correction:
+The earlier Q4/Q8 CI values were:
 - Q4, 5 MN, 16×128: -123.600611 MPa;
-- Q8, 5 MN, 8×64: -123.256343 MPa;
-- Q4/Q8 force imbalance and algebraic residuals were small, so the discrepancy is not explained by solver non-convergence.
+- Q8, 5 MN, 8×64: -123.256343 MPa.
+Their force imbalance and algebraic residuals were small, so the discrepancy was not explained by solver non-convergence.
+
+## 2026-12-05 — CalculiX S4 exploratory reconstruction closeout
+
+**Source commit:** `203aa40b43a736417bc159de6c471b63f040b6b4`  
+**CI run:** [47467886136](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47467886136)  
+**Artifact:** [15909209450](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47467886136/artifacts/15909209450)  
+**Solver:** CalculiX 2.21; independent shell analysis, not Civil's native solver.
+
+The first four-level run failed before solving the finest mesh because CalculiX rejects more than 16 entries on a single input line. The generated `EDGE0`/`EDGE45` node sets placed 17 IDs on one line. The generator now wraps each NSET into lines of at most 16 IDs. The rerun completed all four meshes.
+
+| Angular × radial divisions | Elements | Recovered nodal Syy(D) (MPa) | Difference from −53.2 MPa | Adjacent-element DAT Syy range (MPa) | Relative force-balance error |
+|---:|---:|---:|---:|---:|---:|
+| 16 × 2 | 32 | −52.7925 | 0.766% | −42.89037 to −15.77258 | 5.34e−6 |
+| 32 × 4 | 128 | −53.3377 | 0.259% | −48.16520 to −34.02140 | 9.12e−6 |
+| 64 × 8 | 512 | −53.4276 | 0.428% | −50.78453 to −43.55735 | 5.66e−7 |
+| 128 × 16 | 2048 | −53.4215 | 0.416% | −52.08624 to −48.43271 | 2.64e−6 |
+
+The final change between the last two recovered nodal values is 0.0061 MPa; the preceding changes are 0.5452 MPa and 0.0899 MPa. The sequence is **non-monotonic**, so no monotone-convergence or GCI claim is made. It shows a strongly reduced change on the finest refinement for this mesh family and this recovered nodal QoI.
+
+The DAT parser read the actual `*EL PRINT S` stress rows: 256, 1,024, 4,096 and 16,384 rows respectively. For the single element adjacent to D, eight shell section/integration-point rows were retained at each mesh; their Syy ranges are shown above. These integration-point/section-point values are not the same sampling quantity as the FRD recovered nodal stress at D and must not be substituted for it. The DAT means are also retained in the machine-readable artifact.
+
+All four S4 levels passed the 2% global force-balance gate; the largest measured relative error was 9.12e−6. The separate baseline S4 and CPS4 jobs also completed. Their coarse recovered values were −52.7925 MPa and −51.0723 MPa respectively; CPS4 is a plane-stress continuum comparison, not a shell-equivalent result.
+
+**Decision:** the provisional S4 reconstruction is closed as an exploratory independent-code study. It is not a reproduction or qualification of original NAFEMS P07 IC6. The missing original FEBSTA drawing/model, exact sector geometry, A/B/C/D coordinates, local UCS orientation and symmetry interpretation remain blockers to original-benchmark qualification.
 
 ## Acceptance criteria to qualify IC6
 
