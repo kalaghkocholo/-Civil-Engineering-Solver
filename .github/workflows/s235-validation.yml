@@ -52,15 +52,27 @@ jobs:
             "478776b1b33216ea81e0ef77ca17830d" "20231116_fem_element_incidences.csv" \
             "9a1bdb04f59cd80916cdee8643571b4d" "20231116_displacements_interpolated.csv" \
             "867fb774ac8dc7d57078ec4e395a34ca" "20231116_displacements_raw.csv" | md5sum --check
-      - name: Run S235 Q8 solve and DIC comparison
+      - name: Run S235 reproducibility and spatial calibration tests
         env:
           S235_DATA_DIR: .s235-data
           S235_REPORT_PATH: s235-validation-report.json
-        run: npx vitest run src/fem/datasets/s235-pilot.integration.test.ts --reporter=verbose
-      - name: Upload numerical validation report
+          S235_CALIBRATION_REPORT_PATH: s235-calibration-report.json
+        run: >-
+          npx vitest run
+          src/fem/datasets/s235-pilot.integration.test.ts
+          src/fem/datasets/s235-calibration.integration.test.ts
+          --reporter=verbose
+      - name: Upload reproducibility report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: s235-validation-report
           path: s235-validation-report.json
+          if-no-files-found: ignore
+      - name: Upload training/hold-out calibration report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s235-calibration-report
+          path: s235-calibration-report.json
           if-no-files-found: ignore

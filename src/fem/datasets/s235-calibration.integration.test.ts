@@ -1,0 +1,46 @@
+// @ts-ignore Node built-ins are used only by the Vitest runner, not the browser app.
+import { readFileSync, writeFileSync } from "node:fs";
+declare const process: { env: Record<string, string | undefined> };
+import { describe, expect, it } from "vitest";
+import { importS235DICDataset } from "./s235-dic";
+import { calibrateS235SpatialHoldout } from "./s235-calibration";
+
+const dataDir = process.env.S235_DATA_DIR;
+const reportPath = process.env.S235_CALIBRATION_REPORT_PATH ?? "s235-calibration-report.json";
+
+describe.skipIf(!dataDir)("S235 spatially separated training/hold-out calibration", () => {
+  it("fits material parameters on training only and scores the frozen model on the spatial hold-out", () => {
+    const read = (name: string) => readFileSync(`${dataDir}/${name}`, "utf8");
+    const data = importS235DICDataset({
+      nodeCoordinatesCsv: read("20231116_fem_node_coordinate.csv"),
+      elementIncidencesCsv: read("20231116_fem_element_incidences.csv"),
+      interpolatedDisplacementsCsv: read("20231116_displacements_interpolated.csv"),
+      rawDisplacementsCsv: read("20231116_displacements_raw.csv")
+    });
+
+    const result = calibrateS235SpatialHoldout(data);
+    writeFileSync(reportPath, JSON.stringify({
+      benchmark: "S235 Q8 spatial training/hold-out calibration",
+      status: "executed",
+      dataset: "Tröger et al. (2024), Zenodo 10.5281/zenodo.11257192",
+      result
+    }, null, 2) + "\n");
+    console.log("S235_SPATIAL_CALIBRATION_REPORT=" + JSON.stringify(result));
+
+    expect(result.split.trainingPoints).toBeGreaterThan(0);
+    expect(result.split.holdoutPoints).toBeGreaterThan(0);
+    expect(result.split.embargoPoints).toBeGreaterThan(0);
+    expect(result.split.trainingSkipped).toBe(0);
+    expect(result.split.holdoutSkipped).toBe(0);
+    expect(result.calibration.E_Pa).toBeGreaterThanOrEqual(result.calibration.E_bounds_Pa.min);
+    expect(result.calibration.E_Pa).toBeLessThanOrEqual(result.calibration.E_bounds_Pa.max);
+    expect(result.calibration.nu).toBeGreaterThanOrEqual(result.calibration.nu_bounds.min);
+    expect(result.calibration.nu).toBeLessThanOrEqual(result.calibration.nu_bounds.max);
+    expect(result.calibration.profileEvaluations).toBeGreaterThanOrEqual(5);
+    expect(result.trainingMetrics.count).toBe(result.split.trainingEvaluated);
+    expect(result.holdoutMetrics.count).toBe(result.split.holdoutEvaluated);
+    expect(Number.isFinite(result.holdoutMetrics.ux.rmseMm)).toBe(true);
+    expect(Number.isFinite(result.holdoutMetrics.uy.rmseMm)).toBe(true);
+    expect(result.solver.relativeResidual).toBeLessThan(1e-8);
+  });
+});
