@@ -2,9 +2,9 @@
 
 ## Qualification status
 
-**Exploratory only — not qualified against the original NAFEMS geometry or boundary conditions.**
+**Exploratory reconstruction closed; original NAFEMS P07 IC6 remains unqualified.** The current evidence closes the provisional Autodesk Robot-style shell reconstruction as an explicitly bounded CalculiX study. It does not qualify or claim exact reproduction of the original NAFEMS/FEBSTA model.
 
-The previous Civil IC6 test treated a quarter-annulus sector, placed the point load at B=(0,11), and compared the result to the published -53.2 MPa target. The latest CI disproved that numerical reproduction: at the finest Q4 mesh the 5 MN case returned -123.6006 MPa; the finest Q8 case returned -123.2563 MPa. These values are not close to the target and the prior tests incorrectly asserted target agreement.
+The earlier Civil Q4/Q8 quarter-annulus implementation with B=(0,11) produced approximately -123 MPa and disproved the previous target-agreement assertions. The later independent CalculiX S4 study, using the provisional shell interpretation, returned -53.4215 MPa at the finest 128×16 mesh (0.416% from the vendor-reported -53.2 MPa target). Four-level mesh sensitivity and force balance now pass for this reconstruction. The source geometry, symmetry reduction and local-axis boundary-condition interpretation are still not established from the original P07 drawing/input, so the numerical agreement is comparative evidence only.
 
 The benchmark target and vendor-described 5 MN load remain supported by public documentation. The model geometry and symmetry interpretation do not.
 
