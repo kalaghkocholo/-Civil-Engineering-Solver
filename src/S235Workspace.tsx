@@ -147,7 +147,7 @@ export default function S235Workspace({ onBack }: { onBack: () => void }) {
         </div>
         <p className="hint">این مقایسه با نقاط درون‌یابی‌شده‌ای است که مختصاتشان دقیقاً با گره‌های مش منطبق است؛ اعتبارسنجی مستقل خارج از نمونه محسوب نمی‌شود.</p>
         <h3>نقاط خام DIC و اعتبارسنجی مستقل</h3>
-        <p className="hint">تعداد نقاط خام در ناحیه اندازه‌گیری: {data.sourceCounts.rawPointsInMeasuredRegion}. مقایسه مکانیِ hold-out با درون‌یابی تابع شکل Q8 هنوز اجرا نشده است؛ بنابراین این تعداد به‌عنوان تعداد نقاط اعتبارسنجی‌شده گزارش نمی‌شود.</p>
+        <p className="hint">تعداد نقاط خام در ناحیه اندازه‌گیری: {data?.sourceCounts.rawPointsInMeasuredRegion ?? 0}. مقایسه مکانیِ hold-out با درون‌یابی تابع شکل Q8 هنوز اجرا نشده است؛ بنابراین این تعداد به‌عنوان تعداد نقاط اعتبارسنجی‌شده گزارش نمی‌شود.</p>
         <div className="report-actions"><button className="header-button" onClick={() => window.print()}><FileText size={14}/> چاپ / ذخیره گزارش PDF</button></div>
       </section>}
       <EngineeringReport title="S235 Q8 experimental reproducibility benchmark" subtitle="Static linear-elastic Q8 · SI units · Zenodo 10.5281/zenodo.11257192" generatedAt={result ? new Date().toLocaleString() : ""} summary={result && comparison ? [
