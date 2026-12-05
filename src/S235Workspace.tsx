@@ -6,6 +6,7 @@ import { solveQ8WithContractInWorker, type Q8ContractSolveResult } from "./fem/s
 import { createS235PilotBoundary } from "./fem/datasets/s235-pilot";
 import { createS235Q8Model, importS235DICDataset, type S235DICImport } from "./fem/datasets/s235-dic";
 import EngineeringReport from "./EngineeringReport";
+import { compareS235RawDIC, type S235RawDICMetrics } from "./fem/datasets/s235-raw-validation";
 
 type CsvFiles = {
   nodes: File | null; elements: File | null; interpolated: File | null; raw: File | null;
@@ -25,6 +26,7 @@ export default function S235Workspace({ onBack }: { onBack: () => void }) {
   const [data, setData] = useState<S235DICImport | null>(null);
   const [model, setModel] = useState<Q8Model2D | null>(null);
   const [result, setResult] = useState<Q8ContractSolveResult | null>(null);
+  const [rawMetrics, setRawMetrics] = useState<S235RawDICMetrics | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -56,11 +58,11 @@ export default function S235Workspace({ onBack }: { onBack: () => void }) {
   async function chooseFile(key: keyof CsvFiles, event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0] ?? null;
     setFiles(current => ({ ...current, [key]: file }));
-    setData(null); setModel(null); setResult(null); setError(""); setNotice("");
+    setData(null); setModel(null); setResult(null); setRawMetrics(null); setError(""); setNotice("");
   }
 
   async function loadDataset() {
-    setError(""); setNotice(""); setResult(null); setBusy(true);
+    setError(""); setNotice(""); setResult(null); setRawMetrics(null); setBusy(true);
     try {
       if (Object.values(files).some(file => !file)) throw new Error("هر چهار فایل CSV مجموعه S235 باید انتخاب شوند.");
       const read = async (file: File | null) => {
@@ -92,8 +94,13 @@ export default function S235Workspace({ onBack }: { onBack: () => void }) {
       const solved = await solveQ8WithContractInWorker(model, formulation, {
         maxDof: 3000, ordering: "rcm", integrationOrder: 3, boundaryIntegrationOrder: 3
       });
-      setResult(solved);
-      setNotice("حل Q8 در Worker تکمیل شد؛ کنترل‌های عددی و مقایسه گره‌منطبق محاسبه شدند.");
+      const raw = compareS235RawDIC({
+        nodes: model.nodes, elements: model.elements,
+        material: { id: "s235-dataset-material", ...MATERIAL },
+        displacement: solved.displacement, points: data.rawMeasuredRegion, formulation
+      });
+      setResult(solved); setRawMetrics(raw);
+      setNotice("حل Q8 و ارزیابی میدان جابه‌جایی در مختصات نقاط خام DIC تکمیل شد.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "حل S235 ناموفق بود.");
     } finally { setBusy(false); }
@@ -146,8 +153,12 @@ export default function S235Workspace({ onBack }: { onBack: () => void }) {
           {[["UX", comparison.ux], ["UY", comparison.uy]].map(([label, m]) => <div className="result-row" key={String(label)}><strong>{String(label)}</strong><span>{(m as typeof comparison.ux).mae.toFixed(6)}</span><span>{(m as typeof comparison.ux).rmse.toFixed(6)}</span><span>{(m as typeof comparison.ux).normalizedL2?.toFixed(5) ?? "—"}</span></div>)}
         </div>
         <p className="hint">این مقایسه با نقاط درون‌یابی‌شده‌ای است که مختصاتشان دقیقاً با گره‌های مش منطبق است؛ اعتبارسنجی مستقل خارج از نمونه محسوب نمی‌شود.</p>
-        <h3>نقاط خام DIC و اعتبارسنجی مستقل</h3>
-        <p className="hint">تعداد نقاط خام در ناحیه اندازه‌گیری: {data?.sourceCounts.rawPointsInMeasuredRegion ?? 0}. مقایسه مکانیِ hold-out با درون‌یابی تابع شکل Q8 هنوز اجرا نشده است؛ بنابراین این تعداد به‌عنوان تعداد نقاط اعتبارسنجی‌شده گزارش نمی‌شود.</p>
+        <h3>ارزیابی میدان در مختصات خام DIC</h3>
+        {rawMetrics && <><p className="hint">تعداد نقاط ارزیابی‌شده: {rawMetrics.count} از {data.sourceCounts.rawPointsInMeasuredRegion}؛ نقاط خارج از دامنه یا بدون همگرایی نگاشت: {rawMetrics.skipped}.</p>
+          <div className="result-table continuum-result-table"><div className="result-head"><span>مؤلفه</span><span>MAE · mm</span><span>RMSE · mm</span><span>Normalized L2</span></div>
+            {[["UX", rawMetrics.ux], ["UY", rawMetrics.uy]].map(([label, m]) => <div className="result-row" key={String(label)}><strong>{String(label)}</strong><span>{(m as typeof rawMetrics.ux).maeMm.toFixed(6)}</span><span>{(m as typeof rawMetrics.ux).rmseMm.toFixed(6)}</span><span>{(m as typeof rawMetrics.ux).normalizedL2?.toFixed(5) ?? "—"}</span></div>)}</div>
+          <p className="hint">بلوک مکانی انتهایی X: {rawMetrics.spatialBlock.xMinMm.toFixed(2)} تا {rawMetrics.spatialBlock.xMaxMm.toFixed(2)} mm؛ تعداد {rawMetrics.spatialBlock.pointCount}؛ RMSE در UX = {rawMetrics.spatialBlock.uxRmseMm.toFixed(6)} mm و UY = {rawMetrics.spatialBlock.uyRmseMm.toFixed(6)} mm.</p>
+          <p className="hint">توجه: این بلوک فقط ارزیابی مکانی جداگانه است، نه hold-out مستقل؛ خواص ماده از کالیبراسیون مبتنی بر همین مجموعه داده آمده‌اند. برای ادعای اعتبارسنجی مستقل باید کالیبراسیون فقط با داده‌های training مجدداً انجام شود.</p></>}
         <div className="report-actions"><button className="header-button" onClick={() => window.print()}><FileText size={14}/> چاپ / ذخیره گزارش PDF</button></div>
       </section>}
       <EngineeringReport title="S235 Q8 experimental reproducibility benchmark" subtitle="Static linear-elastic Q8 · SI units · Zenodo 10.5281/zenodo.11257192" generatedAt={result ? new Date().toLocaleString() : ""} summary={result && comparison ? [
@@ -157,8 +168,10 @@ export default function S235Workspace({ onBack }: { onBack: () => void }) {
         "Mesh: 1332 nodes, 400 Q8 elements; interpolated DIC points: " + comparison.ux.count,
         "Relative solver residual: " + fmt(result.solver.relativeResidual),
         "Force residual: " + fmt(result.forceBalance.resultant) + " N; moment residual: " + fmt(result.momentBalance.residual) + " N.m",
-        "Raw DIC measured-region points available: " + (data?.sourceCounts.rawPointsInMeasuredRegion ?? 0) + "; spatial hold-out validation: not yet performed"
-      ] : []} tables={reportTables} notes={<p>Reproducibility comparison only. The interpolated DIC observations are mesh-aligned and are not an independent hold-out set. Raw DIC spatial hold-out evaluation is pending. No independently measured stress field is available. This benchmark does not validate dynamics, plasticity, fracture, contact or large deformation.</p>}/>
+        "Raw DIC evaluated points: " + (rawMetrics?.count ?? 0) + "; skipped: " + (rawMetrics?.skipped ?? 0),
+        "Raw DIC UX RMSE (mm): " + (rawMetrics?.ux.rmseMm ?? NaN) + "; UY RMSE (mm): " + (rawMetrics?.uy.rmseMm ?? NaN),
+        "Rightmost spatial block is diagnostic only; material calibration uses the same dataset, so this is not independent hold-out validation."
+      ] : []} tables={reportTables} notes={<p>Reproducibility comparison only. The interpolated DIC observations are mesh-aligned and are not an independent hold-out set. Raw DIC field evaluation is reported at measured coordinates. The spatial block is diagnostic only and not an independent hold-out because material calibration is dataset-derived. No independently measured stress field is available. This benchmark does not validate dynamics, plasticity, fracture, contact or large deformation.</p>}/>
     </div>
   </main>;
 }
