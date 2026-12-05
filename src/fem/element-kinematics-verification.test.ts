@@ -191,4 +191,61 @@ describe("VER-ELEMENT — independent kinematics and geometry identities", () =>
     expect(() => computeQ4ElementMatrices(folded, material)).toThrow(/non-positive.*Jacobian/i);
   });
 
+
+  it.each(["CST", "Q4"] as const)(
+    "%s stiffness is invariant to rigid coordinate translation and uniform geometric scaling",
+    family => {
+      const originalNodes = family === "CST" ? triangle : quadrilateral;
+      const original = family === "CST"
+        ? computeCSTElementMatrices(triangle, material)
+        : computeQ4ElementMatrices(quadrilateral, material);
+      const transformedNodes = originalNodes.map(node => ({
+        ...node,
+        x: 4.25 + 3 * node.x,
+        y: -7.5 + 3 * node.y
+      }));
+      const transformed = family === "CST"
+        ? computeCSTElementMatrices(transformedNodes as [Node2D, Node2D, Node2D], material)
+        : computeQ4ElementMatrices(transformedNodes as [Node2D, Node2D, Node2D, Node2D], material);
+      const scale = maxAbs(original.stiffness.flat());
+      for (let i = 0; i < original.stiffness.length; i++) {
+        for (let j = 0; j < original.stiffness.length; j++) {
+          expect(Math.abs(transformed.stiffness[i][j] - original.stiffness[i][j]))
+            .toBeLessThan(scale * 1e-11);
+        }
+      }
+    }
+  );
+
+  it.each(["CST", "Q4"] as const)(
+    "%s stiffness preserves strain energy under a rigid rotation of the coordinate frame",
+    family => {
+      const angle = 0.63;
+      const c = Math.cos(angle), s = Math.sin(angle);
+      const originalNodes = family === "CST" ? triangle : quadrilateral;
+      const original = family === "CST"
+        ? computeCSTElementMatrices(triangle, material)
+        : computeQ4ElementMatrices(quadrilateral, material);
+      const rotatedNodes = originalNodes.map(node => ({
+        ...node,
+        x: c * node.x - s * node.y,
+        y: s * node.x + c * node.y
+      }));
+      const rotated = family === "CST"
+        ? computeCSTElementMatrices(rotatedNodes as [Node2D, Node2D, Node2D], material)
+        : computeQ4ElementMatrices(rotatedNodes as [Node2D, Node2D, Node2D, Node2D], material);
+      const u = Array.from({ length: original.stiffness.length }, (_, i) => 0.0002 * (i + 1) - 0.0007);
+      const rotatedU = u.reduce<number[]>((values, value, index) => {
+        if (index % 2 === 0) {
+          const uy = u[index + 1];
+          values.push(c * value - s * uy, s * value + c * uy);
+        }
+        return values;
+      }, []);
+      const energy = (K: number[][], d: number[]) =>
+        d.reduce((sum, value, i) => sum + value * K[i].reduce((rowSum, kij, j) => rowSum + kij * d[j], 0), 0);
+      expect(energy(rotated.stiffness, rotatedU)).toBeCloseTo(energy(original.stiffness, u), 10);
+    }
+  );
+
 });
