@@ -1,6 +1,6 @@
 # Civil benchmark and evidence index
 
-**Reviewed:** 2026-12-02  
+**Reviewed:** 2026-12-05  
 **Branch:** `main`  
 **Purpose:** one navigation point for benchmark definitions, automated test locations, production workflow runs and retained machine-readable artifacts. This is an evidence index, not a combined scorecard or qualification certificate.
 
@@ -26,7 +26,7 @@ The same benchmark may have several runs. Prefer the latest run that matches the
 | Q4-COOK | Standard Q4 and alternative Q4 formulations; Q8 numerical comparison | Loaded-edge midpoint vertical displacement / published Cook membrane reference; stress tensor/energy comparisons against finite Q8 reference | `src/fem/benchmarks/q4-cook-membrane.test.ts`, `docs/q4-q8-cook-membrane-evidence-2026-11-30.md` | Q8 reference is numerical, not exact; not an independent-software or experimental validation |
 | Q4-KIRSCH | Q4 circular-hole mesh | Fixed physical ring hoop stress / infinite-plate Kirsch field | `src/fem/benchmarks/q4-kirsch.test.ts` | Finite domain and faceted hole differ from infinite analytical domain |
 | Q4-INGLIS | Q4 elliptical-hole stress concentration; CST cross-check; adaptive strategies | `sigma_yy` at fixed physical major-axis points / Oore & Oore analytical field | `src/fem/benchmarks/q4-inglis-ellipse.test.ts`, `q4-inglis-adaptive*.test.ts`, `docs/benchmark-comparison-matrix.md` | Finite square domain and faceted ellipse; heuristic estimator; equal-DOF matching must be reported explicitly |
-| Q4-LAME | Q4 plane-strain quarter-annulus | Inner/outer radial displacement / Lamé thick-cylinder solution | `src/fem/benchmarks/q4-lame-cylinder.test.ts` | Polygonal annulus and linear-elastic assumptions; not a pressure-vessel validation |
+| Q4-LAME | Q4 plane-strain quarter-annulus; standard, Pian–Sumihara and EAS5 | Inner/outer radial displacement plus radial/hoop stresses at three fixed physical radii / exact plane-strain Lamé field | `src/fem/benchmarks/q4-lame-cylinder.test.ts` | Nearest-Gauss-point offsets are reported; polygonal annulus and linear-elastic assumptions; not pressure-vessel or experimental validation |
 | Q4-CANTILEVER | Q4 bending response | Tip displacement / Timoshenko beam approximation | `src/fem/benchmarks/q4-cantilever.test.ts` | Beam approximation includes 2D end effects; useful as a locking diagnostic, not exact 2D reference |
 | Q4-LSHAPE | Q4 re-entrant-corner singularity | Principal stress at finite radii / Williams asymptotic exponent | `src/fem/benchmarks/l-shape-singularity.test.ts` | Never use singular corner peak as a finite convergence QoI |
 | MAT-INTERFACE | Two-material CST/Q4 patch | Displacement compatibility and traction continuity / exact affine field | `src/fem/benchmarks/material-interface-patch.test.ts` | Does not verify debonding or general interface-aware adaptivity |
@@ -81,10 +81,20 @@ The finest recovered nodal `Syy(D)` was −53.4215 MPa (0.416% from the vendor-r
 
 The latest Q8 crossed random ensemble artifact was confirmed present and unexpired during this review; its recorded expiry is 2027-03-01. The Rust P0 artifact has a 30-day retention window. Other artifact expiry dates are governed by their workflow retention settings and should be rechecked before a release archive is assembled.
 
+### Stage E — analytical benchmark gate (2026-12-05)
+
+| Study | Workflow run | Source commit | Result / retained evidence |
+|---|---|---|---|
+| Stage E analytic benchmark suite: Kirsch, Inglis, Lamé, cantilever, Cook membrane and L-shape | [47516812750](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47516812750) | `9d49cf7e83751e2f58e8c2e80b78bb0c72ed6d82` | Completed / success; 104 test files passed, 754 tests passed, 7 skipped; TypeScript validation and production bundle passed |
+| Q4 locking evidence paired with the Stage E commit | [47516812709](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47516812709) | `9d49cf7e83751e2f58e8c2e80b78bb0c72ed6d82` | Completed / success; locking-study job and evidence upload passed |
+
+The Lamé benchmark now reports Q4 integration-point radial and hoop stresses at three fixed physical radii, with nearest-Gauss-point offsets, and checks exact analytical boundary stresses. The stage closes only the documented benchmark cases and assumptions; it does not establish experimental validation or universal element qualification.
+
 ## 4. Ordinary CI evidence
 
 | Run | Commit | Result | Meaning |
 |---|---|---|---|
+| [47516812750](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47516812750) | `9d49cf7e83751e2f58e8c2e80b78bb0c72ed6d82` | Completed / success | Stage E analytical benchmarks; 104 files and 754 tests passed, 7 skipped; TypeScript and production bundle passed |
 | [46956793059](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46956793059) | `cb8a3d28978dc102c6e06f102a1687e48a4a3639` | Completed / success | TypeScript validation, 629 tests passed, 7 intentional skips and production bundle; includes B-bar no-locking regression threshold |
 | [47467886136](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47467886136) | `203aa40b43a736417bc159de6c471b63f040b6b4` | Completed / success | TypeScript validation, unit/integration tests and production bundle passed; paired with the independent CalculiX IC6 S4 study |
 | [46827565447](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46827565447) | `b956b34e99d438062f03e8f6b37bdf6a2e12e610` | Completed / success | Latest code CI at the 2026-12-02 audit: TypeScript validation, unit/integration tests and production build passed |
