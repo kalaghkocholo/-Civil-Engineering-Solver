@@ -86,6 +86,7 @@ The latest Q8 crossed random ensemble artifact was confirmed present and unexpir
 | Run | Commit | Result | Meaning |
 |---|---|---|---|
 | [46956793059](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46956793059) | `cb8a3d28978dc102c6e06f102a1687e48a4a3639` | Completed / success | TypeScript validation, 629 tests passed, 7 intentional skips and production bundle; includes B-bar no-locking regression threshold |
+| [47467886136](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47467886136) | `203aa40b43a736417bc159de6c471b63f040b6b4` | Completed / success | TypeScript validation, unit/integration tests and production bundle passed; paired with the independent CalculiX IC6 S4 study |
 | [46827565447](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46827565447) | `b956b34e99d438062f03e8f6b37bdf6a2e12e610` | Completed / success | Latest code CI at the 2026-12-02 audit: TypeScript validation, unit/integration tests and production build passed |
 | [46751860419](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46751860419) | `d5dd298802b7a07106a379a545043d7d36453a96` | Completed / success | CI paired with Q8/Q9 sensitivity evidence |
 | [46750309105](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46750309105) | `44b6c9194ca1c412ee7c788056d5eccd02eb1937` | Completed / success | CI paired with matched tangential Q8/Q9 evidence |
