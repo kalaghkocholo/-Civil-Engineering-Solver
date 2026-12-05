@@ -20,6 +20,14 @@ def node_id(k, j, nrad):
     return k * (nrad + 1) + j + 1
 
 
+def append_nset(lines, name, node_ids):
+    """Write CalculiX NSET data with no more than 16 entries on any line."""
+    lines.append(f"*NSET, NSET={name}")
+    for start in range(0, len(node_ids), 16):
+        chunk = node_ids[start:start + 16]
+        lines.append(", ".join(map(str, chunk)))
+
+
 def build_mesh(nth, nrad):
     nodes = {}
     for k in range(nth + 1):
@@ -64,10 +72,10 @@ def make_deck(nth, nrad, job):
         lines.append(f"{eid}, " + ", ".join(map(str, conn)))
     lines += ["*MATERIAL, NAME=STEEL", "*ELASTIC", "2.10E11, 0.3",
               "*SHELL SECTION, ELSET=EALL, MATERIAL=STEEL", "1.0",
-              "*NSET, NSET=EDGE0"]
-    lines += [", ".join(map(str, edge0))]
-    lines += ["*NSET, NSET=EDGE45", ", ".join(map(str, edge45)),
-              "*BOUNDARY", "EDGE0, 2, 3, 0.0", "EDGE0, 4, 6, 0.0",
+              ]
+    append_nset(lines, "EDGE0", edge0)
+    append_nset(lines, "EDGE45", edge45)
+    lines += ["*BOUNDARY", "EDGE0, 2, 3, 0.0", "EDGE0, 4, 6, 0.0",
               "EDGE45, 3, 6, 0.0"]
     for n in edge45:
         lines += ["*EQUATION", "2", f"{n}, 1, 1.0, {n}, 2, -1.0"]
@@ -116,6 +124,11 @@ def map_xy(coords, point):
     x, y = point[:2]
     return [nid for nid, xyz in coords.items()
             if abs(xyz[0] - x) < 2e-5 and abs(xyz[1] - y) < 2e-5]
+
+
+def summed_force(force_block, node_ids):
+    rows = [force_block[n] for n in node_ids if n in force_block]
+    return [sum(row.get(k, 0.0) for row in rows) for k in ("F1", "F2")]
 
 
 def parse_dat_integration_stresses(path):
@@ -178,6 +191,31 @@ def run_level(nth, nrad):
     if not adjacent_rows:
         raise RuntimeError(f"{job}: no integration-point stresses found in elements adjacent to D")
     ip_syy = [row["SYY"] for row in adjacent_rows]
+    # Recover reactions from FRD and remove the applied CLOAD at the loaded
+    # MPC node before checking the support resultant.
+    force = blocks.get("FORC", {})
+    support_nodes = sorted(set(edge0 + edge45))
+    reaction_sum = [0.0, 0.0]
+    reaction_rows = {}
+    for original_node in support_nodes:
+        mapped = map_xy(coords, nodes[original_node])
+        if not mapped:
+            raise RuntimeError(f"{job}: FRD coordinate mapping missed support node {original_node}")
+        fx, fy = summed_force(force, mapped)
+        if original_node == loaded_id:
+            fx -= LOAD
+            fy -= LOAD
+        reaction_rows[str(original_node)] = [fx, fy]
+        reaction_sum[0] += fx
+        reaction_sum[1] += fy
+    force_balance_error = math.hypot(
+        reaction_sum[0] - abs(LOAD), reaction_sum[1] - abs(LOAD)
+    ) / math.hypot(LOAD, LOAD)
+    if force_balance_error > 0.02:
+        raise RuntimeError(
+            f"{job}: support force balance error {force_balance_error:.4%} exceeds 2%"
+        )
+
     dat_info = {
         "file": dat_path.name,
         "bytes": dat_path.stat().st_size,
@@ -202,6 +240,10 @@ def run_level(nth, nrad):
         "relative_difference_percent": abs(target_pa/1e6 - TARGET) / abs(TARGET) * 100,
         "integration_point_output": dat_info,
         "FRD_minus_adjacent_IP_mean_MPa": target_pa / 1e6 - dat_info["adjacent_D_Syy_MPa_mean"],
+        "support_reaction_nodes": len(support_nodes),
+        "support_reaction_sum_N": reaction_sum,
+        "support_reactions_by_node_N": reaction_rows,
+        "relative_force_balance_error": force_balance_error,
         "job_finished": True,
     }
 
