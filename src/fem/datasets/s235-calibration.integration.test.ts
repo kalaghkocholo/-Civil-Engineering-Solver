@@ -52,15 +52,15 @@ describe.skipIf(!dataDir)("S235 spatially separated training/hold-out calibratio
     expect(Number.isFinite(result.diagnostics.robustFitSensitivity.G_Pa)).toBe(true);
     const loadSensitivity = result.diagnostics.boundaryLoadSensitivity;
     expect(loadSensitivity.fittedOn).toBe("Training only");
-    expect(loadSensitivity.cases).toHaveLength(3);
-    expect(loadSensitivity.cases.map(item => item.loadGradient)).toEqual([-0.25, 0, 0.25]);
+    expect(loadSensitivity.cases).toHaveLength(7);
+    expect(loadSensitivity.cases.map(item => item.loadGradient)).toEqual([-0.25, -0.1, -0.05, 0, 0.05, 0.1, 0.25]);
     for (const item of loadSensitivity.cases) {
       expect(item.appliedResultantN).toBeCloseTo(106.26e6 * 0.00305 * 0.02, 6);
       expect(Number.isFinite(item.trainingUxRmseMm)).toBe(true);
       expect(Number.isFinite(item.trainingUyRmseMm)).toBe(true);
       expect(Number.isFinite(item.trainingWeightedRmsSigma)).toBe(true);
     }
-    expect(loadSensitivity.cases[1].trainingWeightedRmsSigma)
+    expect(loadSensitivity.cases[3].trainingWeightedRmsSigma)
       .toBeCloseTo(result.trainingMetrics.weightedRmsSigma, 10);
     expect(result.diagnostics.rigidBodyResidual.training.afterRigidCorrectionRmsMm)
       .toBeLessThan(result.diagnostics.rigidBodyResidual.training.beforeRmsMm);
