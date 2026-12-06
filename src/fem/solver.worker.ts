@@ -13,6 +13,8 @@ import { createCivilSolverRegistry, executeSolverRequest } from "./solver-orches
 import { assessSolverModelScope } from "./solver-contract";
 import type { SolverRequest } from "./solver-contract";
 import type { SolverEngineSelectionOptions } from "./solver-registry";
+import { calibrateS235SpatialHoldout } from "./datasets/s235-calibration";
+import type { S235DICImport } from "./datasets/s235-dic";
 
 type SolverMethod = "dense" | "sparse";
 type Q4SolverMethod = SolverMethod | "sparse-direct";
@@ -22,6 +24,7 @@ type WorkerTask =
   | { task: "solve-q4"; model: PlaneStressQ4Model; method: Q4SolverMethod; formulation: CSTFormulation; ordering?: Q4SparseOrdering; elementFormulation?: Q4ElementFormulation }
   | { task: "solve-contract"; request: SolverRequest; options?: SolverEngineSelectionOptions }
   | { task: "assess-solver-scope"; model: unknown }
+  | { task: "s235-spatial-calibration"; data: S235DICImport }
   | { task: "kirsch-study" }
   | { task: "kirsch-benchmark"; method: SolverMethod; options?: PlateHoleBenchmarkOptions }
   | { task: "q4-cantilever-study" }
@@ -42,7 +45,9 @@ workerScope.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   const request = event.data;
   try {
     let data: unknown;
-    if (request.task === "assess-solver-scope") {
+    if (request.task === "s235-spatial-calibration") {
+      data = calibrateS235SpatialHoldout(request.data);
+    } else if (request.task === "assess-solver-scope") {
       data = assessSolverModelScope(request.model);
     } else if (request.task === "solve") {
       data = request.method === "dense"
