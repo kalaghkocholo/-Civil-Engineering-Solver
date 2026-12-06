@@ -215,6 +215,7 @@ export default function S235Workspace({ onBack }: { onBack: () => void }) {
         </div>
         <p className="hint">گرادیان بار منتخب در شبکه‌ی از پیش تعیین‌شده: α = {calibrationResult.diagnostics.jointLoadMaterialCalibration.selectedAlpha.toFixed(3)}. وضعیت ارزیابی: {calibrationResult.assessment.status === "insufficient_evidence" ? "شواهد برای اعتبارسنجی مستقل ناکافی است." : "ارزیابی مکانی انجام شده است؛ این وضعیت به معنی اعتبارسنجی خارجی نیست."}</p>
         <p className="hint">این Hold-out از ناحیه‌ای جدا در همان نمونه و همان برداشت DIC است؛ آزمایش مستقل نیست. ۲۰ نقطه‌ی نگاشت‌نشده از منبع حذف نشده‌اند و فقط از برازش کنار گذاشته شده‌اند.</p>
+        <div className="report-actions"><button className="header-button" onClick={() => window.print()}><FileText size={14}/> چاپ / ذخیره گزارش کالیبراسیون PDF</button></div>
       </section>}
       {result && model && data && comparison && <section className="panel">
         <div className="panel-title"><div><label>05 / MCMC-PARAMETER REPRODUCTION</label><h2>بازتولید حل با مقادیر MCMC</h2></div><small className="success">SOLVED</small></div>
