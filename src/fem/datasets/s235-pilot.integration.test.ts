@@ -4,6 +4,7 @@ declare const process: { env: Record<string, string | undefined> };
 import { describe, expect, it } from "vitest";
 import { importS235DICDataset } from "./s235-dic";
 import { runS235Q8Pilot } from "./s235-pilot";
+import { compareS235RawDIC } from "./s235-raw-validation";
 
 const dataDir = process.env.S235_DATA_DIR;
 const reportPath = process.env.S235_REPORT_PATH ?? "s235-validation-report.json";
@@ -31,6 +32,14 @@ describe.skipIf(!dataDir)("S235 published-data Q8 reproducibility benchmark", ()
     // They are reproducibility inputs, not independently certified properties.
     const material = { E: 185.8636149e9, nu: 0.26097727, thickness: 0.00305 };
     const result = runS235Q8Pilot(data, material, "plane-stress");
+    const rawDICComparison = compareS235RawDIC({
+      nodes: data.nodes,
+      elements: data.elements,
+      material: { id: "s235-mcmc-material", ...material },
+      displacement: result.solution.displacement,
+      points: data.rawMeasuredRegion,
+      formulation: "plane-stress"
+    });
 
     const expectedResultantN = 106.26e6 * 0.02 * material.thickness;
     const report = {
@@ -92,6 +101,17 @@ describe.skipIf(!dataDir)("S235 published-data Q8 reproducibility benchmark", ()
         },
         combinedNormalizedL2: result.comparison.combinedNormalizedL2
       },
+      rawDICComparison: {
+        evaluatedPoints: rawDICComparison.count,
+        skippedPoints: rawDICComparison.skipped,
+        totalMeasuredRegionPoints: data.rawMeasuredRegion.length,
+        ux: rawDICComparison.ux,
+        uy: rawDICComparison.uy,
+        combinedNormalizedL2: rawDICComparison.combinedNormalizedL2,
+        spatialBands8mm: rawDICComparison.spatialBands,
+        rightmostSpatialBlock: rawDICComparison.spatialBlock,
+        interpretation: "MCMC posterior-mean material reproduction on raw DIC coordinates; spatial bins are diagnostics, not independent hold-out validation."
+      },
       limitations: [
         "This is a reproducibility comparison against interpolated DIC, not an independent hold-out validation.",
         "The dataset does not provide an independently measured stress field.",
@@ -111,6 +131,9 @@ describe.skipIf(!dataDir)("S235 published-data Q8 reproducibility benchmark", ()
       solverDofs: 2630
     });
     expect(result.comparison.pointCount).toBe(1124);
+    expect(rawDICComparison.count + rawDICComparison.skipped).toBe(data.rawMeasuredRegion.length);
+    expect(rawDICComparison.count).toBeGreaterThan(0);
+    expect(rawDICComparison.spatialBands.reduce((sum, band) => sum + band.count, 0)).toBe(rawDICComparison.count);
     expect(result.solution.forceBalance.resultant).toBeLessThan(expectedResultantN * 1e-8);
   });
 });
