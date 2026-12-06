@@ -18,13 +18,18 @@ describe("S235 raw DIC Q8 field comparison", () => {
       points: [
         { x: 0.75, y: 0.65, ux: 0.001, uy: -0.002 },
         { x: 1.4, y: 1.2, ux: 0.001, uy: -0.002 },
-        { x: 1.8, y: 0.3, ux: 0.001, uy: -0.002 }
+        { x: 1.8, y: 0.3, ux: 0.001, uy: -0.002 },
+        { x: 3.0, y: 3.0, ux: 0.001, uy: -0.002 }
       ],
       formulation: "plane-stress"
     });
     expect(metrics.count).toBe(3);
-    expect(metrics.skipped).toBe(0);
+    expect(metrics.skipped).toBe(1);
     expect(metrics.ux.rmseMm).toBeLessThan(1e-8);
     expect(metrics.uy.rmseMm).toBeLessThan(1e-8);
+    expect(metrics.spatialBands).toHaveLength(3);
+    expect(metrics.spatialBands.reduce((sum, band) => sum + band.count, 0)).toBe(3);
+    expect(metrics.spatialBands.every(band => band.uxRmseMm < 1e-8 && band.uyRmseMm < 1e-8)).toBe(true);
+    expect(metrics.spatialBands.every(band => Math.abs(band.uxMeanErrorMm) < 1e-8 && Math.abs(band.uyMeanErrorMm) < 1e-8)).toBe(true);
   });
 });
