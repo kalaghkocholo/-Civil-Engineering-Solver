@@ -2,7 +2,8 @@ import { useMemo, useState, type ChangeEvent } from "react";
 import { ArrowLeft, FileText, Play, Upload } from "lucide-react";
 import type { Q8Model2D } from "./domain/model";
 import type { CSTFormulation } from "./fem/plane-stress-cst";
-import { solveQ8WithContractInWorker, type Q8ContractSolveResult } from "./fem/solver-client";
+import { calibrateS235SpatialHoldoutInWorker, solveQ8WithContractInWorker, type Q8ContractSolveResult } from "./fem/solver-client";
+import type { S235SpatialCalibrationResult } from "./fem/datasets/s235-calibration";
 import { createS235PilotBoundary } from "./fem/datasets/s235-pilot";
 import { createS235Q8Model, importS235DICDataset, type S235DICImport } from "./fem/datasets/s235-dic";
 import EngineeringReport from "./EngineeringReport";
@@ -27,6 +28,7 @@ export default function S235Workspace({ onBack }: { onBack: () => void }) {
   const [model, setModel] = useState<Q8Model2D | null>(null);
   const [result, setResult] = useState<Q8ContractSolveResult | null>(null);
   const [rawMetrics, setRawMetrics] = useState<S235RawDICMetrics | null>(null);
+  const [calibrationResult, setCalibrationResult] = useState<S235SpatialCalibrationResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -58,11 +60,11 @@ export default function S235Workspace({ onBack }: { onBack: () => void }) {
   async function chooseFile(key: keyof CsvFiles, event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0] ?? null;
     setFiles(current => ({ ...current, [key]: file }));
-    setData(null); setModel(null); setResult(null); setRawMetrics(null); setError(""); setNotice("");
+    setData(null); setModel(null); setResult(null); setRawMetrics(null); setCalibrationResult(null); setError(""); setNotice("");
   }
 
   async function loadDataset() {
-    setError(""); setNotice(""); setResult(null); setRawMetrics(null); setBusy(true);
+    setError(""); setNotice(""); setResult(null); setRawMetrics(null); setCalibrationResult(null); setBusy(true);
     try {
       if (Object.values(files).some(file => !file)) throw new Error("هر چهار فایل CSV مجموعه S235 باید انتخاب شوند.");
       const read = async (file: File | null) => {
@@ -84,6 +86,18 @@ export default function S235Workspace({ onBack }: { onBack: () => void }) {
       setNotice("داده‌ها وارد و نگاشت مرزها با کنترل توپولوژی تأیید شد. مدل آماده حل است.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "ورود داده S235 ناموفق بود.");
+    } finally { setBusy(false); }
+  }
+
+  async function calibrateTrainingOnly() {
+    if (!data) return;
+    setBusy(true); setError(""); setNotice(""); setCalibrationResult(null);
+    try {
+      const calibrated = await calibrateS235SpatialHoldoutInWorker(data);
+      setCalibrationResult(calibrated);
+      setNotice("کالیبراسیون Training-only تکمیل شد؛ Hold-out فقط پس از قفل پارامترها ارزیابی شده است.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "کالیبراسیون مکانی S235 ناموفق بود.");
     } finally { setBusy(false); }
   }
 
@@ -140,20 +154,57 @@ export default function S235Workspace({ onBack }: { onBack: () => void }) {
         <p className="hint">ماده: E = 185.8636149 GPa و ν = 0.26097727 (میانگین پسین MCMC، نه گواهی مستقل ماده)؛ ضخامت 3.05 mm؛ کشش 106.26 MPa. Plane stress/plane strain انتخابی، فرض مدل‌سازی است.</p>
         <div className="analysis-controls"><button className="solve-button" onClick={() => void solve()} disabled={busy}><Play size={14}/>{busy ? "در حال حل…" : "اجرای تحلیل Q8"}</button><span className="hint">Sparse Cholesky · RCM · 3×3 Gauss · Worker</span></div>
       </section>}
+      {data && model && <section className="panel">
+        <div className="panel-title"><div><label>03 / TRAINING-ONLY CALIBRATION</label><h2>کالیبراسیون مستقل از مقادیر MCMC</h2></div><small>PLANE STRESS · RAW DIC</small></div>
+        <p className="hint">این مسیر، E و ν را فقط از نقاط خام ناحیه Training (x &lt; 56 mm) برآورد می‌کند؛ نوار ۸ میلی‌متری Embargo کنار گذاشته می‌شود و Spatial Hold-out (x ≥ 64 mm) فقط بعد از قفل پارامترها امتیازدهی می‌شود. محاسبه در Web Worker انجام می‌شود تا رابط هنگام اجرا مسدود نشود.</p>
+        <div className="analysis-controls"><button className="solve-button" onClick={() => void calibrateTrainingOnly()} disabled={busy}>{busy ? "در حال اجرا…" : "اجرای کالیبراسیون Training-only"}</button><span className="hint">Training fit · Spatial Hold-out evaluation</span></div>
+      </section>}
+      {calibrationResult && <section className="panel">
+        <div className="panel-title"><div><label>04 / TRAINING-ONLY CALIBRATION RESULTS</label><h2>نتایج کالیبراسیون و ارزیابی مکانی</h2></div><small className="success">EXECUTED</small></div>
+        <div className="benchmark-report">
+          <div><label>E کالیبره‌شده</label><strong>{(calibrationResult.calibration.E_Pa / 1e9).toFixed(3)}<small>GPa</small></strong></div>
+          <div><label>ν کالیبره‌شده</label><strong>{calibrationResult.calibration.nu.toFixed(6)}</strong></div>
+          <div><label>K کالیبره‌شده</label><strong>{(calibrationResult.calibration.K_Pa / 1e9).toFixed(3)}<small>GPa</small></strong></div>
+          <div><label>G کالیبره‌شده</label><strong>{(calibrationResult.calibration.G_Pa / 1e9).toFixed(3)}<small>GPa</small></strong></div>
+          <div><label>Training / خام</label><strong>{calibrationResult.split.trainingPoints}<small>نقطه</small></strong></div>
+          <div><label>Training نگاشت‌شده</label><strong>{calibrationResult.split.trainingEvaluated}<small>{(calibrationResult.split.trainingMappingCoverage * 100).toFixed(2)}٪</small></strong></div>
+          <div><label>Embargo</label><strong>{calibrationResult.split.embargoPoints}<small>نقطه</small></strong></div>
+          <div><label>Spatial Hold-out</label><strong>{calibrationResult.split.holdoutEvaluated}<small>از {calibrationResult.split.holdoutPoints}</small></strong></div>
+        </div>
+        <h3>خطای مؤلفه‌ای پس از قفل پارامترها (mm)</h3>
+        <div className="result-table continuum-result-table"><div className="result-head"><span>مجموعه / مؤلفه</span><span>MAE</span><span>RMSE</span><span>Mean error</span></div>
+          {[
+            ["Training · Ux", calibrationResult.trainingMetrics.ux],
+            ["Training · Uy", calibrationResult.trainingMetrics.uy],
+            ["Hold-out · Ux", calibrationResult.holdoutMetrics.ux],
+            ["Hold-out · Uy", calibrationResult.holdoutMetrics.uy]
+          ].map(([label, metric]) => <div className="result-row" key={String(label)}><strong>{String(label)}</strong><span>{(metric as typeof calibrationResult.trainingMetrics.ux).maeMm.toFixed(6)}</span><span>{(metric as typeof calibrationResult.trainingMetrics.ux).rmseMm.toFixed(6)}</span><span>{(metric as typeof calibrationResult.trainingMetrics.ux).meanErrorMm.toFixed(6)}</span></div>)}
+        </div>
+        <p className="hint">Weighted RMS / sigma: Training = {calibrationResult.trainingMetrics.weightedRmsSigma.toFixed(5)}؛ Hold-out = {calibrationResult.holdoutMetrics.weightedRmsSigma.toFixed(5)}. تعداد نقاط Training نگاشت‌نشده: {calibrationResult.split.trainingSkipped}؛ نقاط Hold-out نگاشت‌نشده: {calibrationResult.split.holdoutSkipped}.</p>
+        <h3>توزیع مکانی خطا در نوارهای ۸ میلی‌متری</h3>
+        <div className="result-table continuum-result-table"><div className="result-head"><span>بازه x / مجموعه</span><span>تعداد</span><span>RMSE Ux</span><span>RMSE Uy</span></div>
+          {[
+            ...calibrationResult.diagnostics.trainingSpatialBands.map(band => ({ ...band, set: "Training" })),
+            ...calibrationResult.diagnostics.holdoutSpatialBands.map(band => ({ ...band, set: "Hold-out" }))
+          ].map(band => <div className="result-row" key={band.set + band.xMinMm}><strong>{band.set} · {band.xMinMm}–{band.xMaxMm}</strong><span>{band.count}</span><span>{band.uxRmseMm.toFixed(6)}</span><span>{band.uyRmseMm.toFixed(6)}</span></div>)}
+        </div>
+        <p className="hint">گرادیان بار منتخب در شبکه‌ی از پیش تعیین‌شده: α = {calibrationResult.diagnostics.jointLoadMaterialCalibration.selectedAlpha.toFixed(3)}. وضعیت ارزیابی: {calibrationResult.assessment.status === "insufficient_evidence" ? "شواهد برای اعتبارسنجی مستقل ناکافی است." : "ارزیابی مکانی انجام شده است؛ این وضعیت به معنی اعتبارسنجی خارجی نیست."}</p>
+        <p className="hint">این Hold-out از ناحیه‌ای جدا در همان نمونه و همان برداشت DIC است؛ آزمایش مستقل نیست. ۲۰ نقطه‌ی نگاشت‌نشده از منبع حذف نشده‌اند و فقط از برازش کنار گذاشته شده‌اند.</p>
+      </section>}
       {result && model && data && comparison && <section className="panel">
-        <div className="panel-title"><div><label>03 / SOLUTION & DIC COMPARISON</label><h2>نتایج تحلیل</h2></div><small className="success">SOLVED</small></div>
+        <div className="panel-title"><div><label>05 / MCMC-PARAMETER REPRODUCTION</label><h2>بازتولید حل با مقادیر MCMC</h2></div><small className="success">SOLVED</small></div>
         <div className="benchmark-report">
           <div><label>DOF حل‌شده</label><strong>{result.dofAccounting.solverDofs}<small>از {result.dofAccounting.nodalDofs}</small></strong></div>
           <div><label>باقیمانده نسبی</label><strong>{fmt(result.solver.relativeResidual)}</strong></div>
           <div><label>عدم تعادل نیرو</label><strong>{fmt(result.forceBalance.resultant)}<small>N</small></strong></div>
           <div><label>عدم تعادل ممان</label><strong>{fmt(result.momentBalance.residual)}<small>N·m</small></strong></div>
         </div>
-        <h3>مقایسه با {comparison.ux.count} نقطه درون‌یابی‌شده و منطبق با گره</h3>
+        <h3>مقایسه بازتولید با {comparison.ux.count} نقطه درون‌یابی‌شده و منطبق با گره</h3>
         <div className="result-table continuum-result-table"><div className="result-head"><span>مؤلفه</span><span>MAE · mm</span><span>RMSE · mm</span><span>Normalized L2</span></div>
           {[["UX", comparison.ux], ["UY", comparison.uy]].map(([label, m]) => <div className="result-row" key={String(label)}><strong>{String(label)}</strong><span>{(m as typeof comparison.ux).mae.toFixed(6)}</span><span>{(m as typeof comparison.ux).rmse.toFixed(6)}</span><span>{(m as typeof comparison.ux).normalizedL2?.toFixed(5) ?? "—"}</span></div>)}
         </div>
         <p className="hint">این مقایسه با نقاط درون‌یابی‌شده‌ای است که مختصاتشان دقیقاً با گره‌های مش منطبق است؛ اعتبارسنجی مستقل خارج از نمونه محسوب نمی‌شود.</p>
-        <h3>ارزیابی میدان در مختصات خام DIC</h3>
+        <h3>ارزیابی خام DIC با همان ماده‌ی MCMC</h3>
         {rawMetrics && <><p className="hint">تعداد نقاط ارزیابی‌شده: {rawMetrics.count} از {data.sourceCounts.rawPointsInMeasuredRegion}؛ نقاط خارج از دامنه یا بدون همگرایی نگاشت: {rawMetrics.skipped}.</p>
           <div className="result-table continuum-result-table"><div className="result-head"><span>مؤلفه</span><span>MAE · mm</span><span>RMSE · mm</span><span>Normalized L2</span></div>
             {[["UX", rawMetrics.ux], ["UY", rawMetrics.uy]].map(([label, m]) => <div className="result-row" key={String(label)}><strong>{String(label)}</strong><span>{(m as typeof rawMetrics.ux).maeMm.toFixed(6)}</span><span>{(m as typeof rawMetrics.ux).rmseMm.toFixed(6)}</span><span>{(m as typeof rawMetrics.ux).normalizedL2?.toFixed(5) ?? "—"}</span></div>)}</div>
@@ -161,7 +212,7 @@ export default function S235Workspace({ onBack }: { onBack: () => void }) {
           <p className="hint">توجه: این بلوک فقط ارزیابی مکانی جداگانه است، نه hold-out مستقل؛ خواص ماده از کالیبراسیون مبتنی بر همین مجموعه داده آمده‌اند. برای ادعای اعتبارسنجی مستقل باید کالیبراسیون فقط با داده‌های training مجدداً انجام شود.</p></>}
         <div className="report-actions"><button className="header-button" onClick={() => window.print()}><FileText size={14}/> چاپ / ذخیره گزارش PDF</button></div>
       </section>}
-      <EngineeringReport title="S235 Q8 experimental reproducibility benchmark" subtitle="Static linear-elastic Q8 · SI units · Zenodo 10.5281/zenodo.11257192" generatedAt={result ? new Date().toLocaleString() : ""} summary={result && comparison ? [
+      <EngineeringReport title="S235 Q8 reproduction using MCMC posterior means" subtitle="Static linear-elastic Q8 · SI units · Zenodo 10.5281/zenodo.11257192" generatedAt={result ? new Date().toLocaleString() : ""} summary={result && comparison ? [
         "Formulation: " + formulation + " (modeling assumption)",
         "Material: E = 185.8636149 GPa, nu = 0.26097727 (MCMC posterior means; not independently certified)",
         "Thickness: 3.05 mm; traction: 106.26 MPa",
