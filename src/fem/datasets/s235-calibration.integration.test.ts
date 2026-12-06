@@ -53,7 +53,7 @@ describe.skipIf(!dataDir)("S235 spatially separated training/hold-out calibratio
     const loadSensitivity = result.diagnostics.boundaryLoadSensitivity;
     expect(loadSensitivity.fittedOn).toBe("Training only");
     expect(loadSensitivity.cases).toHaveLength(7);
-    expect(loadSensitivity.cases.map(item => item.loadGradient)).toEqual([-0.25, -0.1, -0.05, -0.025, -0.01, 0, 0.01, 0.025, 0.05, 0.1, 0.25]);
+    expect(loadSensitivity.cases.map(item => item.loadGradient)).toEqual([-0.25, -0.1, -0.05, 0, 0.05, 0.1, 0.25]);
     for (const item of loadSensitivity.cases) {
       expect(item.appliedResultantN).toBeCloseTo(106.26e6 * 0.00305 * 0.02, 6);
       expect(Number.isFinite(item.trainingUxRmseMm)).toBe(true);
@@ -64,7 +64,7 @@ describe.skipIf(!dataDir)("S235 spatially separated training/hold-out calibratio
       .toBeCloseTo(result.trainingMetrics.weightedRmsSigma, 10);
     const joint = result.diagnostics.jointLoadMaterialCalibration;
     expect(joint.fittedOn).toBe("Training only");
-    expect(joint.alphaGrid).toEqual([-0.25, -0.1, -0.05, 0, 0.05, 0.1, 0.25]);
+    expect(joint.alphaGrid).toEqual([-0.25, -0.1, -0.05, -0.025, -0.01, 0, 0.01, 0.025, 0.05, 0.1, 0.25]);
     expect(joint.profileByGradient).toHaveLength(11);
     expect(joint.profileByGradient.map(item => item.alpha)).toEqual(joint.alphaGrid);
     expect(joint.alphaGrid).toContain(joint.selectedAlpha);
