@@ -329,7 +329,7 @@ function trainingOnlyJointLoadMaterialCalibration(
   data: S235DICImport,
   observations: PreparedObservation[]
 ) {
-  const alphaGrid = [-0.25, -0.1, -0.05, 0, 0.05, 0.1, 0.25] as const;
+  const alphaGrid = [-0.25, -0.1, -0.05, -0.025, -0.01, 0, 0.01, 0.025, 0.05, 0.1, 0.25] as const;
   const nuGrid = Array.from({ length: 9 }, (_, index) =>
     S235_CALIBRATION_BOUNDS.nuMin
       + (S235_CALIBRATION_BOUNDS.nuMax - S235_CALIBRATION_BOUNDS.nuMin) * index / 8
@@ -404,12 +404,25 @@ function trainingOnlyJointLoadMaterialCalibration(
     const best = candidates.reduce((current, value) =>
       value.objectiveWeighted < current.objectiveWeighted ? value : current
     );
+    const eBounds = admissibleEBounds(best.nu);
+    const boundTolerance = 1e-7;
+    const atKLowerBound = Math.abs(best.K - S235_CALIBRATION_BOUNDS.KMinPa) <= S235_CALIBRATION_BOUNDS.KMinPa * boundTolerance;
+    const atKUpperBound = Math.abs(best.K - S235_CALIBRATION_BOUNDS.KMaxPa) <= S235_CALIBRATION_BOUNDS.KMaxPa * boundTolerance;
+    const atGLowerBound = Math.abs(best.G - S235_CALIBRATION_BOUNDS.GMinPa) <= S235_CALIBRATION_BOUNDS.GMinPa * boundTolerance;
+    const atGUpperBound = Math.abs(best.G - S235_CALIBRATION_BOUNDS.GMaxPa) <= S235_CALIBRATION_BOUNDS.GMaxPa * boundTolerance;
+    const atEBound = Math.abs(best.E - eBounds.min) <= Math.max(1, eBounds.min) * boundTolerance
+      || Math.abs(best.E - eBounds.max) <= Math.max(1, eBounds.max) * boundTolerance;
     return {
       alpha,
       nu: best.nu,
       E_Pa: best.E,
       K_Pa: best.K,
       G_Pa: best.G,
+      atMaterialBound: atKLowerBound || atKUpperBound || atGLowerBound || atGUpperBound || atEBound,
+      atKLowerBound,
+      atKUpperBound,
+      atGLowerBound,
+      atGUpperBound,
       trainingWeightedRmsSigma: Math.sqrt(best.objectiveWeighted),
       trainingRmseMm: Math.sqrt(best.objectiveUnweightedM2) * 1000
     };
@@ -459,8 +472,8 @@ function computeJointLoadMaterialSensitivity(
   const deltaLogG = Math.log(gPlus / gMinus);
   const columns = [[], [], []] as [number[], number[], number[]];
   for (let index = 0; index < observations.length; index++) {
-    columns[0].push((pAlphaPlus[index].predictedUx - pAlphaMinus[index].predictedUx) / (2 * alphaStep) / SIGMA_UX_M);
-    columns[0].push((pAlphaPlus[index].predictedUy - pAlphaMinus[index].predictedUy) / (2 * alphaStep) / SIGMA_UY_M);
+    columns[0].push(0.1 * (pAlphaPlus[index].predictedUx - pAlphaMinus[index].predictedUx) / (2 * alphaStep) / SIGMA_UX_M);
+    columns[0].push(0.1 * (pAlphaPlus[index].predictedUy - pAlphaMinus[index].predictedUy) / (2 * alphaStep) / SIGMA_UY_M);
     columns[1].push((pKPlus[index].predictedUx - pKMinus[index].predictedUx) / deltaLogK / SIGMA_UX_M);
     columns[1].push((pKPlus[index].predictedUy - pKMinus[index].predictedUy) / deltaLogK / SIGMA_UY_M);
     columns[2].push((pGPlus[index].predictedUx - pGMinus[index].predictedUx) / deltaLogG / SIGMA_UX_M);
@@ -498,8 +511,8 @@ function computeJointLoadMaterialSensitivity(
   const singularValues = eigenvalues.map(value => Math.sqrt(value));
   return {
     fittedOn: "Training only" as const,
-    parameterization: ["alpha", "log(K)", "log(G)"] as const,
-    method: "Central finite-difference prediction Jacobian; residual components standardized by published effective DIC weighting scales; 3x3 Gram matrix diagonalized by Jacobi rotations",
+    parameterization: ["alpha/0.1", "log(K)", "log(G)"] as const,
+    method: "Central finite-difference prediction Jacobian in scaled coordinates (alpha/0.1, logK, logG); residual components standardized by published effective DIC weighting scales; 3x3 Gram matrix diagonalized by Jacobi rotations",
     columnNorms: { alpha: norms[0], logK: norms[1], logG: norms[2] },
     columnCorrelations: correlations,
     singularValues,
