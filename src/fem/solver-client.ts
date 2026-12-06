@@ -10,6 +10,8 @@ import type { Q4KirschOptions, Q4KirschConvergenceStudy, Q4KirschRecoveryRow } f
 import type { KirschRecoveryConvergenceRow } from "./benchmarks/plate-hole";
 import type { Q4ConvergenceLevelInput, Q4ConvergenceOptions, Q4MeshConvergenceStudy } from "./q4-mesh-convergence";
 import type { Q8GlobalSolveResult } from "./q8-global";
+import type { S235DICImport } from "./datasets/s235-dic";
+import type { S235SpatialCalibrationResult } from "./datasets/s235-calibration";
 import { assessQ8MeshQuality } from "./q8-mesh-quality";
 import type { SolverModelEnvelope, SolverRequest, SolverResultData, SolverResultEnvelope } from "./solver-contract";
 import { SOLVER_CONTRACT_VERSION } from "./solver-contract";
@@ -49,6 +51,7 @@ type WorkerTask =
   | { task: "solve"; model: PlaneStressCSTModel; method: SolverMethod; formulation: CSTFormulation }
   | { task: "solve-q4"; model: PlaneStressQ4Model; method: Q4SolverMethod; formulation: CSTFormulation; ordering?: Q4SparseOrdering; elementFormulation?: Q4ElementFormulation }
   | { task: "solve-contract"; request: SolverRequest; options?: SolverEngineSelectionOptions }
+  | { task: "s235-spatial-calibration"; data: S235DICImport }
   | { task: "kirsch-study" }
   | { task: "kirsch-benchmark"; method: SolverMethod; options?: PlateHoleBenchmarkOptions }
   | { task: "q4-cantilever-study" }
@@ -102,6 +105,10 @@ function requestWorker<T>(task: WorkerTask): Promise<T> {
       reject(cause instanceof Error ? cause : new Error("Unable to send the FEM model to the worker."));
     }
   });
+}
+
+export function calibrateS235SpatialHoldoutInWorker(data: S235DICImport): Promise<S235SpatialCalibrationResult> {
+  return requestWorker<S235SpatialCalibrationResult>({ task: "s235-spatial-calibration", data });
 }
 
 export function solveCST2DInWorker(
