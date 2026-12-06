@@ -12,6 +12,8 @@ import type { Q4ConvergenceLevelInput, Q4ConvergenceOptions, Q4MeshConvergenceSt
 import type { Q8GlobalSolveResult } from "./q8-global";
 import type { S235DICImport } from "./datasets/s235-dic";
 import type { S235SpatialCalibrationResult } from "./datasets/s235-calibration";
+import type { S235RawDICMetrics } from "./datasets/s235-raw-validation";
+import type { PlaneStressMaterial2D } from "../domain/model";
 import { assessQ8MeshQuality } from "./q8-mesh-quality";
 import type { SolverModelEnvelope, SolverRequest, SolverResultData, SolverResultEnvelope } from "./solver-contract";
 import { SOLVER_CONTRACT_VERSION } from "./solver-contract";
@@ -52,6 +54,7 @@ type WorkerTask =
   | { task: "solve-q4"; model: PlaneStressQ4Model; method: Q4SolverMethod; formulation: CSTFormulation; ordering?: Q4SparseOrdering; elementFormulation?: Q4ElementFormulation }
   | { task: "solve-contract"; request: SolverRequest; options?: SolverEngineSelectionOptions }
   | { task: "s235-spatial-calibration"; data: S235DICImport }
+  | { task: "s235-raw-dic-comparison"; data: S235DICImport; displacement: Record<string, { ux: number; uy: number }>; material: PlaneStressMaterial2D; formulation: CSTFormulation }
   | { task: "kirsch-study" }
   | { task: "kirsch-benchmark"; method: SolverMethod; options?: PlateHoleBenchmarkOptions }
   | { task: "q4-cantilever-study" }
@@ -109,6 +112,17 @@ function requestWorker<T>(task: WorkerTask): Promise<T> {
 
 export function calibrateS235SpatialHoldoutInWorker(data: S235DICImport): Promise<S235SpatialCalibrationResult> {
   return requestWorker<S235SpatialCalibrationResult>({ task: "s235-spatial-calibration", data });
+}
+
+export function compareS235RawDICInWorker(
+  data: S235DICImport,
+  displacement: Record<string, { ux: number; uy: number }>,
+  material: PlaneStressMaterial2D,
+  formulation: CSTFormulation
+): Promise<S235RawDICMetrics> {
+  return requestWorker<S235RawDICMetrics>({
+    task: "s235-raw-dic-comparison", data, displacement, material, formulation
+  });
 }
 
 export function solveCST2DInWorker(

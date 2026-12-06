@@ -2,12 +2,12 @@ import { useMemo, useState, type ChangeEvent } from "react";
 import { ArrowLeft, FileText, Play, Upload } from "lucide-react";
 import type { Q8Model2D } from "./domain/model";
 import type { CSTFormulation } from "./fem/plane-stress-cst";
-import { calibrateS235SpatialHoldoutInWorker, solveQ8WithContractInWorker, type Q8ContractSolveResult } from "./fem/solver-client";
+import { calibrateS235SpatialHoldoutInWorker, compareS235RawDICInWorker, solveQ8WithContractInWorker, type Q8ContractSolveResult } from "./fem/solver-client";
 import type { S235SpatialCalibrationResult } from "./fem/datasets/s235-calibration";
 import { createS235PilotBoundary } from "./fem/datasets/s235-pilot";
 import { createS235Q8Model, importS235DICDataset, type S235DICImport } from "./fem/datasets/s235-dic";
 import EngineeringReport from "./EngineeringReport";
-import { compareS235RawDIC, type S235RawDICMetrics } from "./fem/datasets/s235-raw-validation";
+import type { S235RawDICMetrics } from "./fem/datasets/s235-raw-validation";
 
 type CsvFiles = {
   nodes: File | null; elements: File | null; interpolated: File | null; raw: File | null;
@@ -108,11 +108,9 @@ export default function S235Workspace({ onBack }: { onBack: () => void }) {
       const solved = await solveQ8WithContractInWorker(model, formulation, {
         maxDof: 3000, ordering: "rcm", integrationOrder: 3, boundaryIntegrationOrder: 3
       });
-      const raw = compareS235RawDIC({
-        nodes: model.nodes, elements: model.elements,
-        material: { id: "s235-dataset-material", ...MATERIAL },
-        displacement: solved.displacement, points: data.rawMeasuredRegion, formulation
-      });
+      const raw = await compareS235RawDICInWorker(
+        data, solved.displacement, { id: "s235-dataset-material", ...MATERIAL }, formulation
+      );
       setResult(solved); setRawMetrics(raw);
       setNotice("حل Q8 و ارزیابی میدان جابه‌جایی در مختصات نقاط خام DIC تکمیل شد.");
     } catch (cause) {

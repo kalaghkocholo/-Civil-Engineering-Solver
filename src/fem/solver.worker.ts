@@ -1,4 +1,4 @@
-import type { PlaneStressCSTModel, PlaneStressQ4Model } from "../domain/model";
+import type { PlaneStressCSTModel, PlaneStressQ4Model, PlaneStressMaterial2D } from "../domain/model";
 import { solveCST2D, type CSTFormulation } from "./plane-stress-cst";
 import { solveCST2DSparse } from "./plane-stress-cst-sparse";
 import { solveQ4_2D, type Q4ElementFormulation } from "./plane-stress-q4";
@@ -15,6 +15,7 @@ import type { SolverRequest } from "./solver-contract";
 import type { SolverEngineSelectionOptions } from "./solver-registry";
 import { calibrateS235SpatialHoldout } from "./datasets/s235-calibration";
 import type { S235DICImport } from "./datasets/s235-dic";
+import { compareS235RawDIC } from "./datasets/s235-raw-validation";
 
 type SolverMethod = "dense" | "sparse";
 type Q4SolverMethod = SolverMethod | "sparse-direct";
@@ -25,6 +26,7 @@ type WorkerTask =
   | { task: "solve-contract"; request: SolverRequest; options?: SolverEngineSelectionOptions }
   | { task: "assess-solver-scope"; model: unknown }
   | { task: "s235-spatial-calibration"; data: S235DICImport }
+  | { task: "s235-raw-dic-comparison"; data: S235DICImport; displacement: Record<string, { ux: number; uy: number }>; material: PlaneStressMaterial2D; formulation: CSTFormulation }
   | { task: "kirsch-study" }
   | { task: "kirsch-benchmark"; method: SolverMethod; options?: PlateHoleBenchmarkOptions }
   | { task: "q4-cantilever-study" }
@@ -47,6 +49,15 @@ workerScope.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     let data: unknown;
     if (request.task === "s235-spatial-calibration") {
       data = calibrateS235SpatialHoldout(request.data);
+    } else if (request.task === "s235-raw-dic-comparison") {
+      data = compareS235RawDIC({
+        nodes: request.data.nodes,
+        elements: request.data.elements,
+        material: request.material,
+        displacement: request.displacement,
+        points: request.data.rawMeasuredRegion,
+        formulation: request.formulation
+      });
     } else if (request.task === "assess-solver-scope") {
       data = assessSolverModelScope(request.model);
     } else if (request.task === "solve") {
