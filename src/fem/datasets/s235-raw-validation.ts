@@ -13,6 +13,11 @@ export type S235RawDICMetrics = {
     xMinMm: number; xMaxMm: number; pointCount: number;
     uxRmseMm: number; uyRmseMm: number;
   };
+  spatialBands: Array<{
+    xMinMm: number; xMaxMm: number; count: number;
+    uxRmseMm: number; uyRmseMm: number;
+    uxMeanErrorMm: number; uyMeanErrorMm: number;
+  }>;
 };
 
 /**
@@ -87,6 +92,23 @@ export function compareS235RawDIC(input: {
   const ux = metric("ex", "ox"), uy = metric("ey", "oy");
   const xMin = Math.min(...errors.map(item => item.x));
   const xMax = Math.max(...errors.map(item => item.x));
+  const spatialBands = new Map<number, typeof errors>();
+  for (const item of errors) {
+    const xMm = item.x * 1000;
+    const lower = Math.floor(xMm / 8) * 8;
+    const band = spatialBands.get(lower) ?? [];
+    band.push(item);
+    spatialBands.set(lower, band);
+  }
+  const spatialBandResults = [...spatialBands.entries()].sort((a,b) => a[0]-b[0]).map(([xMinMm, band]) => {
+    const mean = (key: "ex" | "ey") => band.reduce((sum,item)=>sum+item[key],0)/band.length*1000;
+    const rmse = (key: "ex" | "ey") => Math.sqrt(band.reduce((sum,item)=>sum+item[key]**2,0)/band.length)*1000;
+    return {
+      xMinMm, xMaxMm:xMinMm+8, count:band.length,
+      uxRmseMm:rmse("ex"), uyRmseMm:rmse("ey"),
+      uxMeanErrorMm:mean("ex"), uyMeanErrorMm:mean("ey")
+    };
+  });
   const blockMin = xMin + 0.8 * (xMax - xMin);
   const block = errors.filter(item => item.x >= blockMin);
   const blockRmse = (key: "ex" | "ey") => block.length
@@ -96,7 +118,8 @@ export function compareS235RawDIC(input: {
   return {
     count: errors.length, skipped, ux, uy,
     combinedNormalizedL2: combinedRef > 0 ? combinedError / combinedRef : null,
-    spatialBlock: { xMinMm: blockMin * 1000, xMaxMm: xMax * 1000, pointCount: block.length, uxRmseMm: blockRmse("ex"), uyRmseMm: blockRmse("ey") }
+    spatialBlock: { xMinMm: blockMin * 1000, xMaxMm: xMax * 1000, pointCount: block.length, uxRmseMm: blockRmse("ex"), uyRmseMm: blockRmse("ey") },
+    spatialBands: spatialBandResults
   };
 }
 
