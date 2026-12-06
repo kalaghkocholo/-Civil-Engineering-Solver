@@ -8,6 +8,7 @@ import { createS235PilotBoundary } from "./fem/datasets/s235-pilot";
 import { createS235Q8Model, importS235DICDataset, type S235DICImport } from "./fem/datasets/s235-dic";
 import EngineeringReport from "./EngineeringReport";
 import type { S235RawDICMetrics } from "./fem/datasets/s235-raw-validation";
+import { s235Run45Reference } from "./fem/datasets/s235-run45-reference";
 
 type CsvFiles = {
   nodes: File | null; elements: File | null; interpolated: File | null; raw: File | null;
@@ -156,6 +157,33 @@ export default function S235Workspace({ onBack }: { onBack: () => void }) {
     </header>
     <div className="continuum-main">
       <div className="heading"><div><label>DATASET / EXPERIMENTAL BENCHMARK</label><h1>تحلیل نمونه فولاد S235</h1><p>مدل دوبعدی Q8، الاستیسیته خطی و مقایسه جابه‌جایی با داده‌های DIC</p></div><span className="tag">Q8 · STATIC</span></div>
+      <section className="panel">
+        <div className="panel-title"><div><label>00 / VERIFIED CI REFERENCE</label><h2>مرجع نتایج ثبت‌شده S235 · اجرای #45</h2></div><small className="success">CI VERIFIED</small></div>
+        <p className="hint">این کارت از فایل JSON واقعی Artifact اجرای موفق GitHub Actions بارگذاری شده است؛ اجرای جدیدی نیست و به‌عنوان مرجع ثابت برای مقایسه‌های بعدی نگهداری می‌شود.</p>
+        <div className="benchmark-report">
+          <div><label>Ux RMSE · خام DIC</label><strong>{s235Run45Reference.rawDIC.ux.rmseMm.toFixed(6)}<small>mm</small></strong></div>
+          <div><label>Uy RMSE · خام DIC</label><strong>{s235Run45Reference.rawDIC.uy.rmseMm.toFixed(6)}<small>mm</small></strong></div>
+          <div><label>Combined Normalized L2</label><strong>{s235Run45Reference.rawDIC.combinedNormalizedL2.toFixed(6)}</strong></div>
+          <div><label>نقاط ارزیابی‌شده / کل</label><strong>{s235Run45Reference.rawDIC.evaluatedPoints}<small> / {s235Run45Reference.rawDIC.totalMeasuredRegionPoints}</small></strong></div>
+          <div><label>نقاط نگاشت‌ناپذیر</label><strong>{s235Run45Reference.rawDIC.skippedPoints}</strong></div>
+          <div><label>وضعیت علمی</label><strong>insufficient_evidence</strong></div>
+        </div>
+        <h3>خطای مکانی ثبت‌شده در نوارهای ۸ میلی‌متری (mm)</h3>
+        <div className="result-table continuum-result-table"><div className="result-head"><span>بازه X</span><span>تعداد</span><span>RMSE Ux</span><span>RMSE Uy</span><span>Bias Ux</span><span>Bias Uy</span></div>
+          {s235Run45Reference.rawDIC.spatialBands8mm.map(band => <div className="result-row" key={band.xMinMm}><strong>{band.xMinMm}–{band.xMaxMm}</strong><span>{band.count}</span><span>{band.uxRmseMm.toFixed(6)}</span><span>{band.uyRmseMm.toFixed(6)}</span><span>{band.uxMeanErrorMm.toFixed(6)}</span><span>{band.uyMeanErrorMm.toFixed(6)}</span></div>)}
+        </div>
+        <p className="hint">ماده: E = {s235Run45Reference.model.E_GPa} GPa و ν = {s235Run45Reference.model.nu}؛ Plane stress. این مقادیر میانگین پسین MCMC هستند، نه خواص مستقل تأییدشده.</p>
+        {rawMetrics && <div className="hint">
+          <strong>مقایسه اجرای فعلی با مرجع #45:</strong>
+          اختلاف RMSE Ux = {(rawMetrics.ux.rmseMm - s235Run45Reference.rawDIC.ux.rmseMm).toFixed(6)} mm؛
+          اختلاف RMSE Uy = {(rawMetrics.uy.rmseMm - s235Run45Reference.rawDIC.uy.rmseMm).toFixed(6)} mm؛
+          اختلاف Combined Normalized L2 = {((rawMetrics.combinedNormalizedL2 ?? 0) - s235Run45Reference.rawDIC.combinedNormalizedL2).toFixed(6)}.
+          این اختلاف‌ها فقط وقتی ورودی، ماده، فرمول‌بندی و تنظیمات حل همسان باشند قابل تفسیرند.
+        </div>}
+        <p className="hint">Run ID: {s235Run45Reference.workflow.runId} · Commit: {s235Run45Reference.workflow.commitSha.slice(0, 12)} · Artifact: {s235Run45Reference.workflow.artifactId}</p>
+        <p className="hint"><a href={s235Run45Reference.workflow.runUrl} target="_blank" rel="noreferrer">مشاهده اجرای S235 Run #45</a> · <a href={s235Run45Reference.workflow.ciRunUrl} target="_blank" rel="noreferrer">مشاهده CI #2299</a> · <a href="https://github.com/kalaghkocholo/-Civil-Engineering-Solver/blob/main/src/fem/datasets/s235-run45-reference.ts" target="_blank" rel="noreferrer">فایل مرجع نسخه‌بندی‌شده</a></p>
+        <p className="hint">این مرجع، بازتولید با داده خام DIC در همان نمونه است؛ نوارهای مکانی hold-out مستقل نیستند و داده تنش تجربی مستقل در دسترس نیست.</p>
+      </section>
       <section className="panel setup-panel">
         <div className="panel-title"><div><label>01 / DATA INTAKE</label><h2>ورود مجموعه داده اصلی Zenodo</h2></div><small>4 CSV FILES</small></div>
         <p className="hint">چهار فایل CSV اصلی مجموعه S235 را انتخاب کنید. فایل‌ها فقط در همین نشست مرورگر خوانده می‌شوند و به سرور ارسال نمی‌شوند.</p>
@@ -260,6 +288,29 @@ export default function S235Workspace({ onBack }: { onBack: () => void }) {
         "Weighted RMS / sigma: Training " + calibrationResult.trainingMetrics.weightedRmsSigma.toFixed(6) + "; Hold-out " + calibrationResult.holdoutMetrics.weightedRmsSigma.toFixed(6),
         "Assessment: " + calibrationResult.assessment.status + " — independent experimental validation is not established."
       ] : []} tables={calibrationReportTables} notes={<p>The spatial Hold-out is a region of the same specimen and DIC acquisition, not an independent experiment. Twenty Training points were not mapped to the Q8 mesh and were excluded from fitting. Published weighting scales are not independently measured sensor noise. This report is a calibration and spatial generalization diagnostic, not external experimental validation.</p>}/>
+      <EngineeringReport title="S235 verified CI Run #45 reference results" subtitle="Imported immutable artifact · Run 47598879670 · Commit d8a56060337b594b92d63352e835ec720a08cfa6" generatedAt="2026-12-06T02:36:55Z · GitHub Actions artifact" summary={[
+        "Source: successful S235 Run #45; artifact s235-validation-report (ID 15965229777).",
+        "CI #2299 succeeded on the same commit; no new solver execution is implied by this reference snapshot.",
+        "MCMC posterior means: E = 185.8636149 GPa; nu = 0.26097727; thickness = 3.05 mm; traction = 106.26 MPa.",
+        "Mesh: 1332 nodes, 400 Q8 elements; raw DIC in measured region: 5244; evaluated: 5224; skipped: 20.",
+        "Raw DIC Ux RMSE = 0.0051811237 mm; Uy RMSE = 0.0011471608 mm; combined Normalized L2 = 0.1249861746.",
+        "Scientific assessment: insufficient_evidence for independent experimental validation."
+      ]} tables={[
+        { title: "Run #45 raw DIC component metrics", columns: ["Component", "MAE (mm)", "RMSE (mm)", "Normalized L2"], rows: [
+          ["Ux", s235Run45Reference.rawDIC.ux.maeMm.toFixed(9), s235Run45Reference.rawDIC.ux.rmseMm.toFixed(9), s235Run45Reference.rawDIC.ux.normalizedL2.toFixed(9)],
+          ["Uy", s235Run45Reference.rawDIC.uy.maeMm.toFixed(9), s235Run45Reference.rawDIC.uy.rmseMm.toFixed(9), s235Run45Reference.rawDIC.uy.normalizedL2.toFixed(9)]
+        ]},
+        { title: "Run #45 raw DIC spatial bands · 8 mm", columns: ["X min (mm)", "X max (mm)", "Count", "Ux RMSE (mm)", "Uy RMSE (mm)", "Ux bias (mm)", "Uy bias (mm)"], rows: s235Run45Reference.rawDIC.spatialBands8mm.map(band => [
+          String(band.xMinMm), String(band.xMaxMm), String(band.count), band.uxRmseMm.toFixed(9), band.uyRmseMm.toFixed(9), band.uxMeanErrorMm.toFixed(9), band.uyMeanErrorMm.toFixed(9)
+        ])},
+        { title: "Numerical execution checks", columns: ["Check", "Recorded value"], rows: [
+          ["Solver", s235Run45Reference.model.solver],
+          ["Relative residual", s235Run45Reference.model.solverRelativeResidual.toExponential(6)],
+          ["Relative force balance", s235Run45Reference.model.relativeForceBalance.toExponential(6)],
+          ["Force balance resultant (N)", s235Run45Reference.model.forceBalanceN.toExponential(6)],
+          ["Moment balance residual (N·m)", s235Run45Reference.model.momentBalanceResidualNm.toExponential(6)]
+        ]}
+      ]} notes={<p>This report is a versioned snapshot imported from the actual successful GitHub Actions artifact, not a new computation. Material values are MCMC posterior means, not independently certified properties. The raw DIC comparison is a reproducibility result on the same specimen and acquisition; spatial bins are diagnostics, not independent hold-out validation. Twenty measured-region points could not be mapped to the Q8 mesh. The dataset provides no independently measured stress field. The scientific status remains insufficient_evidence; solver convergence and numerical equilibrium do not establish external physical validation.</p>}/>
     </div>
   </main>;
 }
