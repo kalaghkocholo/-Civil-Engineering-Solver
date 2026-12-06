@@ -124,7 +124,32 @@ export default function S235Workspace({ onBack }: { onBack: () => void }) {
     { title: "S235 nodal displacement and reactions", columns: ["Node", "X (m)", "Y (m)", "UX (mm)", "UY (mm)", "RX (N)", "RY (N)"], rows: model.nodes.map(node => {
       const u = result.displacement[node.id], r = result.reactions[node.id];
       return [node.id, node.x.toExponential(4), node.y.toExponential(4), (u.ux * 1000).toFixed(6), (u.uy * 1000).toFixed(6), r.rx.toExponential(4), r.ry.toExponential(4)];
-    }) }
+    }) },
+    ...(rawMetrics ? [
+      { title: "Raw DIC component errors · MCMC material", columns: ["Component", "MAE (mm)", "RMSE (mm)", "Normalized L2"], rows: [
+        ["Ux", rawMetrics.ux.maeMm.toFixed(6), rawMetrics.ux.rmseMm.toFixed(6), rawMetrics.ux.normalizedL2?.toFixed(6) ?? "—"],
+        ["Uy", rawMetrics.uy.maeMm.toFixed(6), rawMetrics.uy.rmseMm.toFixed(6), rawMetrics.uy.normalizedL2?.toFixed(6) ?? "—"]
+      ] },
+      { title: "Raw DIC spatial error bands · 8 mm", columns: ["X min (mm)", "X max (mm)", "Count", "Ux RMSE (mm)", "Uy RMSE (mm)", "Ux bias (mm)", "Uy bias (mm)"], rows: rawMetrics.spatialBands.map(band => [
+        band.xMinMm.toFixed(0), band.xMaxMm.toFixed(0), String(band.count), band.uxRmseMm.toFixed(6), band.uyRmseMm.toFixed(6), band.uxMeanErrorMm.toFixed(6), band.uyMeanErrorMm.toFixed(6)
+      ]) }
+    ] : [])
+  ] : [];
+  const calibrationReportTables = calibrationResult ? [
+    { title: "Training-only material calibration", columns: ["E (GPa)", "nu", "K (GPa)", "G (GPa)"], rows: [[
+      (calibrationResult.calibration.E_Pa / 1e9).toFixed(6), calibrationResult.calibration.nu.toFixed(8),
+      (calibrationResult.calibration.K_Pa / 1e9).toFixed(6), (calibrationResult.calibration.G_Pa / 1e9).toFixed(6)
+    ]] },
+    { title: "Component errors after parameter lock · mm", columns: ["Set / component", "MAE", "RMSE", "Mean error"], rows: [
+      ["Training · Ux", calibrationResult.trainingMetrics.ux.maeMm.toFixed(6), calibrationResult.trainingMetrics.ux.rmseMm.toFixed(6), calibrationResult.trainingMetrics.ux.meanErrorMm.toFixed(6)],
+      ["Training · Uy", calibrationResult.trainingMetrics.uy.maeMm.toFixed(6), calibrationResult.trainingMetrics.uy.rmseMm.toFixed(6), calibrationResult.trainingMetrics.uy.meanErrorMm.toFixed(6)],
+      ["Hold-out · Ux", calibrationResult.holdoutMetrics.ux.maeMm.toFixed(6), calibrationResult.holdoutMetrics.ux.rmseMm.toFixed(6), calibrationResult.holdoutMetrics.ux.meanErrorMm.toFixed(6)],
+      ["Hold-out · Uy", calibrationResult.holdoutMetrics.uy.maeMm.toFixed(6), calibrationResult.holdoutMetrics.uy.rmseMm.toFixed(6), calibrationResult.holdoutMetrics.uy.meanErrorMm.toFixed(6)]
+    ] },
+    { title: "Training and spatial hold-out error bands · 8 mm", columns: ["Set", "X min (mm)", "X max (mm)", "Count", "Ux RMSE", "Uy RMSE", "Ux bias", "Uy bias"], rows: [
+      ...calibrationResult.diagnostics.trainingSpatialBands.map(band => ["Training", String(band.xMinMm), String(band.xMaxMm), String(band.count), band.uxRmseMm.toFixed(6), band.uyRmseMm.toFixed(6), band.uxMeanErrorMm.toFixed(6), band.uyMeanErrorMm.toFixed(6)]),
+      ...calibrationResult.diagnostics.holdoutSpatialBands.map(band => ["Hold-out", String(band.xMinMm), String(band.xMaxMm), String(band.count), band.uxRmseMm.toFixed(6), band.uyRmseMm.toFixed(6), band.uxMeanErrorMm.toFixed(6), band.uyMeanErrorMm.toFixed(6)])
+    ] }
   ] : [];
 
   return <main className="app continuum-app">
@@ -182,11 +207,11 @@ export default function S235Workspace({ onBack }: { onBack: () => void }) {
         </div>
         <p className="hint">Weighted RMS / sigma: Training = {calibrationResult.trainingMetrics.weightedRmsSigma.toFixed(5)}؛ Hold-out = {calibrationResult.holdoutMetrics.weightedRmsSigma.toFixed(5)}. تعداد نقاط Training نگاشت‌نشده: {calibrationResult.split.trainingSkipped}؛ نقاط Hold-out نگاشت‌نشده: {calibrationResult.split.holdoutSkipped}.</p>
         <h3>توزیع مکانی خطا در نوارهای ۸ میلی‌متری</h3>
-        <div className="result-table continuum-result-table"><div className="result-head"><span>بازه x / مجموعه</span><span>تعداد</span><span>RMSE Ux</span><span>RMSE Uy</span></div>
+        <div className="result-table continuum-result-table"><div className="result-head"><span>بازه x / مجموعه</span><span>تعداد</span><span>RMSE Ux</span><span>RMSE Uy</span><span>Bias Ux</span><span>Bias Uy</span></div>
           {[
             ...calibrationResult.diagnostics.trainingSpatialBands.map(band => ({ ...band, set: "Training" })),
             ...calibrationResult.diagnostics.holdoutSpatialBands.map(band => ({ ...band, set: "Hold-out" }))
-          ].map(band => <div className="result-row" key={band.set + band.xMinMm}><strong>{band.set} · {band.xMinMm}–{band.xMaxMm}</strong><span>{band.count}</span><span>{band.uxRmseMm.toFixed(6)}</span><span>{band.uyRmseMm.toFixed(6)}</span></div>)}
+          ].map(band => <div className="result-row" key={band.set + band.xMinMm}><strong>{band.set} · {band.xMinMm}–{band.xMaxMm}</strong><span>{band.count}</span><span>{band.uxRmseMm.toFixed(6)}</span><span>{band.uyRmseMm.toFixed(6)}</span><span>{band.uxMeanErrorMm.toFixed(6)}</span><span>{band.uyMeanErrorMm.toFixed(6)}</span></div>)}
         </div>
         <p className="hint">گرادیان بار منتخب در شبکه‌ی از پیش تعیین‌شده: α = {calibrationResult.diagnostics.jointLoadMaterialCalibration.selectedAlpha.toFixed(3)}. وضعیت ارزیابی: {calibrationResult.assessment.status === "insufficient_evidence" ? "شواهد برای اعتبارسنجی مستقل ناکافی است." : "ارزیابی مکانی انجام شده است؛ این وضعیت به معنی اعتبارسنجی خارجی نیست."}</p>
         <p className="hint">این Hold-out از ناحیه‌ای جدا در همان نمونه و همان برداشت DIC است؛ آزمایش مستقل نیست. ۲۰ نقطه‌ی نگاشت‌نشده از منبع حذف نشده‌اند و فقط از برازش کنار گذاشته شده‌اند.</p>
@@ -225,8 +250,17 @@ export default function S235Workspace({ onBack }: { onBack: () => void }) {
         "Force residual: " + fmt(result.forceBalance.resultant) + " N; moment residual: " + fmt(result.momentBalance.residual) + " N.m",
         "Raw DIC evaluated points: " + (rawMetrics?.count ?? 0) + "; skipped: " + (rawMetrics?.skipped ?? 0),
         "Raw DIC UX RMSE (mm): " + (rawMetrics?.ux.rmseMm ?? NaN) + "; UY RMSE (mm): " + (rawMetrics?.uy.rmseMm ?? NaN),
-        "Rightmost spatial block is diagnostic only; material calibration uses the same dataset, so this is not independent hold-out validation."
-      ] : []} tables={reportTables} notes={<p>Reproducibility comparison only. The interpolated DIC observations are mesh-aligned and are not an independent hold-out set. Raw DIC field evaluation is reported at measured coordinates. The spatial block is diagnostic only and not an independent hold-out because material calibration is dataset-derived. No independently measured stress field is available. This benchmark does not validate dynamics, plasticity, fracture, contact or large deformation.</p>}/>
+        "Raw DIC spatial bands use 8 mm bins and are diagnostics only; MCMC material parameters are not an independent calibration."
+      ] : []} tables={reportTables} notes={<p>Reproducibility comparison only. The interpolated DIC observations are mesh-aligned and are not an independent hold-out set. Raw DIC field evaluation is reported at measured coordinates. Spatial bands are diagnostics only, not independent hold-out validation. No independently measured stress field is available. This benchmark does not validate dynamics, plasticity, fracture, contact or large deformation.</p>}/>
+      <EngineeringReport title="S235 Training-only spatial calibration" subtitle="Raw DIC · Training fit · spatial hold-out evaluation · plane stress" generatedAt={calibrationResult ? new Date().toLocaleString() : ""} summary={calibrationResult ? [
+        "Material fitted only on raw Training points; MCMC posterior means are not used in this calibration.",
+        "E = " + (calibrationResult.calibration.E_Pa / 1e9).toFixed(6) + " GPa; nu = " + calibrationResult.calibration.nu.toFixed(8),
+        "Training points: " + calibrationResult.split.trainingPoints + "; evaluated: " + calibrationResult.split.trainingEvaluated + "; skipped: " + calibrationResult.split.trainingSkipped,
+        "Embargo points excluded: " + calibrationResult.split.embargoPoints,
+        "Spatial Hold-out points: " + calibrationResult.split.holdoutPoints + "; evaluated: " + calibrationResult.split.holdoutEvaluated,
+        "Weighted RMS / sigma: Training " + calibrationResult.trainingMetrics.weightedRmsSigma.toFixed(6) + "; Hold-out " + calibrationResult.holdoutMetrics.weightedRmsSigma.toFixed(6),
+        "Assessment: " + calibrationResult.assessment.status + " — independent experimental validation is not established."
+      ] : []} tables={calibrationReportTables} notes={<p>The spatial Hold-out is a region of the same specimen and DIC acquisition, not an independent experiment. Twenty Training points were not mapped to the Q8 mesh and were excluded from fitting. Published weighting scales are not independently measured sensor noise. This report is a calibration and spatial generalization diagnostic, not external experimental validation.</p>}/>
     </div>
   </main>;
 }
