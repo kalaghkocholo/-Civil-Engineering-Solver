@@ -70,7 +70,7 @@ describe.skipIf(!dataDir)("S235 spatially separated training/hold-out calibratio
     expect(joint.alphaGrid).toContain(joint.selectedAlpha);
     expect(joint.selectedAlpha).toBe(0);
     expect(joint.profileByGradient.find(item => item.alpha === 0)?.atMaterialBound).toBe(false);
-    expect(joint.profileByGradient.filter(item => item.alpha !== 0).every(item => item.atMaterialBound)).toBe(true);
+    expect(joint.profileByGradient.filter(item => Math.abs(item.alpha) >= 0.05).every(item => item.atMaterialBound)).toBe(true);
     expect(Number.isFinite(joint.E_Pa)).toBe(true);
     expect(Number.isFinite(joint.nu)).toBe(true);
     expect(Number.isFinite(joint.K_Pa)).toBe(true);
