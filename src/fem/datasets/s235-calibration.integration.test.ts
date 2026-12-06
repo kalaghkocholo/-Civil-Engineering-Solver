@@ -53,7 +53,7 @@ describe.skipIf(!dataDir)("S235 spatially separated training/hold-out calibratio
     const loadSensitivity = result.diagnostics.boundaryLoadSensitivity;
     expect(loadSensitivity.fittedOn).toBe("Training only");
     expect(loadSensitivity.cases).toHaveLength(7);
-    expect(loadSensitivity.cases.map(item => item.loadGradient)).toEqual([-0.25, -0.1, -0.05, 0, 0.05, 0.1, 0.25]);
+    expect(loadSensitivity.cases.map(item => item.loadGradient)).toEqual([-0.25, -0.1, -0.05, -0.025, -0.01, 0, 0.01, 0.025, 0.05, 0.1, 0.25]);
     for (const item of loadSensitivity.cases) {
       expect(item.appliedResultantN).toBeCloseTo(106.26e6 * 0.00305 * 0.02, 6);
       expect(Number.isFinite(item.trainingUxRmseMm)).toBe(true);
@@ -65,9 +65,12 @@ describe.skipIf(!dataDir)("S235 spatially separated training/hold-out calibratio
     const joint = result.diagnostics.jointLoadMaterialCalibration;
     expect(joint.fittedOn).toBe("Training only");
     expect(joint.alphaGrid).toEqual([-0.25, -0.1, -0.05, 0, 0.05, 0.1, 0.25]);
-    expect(joint.profileByGradient).toHaveLength(7);
+    expect(joint.profileByGradient).toHaveLength(11);
     expect(joint.profileByGradient.map(item => item.alpha)).toEqual(joint.alphaGrid);
     expect(joint.alphaGrid).toContain(joint.selectedAlpha);
+    expect(joint.selectedAlpha).toBe(0);
+    expect(joint.profileByGradient.find(item => item.alpha === 0)?.atMaterialBound).toBe(false);
+    expect(joint.profileByGradient.filter(item => item.alpha !== 0).every(item => item.atMaterialBound)).toBe(true);
     expect(Number.isFinite(joint.E_Pa)).toBe(true);
     expect(Number.isFinite(joint.nu)).toBe(true);
     expect(Number.isFinite(joint.K_Pa)).toBe(true);
@@ -75,7 +78,7 @@ describe.skipIf(!dataDir)("S235 spatially separated training/hold-out calibratio
     expect(Number.isFinite(joint.objectiveWeightedRmsSigma)).toBe(true);
     const jointSensitivity = result.diagnostics.jointLoadMaterialSensitivity;
     expect(jointSensitivity.fittedOn).toBe("Training only");
-    expect(jointSensitivity.parameterization).toEqual(["alpha", "log(K)", "log(G)"]);
+    expect(jointSensitivity.parameterization).toEqual(["alpha/0.1", "log(K)", "log(G)"]);
     expect(jointSensitivity.singularValues).toHaveLength(3);
     expect(jointSensitivity.singularValues.every((value: number) => Number.isFinite(value))).toBe(true);
     expect((jointSensitivity.conditionNumber === null || Number.isFinite(jointSensitivity.conditionNumber))).toBe(true);
