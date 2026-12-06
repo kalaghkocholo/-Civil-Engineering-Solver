@@ -208,8 +208,12 @@ export default function S235Workspace({ onBack }: { onBack: () => void }) {
         {rawMetrics && <><p className="hint">تعداد نقاط ارزیابی‌شده: {rawMetrics.count} از {data.sourceCounts.rawPointsInMeasuredRegion}؛ نقاط خارج از دامنه یا بدون همگرایی نگاشت: {rawMetrics.skipped}.</p>
           <div className="result-table continuum-result-table"><div className="result-head"><span>مؤلفه</span><span>MAE · mm</span><span>RMSE · mm</span><span>Normalized L2</span></div>
             {[["UX", rawMetrics.ux], ["UY", rawMetrics.uy]].map(([label, m]) => <div className="result-row" key={String(label)}><strong>{String(label)}</strong><span>{(m as typeof rawMetrics.ux).maeMm.toFixed(6)}</span><span>{(m as typeof rawMetrics.ux).rmseMm.toFixed(6)}</span><span>{(m as typeof rawMetrics.ux).normalizedL2?.toFixed(5) ?? "—"}</span></div>)}</div>
+          <h4>توزیع مکانی خطا در نوارهای ۸ میلی‌متری (mm)</h4>
+          <div className="result-table continuum-result-table"><div className="result-head"><span>بازه X</span><span>تعداد</span><span>RMSE Ux</span><span>RMSE Uy</span><span>Bias Ux</span><span>Bias Uy</span></div>
+            {rawMetrics.spatialBands.map(band => <div className="result-row" key={band.xMinMm}><strong>{band.xMinMm}–{band.xMaxMm}</strong><span>{band.count}</span><span>{band.uxRmseMm.toFixed(6)}</span><span>{band.uyRmseMm.toFixed(6)}</span><span>{band.uxMeanErrorMm.toFixed(6)}</span><span>{band.uyMeanErrorMm.toFixed(6)}</span></div>)}
+          </div>
           <p className="hint">بلوک مکانی انتهایی X: {rawMetrics.spatialBlock.xMinMm.toFixed(2)} تا {rawMetrics.spatialBlock.xMaxMm.toFixed(2)} mm؛ تعداد {rawMetrics.spatialBlock.pointCount}؛ RMSE در UX = {rawMetrics.spatialBlock.uxRmseMm.toFixed(6)} mm و UY = {rawMetrics.spatialBlock.uyRmseMm.toFixed(6)} mm.</p>
-          <p className="hint">توجه: این بلوک فقط ارزیابی مکانی جداگانه است، نه hold-out مستقل؛ خواص ماده از کالیبراسیون مبتنی بر همین مجموعه داده آمده‌اند. برای ادعای اعتبارسنجی مستقل باید کالیبراسیون فقط با داده‌های training مجدداً انجام شود.</p></>}
+          <p className="hint">توجه: نوارها و بلوک انتهایی تشخیص مکانی‌اند، نه hold-out مستقل؛ خواص ماده از مقادیر پسین MCMC این مجموعه‌داده آمده‌اند.</p></>}
         <div className="report-actions"><button className="header-button" onClick={() => window.print()}><FileText size={14}/> چاپ / ذخیره گزارش PDF</button></div>
       </section>}
       <EngineeringReport title="S235 Q8 reproduction using MCMC posterior means" subtitle="Static linear-elastic Q8 · SI units · Zenodo 10.5281/zenodo.11257192" generatedAt={result ? new Date().toLocaleString() : ""} summary={result && comparison ? [
