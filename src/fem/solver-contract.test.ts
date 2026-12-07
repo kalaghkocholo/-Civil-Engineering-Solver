@@ -421,4 +421,126 @@ describe("versioned solver contract", () => {
     });
   });
 
+
+  it("accepts supported nodal, edge, pressure and body actions with partial prescribed supports", () => {
+    const cstModel: PlaneStressCSTModel = {
+      nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 }, { id: "C", x: 0, y: 1 }],
+      materials: [{ id: "steel", E: 210e9, nu: 0.3, thickness: 0.01 }],
+      elements: [{ id: "T1", nodes: ["A", "B", "C"], material: "steel" }],
+      loads: [{ node: "B", fx: 10, fy: -5 }],
+      supports: [{ node: "A", ux: null, uy: -0.001 }],
+      edgeTractions: [{ id: "cst-edge", element: "T1", edge: 2, tx: 100, ty: -20 }],
+      bodyForces: [{ id: "cst-body", element: "T1", bx: 0, by: -7850 }]
+    };
+    const cstEnvelope: SolverRequest["model"] = {
+      contractVersion: SOLVER_CONTRACT_VERSION, modelId: "cst-actions", units: "SI",
+      analysis: { type: "linear-static", elementFamily: "cst-2d", formulation: "plane-stress" },
+      model: cstModel
+    };
+    expect(() => validateSolverModelEnvelope(cstEnvelope)).not.toThrow();
+
+    const q4WithActions: PlaneStressQ4Model = {
+      ...q4,
+      loads: [{ node: "C", fx: 100, fy: -25 }],
+      supports: [{ node: "A", ux: null, uy: -0.002 }],
+      edgeTractions: [{ id: "q4-edge", element: "Q1", edge: 0, tx: 250, ty: 0 }],
+      bodyForces: [{ id: "q4-body", element: "Q1", bx: 0, by: -7850 }]
+    };
+    expect(() => validateSolverModelEnvelope({ ...request.model, model: q4WithActions })).not.toThrow();
+
+    const q8WithActions: Q8Model2D = {
+      ...q8,
+      loads: [{ node: "C", fx: 80, fy: -10 }],
+      supports: [{ node: "A", ux: null, uy: -0.001 }],
+      edgeTractions: [{ id: "q8-edge", element: "Q8-1", edge: 0, tx: 150, ty: 0 }],
+      edgePressures: [{ id: "q8-pressure", element: "Q8-1", edge: 1, pressure: 500 }],
+      bodyForces: [{ id: "q8-body", element: "Q8-1", bx: 0, by: -7850 }]
+    };
+    const q8Envelope: SolverRequest["model"] = {
+      contractVersion: SOLVER_CONTRACT_VERSION, modelId: "q8-actions", units: "SI",
+      analysis: { type: "linear-static", elementFamily: "q8-2d", formulation: "plane-stress" },
+      model: q8WithActions
+    };
+    expect(() => validateSolverModelEnvelope(q8Envelope)).not.toThrow();
+
+    expect(() => validateSolverModelEnvelope({
+      ...cstEnvelope,
+      model: { ...cstModel, edgeTractions: [{ id: "bad-edge", element: "T1", edge: 3, tx: 1, ty: 0 }] }
+    })).toThrow(/invalid edge index/i);
+    expect(() => validateSolverModelEnvelope({
+      ...request.model,
+      model: { ...q4WithActions, bodyForces: [{ id: "bad-body", element: "missing", bx: 0, by: 1 }] }
+    })).toThrow(/invalid element reference/i);
+    expect(() => validateSolverModelEnvelope({
+      ...q8Envelope,
+      model: { ...q8WithActions, edgePressures: [{ id: "bad-pressure", element: "Q8-1", edge: 1, pressure: Number.NaN }] }
+    })).toThrow(/edge pressure must be finite/i);
+    expect(() => validateSolverModelEnvelope({
+      ...q8Envelope,
+      model: { ...q8WithActions, supports: [{ node: "A", ux: Number.NaN, uy: null }] }
+    })).toThrow(/invalid node reference or prescribed displacement/i);
+  });
+
+  it("rejects non-manifold Q4 meshes and Q8 shared-edge or interior-pressure inconsistencies", () => {
+    const nonManifoldQ4 = {
+      nodes: [
+        { id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 },
+        { id: "C", x: 1, y: 1 }, { id: "D", x: 0, y: 1 },
+        { id: "E", x: 1, y: -1 }, { id: "F", x: 0, y: -1 },
+        { id: "G", x: 1, y: 2 }, { id: "H", x: 0, y: 2 }
+      ],
+      materials: q4.materials,
+      elements: [
+        { id: "Q1", nodes: ["A", "B", "C", "D"], material: "steel" },
+        { id: "Q2", nodes: ["B", "A", "F", "E"], material: "steel" },
+        { id: "Q3", nodes: ["A", "B", "G", "H"], material: "steel" }
+      ],
+      loads: [],
+      supports: [{ node: "A", ux: 0, uy: 0 }]
+    };
+    expect(() => validateSolverModelEnvelope({ ...request.model, model: nonManifoldQ4 }))
+      .toThrow(/non-manifold edge/i);
+
+    const q8Adjacent = {
+      nodes: [
+        { id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 },
+        { id: "C", x: 1, y: 1 }, { id: "D", x: 0, y: 1 },
+        { id: "E", x: 2, y: 0 }, { id: "F", x: 2, y: 1 },
+        { id: "AB", x: 0.5, y: 0 }, { id: "BC", x: 1, y: 0.5 },
+        { id: "CD", x: 0.5, y: 1 }, { id: "DA", x: 0, y: 0.5 },
+        { id: "BE", x: 1.5, y: 0 }, { id: "EF", x: 2, y: 0.5 },
+        { id: "FC", x: 1.5, y: 1 }, { id: "BC-copy", x: 1, y: 0.5 }
+      ],
+      materials: q8.materials,
+      elements: [
+        { id: "Q8-left", nodes: ["A", "B", "C", "D", "AB", "BC", "CD", "DA"], material: "steel" },
+        { id: "Q8-right", nodes: ["B", "E", "F", "C", "BE", "EF", "FC", "BC-copy"], material: "steel" }
+      ],
+      loads: [],
+      supports: [{ node: "A", ux: 0, uy: 0 }]
+    };
+    const q8Envelope: SolverRequest["model"] = {
+      contractVersion: SOLVER_CONTRACT_VERSION, modelId: "q8-adjacent", units: "SI",
+      analysis: { type: "linear-static", elementFamily: "q8-2d", formulation: "plane-stress" },
+      model: q8Adjacent
+    };
+    expect(() => validateSolverModelEnvelope(q8Envelope)).toThrow(/same midside node/i);
+
+    const conformingQ8 = {
+      ...q8Adjacent,
+      elements: [
+        q8Adjacent.elements[0],
+        { ...q8Adjacent.elements[1], nodes: ["B", "E", "F", "C", "BE", "EF", "FC", "BC"] }
+      ],
+      nodes: q8Adjacent.nodes.filter(node => node.id !== "BC-copy")
+    };
+    expect(() => validateSolverModelEnvelope({
+      ...q8Envelope,
+      model: {
+        ...conformingQ8,
+        edgePressures: [{ id: "internal-pressure", element: "Q8-left", edge: 1, pressure: 100 }]
+      }
+    })).toThrow(/exterior boundary edge/i);
+  });
+
 });
