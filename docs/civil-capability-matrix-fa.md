@@ -172,7 +172,7 @@ Civil در وضعیت فعلی یک چارچوب تحلیل دوبعدی با چ
 
 در ممیزی ۷ دسامبر، آخرین CI عادی موفقِ مبنای کد `85824f2` و اجرای مستقل S235 بررسی شدند:
 
-- [CI run #2302](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276355) روی commit `85824f2`: موفق؛ TypeScript validation، unit/integration tests و production bundle.
+- [CI run #2302](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276355) روی commit `85824f2f7fe815a0b6a976632c13b5feb281fb92`: موفق؛ TypeScript validation، unit/integration tests و production bundle.
 - [S235 run #48](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276321) روی همان commit: دریافت داده Zenodo، آزمون‌های reproducibility و spatial calibration و بارگذاری گزارش‌ها موفق.
 - Stage E تا H شواهد جداگانه‌ی محدود به موارد مستند دارند؛ جزئیات و مرز ادعا در [Benchmark Evidence Index](civil-benchmark-evidence-index.md) و [Post-IC6 roadmap](post-ic6-verification-roadmap-fa.md) است.
 - S235 فقط بازتولید نرم‌افزاری را پشتیبانی می‌کند؛ وضعیت اعتبارسنجی فیزیکی مستقل `insufficient_evidence` باقی می‌ماند.
