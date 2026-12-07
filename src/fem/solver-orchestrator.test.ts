@@ -58,6 +58,39 @@ describe("solver engine registry and orchestrator", () => {
     expect(optedIn.selectedEngineId).toBe("typescript-fem-continuum");
   });
 
+  it("requires opt-in for an experimental model capability even when the registered engine is not experimental", () => {
+    const registry = new SolverEngineRegistry();
+    const solve = vi.fn(async (): Promise<SolverResultEnvelope> => ({
+      contractVersion: SOLVER_CONTRACT_VERSION,
+      requestId: request.requestId,
+      modelId: request.model.modelId,
+      engine: { engineId: "stable-test-engine", engineVersion: "1.0.0" },
+      status: "failed",
+      diagnostics: []
+    }));
+    registry.register(makeAdapter("stable-test-engine", solve));
+    const experimentalFormulationRequest: SolverRequest = {
+      ...request,
+      model: {
+        ...request.model,
+        analysis: {
+          type: "linear-static",
+          elementFamily: "q4-2d",
+          formulation: "plane-stress",
+          elementFormulation: "eas5"
+        }
+      }
+    };
+
+    const blocked = registry.select(experimentalFormulationRequest);
+    expect(blocked.selectedEngineId).toBeUndefined();
+    expect(blocked.status).toBe("experimental-opt-in-required");
+    expect(blocked.candidates[0].reasons).toContain("experimental-model-capability-not-enabled");
+
+    const optedIn = registry.select(experimentalFormulationRequest, { allowExperimental: true });
+    expect(optedIn.selectedEngineId).toBe("stable-test-engine");
+  });
+
   it("executes a Q4 request through the selected TypeScript engine and preserves provenance", async () => {
     const registry = createCivilSolverRegistry();
     const execution = await executeSolverRequest(registry, request, { allowExperimental: true });
