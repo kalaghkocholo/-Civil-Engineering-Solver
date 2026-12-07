@@ -482,7 +482,7 @@ describe("versioned solver contract", () => {
   });
 
   it("rejects non-manifold Q4 meshes and Q8 shared-edge or interior-pressure inconsistencies", () => {
-    const nonManifoldQ4 = {
+    const nonManifoldQ4: PlaneStressQ4Model = {
       nodes: [
         { id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 },
         { id: "C", x: 1, y: 1 }, { id: "D", x: 0, y: 1 },
@@ -501,7 +501,7 @@ describe("versioned solver contract", () => {
     expect(() => validateSolverModelEnvelope({ ...request.model, model: nonManifoldQ4 }))
       .toThrow(/non-manifold edge/i);
 
-    const q8Adjacent = {
+    const q8Adjacent: Q8Model2D = {
       nodes: [
         { id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 },
         { id: "C", x: 1, y: 1 }, { id: "D", x: 0, y: 1 },
@@ -526,11 +526,11 @@ describe("versioned solver contract", () => {
     };
     expect(() => validateSolverModelEnvelope(q8Envelope)).toThrow(/same midside node/i);
 
-    const conformingQ8 = {
+    const conformingQ8: Q8Model2D = {
       ...q8Adjacent,
       elements: [
         q8Adjacent.elements[0],
-        { ...q8Adjacent.elements[1], nodes: ["B", "E", "F", "C", "BE", "EF", "FC", "BC"] }
+        { ...q8Adjacent.elements[1], nodes: ["B", "E", "F", "C", "BE", "EF", "FC", "BC"] as Q8Model2D["elements"][number]["nodes"] }
       ],
       nodes: q8Adjacent.nodes.filter(node => node.id !== "BC-copy")
     };
