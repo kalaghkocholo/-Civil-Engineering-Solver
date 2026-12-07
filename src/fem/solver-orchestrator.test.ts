@@ -86,9 +86,52 @@ describe("solver engine registry and orchestrator", () => {
     expect(blocked.selectedEngineId).toBeUndefined();
     expect(blocked.status).toBe("experimental-opt-in-required");
     expect(blocked.candidates[0].reasons).toContain("experimental-model-capability-not-enabled");
+    expect(blocked.candidates[0].experimentalCapability).toBe(true);
+    expect(blocked.candidates[0].experimental).toBe(false);
 
     const optedIn = registry.select(experimentalFormulationRequest, { allowExperimental: true });
     expect(optedIn.selectedEngineId).toBe("stable-test-engine");
+  });
+
+  it("blocks an experimental Q4 formulation before dispatch when explicit opt-in is absent", async () => {
+    const registry = new SolverEngineRegistry();
+    const solve = vi.fn(async (): Promise<SolverResultEnvelope> => ({
+      contractVersion: SOLVER_CONTRACT_VERSION,
+      requestId: request.requestId,
+      modelId: request.model.modelId,
+      engine: { engineId: "stable-test-engine", engineVersion: "1.0.0" },
+      status: "failed",
+      diagnostics: []
+    }));
+    registry.register(makeAdapter("stable-test-engine", solve));
+    const experimentalRequest: SolverRequest = {
+      ...request,
+      model: {
+        ...request.model,
+        analysis: {
+          type: "linear-static",
+          elementFamily: "q4-2d",
+          formulation: "plane-stress",
+          elementFormulation: "eas5"
+        }
+      }
+    };
+    const execution = await executeSolverRequest(registry, experimentalRequest);
+    expect(execution.scopeAssessment.status).toBe("experimental");
+    expect(execution.selection.status).toBe("experimental-opt-in-required");
+    expect(execution.result.diagnostics[0].code).toBe("experimental-opt-in-required");
+    expect(solve).not.toHaveBeenCalled();
+  });
+
+  it("returns a structured invalid-scope result without dispatching a solver", async () => {
+    const registry = createCivilSolverRegistry();
+    const execution = await executeSolverRequest(registry, {
+      ...request,
+      model: { ...request.model, analysis: undefined }
+    } as unknown as SolverRequest);
+    expect(execution.scopeAssessment.status).toBe("invalid");
+    expect(execution.result.status).toBe("failed");
+    expect(execution.result.diagnostics[0].code).toBe("invalid-analysis-scope");
   });
 
   it("executes a Q4 request through the selected TypeScript engine and preserves provenance", async () => {
