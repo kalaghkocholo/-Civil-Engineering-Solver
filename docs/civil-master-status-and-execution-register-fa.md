@@ -30,10 +30,10 @@ Civil یک برنامه مستقل تحلیل مهندسی مبتنی بر مر�
 | مخزن و شاخه‌ها | مخزن خصوصی؛ شاخه پیش‌فرض `main`؛ فهرست شاخه‌ها فقط `main` را نشان می‌دهد | سیاست تک‌شاخه رعایت شده است |
 | CI عادی، Run #2302 | [47600276355](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276355) موفق | TypeScript validation، تست‌های واحد/یکپارچه و production bundle موفق |
 | S235، Run #48 | [47600276321](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276321) موفق | دریافت CSV عمومی Zenodo، آزمون بازتولیدپذیری و کالیبراسیون مکانی، بارگذاری گزارش‌ها موفق |
-| آخرین commit مستندات | [bec91bd](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/bec91bd9199af3d6956101ce2376e1a7a90eaa43) | ثبت Snapshot واقعی S235 Run #45؛ تغییر مستنداتی |
-| وضعیت Vercel روی commit مستندات | [Combined status](https://vercel.com/kalaghkochak-9847?upgradeToPro=build-rate-limit) ناموفق به علت build-rate-limit | استقرار فعلی تأیید نشده؛ موفقیت CI کد را نباید معادل استقرار دانست |
+| آخرین commit مستنداتی پیش از ایجاد این دفتر | [bec91bd](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/bec91bd9199af3d6956101ce2376e1a7a90eaa43) | ثبت Snapshot واقعی S235 Run #45؛ تغییر مستنداتی |
+| وضعیت Vercel روی commit مستنداتی پیش از ایجاد این دفتر | [Combined status](https://vercel.com/kalaghkochak-9847?upgradeToPro=build-rate-limit) ناموفق به علت build-rate-limit | استقرار فعلی تأیید نشده؛ موفقیت CI کد را نباید معادل استقرار دانست |
 
-CI و S235 بالا روی نسخه کدی پیش از commit مستنداتی ثبت شده‌اند؛ بنابراین سبز بودن آن‌ها را نباید به‌عنوان اجرای مجدد روی آخرین commit مستنداتی گزارش کرد. چون آخرین تغییر فقط مستندات است، عدم اجرای CI روی آن به‌تنهایی شکست کد نیست. در عین حال، وضعیت Deployment فعلی Vercel باز و تأییدنشده است.
+CI و S235 بالا روی نسخه کدی پیش از commit مستنداتی ثبت شده‌اند؛ بنابراین سبز بودن آن‌ها را نباید به‌عنوان اجرای مجدد روی آخرین commit مستنداتی گزارش کرد. commit `bec91bd` در زمان ممیزی دارای وضعیت شکست Vercel با علت build-rate-limit بود. پس از ایجاد این دفتر، commit لینک README برابر `9ca5525` شد و وضعیت Vercel آن هنگام کنترل نهایی `pending` بود؛ در نتیجه Deployment فعلی همچنان تأییدنشده است. تغییرات این دفتر و README مستنداتی‌اند و اجرای مجدد بنچمارک عددی برای آن‌ها لازم نیست.
 
 ---
 
@@ -278,3 +278,12 @@ SuiteSparse AMD 3.3.4 در مسیر C/Emscripten WASM اختیاری است. ن�
 - [Stage H Civil Q4 / CalculiX patch](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47520476118)
 
 **وضعیت نهایی این نسخه:** دفتر مرکزی ایجاد شده است؛ Stage 0 عمدتاً برقرار است؛ Stage 1 هنوز بسته نشده؛ Stage 2 ناقص است؛ Stage 3 فقط در سطح نمونه مستقل آزمایشی پیش رفته؛ Stageهای 4 تا 7 شروع نشده‌اند؛ Qualification نهایی محصول باز است.
+
+
+## 10. سابقه ایجاد و کنترل نسخه این دفتر
+
+- مبنای ممیزی پیش از ایجاد دفتر: commit `bec91bd9199af3d6956101ce2376e1a7a90eaa43`.
+- ایجاد این سند در `main`: commit `7536b8da319775d2d24a94adaa59f751ed2d6360`.
+- افزودن پیوند از README: commit `9ca5525a18907d5d5e6bdeac924300f3fd032709`.
+- هنگام کنترل نهایی، فهرست شاخه‌ها همچنان فقط `main` را نشان می‌داد.
+- وضعیت Vercel روی commit README در لحظه کنترل `pending` بود؛ تا دریافت نتیجه نهایی، deployment موفق تلقی نشود.
