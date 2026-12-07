@@ -1,6 +1,6 @@
 # Civil benchmark and evidence index
 
-**Reviewed:** 2026-12-05  
+**Reviewed:** 2026-12-07  
 **Branch:** `main`  
 **Purpose:** one navigation point for benchmark definitions, automated test locations, production workflow runs and retained machine-readable artifacts. This is an evidence index, not a combined scorecard or qualification certificate.
 
@@ -163,6 +163,7 @@ The ETH Zürich Plate Tensile Test dataset is a second candidate. Its ReadMe des
 
 | Workflow run | Commit | Result | Scope |
 |---|---|---|---|
+| [47600276355 — CI #2302](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276355) | `85824f2` | Completed / success | TypeScript validation, unit/integration tests and production bundle passed; this is the latest reviewed ordinary code CI baseline |
 | [47520476254](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47520476254) | `c56a938eb3bcedf83d37c0112a7c726c938f619b` | Completed / success | 105 test files passed, 757 tests passed, 7 skipped; TypeScript validation and production bundle passed |
 
 | Run | Commit | Result | Meaning |
@@ -177,6 +178,12 @@ The ETH Zürich Plate Tensile Test dataset is a second candidate. Its ReadMe des
 | [46744377846](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46744377846) | `d09f95cfccb75cb3f6bb5ce20f2a751e7aa041e5` | Completed / success | CI paired with curved-top/internal-curved-side evidence |
 
 The current CI workflow ignores Markdown/documentation-only changes. This index and the other governance documents therefore do not require a new numerical CI run.
+
+## 6.1 S235 reproducibility evidence — 2026-12-07
+
+- [S235 run #48](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276321) completed successfully on code commit `85824f2`; the Zenodo CSV retrieval, reproducibility/spatial-calibration tests and report artifact uploads passed.
+- This confirms repeatability of the software workflow for the registered S235 fixture. It does **not** establish independent experimental validation: the spatial hold-out is from the same specimen/acquisition, DIC uncertainty/artifacts and boundary/load ambiguity remain, and an independent experimental stress field is unavailable.
+- Scientific status remains `insufficient_evidence`; do not promote `VALIDATION-2D` or any capability to `Validated for stated use`.
 
 ## 7. Rust/WASM second-engine P0–P5 feasibility evidence
 
