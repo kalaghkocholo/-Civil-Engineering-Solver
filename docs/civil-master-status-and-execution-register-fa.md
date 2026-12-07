@@ -4,7 +4,7 @@
 **تاریخ ممیزی:** 2026-12-07  
 **مخزن:** `kalaghkocholo/-Civil-Engineering-Solver`  
 **شاخه توسعه:** فقط `main`  
-**مبنای وضعیت:** محتوای جاری اسناد حاکم در `main`، آخرین تغییرات ثبت‌شده تا 2026-12-07 و اجرای CI/S235 شماره 2302/48  
+**مبنای وضعیت:** محتوای جاری اسناد حاکم در `main`، کد `a454eabc` با CI #2319 موفق، اسناد همگام‌شده تا `e5fb672e` و S235 Run #48  
 **هدف سند:** مرجع اجرایی واحد برای پاسخ به چهار پرسش: چه چیزی ساخته شده، چه چیزی واقعاً آزموده شده، چه چیزی از نظر مهندسی احراز شده و قدم بعدی چیست.
 
 > این سند جایگزین اسناد تخصصی V&V، نقشه راه، ماتریس قابلیت یا گزارش بنچمارک نیست. نقش آن جمع‌کردن وضعیت فعلی، پیوند شواهد و تعیین ترتیب اجرای کارهاست. هر ادعا باید در سند تخصصی و artifact مربوطه قابل ردیابی باشد.
@@ -18,7 +18,7 @@ Civil یک برنامه مستقل تحلیل مهندسی مبتنی بر مر�
 ### جایگاه دقیق پروژه
 
 - **مرحله اصلی:** بین Stage 1 و Stage 2 نقشه راه؛ یعنی تثبیت و گسترش احراز پایه الاستیسیته خطی دوبعدی و هم‌زمان تکمیل معماری حل‌گرهای تنک.
-- **مرحله فرعی:** یک نمونه مستقل Rust/WASM تا سطح مقایسه‌های محدود بین‌موتوری پیش رفته، اما هنوز آزمایشی است و در Solver Registry تولیدی ثبت نشده است.
+- **مرحله فرعی:** Rust/WASM Q4 اکنون به‌عنوان adapter آزمایشی با اولویت پایین‌تر در Solver Registry مشترک ثبت شده و از مسیر قرارداد/Worker قابل انتخاب است؛ هنوز Production-qualified نیست.
 - **محصول:** دارای Workspaceهای خرپا، CST، Q4، مسیر آزمایشی Q8، ابزارهای پروژه محلی و گزارش است. Workspace بنچمارک S235 نیز به برنامه متصل شده است.
 - **اعتبارسنجی فیزیکی:** ناکافی؛ نتایج S235 برای بازتولید نرم‌افزاری قابل استفاده‌اند، اما به دلیل محدودیت داده/عدم‌قطعیت/استقلال Hold-out، اعتبارسنجی علمی مستقل را اثبات نمی‌کنند.
 - **توسعه‌های بزرگ بعدی:** سه‌بعدی، تیر و قاب عمومی، پوسته، مودال، دینامیک، کمانش، غیرخطی، تماس و شکست هنوز قابلیت محصول نیستند.
@@ -28,7 +28,8 @@ Civil یک برنامه مستقل تحلیل مهندسی مبتنی بر مر�
 | مورد | نتیجه ثبت‌شده | تفسیر |
 |---|---|---|
 | مخزن و شاخه‌ها | مخزن خصوصی؛ شاخه پیش‌فرض `main`؛ فهرست شاخه‌ها فقط `main` را نشان می‌دهد | سیاست تک‌شاخه رعایت شده است |
-| CI عادی، Run #2302 | [47600276355](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276355) موفق | TypeScript validation، تست‌های واحد/یکپارچه و production bundle موفق |
+| CI عادی، Run #2319 | [47889352446](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47889352446) موفق روی `a454eabc` | TypeScript validation، ۱۱۰ فایل تست، ۷۷۰ تست موفق، ۹ تست skip عمدی و production bundle موفق |
+| CI عادی قبلی، Run #2302 | [47600276355](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276355) موفق | شواهد تاریخی روی commit `85824f2`؛ با Run #2319 جایگزین شده است |
 | S235، Run #48 | [47600276321](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276321) موفق | دریافت CSV عمومی Zenodo، آزمون بازتولیدپذیری و کالیبراسیون مکانی، بارگذاری گزارش‌ها موفق |
 | آخرین commit مستنداتی پیش از ایجاد این دفتر | [bec91bd](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/bec91bd9199af3d6956101ce2376e1a7a90eaa43) | ثبت Snapshot واقعی S235 Run #45؛ تغییر مستنداتی |
 | وضعیت Vercel روی commit مستنداتی پیش از ایجاد این دفتر | [Combined status](https://vercel.com/kalaghkochak-9847?upgradeToPro=build-rate-limit) ناموفق به علت build-rate-limit | استقرار فعلی تأیید نشده؛ موفقیت CI کد را نباید معادل استقرار دانست |
@@ -65,7 +66,7 @@ CI و S235 بالا روی نسخه کدی پیش از commit مستنداتی �
 | قابلیت | وضعیت فعلی | شواهد/مسیر | محدودیت اصلی |
 |---|---|---|---|
 | برنامه React + TypeScript + Vite و PWA | Implemented | `src/`، manifest و service worker نسخه‌دار | استقرار Vercel فعلی تأیید نشده؛ iOS محدودیت تعلیق/ذخیره دارد |
-| خرپای دوبعدی pin-jointed | Implemented؛ Verified برای موارد تحلیلی/واحد نام‌برده | `src/solver.test.ts` و آداپتر خرپا | اعضای محوری؛ نه قاب خمشی، غیرخطی یا دینامیکی |
+| خرپای دوبعدی pin-jointed | Implemented؛ Verified برای موارد تحلیلی/واحد نام‌برده؛ dispatch از Registry/Worker | `src/solver.test.ts`، `src/fem/typescript-truss-solver-adapter.ts` و `src/fem/solver-client.ts` | اعضای محوری؛ adapter experimental و نیازمند opt-in؛ نه قاب خمشی، غیرخطی یا دینامیکی |
 | CST دوبعدی، تنش صفحه‌ای و کرنش صفحه‌ای | Implemented؛ Solution-verified برای موارد مشخص | تست‌های CST، MMS، patch و بار گسترده | تنش/کرنش ثابت در هر مثلث؛ فرض الاستیسیته خطی همسانگرد |
 | Q4 دوبعدی استاندارد | Implemented؛ Solution-verified برای موارد مشخص | Q4 patch، MMS، Cook، Kirsch، Inglis، Lamé، cantilever | شواهد محدود به خانواده‌های آزموده‌شده؛ اعوجاج شدید و رفتار عمومی تضمین نشده |
 | Q4 B-bar کرنش صفحه‌ای | Implemented در مسیرهای مشخص؛ شواهد موردی | تست‌ها و MMS مربوط به B-bar، از جمله نمونه Rust | با Q4 استاندارد یکسان نیست؛ نتایج یک فرمول‌بندی به دیگری منتقل نمی‌شود |
@@ -73,7 +74,7 @@ CI و S235 بالا روی نسخه کدی پیش از commit مستنداتی �
 | Q8 دوبعدی | هسته و مسیر قرارداد/Worker پیاده‌سازی شده؛ Experimental | تست‌های Q8 و برنامه پژوهش مش اعوجاج‌یافته | Workspace عمومی کامل و Qualification عمومی ندارد |
 | Q4 تطبیقی | ابزارهای Dörfler، red refinement، 2:1، انتقال و hanging-node MPC پیاده‌سازی شده | `src/fem/q4-*` و گزارش اثرگذاری | شاخص `q4-zz-spr-residual-v2` ابتکاری/heuristic است، نه کران تضمینی خطا |
 | حل مستقیم متراکم و مسیرهای تنک | Implemented با محدودیت‌های مشخص | Solver Manager و تست‌های sparse/dense | ماتریس سازگاری کامل و انتخاب‌گر Auto/Assisted/Expert هنوز کامل نیست |
-| Rust/WASM Q4 | پیاده‌سازی مستقل و آزموده‌شده در محدوده مشخص؛ Experimental | `rust/wasm-q4-prototype/` و رجیستر Rust | در Solver Registry تولیدی ثبت نشده؛ CSP/base-path، منابع و Qualification محصول باز است |
+| Rust/WASM Q4 | adapter ثبت‌شده در Registry مشترک؛ Experimental و opt-in | `src/fem/rust-q4-wasm-adapter.ts`، `src/fem/solver-orchestrator.ts` و `rust/wasm-q4-prototype/` | ثبت در Registry به معنی Production qualification نیست؛ CSP/base-path، منابع، E2E و Qualification محصول باز است |
 | SuiteSparse AMD WASM | پیاده‌سازی اختیاری؛ Experimental | workflowهای AMD و بنچمارک Q4 | در ۸ نمونه Q4 از RCM کندتر در ۶ مورد و دارای fill بیشتر در همه نمونه‌ها؛ پیش‌فرض تغییر نکند |
 | پس‌پردازش دوبعدی | Implemented | کانتور جابه‌جایی، تنش/کرنش المانی، تنش اصلی، von Mises، تغییرشکل و تعادل | بازیابی تنش و معنای نقاط خروجی به خانواده المان وابسته است |
 | پروژه و ذخیره محلی | Implemented | CESPROJ v1 تا v4، IndexedDB، import/export | سقف Import برابر 20 MB؛ ذخیره مرورگر ممکن است پاک‌سازی شود |
@@ -192,15 +193,18 @@ SuiteSparse AMD 3.3.4 در مسیر C/Emscripten WASM اختیاری است. ن�
 
 این صف، ترتیب پیشنهادی اجرای کار است؛ به معنی شروع خودکار همه موارد نیست. کار جدید نباید پیش از بررسی کد، آزمون و CI موجود، نسخه موازی از همان قابلیت بسازد.
 
-### P0 — یکپارچه‌سازی وضعیت و قابلیت بازتولید
+### P0 — یکپارچه‌سازی وضعیت، capability gate و قابلیت بازتولید
 
 1. **انجام شد 2026-12-07:** همگام‌سازی سربرگ و وضعیت Capability Matrix، Traceability، Qualification Register و Benchmark Evidence Index با شواهد جاری `main`.
 2. **انجام شد 2026-12-07:** ثبت CI #2302 و S235 #48 و تفکیک commit کد `85824f2f7fe815a0b6a976632c13b5feb281fb92` از commitهای مستنداتی.
 3. **انجام شد 2026-12-07:** ثبت قاعده‌ی عدم اجرای مجدد بنچمارک عددی برای تغییر مستنداتیِ صرف؛ پیوند شواهد قبلی حفظ می‌شود.
-4. **باز:** بررسی استقرار Vercel؛ تا مشاهده‌ی نتیجه‌ی موفق روی commit جاری، deployment تأییدنشده می‌ماند.
-5. **باز:** نگهداری artifactهای لازم پیش از انقضای 90 روز و ثبت hash/ورودی/commit/run/artifact.
+4. **انجام شد 2026-12-07:** افزودن Capability Gate به Workspaceهای Truss/CST/Q4/Q8؛ نمایش بلوغ scope و engine جداست و opt-in صریح برای موتور experimental و فرمول‌بندی experimental لازم است.
+5. **انجام شد 2026-12-07:** اتصال Truss/CST/Q4/Q8 به مسیر قرارداد نسخه‌دار و Worker مشترک؛ Rust Q4 نیز با اولویت پایین‌تر به Registry اضافه شد و همچنان experimental/opt-in است.
+6. **انجام شد 2026-12-07:** اجرای CI #2319 روی commit کد `a454eabc`؛ TypeScript، ۷۷۰ تست و production bundle موفق؛ ۹ تست عمدی skip شده‌اند.
+7. **باز:** بررسی استقرار Vercel؛ تا مشاهده‌ی نتیجه‌ی موفق روی commit جاری، deployment تأییدنشده می‌ماند.
+8. **باز:** نگهداری artifactهای لازم پیش از انقضای 90 روز و ثبت hash/ورودی/commit/run/artifact.
 
-**وضعیت P0:** همگام‌سازی اسناد حاکم انجام شد؛ اما P0 به‌طور کامل بسته نیست، چون وضعیت استقرار Vercel هنوز تأیید نشده و نگهداری/بسته‌بندی artifactها و تکمیل دروازه‌ی UI/Registry همچنان باز است.
+**وضعیت P0:** همگام‌سازی اسناد، یکپارچه‌سازی قرارداد/Worker، دروازه‌ی UI و enforce کردن opt-in در Registry انجام شده و CI #2319 موفق است. P0 هنوز کامل بسته نیست: Vercel deployment، browser E2E در محیط مستقر، تکمیل پوشش capability برای بار/قید/مش و نگهداری artifactها باز هستند.
 
 ### P1 — بستن شکاف‌های پایه دوبعدی و Solver Manager
 
