@@ -163,7 +163,7 @@ The ETH Zürich Plate Tensile Test dataset is a second candidate. Its ReadMe des
 
 | Workflow run | Commit | Result | Scope |
 |---|---|---|---|
-| [47600276355 — CI #2302](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276355) | `85824f2` | Completed / success | TypeScript validation, unit/integration tests and production bundle passed; this is the latest reviewed ordinary code CI baseline |
+| [47600276355 — CI #2302](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276355) | `85824f2f7fe815a0b6a976632c13b5feb281fb92` | Completed / success | TypeScript validation, unit/integration tests and production bundle passed; this is the latest reviewed ordinary code CI baseline |
 | [47520476254](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47520476254) | `c56a938eb3bcedf83d37c0112a7c726c938f619b` | Completed / success | 105 test files passed, 757 tests passed, 7 skipped; TypeScript validation and production bundle passed |
 
 | Run | Commit | Result | Meaning |
