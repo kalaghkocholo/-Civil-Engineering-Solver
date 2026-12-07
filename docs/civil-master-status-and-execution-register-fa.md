@@ -4,7 +4,7 @@
 **تاریخ ممیزی:** 2026-12-07  
 **مخزن:** `kalaghkocholo/-Civil-Engineering-Solver`  
 **شاخه توسعه:** فقط `main`  
-**مبنای وضعیت:** محتوای جاری اسناد حاکم در `main`، کد `a454eabc` با CI #2319 موفق، README در `e5fb672e` و همگام‌سازی اسناد تا `c4252416` و S235 Run #48  
+**مبنای وضعیت:** محتوای جاری اسناد حاکم در `main`، کد `a454eabc` با CI #2319 موفق، README در `e5fb672e`، همگام‌سازی اسناد اصلی تا `c4252416`، اصلاح وضعیت Rust/Registry در `80bfb75a` و S235 Run #48  
 **هدف سند:** مرجع اجرایی واحد برای پاسخ به چهار پرسش: چه چیزی ساخته شده، چه چیزی واقعاً آزموده شده، چه چیزی از نظر مهندسی احراز شده و قدم بعدی چیست.
 
 > این سند جایگزین اسناد تخصصی V&V، نقشه راه، ماتریس قابلیت یا گزارش بنچمارک نیست. نقش آن جمع‌کردن وضعیت فعلی، پیوند شواهد و تعیین ترتیب اجرای کارهاست. هر ادعا باید در سند تخصصی و artifact مربوطه قابل ردیابی باشد.
@@ -292,5 +292,6 @@ SuiteSparse AMD 3.3.4 در مسیر C/Emscripten WASM اختیاری است. ن�
 - افزودن پیوند از README: commit `9ca5525a18907d5d5e6bdeac924300f3fd032709`.
 - همگام‌سازی اولیه 2026-12-07: Capability Matrix در `c67e75c`، Traceability در `22ae94e`، Qualification Register در `ebc240c`، Benchmark Evidence Index در `b6d15bd` و Roadmap در `3311608` و اصلاح سربرگ Capability Matrix در `2138665` ثبت شد.
 - به‌روزرسانی کد و مستندات Registry/UI در 2026-12-07: کد Capability Gate و مسیر مشترک Truss/CST/Q4/Q8/Rust در commitهای `3a70629e` تا `e5fb672e`؛ CI #2319 روی `a454eabc` موفق شد؛ Capability Matrix، Traceability، Qualification Register و این دفتر در commitهای `8fb11085`، `cb4d4cf2`، `606d9b44` و `c4252416` همگام شدند.
+- اصلاح تکمیلی اسناد Rust در commit `80bfb75a`: تمایز «ثبت experimental در Registry مشترک» از «production qualification» در دفتر Rust، ممیزی WASM، سیاست scope، محدودیت‌ها، roadmap و قرارداد v1 روشن شد.
 - هنگام کنترل نهایی، فهرست شاخه‌ها همچنان فقط `main` را نشان می‌داد.
 - وضعیت Vercel روی commit مستنداتی قبلی `pending` بود؛ deployment روی آخرین commitهای مستنداتی هنوز تأیید نشده است.
