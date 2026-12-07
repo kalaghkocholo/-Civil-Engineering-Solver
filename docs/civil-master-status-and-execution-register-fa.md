@@ -4,7 +4,7 @@
 **تاریخ ممیزی:** 2026-12-07  
 **مخزن:** `kalaghkocholo/-Civil-Engineering-Solver`  
 **شاخه توسعه:** فقط `main`  
-**مبنای وضعیت:** شاخه `main` روی `3bdcfa6e`؛ CI #2320 روی همین commit موفق (۱۱۰ فایل تست، ۷۷۰ تست موفق، ۹ skip عمدی، production build موفق)؛ Product Browser E2E #1 روی همین commit موفق؛ اصلاح سرریز هدر موبایل نیز در همین commit ثبت شده است. Deployment Production برای کد `3bdcfa6e` اکنون `READY` است؛ [deployment](https://vercel.com/kalaghkochak-9847/civil-circleci-bridge/EryZjDBXuzW69PDYGbpi1veF8Qiz) و [URL](https://civil-circleci-bridge-91297t3xp-kalaghkochak-9847.vercel.app). S235 Run #48 همچنان آخرین شواهد داده‌ای ثبت‌شده است.
+**مبنای وضعیت:** شاخه `main` روی `e591b373`؛ CI #2320 و Product Browser E2E #1 روی مبنای کد قبلی `3bdcfa6e` موفق؛ قرارداد بار/قید/مش با دو آزمون جدید گسترش یافته و TypeScript/production build روی `e591b373` از طریق Vercel موفق است؛ اجرای Vitest برای این دو آزمون هنوز تأیید نشده است. GitHub Actions Run `47899523290` روی commit قبلی `41b50301` در وضعیت queued مانده و با commit جاری منطبق نیست. Deployment Vercel روی `e591b373` READY است.
 **هدف سند:** مرجع اجرایی واحد برای پاسخ به چهار پرسش: چه چیزی ساخته شده، چه چیزی واقعاً آزموده شده، چه چیزی از نظر مهندسی احراز شده و قدم بعدی چیست.
 
 > این سند جایگزین اسناد تخصصی V&V، نقشه راه، ماتریس قابلیت یا گزارش بنچمارک نیست. نقش آن جمع‌کردن وضعیت فعلی، پیوند شواهد و تعیین ترتیب اجرای کارهاست. هر ادعا باید در سند تخصصی و artifact مربوطه قابل ردیابی باشد.
@@ -32,9 +32,9 @@ Civil یک برنامه مستقل تحلیل مهندسی مبتنی بر مر�
 | CI عادی قبلی، Run #2319 | [47889352446](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47889352446) موفق روی `a454eabc` | شواهد قبلی؛ اکنون Run #2320 روی `3bdcfa6e` مبنای تازه‌تر است |
 | S235، Run #48 | [47600276321](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276321) موفق | دریافت CSV عمومی Zenodo، آزمون بازتولیدپذیری و کالیبراسیون مکانی، بارگذاری گزارش‌ها موفق |
 | آخرین commit مستنداتی پیش از ایجاد این دفتر | [bec91bd](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/bec91bd9199af3d6956101ce2376e1a7a90eaa43) | ثبت Snapshot واقعی S235 Run #45؛ تغییر مستنداتی |
-| Vercel Production روی `main`، commit `3bdcfa6e` | [Deployment READY](https://vercel.com/kalaghkochak-9847/civil-circleci-bridge/EryZjDBXuzW69PDYGbpi1veF8Qiz)؛ [URL](https://civil-circleci-bridge-91297t3xp-kalaghkochak-9847.vercel.app) | `READY`؛ استقرار واقعی نسخه‌ی دارای اصلاح responsive header تأیید شد |
+| Vercel Production روی `main`، commit `e591b373` | [Deployment READY](https://vercel.com/kalaghkochak-9847/civil-circleci-bridge/8wU1NKUHbTeQDE5kSzJiqDg3Zmnj)؛ [URL](https://civil-circleci-bridge-mi0qxtwrq-kalaghkochak-9847.vercel.app) | `READY`؛ `build:rust-q4-wasm` و `build` موفق؛ TypeScript و production bundle تأیید شده‌اند |
 
-CI #2320 و Product Browser E2E #1 هر دو روی commit کد `3bdcfa6e` اجرا و موفق شده‌اند. CI شامل TypeScript validation، ۱۱۰ فایل تست و ۷۷۰ تست موفق (۹ مورد skip عمدی) و production bundle است. E2E روی production preview محلی اجرا شده است، نه روی دامنه‌ی Vercel؛ بنابراین آن را با آزمون استقرار واقعی یکی نمی‌گیریم. Deployment Vercel برای `3bdcfa6e` اکنون `READY` است؛ آزمون E2E خودکار همچنان روی production preview محلی انجام شده و آزمون خودکار روی URL مستقر جداگانه باز است. این آزمون‌ها هیچ ادعای Validation فیزیکی یا Qualification مهندسی ایجاد نمی‌کنند.
+CI #2320 و Product Browser E2E #1 روی commit کد `3bdcfa6e` اجرا و موفق شده‌اند. پس از آن، commit `e591b373` دو آزمون قرارداد بار/قید/مش و type annotationهای fixtureها را اضافه کرد. Vercel برای `e591b373` با اجرای `npm run build:rust-q4-wasm && npm run build` موفق شد؛ در این مسیر TypeScript (`tsc -b`) و production bundle تأیید شده‌اند، اما Vitest اجرا نشده است. GitHub Actions Run `47899523290` روی commit قبلی `41b50301` هنوز queued است و اجرای تست‌های جدید روی commit جاری تأیید نشده است. E2E محصول روی production preview محلی اجرا شده است، نه روی دامنه‌ی Vercel. هیچ‌یک از این آزمون‌ها Validation فیزیکی یا Qualification مهندسی را اثبات نمی‌کنند.
 
 ---
 
@@ -208,8 +208,9 @@ SuiteSparse AMD 3.3.4 در مسیر C/Emscripten WASM اختیاری است. ن�
 11. **انجام شد 2026-12-07:** اصلاح سرریز افقی هدر اصلی در موبایل؛ پیش از اصلاح عرض مستند 741px در viewport 390px بود؛ پس از اصلاح آزمون موبایل در Truss/CST/Q4 موفق شد.
 12. **انجام شد 2026-12-07:** Artifact خودکار E2E با نام `product-browser-e2e`، شناسه `16095236492`، hash `f0cb6b1e19efab54121dd12c9cc7c51dfa6aba917da121be4249d94b0ee98796` و تاریخ انقضای `2027-01-06` بارگذاری شد.
 13. **باز:** نگهداری artifactهای بنچمارک علمی و سایر Workflowها با ثبت hash/ورودی/commit/run/artifact؛ نگهداری 30روزه‌ی فعلی فقط برای Artifact جدید E2E است.
+14. **پیاده‌سازی شد؛ اجرای آزمون باز:** دو تست قرارداد در `src/fem/solver-contract.test.ts` برای ترکیب‌های nodal load، edge traction، pressure، body force، prescribed support، Q4 non-manifold و Q8 shared-midside/interior-pressure اضافه شد. TypeScript build روی `e591b373` موفق است؛ اجرای Vitest این تست‌ها هنوز شواهد موفق ندارد.
 
-**وضعیت P0:** همگام‌سازی اسناد، یکپارچه‌سازی قرارداد/Worker، دروازه‌ی UI و enforce کردن opt-in در Registry انجام شده‌اند. CI #2320 و Product Browser E2E #1 روی `3bdcfa6e` موفق‌اند و سرریز هدر موبایل نیز اصلاح شده است. P0 هنوز کامل بسته نیست: پوشش capability برای ترکیب‌های بار/قید/مش، اجرای E2E روی دامنه‌ی مستقر Vercel، آزمون واقعی iOS/Safari و نگهداری Artifactهای همه‌ی Workflowهای علمی باز هستند.
+**وضعیت P0:** همگام‌سازی اسناد، یکپارچه‌سازی قرارداد/Worker، دروازه‌ی UI و enforce کردن opt-in در Registry انجام شده‌اند. CI #2320 و Product Browser E2E #1 روی `3bdcfa6e` موفق‌اند و سرریز هدر موبایل اصلاح شده است. پوشش قرارداد برای چند ترکیب بار/قید/مش گسترش یافته و TypeScript build روی `e591b373` موفق است، اما اجرای Vitest این دو تست هنوز تأیید نشده است. P0 هنوز کامل بسته نیست: اجرای تست‌های جدید، پوشش کامل capability، E2E روی دامنه‌ی مستقر Vercel، آزمون واقعی iOS/Safari و نگهداری Artifactهای همه‌ی Workflowهای علمی باز هستند.
 
 **جزئیات آزمون مرورگر مستقر:**
 - Deployment: `dpl_7dRCWHFMTs9KkKWrzDs5ZSdHaPB3`، `READY`، commit `0c0ddbc`؛ پاسخ اولیه HTTP 200.
@@ -232,6 +233,13 @@ SuiteSparse AMD 3.3.4 در مسیر C/Emscripten WASM اختیاری است. ن�
 - در viewport موبایل 390×844، Truss، CST و Q4 بدون overflow افقی بودند.
 - `pageErrors`، `consoleErrors`، `failedRequests` و `badResponses` همگی خالی بودند.
 - Artifact: [product-browser-e2e #16095236492](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47897907802/artifacts/16095236492)، انقضا `2027-01-06`.
+
+**جزئیات گسترش آزمون قرارداد بار/قید/مش (commit `e591b373`):**
+- CST: بار گره‌ای، کشش لبه، نیروی حجمی و جابه‌جایی تجویزی جزئی؛ رد edge index خارج از دامنه.
+- Q4: بار گره‌ای، کشش لبه، نیروی حجمی و support جزئی/غیرصفر؛ رد ارجاع body force به المان ناموجود و تشخیص مش non-manifold.
+- Q8: بار گره‌ای، کشش لبه، فشار لبه و نیروی حجمی؛ رد فشار غیرمتناهی، support غیرمتناهی، midside node ناسازگار در لبه مشترک و فشار روی لبه داخلی.
+- این تست‌ها قرارداد و اعتبارسنجی payload را بررسی می‌کنند؛ به معنی پشتیبانی عددی/حل صحیح همه‌ی این حالات در تمام موتورهای ثبت‌شده نیستند.
+- [commit افزودن تست‌ها](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/e591b3730bdb96073fd610f6de6cb6d529eea5b4)؛ [Vercel build READY](https://vercel.com/kalaghkochak-9847/civil-circleci-bridge/8wU1NKUHbTeQDE5kSzJiqDg3Zmnj).
 ### P1 — بستن شکاف‌های پایه دوبعدی و Solver Manager
 
 1. ادامه Stage I: ممیزی فایل‌ها و مجوز CLOVER PMMA؛ در صورت عدم کفایت، انتخاب داده مستقل جایگزین با بار/شرایط مرزی/عدم‌قطعیت روشن.
@@ -302,6 +310,8 @@ SuiteSparse AMD 3.3.4 در مسیر C/Emscripten WASM اختیاری است. ن�
 - [آخرین مبنای کد دارای CI موفق: `3bdcfa6e`](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/3bdcfa6e8c2cc620f2068ac2972b48b9b75d5831)
 - [CI Run #2320](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47897907231)
 - [Product Browser E2E #1](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47897907802)
+- [آخرین commit قرارداد/مش: `e591b373`](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/e591b3730bdb96073fd610f6de6cb6d529eea5b4)
+- [GitHub Actions queued روی commit قبلی `41b50301`](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47899523290)
 - [آخرین commit همگام‌سازی اسناد حاکم: `2138665`](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/2138665ba9ea318b2c1e283998571b8c43336bea)
 - [CI Run #2302](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276355)
 - [S235 Run #48](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276321)
@@ -314,6 +324,9 @@ SuiteSparse AMD 3.3.4 در مسیر C/Emscripten WASM اختیاری است. ن�
 
 
 ## 10. سابقه ایجاد و کنترل نسخه این دفتر
+
+- 2026-12-07: دو آزمون قرارداد بار/قید/مش به `solver-contract.test.ts` افزوده شدند؛ TypeScript و production build روی `e591b373` در Vercel READY شدند؛ Vitest اجرای نهاییِ تأییدشده ندارد.
+
 
 - 2026-12-07: Product Browser E2E و اصلاح responsive header در commitهای `7b074180`، `798d88c7`، `5696c67f` و `3bdcfa6e`; CI #2320 و E2E #1 موفق؛ Artifact ID `16095236492`.
 
