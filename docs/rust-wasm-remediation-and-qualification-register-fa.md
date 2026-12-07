@@ -3,7 +3,7 @@
 **تاریخ ممیزی:** ۲ دسامبر ۲۰۲۶  
 **مخزن:** `kalaghkocholo/-Civil-Engineering-Solver`  
 **شاخه‌ی کاری:** `main` — بدون ایجاد شاخه‌ی جدید  
-**وضعیت کلی:** نمونه‌ی Rust/WASM برای ارزیابی کنترل‌شده؛ خارج از حل‌گر تولیدی و خارج از ثبت Production در Solver Registry.
+**وضعیت کلی تا 2026-12-07:** adapter موتور Rust/WASM Q4 در Registry مشترک runtime ثبت شده است (priority 200) و از طریق انتخاب صریح Q4 workspace قابل انتخاب است؛ وضعیت آن experimental/opt-in باقی می‌ماند و production-qualified نیست.
 
 این سند مرجع اجراییِ وضعیت Rust/WASM است. این سند جایگزین مبانی علمی و برنامه‌ی کلان پروژه نیست؛ آن‌ها را به کد، آزمون، شواهد CI و موانع پذیرش پیوند می‌دهد.
 
@@ -11,7 +11,7 @@
 
 1. هدف از Rust/WASM، داشتن یک پیاده‌سازی مستقل برای مقایسه‌ی عددی و کارایی است؛ نه صرفاً ساخت موفق WASM.
 2. قرارداد `Solver Contract v1` مرز تبادل داده است. هیچ اشاره‌گر، کلاس، شیء Worker یا view حافظه‌ی WASM نباید از این مرز عبور کند.
-3. Rust/WASM تا عبور از دروازه‌های Verification، مقایسه‌ی مستقل، سازگاری قرارداد، امنیت استقرار و qualification منابع، در حل‌گر تولیدی ثبت نمی‌شود.
+3. Rust/WASM تا عبور از دروازه‌های Verification، مقایسه‌ی مستقل، سازگاری قرارداد، امنیت استقرار و qualification منابع، به‌عنوان موتور production-qualified یا پیش‌فرض ارتقا نمی‌یابد؛ ثبت فعلی آن فقط experimental/opt-in است.
 4. اجرای موفق CI یا همگرایی حل‌گر به‌تنهایی اثبات صحت فیزیکی، اعتبارسنجی تجربی یا صلاحیت برای طراحی سازه نیست.
 5. تغییرات این مسیر مستقیم روی `main` ثبت می‌شوند؛ شاخه‌ی کاری جداگانه ساخته نمی‌شود.
 
@@ -75,7 +75,7 @@
 6. **استقرار مرورگر و Vercel:** Production-style preview با base path غیرریشه‌ای `/civil-q4-preview/` و CSP دقیق `vercel.json` در Chromium، Firefox و WebKit اجرا شد؛ module Worker، WASM، Plane Stress، Plane Strain B-bar و differential دو موتور موفق شدند (Rust run `46974131486`). build script برای محیط واقعی Vercel اصلاح شد و Vercel-style bootstrap در CI اجباری و موفق است. **Deployment واقعی Vercel هنوز تأیید نشده:** API درخواست Preview را با 402 به‌علت اتمام سهمیه‌ی ۱۰۰ deployment روزانه رد کرد؛ `retryAfter=86400`. نیازمند صبر تا آزادشدن سهمیه یا اقدام حساب است.
 7. **منابع:** برآورد working-set، سقف کاری 384 MiB، حداکثر حافظه‌ی خطی WASM برابر 512 MiB، high-water و deadline/termination در Worker تأیید شده‌اند. `maxRuntimeMs` از زمان submit و با احتساب queue wait محاسبه می‌شود؛ درخواست منقضی‌شده در صف Worker ایجاد نمی‌کند. این رفتار در CI run `46972049461` با ۶۳۴ تست موفق تأیید شد؛ Rust/WASM run `46971305172` نیز ۳۹ تست native، WASM release، Node Worker، Production Preview/CSP و Chromium را سبز کرد. بنچمارک Chromium run `46969963313` برای 48×48 (4802 DOF): solve median/P95 `36/61 ms`، wall-clock `406/439 ms`، estimate `384,327,776 bytes`، WASM high-water `74,448,896 bytes`، main-page JS heap حدود `60.6 MB`، PSS حدود `454 MB` و RSS sum حدود `766 MB` بود. JS heap فقط main-page isolate است، نه Worker heap؛ RSS sum ممکن است صفحات مشترک را دوباره بشمارد. 384 MiB سقف allocator یا OS نیست؛ maximum سخت WASM 512 MiB است. cancellation مشارکتی داخل faer factorization پیاده‌سازی نشده است.
 8. **مدیریت وابستگی — بسته شد:** `Cargo.lock` در commit `c7bdeedbc512c8fb452b03b55b8481e5f3367c41` ثبت شد؛ Rust run 46935220132 هر دو `cargo test --locked` و `cargo build --locked` را اجرا کرد. SHA-256: `4b90f28eaaf295c4a930ae16aca3c24db05463d2442db03ad067e5a9c0febec4`. Rust run 46935491360 نیز اسکریپت build محلی را با همین lockfile اجرا کرد و موفق شد.
-9. **تصمیم Promotion:** پس از تکمیل موارد بالا، مرور مستقل علمی/عددی و تصمیم صریح درباره‌ی محدوده‌ی intended use. تا آن زمان ثبت در Production Registry ممنوع می‌ماند.
+9. **تصمیم Promotion:** پس از تکمیل موارد بالا، مرور مستقل علمی/عددی و تصمیم صریح درباره‌ی محدوده‌ی intended use. تا آن زمان promotion به وضعیت production-qualified یا default ممنوع می‌ماند؛ ثبت فعلی به‌عنوان adapter آزمایشی حفظ می‌شود.
 
 ## ۶. سیاست تفسیر نتیجه
 
@@ -106,7 +106,7 @@
 | ۳. محدودیت LLT | **بهبود کدی انجام شد؛ Qualification نهایی در انتظار CI است** | مسیر پیش‌فرض همچنان `faer-sparse-llt` و مخصوص SPD است. مسیر صریح `sparse-direct-lu` با ماتریس کامل و sparse LU اضافه شد تا دستگاه وارون‌پذیر عمومی را حل کند؛ این مسیر خودکار نیست، ماتریس را SPD اعلام نمی‌کند (`matrixClass=unknown`) و هشدار پایداری سازه‌ای می‌دهد. آزمون ماتریس متقارن نامعین ۲×۲ و parity حل Q4 اضافه شده‌اند. تغییرات در commitهای `d10a3d8`, `0ca1620`, `d652e4d`, `7eb8f59` ثبت شده‌اند؛ مسیر LLT پیش‌فرض و LU صریح حفظ شده است. CI عمومی run `47069674712` و Rust/WASM run `47069674591` (شامل Browser Worker در Chromium، Firefox و WebKit) موفق‌اند. این موفقیت، محدودیت‌های عدد شرطی و صلاحیت دامنه‌های نامعین را حذف نمی‌کند. LU singularity/conditioning را به‌تنهایی تشخیص قطعی نمی‌دهد؛ کنترل finite result و residual لازم است و qualification دامنه‌های نامعین همچنان باز است. |
 | ۴. شواهد Q4 B-bar | **برای خانواده‌های آزموده‌شده تقویت و تأیید شده؛ تعمیم عمومی باز است** | طیف مستقل ماتریس 8×8 و آزمون rank/energy پنج هندسه و `nu=0.30, 0.45, 0.49, 0.499` را پوشش می‌دهد. MMS تحلیلی divergence-free روی خانواده‌های strong-shear، trapezoid و skew-trapezoid در سطوح مش 2/4/8/16 و QoIهای جابه‌جایی، کرنش، تنش و انرژی اجرا شده است. مش‌های نزدیک وارونگی، خانواده‌های توپولوژیک بیشتر و cross-check مستقل با نرم‌افزار دیگر هنوز لازم‌اند؛ این شواهد معادل Validation تجربی یا صلاحیت عمومی نیستند. |
 | ۵. اعتبارسنجی خروجی | **برای قرارداد Q4 فعلی به‌طور قابل‌توجهی تکمیل و آزموده شده** | اعتبارسنجی TypeScript شناسه‌ها و تعداد نتایج، مقادیر متناهی، چهار نقطه‌ی گاوس، مختصات طبیعی/فیزیکی، ژاکوبین، سازگاری تنش معادل، داده‌های تخت‌شده، انرژی و ناوردایی‌های تعادل را بررسی می‌کند؛ پاسخ ناسازگار باعث قرنطینه و خاتمه‌ی Worker می‌شود. آزمون‌های منفی برای خروجی ناقص/غیرمتناهی و invariantهای ناسازگار موجودند. این تأیید به خروجی‌های همین قرارداد و فرمول‌بندی Q4 محدود است. |
-| ۶. استقرار WASM | **باینری و glue در Production منتشر شده‌اند؛ ادغام در مسیر حل‌گر برنامه انجام نشده است** | deployment با SHA برابر `8f98faf99a78fa195bd4b30ad5b16416e8d379e1` و سپس commit مستندسازی `388f9c9` در Vercel با وضعیت `READY` ثبت شده است. در دامنه‌ی Production، فایل glue و باینری WASM به‌ترتیب HTTP 200 با اندازه‌ی 9,581 و 744,534 بایت دارند؛ فراخوانی مستقیم Node از همین باینری یک Q4 plane-stress را با `completed`، چهار جابه‌جایی، چهار تنش و چهار نقطه‌ی گاوس حل کرد. بااین‌حال `createCivilSolverRegistry()` فقط adapterهای TypeScript را ثبت می‌کند؛ `rust-q4-wasm.ts` صریحاً opt-in و خارج از Registry تولیدی است. صفحه‌ی مستقل Browser Smoke نیز در build معمول Production منتشر نشده و مسیر بررسی‌شده HTTP 404 داد. CI جداگانه، preview تولیدی با `CIVIL_Q4_SMOKE_BUILD=1` و CSP را در Chromium/Firefox/WebKit با موفقیت آزموده است؛ این مدرک، اجرای Rust از UI واقعی Production نیست. |
+| ۶. استقرار WASM | **باینری و glue در Production منتشر شده‌اند؛ ادغام در مسیر حل‌گر برنامه انجام نشده است** | deployment با SHA برابر `8f98faf99a78fa195bd4b30ad5b16416e8d379e1` و سپس commit مستندسازی `388f9c9` در Vercel با وضعیت `READY` ثبت شده است. در دامنه‌ی Production، فایل glue و باینری WASM به‌ترتیب HTTP 200 با اندازه‌ی 9,581 و 744,534 بایت دارند؛ فراخوانی مستقیم Node از همین باینری یک Q4 plane-stress را با `completed`، چهار جابه‌جایی، چهار تنش و چهار نقطه‌ی گاوس حل کرد. در ممیزی ۳ دسامبر، `createCivilSolverRegistry()` فقط adapterهای TypeScript را ثبت می‌کرد؛ از آن زمان `RustQ4WasmSolverAdapter` به Registry مشترک اضافه شده و Q4 workspace آن را با `engineId` صریح و opt-in انتخاب می‌کند؛ این مسیر هنوز production-qualified نیست. صفحه‌ی مستقل Browser Smoke نیز در build معمول Production منتشر نشده و مسیر بررسی‌شده HTTP 404 داد. CI جداگانه، preview تولیدی با `CIVIL_Q4_SMOKE_BUILD=1` و CSP را در Chromium/Firefox/WebKit با موفقیت آزموده است؛ این مدرک، اجرای Rust از UI واقعی Production نیست. |
 
 ### شواهد زنده‌ی استقرار و CI
 
@@ -130,15 +130,15 @@
 ### مرز ادغام در کد برنامه
 
 - `src/fem/solver.worker.ts` برای `solve-contract`، `executeSolverRequest(createCivilSolverRegistry(), ...)` را فراخوانی می‌کند.
-- `src/fem/solver-orchestrator.ts` در `createCivilSolverRegistry()` فقط `TypeScriptTrussSolverAdapter` و `TypeScriptContinuumSolverAdapter` را ثبت می‌کند.
-- `src/fem/rust-q4-wasm.ts` در توضیح API تصریح می‌کند: bridge آزمایشی، opt-in و ثبت‌نشده در Production Registry است.
+- `src/fem/solver-orchestrator.ts` در `createCivilSolverRegistry()` سه adapter شامل `TypeScriptTrussSolverAdapter`، `TypeScriptContinuumSolverAdapter` و `RustQ4WasmSolverAdapter` را ثبت می‌کند؛ Rust با priority پایین‌تر و `experimental: true` ثبت شده است.
+- `src/fem/rust-q4-wasm.ts` bridge آزمایشی و opt-in را پیاده می‌کند؛ خود bridge یک Registry entry نیست، بلکه از طریق `RustQ4WasmSolverAdapter` ثبت‌شده فراخوانی می‌شود.
 - `vite.config.ts` ورودی HTML آزمایشی Rust را فقط وقتی `CIVIL_Q4_SMOKE_BUILD=1` باشد به build اضافه می‌کند. Workflow اختصاصی همین متغیر را برای preview آزمایشی تنظیم می‌کند؛ build معمول Vercel این ورودی را ندارد.
 
 ### نتیجه و اقدام بعدی
 
-**WASM asset deployment: Verified. Direct binary/ABI smoke from deployed asset: Passed in Node. Browser Worker qualification: Passed in CI production-style preview on Chromium, Firefox and WebKit. Application Registry integration: Intentionally not implemented. Live UI-to-Rust Production execution: Not demonstrated and must not be claimed.**
+**WASM asset deployment: Verified for the historical deployment evidence. Direct binary/ABI smoke from deployed asset: Passed in Node. Browser Worker qualification: Passed in CI production-style preview on Chromium, Firefox and WebKit. Application Registry integration: Implemented in code; the Q4 workspace selects the registered Rust adapter explicitly and requires opt-in. CI #2319 passed TypeScript validation, 770 tests and the production bundle. Live UI-to-Rust execution on the latest deployed Vercel version: Not verified; the current deployment status remains pending.**
 
-این جداسازی با Gate 9 و تصمیم Promotion بخش ۵ سازگار است: تا تکمیل QoI مستقل، differential روی مش‌های بزرگ‌تر، مقایسه‌ی خارجی و تصمیم صریح درباره‌ی intended use، Rust نباید به Registry تولیدی اضافه شود. differential مش ۲×۲ منظم و اعوجاج‌یافته در run `47006906269` بسته شد. مسیر Sparse LU همچنان انتخاب صریح و opt-in است؛ موفقیت CI به معنی اثبات پایداری سازه‌ای یا صلاحیت عمومی LU نیست. اقدام بعدی، افزودن مقایسه‌ی مستقل، آزمون مکانیزم‌های داخلی و بررسی stability/conditioning روی خانواده‌های وسیع‌تر است، نه فعال‌سازی خاموش یا خودکار موتور Rust در UI.
+این جداسازی با Gate 9 و تصمیم Promotion بخش ۵ سازگار است: تا تکمیل QoI مستقل، differential روی مش‌های بزرگ‌تر، مقایسه‌ی خارجی و تصمیم صریح درباره‌ی intended use، Rust نباید به‌عنوان موتور production-qualified یا default ارتقا یابد؛ ثبت فعلی آن در Registry صرفاً experimental و opt-in است. differential مش ۲×۲ منظم و اعوجاج‌یافته در run `47006906269` بسته شد. مسیر Sparse LU همچنان انتخاب صریح و opt-in است؛ موفقیت CI به معنی اثبات پایداری سازه‌ای یا صلاحیت عمومی LU نیست. اقدام بعدی، افزودن مقایسه‌ی مستقل، آزمون مکانیزم‌های داخلی و بررسی stability/conditioning روی خانواده‌های وسیع‌تر است، نه فعال‌سازی خاموش یا خودکار موتور Rust در UI.
 
 
 ## ۱۰. تخمین Fill-in و عدد شرطی برای LLT/LU — ۳ دسامبر ۲۰۲۶

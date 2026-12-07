@@ -31,7 +31,7 @@ Civil باید پیش از شروع حل، مشخص کند مسئله در دا�
 - **Q8 2D:** هسته‌ی پژوهشی/آزمایشی با دو درجه آزادی انتقالی در هر گره؛ Workspace عمومی و Qualification تولیدی ندارد.
 - **Q9:** مطالعات محدود MMS و حساسیت quadrature؛ حل‌گر عمومی یا قابلیت کاربری نیست.
 - **Q4 adaptive refinement:** Dörfler marking، red refinement، 2:1 closure، انتقال داده و hanging-node MPC در توپولوژی‌های آزموده‌شده؛ تخمین‌گر فعلی فقط heuristic است.
-- **Rust/WASM Q4:** نمونه‌ی مستقل/opt-in با faer sparse LLT و LU صریح؛ در Registry تولیدی ثبت نشده و نباید به‌عنوان مسیر Production یکپارچه معرفی شود.
+- **Rust/WASM Q4:** adapter آن در Registry مشترک با وضعیت experimental و priority پایین‌تر ثبت شده است؛ انتخاب صریح engine و opt-in لازم است. این ثبت به معنی production qualification یا default بودن نیست.
 
 این وضعیت‌ها به معنی تأیید عمومی برای طراحی سازه یا validation فیزیکی نیستند. وضعیت دقیق هر مورد فقط از رجیستر Qualification و شواهد همان نسخه خوانده شود.
 
