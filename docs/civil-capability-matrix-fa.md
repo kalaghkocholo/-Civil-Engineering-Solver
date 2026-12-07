@@ -1,7 +1,7 @@
 # ماتریس جامع قابلیت‌ها و محدودیت‌های Civil Engineering Solver
 
-**تاریخ ممیزی:** ۳ دسامبر ۲۰۲۶  
-**مبنای کد:** شاخه `main`، commit `08595fa2eac879f45d03394093e24924e5adf5a5`  
+**تاریخ ممیزی:** ۷ دسامبر ۲۰۲۶  
+**مبنای کد:** شاخه `main`؛ آخرین مبنای کدِ دارای CI عادی موفق `85824f2`؛ آخرین commit مستنداتی در زمان ممیزی `48b2599`  
 **سیاست مخزن:** فقط شاخه‌ی `main`؛ بدون شاخه‌ی توسعه‌ی جداگانه  
 **هدف سند:** تعیین دقیق دامنه‌ی قابل‌حل فعلی، وضعیت شواهد، مرز دو موتور و شکاف‌های توسعه؛ این سند گواهی صلاحیت مهندسی یا تأییدیه‌ی طراحی نیست.
 
@@ -134,7 +134,7 @@ Civil در وضعیت فعلی یک چارچوب تحلیل دوبعدی با چ
 | ورودی مش Q8 | هسته‌ی حل با connectivity هشت‌گرهی | Workspace و mesher عمومی Q8 ندارد؛ کیفیت نگاشت و خانواده‌ی اعوجاج باید بررسی شود |
 | کنترل کیفیت هندسه | شاخص‌های کیفیت و کنترل Jacobian برای CST/Q4/Q8 | شاخص کیفیت، گواه دقت جواب نیست؛ حدود هشدار پروژه‌ای‌اند |
 | تطبیق موضعی Q4 | Dörfler marking، red refinement، 2:1 closure، انتقال داده و hanging-node MPC | فقط مسیر Q4؛ الگوریتم فعلی در solve تطبیقی از فرمول‌بندی Standard استفاده می‌کند |
-| تخمین خطای Q4 | `q4-zz-spr-interior-jump-v1`؛ ترکیب اختلاف SPR با تنش نقاط گاوس و پرش traction داخلی | صریحاً با `evidenceStatus=heuristic-not-certified` و `guaranteedUpperBound=false` برچسب می‌خورد؛ Neumann boundary residual، پرش فصل مشترک مواد، residual تعادل حجمی/body-force و data oscillation را پوشش نمی‌دهد |
+| تخمین خطای Q4 | `q4-zz-spr-residual-v2`؛ ترکیب اختلاف ZZ/SPR، residual تعادل داخل المان، پرش traction داخلی هم‌جنس و فصل مشترک مواد، و residual مرزی Neumann | همچنان `heuristic-not-certified` و `guaranteedUpperBound=false`؛ تکینگی/data oscillation، تنش متعادل‌شده‌ی H(div) و ثابت reliability پوشش داده نشده‌اند؛ فقط Q4 و نه CST/Q8 |
 | وضعیت پذیرش تطبیقی Q4 | `accuracyAssessment` نتیجه‌ی رسیدن/نرسیدن به هدف heuristic را گزارش می‌کند | هیچ‌گاه `errorBoundCertified=true` نمی‌شود؛ رسیدن به هدف شاخص، اثبات دقت یا همگرایی فیزیکی نیست |
 | پایداری پاسخ در چرخه‌های تطبیقی | تغییرات متوالی جابه‌جایی بیشینه و مجموع قدرمطلق واکنش‌ها | شاخص پایداری پاسخ است، نه Richardson order، نه GCI و نه گواه خطای تنش |
 | GCI / DWR / شار متعادل‌شده | در برنامه‌ی تحقیق و توسعه | پیاده‌سازی عمومی و Qualification‌شده در این دامنه تأیید نشده است |
@@ -170,15 +170,14 @@ Civil در وضعیت فعلی یک چارچوب تحلیل دوبعدی با چ
 
 ## ۹. شواهد CI روی commit مبنا
 
-برای commit `4d377cc671860c2e81f55df0147e6ee73487ca03`، دو Workflow مرتبط بررسی شدند:
+در ممیزی ۷ دسامبر، آخرین CI عادی موفقِ مبنای کد `85824f2` و اجرای مستقل S235 بررسی شدند:
 
-- [CI run 47110039006](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47110039006): موفق؛ TypeScript validation، unit/integration tests و production bundle.
-- [Rust/WASM Q4 run 47110039024](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47110039024): هر دو job `verify` و `browser-worker` موفق.
-- آزمون Rust native در job verify: **۵۳ passed، صفر failed**.
-- Browser Worker در production-style Preview با CSP و base path غیرریشه‌ای در Chromium، Firefox و WebKit اجرا شد؛ differential و resource benchmark ثبت‌شده نیز در همان workflow اجرا شدند.
-- در آزمون جدید قیود مرزی Q4، چهار آرایش تکیه‌گاهی با مرجع dense عدد شرطی مقایسه شدند و حالت تک‌پین به‌درستی به علت باقی‌ماندن یک مود صلب رد شد.
+- [CI run #2302](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276355) روی commit `85824f2`: موفق؛ TypeScript validation، unit/integration tests و production bundle.
+- [S235 run #48](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276321) روی همان commit: دریافت داده Zenodo، آزمون‌های reproducibility و spatial calibration و بارگذاری گزارش‌ها موفق.
+- Stage E تا H شواهد جداگانه‌ی محدود به موارد مستند دارند؛ جزئیات و مرز ادعا در [Benchmark Evidence Index](civil-benchmark-evidence-index.md) و [Post-IC6 roadmap](post-ic6-verification-roadmap-fa.md) است.
+- S235 فقط بازتولید نرم‌افزاری را پشتیبانی می‌کند؛ وضعیت اعتبارسنجی فیزیکی مستقل `insufficient_evidence` باقی می‌ماند.
 
-این شواهد، اجرای موارد مشخص در CI را تأیید می‌کنند؛ نه ادغام Rust در UI اصلی، نه deployment جدید همین commit روی Vercel، نه اعتبارسنجی آزمایشگاهی و نه Qualification عمومی.
+این شواهد، اجرای موارد مشخص را تأیید می‌کنند؛ نه ادغام Rust در UI اصلی، نه استقرار Vercel آخرین commit مستنداتی، نه اعتبارسنجی آزمایشگاهی مستقل و نه Qualification عمومی.
 
 ## ۱۰. پاسخ مستقیم: امروز چه مسئله‌هایی را ممکن است هیچ‌کدام از موتورهای ما حل نکنند؟
 
@@ -200,7 +199,7 @@ Civil در وضعیت فعلی یک چارچوب تحلیل دوبعدی با چ
 
 | اولویت | کار | دلیل | معیار خروج |
 |---|---|---|---|
-| **P0** | یکپارچه‌سازی و شفاف‌سازی وضعیت قابلیت‌ها در UI/Registry و هم‌راستا کردن README | جلوگیری از انتخاب یا نمایش قابلیت experimental به‌عنوان Production | هر request قبل از حل، ماتریس قابلیت، دلیل انتخاب و محدودیت‌ها را نشان دهد؛ unsupportedها صریح رد شوند |
+| **P0** | تکمیل یکپارچه‌سازی و شفافیت وضعیت قابلیت‌ها در UI/Registry؛ README و اسناد مرکزی همگام شده‌اند | جلوگیری از انتخاب یا نمایش قابلیت experimental به‌عنوان Production | هر request قبل از حل، ماتریس قابلیت، دلیل انتخاب و محدودیت‌ها را نشان دهد؛ unsupportedها صریح رد شوند؛ این دروازه‌ی UI هنوز کامل نیست |
 | **P1** | بستن Qualification پایه‌ی 2D: CST، Q4 Standard و Q4 B-bar در دامنه‌های مشخص | این دامنه نزدیک‌ترین بخش به کاربرد قابل‌دفاع Civil است | V&V، مش/فرمول‌بندی، QoI، مرجع مستقل و معیار پذیرش برای هر قابلیت جداگانه |
 | **P2** | تکمیل cross-engine Rust/TypeScript و اتصال کنترل‌شده‌ی Rust فقط پس از Gateها | اکنون Rust مستقل است و در Registry تولیدی نیست | قرارداد end-to-end، differential گسترده‌تر، حافظه/زمان و اجرای واقعی Preview/Production |
 | **P3** | تقویت حل‌گرهای تنک و پشتیبانی ماتریس‌های بزرگ | PCG/Cholesky فعلی SPD و محدودند | preconditioner و orderingهای معتبر، benchmark حافظه/زمان، آزمون conditioning و failure modes |
