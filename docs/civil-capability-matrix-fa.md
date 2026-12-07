@@ -1,7 +1,7 @@
 # ماتریس جامع قابلیت‌ها و محدودیت‌های Civil Engineering Solver
 
 **تاریخ ممیزی:** ۷ دسامبر ۲۰۲۶  
-**مبنای کد:** شاخه `main`؛ آخرین مبنای کدِ دارای CI عادی موفق `85824f2f7fe815a0b6a976632c13b5feb281fb92`؛ وضعیت اسناد مطابق snapshot شاخه `main` در ممیزی 2026-12-07  
+**مبنای کد:** شاخه `main`؛ آخرین مبنای کدِ دارای CI عادی موفق `a454eabc0a44030ef988a3dd3629cc12a3e86522`؛ CI Run #2319 در 2026-12-07 موفق؛ README و اسناد وضعیت تا commit `e5fb672e` همگام شده‌اند  
 **سیاست مخزن:** فقط شاخه‌ی `main`؛ بدون شاخه‌ی توسعه‌ی جداگانه  
 **هدف سند:** تعیین دقیق دامنه‌ی قابل‌حل فعلی، وضعیت شواهد، مرز دو موتور و شکاف‌های توسعه؛ این سند گواهی صلاحیت مهندسی یا تأییدیه‌ی طراحی نیست.
 
@@ -22,8 +22,8 @@ Civil در وضعیت فعلی یک چارچوب تحلیل دوبعدی با چ
 
 با این حال:
 
-1. همه‌ی این قابلیت‌ها در یک مسیر تولیدی واحد و یکپارچه ثبت نشده‌اند.
-2. موتور Rust/WASM در Registry تولیدی ثبت نشده و مسیر مستقل آزمایشی/opt-in دارد.
+1. اکنون درخواست‌های خرپا، CST، Q4 و Q8 از قرارداد نسخه‌دار و Worker مشترک عبور می‌کنند؛ اما این یکپارچگی به معنی Qualification تولیدی نیست.
+2. موتور Rust/WASM در Registry مشترک ثبت شده، اما با اولویت پایین‌تر و وضعیت Experimental باقی مانده و فقط با opt-in صریح انتخاب می‌شود.
 3. Q8 یک هسته‌ی پژوهشی/آزمایشی است و Workspace مستقل عمومی ندارد.
 4. تحلیل‌های سه‌بعدی، پوسته، تیر و قاب، محورمتقارن، دینامیکی، مودال، کمانش، غیرخطی، تماس و شکست در دامنه‌ی حل‌گر فعلی نیستند.
 5. هیچ قابلیت تحلیل سازه‌ای در این ممیزی «Validated for stated use» یا «Qualified for intended use» اعلام نمی‌شود؛ شواهد فعلی عمدتاً Verification و Solution Verification برای موارد مشخص‌اند، نه اعتبارسنجی فیزیکی عمومی.
@@ -159,25 +159,25 @@ Civil در وضعیت فعلی یک چارچوب تحلیل دوبعدی با چ
 
 این بخش برای جلوگیری از برداشت اشتباه حیاتی است:
 
-1. `createCivilSolverRegistry()` در حال حاضر دو adapter TypeScript را ثبت می‌کند: Truss و Continuum.
-2. هر دو adapter در قابلیت‌های خود `experimental: true` اعلام می‌کنند؛ Registry به‌طور پیش‌فرض موتور experimental را انتخاب نمی‌کند مگر اینکه صریحاً اجازه داده شود.
-3. موتور Rust/WASM در این Registry ثبت نشده است.
-4. Rust Q4 یک bridge مجزا و opt-in دارد؛ Worker و قرارداد JSON خود را دارد.
-5. مسیر Rust از UI اصلی به‌عنوان مسیر حل Production اثبات نشده و fallback خودکار و عمومی Rust ↔ TypeScript وجود ندارد.
+1. `createCivilSolverRegistry()` سه adapter را ثبت می‌کند: TypeScript Truss، TypeScript Continuum و Rust/WASM Q4؛ Rust با priority پایین‌تر (`200`) نسبت به TypeScript (`100`) ثبت می‌شود.
+2. هر سه adapter وضعیت `experimental: true` دارند؛ Registry به‌طور پیش‌فرض هیچ موتور experimental را انتخاب نمی‌کند مگر اینکه opt-in صریح در همان درخواست داده شود.
+3. علاوه بر بلوغ موتور، بلوغ خودِ قابلیت مدل نیز جداگانه ارزیابی می‌شود؛ فرمول‌بندی experimental مانند Q4 EAS5/Pian–Sumihara بدون opt-in پذیرفته نمی‌شود.
+4. Workspaceهای خرپا، CST، Q4 و Q8 در UI دروازه‌ی قابلیت نشان می‌دهند و opt-in را به Worker/Registry منتقل می‌کنند؛ Registry مستقلاً opt-in را پیش از dispatch enforce می‌کند.
+5. Rust Q4 اکنون از همان Registry/قرارداد و Worker مشترک قابل انتخاب است، اما همچنان Experimental و غیر Qualified است؛ fallback خودکار و عمومی Rust ↔ TypeScript وجود ندارد.
 6. SuiteSparse AMD WASM فقط ordering را فراهم می‌کند؛ حل نهایی در مسیر Q4 Cholesky داخلی انجام می‌شود و این مسیر نیز experimental است.
 
 بنابراین عبارت دقیق این است: **Civil چند هسته و مسیر حل دوبعدی دارد، اما هنوز یک موتور چندگانه‌ی Production با انتخاب و fallback عمومی و صلاحیت یکپارچه نیست.**
 
 ## ۹. شواهد CI روی commit مبنا
 
-در ممیزی ۷ دسامبر، آخرین CI عادی موفقِ مبنای کد `85824f2` و اجرای مستقل S235 بررسی شدند:
+در ممیزی ۷ دسامبر، علاوه بر CI عادی قبلی `85824f2` و S235، CI جدید #2319 روی مبنای کد `a454eabc` بررسی شد:
 
 - [CI run #2302](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276355) روی commit `85824f2f7fe815a0b6a976632c13b5feb281fb92`: موفق؛ TypeScript validation، unit/integration tests و production bundle.
 - [S235 run #48](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276321) روی همان commit: دریافت داده Zenodo، آزمون‌های reproducibility و spatial calibration و بارگذاری گزارش‌ها موفق.
 - Stage E تا H شواهد جداگانه‌ی محدود به موارد مستند دارند؛ جزئیات و مرز ادعا در [Benchmark Evidence Index](civil-benchmark-evidence-index.md) و [Post-IC6 roadmap](post-ic6-verification-roadmap-fa.md) است.
 - S235 فقط بازتولید نرم‌افزاری را پشتیبانی می‌کند؛ وضعیت اعتبارسنجی فیزیکی مستقل `insufficient_evidence` باقی می‌ماند.
 
-این شواهد، اجرای موارد مشخص را تأیید می‌کنند؛ نه ادغام Rust در UI اصلی، نه استقرار Vercel آخرین commit مستنداتی، نه اعتبارسنجی آزمایشگاهی مستقل و نه Qualification عمومی.
+CI جدید [run #2319](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47889352446) روی commit کد `a454eabc0a44030ef988a3dd3629cc12a3e86522` نیز موفق شد: TypeScript validation، ۱۱۰ فایل تست و ۷۷۰ تست موفق، ۹ تست عمداً skip شده و production bundle موفق. این اجرا مسیر Registry/opt-in و dispatchهای UI را از نظر CI پوشش می‌دهد؛ اما استقرار Vercel روی commit جاری، اعتبارسنجی آزمایشگاهی مستقل و Qualification عمومی همچنان اثبات نشده‌اند.
 
 ## ۱۰. پاسخ مستقیم: امروز چه مسئله‌هایی را ممکن است هیچ‌کدام از موتورهای ما حل نکنند؟
 
@@ -199,7 +199,7 @@ Civil در وضعیت فعلی یک چارچوب تحلیل دوبعدی با چ
 
 | اولویت | کار | دلیل | معیار خروج |
 |---|---|---|---|
-| **P0** | تکمیل یکپارچه‌سازی و شفافیت وضعیت قابلیت‌ها در UI/Registry؛ README و اسناد مرکزی همگام شده‌اند | جلوگیری از انتخاب یا نمایش قابلیت experimental به‌عنوان Production | هر request قبل از حل، ماتریس قابلیت، دلیل انتخاب و محدودیت‌ها را نشان دهد؛ unsupportedها صریح رد شوند؛ این دروازه‌ی UI هنوز کامل نیست |
+| **P0** | یکپارچه‌سازی UI/Registry انجام شده و مستند شده؛ تکمیل qualification و استقرار همچنان باز است | جلوگیری از انتخاب یا نمایش قابلیت experimental به‌عنوان Production | دروازه‌ی UI و Registry برای opt-in موتور/فرمول‌بندی experimental پیاده‌سازی شده؛ پوشش کامل قیود/بار/مش و classifier فیزیکی، آزمون end-to-end مرورگر و استقرار Vercel هنوز باز است |
 | **P1** | بستن Qualification پایه‌ی 2D: CST، Q4 Standard و Q4 B-bar در دامنه‌های مشخص | این دامنه نزدیک‌ترین بخش به کاربرد قابل‌دفاع Civil است | V&V، مش/فرمول‌بندی، QoI، مرجع مستقل و معیار پذیرش برای هر قابلیت جداگانه |
 | **P2** | تکمیل cross-engine Rust/TypeScript و اتصال کنترل‌شده‌ی Rust فقط پس از Gateها | اکنون Rust مستقل است و در Registry تولیدی نیست | قرارداد end-to-end، differential گسترده‌تر، حافظه/زمان و اجرای واقعی Preview/Production |
 | **P3** | تقویت حل‌گرهای تنک و پشتیبانی ماتریس‌های بزرگ | PCG/Cholesky فعلی SPD و محدودند | preconditioner و orderingهای معتبر، benchmark حافظه/زمان، آزمون conditioning و failure modes |
