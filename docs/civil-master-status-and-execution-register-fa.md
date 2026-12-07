@@ -4,7 +4,7 @@
 **تاریخ ممیزی:** 2026-12-07  
 **مخزن:** `kalaghkocholo/-Civil-Engineering-Solver`  
 **شاخه توسعه:** فقط `main`  
-**مبنای وضعیت:** محتوای جاری اسناد حاکم در `main`، کد `a454eabc` با CI #2319 موفق، README در `e5fb672e`، همگام‌سازی اسناد اصلی تا `c4252416`، اصلاح وضعیت Rust/Registry در `80bfb75a` و S235 Run #48  
+**مبنای وضعیت:** محتوای جاری اسناد حاکم در `main`، کد `a454eabc` با CI #2319 موفق، README و اسناد حاکم در ممیزی 2026-12-07 همگام شده‌اند؛ مبنای کد `a454eabc` با CI #2319 موفق و S235 Run #48  
 **هدف سند:** مرجع اجرایی واحد برای پاسخ به چهار پرسش: چه چیزی ساخته شده، چه چیزی واقعاً آزموده شده، چه چیزی از نظر مهندسی احراز شده و قدم بعدی چیست.
 
 > این سند جایگزین اسناد تخصصی V&V، نقشه راه، ماتریس قابلیت یا گزارش بنچمارک نیست. نقش آن جمع‌کردن وضعیت فعلی، پیوند شواهد و تعیین ترتیب اجرای کارهاست. هر ادعا باید در سند تخصصی و artifact مربوطه قابل ردیابی باشد.
@@ -174,7 +174,7 @@ SuiteSparse AMD 3.3.4 در مسیر C/Emscripten WASM اختیاری است. ن�
 | [Scientific & Engineering Requirements](civil-scientific-engineering-requirements.md) | نیازمندی‌های علمی/محصول | سند حاکم |
 | [Verification, Validation & Qualification Plan](civil-verification-validation-qualification-plan.md) | معیارهای V&V و Qualification | سند حاکم |
 | [Master Development Roadmap](civil-master-development-roadmap.md) | ترتیب مراحل و دروازه‌های خروج | سند حاکم؛ جزئیات Stageها در آن است |
-| [Current Solver Capability Matrix](civil-capability-matrix-fa.md) | خانواده‌ها، دامنه و محدودیت‌ها | همگام‌شده در 2026-12-07؛ Q4 estimator v2 و CI #2302/S235 #48 ثبت شده‌اند؛ UI/Registry P0 همچنان باز است |
+| [Current Solver Capability Matrix](civil-capability-matrix-fa.md) | خانواده‌ها، دامنه و محدودیت‌ها | همگام‌شده در 2026-12-07؛ Q4 estimator v2، CI #2319 و S235 #48 ثبت شده‌اند؛ UI/Registry gate انجام شده و deployment/browser E2E همچنان باز است |
 | [Capability Qualification Register](civil-capability-qualification-register.md) | intended use و وضعیت هر قابلیت | بازبینی 2026-12-07؛ هیچ ارتقای Validation یا Qualification انجام نشده است |
 | [Requirements-to-Test Traceability](civil-requirements-test-traceability.md) | نگاشت نیازمندی به آزمون | همگام‌شده در 2026-12-07؛ CI #2302، S235 #48 و شکاف‌های زبان طبیعی/ترسیم/راهنمای ۸ مرحله‌ای ثبت شده‌اند |
 | [Benchmark Evidence Index](civil-benchmark-evidence-index.md) | کاتالوگ بنچمارک و اجرای شواهد | مرور 2026-12-07؛ CI #2302 و S235 #48 اضافه شده‌اند |
