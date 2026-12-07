@@ -79,7 +79,7 @@ describe("solver engine registry and orchestrator", () => {
           formulation: "plane-stress",
           elementFormulation: "eas5"
         }
-      }
+      } as SolverRequest["model"]
     };
 
     const blocked = registry.select(experimentalFormulationRequest);
