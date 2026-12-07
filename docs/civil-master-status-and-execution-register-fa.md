@@ -4,7 +4,7 @@
 **تاریخ ممیزی:** 2026-12-07  
 **مخزن:** `kalaghkocholo/-Civil-Engineering-Solver`  
 **شاخه توسعه:** فقط `main`  
-**مبنای وضعیت:** شاخه `main` روی `3bdcfa6e`؛ CI #2320 روی همین commit موفق (۱۱۰ فایل تست، ۷۷۰ تست موفق، ۹ skip عمدی، production build موفق)؛ Product Browser E2E #1 روی همین commit موفق؛ اصلاح سرریز هدر موبایل نیز در همین commit ثبت شده است. Deployment جدید Vercel برای `3bdcfa6e` در زمان این به‌روزرسانی در حال Build است؛ آخرین Deployment تأییدشده‌ی قبلی روی `0c0ddbc` READY بوده است. S235 Run #48 همچنان آخرین شواهد داده‌ای ثبت‌شده است.
+**مبنای وضعیت:** شاخه `main` روی `3bdcfa6e`؛ CI #2320 روی همین commit موفق (۱۱۰ فایل تست، ۷۷۰ تست موفق، ۹ skip عمدی، production build موفق)؛ Product Browser E2E #1 روی همین commit موفق؛ اصلاح سرریز هدر موبایل نیز در همین commit ثبت شده است. Deployment Production برای کد `3bdcfa6e` اکنون `READY` است؛ [deployment](https://vercel.com/kalaghkochak-9847/civil-circleci-bridge/EryZjDBXuzW69PDYGbpi1veF8Qiz) و [URL](https://civil-circleci-bridge-91297t3xp-kalaghkochak-9847.vercel.app). S235 Run #48 همچنان آخرین شواهد داده‌ای ثبت‌شده است.
 **هدف سند:** مرجع اجرایی واحد برای پاسخ به چهار پرسش: چه چیزی ساخته شده، چه چیزی واقعاً آزموده شده، چه چیزی از نظر مهندسی احراز شده و قدم بعدی چیست.
 
 > این سند جایگزین اسناد تخصصی V&V، نقشه راه، ماتریس قابلیت یا گزارش بنچمارک نیست. نقش آن جمع‌کردن وضعیت فعلی، پیوند شواهد و تعیین ترتیب اجرای کارهاست. هر ادعا باید در سند تخصصی و artifact مربوطه قابل ردیابی باشد.
@@ -32,9 +32,9 @@ Civil یک برنامه مستقل تحلیل مهندسی مبتنی بر مر�
 | CI عادی قبلی، Run #2319 | [47889352446](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47889352446) موفق روی `a454eabc` | شواهد قبلی؛ اکنون Run #2320 روی `3bdcfa6e` مبنای تازه‌تر است |
 | S235، Run #48 | [47600276321](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276321) موفق | دریافت CSV عمومی Zenodo، آزمون بازتولیدپذیری و کالیبراسیون مکانی، بارگذاری گزارش‌ها موفق |
 | آخرین commit مستنداتی پیش از ایجاد این دفتر | [bec91bd](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/bec91bd9199af3d6956101ce2376e1a7a90eaa43) | ثبت Snapshot واقعی S235 Run #45؛ تغییر مستنداتی |
-| Vercel Production روی `main`، commit `3bdcfa6e` | [Deployment](https://vercel.com/kalaghkochak-9847/civil-circleci-bridge/EryZjDBXuzW69PDYGbpi1veF8Qiz) | در زمان به‌روزرسانی `BUILDING`؛ آخرین استقرار قبلی روی `0c0ddbc` با وضعیت `READY` تأیید شده بود |
+| Vercel Production روی `main`، commit `3bdcfa6e` | [Deployment READY](https://vercel.com/kalaghkochak-9847/civil-circleci-bridge/EryZjDBXuzW69PDYGbpi1veF8Qiz)؛ [URL](https://civil-circleci-bridge-91297t3xp-kalaghkochak-9847.vercel.app) | `READY`؛ استقرار واقعی نسخه‌ی دارای اصلاح responsive header تأیید شد |
 
-CI #2320 و Product Browser E2E #1 هر دو روی commit کد `3bdcfa6e` اجرا و موفق شده‌اند. CI شامل TypeScript validation، ۱۱۰ فایل تست و ۷۷۰ تست موفق (۹ مورد skip عمدی) و production bundle است. E2E روی production preview محلی اجرا شده است، نه روی دامنه‌ی Vercel؛ بنابراین آن را با آزمون استقرار واقعی یکی نمی‌گیریم. Deployment Vercel برای `3bdcfa6e` هنگام ثبت این نسخه هنوز `BUILDING` بود؛ آخرین Deployment قبلی روی `0c0ddbc` با وضعیت `READY` تأیید شده است. این آزمون‌ها هیچ ادعای Validation فیزیکی یا Qualification مهندسی ایجاد نمی‌کنند.
+CI #2320 و Product Browser E2E #1 هر دو روی commit کد `3bdcfa6e` اجرا و موفق شده‌اند. CI شامل TypeScript validation، ۱۱۰ فایل تست و ۷۷۰ تست موفق (۹ مورد skip عمدی) و production bundle است. E2E روی production preview محلی اجرا شده است، نه روی دامنه‌ی Vercel؛ بنابراین آن را با آزمون استقرار واقعی یکی نمی‌گیریم. Deployment Vercel برای `3bdcfa6e` اکنون `READY` است؛ آزمون E2E خودکار همچنان روی production preview محلی انجام شده و آزمون خودکار روی URL مستقر جداگانه باز است. این آزمون‌ها هیچ ادعای Validation فیزیکی یا Qualification مهندسی ایجاد نمی‌کنند.
 
 ---
 
