@@ -1,6 +1,6 @@
 # Civil requirements-to-test traceability matrix
 
-**Baseline:** repository `main`, audited 2026-12-02  
+**Baseline:** repository `main`, audited 2026-12-07; code evidence baseline `85824f2`  
 **Governing sources:** `civil-scientific-engineering-requirements.md`, `civil-verification-validation-qualification-plan.md`, `civil-master-development-roadmap.md`  
 **Purpose:** map current 2D truss/CST/Q4 implementation requirements to concrete automated tests and identify where the evidence is incomplete.
 
@@ -21,7 +21,7 @@ Coverage labels in this matrix are:
 - **Partial:** some cases or a subset of the requirement are tested; the full requirement is not met.
 - **Gap:** no sufficient automated test or evidence was identified in the audited repository.
 
-A test file's existence is not itself proof that the test executed. The latest code CI evidence at audit time is [run 46827565447](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46827565447), which completed successfully. Long-running opt-in production workflows remain separate evidence and must be cited by their own run and artifact IDs.
+A test file's existence is not itself proof that the test executed. The latest ordinary code CI evidence reviewed for this update is [run #2302](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276355) on code commit `85824f2`; TypeScript validation, unit/integration tests and production bundle passed. The S235 workflow [run #48](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276321) also completed its software reproducibility/calibration pipeline. These runs do not upgrade scientific validation or qualification status. Long-running opt-in workflows remain separate evidence and must be cited by their own run and artifact IDs.
 
 ## 2. Model definition, persistence and pre-processing
 
@@ -34,6 +34,9 @@ A test file's existence is not itself proof that the test executed. The latest c
 | MOD-05 | Mesh quality and invalid-element detection | `src/fem/mesh-quality.test.ts`, `src/fem/q4-mesh-quality.test.ts`, `src/fem/q8-mesh-quality.test.ts` | Covered for named element families and metrics | Quality metrics do not prove solution accuracy |
 | MOD-06 | Isoparametric coordinate mapping and Jacobian admissibility | `src/fem/element-mapping.test.ts`, `src/fem/q4-element.test.ts` | Covered for tested mappings and invalid cases | Does not establish all curved/high-order geometry configurations |
 | MOD-07 | General CAD/BIM import, geometry healing and semantic mapping | No general import test identified | Gap | Unsupported; do not imply STEP/IGES/IFC/DXF/INP/Nastran interoperability |
+| MOD-08 | Natural-language problem input converted to a reviewable engineering model | No end-to-end implementation/test evidence identified in the current audited scope | Gap | Product requirement remains open; no unreviewed inferred model may be solved |
+| MOD-09 | Sketch input converted to a reviewable/editable engineering model | No end-to-end implementation/test evidence identified in the current audited scope | Gap | Product requirement remains open; geometry, supports and loads must be confirmed before solve |
+| MOD-10 | Guided eight-step FEM workflow from problem definition through report | No complete end-to-end UI acceptance test identified | Gap | The eight-step workflow remains a product target, not a demonstrated current feature |
 
 ## 3. Physics and element formulation
 
@@ -101,21 +104,22 @@ A test file's existence is not itself proof that the test executed. The latest c
 |---|---|---|
 | Code verification | Element identities, Jacobians, patch tests, load integration, solver algebra/contract tests and MMS cases | Verified for stated cases; not exhaustive |
 | Solution verification | Selected mesh convergence, observed-order, benchmark QoI, residual, equilibrium and solver sensitivity studies | Solution-verified for named cases only |
-| Model validation | No controlled experimental dataset with specimen conditions and measurement uncertainty identified in the audited register | Not established |
-| Independent code comparison | Some internal formulation comparisons and published analytical references; no broad independent software comparison qualification established | Partial / not a substitute for validation |
-| Intended-use qualification | No complete capability register with all approval records and scope gates identified before this audit | Not yet qualified |
+| Model validation | S235 Run #48 reproduces the software pipeline, but the same-specimen/same-acquisition spatial hold-out, DIC uncertainty/artifacts and boundary-condition ambiguity do not establish independent validation; CLOVER PMMA remains a screened candidate without file-level/license audit | `insufficient_evidence`; not validated |
+| Independent code comparison | Stage H TypeScript↔Rust differential cases and one matched one-element Civil Q4↔CalculiX CPS4 patch passed; multi-element CalculiX and commercial Abaqus/ANSYS parity remain open | Partial / case-bounded; not a substitute for validation |
+| Intended-use qualification | Capability qualification register now exists and records per-capability scope and promotion gates; no capability has passed all intended-use gates | Not qualified |
 
 ## 9. Priority gaps and acceptance work
 
 Ordered to follow the master roadmap:
 
-1. Create a capability qualification register that binds each capability to intended use, exclusions, evidence IDs, acceptance criteria, unresolved anomalies and exact status.
+1. Maintain the existing capability qualification register and keep it synchronized with this matrix, the benchmark index and the master status register.
 2. Audit and improve solver matrix-class diagnostics before adding general indefinite/nonsymmetric algorithms.
 3. Close reproducibility gaps: preserve exact model/mesh/options/output hashes and environment metadata in a machine-readable run package.
 4. Add an end-to-end browser acceptance suite for project lifecycle, solve, post-processing, report and export.
-5. Complete selected independent-code comparisons with matched formulations, geometry, boundary conditions, QoIs and post-processing conventions.
-6. Plan experimental validation only for a clearly bounded intended use and datasets with provenance and uncertainty.
+5. Complete multi-element independent-code comparisons with matched formulations, geometry, boundary conditions, QoIs and post-processing conventions.
+6. Plan experimental validation only for a clearly bounded intended use and datasets with provenance and uncertainty; S235 is not an independent validation pass.
 7. Continue Q8 distortion and Q9 comparison work only within the documented experimental research scope; do not promote them by test-count alone.
+8. Implement and test MOD-08 through MOD-10: natural-language input, sketch-to-model review, and the complete guided eight-step FEM workflow.
 
 ## 10. Change control
 
