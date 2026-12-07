@@ -1,6 +1,6 @@
 # Civil requirements-to-test traceability matrix
 
-**Baseline:** repository `main`, audited 2026-12-07; code evidence baseline `85824f2`  
+**Baseline:** repository `main`, audited 2026-12-07; code evidence baseline `85824f2f7fe815a0b6a976632c13b5feb281fb92`  
 **Governing sources:** `civil-scientific-engineering-requirements.md`, `civil-verification-validation-qualification-plan.md`, `civil-master-development-roadmap.md`  
 **Purpose:** map current 2D truss/CST/Q4 implementation requirements to concrete automated tests and identify where the evidence is incomplete.
 
