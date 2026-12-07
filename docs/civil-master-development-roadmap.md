@@ -92,6 +92,7 @@ Deliverable: first Civil academic qualification package for bounded 2D linear-el
 
 Work:
 - classify system structure where evidence permits: symmetric/nonsymmetric and positive-definite/indefinite/singular;
+- maintain the [Solver/Matrix Compatibility Matrix (FA)](civil-solver-algorithm-compatibility-matrix-fa.md), distinguishing current executable support from target policy;
 - maintain per-family algorithm capability declarations and preflight compatibility decisions;
 - retain dense direct as a small-model/reference path;
 - expand sparse direct paths with robust ordering and factorization diagnostics;
