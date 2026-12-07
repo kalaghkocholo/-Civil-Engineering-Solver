@@ -270,7 +270,7 @@ SuiteSparse AMD 3.3.4 در مسیر C/Emscripten WASM اختیاری است. ن�
 
 - [مخزن Civil](https://github.com/kalaghkocholo/-Civil-Engineering-Solver)
 - [آخرین مبنای کد دارای CI موفق: 85824f2](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/85824f2)
-- [آخرین commit همگام‌سازی اسناد: در سابقه‌ی کنترل نسخه‌ی همین دفتر ثبت می‌شود]
+- [آخرین commit همگام‌سازی اسناد حاکم: `b24167e`](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/b24167ea027ea87f1a313512b6edb8b899b1bd43)
 - [CI Run #2302](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276355)
 - [S235 Run #48](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276321)
 - [S235 Run #45 و Snapshot مرجع](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47598879670)
@@ -286,6 +286,6 @@ SuiteSparse AMD 3.3.4 در مسیر C/Emscripten WASM اختیاری است. ن�
 - مبنای ممیزی پیش از ایجاد دفتر: commit `bec91bd9199af3d6956101ce2376e1a7a90eaa43`.
 - ایجاد این سند در `main`: commit `7536b8da319775d2d24a94adaa59f751ed2d6360`.
 - افزودن پیوند از README: commit `9ca5525a18907d5d5e6bdeac924300f3fd032709`.
-- همگام‌سازی 2026-12-07: Capability Matrix در `c67e75c`، Traceability در `22ae94e`، Qualification Register در `ebc240c`، Benchmark Evidence Index در `b6d15bd` و Roadmap در commit ثبت‌شده‌ی همان نوبت به‌روزرسانی شدند.
+- همگام‌سازی 2026-12-07: Capability Matrix در `c67e75c`، Traceability در `22ae94e`، Qualification Register در `ebc240c`، Benchmark Evidence Index در `b6d15bd` و Roadmap در `b24167e` به‌روزرسانی شدند.
 - هنگام کنترل نهایی، فهرست شاخه‌ها همچنان فقط `main` را نشان می‌داد.
 - وضعیت Vercel روی commit مستنداتی قبلی `pending` بود؛ deployment روی آخرین commitهای مستنداتی هنوز تأیید نشده است.
