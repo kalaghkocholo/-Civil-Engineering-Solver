@@ -209,6 +209,13 @@ describe("linear FEM solver manager", () => {
     expect(result.forceBalance.resultant).toBeLessThan(1e-3);
   });
 
+  it("keeps automatic Q4 direct fallback below its conservative Map-workspace ceiling", () => {
+    expect(() => solveQ4WithManagedSolver(q4Patch(20), "plane-stress", {
+      backend: "sparse",
+      sparseMaxIterations: 1
+    })).toThrow(/conservative 512-free-DOF memory-safety ceiling/);
+  });
+
   it("does not silently replace an explicitly requested Q4 PCG algorithm", () => {
     expect(() => solveQ4WithManagedSolver(q4Patch(12), "plane-stress", {
       backend: "sparse",
