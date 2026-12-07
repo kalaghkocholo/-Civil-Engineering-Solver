@@ -6,6 +6,7 @@ import { solveQ8WithContractInWorker, type Q8ContractSolveResult } from "./fem/s
 import { createContinuumPostprocessView, getContinuumNodalScalarValues } from "./fem/solver-postprocess";
 import ContinuumRawResultsPanel from "./ContinuumRawResultsPanel";
 import EngineeringReport from "./EngineeringReport";
+import SolverCapabilityGate from "./SolverCapabilityGate";
 
 const initialModel: Q8Model2D = {
   nodes: [
@@ -30,6 +31,7 @@ export default function PlaneStressQ8Workspace({ onBack }: { onBack: () => void 
   const [integrationOrder, setIntegrationOrder] = useState<3 | 5>(3);
   const [ordering, setOrdering] = useState<"natural" | "rcm" | "minimum-degree">("rcm");
   const [maxDof, setMaxDof] = useState(4000);
+  const [allowExperimental, setAllowExperimental] = useState(false);
   const [result, setResult] = useState<Q8ContractSolveResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -50,7 +52,7 @@ export default function PlaneStressQ8Workspace({ onBack }: { onBack: () => void 
   async function solve() {
     setBusy(true); setError(""); setResult(null);
     try {
-      const solved = await solveQ8WithContractInWorker(model, formulation, { integrationOrder, boundaryIntegrationOrder: integrationOrder, ordering, maxDof });
+      const solved = await solveQ8WithContractInWorker(model, formulation, { integrationOrder, boundaryIntegrationOrder: integrationOrder, ordering, maxDof, allowExperimental });
       setResult(solved); setGeneratedAt(new Date().toISOString());
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Q8 solve failed.");
@@ -98,7 +100,16 @@ export default function PlaneStressQ8Workspace({ onBack }: { onBack: () => void 
           <label>YOUNG'S MODULUS · GPa<input type="number" min={0.001} value={model.materials[0].E / 1e9} onChange={event => { const E = Math.max(1, Number(event.target.value) * 1e9); setModel(current => ({ ...current, materials: current.materials.map(material => ({ ...material, E })) })); setResult(null); }} /></label>
           <label>THICKNESS · mm<input type="number" min={0.001} value={model.materials[0].thickness * 1000} onChange={event => { const thickness = Math.max(1e-6, Number(event.target.value) / 1000); setModel(current => ({ ...current, materials: current.materials.map(material => ({ ...material, thickness })) })); setResult(null); }} /></label>
         </div>
-        <div className="analysis-controls"><button className="solve-button" onClick={() => void solve()} disabled={busy}><Play size={14} /> {busy ? "SOLVING Q8…" : "RUN Q8 ANALYSIS"}</button><span className="hint">Sparse-direct Cholesky · contract-backed · worker execution</span></div>
+        <SolverCapabilityGate
+          analysis={{ type: "linear-static", elementFamily: "q8-2d", formulation, integrationOrder, boundaryIntegrationOrder: integrationOrder }}
+          engineId="typescript-fem-continuum"
+          engineLabel="TypeScript continuum Q8 route"
+          engineExperimental
+          allowExperimental={allowExperimental}
+          onAllowExperimentalChange={setAllowExperimental}
+          disabled={busy}
+        />
+        <div className="analysis-controls"><button className="solve-button" onClick={() => void solve()} disabled={busy || !allowExperimental}><Play size={14} /> {busy ? "SOLVING Q8…" : "RUN Q8 ANALYSIS"}</button><span className="hint">Sparse-direct Cholesky · contract-backed · worker execution</span></div>
         {error && <p role="alert" className="error">{error}</p>}
       </section>
 
