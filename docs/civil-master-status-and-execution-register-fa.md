@@ -173,10 +173,10 @@ SuiteSparse AMD 3.3.4 در مسیر C/Emscripten WASM اختیاری است. ن�
 | [Scientific & Engineering Requirements](civil-scientific-engineering-requirements.md) | نیازمندی‌های علمی/محصول | سند حاکم |
 | [Verification, Validation & Qualification Plan](civil-verification-validation-qualification-plan.md) | معیارهای V&V و Qualification | سند حاکم |
 | [Master Development Roadmap](civil-master-development-roadmap.md) | ترتیب مراحل و دروازه‌های خروج | سند حاکم؛ جزئیات Stageها در آن است |
-| [Current Solver Capability Matrix](civil-capability-matrix-fa.md) | خانواده‌ها، دامنه و محدودیت‌ها | محتوای مهم؛ سربرگ ممیزی 2026-12-03 و commit مبنا قدیمی‌تر از آخرین تغییرات است؛ نیازمند همگام‌سازی |
-| [Capability Qualification Register](civil-capability-qualification-register.md) | intended use و وضعیت هر قابلیت | مرجع وضعیت فنی خانواده‌ها |
-| [Requirements-to-Test Traceability](civil-requirements-test-traceability.md) | نگاشت نیازمندی به آزمون | سربرگ ممیزی 2026-12-02 و Run CI معرفی‌شده در آن قدیمی است؛ نیازمند به‌روزرسانی |
-| [Benchmark Evidence Index](civil-benchmark-evidence-index.md) | کاتالوگ بنچمارک و اجرای شواهد | مرور 2026-12-05؛ مرجع شواهد بنچمارک |
+| [Current Solver Capability Matrix](civil-capability-matrix-fa.md) | خانواده‌ها، دامنه و محدودیت‌ها | همگام‌شده در 2026-12-07؛ Q4 estimator v2 و CI #2302/S235 #48 ثبت شده‌اند؛ UI/Registry P0 همچنان باز است |
+| [Capability Qualification Register](civil-capability-qualification-register.md) | intended use و وضعیت هر قابلیت | بازبینی 2026-12-07؛ هیچ ارتقای Validation یا Qualification انجام نشده است |
+| [Requirements-to-Test Traceability](civil-requirements-test-traceability.md) | نگاشت نیازمندی به آزمون | همگام‌شده در 2026-12-07؛ CI #2302، S235 #48 و شکاف‌های زبان طبیعی/ترسیم/راهنمای ۸ مرحله‌ای ثبت شده‌اند |
+| [Benchmark Evidence Index](civil-benchmark-evidence-index.md) | کاتالوگ بنچمارک و اجرای شواهد | مرور 2026-12-07؛ CI #2302 و S235 #48 اضافه شده‌اند |
 | [Post-IC6 Verification Roadmap](post-ic6-verification-roadmap-fa.md) | صف اجرای پژوهش/Verification | صف اجرایی مرحله جاری |
 | [Rust/WASM Remediation & Qualification Register](rust-wasm-remediation-and-qualification-register-fa.md) | وضعیت موتور Rust | مرجع موتور دوم |
 | [S235 Training/Holdout Protocol](validation/S235_TRAINING_HOLDOUT_PROTOCOL.md) | پروتکل داده و محدودیت Validation | مرجع S235 |
@@ -194,13 +194,13 @@ SuiteSparse AMD 3.3.4 در مسیر C/Emscripten WASM اختیاری است. ن�
 
 ### P0 — یکپارچه‌سازی وضعیت و قابلیت بازتولید
 
-1. همگام‌سازی سربرگ/commit مبنای Capability Matrix و Traceability با وضعیت جاری `main`.
-2. ثبت SHA کامل commit کد مبنای CI و S235 در هر گزارش و تفکیک آن از commitهای مستنداتی.
-3. ثبت سیاست روشن اینکه تغییر مستندات بدون تغییر کد، نیازمند اجرای دوباره بنچمارک سنگین نیست؛ اما لینک شواهد باید حفظ شود.
-4. بررسی استقرار Vercel پس از رفع build-rate-limit؛ تا آن زمان deployment را «تأییدنشده» نگه دارید.
-5. نگهداری artifactهای لازم پیش از انقضای 90 روز و ثبت hash/ورودی/commit/run/artifact.
+1. **انجام شد 2026-12-07:** همگام‌سازی سربرگ و وضعیت Capability Matrix، Traceability، Qualification Register و Benchmark Evidence Index با شواهد جاری `main`.
+2. **انجام شد 2026-12-07:** ثبت CI #2302 و S235 #48 و تفکیک commit کد `85824f2` از commitهای مستنداتی.
+3. **انجام شد 2026-12-07:** ثبت قاعده‌ی عدم اجرای مجدد بنچمارک عددی برای تغییر مستنداتیِ صرف؛ پیوند شواهد قبلی حفظ می‌شود.
+4. **باز:** بررسی استقرار Vercel؛ تا مشاهده‌ی نتیجه‌ی موفق روی commit جاری، deployment تأییدنشده می‌ماند.
+5. **باز:** نگهداری artifactهای لازم پیش از انقضای 90 روز و ثبت hash/ورودی/commit/run/artifact.
 
-**معیار بسته‌شدن P0:** README، دفتر حاضر، ماتریس قابلیت، رجیستر Qualification و Traceability تناقض زمانی یا وضعیت نداشته باشند؛ هر نتیجه به اجرای واقعی و commit درست متصل باشد.
+**وضعیت P0:** همگام‌سازی اسناد حاکم انجام شد؛ اما P0 به‌طور کامل بسته نیست، چون وضعیت استقرار Vercel هنوز تأیید نشده و نگهداری/بسته‌بندی artifactها و تکمیل دروازه‌ی UI/Registry همچنان باز است.
 
 ### P1 — بستن شکاف‌های پایه دوبعدی و Solver Manager
 
@@ -269,7 +269,8 @@ SuiteSparse AMD 3.3.4 در مسیر C/Emscripten WASM اختیاری است. ن�
 ## 9. پیوندهای اصلی
 
 - [مخزن Civil](https://github.com/kalaghkocholo/-Civil-Engineering-Solver)
-- [آخرین commit مستنداتی مبنا: bec91bd](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/bec91bd9199af3d6956101ce2376e1a7a90eaa43)
+- [آخرین مبنای کد دارای CI موفق: 85824f2](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/85824f2)
+- [آخرین commit همگام‌سازی اسناد: در سابقه‌ی کنترل نسخه‌ی همین دفتر ثبت می‌شود]
 - [CI Run #2302](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276355)
 - [S235 Run #48](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276321)
 - [S235 Run #45 و Snapshot مرجع](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47598879670)
@@ -285,5 +286,6 @@ SuiteSparse AMD 3.3.4 در مسیر C/Emscripten WASM اختیاری است. ن�
 - مبنای ممیزی پیش از ایجاد دفتر: commit `bec91bd9199af3d6956101ce2376e1a7a90eaa43`.
 - ایجاد این سند در `main`: commit `7536b8da319775d2d24a94adaa59f751ed2d6360`.
 - افزودن پیوند از README: commit `9ca5525a18907d5d5e6bdeac924300f3fd032709`.
+- همگام‌سازی 2026-12-07: Capability Matrix در `c67e75c`، Traceability در `22ae94e`، Qualification Register در `ebc240c`، Benchmark Evidence Index در `b6d15bd` و Roadmap در commit ثبت‌شده‌ی همان نوبت به‌روزرسانی شدند.
 - هنگام کنترل نهایی، فهرست شاخه‌ها همچنان فقط `main` را نشان می‌داد.
-- وضعیت Vercel روی commit README در لحظه کنترل `pending` بود؛ تا دریافت نتیجه نهایی، deployment موفق تلقی نشود.
+- وضعیت Vercel روی commit مستنداتی قبلی `pending` بود؛ deployment روی آخرین commitهای مستنداتی هنوز تأیید نشده است.
