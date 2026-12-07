@@ -12,6 +12,7 @@ import { createStructuredCSTModel } from "./fem/mesh-generator";
 import { createPolygonCSTModel } from "./fem/polygon-mesh-generator";
 
 import EngineeringReport from "./EngineeringReport";
+import SolverCapabilityGate from "./SolverCapabilityGate";
 import { createPathProbeCsv } from "./fem/path-probe-export";
 import { sampleCircularArcPath, sampleCubicBezierPath } from "./fem/path-geometry";
 import { diagnoseCSTStressJumps } from "./fem/stress-jump";
@@ -55,6 +56,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const [model, setModel] = useState<PlaneStressCSTModel>(() => cloneModel(initialModel));
   const [result, setResult] = useState<WorkspaceSolveResult | null>(null);
   const [solverMethod, setSolverMethod] = useState<SolverMethod>("dense");
+  const [allowExperimental, setAllowExperimental] = useState(false);
   const [meshWidth, setMeshWidth] = useState(4);
   const [meshHeight, setMeshHeight] = useState(2);
   const [meshDivisionsX, setMeshDivisionsX] = useState(8);
@@ -204,6 +206,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
     if (next === formulation) return;
     modelRevision.current++;
     setFormulation(next);
+    setAllowExperimental(false);
     setResult(null);
     setBenchmarkReport(null);
     setBenchmarkStudy(null);
@@ -337,7 +340,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
     setIsSolving(true);
     setError("");
     try {
-      const solved = await solveCSTWithContractInWorker(snapshot, formulation, solverMethod);
+      const solved = await solveCSTWithContractInWorker(snapshot, formulation, solverMethod, allowExperimental);
       if (revision !== modelRevision.current) return;
       setResult(solved);
       setSparseSolverInfo(solved.solver
@@ -1085,8 +1088,17 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
         <article className="panel setup-panel">
           <div className="analysis-controls">
             <div><label>11 / SOLUTION SETUP</label><h2>Linear static · {formulation}</h2><p>CST constant-strain triangle · 2 translational DOFs per node · background Web Worker</p><label className="solver-select">FORMULATION<select value={formulation} disabled={isSolving} onChange={event => updateFormulation(event.target.value as CSTFormulation)}><option value="plane-stress">Plane stress</option><option value="plane-strain">Plane strain</option></select></label><label className="solver-select">LINEAR SOLVER<select value={solverMethod} disabled={isSolving} onChange={event => setSolverMethod(event.target.value as SolverMethod)}><option value="dense">Dense direct · maximum 300 DOFs</option><option value="sparse">Sparse Jacobi-PCG · maximum 10,000 DOFs</option></select></label></div>
-            <button className="solve-button" disabled={isSolving} onClick={solve}><Play size={15} fill="currentColor" /> {isSolving ? "SOLVING..." : result ? "RE-RUN ANALYSIS" : "SOLVE MODEL"}</button>
+            <button className="solve-button" disabled={isSolving || !allowExperimental} onClick={solve}><Play size={15} fill="currentColor" /> {isSolving ? "SOLVING..." : result ? "RE-RUN ANALYSIS" : "SOLVE MODEL"}</button>
           </div>
+          <SolverCapabilityGate
+            analysis={{ type: "linear-static", elementFamily: "cst-2d", formulation }}
+            engineId="typescript-fem-continuum"
+            engineLabel="TypeScript continuum solver"
+            engineExperimental
+            allowExperimental={allowExperimental}
+            onAllowExperimentalChange={setAllowExperimental}
+            disabled={isSolving}
+          />
           <p className="hint">SI internal units · Dense direct: 300 DOFs. Sparse Jacobi-PCG: 10,000 DOFs with an explicit convergence check. Heavy calculations run in a Web Worker. {formulation === "plane-strain" ? "Out-of-plane strain is zero and σz is recovered for 3D von Mises stress." : "Out-of-plane stress σz is zero."} Element strains/stresses remain constant within each CST triangle; no nodal stress averaging is applied.</p>
           {formulation === "plane-strain" && model.materials.some(material => material.nu >= 0.45) && <p className="hint">Near-incompressibility caution (ν ≥ 0.45 is a screening heuristic): the current CST plane-strain element has no mixed-pressure or B-bar formulation and may volumetrically lock as ν approaches 0.5. Perform mesh-convergence and compare against an appropriate reference before relying on displacements or stresses.</p>}
         </article>
