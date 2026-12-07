@@ -22,7 +22,7 @@ export type SolverEngineRegistrationOptions = {
 export type SolverEngineSelectionOptions = {
   /** When set, only this engine may be selected. */
   engineId?: string;
-  /** Experimental engines are excluded unless explicitly enabled. */
+  /** Experimental engines and experimental model capabilities are excluded unless explicitly enabled. */
   allowExperimental?: boolean;
 };
 
@@ -31,6 +31,7 @@ export type SolverEngineCandidate = {
   engineVersion: string;
   priority: number;
   experimental: boolean;
+  experimentalCapability: boolean;
   supported: boolean;
   eligible: boolean;
   reasons: string[];
@@ -181,6 +182,7 @@ export class SolverEngineRegistry {
         engineVersion: entry.capabilities.engineVersion,
         priority: entry.priority,
         experimental,
+        experimentalCapability,
         supported: compatibility.supported,
         eligible: compatibility.supported && entry.enabled
           && (!experimental || allowExperimental) && (!experimentalCapability || allowExperimental),
