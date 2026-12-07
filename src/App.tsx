@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Activity, Box, Download, FileText, Grid3X3, Layers, Play, Plus, Save, Settings2, Trash2, Upload } from "lucide-react";
-import { solveTruss2D, type Result } from "./solver";
+import type { Result } from "./solver";
+import { solveTrussWithContractInWorker } from "./fem/solver-client";
+import SolverCapabilityGate from "./SolverCapabilityGate";
 import type { Model, Node2D, TrussMember2D, NodalLoad2D, NodalSupport2D } from "./domain/model";
 import { createProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
 import { listProjectsLocally, loadProjectLocally, saveProjectLocally } from "./project-storage";
@@ -34,6 +36,8 @@ function nextId(prefix: string, used: string[]): string {
 function App() {
   const [model, setModel] = useState<Model>(() => cloneModel(initialModel));
   const [result, setResult] = useState<Result | null>(null);
+  const [allowExperimental, setAllowExperimental] = useState(false);
+  const [isSolving, setIsSolving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [projectName, setProjectName] = useState("Structural model");
@@ -119,14 +123,20 @@ function App() {
     updateSupport(node.id, { ux: true, uy: true });
   }
 
-  function solve() {
+  async function solve() {
+    if (isSolving || !allowExperimental) return;
+    setIsSolving(true);
     try {
-      setResult(solveTruss2D(model));
+      const solved = await solveTrussWithContractInWorker(model, allowExperimental);
+      setResult(solved);
       setError("");
-      setNotice("");
+      setNotice("Truss analysis completed through the versioned Solver Registry in a background Worker.");
     } catch (cause) {
       setResult(null);
       setError(cause instanceof Error ? cause.message : "Solver error");
+      setNotice("");
+    } finally {
+      setIsSolving(false);
     }
   }
   function startNewProject() {
@@ -338,8 +348,17 @@ function App() {
           <article className="panel setup-panel">
             <div className="analysis-controls">
               <div><label>06 / SOLUTION SETUP</label><h2>Linear static analysis</h2><p>2D truss · 2 translational DOF per node · Direct stiffness method</p></div>
-              <button className="solve-button" onClick={solve}><Play size={15} fill="currentColor" /> {result ? "RE-RUN ANALYSIS" : "SOLVE MODEL"}</button>
+              <button className="solve-button" disabled={isSolving || !allowExperimental} onClick={() => void solve()}><Play size={15} fill="currentColor" /> {isSolving ? "SOLVING..." : result ? "RE-RUN ANALYSIS" : "SOLVE MODEL"}</button>
             </div>
+            <SolverCapabilityGate
+              analysis={{ type: "linear-static", elementFamily: "truss-2d" }}
+              engineId="typescript-truss-dense"
+              engineLabel="TypeScript dense truss adapter"
+              engineExperimental
+              allowExperimental={allowExperimental}
+              onAllowExperimentalChange={setAllowExperimental}
+              disabled={isSolving}
+            />
             <p className="hint">SI internal units · Dense direct solver · Maximum 300 DOFs (150 nodes). Larger systems require a sparse solver.</p>
           </article>
 
