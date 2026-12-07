@@ -745,8 +745,35 @@ export function solveQ4_2DSparse(
         solved = pcg(multiply, rhs, preconditioner.apply, tolerance, maxIterations);
       } catch (fallbackError) {
         const fallbackDetail = fallbackError instanceof Error ? fallbackError.message : "unknown Jacobi failure";
-        throw new Error("Sparse Q4 automatic preconditioning failed: IC(0): " + detail
-          + "; Jacobi fallback: " + fallbackDetail);
+        const pcgFailure = "IC(0): " + detail + "; Jacobi PCG: " + fallbackDetail;
+        if (options.linearSolver === "pcg") {
+          throw new Error("Sparse Q4 explicitly requested PCG failed: " + pcgFailure);
+        }
+        if (rhs.length > MAX_SPARSE_Q4_DIRECT_SOLVER_DOF) {
+          throw new Error("Sparse Q4 automatic PCG failed and direct fallback is above its "
+            + MAX_SPARSE_Q4_DIRECT_SOLVER_DOF + "-free-DOF ceiling: " + pcgFailure);
+        }
+        try {
+          const lowerRows = reducedRows.map((row, index) => new Map(
+            [...row].filter(([column, coefficient]) => column <= index && coefficient !== 0)
+          ));
+          const direct = solveSparseCholesky(lowerRows, rhs, {
+            maxDimension: MAX_SPARSE_Q4_DIRECT_SOLVER_DOF,
+            ordering: "rcm"
+          });
+          solved = { solution: direct.solution, iterations: 0, relativeResidual: direct.relativeResidual };
+          preconditioner = { apply: residual => residual, method: "sparse-direct-cholesky", diagonalShift: 0 };
+          directDiagnostics = {
+            factorNonzeros: direct.factorNonzeros,
+            fillInNonzeros: direct.fillInNonzeros,
+            ordering: direct.ordering
+          };
+          fallbackReason = pcgFailure + "; automatic sparse-direct Cholesky fallback selected after PCG failure.";
+        } catch (directError) {
+          const directDetail = directError instanceof Error ? directError.message : "unknown sparse-direct failure";
+          throw new Error("Sparse Q4 automatic PCG and sparse-direct fallback both failed: "
+            + pcgFailure + "; sparse-direct: " + directDetail);
+        }
       }
     }
   } else {
