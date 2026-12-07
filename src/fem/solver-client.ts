@@ -174,7 +174,7 @@ export async function solveQ8WithContractInWorker(
     resourceLimits: { maxDof: options.maxDof ?? 4000 },
     solverPreferences: { algorithm: "sparse-direct", ordering }
   };
-  const execution = await executeSolverRequestInWorker(request, { allowExperimental: true, engineId: "typescript-fem-continuum" });
+  const execution = await executeSolverRequestInWorker(request, { allowExperimental: options.allowExperimental ?? false, engineId: "typescript-fem-continuum" });
   const envelope = execution.result;
   if (envelope.status !== "completed" || !envelope.results) {
     const messages = envelope.diagnostics.filter(item => item.severity === "error").map(item => item.message);
@@ -301,7 +301,8 @@ let nextQ4ContractRequestId = 1;
 export async function solveCSTWithContractInWorker(
   model: PlaneStressCSTModel,
   formulation: CSTFormulation,
-  method: SolverMethod
+  method: SolverMethod,
+  allowExperimental = false
 ): Promise<WorkspaceSolveResult> {
   const requestId = `cst-workspace-${Date.now()}-${nextCSTContractRequestId++}`;
   const dofCount = 2 * model.nodes.length;
@@ -320,7 +321,7 @@ export async function solveCSTWithContractInWorker(
     solverPreferences: { algorithm: method === "dense" ? "dense-direct" : "sparse-pcg" }
   };
   const execution = await executeSolverRequestInWorker(request, {
-    allowExperimental: true,
+    allowExperimental,
     engineId: "typescript-fem-continuum"
   });
   const envelope = execution.result;
@@ -419,7 +420,8 @@ export async function solveQ4WithContractInWorker(
   method: Q4SolverMethod,
   ordering: Q4SparseOrdering,
   elementFormulation: Q4ElementFormulation,
-  engineId: "typescript-fem-continuum" | "rust-faer-q4" = "typescript-fem-continuum"
+  engineId: "typescript-fem-continuum" | "rust-faer-q4" = "typescript-fem-continuum",
+  allowExperimental = false
 ): Promise<WorkspaceQ4SolveResult> {
   const requestId = `q4-workspace-${Date.now()}-${nextQ4ContractRequestId++}`;
   const dofCount = 2 * model.nodes.length;
@@ -449,7 +451,7 @@ export async function solveQ4WithContractInWorker(
     }
   };
   const execution = await executeSolverRequestInWorker(request, {
-    allowExperimental: true,
+    allowExperimental,
     engineId
   });
   const envelope = execution.result;
