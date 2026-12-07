@@ -114,7 +114,7 @@ describe("solver engine registry and orchestrator", () => {
           formulation: "plane-stress",
           elementFormulation: "eas5"
         }
-      }
+      } as SolverRequest["model"]
     };
     const execution = await executeSolverRequest(registry, experimentalRequest);
     expect(execution.scopeAssessment.status).toBe("experimental");
