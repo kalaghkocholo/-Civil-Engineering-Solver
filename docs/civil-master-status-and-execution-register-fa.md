@@ -195,7 +195,7 @@ SuiteSparse AMD 3.3.4 در مسیر C/Emscripten WASM اختیاری است. ن�
 ### P0 — یکپارچه‌سازی وضعیت و قابلیت بازتولید
 
 1. **انجام شد 2026-12-07:** همگام‌سازی سربرگ و وضعیت Capability Matrix، Traceability، Qualification Register و Benchmark Evidence Index با شواهد جاری `main`.
-2. **انجام شد 2026-12-07:** ثبت CI #2302 و S235 #48 و تفکیک commit کد `85824f2` از commitهای مستنداتی.
+2. **انجام شد 2026-12-07:** ثبت CI #2302 و S235 #48 و تفکیک commit کد `85824f2f7fe815a0b6a976632c13b5feb281fb92` از commitهای مستنداتی.
 3. **انجام شد 2026-12-07:** ثبت قاعده‌ی عدم اجرای مجدد بنچمارک عددی برای تغییر مستنداتیِ صرف؛ پیوند شواهد قبلی حفظ می‌شود.
 4. **باز:** بررسی استقرار Vercel؛ تا مشاهده‌ی نتیجه‌ی موفق روی commit جاری، deployment تأییدنشده می‌ماند.
 5. **باز:** نگهداری artifactهای لازم پیش از انقضای 90 روز و ثبت hash/ورودی/commit/run/artifact.
@@ -269,8 +269,8 @@ SuiteSparse AMD 3.3.4 در مسیر C/Emscripten WASM اختیاری است. ن�
 ## 9. پیوندهای اصلی
 
 - [مخزن Civil](https://github.com/kalaghkocholo/-Civil-Engineering-Solver)
-- [آخرین مبنای کد دارای CI موفق: 85824f2](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/85824f2)
-- [آخرین commit همگام‌سازی اسناد حاکم: `b24167e`](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/b24167ea027ea87f1a313512b6edb8b899b1bd43)
+- [آخرین مبنای کد دارای CI موفق: 85824f2f7fe815a0b6a976632c13b5feb281fb92](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/85824f2)
+- [آخرین commit همگام‌سازی اسناد حاکم: `3311608`](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/331160807b8c02c4325afe2240442ae07fccc13d)
 - [CI Run #2302](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276355)
 - [S235 Run #48](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276321)
 - [S235 Run #45 و Snapshot مرجع](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47598879670)
@@ -286,6 +286,6 @@ SuiteSparse AMD 3.3.4 در مسیر C/Emscripten WASM اختیاری است. ن�
 - مبنای ممیزی پیش از ایجاد دفتر: commit `bec91bd9199af3d6956101ce2376e1a7a90eaa43`.
 - ایجاد این سند در `main`: commit `7536b8da319775d2d24a94adaa59f751ed2d6360`.
 - افزودن پیوند از README: commit `9ca5525a18907d5d5e6bdeac924300f3fd032709`.
-- همگام‌سازی 2026-12-07: Capability Matrix در `c67e75c`، Traceability در `22ae94e`، Qualification Register در `ebc240c`، Benchmark Evidence Index در `b6d15bd` و Roadmap در `b24167e` به‌روزرسانی شدند.
+- همگام‌سازی 2026-12-07: Capability Matrix در `c67e75c`، Traceability در `22ae94e`، Qualification Register در `ebc240c`، Benchmark Evidence Index در `b6d15bd` و Roadmap در `3311608` به‌روزرسانی شدند.
 - هنگام کنترل نهایی، فهرست شاخه‌ها همچنان فقط `main` را نشان می‌داد.
 - وضعیت Vercel روی commit مستنداتی قبلی `pending` بود؛ deployment روی آخرین commitهای مستنداتی هنوز تأیید نشده است.
