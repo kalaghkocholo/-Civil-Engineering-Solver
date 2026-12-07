@@ -196,6 +196,27 @@ describe("linear FEM solver manager", () => {
     })).rejects.toThrow(/requires Q4 sparse-direct Cholesky/);
   });
 
+  it("falls back from automatic Q4 PCG to sparse-direct when iteration limits are exhausted", () => {
+    const result = solveQ4WithManagedSolver(q4Patch(12), "plane-stress", {
+      backend: "sparse",
+      sparseMaxIterations: 1
+    });
+    if (!( "solver" in result)) throw new Error("Expected sparse Q4 solver diagnostics.");
+    expect(result.solver.method).toBe("sparse-direct-cholesky");
+    expect(result.solver.iterations).toBe(0);
+    expect(result.solver.fallbackReason).toMatch(/automatic sparse-direct Cholesky fallback/);
+    expect(result.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
+    expect(result.forceBalance.resultant).toBeLessThan(1e-3);
+  });
+
+  it("does not silently replace an explicitly requested Q4 PCG algorithm", () => {
+    expect(() => solveQ4WithManagedSolver(q4Patch(12), "plane-stress", {
+      backend: "sparse",
+      q4LinearSolver: "pcg",
+      sparseMaxIterations: 1
+    })).toThrow(/explicitly requested PCG failed/);
+  });
+
   it("rejects explicit dense selection above the dense kernel limit", () => {
     expect(() => solveQ4WithManagedSolver(q4Patch(12), "plane-stress", { backend: "dense" }))
       .toThrow(/Dense Q4 solver limit exceeded/);
