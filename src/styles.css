@@ -398,3 +398,33 @@
 .solver-capability-optin input{flex:0 0 auto;margin:2px 0 0;accent-color:#d6a45e;width:15px;height:15px}
 .solver-capability-gate .error{padding:0;margin:10px 0 0}
 @media(max-width:620px){.solver-capability-gate{padding:10px}.solver-capability-optin{font-size:9px}}
+
+
+/* Keep every workspace header inside narrow mobile viewports. */
+@media(max-width:520px){
+  .app>header{
+    height:auto;
+    min-height:68px;
+    flex-wrap:wrap;
+    gap:8px;
+    padding:10px 12px;
+    align-items:center;
+  }
+  .app>header>.header-actions{
+    width:100%;
+    min-width:0;
+    max-width:100%;
+    flex-wrap:wrap;
+    justify-content:flex-start;
+    gap:5px;
+  }
+  .app>header>.header-actions .project-name-input{
+    width:90px;
+    min-width:0;
+  }
+  .app>header>.header-actions .saved-project-select{
+    width:125px;
+    max-width:125px;
+    min-width:0;
+  }
+}
