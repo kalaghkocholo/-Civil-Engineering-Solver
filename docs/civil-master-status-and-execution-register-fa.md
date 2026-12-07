@@ -4,7 +4,7 @@
 **تاریخ ممیزی:** 2026-12-07  
 **مخزن:** `kalaghkocholo/-Civil-Engineering-Solver`  
 **شاخه توسعه:** فقط `main`  
-**مبنای وضعیت:** محتوای جاری اسناد حاکم در `main`، کد `a454eabc` با CI #2319 موفق، README و اسناد حاکم در ممیزی 2026-12-07 همگام شده‌اند؛ مبنای کد `a454eabc` با CI #2319 موفق و S235 Run #48  
+**مبنای وضعیت:** شاخه `main` روی `0c0ddbc`؛ آخرین مبنای کد آزموده‌شده `a454eabc` با CI #2319 موفق؛ ۱۱ commit بعدی تا `0c0ddbc` فقط مستندات بوده‌اند؛ استقرار Production و آزمون مرورگر روی `0c0ddbc` در 2026-12-07 تأیید شده‌اند؛ S235 Run #48  
 **هدف سند:** مرجع اجرایی واحد برای پاسخ به چهار پرسش: چه چیزی ساخته شده، چه چیزی واقعاً آزموده شده، چه چیزی از نظر مهندسی احراز شده و قدم بعدی چیست.
 
 > این سند جایگزین اسناد تخصصی V&V، نقشه راه، ماتریس قابلیت یا گزارش بنچمارک نیست. نقش آن جمع‌کردن وضعیت فعلی، پیوند شواهد و تعیین ترتیب اجرای کارهاست. هر ادعا باید در سند تخصصی و artifact مربوطه قابل ردیابی باشد.
@@ -32,9 +32,9 @@ Civil یک برنامه مستقل تحلیل مهندسی مبتنی بر مر�
 | CI عادی قبلی، Run #2302 | [47600276355](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276355) موفق | شواهد تاریخی روی commit `85824f2`؛ با Run #2319 جایگزین شده است |
 | S235، Run #48 | [47600276321](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276321) موفق | دریافت CSV عمومی Zenodo، آزمون بازتولیدپذیری و کالیبراسیون مکانی، بارگذاری گزارش‌ها موفق |
 | آخرین commit مستنداتی پیش از ایجاد این دفتر | [bec91bd](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/bec91bd9199af3d6956101ce2376e1a7a90eaa43) | ثبت Snapshot واقعی S235 Run #45؛ تغییر مستنداتی |
-| وضعیت Vercel روی آخرین commit مستنداتی بررسی‌شده `c4252416` | [Vercel status](https://vercel.com/kalaghkochak-9847/civil-circleci-bridge/44esaEYryZbRkYErjWN3bkWCkHz2) در حالت `pending` | استقرار آخرین نسخه تأیید نشده؛ موفقیت CI کد را نباید معادل استقرار دانست |
+| Vercel Production روی `main`، commit `0c0ddbc` | [Deployment READY](https://vercel.com/kalaghkochak-9847/civil-circleci-bridge/7dRCWHFMTs9KkKWrzDs5ZSdHaPB3)؛ [URL](https://civil-circleci-bridge-jd5q718t4-kalaghkochak-9847.vercel.app) | `READY` و status check برابر `success`؛ build و استقرار واقعی تأیید شده‌اند |
 
-CI و S235 بالا روی نسخه کدی پیش از commit مستنداتی ثبت شده‌اند؛ بنابراین سبز بودن آن‌ها را نباید به‌عنوان اجرای مجدد روی آخرین commit مستنداتی گزارش کرد. commit `bec91bd` در زمان ممیزی دارای وضعیت شکست Vercel با علت build-rate-limit بود. پس از ایجاد این دفتر، commit لینک README برابر `9ca5525` شد و وضعیت Vercel آن هنگام کنترل نهایی `pending` بود؛ در نتیجه Deployment فعلی همچنان تأییدنشده است. تغییرات این دفتر و README مستنداتی‌اند و اجرای مجدد بنچمارک عددی برای آن‌ها لازم نیست.
+CI #2319 و S235 #48 روی مبنای کد قبلی ثبت شده‌اند؛ مقایسه‌ی commitها نشان می‌دهد ۱۱ commit از `a454eabc` تا `0c0ddbc` فقط فایل‌های README و مستندات را تغییر داده‌اند و هیچ فایل کدی تغییر نکرده است. بنابراین CI #2319 همچنان مبنای معتبر کد جاری است، اما اجرای مجدد CI روی commit مستنداتی ادعا نمی‌شود. Deployment تولیدی Vercel روی `0c0ddbc` با وضعیت `READY` و check موفق تأیید شده است. آزمون مرورگر دستی روی همان Deployment نیز در بخش P0 ثبت شده است.
 
 ---
 
@@ -65,7 +65,7 @@ CI و S235 بالا روی نسخه کدی پیش از commit مستنداتی �
 
 | قابلیت | وضعیت فعلی | شواهد/مسیر | محدودیت اصلی |
 |---|---|---|---|
-| برنامه React + TypeScript + Vite و PWA | Implemented | `src/`، manifest و service worker نسخه‌دار | استقرار Vercel فعلی تأیید نشده؛ iOS محدودیت تعلیق/ذخیره دارد |
+| برنامه React + TypeScript + Vite و PWA | Implemented | `src/`، manifest و service worker نسخه‌دار؛ Production روی `0c0ddbc` با وضعیت READY؛ smoke test مرورگر و offline shell موفق | آزمون واقعی Safari/iOS، چرخه عمر ذخیره‌سازی و محدودیت‌های quota/eviction همچنان باز است |
 | خرپای دوبعدی pin-jointed | Implemented؛ Verified برای موارد تحلیلی/واحد نام‌برده؛ dispatch از Registry/Worker | `src/solver.test.ts`، `src/fem/typescript-truss-solver-adapter.ts` و `src/fem/solver-client.ts` | اعضای محوری؛ adapter experimental و نیازمند opt-in؛ نه قاب خمشی، غیرخطی یا دینامیکی |
 | CST دوبعدی، تنش صفحه‌ای و کرنش صفحه‌ای | Implemented؛ Solution-verified برای موارد مشخص | تست‌های CST، MMS، patch و بار گسترده | تنش/کرنش ثابت در هر مثلث؛ فرض الاستیسیته خطی همسانگرد |
 | Q4 دوبعدی استاندارد | Implemented؛ Solution-verified برای موارد مشخص | Q4 patch، MMS، Cook، Kirsch، Inglis، Lamé، cantilever | شواهد محدود به خانواده‌های آزموده‌شده؛ اعوجاج شدید و رفتار عمومی تضمین نشده |
@@ -174,7 +174,7 @@ SuiteSparse AMD 3.3.4 در مسیر C/Emscripten WASM اختیاری است. ن�
 | [Scientific & Engineering Requirements](civil-scientific-engineering-requirements.md) | نیازمندی‌های علمی/محصول | سند حاکم |
 | [Verification, Validation & Qualification Plan](civil-verification-validation-qualification-plan.md) | معیارهای V&V و Qualification | سند حاکم |
 | [Master Development Roadmap](civil-master-development-roadmap.md) | ترتیب مراحل و دروازه‌های خروج | سند حاکم؛ جزئیات Stageها در آن است |
-| [Current Solver Capability Matrix](civil-capability-matrix-fa.md) | خانواده‌ها، دامنه و محدودیت‌ها | همگام‌شده در 2026-12-07؛ Q4 estimator v2، CI #2319 و S235 #48 ثبت شده‌اند؛ UI/Registry gate انجام شده و deployment/browser E2E همچنان باز است |
+| [Current Solver Capability Matrix](civil-capability-matrix-fa.md) | خانواده‌ها، دامنه و محدودیت‌ها | همگام‌شده در 2026-12-07؛ Q4 estimator v2، CI #2319 و S235 #48 ثبت شده‌اند؛ UI/Registry gate و استقرار Production انجام شده؛ smoke test دستی مرورگر موفق و E2E خودکار کامل همچنان باز است |
 | [Capability Qualification Register](civil-capability-qualification-register.md) | intended use و وضعیت هر قابلیت | بازبینی 2026-12-07؛ هیچ ارتقای Validation یا Qualification انجام نشده است |
 | [Requirements-to-Test Traceability](civil-requirements-test-traceability.md) | نگاشت نیازمندی به آزمون | همگام‌شده در 2026-12-07؛ CI #2302، S235 #48 و شکاف‌های زبان طبیعی/ترسیم/راهنمای ۸ مرحله‌ای ثبت شده‌اند |
 | [Benchmark Evidence Index](civil-benchmark-evidence-index.md) | کاتالوگ بنچمارک و اجرای شواهد | مرور 2026-12-07؛ CI #2302 و S235 #48 اضافه شده‌اند |
@@ -201,10 +201,22 @@ SuiteSparse AMD 3.3.4 در مسیر C/Emscripten WASM اختیاری است. ن�
 4. **انجام شد 2026-12-07:** افزودن Capability Gate به Workspaceهای Truss/CST/Q4/Q8؛ نمایش بلوغ scope و engine جداست و opt-in صریح برای موتور experimental و فرمول‌بندی experimental لازم است.
 5. **انجام شد 2026-12-07:** اتصال Truss/CST/Q4/Q8 به مسیر قرارداد نسخه‌دار و Worker مشترک؛ Rust Q4 نیز با اولویت پایین‌تر به Registry اضافه شد و همچنان experimental/opt-in است.
 6. **انجام شد 2026-12-07:** اجرای CI #2319 روی commit کد `a454eabc`؛ TypeScript، ۷۷۰ تست و production bundle موفق؛ ۹ تست عمدی skip شده‌اند.
-7. **باز:** بررسی استقرار Vercel؛ تا مشاهده‌ی نتیجه‌ی موفق روی commit جاری، deployment تأییدنشده می‌ماند.
-8. **باز:** نگهداری artifactهای لازم پیش از انقضای 90 روز و ثبت hash/ورودی/commit/run/artifact.
+7. **انجام شد 2026-12-07:** استقرار Production در پروژه `civil-circleci-bridge` روی `main` و commit `0c0ddbc`؛ deployment با وضعیت `READY` و Vercel status check برابر `success`.
+8. **انجام شد 2026-12-07:** آزمون smoke دستی با Playwright روی Deployment واقعی: بارگذاری شش Workspace (Truss، CST، Q4، Q8، S235 و Integral Calculator)، نبود خطای JavaScript یا پاسخ ناموفق منابع، کنترل opt-in صریح پیش از حل در Truss/CST/Q4/Q8، اجرای starter modelهای چهار خانواده و کنترل نمایش نتایج؛ در viewport موبایل 390px هیچ overflow افقی مشاهده نشد.
+9. **انجام شد 2026-12-07:** PWA shell پس از فعال‌شدن Service Worker با cache `civil-shell-v4` در حالت offline باز شد؛ ذخیره پروژه در IndexedDB و باقی‌ماندن رکورد پروژه پس از reload تأیید شد؛ در 24 ساعت اخیر Vercel Runtime Errors گزارش نشد.
+10. **باز:** نگهداری artifactهای لازم پیش از انقضای 90 روز و ثبت hash/ورودی/commit/run/artifact.
 
-**وضعیت P0:** همگام‌سازی اسناد، یکپارچه‌سازی قرارداد/Worker، دروازه‌ی UI و enforce کردن opt-in در Registry انجام شده و CI #2319 موفق است. P0 هنوز کامل بسته نیست: Vercel deployment، browser E2E در محیط مستقر، تکمیل پوشش capability برای بار/قید/مش و نگهداری artifactها باز هستند.
+**وضعیت P0:** همگام‌سازی اسناد، یکپارچه‌سازی قرارداد/Worker، دروازه‌ی UI و enforce کردن opt-in در Registry انجام شده؛ CI #2319 موفق و استقرار Production و smoke test دستی مرورگر روی `0c0ddbc` تأیید شده‌اند. P0 هنوز کامل بسته نیست: E2E خودکار و جامع، تکمیل پوشش capability برای بار/قید/مش، آزمون واقعی iOS/Safari و نگهداری artifactها باز هستند.
+
+**جزئیات آزمون مرورگر مستقر:**
+- Deployment: `dpl_7dRCWHFMTs9KkKWrzDs5ZSdHaPB3`، `READY`، commit `0c0ddbc`؛ پاسخ اولیه HTTP 200.
+- شش Workspace در Chromium/Playwright بارگذاری شدند؛ در مسیرهای آزموده‌شده خطای console/page و پاسخ HTTP ناموفق مشاهده نشد.
+- Truss: `SOLVED`؛ بیشینه جابه‌جایی `0.010000 mm`، بیشینه تنش محوری `1.0000 MPa`، residual و force balance صفر.
+- CST: relative residual برابر `6.90225e-17` و force imbalance برابر `1.13687e-16`.
+- Q4: relative residual برابر `1.28510e-16` و force imbalance برابر `1.94e-17`.
+- Q8: relative residual برابر `8.81399e-16` و force imbalance برابر `8.00486e-16`؛ ۹ نقطه خام انتگرال‌گیری نمایش داده شد.
+- در چهار Workspace حل‌گر، دکمه حل تا opt-in صریح غیرفعال بود و پس از تأیید کاربر فعال شد.
+- آزمون ذخیره‌سازی، ماندگاری رکورد در IndexedDB پس از reload و بارگذاری shell در حالت offline را نشان داد. این‌ها smoke test دستی‌اند، نه suite خودکار Playwright یا Qualification عددی مستقل.
 
 ### P1 — بستن شکاف‌های پایه دوبعدی و Solver Manager
 
@@ -294,4 +306,4 @@ SuiteSparse AMD 3.3.4 در مسیر C/Emscripten WASM اختیاری است. ن�
 - به‌روزرسانی کد و مستندات Registry/UI در 2026-12-07: کد Capability Gate و مسیر مشترک Truss/CST/Q4/Q8/Rust در commitهای `3a70629e` تا `e5fb672e`؛ CI #2319 روی `a454eabc` موفق شد؛ Capability Matrix، Traceability، Qualification Register و این دفتر در commitهای `8fb11085`، `cb4d4cf2`، `606d9b44` و `c4252416` همگام شدند.
 - اصلاح تکمیلی اسناد Rust در commit `80bfb75a`: تمایز «ثبت experimental در Registry مشترک» از «production qualification» در دفتر Rust، ممیزی WASM، سیاست scope، محدودیت‌ها، roadmap و قرارداد v1 روشن شد.
 - هنگام کنترل نهایی، فهرست شاخه‌ها همچنان فقط `main` را نشان می‌داد.
-- وضعیت Vercel روی commit مستنداتی قبلی `pending` بود؛ deployment روی آخرین commitهای مستنداتی هنوز تأیید نشده است.
+- Deployment Production روی commit `0c0ddbc` در 2026-12-07 با وضعیت `READY` و Vercel status check برابر `success` تأیید شد؛ smoke test دستی مرورگر و offline shell نیز موفق بود. E2E خودکار جامع، آزمون واقعی iOS/Safari و پوشش کامل capability هنوز باز هستند.
