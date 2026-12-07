@@ -16,15 +16,15 @@ page.on("console", message => {
   if (message.type() === "error") consoleErrors.push(message.text());
 });
 page.on("requestfailed", request => failedRequests.push(
-  \`${request.method()} ${request.url()} :: ${request.failure()?.errorText ?? "unknown"}\`
+  `${request.method()} ${request.url()} :: ${request.failure()?.errorText ?? "unknown"}`
 ));
 page.on("response", response => {
-  if (response.status() >= 400) badResponses.push(\`${response.status()} ${response.url()}\`);
+  if (response.status() >= 400) badResponses.push(`${response.status()} ${response.url()}`);
 });
 
 async function expectHeading(name) {
   await page.getByRole("heading", { name, exact: true }).waitFor({ state: "visible", timeout: 20000 });
-  checks.push(\`workspace:${name}\`);
+  checks.push(`workspace:${name}`);
 }
 
 async function backToTruss(buttonName) {
@@ -54,9 +54,9 @@ async function assertNoHorizontalOverflow(label) {
   }));
   assert.ok(
     Math.max(dimensions.document, dimensions.body) <= dimensions.viewport + 1,
-    \`${label} horizontal overflow: ${JSON.stringify(dimensions)}\`
+    `${label} horizontal overflow: ${JSON.stringify(dimensions)}`
   );
-  checks.push(\`mobile-layout:${label}\`);
+  checks.push(`mobile-layout:${label}`);
 }
 
 let screenshot = false;
