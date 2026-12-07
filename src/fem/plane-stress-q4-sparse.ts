@@ -22,6 +22,8 @@ import type { Q4FormulationSelection } from "./q4-formulation-advisor";
 
 export const MAX_SPARSE_Q4_DOF = 10_000;
 export const MAX_SPARSE_Q4_DIRECT_SOLVER_DOF = 2_000;
+/** Conservative automatic-fallback ceiling for the TypeScript Map-based Cholesky workspace. */
+export const MAX_SPARSE_Q4_AUTOMATIC_DIRECT_FALLBACK_DOF = 512;
 export type SparseQ4Options = { tolerance?: number; maxIterations?: number; preconditioner?: "auto" | "jacobi" | "ichol0"; linearSolver?: "pcg" | "sparse-direct"; ordering?: "natural" | "rcm" | "minimum-degree" | "amd"; elementFormulation?: Q4ElementFormulation | "auto"; formulationBehavior?: Q4FormulationBehavior };
 export type SparseQ4AmdTimings = {
   assemblyMs: number;
@@ -749,9 +751,10 @@ export function solveQ4_2DSparse(
         if (options.linearSolver === "pcg") {
           throw new Error("Sparse Q4 explicitly requested PCG failed: " + pcgFailure);
         }
-        if (rhs.length > MAX_SPARSE_Q4_DIRECT_SOLVER_DOF) {
-          throw new Error("Sparse Q4 automatic PCG failed and direct fallback is above its "
-            + MAX_SPARSE_Q4_DIRECT_SOLVER_DOF + "-free-DOF ceiling: " + pcgFailure);
+        if (rhs.length > MAX_SPARSE_Q4_AUTOMATIC_DIRECT_FALLBACK_DOF) {
+          throw new Error("Sparse Q4 automatic PCG failed and direct fallback is above its conservative "
+            + MAX_SPARSE_Q4_AUTOMATIC_DIRECT_FALLBACK_DOF + "-free-DOF memory-safety ceiling (the explicit "
+            + "sparse-direct ceiling remains " + MAX_SPARSE_Q4_DIRECT_SOLVER_DOF + "): " + pcgFailure);
         }
         try {
           const lowerRows = reducedRows.map((row, index) => new Map(
