@@ -139,7 +139,7 @@ export function solveQ4_2DInWorker(model: PlaneStressQ4Model, formulation: CSTFo
 
 export type Q8SolverOptions = {
   integrationOrder?: 3 | 5; boundaryIntegrationOrder?: 3 | 5;
-  ordering?: "natural" | "rcm" | "minimum-degree"; maxDof?: number; allowUncertainJacobian?: boolean;
+  ordering?: "natural" | "rcm" | "minimum-degree"; maxDof?: number; allowUncertainJacobian?: boolean; allowExperimental?: boolean;
 };
 export type Q8ContractSolveResult = Q8GlobalSolveResult & { contractResults: SolverResultData; contractModel: SolverModelEnvelope; contractEnvelope: SolverResultEnvelope };
 
