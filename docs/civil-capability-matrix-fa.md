@@ -16,7 +16,7 @@ Civil در وضعیت فعلی یک چارچوب تحلیل دوبعدی با چ
 - خرپای دوبعدی خطی ـ استاتیکی با اعضای محوری.
 - الاستیسیته‌ی خطی دوبعدی با المان‌های CST، Q4 و Q8، در فرض‌های تنش صفحه‌ای و کرنش صفحه‌ای.
 - فرمول‌بندی‌های جایگزین Q4 شامل EAS5 و Pian–Sumihara در موتور TypeScript.
-- فرمول‌بندی Q4 از نوع B-bar برای کرنش صفحه‌ای در نمونه‌ی مستقل Rust/WASM.
+- فرمول‌بندی Q4 از نوع B-bar برای کرنش صفحه‌ای در موتور Rust/WASM؛ adapter آن در Registry مشترک ثبت شده اما Experimental و opt-in است.
 - حل مستقیم متراکم، PCG تنک، Cholesky تنک و مسیر صریح LU آزمایشی.
 - ابزارهای مش‌بندی، کنترل کیفیت هندسه، بازیابی تنش، بنچمارک و تطبیق موضعی مش Q4.
 
@@ -201,7 +201,7 @@ CI جدید [run #2319](https://github.com/kalaghkocholo/-Civil-Engineering-Solv
 |---|---|---|---|
 | **P0** | یکپارچه‌سازی UI/Registry انجام شده و مستند شده؛ تکمیل qualification و استقرار همچنان باز است | جلوگیری از انتخاب یا نمایش قابلیت experimental به‌عنوان Production | دروازه‌ی UI و Registry برای opt-in موتور/فرمول‌بندی experimental پیاده‌سازی شده؛ پوشش کامل قیود/بار/مش و classifier فیزیکی، آزمون end-to-end مرورگر و استقرار Vercel هنوز باز است |
 | **P1** | بستن Qualification پایه‌ی 2D: CST، Q4 Standard و Q4 B-bar در دامنه‌های مشخص | این دامنه نزدیک‌ترین بخش به کاربرد قابل‌دفاع Civil است | V&V، مش/فرمول‌بندی، QoI، مرجع مستقل و معیار پذیرش برای هر قابلیت جداگانه |
-| **P2** | تکمیل cross-engine Rust/TypeScript و اتصال کنترل‌شده‌ی Rust فقط پس از Gateها | اکنون Rust مستقل است و در Registry تولیدی نیست | قرارداد end-to-end، differential گسترده‌تر، حافظه/زمان و اجرای واقعی Preview/Production |
+| **P2** | تکمیل Qualification مسیر مشترک Rust/TypeScript پس از ثبت adapter آزمایشی | Rust اکنون در Registry مشترک ثبت شده، اما همچنان Experimental و opt-in است؛ ثبت به معنی Production qualification نیست | قرارداد end-to-end گسترده‌تر، differential چندالمانی، حافظه/زمان، CSP/base path و اجرای واقعی Preview/Production |
 | **P3** | تقویت حل‌گرهای تنک و پشتیبانی ماتریس‌های بزرگ | PCG/Cholesky فعلی SPD و محدودند | preconditioner و orderingهای معتبر، benchmark حافظه/زمان، آزمون conditioning و failure modes |
 | **P4** | تکمیل Q8 و تصمیم درباره‌ی Q9 | Q8 پژوهشی است و اعوجاج هندسه روی دقت آن اثر دارد | mesh families متنوع، QoI و quadrature sensitivity، workspace و qualification مستقل |
 | **P5** | توسعه‌ی 3D solid و سپس structural elements | جهش دامنه‌ی فیزیکی و مهندسی است | 3D patch/MMS، مش/کیفیت، solver، post-processing و گزارش مستقل برای هر خانواده |
