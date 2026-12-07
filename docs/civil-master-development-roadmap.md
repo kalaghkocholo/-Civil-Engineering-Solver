@@ -343,6 +343,7 @@ The next implementation work should follow this order:
 14. extend 2D qualification before expanding to 3D or nonlinear work;
 15. continue Q8/Q9 qualification after the matched tangential MMS comparison and completed Q9 3×3/5×5 stiffness-quadrature sensitivity; complete the general Q9 solver contract only after dedicated element, assembly, boundary-load, mesh-quality, postprocessing and serialization qualification;
 16. extend controlled-random Q8 mesh evidence to multiple seeds and amplitude levels; add a separate curved/wavy external-boundary family and continue nodal-interpolant versus Galerkin diagnostics without treating the interpolant as a best-approximation or Céa bound.
+17. **Done 2026-12-07 — Stage 0 document synchronization:** refreshed the capability matrix, requirements-to-test traceability, capability qualification register and benchmark evidence index against the 2026-12-07 `main` snapshot. Added explicit traceability gaps for natural-language input, sketch-to-model review and the guided eight-step FEM workflow; recorded CI #2302 and S235 #48 without promoting physical validation or intended-use qualification. See the [master status register](civil-master-status-and-execution-register-fa.md).
 
 Do not skip directly to a new engine integration while current baseline evidence and CI reproducibility remain unclear.
 
