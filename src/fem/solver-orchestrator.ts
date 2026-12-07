@@ -187,7 +187,7 @@ export async function executeSolverRequest(
   if (resourceLimitResult) return { scopeAssessment, selection, result: resourceLimitResult };
   if (!selection.selectedEngineId) {
     const code = selection.status === "experimental-opt-in-required"
-      ? "experimental-engine-opt-in-required"
+      ? "experimental-opt-in-required"
       : selection.status === "engine-not-registered" ? "requested-engine-not-registered"
         : selection.status === "engine-disabled" ? "compatible-engine-disabled"
           : "no-compatible-solver-engine";
