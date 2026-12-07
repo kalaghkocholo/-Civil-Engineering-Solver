@@ -1,0 +1,74 @@
+name: Product browser end-to-end
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/product-browser-e2e.yml"
+      - "scripts/e2e/product-smoke.mjs"
+      - "src/App.tsx"
+      - "src/PlaneStressWorkspace.tsx"
+      - "src/PlaneStressQ4Workspace.tsx"
+      - "src/PlaneStressQ8Workspace.tsx"
+      - "src/S235Workspace.tsx"
+      - "src/IntegralCalculatorWorkspace.tsx"
+      - "src/SolverCapabilityGate.tsx"
+      - "src/project-storage.ts"
+      - "src/project.ts"
+      - "src/styles.css"
+      - "index.html"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.ts"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: product-browser-e2e-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  product-browser-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install application dependencies
+        run: npm ci
+      - name: Build production bundle
+        run: npm run build
+      - name: Install pinned Playwright
+        run: npm install --no-save --package-lock=false playwright@1.65.2
+      - name: Install Chromium and system dependencies
+        run: npx playwright install --with-deps chromium
+      - name: Start production preview server
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4174 --strictPort > /tmp/civil-product-preview.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4174/ > /dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/civil-product-preview.log
+          exit 1
+      - name: Run product browser end-to-end checks
+        env:
+          BASE_URL: http://127.0.0.1:4174
+        run: node scripts/e2e/product-smoke.mjs
+      - name: Upload browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: product-browser-e2e
+          path: |
+            product-browser-e2e.json
+            product-browser-e2e.png
+          if-no-files-found: warn
+          retention-days: 30
