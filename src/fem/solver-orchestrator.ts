@@ -164,7 +164,7 @@ export async function executeSolverRequest(
   options: SolverEngineSelectionOptions = {}
 ): Promise<SolverExecution> {
   const scopeAssessment = assessSolverModelScope((request as unknown as { model?: unknown })?.model);
-  if (scopeAssessment.status === "unsupported") {
+  if (scopeAssessment.status === "unsupported" || scopeAssessment.status === "invalid") {
     const raw = request as unknown as { requestId?: unknown; model?: { modelId?: unknown } };
     const safeRequest = {
       requestId: typeof raw?.requestId === "string" && raw.requestId.trim() ? raw.requestId : "unsupported-request",
@@ -176,7 +176,8 @@ export async function executeSolverRequest(
     };
     return {
       scopeAssessment, selection,
-      result: failedResult(safeRequest, ORCHESTRATOR_ENGINE, "unsupported-analysis-scope",
+      result: failedResult(safeRequest, ORCHESTRATOR_ENGINE,
+        scopeAssessment.status === "invalid" ? "invalid-analysis-scope" : "unsupported-analysis-scope",
         scopeAssessment.message + " Requirements: " + scopeAssessment.reasons.join(", "))
     };
   }
