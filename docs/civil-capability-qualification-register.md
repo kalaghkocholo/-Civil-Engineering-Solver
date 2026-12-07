@@ -1,7 +1,7 @@
 # Civil capability qualification register
 
 **Register version:** 1.0  
-**Review date:** 2026-12-03  
+**Review date:** 2026-12-07  
 **Branch:** `main`  
 **Authority:** Scientific & Engineering Requirements, V&V & Qualification Plan, Master Development Roadmap, Known Limitations and Requirements-to-Test Traceability Matrix.
 
@@ -9,7 +9,7 @@
 
 This register defines the current capability boundary and the evidence required before Civil makes stronger engineering claims. Each record applies only to its stated physics, formulation, numerical settings, mesh family, quantities of interest (QoIs) and intended use.
 
-No capability in this initial register is declared **Qualified for intended use**. The project currently has code-verification and selected solution-verification evidence, but no controlled experimental validation campaign establishing a general structural-design intended use.
+No capability in this initial register is declared **Qualified for intended use**. The project currently has code-verification and selected solution-verification evidence, but no controlled experimental validation campaign establishing a general structural-design intended use. The S235 software benchmark is reproducible in CI, but its scientific evidence remains `insufficient_evidence` for independent physical validation.
 
 The exact status vocabulary is:
 
@@ -260,7 +260,7 @@ For every capability-affecting change, update:
 Do not advance a status merely because code compiles, a UI control exists, a solver converges, or a test file is present.
 
 
-## 6. Q4 adaptive evidence update — 2026-12-03
+## 6. Q4 adaptive evidence update — 2026-12-05
 
 **Evidence commit:** `5c236160a8a276681f90a0ad812364339526565b`  
 **Workflow:** [CI run 47187428409](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47187428409) — successful TypeScript validation, unit/integration tests and production bundle; 646 tests passed and 7 skipped. Skipped opt-in tests remain unqualified by this run.
@@ -274,3 +274,12 @@ Do not advance a status merely because code compiles, a UI control exists, a sol
 - **Interpretation:** these measurements do not support a claim that the current heuristic reliably improves the target stress QoI. They also do not establish that critical-zone marking is generally worse; more matched-budget studies are required.
 - **Promotion decision:** do not promote Q4-ADAPT to certified estimator, goal-oriented adaptivity, or broadly qualified adaptive accuracy. Preserve `heuristic-not-certified`, `guaranteedUpperBound=false`, and `errorBoundCertified=false`.
 - **Required next evidence:** distorted-mesh MMS with exact stress error; independent tests of material-interface and Neumann residual terms; additional load/geometry families; multiple refinement cycles; matched-DOF comparisons; explicit singularity handling and data-oscillation treatment; independent review of estimator theory and assumptions.
+
+
+## 7. Evidence synchronization update — 2026-12-07
+
+- **Ordinary CI:** [run #2302](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276355), code commit `85824f2`, passed TypeScript validation, unit/integration tests and production bundle. This is software/build evidence only.
+- **S235 reproducibility:** [run #48](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276321) completed the Zenodo data retrieval, reproducibility/spatial-calibration tests and report artifact uploads. The benchmark remains a software-reproduction fixture, not an independent physical validation campaign.
+- **S235 scientific status:** `insufficient_evidence` for independent validation. The spatial hold-out is from the same specimen/acquisition; DIC measurement artifacts/uncertainty and boundary/load ambiguity remain; no independent experimental stress field is available. Do not promote `VALIDATION-2D`.
+- **Cross-engine evidence:** Stage H has bounded TypeScript↔Rust Worker differential cases and one matched one-element Civil Q4↔CalculiX CPS4 patch. Multi-element CalculiX parity and commercial Abaqus/ANSYS comparisons remain open.
+- **No status promotion:** these updates do not promote any capability to `Validated for stated use` or `Qualified for intended use`.
