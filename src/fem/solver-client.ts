@@ -1,4 +1,5 @@
-import type { PlaneStressCSTModel, PlaneStressQ4Model, Q8Model2D } from "../domain/model";
+import type { Model, PlaneStressCSTModel, PlaneStressQ4Model, Q8Model2D } from "../domain/model";
+import type { Result as TrussResult } from "../solver";
 import type { PlaneStressCSTResult, CSTFormulation } from "./plane-stress-cst";
 import type { PlaneStressQ4Result, Q4ElementFormulation } from "./plane-stress-q4";
 import type { SparsePlaneStressQ4Result } from "./plane-stress-q4-sparse";
@@ -281,6 +282,91 @@ export function runQ4MeshConvergenceStudyInWorker(
   return requestWorker<Q4MeshConvergenceStudy>({ task: "q4-mesh-convergence-study", levels, options });
 }
 
+
+export type WorkspaceTrussSolveResult = TrussResult & {
+  contractModel: SolverModelEnvelope;
+  contractEnvelope: SolverResultEnvelope;
+};
+
+let nextTrussContractRequestId = 1;
+
+/** Truss workspace entry point through the same versioned Solver Registry as continuum workspaces. */
+export async function solveTrussWithContractInWorker(
+  model: Model,
+  allowExperimental = false
+): Promise<WorkspaceTrussSolveResult> {
+  const request: SolverRequest = {
+    requestId: `truss-workspace-${Date.now()}-${nextTrussContractRequestId++}`,
+    model: {
+      contractVersion: SOLVER_CONTRACT_VERSION,
+      modelId: "truss-workspace-model",
+      units: "SI",
+      analysis: { type: "linear-static", elementFamily: "truss-2d" },
+      model
+    },
+    quantities: ["displacement", "reaction", "stress", "strain", "equilibrium"],
+    tolerances: { relativeResidual: 1e-8, forceBalanceRelative: 1e-8 },
+    resourceLimits: { maxDof: Math.max(1, 2 * model.nodes.length) }
+  };
+  const execution = await executeSolverRequestInWorker(request, {
+    allowExperimental,
+    engineId: "typescript-truss-dense"
+  });
+  const envelope = execution.result;
+  if (envelope.status !== "completed" || !envelope.results) {
+    const messages = envelope.diagnostics.filter(item => item.severity === "error").map(item => item.message);
+    throw new Error(messages.join(" ") || `Truss solver contract execution ended with status ${envelope.status}.`);
+  }
+  return {
+    ...restoreTrussWorkspaceResult(model, envelope.results),
+    contractModel: request.model,
+    contractEnvelope: envelope
+  };
+}
+
+export function restoreTrussWorkspaceResult(model: Model, data: SolverResultData): TrussResult {
+  const finite = (value: number | undefined, label: string): number => {
+    if (value === undefined || !Number.isFinite(value)) throw new Error(`Truss contract result is missing finite ${label}.`);
+    return value;
+  };
+  if (!data.displacements || data.displacements.length !== model.nodes.length
+    || !data.reactions || data.reactions.length !== model.nodes.length
+    || !data.stresses || data.stresses.length !== model.members.length
+    || !data.equilibrium || !data.equilibrium.forceResidualComponentsN
+    || !data.solverDiagnostics) {
+    throw new Error("Truss contract result is incomplete: nodal, member-stress, equilibrium or solver data is missing.");
+  }
+  const u = Object.fromEntries(data.displacements.map(item => [item.entityId, {
+    ux: finite(item.ux, `UX at ${item.entityId}`), uy: finite(item.uy, `UY at ${item.entityId}`)
+  }]));
+  const reactions = Object.fromEntries(data.reactions.map(item => [item.entityId, {
+    rx: finite(item.rx, `RX at ${item.entityId}`), ry: finite(item.ry, `RY at ${item.entityId}`)
+  }]));
+  const memberStress = new Map(data.stresses.map(item => [
+    item.entityId, finite(item.components.xx, `axial stress for ${item.entityId}`)
+      + finite(item.components.yy, `transverse stress component for ${item.entityId}`)
+  ]));
+  const stress = Object.fromEntries(model.members.map(member => {
+    const value = memberStress.get(member.id);
+    if (value === undefined) throw new Error(`Truss contract result is missing stress for member ${member.id}.`);
+    return [member.id, value];
+  }));
+  const axialForce = Object.fromEntries(model.members.map(member => [member.id, stress[member.id] * member.A]));
+  const maxDisplacement = Math.max(0, ...Object.values(u).map(value => Math.hypot(value.ux, value.uy)));
+  return {
+    u,
+    reactions,
+    stress,
+    axialForce,
+    maxDisplacement,
+    freeDofResidual: finite(data.solverDiagnostics.absoluteResidual, "absolute residual"),
+    forceBalance: {
+      x: finite(data.equilibrium.forceResidualComponentsN.x, "force residual X"),
+      y: finite(data.equilibrium.forceResidualComponentsN.y, "force residual Y"),
+      resultant: finite(data.equilibrium.forceResidualN, "resultant force residual")
+    }
+  };
+}
 
 /** Execute a versioned solver-contract request off the UI thread. */
 export function executeSolverRequestInWorker(
