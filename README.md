@@ -68,6 +68,10 @@ Node.js 20 or newer is required.
 - IndexedDB projects can be listed and reopened in the matching workspace.
 - Export is recommended as an independent backup.
 
+## Current project status
+
+The single source of truth for the current implementation state, executed evidence, qualification boundaries and prioritized next work is the [Civil Master Status & Execution Register (FA)](docs/civil-master-status-and-execution-register-fa.md). It is maintained alongside the governing roadmap and V&V documents; it does not replace their technical detail.
+
 ## Governing scientific and development documents
 
 The long-term product objective and execution policy are governed by these documents, adopted on 2026-11-30:
