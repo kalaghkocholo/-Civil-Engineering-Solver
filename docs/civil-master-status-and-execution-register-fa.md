@@ -4,7 +4,7 @@
 **تاریخ ممیزی:** 2026-12-07  
 **مخزن:** `kalaghkocholo/-Civil-Engineering-Solver`  
 **شاخه توسعه:** فقط `main`  
-**مبنای وضعیت:** محتوای جاری اسناد حاکم در `main`، کد `a454eabc` با CI #2319 موفق، اسناد همگام‌شده تا `e5fb672e` و S235 Run #48  
+**مبنای وضعیت:** محتوای جاری اسناد حاکم در `main`، کد `a454eabc` با CI #2319 موفق، README در `e5fb672e` و همگام‌سازی اسناد تا `c4252416` و S235 Run #48  
 **هدف سند:** مرجع اجرایی واحد برای پاسخ به چهار پرسش: چه چیزی ساخته شده، چه چیزی واقعاً آزموده شده، چه چیزی از نظر مهندسی احراز شده و قدم بعدی چیست.
 
 > این سند جایگزین اسناد تخصصی V&V، نقشه راه، ماتریس قابلیت یا گزارش بنچمارک نیست. نقش آن جمع‌کردن وضعیت فعلی، پیوند شواهد و تعیین ترتیب اجرای کارهاست. هر ادعا باید در سند تخصصی و artifact مربوطه قابل ردیابی باشد.
@@ -32,7 +32,7 @@ Civil یک برنامه مستقل تحلیل مهندسی مبتنی بر مر�
 | CI عادی قبلی، Run #2302 | [47600276355](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276355) موفق | شواهد تاریخی روی commit `85824f2`؛ با Run #2319 جایگزین شده است |
 | S235، Run #48 | [47600276321](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47600276321) موفق | دریافت CSV عمومی Zenodo، آزمون بازتولیدپذیری و کالیبراسیون مکانی، بارگذاری گزارش‌ها موفق |
 | آخرین commit مستنداتی پیش از ایجاد این دفتر | [bec91bd](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/bec91bd9199af3d6956101ce2376e1a7a90eaa43) | ثبت Snapshot واقعی S235 Run #45؛ تغییر مستنداتی |
-| وضعیت Vercel روی commit مستنداتی پیش از ایجاد این دفتر | [Combined status](https://vercel.com/kalaghkochak-9847?upgradeToPro=build-rate-limit) ناموفق به علت build-rate-limit | استقرار فعلی تأیید نشده؛ موفقیت CI کد را نباید معادل استقرار دانست |
+| وضعیت Vercel روی آخرین commit مستنداتی بررسی‌شده `c4252416` | [Vercel status](https://vercel.com/kalaghkochak-9847/civil-circleci-bridge/44esaEYryZbRkYErjWN3bkWCkHz2) در حالت `pending` | استقرار آخرین نسخه تأیید نشده؛ موفقیت CI کد را نباید معادل استقرار دانست |
 
 CI و S235 بالا روی نسخه کدی پیش از commit مستنداتی ثبت شده‌اند؛ بنابراین سبز بودن آن‌ها را نباید به‌عنوان اجرای مجدد روی آخرین commit مستنداتی گزارش کرد. commit `bec91bd` در زمان ممیزی دارای وضعیت شکست Vercel با علت build-rate-limit بود. پس از ایجاد این دفتر، commit لینک README برابر `9ca5525` شد و وضعیت Vercel آن هنگام کنترل نهایی `pending` بود؛ در نتیجه Deployment فعلی همچنان تأییدنشده است. تغییرات این دفتر و README مستنداتی‌اند و اجرای مجدد بنچمارک عددی برای آن‌ها لازم نیست.
 
@@ -290,6 +290,7 @@ SuiteSparse AMD 3.3.4 در مسیر C/Emscripten WASM اختیاری است. ن�
 - مبنای ممیزی پیش از ایجاد دفتر: commit `bec91bd9199af3d6956101ce2376e1a7a90eaa43`.
 - ایجاد این سند در `main`: commit `7536b8da319775d2d24a94adaa59f751ed2d6360`.
 - افزودن پیوند از README: commit `9ca5525a18907d5d5e6bdeac924300f3fd032709`.
-- همگام‌سازی 2026-12-07: Capability Matrix در `c67e75c`، Traceability در `22ae94e`، Qualification Register در `ebc240c`، Benchmark Evidence Index در `b6d15bd` و Roadmap در `3311608` و اصلاح سربرگ Capability Matrix در `2138665` ثبت شد.
+- همگام‌سازی اولیه 2026-12-07: Capability Matrix در `c67e75c`، Traceability در `22ae94e`، Qualification Register در `ebc240c`، Benchmark Evidence Index در `b6d15bd` و Roadmap در `3311608` و اصلاح سربرگ Capability Matrix در `2138665` ثبت شد.
+- به‌روزرسانی کد و مستندات Registry/UI در 2026-12-07: کد Capability Gate و مسیر مشترک Truss/CST/Q4/Q8/Rust در commitهای `3a70629e` تا `e5fb672e`؛ CI #2319 روی `a454eabc` موفق شد؛ Capability Matrix، Traceability، Qualification Register و این دفتر در commitهای `8fb11085`، `cb4d4cf2`، `606d9b44` و `c4252416` همگام شدند.
 - هنگام کنترل نهایی، فهرست شاخه‌ها همچنان فقط `main` را نشان می‌داد.
 - وضعیت Vercel روی commit مستنداتی قبلی `pending` بود؛ deployment روی آخرین commitهای مستنداتی هنوز تأیید نشده است.
