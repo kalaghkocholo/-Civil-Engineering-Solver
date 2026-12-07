@@ -5,6 +5,7 @@
  * inspect or modify FEM matrices and does not choose an in-engine algorithm.
  */
 import {
+  assessSolverModelScope,
   isSolverRequestSupported,
   validateSolverRequest,
   type SolverCapabilities,
@@ -168,8 +169,11 @@ export class SolverEngineRegistry {
     );
     const candidates: SolverEngineCandidate[] = entries.map(entry => {
       const compatibility = isSolverRequestSupported(request, entry.capabilities);
+      const scopeAssessment = assessSolverModelScope(request.model);
+      const experimentalCapability = scopeAssessment.status === "experimental";
       const reasons = [...compatibility.reasons];
       const experimental = entry.capabilities.experimental === true;
+      if (experimentalCapability && !allowExperimental) reasons.push("experimental-model-capability-not-enabled");
       if (!entry.enabled) reasons.push("engine-disabled");
       if (experimental && !allowExperimental) reasons.push("experimental-engine-not-enabled");
       return {
@@ -178,7 +182,8 @@ export class SolverEngineRegistry {
         priority: entry.priority,
         experimental,
         supported: compatibility.supported,
-        eligible: compatibility.supported && entry.enabled && (!experimental || allowExperimental),
+        eligible: compatibility.supported && entry.enabled
+          && (!experimental || allowExperimental) && (!experimentalCapability || allowExperimental),
         reasons
       };
     }).sort((a, b) =>
@@ -190,7 +195,10 @@ export class SolverEngineRegistry {
       ? "selected"
       : options.engineId !== undefined && entries.length === 0
         ? "engine-not-registered"
-        : candidates.some(candidate => candidate.supported && candidate.reasons.includes("experimental-engine-not-enabled"))
+        : candidates.some(candidate => candidate.supported && (
+        candidate.reasons.includes("experimental-engine-not-enabled")
+        || candidate.reasons.includes("experimental-model-capability-not-enabled")
+      ))
           ? "experimental-opt-in-required"
           : candidates.some(candidate => candidate.supported && candidate.reasons.includes("engine-disabled"))
             ? "engine-disabled"
@@ -200,7 +208,7 @@ export class SolverEngineRegistry {
       : status === "engine-not-registered"
         ? `Requested solver engine ${options.engineId} is not registered.`
         : status === "experimental-opt-in-required"
-          ? "A compatible engine exists, but it is experimental and requires explicit opt-in."
+          ? "A compatible engine or requested model capability is experimental and requires explicit opt-in."
           : status === "engine-disabled"
             ? "A compatible engine exists but is administratively disabled."
             : "No registered solver engine satisfies all requested physics, formulation, algorithm, output and resource capabilities.";
