@@ -90,6 +90,10 @@ try {
   await expectHeading("Quadratic continuum analysis");
   await assertCapabilityOptIn();
   await page.getByRole("button", { name: /Back to workspaces/ }).click();
+  await expectHeading("2D Plane-Stress · Q4");
+  await page.getByRole("button", { name: /2D Continuum/ }).click();
+  await expectHeading("2D Plane-Stress Model");
+  await page.getByRole("button", { name: /Truss workspace/ }).click();
   await expectHeading("Model & Analysis");
 
   await page.getByRole("button", { name: /S235 DIC Benchmark/ }).click();
@@ -99,6 +103,10 @@ try {
   await page.getByRole("button", { name: "بازگشت" }).click();
   await expectHeading("Quadratic continuum analysis");
   await page.getByRole("button", { name: /Back to workspaces/ }).click();
+  await expectHeading("2D Plane-Stress · Q4");
+  await page.getByRole("button", { name: /2D Continuum/ }).click();
+  await expectHeading("2D Plane-Stress Model");
+  await page.getByRole("button", { name: /Truss workspace/ }).click();
   await expectHeading("Model & Analysis");
 
   await page.getByRole("button", { name: /Integral calculator/ }).click();
