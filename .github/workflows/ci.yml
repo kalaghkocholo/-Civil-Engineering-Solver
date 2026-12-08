@@ -22,7 +22,10 @@ permissions:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    # Self-hosted is opt-in and only used for trusted pushes to main.
+    # Pull requests always use GitHub-hosted runners to avoid executing untrusted code
+    # on a persistent private machine.
+    runs-on: ${{ github.event_name == 'push' && vars.CIVIL_USE_SELF_HOSTED_RUNNER == 'true' && fromJSON('["self-hosted","linux","x64","civil"]') || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
