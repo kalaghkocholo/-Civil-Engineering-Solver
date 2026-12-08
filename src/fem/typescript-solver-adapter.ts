@@ -4,6 +4,7 @@
  */
 import type { PlaneStressCSTModel, PlaneStressQ4Model, Q8Model2D } from "../domain/model";
 import { Q4ResourceLimitError, solveCSTWithManagedSolver, solveQ4WithManagedSolver } from "./solver-manager";
+import { CSTResourceLimitError } from "./cst-resource-budget";
 import { Q4_DEFAULT_WORKING_SET_BUDGET_BYTES } from "./q4-resource-budget";
 import { q4ShapeFunctions } from "./q4-element";
 import { computeQ8ElementMatrices, evaluateQ8ElementStateAtNaturalPoint, q8ShapeFunctions } from "./q8-element";
@@ -78,7 +79,11 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
         : algorithm === "sparse-pcg" ? "sparse" : "auto";
       const result = solveCSTWithManagedSolver(model, analysis.formulation, {
         backend,
-        sparseTolerance: request.tolerances.relativeResidual
+        sparseTolerance: request.tolerances.relativeResidual,
+        cstMaxMemoryBytes: Math.min(
+          request.resourceLimits.maxMemoryBytes ?? this.capabilities.maxMemoryBytes!,
+          this.capabilities.maxMemoryBytes!
+        )
       });
       const stresses: SolverStressValue[] = Object.entries(result.elements).map(([elementId, state]) => {
         const element = model.elements.find(item => item.id === elementId)!;
@@ -259,8 +264,11 @@ export class TypeScriptContinuumSolverAdapter implements SolverEngineAdapter {
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "Unknown numerical solver failure.";
       const normalizedMessage = message.toLowerCase();
-      const resourceLimit = cause instanceof Q4ResourceLimitError;
-      const code = resourceLimit ? "q4-resource-limit"
+      const q4ResourceLimit = cause instanceof Q4ResourceLimitError;
+      const cstResourceLimit = cause instanceof CSTResourceLimitError;
+      const resourceLimit = q4ResourceLimit || cstResourceLimit;
+      const code = q4ResourceLimit ? "q4-resource-limit"
+        : cstResourceLimit ? "cst-resource-limit"
         : /singular|ill.conditioned|rigid.body|underconstrained|unconstrained|insufficient restraint/.test(normalizedMessage)
           ? "singular-or-underconstrained-model"
           : "solver-execution-failed";
