@@ -7,7 +7,6 @@
 import type {
   Model, PlaneStressCSTModel, PlaneStressQ4Model, Q8Model2D
 } from "../domain/model";
-import type { Q4ResourceBudget } from "./q4-resource-budget";
 
 export const SOLVER_CONTRACT_VERSION = 1 as const;
 
@@ -38,6 +37,18 @@ export type SolverModelEnvelope = SolverModelData & {
 
 export type SolverQuantityOfInterest =
   | "displacement" | "reaction" | "stress" | "strain" | "strain-energy" | "equilibrium";
+
+/** Engine-neutral resource admission summary shared by the continuum adapters. */
+export type SolverResourceBudget = {
+  totalDofs: number;
+  estimatedWorkingSetBytes: number;
+  configuredMaxDof: number;
+  configuredMemoryBudgetBytes: number;
+  dofWithinLimit: boolean;
+  memoryWithinLimit: boolean;
+  status: "within-budget" | "dof-limit" | "memory-limit" | "dof-and-memory-limit";
+  estimateMethod: string;
+};
 
 export type SolverRequest = {
   requestId: string;
@@ -131,7 +142,7 @@ export type SolverResultData = {
     dofCount: number;
     denseThreshold: number;
     reason: string;
-    resourceBudget?: Q4ResourceBudget;
+    resourceBudget?: SolverResourceBudget;
   };
   solverDetails?: {
     method: "jacobi-preconditioned-conjugate-gradient" | "incomplete-cholesky-zero-fill-pcg" | "sparse-direct-cholesky";
