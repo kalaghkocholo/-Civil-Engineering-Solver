@@ -9,12 +9,15 @@
 import type { Node2D, PlaneStressCSTModel, PlaneStressMaterial2D } from "../domain/model";
 import { computePlanarMomentBalance } from "./equilibrium";
 import { computeCSTElementMatrices, type CSTFormulation, type PlaneStressCSTResult } from "./plane-stress-cst";
+import { assessCSTResourceBudget, CST_DEFAULT_WORKING_SET_BUDGET_BYTES, CSTResourceLimitError } from "./cst-resource-budget";
 
 export const MAX_SPARSE_CST_DOF = 10_000;
 
 export type SparseCSTOptions = {
   tolerance?: number;
   maxIterations?: number;
+  /** Per-solve admission budget; defaults to the TypeScript CST engine policy ceiling. */
+  maxMemoryBytes?: number;
 };
 
 export type SparsePlaneStressCSTResult = PlaneStressCSTResult & {
@@ -211,6 +214,11 @@ export function solveCST2DSparse(
   if (dofCount > MAX_SPARSE_CST_DOF) {
     throw new Error(`Sparse CST solver limit exceeded: ${dofCount} DOFs supplied; maximum is ${MAX_SPARSE_CST_DOF}.`);
   }
+  const resourceBudget = assessCSTResourceBudget(model, {
+    maxDof: MAX_SPARSE_CST_DOF,
+    maxMemoryBytes: options.maxMemoryBytes ?? CST_DEFAULT_WORKING_SET_BUDGET_BYTES
+  });
+  if (resourceBudget.status !== "within-budget") throw new CSTResourceLimitError(resourceBudget);
   const tolerance = options.tolerance ?? 1e-10;
   const maxIterations = options.maxIterations ?? Math.min(20_000, Math.max(500, dofCount * 10));
   if (!Number.isFinite(tolerance) || tolerance <= 0 || tolerance >= 1
