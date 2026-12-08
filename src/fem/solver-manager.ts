@@ -105,7 +105,7 @@ function preflightManagedQ4(
   hangingNodeConstraints: Q4HangingNodeConstraint[] = []
 ): Q4ResourceBudget {
   const maxDof = algorithm === "dense-direct" ? MAX_Q4_DENSE_DOF : MAX_SPARSE_Q4_DOF;
-  const maxFreeDof = algorithm === "sparse-direct-llt" ? MAX_SPARSE_Q4_DIRECT_SOLVER_DOF : undefined;
+  const maxFreeDof = algorithm === "typescript-sparse-direct-llt" ? MAX_SPARSE_Q4_DIRECT_SOLVER_DOF : undefined;
   const budget = assessQ4ResourceBudget(model, algorithm, {
     maxDof, maxFreeDof,
     maxMemoryBytes: options.q4MaxMemoryBytes ?? Q4_DEFAULT_WORKING_SET_BUDGET_BYTES,
@@ -151,7 +151,7 @@ export function solveQ4WithManagedSolver(
     configuredThreshold(options, MAX_Q4_DENSE_DOF));
   const selectedAlgorithm: Q4ResourceAlgorithm = baseSelection.selectedBackend === "dense"
     ? "dense-direct"
-    : options.q4LinearSolver === "sparse-direct" ? "sparse-direct-llt" : "sparse-pcg";
+    : options.q4LinearSolver === "sparse-direct" ? "typescript-sparse-direct-llt" : "sparse-pcg";
   const resourceBudget = preflightManagedQ4(model, selectedAlgorithm, options, hangingNodeConstraints);
   const selection: SolverSelection = {
     ...baseSelection,
@@ -201,7 +201,7 @@ export async function solveQ4WithManagedSolverAsync(
     "sparse",
     configuredThreshold(options, MAX_Q4_DENSE_DOF)
   );
-  const resourceBudget = preflightManagedQ4(model, "sparse-direct-llt", options, hangingNodeConstraints);
+  const resourceBudget = preflightManagedQ4(model, "typescript-sparse-direct-llt", options, hangingNodeConstraints);
   const selection: SolverSelection = {
     ...baseSelection,
     resourceBudget,
