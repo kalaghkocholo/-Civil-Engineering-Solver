@@ -14,6 +14,7 @@ export const Q4_WASM_LINEAR_MEMORY_CEILING_BYTES = 512 * 1024 * 1024;
 export type Q4ResourceAlgorithm =
   | "dense-direct"
   | "sparse-pcg"
+  | "typescript-sparse-direct-llt"
   | "sparse-direct-llt"
   | "sparse-direct-lu";
 
@@ -96,6 +97,46 @@ export function estimateTypeScriptQ4PcgWorkingSetBytes(
     safeProduct(inputNonzerosUpperBound, 320, "sparse PCG matrix/factor storage")
   ], "TypeScript sparse-PCG working set");
   return { bytes, inputNonzerosUpperBound, factorNonzerosUpperBound: inputNonzerosUpperBound };
+}
+
+/** Conservative upper bound for the TypeScript Map-based sparse Cholesky workspace.
+ *
+ * The factorization simultaneously retains the assembled/reduced input, a
+ * permuted copy, a Schur-complement work matrix and the lower factor. Since
+ * fill can approach a dense lower triangle, the estimate charges 192 bytes
+ * per possible factor entry plus input-pattern, MPC, mesh and vector storage.
+ * This is an admission heuristic, not a measured V8 heap guarantee.
+ */
+export function estimateTypeScriptQ4SparseDirectWorkingSetBytes(
+  nodeCount: number,
+  elementCount: number,
+  totalDofs: number,
+  freeDofUpperBound: number,
+  transformedContributionUpperBound = safeProduct(elementCount, 64, "element stiffness contributions"),
+  transformationTermCount = totalDofs
+): { bytes: number; inputNonzerosUpperBound: number; factorNonzerosUpperBound: number } {
+  if (![nodeCount, elementCount, totalDofs, freeDofUpperBound].every(Number.isSafeInteger)
+    || nodeCount < 1 || elementCount < 1 || totalDofs < 1
+    || freeDofUpperBound < 1 || freeDofUpperBound > totalDofs
+    || !Number.isSafeInteger(transformedContributionUpperBound) || transformedContributionUpperBound < 1
+    || !Number.isSafeInteger(transformationTermCount) || transformationTermCount < totalDofs) {
+    throw new Error("TypeScript Q4 sparse-direct estimate requires positive, consistent integer model counts.");
+  }
+  const square = safeProduct(freeDofUpperBound, freeDofUpperBound, "reduced direct matrix capacity");
+  const inputNonzerosUpperBound = Math.min(square, transformedContributionUpperBound);
+  const factorNonzerosUpperBound = safeProduct(
+    freeDofUpperBound, freeDofUpperBound + 1, "TypeScript sparse Cholesky factor capacity"
+  ) / 2;
+  const bytes = safeSum([
+    24 * 1024 * 1024,
+    safeProduct(nodeCount, 1024, "node storage"),
+    safeProduct(elementCount, 4096, "element and recovery storage"),
+    safeProduct(totalDofs, 256, "DOF vectors and maps"),
+    safeProduct(transformationTermCount, 48, "MPC transformation storage"),
+    safeProduct(inputNonzerosUpperBound, 96, "sparse input and permuted matrix storage"),
+    safeProduct(factorNonzerosUpperBound, 192, "Map-based Cholesky fill workspace")
+  ], "TypeScript sparse-direct working set");
+  return { bytes, inputNonzerosUpperBound, factorNonzerosUpperBound };
 }
 
 /** Matches the Rust contract's conservative algorithm-aware v2 preflight formula. */
@@ -244,6 +285,16 @@ export function assessQ4ResourceBudget(
     estimatedInputNonzerosUpperBound = estimate.inputNonzerosUpperBound;
     estimatedFactorNonzerosUpperBound = estimate.factorNonzerosUpperBound;
     estimateMethod = "typescript-q4-sparse-pcg-conservative-pattern-upper-bound-v1";
+  } else if (algorithm === "typescript-sparse-direct-llt") {
+    const mpcBounds = estimateQ4MpcExpansionBounds(model, options.hangingNodeConstraints ?? []);
+    const estimate = estimateTypeScriptQ4SparseDirectWorkingSetBytes(
+      nodeCount, elementCount, totalDofs, freeDofUpperBound,
+      mpcBounds.transformedContributionUpperBound, mpcBounds.transformationTermCount
+    );
+    estimatedWorkingSetBytes = estimate.bytes;
+    estimatedInputNonzerosUpperBound = estimate.inputNonzerosUpperBound;
+    estimatedFactorNonzerosUpperBound = estimate.factorNonzerosUpperBound;
+    estimateMethod = "typescript-q4-map-based-sparse-cholesky-full-fill-upper-bound-v1";
   } else if (algorithm === "sparse-direct-llt" || algorithm === "sparse-direct-lu") {
     estimatedWorkingSetBytes = estimateRustQ4WorkingSetBytes(nodeCount, elementCount, algorithm);
     const square = safeProduct(freeDofUpperBound, freeDofUpperBound, "direct matrix capacity");
