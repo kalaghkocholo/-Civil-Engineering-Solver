@@ -80,6 +80,29 @@ describe("TypeScript continuum engine adapter", () => {
     expect(limited.status).toBe("resource-limit");
     expect(limited.diagnostics[0]).toMatchObject({ code: "q4-resource-limit", severity: "error" });
   });
+  it("propagates CST memory limits through the versioned solver contract", async () => {
+    const cstModel: PlaneStressCSTModel = {
+      nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 }, { id: "C", x: 0, y: 1 }],
+      materials: [{ id: "mat", E: 1000, nu: 0.25, thickness: 1 }],
+      elements: [{ id: "T1", nodes: ["A", "B", "C"], material: "mat" }],
+      loads: [],
+      supports: [{ node: "A", ux: 0, uy: 0 }, { node: "B", ux: null, uy: 0 }]
+    };
+    const limited = await new TypeScriptContinuumSolverAdapter().solve({
+      ...request,
+      requestId: "adapter-cst-resource-reject",
+      model: {
+        contractVersion: SOLVER_CONTRACT_VERSION, modelId: "cst-resource-limit", units: "SI",
+        analysis: { type: "linear-static", elementFamily: "cst-2d", formulation: "plane-stress" },
+        model: cstModel
+      },
+      resourceLimits: { maxDof: 6, maxMemoryBytes: 1 },
+      solverPreferences: { algorithm: "sparse-pcg" }
+    });
+    expect(limited.status).toBe("resource-limit");
+    expect(limited.diagnostics[0]).toMatchObject({ code: "cst-resource-limit", severity: "error" });
+  });
+
   it("solves CST through the contract and round-trips its constant-strain centroid state", async () => {
     const ex = 1e-4, ey = -2e-4, gammaXY = 3e-4;
     const coordinates = [
