@@ -105,6 +105,24 @@ describe("linear FEM solver manager", () => {
     expect(result.freeDofResidual).toBeLessThan(1e-3);
     expect(result.forceBalance.resultant).toBeLessThan(1e-3);
   });
+  it("rejects TypeScript sparse-direct before assembly when its Map fill workspace exceeds memory budget", () => {
+    let caught: unknown;
+    try {
+      solveQ4WithManagedSolver(q4Patch(32), "plane-stress", {
+        backend: "sparse", q4LinearSolver: "sparse-direct"
+      });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(Q4ResourceLimitError);
+    expect((caught as Q4ResourceLimitError).budget).toMatchObject({
+      algorithm: "typescript-sparse-direct-llt",
+      status: "memory-limit",
+      memoryWithinLimit: false,
+      estimateMethod: "typescript-q4-map-based-sparse-cholesky-full-fill-upper-bound-v1"
+    });
+  });
+
   it("enforces sparse-direct Cholesky against reduced free DOFs while retaining the 10,000 total-DOF ceiling", () => {
     expect(() => solveQ4WithManagedSolver(q4Patch(40), "plane-stress", {
       backend: "sparse", q4LinearSolver: "sparse-direct", q4Ordering: "rcm"
