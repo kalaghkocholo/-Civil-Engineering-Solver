@@ -1,13 +1,43 @@
-# Local application dependencies and build output
+# Dependencies and generated output
 /node_modules/
 /dist/
+/coverage/
+/playwright-report/
+/test-results/
+/.vercel/
+/.turbo/
+/.cache/
 
-# Generated optional SuiteSparse AMD artifacts (build outputs, never source)
-/artifacts/amd-wasm/
-/artifacts/amd-build.log
-/artifacts/amd-integration.log
-/artifacts/suitesparse-amd-integration.json
-/artifacts/suitesparse-amd-q4-integration.json
+# Environment files and local credentials
+.env
+.env.*
+!.env.example
+!.env.template
+!.env.sample
+*.local
+!.env.local.example
+
+# Private keys, certificates and credential bundles
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa
+id_ed25519
+credentials.json
+service-account*.json
+secrets.json
+secrets.*.json
+
+# Local logs and generated evidence
+*.log
+/artifacts/
+/tmp/
+/temp/
+
+# Generated optional SuiteSparse AMD artifacts
 /public/wasm/suitesparse-amd.mjs
 /public/wasm/suitesparse-amd.wasm
 /public/wasm/AMD-LICENSE.txt
