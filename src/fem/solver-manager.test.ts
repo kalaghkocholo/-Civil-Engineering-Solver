@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PlaneStressCSTModel, PlaneStressQ4Model } from "../domain/model";
-import { chooseLinearSolverBackend, Q4ResourceLimitError, solveCSTWithManagedSolver, solveQ4WithManagedSolver, solveQ4WithManagedSolverAsync } from "./solver-manager";
+import { chooseLinearSolverBackend, CSTResourceLimitError, Q4ResourceLimitError, solveCSTWithManagedSolver, solveQ4WithManagedSolver, solveQ4WithManagedSolverAsync } from "./solver-manager";
 
 const material = { id: "mat", E: 200e9, nu: 0.3, thickness: 0.01 };
 
@@ -133,6 +133,25 @@ describe("linear FEM solver manager", () => {
     expect(result.solverSelection.selectedBackend).toBe("sparse");
     if ("solver" in result) expect(result.solver.method).toBe("jacobi-preconditioned-conjugate-gradient");
   });
+  it("rejects sparse CST before assembly when its Map workspace exceeds the configured memory budget", () => {
+    let caught: unknown;
+    try {
+      solveCSTWithManagedSolver(cstPatch(), "plane-stress", {
+        backend: "sparse", cstMaxMemoryBytes: 1
+      });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(CSTResourceLimitError);
+    expect((caught as CSTResourceLimitError).budget).toMatchObject({
+      totalDofs: 8,
+      dofWithinLimit: true,
+      memoryWithinLimit: false,
+      status: "memory-limit",
+      estimateMethod: "typescript-cst-map-pcg-working-set-upper-bound-v1"
+    });
+  });
+
   it("routes a small CST patch through dense direct and preserves equilibrium", () => {
     const result = solveCSTWithManagedSolver(cstPatch());
     expect(result.solverSelection.selectedBackend).toBe("dense");
