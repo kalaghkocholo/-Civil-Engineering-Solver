@@ -5,6 +5,7 @@
 import type { PlaneStressCSTModel, PlaneStressQ4Model } from "../domain/model";
 import { MAX_CST_DENSE_DOF, solveCST2D, type CSTFormulation, type PlaneStressCSTResult } from "./plane-stress-cst";
 import { MAX_SPARSE_CST_DOF, solveCST2DSparse, type SparseCSTOptions, type SparsePlaneStressCSTResult } from "./plane-stress-cst-sparse";
+import { assessCSTResourceBudget, CST_DEFAULT_WORKING_SET_BUDGET_BYTES, CSTResourceLimitError, type CSTResourceBudget } from "./cst-resource-budget";
 import { MAX_Q4_DENSE_DOF, solveQ4_2D, type PlaneStressQ4Result, type Q4ElementFormulation } from "./plane-stress-q4";
 import { MAX_SPARSE_Q4_DOF, solveQ4_2DSparse, solveQ4_2DSparseWithSuiteSparseAmd, type SparseQ4Options, type SparsePlaneStressQ4Result } from "./plane-stress-q4-sparse";
 import { MAX_SPARSE_Q4_DIRECT_SOLVER_DOF } from "./plane-stress-q4-sparse";
@@ -18,7 +19,7 @@ export type SolverSelection = {
   dofCount: number;
   denseThreshold: number;
   reason: string;
-  resourceBudget?: Q4ResourceBudget;
+  resourceBudget?: Q4ResourceBudget | CSTResourceBudget;
 };
 export type SolverManagerOptions = {
   backend?: SolverBackend;
@@ -32,6 +33,8 @@ export type SolverManagerOptions = {
   q4ElementFormulation?: Q4ElementFormulation | "auto";
   /** Configured per-request memory admission budget; defaults to the engine policy ceiling. */
   q4MaxMemoryBytes?: number;
+  /** Configured per-request memory admission budget for the TypeScript sparse CST engine. */
+  cstMaxMemoryBytes?: number;
 };
 export type ManagedCSTResult = (PlaneStressCSTResult | SparsePlaneStressCSTResult) & { solverSelection: SolverSelection };
 export type ManagedQ4Result = (PlaneStressQ4Result | SparsePlaneStressQ4Result) & { solverSelection: SolverSelection };
@@ -118,13 +121,31 @@ function preflightManagedQ4(
 export function solveCSTWithManagedSolver(
   model: PlaneStressCSTModel, formulation: CSTFormulation = "plane-stress", options: SolverManagerOptions = {}
 ): ManagedCSTResult {
-  const selection = chooseLinearSolverBackend(2 * model.nodes.length, options.backend ?? "auto",
+  const baseSelection = chooseLinearSolverBackend(2 * model.nodes.length, options.backend ?? "auto",
     configuredThreshold(options, MAX_CST_DENSE_DOF));
-  assertBackendCapacity(selection, MAX_CST_DENSE_DOF, MAX_SPARSE_CST_DOF, "CST");
+  assertBackendCapacity(baseSelection, MAX_CST_DENSE_DOF, MAX_SPARSE_CST_DOF, "CST");
+  const resourceBudget = baseSelection.selectedBackend === "sparse"
+    ? assessCSTResourceBudget(model, {
+      maxDof: MAX_SPARSE_CST_DOF,
+      maxMemoryBytes: options.cstMaxMemoryBytes ?? CST_DEFAULT_WORKING_SET_BUDGET_BYTES
+    })
+    : undefined;
+  if (resourceBudget && resourceBudget.status !== "within-budget") {
+    throw new CSTResourceLimitError(resourceBudget);
+  }
+  const selection: SolverSelection = {
+    ...baseSelection,
+    ...(resourceBudget ? { resourceBudget } : {}),
+    ...(baseSelection.selectedBackend === "sparse"
+      ? { reason: "Sparse CST PCG selected after DOF and TypeScript Map-workspace memory preflight." }
+      : { reason: baseSelection.reason })
+  };
   const result = selection.selectedBackend === "dense"
     ? solveCST2D(model, formulation)
     : solveCST2DSparse(model, formulation, {
-      tolerance: options.sparseTolerance, maxIterations: options.sparseMaxIterations
+      tolerance: options.sparseTolerance,
+      maxIterations: options.sparseMaxIterations,
+      maxMemoryBytes: options.cstMaxMemoryBytes ?? CST_DEFAULT_WORKING_SET_BUDGET_BYTES
     } satisfies SparseCSTOptions);
   return { ...result, solverSelection: selection };
 }
