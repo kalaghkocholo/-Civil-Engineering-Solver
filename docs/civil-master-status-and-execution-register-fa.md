@@ -397,3 +397,39 @@ SuiteSparse AMD 3.3.4 در مسیر C/Emscripten WASM اختیاری است. ن�
 - Production bundle هشدار chunk بزرگ دارد: فایل اصلی JS برابر `598.92 kB` (gzip `170.53 kB`)؛ build موفق است و code-splitting به‌عنوان backlog عملکردی باقی می‌ماند.
 - چند benchmark روی commit `8b8ca638` (Inglis adaptive، Inglis DOF budget، Q4 locking، Q4 PCG-vs-Cholesky و Cook membrane) موفق شدند؛ CI آن commit به علت push بعدی لغو شد، بنابراین این benchmarkها را نباید به‌جای CI کامل تلقی کرد.
 - آخرین commit ثبت‌شده در `main`: `94e3ff7d8ea7f9fdd73d240276247643d5760e86`؛ کد اجرایی بررسی‌شده `0e679a9dba476d88961cd5a5df973b39a17729dc`. تنها شاخهٔ مخزن `main` است.
+
+
+## 12. جداسازی برآورد حافظهٔ Q4 برای TypeScript و Rust
+
+**تاریخ:** 2026-12-08  
+**وضعیت:** کد و تست‌های هدفمند به main ارسال شده‌اند؛ CI نهایی در حال اجراست.
+
+### علت اصلاح
+- مسیر TypeScript Q4 sparse-direct از Map<number, number> برای ماتریس، ماتریس permuted، Schur-complement work و factor استفاده می‌کند.
+- مسیر Rust/WASM از faer و ساختار حافظهٔ متفاوت استفاده می‌کند.
+- استفاده از برآورد Rust برای پذیرش حافظهٔ مسیر TypeScript، تطابق کافی با backend واقعی نداشت؛ بنابراین برآورد مشترک کنار گذاشته شد.
+
+### تغییرات
+- q4-resource-budget.ts: الگوریتم جدید typescript-sparse-direct-llt و برآورد full-fill اختصاصی اضافه شد. تخمین، مثلث پایین کامل را برای fill بالقوه در نظر می‌گیرد و هزینهٔ Map-based workspace، ورودی sparse، MPC، مش و بردارها را جداگانه لحاظ می‌کند.
+- solver-manager.ts: مسیر TypeScript Q4 sparse-direct و مسیر async مربوط به SuiteSparse AMD از برآورد TypeScript استفاده می‌کنند.
+- rust-q4-wasm-adapter.ts: بدون تغییر؛ همچنان از برآورد مستقل faer/WASM استفاده می‌کند.
+- سقف صریح 2,000 DOF آزاد و سقف fallback خودکار 512 DOF آزاد حفظ شده‌اند؛ محدودیت حافظه می‌تواند پیش از سقف DOF حل را متوقف کند.
+- این تخمین یک admission heuristic محافظه‌کارانه است، نه اندازه‌گیری V8 heap و نه تضمین RAM واقعی دستگاه.
+
+### Commitها و تست‌های افزوده‌شده
+- 1294c24b: افزودن نوع الگوریتم و تخمین حافظهٔ TypeScript sparse-direct.
+- 108fdd4c: اتصال Solver Manager به برآورد backend-specific.
+- 56d8a35e: افزایش ضریب محافظه‌کارانهٔ fill workspace به 224 bytes برای هر ورودی بالقوهٔ factor.
+- 1c1e47d5: تست برآورد full-fill و تفکیک آن از برآورد Rust.
+- 37eb0330: تست رد حل Q4 پیش از assembly در صورت عبور تخمین Map workspace از بودجه.
+- سند ماتریس سازگاری به‌روزرسانی شد: commit 8c6262cf.
+
+### وضعیت Actions
+- CI Run [47951773116](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47951773116)، commit 37eb0330: در زمان ثبت این بخش در حال اجرا؛ TypeScript validation موفق و Unit/Integration در حال اجرا.
+- SuiteSparse AMD Run [47951773208](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47951773208)، همان commit: در حال اجرا؛ نصب Emscripten و مراحل بعدی pending.
+- تا تکمیل این دو اجرا، تست‌های جدید را Tested/Passed اعلام نمی‌کنیم.
+
+### گام بعد
+1. نتیجهٔ CI را بررسی و در صورت شکست فقط خطای همین تغییر را اصلاح کن.
+2. پس از موفقیت، همین برآورد و رفتار رد پیش از assembly را در benchmarkهای نمایندهٔ Q4 با اندازه‌های نزدیک سقف حافظه بررسی کن؛ این benchmark باید اندازه‌گیری process/Worker را از برآورد preflight جدا نگه دارد.
+3. سپس به resource preflight مسیر CST برگرد؛ اکنون این مسیر همچنان از محدودیت DOF استفاده می‌کند و پیش‌برآورد حافظهٔ اختصاصی ندارد.
