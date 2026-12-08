@@ -5,6 +5,7 @@ export const CST_DEFAULT_WORKING_SET_BUDGET_BYTES = 384 * 1024 * 1024;
 export type CSTResourceStatus = "within-budget" | "dof-limit" | "memory-limit" | "dof-and-memory-limit";
 
 export type CSTResourceBudget = {
+  algorithm: "sparse-pcg";
   totalDofs: number;
   estimatedNonzerosUpperBound: number;
   estimatedWorkingSetBytes: number;
@@ -88,6 +89,7 @@ export function assessCSTResourceBudget(
     ? memoryWithinLimit ? "within-budget" : "memory-limit"
     : memoryWithinLimit ? "dof-limit" : "dof-and-memory-limit";
   return {
+    algorithm: "sparse-pcg",
     totalDofs,
     estimatedNonzerosUpperBound: estimate.nonzerosUpperBound,
     estimatedWorkingSetBytes: estimate.bytes,
