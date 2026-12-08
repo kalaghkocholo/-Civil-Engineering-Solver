@@ -3,7 +3,8 @@ import {
   Q4_DEFAULT_WORKING_SET_BUDGET_BYTES,
   assessQ4ResourceBudget,
   estimateRustQ4WorkingSetBytes,
-  estimateTypeScriptQ4PcgWorkingSetBytes
+  estimateTypeScriptQ4PcgWorkingSetBytes,
+  estimateTypeScriptQ4SparseDirectWorkingSetBytes
 } from "./q4-resource-budget";
 
 function structuredCounts(divisions: number) {
@@ -97,6 +98,24 @@ describe("algorithm-aware Q4 resource preflight", () => {
     expect(llt).toBeLessThan(Q4_DEFAULT_WORKING_SET_BUDGET_BYTES);
     expect(estimateRustQ4WorkingSetBytes(4225, 4096, "sparse-direct-llt"))
       .toBeGreaterThan(Q4_DEFAULT_WORKING_SET_BUDGET_BYTES);
+  });
+
+  it("uses a full-fill Map workspace bound for TypeScript sparse Cholesky, distinct from Rust estimates", () => {
+    const mesh32 = structuredCounts(32);
+    const totalDofs = mesh32.nodes.length * 2;
+    const freeDofs = totalDofs - mesh32.supports.length * 2;
+    const estimate = estimateTypeScriptQ4SparseDirectWorkingSetBytes(
+      mesh32.nodes.length, mesh32.elements.length, totalDofs, freeDofs
+    );
+    expect(estimate.factorNonzerosUpperBound).toBe(freeDofs * (freeDofs + 1) / 2);
+    expect(estimate.bytes).toBeGreaterThan(Q4_DEFAULT_WORKING_SET_BUDGET_BYTES);
+    const assessment = assessQ4ResourceBudget(mesh32, "typescript-sparse-direct-llt", {
+      maxDof: 10_000, maxFreeDof: 2_000
+    });
+    expect(assessment.algorithm).toBe("typescript-sparse-direct-llt");
+    expect(assessment.status).toBe("memory-limit");
+    expect(assessment.memoryWithinLimit).toBe(false);
+    expect(assessment.estimateMethod).toContain("map-based-sparse-cholesky");
   });
 
   it("deduplicates repeated support entries when estimating free DOFs", () => {
