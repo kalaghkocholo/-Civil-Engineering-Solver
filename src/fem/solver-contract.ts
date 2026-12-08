@@ -40,6 +40,7 @@ export type SolverQuantityOfInterest =
 
 /** Engine-neutral resource admission summary shared by the continuum adapters. */
 export type SolverResourceBudget = {
+  algorithm?: string;
   totalDofs: number;
   estimatedWorkingSetBytes: number;
   configuredMaxDof: number;
