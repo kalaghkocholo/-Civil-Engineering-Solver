@@ -12,13 +12,17 @@
 | CST 2D | Jacobi-PCG | فقط SPD؛ کنترل مودهای جسم صلب و مثبت‌بودن قطر/انحنای تکرار | حداکثر 10,000 DOF؛ بدون sparse-direct در موتور فعلی | Implemented؛ sparse مسیر محدود |
 | Q4 2D | Dense direct | حل مستقیم pivoted برای دستگاه کوچک؛ singular/ill-conditioned رد می‌شود | حداکثر 300 DOF | Implemented |
 | Q4 2D | IC(0)-PCG و fallback به Jacobi-PCG | فقط SPD؛ residual واقعی پس از همگرایی بازسنجی می‌شود | حداکثر 10,000 DOF و preflight حافظه | Implemented؛ مسیر sparse هنوز در سطح qualification محدود |
-| Q4 2D | Sparse Cholesky | فقط SPD؛ بدون pivoting | حداکثر 2,000 DOF آزاد در انتخاب صریح | Implemented؛ مشروط به سقف منابع |
-| Q4 2D | fallback خودکار PCG به Cholesky | فقط وقتی انتخاب الگوریتم خودکار است؛ PCG صریح هرگز بی‌اجازه عوض نمی‌شود | حداکثر 512 DOF آزاد برای محافظت از workspace مبتنی بر Map | Implemented؛ تست جدید در انتظار نتیجه CI جاری |
+| Q4 2D / TypeScript | Sparse Cholesky مبتنی بر Map | فقط SPD؛ بدون pivoting | حداکثر 2,000 DOF آزاد به‌علاوه preflight اختصاصی TypeScript با فرض fill تا مثلث پایین کامل و بودجه پیش‌فرض 384 MiB؛ هر کدام زودتر محدود کند | Implemented؛ برآورد محافظه‌کارانه است، نه اندازه‌گیری واقعی V8 heap |
+| Q4 2D / TypeScript | fallback خودکار PCG به Cholesky | فقط وقتی انتخاب الگوریتم خودکار است؛ PCG صریح هرگز بی‌اجازه عوض نمی‌شود | حداکثر 512 DOF آزاد، علاوه بر preflight حافظه اختصاصی TypeScript | Implemented؛ تست سقف 512 در CI روی 0e679a9d موفق |
+| Q4 2D / Rust-WASM | sparse-direct LLT/LU | LLT فقط SPD؛ LU مسیر جداگانه آزمایشی | برآورد Rust/faer مستقل، سقف منابع WASM و کنترل حافظه خطی | Experimental؛ برآورد Rust نباید به مسیر Map-based TypeScript تعمیم داده شود |
 | Q4 2D | SuiteSparse AMD + Cholesky | SPD؛ ordering فقط، نه حل‌گر مستقل | مسیر async و محدودیت‌های artifact/WASM | Experimental؛ موفقیت build و browser Worker smoke به‌تنهایی qualification عددی عمومی نیست |
 | Q4 2D | Rust sparse LU | برای ماتریس‌های عمومی‌تر بالقوه مناسب‌تر از Cholesky؛ فعلاً فقط مسیر صریح Rust | مستقل از سقف‌های TypeScript؛ تابع قرارداد و منابع Rust | Experimental؛ opt-in |
 | Q8 2D | Sparse direct Cholesky | SPD | محدودیت‌های موتور Q8 | Experimental؛ مسیر قرارداد/adapter، نه ادعای qualification گسترده |
 
 **یادآوری:** «SPD بودن» از formulation خطی الاستیک و قیود کافی انتظار می‌رود، اما این فرض به‌تنهایی گواهی SPD برای هر ماتریس مونتاژشده نیست. آزمون مودهای جسم صلب، کیفیت المان، residual و رفتار factorization همچنان لازم‌اند. گزارش matrix class باید basis آن را نیز مشخص کند: formulation-assumption، factorization-observed یا structural-verification.
+
+
+**تفکیک مهم تخمین منابع:** TypeScript Q4 sparse-direct از Mapهای TypeScript برای ماتریس، work و factor استفاده می‌کند؛ بنابراین اکنون `typescript-sparse-direct-llt` با برآورد full-fill اختصاصی خودش ارزیابی می‌شود. Rust adapter همچنان `sparse-direct-llt` / `sparse-direct-lu` را با برآورد faer/WASM استفاده می‌کند. این دو عدد قابل جایگزینی یا مقایسه مستقیم نیستند و هیچ‌یک RAM واقعی مرورگر را تضمین نمی‌کنند.
 
 ## 2. سیاست هدف بر اساس کلاس ماتریس
 
