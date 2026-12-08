@@ -103,7 +103,7 @@ export function estimateTypeScriptQ4PcgWorkingSetBytes(
  *
  * The factorization simultaneously retains the assembled/reduced input, a
  * permuted copy, a Schur-complement work matrix and the lower factor. Since
- * fill can approach a dense lower triangle, the estimate charges 192 bytes
+ * fill can approach a dense lower triangle, the estimate charges 224 bytes
  * per possible factor entry plus input-pattern, MPC, mesh and vector storage.
  * This is an admission heuristic, not a measured V8 heap guarantee.
  */
@@ -134,7 +134,7 @@ export function estimateTypeScriptQ4SparseDirectWorkingSetBytes(
     safeProduct(totalDofs, 256, "DOF vectors and maps"),
     safeProduct(transformationTermCount, 48, "MPC transformation storage"),
     safeProduct(inputNonzerosUpperBound, 96, "sparse input and permuted matrix storage"),
-    safeProduct(factorNonzerosUpperBound, 192, "Map-based Cholesky fill workspace")
+    safeProduct(factorNonzerosUpperBound, 224, "Map-based Cholesky fill workspace")
   ], "TypeScript sparse-direct working set");
   return { bytes, inputNonzerosUpperBound, factorNonzerosUpperBound };
 }
