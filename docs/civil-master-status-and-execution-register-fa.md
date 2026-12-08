@@ -349,8 +349,9 @@ SuiteSparse AMD 3.3.4 در مسیر C/Emscripten WASM اختیاری است. ن�
 - CI Run #2326 روی `88ca0460` موفق شد: 110 فایل تست، 774 تست پاس، 9 تست skip، typecheck و production build موفق.
 - بررسی حافظه نشان داد سقف مستقیم صریح 2000 DOF آزاد نباید عیناً برای fallback خودکار TypeScript Map-based استفاده شود.
 - commit `8b8ca638` سقف fallback خودکار را به 512 DOF آزاد محدود کرد؛ سقف 2000 فقط برای انتخاب صریح sparse-direct باقی ماند.
-- commit `0e679a9d` تست مربوط به رد fallback خودکار بالاتر از 512 DOF آزاد را اضافه کرد. این commit در زمان آخرین بررسی TypeScript validation را پاس کرده بود، ولی Unit/Integration هنوز در حال اجرا بود.
-- نتیجهٔ CI روی `88ca0460` شاهد اجرای تست جدید سقف 512 نیست؛ برای آن باید نتیجهٔ CI روی `0e679a9d` ثبت شود.
+- commit `0e679a9d` تست مربوط به رد fallback خودکار بالاتر از 512 DOF آزاد را اضافه کرد.
+- CI Run `47948750283` روی همین commit موفق شد: TypeScript validation و production bundle موفق؛ 110 فایل تست پاس، 775 تست پاس و 9 تست skip.
+- در نتیجه، تست جدید سقف 512 DOF نیز در اجرای کامل CI روی `0e679a9d` اجرا شده و موفق است.
 
 ## 10. بررسی Actions و محدودسازی حافظهٔ fallback خودکار Q4
 
@@ -390,7 +391,9 @@ SuiteSparse AMD 3.3.4 در مسیر C/Emscripten WASM اختیاری است. ن�
 
 - سند [ماتریس سازگاری الگوریتم/کلاس ماتریس (FA)](civil-solver-algorithm-compatibility-matrix-fa.md) در commit `7c50b4f3` ایجاد شد و در roadmap با commit `4be9cc9d` پیوند خورد.
 - سند، پشتیبانی اجرایی موجود را از سیاست هدف Stage 2 جدا می‌کند؛ هنوز ادعا نمی‌شود تمام قواعد کلاس ماتریس در Solver Manager enforce شده‌اند.
-- CI روی کد `0e679a9d` در زمان این ثبت: TypeScript validation موفق؛ Unit/Integration در حال اجرا؛ Production bundle هنوز شروع نشده است.
-- SuiteSparse AMD native/WASM verification روی همان commit نیز در حال اجراست.
+- CI Run [47948750283](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47948750283) روی commit `0e679a9d` موفق: 110 فایل تست، 775 تست پاس، 9 تست skip؛ TypeScript validation و production bundle موفق.
+- SuiteSparse AMD Run [47948750306](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47948750306) روی همان commit موفق: native/WASM build، integration evidence و اجرای واقعی WASM در Chromium module Worker.
+- Artifact: `16117007591`، نام `suitesparse-amd-3.3.4-wasm-0e679a9dba476d88961cd5a5df973b39a17729dc`، digest `sha256:cac5feb4883718e6a0a8d991a2eb9241a41a0839de058083a7ebc6861319c39f`، انقضا 2027-03-07.
+- Production bundle هشدار chunk بزرگ دارد: فایل اصلی JS برابر `598.92 kB` (gzip `170.53 kB`)؛ build موفق است و code-splitting به‌عنوان backlog عملکردی باقی می‌ماند.
 - چند benchmark روی commit `8b8ca638` (Inglis adaptive، Inglis DOF budget، Q4 locking، Q4 PCG-vs-Cholesky و Cook membrane) موفق شدند؛ CI آن commit به علت push بعدی لغو شد، بنابراین این benchmarkها را نباید به‌جای CI کامل تلقی کرد.
-- آخرین commit مستندات حاکم `4be9cc9d`؛ آخرین commit کد اجرایی `0e679a9d`. تنها شاخهٔ مخزن `main` است.
+- آخرین commit ثبت‌شده در `main`: `94e3ff7d8ea7f9fdd73d240276247643d5760e86`؛ کد اجرایی بررسی‌شده `0e679a9dba476d88961cd5a5df973b39a17729dc`. تنها شاخهٔ مخزن `main` است.
