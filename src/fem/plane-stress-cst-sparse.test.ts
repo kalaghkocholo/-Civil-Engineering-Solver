@@ -52,6 +52,11 @@ function largeRectangularPatch(divisions: number): PlaneStressCSTModel {
 }
 
 describe("Sparse plane-stress CST solver", () => {
+  it("rejects sparse CST before allocating stiffness row Maps when memory preflight fails", () => {
+    expect(() => solvePlaneStressCSTSparse(patchModel(), { maxMemoryBytes: 1 }))
+      .toThrow(/resource preflight rejected the solve before sparse matrix assembly/);
+  });
+
   it("matches the dense solver for an affine constant-strain patch", () => {
     const model = patchModel();
     const dense = solvePlaneStressCST(model);
