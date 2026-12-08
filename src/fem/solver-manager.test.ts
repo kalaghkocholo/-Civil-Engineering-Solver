@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PlaneStressCSTModel, PlaneStressQ4Model } from "../domain/model";
-import { chooseLinearSolverBackend, CSTResourceLimitError, Q4ResourceLimitError, solveCSTWithManagedSolver, solveQ4WithManagedSolver, solveQ4WithManagedSolverAsync } from "./solver-manager";
+import { chooseLinearSolverBackend, Q4ResourceLimitError, solveCSTWithManagedSolver, solveQ4WithManagedSolver, solveQ4WithManagedSolverAsync } from "./solver-manager";
+import { CSTResourceLimitError } from "./cst-resource-budget";
 
 const material = { id: "mat", E: 200e9, nu: 0.3, thickness: 0.01 };
 
