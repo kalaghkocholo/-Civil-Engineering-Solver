@@ -23,6 +23,6 @@ Civil is a research and development project. It has not been qualified for safet
 
 Do not commit credentials, API tokens, private keys, environment files, customer data, or confidential project files. Use the hosting provider's encrypted secret store for runtime credentials. See [SECURITY.md](SECURITY.md) for reporting security issues.
 
-## Scope of this repository
+## Repository visibility
 
-This repository is the software implementation and automated verification surface. Internal research notes, unpublished validation datasets, detailed development plans, and non-public design records are not intended as public documentation.
+This repository currently contains internal development records, research notes, benchmark evidence, and CI artifacts. Keep it private until a separate release review has removed or relocated those materials and the complete Git history and retained artifacts have been reviewed. Removing a file from the latest commit does not remove it from earlier commits.
