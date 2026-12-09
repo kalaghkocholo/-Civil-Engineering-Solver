@@ -10,13 +10,17 @@ export const L_SHAPE_WILLIAMS_STRESS_SLOPE_270 = L_SHAPE_WILLIAMS_LAMBDA_270-1;
 export type LShapeOptions={halfWidth?:number;E?:number;nu?:number;thickness?:number;imposedStrain?:number};
 export type LShapeLevel={elementFormulation:Q4ElementFormulation;divisionsPerSide:number;h:number;nodes:number;elements:number;dofs:number;
   iterations:number;relativeResidual:number;forceBalanceRelative:number;solveTimeMs:number;
-  pathSamples:{radius:number;targetX:number;targetY:number;gaussX:number;gaussY:number;samplingDistance:number;maximumPrincipalStress:number}[];
+  pathSamples:{radius:number;targetX:number;targetY:number;gaussX:number;gaussY:number;samplingDistance:number;maximumPrincipalStress:number;stressX:number;stressY:number;shearXY:number}[];
 };
+type LShapePowerLawFit={order:number;amplitude:number;background:number;rSquared:number;rootMeanSquareError:number;differenceFromWilliams:number};
+
 export type LShapeStudy={
   elementFormulation:Q4ElementFormulation;
   levels:LShapeLevel[];
   radialStressFit:{order:number;rSquared:number;levels:number;fittedErrors:number[];differenceFromWilliams:number}|null;
-  radialStressPowerLawFit:{order:number;amplitude:number;background:number;rSquared:number;rootMeanSquareError:number;differenceFromWilliams:number}|null;
+  radialStressPowerLawFit:LShapePowerLawFit|null;
+  stressComponentFits:{sigmaXMagnitude:LShapePowerLawFit|null;sigmaYMagnitude:LShapePowerLawFit|null;
+    tauXYMagnitude:LShapePowerLawFit|null;maximumPrincipalStress:LShapePowerLawFit|null};
   meshConvergence:{radius:number;relativeDifferenceFromFinest:number[]}[];
   theoretical:{wedgeAngleDegrees:270;displacementExponent:number;stressExponent:number};
   interpretation:string[];
@@ -73,14 +77,15 @@ function runLevel(options:LShapeOptions,n:number,radii:number[],elementFormulati
   const result=solveQ4_2DSparse(model,"plane-stress",{tolerance:1e-9,preconditioner:"ichol0",elementFormulation});
   const solveTimeMs=performance.now()-solveStartedAt;
   const nodeById=new Map(model.nodes.map(node=>[node.id,node]));
-  const points:{x:number;y:number;stress:number}[]=[];
+  const points:{x:number;y:number;sx:number;sy:number;txy:number;maximumPrincipalStress:number}[]=[];
   for(const element of model.elements){
     const vertices=element.nodes.map(id=>nodeById.get(id)!);
     for(const gp of result.elements[element.id].integrationPoints){
       const shape=q4ShapeFunctions(gp.xi,gp.eta);
       points.push({x:shape.reduce((sum,v,i)=>sum+v*vertices[i].x,0),
         y:shape.reduce((sum,v,i)=>sum+v*vertices[i].y,0),
-        stress:principalMaximum(gp.stress.sx,gp.stress.sy,gp.stress.txy)});
+        sx:gp.stress.sx,sy:gp.stress.sy,txy:gp.stress.txy,
+        maximumPrincipalStress:principalMaximum(gp.stress.sx,gp.stress.sy,gp.stress.txy)});
     }
   }
   const pathSamples=radii.map(radius=>{
@@ -89,7 +94,8 @@ function runLevel(options:LShapeOptions,n:number,radii:number[],elementFormulati
     for(const point of points){const d=Math.hypot(point.x-targetX,point.y-targetY);if(d<distance){nearest=point;distance=d;}}
     if(!nearest)throw new Error("L-shaped study has no Gauss-point samples.");
     return {radius,targetX,targetY,gaussX:nearest.x,gaussY:nearest.y,samplingDistance:distance,
-      maximumPrincipalStress:Math.abs(nearest.stress)};
+      maximumPrincipalStress:Math.abs(nearest.maximumPrincipalStress),
+      stressX:nearest.sx,stressY:nearest.sy,shearXY:nearest.txy};
   });
   return {elementFormulation,divisionsPerSide:n,h:2*half/n,nodes:model.nodes.length,elements:model.elements.length,dofs:2*model.nodes.length,
     iterations:result.solver.iterations,relativeResidual:result.solver.relativeResidual,solveTimeMs,
@@ -97,10 +103,10 @@ function runLevel(options:LShapeOptions,n:number,radii:number[],elementFormulati
     pathSamples};
 }
 
-function fitRadialStressWithBackground(samples:{radius:number;maximumPrincipalStress:number}[]):LShapeStudy["radialStressPowerLawFit"]{
+function fitRadialSeriesWithBackground(samples:{radius:number;value:number}[]):LShapePowerLawFit|null{
   if(samples.length<4||samples.some(sample=>!Number.isFinite(sample.radius)||sample.radius<=0
-    ||!Number.isFinite(sample.maximumPrincipalStress)||sample.maximumPrincipalStress<=0))return null;
-  const values=samples.map(sample=>sample.maximumPrincipalStress);
+    ||!Number.isFinite(sample.value)||sample.value<=0))return null;
+  const values=samples.map(sample=>sample.value);
   const mean=values.reduce((sum,value)=>sum+value,0)/values.length;
   const totalSquares=values.reduce((sum,value)=>sum+(value-mean)**2,0);
   if(totalSquares<=0)return null;
@@ -149,10 +155,18 @@ export function runLShapeSingularityStudy(options:LShapeOptions={},resolutions:n
     try{radialStressFit=computeObservedOrder(fineSamples.map(s=>s.radius),fineSamples.map(s=>s.maximumPrincipalStress));}
     catch{radialStressFit=null;}
   }
-  const radialStressPowerLawFit=fitRadialStressWithBackground(fineSamples);
+  const radialStressPowerLawFit=fitRadialSeriesWithBackground(fineSamples.map(sample=>({
+    radius:sample.radius,value:sample.maximumPrincipalStress
+  })));
+  const stressComponentFits={
+    sigmaXMagnitude:fitRadialSeriesWithBackground(fineSamples.map(sample=>({radius:sample.radius,value:Math.abs(sample.stressX)}))),
+    sigmaYMagnitude:fitRadialSeriesWithBackground(fineSamples.map(sample=>({radius:sample.radius,value:Math.abs(sample.stressY)}))),
+    tauXYMagnitude:fitRadialSeriesWithBackground(fineSamples.map(sample=>({radius:sample.radius,value:Math.abs(sample.shearXY)}))),
+    maximumPrincipalStress:radialStressPowerLawFit
+  };
   return {elementFormulation,levels,radialStressFit:radialStressFit?{...radialStressFit,
       differenceFromWilliams:radialStressFit.order-L_SHAPE_WILLIAMS_STRESS_SLOPE_270}:null,
-    radialStressPowerLawFit,
+    radialStressPowerLawFit,stressComponentFits,
     meshConvergence,theoretical:{wedgeAngleDegrees:270,displacementExponent:L_SHAPE_WILLIAMS_LAMBDA_270,
       stressExponent:L_SHAPE_WILLIAMS_STRESS_SLOPE_270},
     interpretation:[
