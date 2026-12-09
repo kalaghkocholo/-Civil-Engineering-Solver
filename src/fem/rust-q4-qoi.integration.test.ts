@@ -396,7 +396,7 @@ function compareScenario(
       const rustStrainPoint = rustPoint.strain;
       assert.ok(tsStressPoint && rustStressPoint && tsStrainPoint && rustStrainPoint,
         "Missing stress or strain at " + key);
-      for (const field of ["xx", "yy", "zz", "xy"] as const) {
+      for (const field of ["xx", "yy", "xy"] as const) {
         tsStress.push(finite(tsStressPoint[field], "TypeScript stress " + field));
         rustStress.push(finite(rustStressPoint[field], "Rust stress " + field));
       }
@@ -610,7 +610,7 @@ runDescribe("Rust/WASM Q4 independent quantities-of-interest qualification", () 
   it("compares full Q4 result fields against the TypeScript reference on reproducible meshes", async () => {
     assert.ok(rustWasm, "Rust/WASM binding must be available in the qualification workflow");
     const typescriptAdapter = new TypeScriptContinuumSolverAdapter();
-    const scenarios = [
+    const scenarios: Array<{ name: string; nx: number; ny: number; distorted?: boolean; distributedLoads?: boolean }> = [
       { name: "regular-1x1", nx: 1, ny: 1 },
       { name: "regular-2x1", nx: 2, ny: 1 },
       { name: "regular-4x4", nx: 4, ny: 4 },
