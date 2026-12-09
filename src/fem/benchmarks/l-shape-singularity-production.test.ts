@@ -74,14 +74,51 @@ describe("production L-shape Q4 formulation evidence", () => {
       });
       return [formulation, { samples, changesFromFiveSamples }];
     }));
+    // Mesh-size sensitivity: retain fixed physical radii and compare the prior 64 mesh
+    // against two finer meshes. Solver cost is recorded as observed wall time, not a portable benchmark.
+    const meshSensitivityResolutions = [64, 80, 96];
+    const meshSensitivity = Object.fromEntries(formulations.map(formulation => {
+      const meshStudy = runLShapeSingularityStudy(input, meshSensitivityResolutions, radii, formulation);
+      expect(meshStudy.levels).toHaveLength(meshSensitivityResolutions.length);
+      expect(meshStudy.levels.every(level =>
+        level.relativeResidual <= 1e-9
+        && Number.isFinite(level.forceBalanceRelative)
+        && Number.isFinite(level.solveTimeMs)
+        && level.solveTimeMs > 0
+      )).toBe(true);
+      expect(meshStudy.meshConvergence).toHaveLength(radii.length);
+      expect(meshStudy.meshConvergence.every(item =>
+        item.relativeDifferenceFromFinest.length === meshSensitivityResolutions.length
+        && item.relativeDifferenceFromFinest.every(Number.isFinite)
+      )).toBe(true);
+      return [formulation, {
+        resolutions: meshSensitivityResolutions,
+        levels: meshStudy.levels.map(level => ({
+          divisionsPerSide: level.divisionsPerSide,
+          h: level.h,
+          nodes: level.nodes,
+          elements: level.elements,
+          dofs: level.dofs,
+          iterations: level.iterations,
+          relativeResidual: level.relativeResidual,
+          forceBalanceRelative: level.forceBalanceRelative,
+          solveTimeMs: level.solveTimeMs,
+          maximumSamplingDistance: Math.max(...level.pathSamples.map(sample => sample.samplingDistance)),
+          maximumSamplingDistanceOverH: Math.max(...level.pathSamples.map(sample => sample.samplingDistance)) / level.h
+        })),
+        meshConvergence: meshStudy.meshConvergence,
+        radialStressPowerLawFit: meshStudy.radialStressPowerLawFit
+      }];
+    }));
     const evidence = {
-      schemaVersion: 4,
+      schemaVersion: 5,
       gitCommit: process.env.GITHUB_SHA ?? "local",
       benchmark: "270-degree traction-free re-entrant corner",
       input,
       resolutions,
       radii,
       radialSamplingSensitivity,
+      meshSensitivity,
       theoreticalStressSlope: L_SHAPE_WILLIAMS_STRESS_SLOPE_270,
       studies,
       interpretation: [
@@ -91,6 +128,8 @@ describe("production L-shape Q4 formulation evidence", () => {
         "The singular corner peak is not used as a convergence quantity.",
         "Radial sample-count sensitivity compares 5, 6, and 7 uniformly spaced physical radii over the same interval and mesh levels for each Q4 formulation; fit-parameter changes and nearest-Gauss-point sampling offsets are recorded.",
         "Unique Gauss-point counts and maximum sampling offsets must be inspected alongside fit changes because denser target radii do not guarantee denser independent FE stress samples.",
+        "Mesh-size sensitivity compares 64, 80, and 96 divisions per side at fixed physical radii; node, element, DOF, iteration, residual, force-balance, sampling-offset, and observed solve-time data are recorded.",
+        "Observed solve times are environment-dependent cost indicators and are not portable performance guarantees.",
         "This is numerical Q4 evidence with a Williams asymptotic reference, not a full-field exact solution or experimental validation."
       ]
     };
