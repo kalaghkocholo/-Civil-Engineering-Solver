@@ -509,11 +509,14 @@ def main():
 
     total_force_scale = math.hypot(applied_force_x, applied_force_y)
     relative_force_balance = math.hypot(calculix_force_x, calculix_force_y) / max(total_force_scale, 1e-30)
-    if relative_force_balance > 1e-8:
-        raise RuntimeError(f"CalculiX relative force balance {relative_force_balance:.3e} exceeds 1e-8")
+    force_balance_passed = relative_force_balance <= 1e-8
 
     summary = {
-        "status": "PASS" if all(row["normalizedDifference"] <= 1.0 for row in comparisons) else "FAIL",
+        "status": "PASS" if (
+            all(row["normalizedDifference"] <= 1.0 for row in comparisons)
+            and force_balance_passed
+        ) else "FAIL",
+        "forceBalanceCriterionPassed": force_balance_passed,
         "qualification": "matched multi-element Q4/CPS4 plane-stress differential check",
         "civilEngine": "TypeScript solveQ4_2D standard Q4, full 2x2 Gauss integration",
         "externalEngine": "CalculiX CPS4 plane-stress, full integration",
@@ -542,6 +545,10 @@ def main():
     summary_path = HERE / f"{job}_summary.json"
     summary_path.write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary, indent=2))
+    if not force_balance_passed:
+        raise RuntimeError(
+            f"CalculiX relative force balance {relative_force_balance:.3e} exceeds 1e-8"
+        )
     failed = [row for row in comparisons if row["normalizedDifference"] > 1.0]
     if failed:
         worst = max(failed, key=lambda row: row["normalizedDifference"])
