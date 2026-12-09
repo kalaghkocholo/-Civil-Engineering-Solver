@@ -231,6 +231,47 @@ describe("Sparse Q4 continuum solver", () => {
     expect(result.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
   });
 
+  it.each(["standard", "pian-sumihara", "eas5"] as const)(
+    "preserves a strongly distorted affine patch in the sparse %s formulation",
+    elementFormulation => {
+      const coordinates = [
+        [0, 0], [1, 0], [2, 0],
+        [0, 1], [1.35, 0.8], [2, 1],
+        [0, 2], [1, 2], [2, 2]
+      ];
+      const nodes = coordinates.map(([x, y], index) => ({ id: `SD${index}`, x, y }));
+      const id = (i: number, j: number) => `SD${j * 3 + i}`;
+      const elements: PlaneStressQ4Model["elements"] = [];
+      for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
+        elements.push({
+          id: `SDQ${j * 2 + i}`,
+          nodes: [id(i, j), id(i + 1, j), id(i + 1, j + 1), id(i, j + 1)],
+          material: "mat"
+        });
+      }
+      const model: PlaneStressQ4Model = {
+        nodes, elements, materials: [{ id: "mat", E, nu, thickness }], loads: [],
+        supports: nodes.filter(node => node.x === 0 || node.x === 2 || node.y === 0 || node.y === 2)
+          .map(node => ({ node: node.id, ...affine(node.x, node.y) }))
+      };
+      const result = solveQ4_2DSparse(model, "plane-stress", {
+        tolerance: 1e-10, elementFormulation
+      });
+      const centre = nodes.find(node => node.id === "SD4")!;
+      expect(result.elementFormulation).toBe(elementFormulation);
+      expect(result.displacement[centre.id].ux).toBeCloseTo(affine(centre.x, centre.y).ux, 9);
+      expect(result.displacement[centre.id].uy).toBeCloseTo(affine(centre.x, centre.y).uy, 9);
+      expect(result.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
+      expect(result.forceBalance.resultant).toBeLessThan(1e-3);
+      expect(Math.abs(result.momentBalance.residual)).toBeLessThan(1e-3);
+      for (const element of Object.values(result.elements)) for (const point of element.integrationPoints) {
+        expect(point.strain.ex).toBeCloseTo(1e-4, 9);
+        expect(point.strain.ey).toBeCloseTo(-2e-4, 9);
+        expect(point.strain.gammaXY).toBeCloseTo(3e-4, 9);
+      }
+    }
+  );
+
   it("checks rigid-body restraints with component-local length scales", () => {
     const model: PlaneStressQ4Model = {
       nodes: [
@@ -262,6 +303,15 @@ describe("Sparse Q4 continuum solver", () => {
       .toThrow(/isolated nodes/);
     expect(() => solveQ4_2DSparse(model, "plane-stress", { tolerance: 0 })).toThrow(/tolerance/);
     expect(() => solveQ4_2DSparse(model, "plane-stress", { maxIterations: 0 })).toThrow(/maxIterations/);
+  });
+
+  it("rejects a remaining rotational rigid-body mode even when two translations are restrained", () => {
+    const model = rectangularPatch(1);
+    const supports = [
+      { node: "N0_0", ux: 0, uy: null },
+      { node: "N1_0", ux: 0, uy: null }
+    ];
+    expect(() => solveQ4_2DSparse({ ...model, supports })).toThrow(/rigid-body modes/);
   });
 
   it("matches dense and sparse plane-strain Q4 stress and reaction results", () => {
