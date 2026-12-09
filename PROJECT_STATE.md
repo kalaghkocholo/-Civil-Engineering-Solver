@@ -77,12 +77,14 @@ Known recent repository work:
 - This passing workflow is not, by itself, proof that all requested sensitivity studies are complete.
 
 When this workstream is reactivated, proceed in this order:
-1. **LSTRESS-01 — Radial sampling stability: ACTIVE.** Increase radial sample count and quantify changes in fitted order, amplitude, background, R², and RMSE.
-   - Implementation commit: `9f88fe6df59508c93612d52e816373195e79c384` adds a 5/6/7-point sensitivity comparison for standard, Pian–Sumihara, and EAS5 on the same `[0.05, 0.24]` radial interval and mesh levels `[32, 48, 64]`.
-   - Follow-up commit: `13280a80c28049aff88a0855f81a5cc1998a8b1b` documents the need to inspect unique Gauss-point counts and sampling offsets alongside fit changes.
-   - Workflow run `48334266642` on commit `13280a80c28049aff88a0855f81a5cc1998a8b1b` was **IN PROGRESS** at the time of this state update. Do not mark this task complete until the job is green and the JSON artifact is inspected.
-   - Existing baseline evidence: run `48323607720` on code commit `8520ac8069dde0b024bb4351029934c65bdfa8ed` passed with five near-corner radii and all three formulations. It did not test sample-count stability.
-2. **LSTRESS-02 — Mesh-size sensitivity: QUEUED.** Compare the current 64-resolution study with finer meshes; record convergence and cost.
+1. **LSTRESS-01 — Radial sampling stability: DONE.**
+   - Implementation: `9f88fe6df59508c93612d52e816373195e79c384`; raw stress sample recording: `20e608391b720900b958126f111e23198cc17a3b`.
+   - Dedicated workflow run [48334643504](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48334643504) on code commit `20e608391b720900b958126f111e23198cc17a3b`: **SUCCESS**; artifact ID `16300383911` inspected.
+   - Compared 5, 6, and 7 uniformly spaced radial points for Standard, Pian–Sumihara, and EAS5, on mesh levels `[32, 48, 64]` and the fixed interval `[0.05, 0.24]`.
+   - Finding: fit is **not stable** as sample count increases. The fitted exponent moves toward zero at 6 points; amplitude/background become very large and opposite-signed; R² drops and RMSE rises roughly 10–13×. All target points mapped to distinct Gauss points (5/6/7 unique), with maximum sampling offset about `0.31h`–`0.32h`.
+   - Full Persian report: `docs/l-shape-radial-sampling-study-fa.md` (commit `45ee3ec4fdf2d0b23b6c9899bb16028341e3e072`).
+   - General CI run `48334643171` on code commit `20e608391b720900b958126f111e23198cc17a3b` was still running when this update was prepared; dedicated L-shape evidence is green.
+2. **LSTRESS-02 — Mesh-size sensitivity: ACTIVE.** Compare the current 64-resolution study with finer meshes; record convergence and cost.
 3. **LSTRESS-03 — Stress-component separation: QUEUED.** Examine relevant stress components independently and establish whether the apparent fit is driven only by maximum principal stress.
 4. Summarize evidence and limitations before recommending any formulation/default change.
 
@@ -95,7 +97,7 @@ Do not change the default Q4 formulation until the evidence supports it and the 
 - Rust/WASM is experimental and must remain isolated until qualification gates are satisfied.
 - The Rust/WASM JSON contract mapping for `edgeTractions` and `bodyForces` was already implemented and tested in earlier work; do not repeat that fix absent a regression.
 - The current L-shape study includes a background-adjusted radial power-law fit and corresponding evidence assertions (see the code baseline commit above).
-- The radial-sampling sensitivity experiment is implemented but remains unverified until workflow run `48334266642` completes and its artifact is reviewed.
+- LSTRESS-01 radial-sampling sensitivity is complete and its dedicated workflow artifact has been inspected; see `docs/l-shape-radial-sampling-study-fa.md`.
 
 ## 6. Session start protocol
 
@@ -121,4 +123,5 @@ Before ending a work session or moving to a new conversation:
 - 2026-12-09: Initial central project-state register created from live GitHub main head and verified workflow records. Register creation commit: `d7fd3fb7e92da2c30f28af8c3ca018da79ecfaf0`. No solver/application code changed.
 - 2026-12-09: Clarified that the recorded code baseline is the pre-register application commit; the live `main` HEAD must always be fetched because every state-register update itself creates a new commit.
 - 2026-12-09: By explicit user approval, switched the single ACTIVE workstream from Rust/WASM qualification to L-shape stress-fit study. Rust/WASM work is preserved as QUEUED / PAUSED.
-- 2026-12-09: Added radial sample-count sensitivity experiment for 5, 6, and 7 radial points across standard, Pian–Sumihara, and EAS5 Q4 formulations; workflow run `48334266642` was still running when this entry was prepared.
+- 2026-12-09: Added radial sample-count sensitivity experiment for 5, 6, and 7 radial points across standard, Pian–Sumihara, and EAS5 Q4 formulations. Run `48334266642` succeeded on the initial evidence version; final raw-sample evidence run `48334643504` also succeeded, and its artifact was inspected. LSTRESS-01 marked DONE; LSTRESS-02 set ACTIVE.
+- 2026-12-09: Added Persian report `docs/l-shape-radial-sampling-study-fa.md` documenting LSTRESS-01 method, numerical results, limitations, and next steps.
