@@ -17,5 +17,5 @@ export default defineConfig({
     manifest: "manifest.json",
     ...(smokeBuildInputs ? { rollupOptions: { input: smokeBuildInputs } } : {})
   },
-  test: { environment: "node", include: ["src/**/*.test.ts"] }
+  test: { environment: "node", include: ["src/**/*.test.ts", "scripts/**/*.test.ts"] }
 });
