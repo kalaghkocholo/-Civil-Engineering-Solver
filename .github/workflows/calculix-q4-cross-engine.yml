@@ -6,6 +6,7 @@ on:
     paths:
       - "verification/calculix/q4-cross-engine/**"
       - "src/fem/benchmarks/calculix-q4-patch.test.ts"
+      - "src/fem/benchmarks/calculix-q4-cantilever-bending.test.ts"
       - ".github/workflows/calculix-q4-cross-engine.yml"
   workflow_dispatch:
 
@@ -29,10 +30,14 @@ jobs:
           cache: npm
       - name: Install application dependencies
         run: npm ci
-      - name: Emit the Civil TypeScript Q4 reference from the shared model
+      - name: Emit matched TypeScript Q4 reference models
         run: |
-          npm test -- src/fem/benchmarks/calculix-q4-patch.test.ts --silent=false 2>&1 | tee "${RUNNER_TEMP}/civil-q4-reference.log"
-          python3 - "${RUNNER_TEMP}/civil-q4-reference.log" "${RUNNER_TEMP}/civil-q4-typescript-reference.json" <<'PY'
+          emit_reference() {
+            local test_file="$1"
+            local output_file="$2"
+            local log_file="$3"
+            npm test -- "$test_file" --silent=false 2>&1 | tee "$log_file"
+            python3 - "$log_file" "$output_file" <<'PY'
           import json, sys
           from pathlib import Path
           prefix = "CIVIL_Q4_CALCULIX_REFERENCE_JSON="
@@ -41,16 +46,23 @@ jobs:
           if payload is None:
               raise SystemExit("TypeScript Q4 reference JSON was not emitted by the test.")
           reference = json.loads(payload)
-          Path(sys.argv[2]).write_text(json.dumps(reference, indent=2) + "\n")
+          Path(sys.argv[2]).write_text(json.dumps(reference, indent=2) + "\\n")
           PY
+          }
+          emit_reference src/fem/benchmarks/calculix-q4-patch.test.ts "${RUNNER_TEMP}/civil-q4-patch-reference.json" "${RUNNER_TEMP}/civil-q4-patch-reference.log"
+          emit_reference src/fem/benchmarks/calculix-q4-cantilever-bending.test.ts "${RUNNER_TEMP}/civil-q4-bending-reference.json" "${RUNNER_TEMP}/civil-q4-bending-reference.log"
       - name: Install CalculiX
         run: |
           sudo apt-get update
           sudo apt-get install -y calculix-ccx
-      - name: Run matched CalculiX CPS4 comparison
+      - name: Run matched CalculiX CPS4 comparisons
         run: |
           python3 verification/calculix/q4-cross-engine/run_calculix_q4_patch.py \
-            --typescript-reference "${{ runner.temp }}/civil-q4-typescript-reference.json"
+            --typescript-reference "${{ runner.temp }}/civil-q4-patch-reference.json" \
+            --job-name civil_q4_cps4_uniaxial_patch
+          python3 verification/calculix/q4-cross-engine/run_calculix_q4_patch.py \
+            --typescript-reference "${{ runner.temp }}/civil-q4-bending-reference.json" \
+            --job-name civil_q4_cps4_cantilever_bending
       - name: Upload matched Q4 cross-engine evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -62,7 +74,7 @@ jobs:
             verification/calculix/q4-cross-engine/*.frd
             verification/calculix/q4-cross-engine/*.dat
             verification/calculix/q4-cross-engine/*.sta
-            verification/calculix/q4-cross-engine/typescript_reference.json
-            verification/calculix/q4-cross-engine/calculix_q4_cross_engine_summary.json
+            verification/calculix/q4-cross-engine/*_typescript_reference.json
+            verification/calculix/q4-cross-engine/*_summary.json
           if-no-files-found: warn
           retention-days: 30

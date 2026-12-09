@@ -225,12 +225,15 @@ def compare(name, calculix, civil, absolute_tolerance, relative_tolerance, rows)
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--typescript-reference", required=True)
+    parser.add_argument("--job-name", default="civil_q4_cps4_uniaxial_patch")
     args = parser.parse_args()
+    if not re.fullmatch(r"[a-z0-9_]+", args.job_name):
+        raise SystemExit("--job-name must contain only lowercase letters, digits and underscores")
     reference_path = Path(args.typescript_reference)
     reference = json.loads(reference_path.read_text())
-    (HERE / "typescript_reference.json").write_text(json.dumps(reference, indent=2) + "\n")
+    job = args.job_name
+    (HERE / f"{job}_typescript_reference.json").write_text(json.dumps(reference, indent=2) + "\n")
     deck, node_ids = build_deck(reference)
-    job = "civil_q4_cps4_uniaxial_patch"
     (HERE / f"{job}.inp").write_text(deck)
 
     if not shutil.which("ccx"):
@@ -506,7 +509,7 @@ def main():
         "maximumNormalizedDifference": max(row["normalizedDifference"] for row in comparisons),
         "interpretation": "This is a matched linear-elastic patch differential check, not experimental validation or broad commercial-solver qualification.",
     }
-    summary_path = HERE / "calculix_q4_cross_engine_summary.json"
+    summary_path = HERE / f"{job}_summary.json"
     summary_path.write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary, indent=2))
 
