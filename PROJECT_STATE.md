@@ -34,11 +34,35 @@ Repository references:
 - [README](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/blob/main/README.md)
 - [Code baseline commit](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/8520ac8069dde0b024bb4351029934c65bdfa8ed)
 
-## 3. Active workstream — Rust/WASM qualification gate
+## 3. Active workstream — Sketch-to-Engineering-Model (SKETCH-00)
 
-**Status: ACTIVE again after completion of the three planned L-shape studies on 2026-12-09.**
+**Status: ACTIVE by explicit user priority decision on 2026-12-09.**
 
-The L-shape priority switch is complete. Rust/WASM remains experimental and isolated; do not promote it to production. Resume the qualification sequence below.
+The user has prioritized a mobile-first freehand drawing workflow: the user sketches geometry, nodes, loads, supports, dimensions and annotations with finger/stylus; Civil proposes interpretations with uncertainty, builds an editable engineering model, validates it independently, obtains explicit approval, and only then allows FEM solve. Research and phased acceptance plan: `docs/civil-sketch-to-engineering-model-roadmap-fa.md`.
+
+Current phase: SKETCH-00 — architecture, domain scope and versioned data contracts. No sketch recognition feature has been implemented or qualified yet. Preserve TypeScript as production/reference solver; Rust/WASM remains experimental and isolated.
+
+### Research basis and design constraints
+- Joffe et al. (2024), Sensors 24(9), 2923: four-stage hand-drawn structural sketch pipeline; their reported end-to-end fully correct result was 45.0% despite stronger component-level scores. This supports human review and end-to-end graph metrics, not autonomous solve from raw sketches.
+- Jamieson et al. (2024), Artificial Intelligence Review 57, 136: symbol, text and connectivity extraction are distinct problems; dataset scarcity, class imbalance, annotation and topology are key challenges.
+- SketchGraphs (15M parametric CAD sketches) can inform geometric constraints but is not a structural freehand symbol dataset. Quick, Draw! is generic doodle data, not a substitute for structural engineering annotation.
+- Architecture: immutable stroke capture + recognition hypotheses + versioned engineering graph + deterministic validation + explicit user approval + existing solver adapter. Recognition must never directly call the solver.
+
+### SKETCH-00 acceptance
+- Define stable schemas for SketchDocument, Stroke, RecognitionHypothesis, EngineeringEntity, Relation, ReviewState, ValidationIssue and ModelRevision.
+- Preserve source strokes and provenance; separate sketch geometry from analytical idealization.
+- Every hypothesis has confidence/source model/version and review status; confidence is not treated as calibrated engineering correctness without evidence.
+- Any post-approval model edit invalidates approval; solve is blocked until validation passes and the exact revision is approved.
+- Create traceability from each first-phase symbol to a canonical Civil model type and a supported solver path.
+
+### Execution sequence
+SKETCH-00 architecture/contracts (ACTIVE) → SKETCH-01 mobile freehand canvas → SKETCH-02 geometric primitives/topology → SKETCH-03 dedicated annotated dataset → SKETCH-04 symbols/OCR/relations → SKETCH-05 correction workspace → SKETCH-06 validation/approval gate → SKETCH-07 restricted solver integration → SKETCH-08 continuum/complex geometry. Exact metrics and test gates are in the roadmap document.
+
+## 4. Queued workstream — Rust/WASM qualification gate
+
+**Status: QUEUED / PAUSED by explicit user priority decision on 2026-12-09.**
+
+Rust/WASM remains experimental and isolated; do not promote it to production. Resume the qualification sequence below after the sketch-to-model work reaches an agreed checkpoint.
 
 Objective: close the end-to-end qualification sequence in the agreed order. Do not jump ahead or start a parallel workstream.
 
@@ -73,7 +97,7 @@ Objective: close the end-to-end qualification sequence in the agreed order. Do n
 - Acceptance: define the quantities of interest, reference source/method, mesh sizes, tolerances, and reproducible artifacts before interpreting results. Separate verification from validation; report numerical differences rather than claiming universal accuracy.
 - Record each benchmark and its evidence artifact/commit.
 
-## 4. Completed workstream — L-shape stress-fit study
+## 5. Completed workstream — L-shape stress-fit study
 
 **Status: DONE for the three originally planned studies, completed on 2026-12-09 by explicit user priority decision.** The L-shape workstream is no longer ACTIVE; Rust/WASM qualification is now the single ACTIVE workstream.
 
@@ -105,7 +129,7 @@ When this workstream is reactivated, proceed in this order:
 
 Do not change the default Q4 formulation until the evidence supports it and the decision is explicitly reviewed.
 
-## 5. Completed / established decisions
+## 6. Completed / established decisions
 
 - Main-only workflow; no unnecessary branches.
 - TypeScript remains the production/reference solver.
@@ -116,7 +140,7 @@ Do not change the default Q4 formulation until the evidence supports it and the 
 - LSTRESS-02 mesh-size sensitivity is complete on 64/72/80 meshes; its dedicated workflow artifact has been inspected; see `docs/l-shape-mesh-sensitivity-study-fa.md`.
 - LSTRESS-03 stress-component separation is complete; signed components and magnitude fits are documented in `docs/l-shape-stress-component-study-fa.md`.
 
-## 6. Session start protocol
+## 7. Session start protocol
 
 At the start of every Civil work session:
 1. Fetch this file from `main`.
@@ -126,7 +150,7 @@ At the start of every Civil work session:
 5. State the active task and its acceptance criteria before acting.
 6. If the user's request explicitly changes priority, update this file's workstream statuses and explain the change; otherwise continue the current ACTIVE task.
 
-## 7. Session close / handoff protocol
+## 8. Session close / handoff protocol
 
 Before ending a work session or moving to a new conversation:
 1. Update this file on `main` with completed work, exact evidence, failures, and remaining work.
@@ -135,7 +159,7 @@ Before ending a work session or moving to a new conversation:
 4. Set exactly one next ACTIVE task.
 5. Include a short handoff statement in the final response: active task ID, last verified commit, evidence, and exact next action.
 
-## 8. Change log
+## 9. Change log
 
 - 2026-12-09: Initial central project-state register created from live GitHub main head and verified workflow records. Register creation commit: `d7fd3fb7e92da2c30f28af8c3ca018da79ecfaf0`. No solver/application code changed.
 - 2026-12-09: Clarified that the recorded code baseline is the pre-register application commit; the live `main` HEAD must always be fetched because every state-register update itself creates a new commit.
@@ -158,3 +182,5 @@ Before ending a work session or moving to a new conversation:
 - 2026-12-09: By explicit user approval, created a temporary Vercel share link for Production deployment `dpl_2TXoMkEYkhtthB9j5kA8X6njCXKX` (`https://civil-ifm2n1gdn-kalaghkochak-9847.vercel.app`). Vercel reported expiry `12/10/2026, 4:38:49 PM`; bearer token deliberately omitted from this public state file. Authenticated fetches returned HTTP 200 for `/`, `/manifest.webmanifest`, `/assets/index-kNBbaAiO.js`, and `/assets/index-DncoDv5E.css`. Root HTML and PWA manifest are consistent with Civil app shell. This is a static delivery smoke check only; no interactive browser rendering or FEM solve has yet been verified. RUST-VERCEL-02 remains ACTIVE pending interactive browser smoke test. No SSO/protection settings changed.
 
 - 2026-12-09: Fixed the CST rectangular-mesh replacement confirmation path in `src/PlaneStressWorkspace.tsx` on `main` (commit `61d6cd0d424c5dd2e3d8ae16a5407956584dd4fe`). Replaced the browser-native `window.confirm` with an explicit in-app Confirm/Cancel state so the replacement action can be repeated reliably in mobile Safari; the destructive warning remains explicit and cancellation leaves the current model untouched. The production deployment for this commit (`dpl_97pLiX2EZF2YePB7JTtPAh1hToJd`, `https://civil-kcykym1ci-kalaghkochak-9847.vercel.app`) was observed in **BUILDING** state; no live interaction test or CI result has yet been verified. Treat this as a targeted UI fix awaiting build completion and user-side repeat-click verification; no solver algorithms or defaults changed.
+
+- 2026-12-09: By explicit user priority decision, paused the Rust/WASM production qualification sequence as QUEUED and made SKETCH-00 the single ACTIVE workstream. Added `docs/civil-sketch-to-engineering-model-roadmap-fa.md`, grounded in initial literature review and current Civil architecture. No recognition/UI/solver code changed in this planning checkpoint. Next action: define versioned sketch/engineering-graph contracts and traceability, then build the mobile-first capture canvas as SKETCH-01.
