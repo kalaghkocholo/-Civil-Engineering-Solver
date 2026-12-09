@@ -9,7 +9,7 @@ export const L_SHAPE_WILLIAMS_STRESS_SLOPE_270 = L_SHAPE_WILLIAMS_LAMBDA_270-1;
 
 export type LShapeOptions={halfWidth?:number;E?:number;nu?:number;thickness?:number;imposedStrain?:number};
 export type LShapeLevel={elementFormulation:Q4ElementFormulation;divisionsPerSide:number;h:number;nodes:number;elements:number;dofs:number;
-  iterations:number;relativeResidual:number;forceBalanceRelative:number;
+  iterations:number;relativeResidual:number;forceBalanceRelative:number;solveTimeMs:number;
   pathSamples:{radius:number;targetX:number;targetY:number;gaussX:number;gaussY:number;samplingDistance:number;maximumPrincipalStress:number}[];
 };
 export type LShapeStudy={
@@ -27,7 +27,7 @@ function validate(options:LShapeOptions,n:number,radii:number[]):void{
     strain=options.imposedStrain??1e-4;
   if(![halfWidth,E,nu,thickness,strain].every(Number.isFinite)||halfWidth<=0||E<=0||nu<=-1||nu>=0.5||thickness<=0||strain<=0)
     throw new Error("L-shaped benchmark requires positive finite geometry/material data and -1 < nu < 0.5.");
-  if(!Number.isSafeInteger(n)||n<8||n%2!==0||n>64)
+  if(!Number.isSafeInteger(n)||n<8||n%2!==0||n>96)
     throw new Error("L-shaped divisions per side must be an even integer from 8 through 64.");
   if(!Array.isArray(radii)||radii.length<3||radii.some(v=>!Number.isFinite(v)||v<=0||v>=halfWidth)
     ||radii.some((v,i)=>i>0&&v>=radii[i-1]))
@@ -69,7 +69,9 @@ function principalMaximum(sx:number,sy:number,txy:number):number{
 function runLevel(options:LShapeOptions,n:number,radii:number[],elementFormulation:Q4ElementFormulation):LShapeLevel{
   const model=generateLShapeQ4Model(options,n),half=options.halfWidth??1,strain=options.imposedStrain??1e-4,
     thickness=options.thickness??0.01,E=options.E??210e9;
+  const solveStartedAt=performance.now();
   const result=solveQ4_2DSparse(model,"plane-stress",{tolerance:1e-9,preconditioner:"ichol0",elementFormulation});
+  const solveTimeMs=performance.now()-solveStartedAt;
   const nodeById=new Map(model.nodes.map(node=>[node.id,node]));
   const points:{x:number;y:number;stress:number}[]=[];
   for(const element of model.elements){
@@ -90,7 +92,7 @@ function runLevel(options:LShapeOptions,n:number,radii:number[],elementFormulati
       maximumPrincipalStress:Math.abs(nearest.stress)};
   });
   return {elementFormulation,divisionsPerSide:n,h:2*half/n,nodes:model.nodes.length,elements:model.elements.length,dofs:2*model.nodes.length,
-    iterations:result.solver.iterations,relativeResidual:result.solver.relativeResidual,
+    iterations:result.solver.iterations,relativeResidual:result.solver.relativeResidual,solveTimeMs,
     forceBalanceRelative:result.forceBalance.resultant/(Math.max(E*strain,Number.MIN_VALUE)*2*half*thickness),
     pathSamples};
 }
