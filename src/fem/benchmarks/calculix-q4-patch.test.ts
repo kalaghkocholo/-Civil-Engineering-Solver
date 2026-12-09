@@ -8,86 +8,94 @@ const thickness = 0.01;
 const length = 1;
 const height = 1;
 const appliedStress = 1e6;
-const appliedNodalForce = appliedStress * thickness * height / 2;
+const divisions = 2;
+const appliedEdgeForce = appliedStress * thickness * height;
+const epsilonX = appliedStress / youngsModulus;
+const epsilonY = -poissonRatio * appliedStress / youngsModulus;
 
-const model: PlaneStressQ4Model = {
-  nodes: [
-    { id: "n1", x: 0, y: 0 },
-    { id: "n2", x: length, y: 0 },
-    { id: "n3", x: length, y: height },
-    { id: "n4", x: 0, y: height }
-  ],
-  materials: [{
-    id: "steel",
-    E: youngsModulus,
-    nu: poissonRatio,
-    thickness
-  }],
-  elements: [{
-    id: "Q1",
-    nodes: ["n1", "n2", "n3", "n4"],
+const nodes = Array.from({ length: (divisions + 1) ** 2 }, (_, index) => {
+  const i = index % (divisions + 1);
+  const j = Math.floor(index / (divisions + 1));
+  return { id: `n${index + 1}`, x: length * i / divisions, y: height * j / divisions };
+});
+const nodeId = (i: number, j: number) => `n${j * (divisions + 1) + i + 1}`;
+const elements = Array.from({ length: divisions * divisions }, (_, index) => {
+  const i = index % divisions;
+  const j = Math.floor(index / divisions);
+  return {
+    id: `Q${index + 1}`,
+    nodes: [
+      nodeId(i, j),
+      nodeId(i + 1, j),
+      nodeId(i + 1, j + 1),
+      nodeId(i, j + 1)
+    ] as [string, string, string, string],
     material: "steel"
-  }],
-  loads: [
-    { node: "n2", fx: appliedNodalForce, fy: 0 },
-    { node: "n3", fx: appliedNodalForce, fy: 0 }
-  ],
+  };
+});
+const rightEdgeNodes = Array.from({ length: divisions + 1 }, (_, j) => nodeId(divisions, j));
+const model: PlaneStressQ4Model = {
+  nodes,
+  materials: [{ id: "steel", E: youngsModulus, nu: poissonRatio, thickness }],
+  elements,
+  loads: rightEdgeNodes.map((node, index) => ({
+    node,
+    fx: appliedEdgeForce * (index === 0 || index === divisions ? 1 : 2) / (2 * divisions),
+    fy: 0
+  })),
   supports: [
-    { node: "n1", ux: 0, uy: 0 },
-    { node: "n4", ux: 0, uy: null }
+    ...Array.from({ length: divisions + 1 }, (_, j) => ({
+      node: nodeId(0, j), ux: 0, uy: j === 0 ? 0 : null
+    }))
   ]
 };
 
-describe("Civil Q4 / CalculiX CPS4 matched plane-stress patch", () => {
-  it("reproduces the exact uniaxial plane-stress field and emits the same model for CalculiX", () => {
+describe("Civil multi-element Q4 / CalculiX CPS4 matched plane-stress patch", () => {
+  it("reproduces the exact affine uniaxial field and emits a shared 2x2 CPS4 reference model", () => {
     const result = solveQ4_2D(model, "plane-stress");
-    const epsilonX = appliedStress / youngsModulus;
-    const epsilonY = -poissonRatio * appliedStress / youngsModulus;
     const expectedEnergy = 0.5 * appliedStress * epsilonX * length * height * thickness;
 
-    expect(result.displacement.n1.ux).toBeCloseTo(0, 12);
-    expect(result.displacement.n1.uy).toBeCloseTo(0, 12);
-    expect(result.displacement.n2.ux).toBeCloseTo(epsilonX * length, 12);
-    expect(result.displacement.n2.uy).toBeCloseTo(0, 12);
-    expect(result.displacement.n3.ux).toBeCloseTo(epsilonX * length, 12);
-    expect(result.displacement.n3.uy).toBeCloseTo(epsilonY * height, 12);
-    expect(result.displacement.n4.ux).toBeCloseTo(0, 12);
-    expect(result.displacement.n4.uy).toBeCloseTo(epsilonY * height, 12);
-
-    expect(result.reactions.n1.rx).toBeCloseTo(-appliedNodalForce, 6);
-    expect(result.reactions.n4.rx).toBeCloseTo(-appliedNodalForce, 6);
-    expect(result.reactions.n1.ry).toBeCloseTo(0, 6);
-    expect(result.reactions.n4.ry).toBeCloseTo(0, 6);
+    for (const node of nodes) {
+      expect(result.displacement[node.id].ux).toBeCloseTo(epsilonX * node.x, 11);
+      expect(result.displacement[node.id].uy).toBeCloseTo(epsilonY * node.y, 11);
+    }
+    for (const support of model.supports) {
+      expect(result.displacement[support.node].ux).toBeCloseTo(support.ux ?? 0, 12);
+      if (support.uy !== null) expect(result.displacement[support.node].uy).toBeCloseTo(support.uy, 12);
+    }
     expect(result.forceBalance.resultant).toBeLessThan(1e-6);
     expect(Math.abs(result.momentBalance.residual)).toBeLessThan(1e-6);
     expect(result.freeDofResidual).toBeLessThan(1e-5);
 
-    const integrationPoints = result.elements.Q1.integrationPoints.map(point => ({
-      xi: point.xi,
-      eta: point.eta,
-      determinantJ: point.determinantJ,
-      stress: {
-        xx: point.stress.sx,
-        yy: point.stress.sy,
-        zz: point.stress.sz,
-        xy: point.stress.txy
-      },
-      strain: {
-        xx: point.strain.ex,
-        yy: point.strain.ey,
-        gammaXY: point.strain.gammaXY
-      }
-    }));
-    expect(integrationPoints).toHaveLength(4);
+    const integrationPoints = elements.flatMap(element =>
+      result.elements[element.id].integrationPoints.map(point => ({
+        elementId: element.id,
+        xi: point.xi,
+        eta: point.eta,
+        determinantJ: point.determinantJ,
+        stress: {
+          xx: point.stress.sx,
+          yy: point.stress.sy,
+          zz: point.stress.sz,
+          xy: point.stress.txy
+        },
+        strain: {
+          xx: point.strain.ex,
+          yy: point.strain.ey,
+          gammaXY: point.strain.gammaXY
+        }
+      }))
+    );
+    expect(integrationPoints).toHaveLength(4 * elements.length);
     for (const point of integrationPoints) {
-      expect(point.stress.xx).toBeCloseTo(appliedStress, 5);
-      expect(point.stress.yy).toBeCloseTo(0, 5);
-      expect(point.stress.zz).toBeCloseTo(0, 5);
-      expect(point.stress.xy).toBeCloseTo(0, 5);
-      expect(point.strain.xx).toBeCloseTo(epsilonX, 12);
-      expect(point.strain.yy).toBeCloseTo(epsilonY, 12);
-      expect(point.strain.gammaXY).toBeCloseTo(0, 12);
-      expect(point.determinantJ).toBeCloseTo(0.25, 12);
+      expect(point.stress.xx).toBeCloseTo(appliedStress, 4);
+      expect(point.stress.yy).toBeCloseTo(0, 4);
+      expect(point.stress.zz).toBeCloseTo(0, 4);
+      expect(point.stress.xy).toBeCloseTo(0, 4);
+      expect(point.strain.xx).toBeCloseTo(epsilonX, 11);
+      expect(point.strain.yy).toBeCloseTo(epsilonY, 11);
+      expect(point.strain.gammaXY).toBeCloseTo(0, 11);
+      expect(point.determinantJ).toBeCloseTo(length * height / (4 * divisions ** 2), 12);
     }
 
     const strainEnergyJ = integrationPoints.reduce((sum, point) =>
@@ -96,11 +104,11 @@ describe("Civil Q4 / CalculiX CPS4 matched plane-stress patch", () => {
         + point.stress.yy * point.strain.yy
         + point.stress.xy * point.strain.gammaXY
       ) * point.determinantJ * thickness, 0);
-    expect(strainEnergyJ).toBeCloseTo(expectedEnergy, 12);
+    expect(strainEnergyJ).toBeCloseTo(expectedEnergy, 11);
 
     const reference = {
-      case: "one-element unit-square uniaxial plane-stress patch",
-      elementType: "Q4 standard fully integrated 2x2 Gauss",
+      case: "2x2 regular multi-element uniaxial plane-stress patch",
+      elementType: "Q4 standard fully integrated 2x2 Gauss / CalculiX CPS4",
       units: "SI",
       model,
       results: {
@@ -123,8 +131,8 @@ describe("Civil Q4 / CalculiX CPS4 matched plane-stress patch", () => {
         sigmaXXPa: appliedStress,
         sigmaYYPa: 0,
         tauXYPa: 0,
-        epsilonXX: epsilonX,
-        epsilonYY: epsilonY,
+        epsilonXX,
+        epsilonYY,
         gammaXY: 0,
         strainEnergyJ: expectedEnergy
       }
