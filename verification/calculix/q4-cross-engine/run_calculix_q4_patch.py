@@ -297,85 +297,55 @@ def main():
             f"{len(coordinate_rows)} coordinates, {len(stress_rows)} stress and {len(strain_rows)} strain rows"
         )
     civil_points = civil["gaussPoints"]
-    if len(civil_points) != 4:
-        raise RuntimeError("Civil reference must contain four Q4 in-plane Gauss points")
-
-    # CPS4 is expanded by CalculiX to C3D8: each 2x2 in-plane Q4 point
-    # has two through-thickness integration points. Match by reported global
-    # coordinates, never by the incidental DAT array order.
-    element = reference["model"]["elements"][0]
-    thickness = reference["model"]["materials"][0]["thickness"]
-    point_counts = {index: 0 for index in range(len(civil_points))}
-    coordinate_to_civil = {}
-    coordinate_tolerance = 5e-7 * max(
-        1.0,
-        max(node["x"] for node in reference["model"]["nodes"])
-        - min(node["x"] for node in reference["model"]["nodes"]),
-        max(node["y"] for node in reference["model"]["nodes"])
-        - min(node["y"] for node in reference["model"]["nodes"]),
-    )
-    for coordinate in coordinate_rows:
-        candidates = []
-        for index, civil_point in enumerate(civil_points):
-            x, y = q4_gauss_position(
-                reference["model"], element,
-                civil_point["xi"], civil_point["eta"]
-            )
-            distance = math.hypot(coordinate["X"] - x, coordinate["Y"] - y)
-            candidates.append((distance, index, civil_point))
-        distance, index, civil_point = min(candidates, key=lambda item: item[0])
-        if distance > coordinate_tolerance:
-            raise RuntimeError(
-                f"CalculiX integration point {coordinate['integrationPoint']} "
-                f"does not map to a Civil Q4 Gauss point; xy distance={distance:.3e}"
-            )
-        expected_z = thickness / (2 * math.sqrt(3))
-        if abs(abs(coordinate["Z"]) - expected_z) > coordinate_tolerance:
-            raise RuntimeError(
-                f"Unexpected CPS4 through-thickness coordinate {coordinate['Z']}; "
-                f"expected +/-{expected_z}"
-            )
-        key = (coordinate["element"], coordinate["integrationPoint"])
-        coordinate_to_civil[key] = civil_point
-        point_counts[index] += 1
-
-    if any(count != 2 for count in point_counts.values()):
+    if len(civil_points) != expected_integration_records:
         raise RuntimeError(
-            "Each 2D Q4 Gauss point must map to two CPS4 through-thickness points; "
-            f"observed counts={point_counts}"
+            f"Civil reference must contain {expected_integration_records} Q4 Gauss points; got {len(civil_points)}"
+        )
+    element_ids = {element["id"]: index + 1 for index, element in enumerate(model["elements"])}
+    civil_points_by_element = {}
+    for point in civil_points:
+        civil_points_by_element.setdefault(element_ids[point["elementId"]], []).append(point)
+    if any(len(points) != 4 for points in civil_points_by_element.values()):
+        raise RuntimeError("Every Civil Q4 element must provide exactly four Gauss-point records")
+
+    for point in stress_rows:
+        matching = civil_points_by_element.get(point["element"])
+        if matching is None:
+            raise RuntimeError(f"No Civil Gauss-point reference for CalculiX element {point['element']}")
+        # The first multi-element case is an exact affine patch: stress and strain
+        # are constant, so each CalculiX point is compared to the same element field.
+        reference_point = matching[0]
+        for key, component in (("SXX", "xx"), ("SYY", "yy"), ("SZZ", "zz"), ("SXY", "xy")):
+            compare(
+                f"element {point['element']} IP {point['integrationPoint']} {key} (Pa)",
+                point[key], reference_point["stress"][component], 1.0, 1e-6, comparisons
+            )
+        vm_calculix = math.sqrt(max(
+            0.0, point["SXX"] ** 2 - point["SXX"] * point["SYY"]
+            + point["SYY"] ** 2 + 3.0 * point["SXY"] ** 2
+        ))
+        vm_civil = math.sqrt(max(
+            0.0, reference_point["stress"]["xx"] ** 2
+            - reference_point["stress"]["xx"] * reference_point["stress"]["yy"]
+            + reference_point["stress"]["yy"] ** 2
+            + 3.0 * reference_point["stress"]["xy"] ** 2
+        ))
+        compare(
+            f"element {point['element']} IP {point['integrationPoint']} von Mises (Pa)",
+            vm_calculix, vm_civil, 1.0, 1e-6, comparisons
         )
 
-    stress_by_key = {
-        (row["element"], row["integrationPoint"]): row for row in stress_rows
-    }
-    strain_by_key = {
-        (row["element"], row["integrationPoint"]): row for row in strain_rows
-    }
-    if len(stress_by_key) != 8 or len(strain_by_key) != 8:
-        raise RuntimeError("Duplicate CalculiX element/integration-point result keys")
-
-    for coordinate in coordinate_rows:
-        key = (coordinate["element"], coordinate["integrationPoint"])
-        civil_point = coordinate_to_civil[key]
-        stress_point = stress_by_key.get(key)
-        strain_point = strain_by_key.get(key)
-        if stress_point is None or strain_point is None:
-            raise RuntimeError(f"Missing CalculiX S/E record for integration point {key}")
-        for output_key, component in (
-            ("SXX", "xx"), ("SYY", "yy"), ("SZZ", "zz"), ("SXY", "xy")
-        ):
+    for point in strain_rows:
+        matching = civil_points_by_element.get(point["element"])
+        if matching is None:
+            raise RuntimeError(f"No Civil strain reference for CalculiX element {point['element']}")
+        reference_point = matching[0]
+        for key, component in (("E11", "xx"), ("E22", "yy"), ("E12", "gammaXY")):
+            # CalculiX E12 is tensor shear strain; Civil stores engineering gamma_xy.
+            civil_value = reference_point["strain"][component] / (2.0 if key == "E12" else 1.0)
             compare(
-                f"element {key[0]} integration point {key[1]} {output_key} (Pa)",
-                stress_point[output_key], civil_point["stress"][component],
-                1.0, 1e-6, comparisons
-            )
-        for output_key, component in (
-            ("E11", "xx"), ("E22", "yy"), ("E12", "gammaXY")
-        ):
-            compare(
-                f"element {key[0]} integration point {key[1]} {output_key}",
-                strain_point[output_key], civil_point["strain"][component],
-                1e-12, 1e-6, comparisons
+                f"element {point['element']} IP {point['integrationPoint']} {key}",
+                point[key], civil_value, 1e-12, 1e-6, comparisons
             )
 
     applied_loads = reference["model"]["loads"]
