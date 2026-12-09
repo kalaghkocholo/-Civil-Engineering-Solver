@@ -32,7 +32,7 @@ function validate(options:LShapeOptions,n:number,radii:number[]):void{
   if(![halfWidth,E,nu,thickness,strain].every(Number.isFinite)||halfWidth<=0||E<=0||nu<=-1||nu>=0.5||thickness<=0||strain<=0)
     throw new Error("L-shaped benchmark requires positive finite geometry/material data and -1 < nu < 0.5.");
   if(!Number.isSafeInteger(n)||n<8||n%2!==0||n>80)
-    throw new Error("L-shaped divisions per side must be an even integer from 8 through 64.");
+    throw new Error("L-shaped divisions per side must be an even integer from 8 through 80.");
   if(!Array.isArray(radii)||radii.length<3||radii.some(v=>!Number.isFinite(v)||v<=0||v>=halfWidth)
     ||radii.some((v,i)=>i>0&&v>=radii[i-1]))
     throw new Error("L-shaped radial sampling requires at least three positive radii, strictly decreasing and inside the domain.");
@@ -173,6 +173,7 @@ export function runLShapeSingularityStudy(options:LShapeOptions={},resolutions:n
       "The re-entrant corner is sharp and traction-free on both notch faces; the ideal linear-elastic stress at the corner is singular.",
       "Williams' leading symmetric 270-degree wedge eigenvalue is lambda=0.5444837368, so the corresponding stress scales as r^(lambda-1), approximately r^-0.4555163.",
       "The unshifted radial fit uses maximum principal stress at nearest Gauss points on the 225-degree bisector and is sensitive to nonsingular background stress.",
+      "Signed sigma_x, sigma_y, and tau_xy are retained at each nearest Gauss point; separate background-adjusted fits use their absolute magnitudes so sign information is not silently discarded.",
       "A second diagnostic fits sigma(r)=A*r^p+B by profiling p and solving A and B with linear least squares; the constant B represents a nonsingular background contribution and does not prove that the asymptotic singular mode is isolated.",
       "Mesh convergence is assessed at fixed nonzero physical radii against the finest supplied Q4 mesh. The singular corner peak is never used as a convergence quantity.",
       "This is a Q4 numerical study with a Williams asymptotic exponent reference, not a full-field exact solution or experimental validation."
