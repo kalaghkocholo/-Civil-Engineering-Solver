@@ -6,7 +6,7 @@ on:
     paths:
       - ".github/workflows/rust-q4-browser-e2e.yml"
       - "scripts/e2e/rust-q4-browser.mjs"
-      - "src/fem/rust-q4-qoi.integration.test.ts"
+      - "scripts/benchmarks/rust-q4-qoi.integration.test.ts"
       - "src/PlaneStressQ4Workspace.tsx"
       - "src/fem/rust-q4-wasm*"
       - "src/fem/solver-client.ts"
@@ -48,7 +48,7 @@ jobs:
       - name: Run independent full-field Rust and TypeScript QoI benchmark
         env:
           RUST_Q4_QOI_REQUIRED: "1"
-        run: npx vitest run src/fem/rust-q4-qoi.integration.test.ts --reporter=verbose --no-color
+        run: npx vitest run scripts/benchmarks/rust-q4-qoi.integration.test.ts --reporter=verbose --no-color
       - name: Build application bundle
         run: npm run build
       - name: Install Playwright
