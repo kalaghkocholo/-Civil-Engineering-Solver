@@ -27,7 +27,7 @@ function validate(options:LShapeOptions,n:number,radii:number[]):void{
     strain=options.imposedStrain??1e-4;
   if(![halfWidth,E,nu,thickness,strain].every(Number.isFinite)||halfWidth<=0||E<=0||nu<=-1||nu>=0.5||thickness<=0||strain<=0)
     throw new Error("L-shaped benchmark requires positive finite geometry/material data and -1 < nu < 0.5.");
-  if(!Number.isSafeInteger(n)||n<8||n%2!==0||n>96)
+  if(!Number.isSafeInteger(n)||n<8||n%2!==0||n>80)
     throw new Error("L-shaped divisions per side must be an even integer from 8 through 64.");
   if(!Array.isArray(radii)||radii.length<3||radii.some(v=>!Number.isFinite(v)||v<=0||v>=halfWidth)
     ||radii.some((v,i)=>i>0&&v>=radii[i-1]))
