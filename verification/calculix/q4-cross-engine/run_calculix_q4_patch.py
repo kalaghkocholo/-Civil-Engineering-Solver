@@ -24,22 +24,22 @@ def node_number(node_id):
 def build_deck(reference):
     model = reference["model"]
     material = model["materials"][0]
-    element = model["elements"][0]
     node_ids = {node["id"]: node_number(node["id"]) for node in model["nodes"]}
-    element_id = 1
+    element_ids = {element["id"]: index + 1 for index, element in enumerate(model["elements"])}
     lines = [
         "*HEADING",
-        "Civil TypeScript Q4 matched with CalculiX CPS4, plane stress",
+        "Civil TypeScript multi-element Q4 matched with CalculiX CPS4, plane stress",
         "*NODE",
     ]
     for node in model["nodes"]:
         lines.append(
             f"{node_ids[node['id']]}, {node['x']:.16g}, {node['y']:.16g}, 0.0"
         )
-    connectivity = ", ".join(str(node_ids[node]) for node in element["nodes"])
+    lines += ["*ELEMENT, TYPE=CPS4, ELSET=EALL"]
+    for element in model["elements"]:
+        connectivity = ", ".join(str(node_ids[node]) for node in element["nodes"])
+        lines.append(f"{element_ids[element['id']]}, {connectivity}")
     lines += [
-        "*ELEMENT, TYPE=CPS4, ELSET=EALL",
-        f"{element_id}, {connectivity}",
         f"*MATERIAL, NAME={material['id']}",
         "*ELASTIC",
         f"{material['E']:.16g}, {material['nu']:.16g}",
