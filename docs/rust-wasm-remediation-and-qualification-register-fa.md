@@ -3,7 +3,7 @@
 **تاریخ ممیزی:** ۲ دسامبر ۲۰۲۶  
 **مخزن:** `kalaghkocholo/-Civil-Engineering-Solver`  
 **شاخه‌ی کاری:** `main` — بدون ایجاد شاخه‌ی جدید  
-**وضعیت کلی تا 2026-12-07:** adapter موتور Rust/WASM Q4 در Registry مشترک runtime ثبت شده است (priority 200) و از طریق انتخاب صریح Q4 workspace قابل انتخاب است؛ وضعیت آن experimental/opt-in باقی می‌ماند و production-qualified نیست.
+**وضعیت کلی تا 2026-12-09:** دروازه‌ی live Production browser و مقایسه‌ی کامل Q4 QoI در هفت سناریو با TypeScript برای دامنه‌ی ثبت‌شده موفق شده‌اند. Rust/WASM همچنان experimental/opt-in است؛ مقایسه با حل‌گر خارجی، تعمیم B-bar به توپولوژی‌های بیشتر/مش نزدیک وارونگی و تصمیم intended-use هنوز بازند.
 
 این سند مرجع اجراییِ وضعیت Rust/WASM است. این سند جایگزین مبانی علمی و برنامه‌ی کلان پروژه نیست؛ آن‌ها را به کد، آزمون، شواهد CI و موانع پذیرش پیوند می‌دهد.
 
@@ -70,7 +70,7 @@
 1. **اجرای اصلاحات فعلی — بسته شد:** Rust run 46935220132 آزمون منفی گوشه‌ی ژاکوبین را در مسیر محلی و سراسری B-bar اجرا کرد؛ Cargo.lock روی `main` ثبت شد. سپس Rust run 46935491360، 34 تست native، wasm32 release build، اجرای build script محلی بدون بازتولید lockfile، Node Worker و Chromium Worker را با موفقیت اجرا کرد. Rust compiler 1.100.1 و target wasm32 در `rust-toolchain.toml` پین شدند؛ installer action نیز با SHA ثابت شد و Rust run 46936970960 با 34 تست native، locked WASM build، Node Worker و Chromium Worker موفق شد.
 2. **هندسه‌ی اعوجاج‌یافته:** smooth-warp در run `46956793115` و سه خانواده‌ی سراسری strong-shear، trapezoid و skew-trapezoid در run `46967106298` آزموده شدند. هر خانواده در mesh levels `2/4/8/16` و `nu=0.30/0.49/0.499` بررسی شد؛ مرتبه‌ی نهایی L2 حدود 2.0 و نسبت خطای fine-mesh نزدیک‌تراکم‌ناپذیر به baseline به‌ترتیب 1.000، 1.032 و 1.013 بود. min detJ در سطح 16 برای این سه خانواده حدود `6.25e-4`، `9.84e-4` و `9.84e-4 m²` بود. مش‌های نزدیک وارونگی، توزیع آماری کیفیت مش و مقایسه‌ی مستقل با نرم‌افزار دیگر بازند.
 3. **B-bar:** آزمون رتبه‌ی Cholesky و طیف مستقل Jacobi اکنون پنج هندسه و `nu=0.30,0.45,0.49,0.499` را پوشش می‌دهد؛ طیف کامل 8×8 باید سه مود نزدیک صفر و پنج مود مثبت داشته باشد. MMS تحلیلی divergence-free برای smooth-warp و سه خانواده‌ی skew/trapezoid، displacement/strain/stress/energy QoI و volumetric strain را بررسی می‌کند. این موارد در Rust run `46967106298` موفق شدند. topologyهای بیشتر، مش‌های نزدیک وارونگی و مقایسه‌ی مستقل با کد تجاری/دانشگاهی دیگر همچنان لازم‌اند.
-4. **QoI مستقل:** مقایسه‌ی stress tensor و strain energy با مرجع مستقل و قرارداد یکسان؛ مقایسه‌ی جابه‌جایی به‌تنهایی کافی نیست.
+4. **QoI مستقل:** مقایسه‌ی کامل میدان‌ها با TypeScript در هفت سناریوی Q4 تنش صفحه‌ای موفق شده است (run `48381400514`؛ جزئیات در بخش ۱۸). این differential دو پیاده‌سازی داخلی است؛ مقایسه با حل‌گر خارجی مانند CalculiX/Code_Aster و Validation تجربی همچنان بازند.
 5. **قرارداد بین دو موتور:** differential در Chromium، Firefox و WebKit اکنون پنج سناریو را پوشش می‌دهد: سه حالت تک‌المانی (nodal load، edge traction، body force)، مش منظم ۲×۲ و مش اعوجاج‌یافته‌ی ۲×۲. هر سناریو جابه‌جایی، واکنش، مساحت، detJ، تنش/کرنش نقاط گاوس، von Mises، انرژی و تعادل نیرو/گشتاور را مقایسه می‌کند. آزمون سه‌مرورگری روی commit `5c46bd6` در Rust run `47006906269` و CI `47006906344` موفق شد. مش‌های بزرگ‌تر، چند نوع/ترکیب بارگذاری هم‌زمان و مقایسه‌ی pointwise با B-bar (فرمول‌بندی متفاوت) همچنان باز است.
 6. **استقرار مرورگر و Vercel:** Production-style preview با base path غیرریشه‌ای `/civil-q4-preview/` و CSP دقیق `vercel.json` در Chromium، Firefox و WebKit اجرا شد؛ module Worker، WASM، Plane Stress، Plane Strain B-bar و differential دو موتور موفق شدند (Rust run `46974131486`). build script برای محیط واقعی Vercel اصلاح شد و Vercel-style bootstrap در CI اجباری و موفق است. **Deployment واقعی Vercel هنوز تأیید نشده:** API درخواست Preview را با 402 به‌علت اتمام سهمیه‌ی ۱۰۰ deployment روزانه رد کرد؛ `retryAfter=86400`. نیازمند صبر تا آزادشدن سهمیه یا اقدام حساب است.
 7. **منابع:** برآورد working-set، سقف کاری 384 MiB، حداکثر حافظه‌ی خطی WASM برابر 512 MiB، high-water و deadline/termination در Worker تأیید شده‌اند. `maxRuntimeMs` از زمان submit و با احتساب queue wait محاسبه می‌شود؛ درخواست منقضی‌شده در صف Worker ایجاد نمی‌کند. این رفتار در CI run `46972049461` با ۶۳۴ تست موفق تأیید شد؛ Rust/WASM run `46971305172` نیز ۳۹ تست native، WASM release، Node Worker، Production Preview/CSP و Chromium را سبز کرد. بنچمارک Chromium run `46969963313` برای 48×48 (4802 DOF): solve median/P95 `36/61 ms`، wall-clock `406/439 ms`، estimate `384,327,776 bytes`، WASM high-water `74,448,896 bytes`، main-page JS heap حدود `60.6 MB`، PSS حدود `454 MB` و RSS sum حدود `766 MB` بود. JS heap فقط main-page isolate است، نه Worker heap؛ RSS sum ممکن است صفحات مشترک را دوباره بشمارد. 384 MiB سقف allocator یا OS نیست؛ maximum سخت WASM 512 MiB است. cancellation مشارکتی داخل faer factorization پیاده‌سازی نشده است.
@@ -455,3 +455,43 @@
 - تخمین عدد شرطی همچنان diagnostic است؛ آستانه‌ی هشدار ۱۰¹² معیار رد/قبول سازه، اثبات پایداری یا مجوز پذیرش پاسخ نیست.
 
 **تصمیم:** آزمون coupled near-singular و هر دو workflow CI برای commit فوق موفق‌اند. این نتیجه شکاف آزمون کوپل‌شدگی را در سطح یک ماتریس تحلیلی کوچک کاهش می‌دهد، اما Qualification روی دستگاه‌های واقعی FEM با قیود متنوع و اندازه‌ی بزرگ‌تر همچنان باز است. هیچ تغییری در انتخاب حل‌گر، fallback policy یا ثبت Rust/WASM در Production Registry ایجاد نشده است.
+
+
+## ۱۸. مقایسه‌ی کامل کمیت‌های خروجی Rust/WASM و TypeScript روی مش‌های بزرگ‌تر — ۹ دسامبر ۲۰۲۶
+
+### روش و دامنه
+
+آزمون `scripts/benchmarks/rust-q4-qoi.integration.test.ts` همان درخواست Solver Contract v1 را به `TypeScriptContinuumSolverAdapter` و تابع واقعی `solve_q4_contract` در باینری browser-target WASM می‌دهد. حل‌گر TypeScript با `sparse-direct` و Rust با sparse LLT اجرا می‌شود. تطبیق نتایج با شناسه‌ی گره، المان و مختصات طبیعی نقاط گاوس انجام می‌شود.
+
+هفت سناریو اجرا شدند: مش منظم 1×1، 2×1، 4×4، 8×8 و 16×16؛ مش اعوجاج‌یافته‌ی 8×8؛ و مش 4×4 با edge traction و body force هم‌زمان.
+
+کمیت‌های مقایسه‌شده: جابه‌جایی هر DOF، واکنش‌ها، مؤلفه‌های تنش و کرنش در تمام نقاط گاوس، فون‌مایزز، مساحت و هندسه‌ی نقاط گاوس، انرژی کرنشی انتگرال‌گیری‌شده از میدان‌ها، residual و تعادل نیرو/لنگر.
+
+تلرانس‌ها پیش از اجرا تعیین شدند: جابه‌جایی L∞ و L2 و سایر میدان‌ها L∞ برابر `5e-8`؛ هندسه و مساحت `1e-11`؛ تعادل نیرو و لنگر `1e-8`؛ residual نسبی هر حل‌گر `1e-8`.
+
+### نتایج
+
+| سناریو | گره | المان | DOF | خطای جابه‌جایی | خطای واکنش | خطای تنش | خطای کرنش | خطای فون‌مایزز | خطای انرژی |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| منظم 1×1 | 4 | 1 | 8 | 2.239e-15 | 2.501e-15 | 2.389e-15 | 2.212e-15 | 2.039e-15 | 3.949e-15 |
+| منظم 2×1 | 6 | 2 | 12 | 2.519e-15 | 3.752e-15 | 4.234e-15 | 2.478e-15 | 3.287e-15 | 4.729e-15 |
+| منظم 4×4 | 25 | 16 | 50 | 1.173e-14 | 7.664e-15 | 1.101e-14 | 1.605e-14 | 1.103e-14 | 2.197e-14 |
+| منظم 8×8 | 81 | 64 | 162 | 1.222e-13 | 1.405e-13 | 1.419e-13 | 1.416e-13 | 1.436e-13 | 2.430e-13 |
+| منظم 16×16 | 289 | 256 | 578 | 3.062e-13 | 3.486e-13 | 3.526e-13 | 3.524e-13 | 3.556e-13 | 6.126e-13 |
+| اعوجاج‌یافته 8×8 | 81 | 64 | 162 | 8.819e-14 | 9.633e-14 | 9.679e-14 | 9.688e-14 | 9.786e-14 | 1.747e-13 |
+| بار گسترده 4×4 | 25 | 16 | 50 | 1.098e-14 | 7.829e-15 | 1.069e-14 | 1.391e-14 | 1.096e-14 | 2.162e-14 |
+
+بیشینه‌ی اختلاف نسبی مشاهده‌شده در میدان جابه‌جایی `3.062e-13`، واکنش `3.486e-13`، تنش `3.526e-13`، کرنش `3.524e-13`، فون‌مایزز `3.556e-13` و انرژی `6.126e-13` بود. بیشینه‌ی خطای نسبی هندسه‌ی گاوس `3.419e-16` و مساحت المان `1.777e-15` بود. عدم‌تعادل نسبی نیرو حداکثر `7.923e-13` و لنگر حداکثر `5.289e-13` بود.
+
+### شواهد CI و artifact
+
+- Workflow [48381400514](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48381400514)، run 62، روی commit `64d592345814f69ccc7deedee7302f389f056f9c`: **SUCCESS**. Build WASM، آزمون QoI، build برنامه، Production Preview و browser E2E همگی موفق شدند.
+- Artifact `rust-q4-browser-e2e-and-qoi`، شناسه‌ی `16324605810`، شامل `results.json` کامل، `summary.csv`، گزارش فارسی و screenshot مرورگر است.
+- گزارش پایدار: `docs/rust-q4-qoi-comparison-fa.md`; خلاصه‌ی CSV: `docs/rust-q4-qoi-comparison-summary.csv`.
+- General CI run [48381400513](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48381400513) در همان commit شکست خورد، اما TypeScript validation موفق بود؛ تنها شکست در تست مستقل `src/sketch/schema.test.ts` بود که انتظار `ENTITY_REVIEW_REQUIRED` داشت. 112 فایل تست موفق، 1 فایل ناموفق و 11 فایل skip شدند. این شکست به Rust/Q4 QoI مربوط نیست؛ مسیر Sketch همچنان paused است و در این مرحله تغییر نکرد.
+
+### حدود نتیجه و تصمیم
+
+این نتیجه فقط برای Q4 استاندارد، تحلیل خطی استاتیکی دوبعدی تنش صفحه‌ای، واحد SI و هفت سناریوی فوق معتبر است. این آزمون، مقایسه با حل‌گر خارجی، Validation آزمایشگاهی، تأیید B-bar، Plane Strain، غیرخطی، دینامیک، سه‌بعدی یا qualification عمومی Production نیست.
+
+**تصمیم:** دروازه‌ی cross-engine QoI برای دامنه‌ی تعریف‌شده **PASSED / Verified for stated cases**. TypeScript همچنان مرجع Production و Rust/WASM همچنان experimental/opt-in باقی می‌ماند. گام علمی بعدی، انتخاب یک حل‌گر مستقل خارجی و ساخت مدل Q4 هم‌تراز برای مقایسه‌ی stress tensor، strain energy، reactions و displacement است.
