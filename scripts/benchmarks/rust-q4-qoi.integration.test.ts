@@ -228,8 +228,7 @@ function makeRequest(name: string, model: PlaneStressQ4Model): SolverRequest {
     quantities: ["displacement", "reaction", "stress", "strain", "equilibrium"],
     tolerances: { relativeResidual: 1e-8, forceBalanceRelative: 1e-8 },
     resourceLimits: {
-      maxDof: model.nodes.length * 2,
-      maxRuntimeMs: 60_000
+      maxDof: model.nodes.length * 2
     },
     solverPreferences: { algorithm: "sparse-direct" }
   };
