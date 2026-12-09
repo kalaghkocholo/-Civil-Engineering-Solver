@@ -137,3 +137,23 @@ Literature reports that Q1/E4 can remove shear and volumetric locking for undist
 - The stress interpolation and condensation were independently reviewed against the original Pian–Sumihara formulation and a separate suanPan implementation: both use the centroid tangent-based five-parameter stress basis and the `H_sigma`, `G`, `G^T H_sigma^-1 G` construction. No suanPan source code was copied.
 - A two-element distorted convex patch test now assembles both elements over shared global nodes, checks affine displacement compatibility, constant stress/strain recovery in both plane stress and plane strain, and cancellation of assembled internal forces at the two shared interface nodes. A material-parameter sweep also checks finite stiffness and recovered state for plane-stress `nu=0, 0.3, 0.49` and plane-strain `nu=0, 0.3, 0.45, 0.499`. These are regression-test additions; their CI result is tracked separately and they are not yet presented as an independently benchmarked engineering validation.
 - Production data and limitations are recorded in docs/production-evidence-review-2026-11-29.md.
+
+
+## 7. Expanded cantilever evidence — 2026-12-09
+
+The dedicated GitHub Actions run [48313659442](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48313659442) completed successfully on commit `c7572e807c931aa065c694927ef6bad620f142c7`. Its JSON/log artifact is available as [q4-locking-evidence-c7572e807c931aa065c694927ef6bad620f142c7](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48313659442/artifacts/16288968241).
+
+The cantilever matrix now covers \\(L/H=5,10,20,50\\), with three refinement levels per ratio. Finest-level relative deflection errors against the Timoshenko beam approximation are:
+
+| \\(L/H\\) | Standard Q4 | Pian–Sumihara Q1/PS | Simo–Rifai EAS5 |
+|---:|---:|---:|---:|
+| 5 | 3.120% | 0.673% | 0.673% |
+| 10 | 2.781% | 0.297% | 0.297% |
+| 20 | 2.632% | 0.139% | 0.139% |
+| 50 | 2.548% | 0.053% | 0.053% |
+
+For this regular rectangular cantilever family, Pian–Sumihara and EAS5 produce the same reported centreline tip-deflection error to the displayed precision. This is not a universal equivalence: the Cook membrane displacement results distinguish the formulations, and the stress-field comparison in the separate Cook evidence also depends on the selected quantity of interest.
+
+The cantilever rows now record the actual `elementFormulation` returned by the solver, and both the default and production evidence tests assert that the three result groups correspond to `standard`, `pian-sumihara`, and `eas5`. This makes the formulation identity auditable in the emitted JSON rather than inferred only from the parent report field.
+
+The reference limitation remains unchanged: Timoshenko is a one-dimensional beam approximation. These percentages are diagnostic errors relative to that approximation; they do not isolate shear locking from end effects, discretization error, or differences between 1D and 2D continuum mechanics. No formulation is promoted to the global default by this result.
