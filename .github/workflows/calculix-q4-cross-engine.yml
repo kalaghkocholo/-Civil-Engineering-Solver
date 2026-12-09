@@ -57,16 +57,24 @@ jobs:
           sudo apt-get install -y calculix-ccx
       - name: Run matched CalculiX CPS4 comparisons
         run: |
+          set +e
           python3 verification/calculix/q4-cross-engine/run_calculix_q4_patch.py \
             --typescript-reference "${{ runner.temp }}/civil-q4-patch-reference.json" \
             --job-name civil_q4_cps4_uniaxial_patch
+          patch_status=$?
           python3 verification/calculix/q4-cross-engine/run_calculix_q4_patch.py \
             --typescript-reference "${{ runner.temp }}/civil-q4-bending-reference.json" \
             --job-name civil_q4_cps4_cantilever_bending
+          bending_status=$?
           python3 verification/calculix/q4-cross-engine/run_calculix_q4_patch.py \
             --typescript-reference "${{ runner.temp }}/civil-q4-bending-reference.json" \
             --job-name civil_q4_cps4_cantilever_compliant \
             --plane-stress-compliant
+          compliant_status=$?
+          echo "patch_status=$patch_status bending_status=$bending_status compliant_status=$compliant_status"
+          if [ "$patch_status" -ne 0 ] || [ "$bending_status" -ne 0 ] || [ "$compliant_status" -ne 0 ]; then
+            exit 1
+          fi
       - name: Upload matched Q4 cross-engine evidence
         if: always()
         uses: actions/upload-artifact@v4
