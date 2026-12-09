@@ -16,6 +16,7 @@ export type LShapeStudy={
   elementFormulation:Q4ElementFormulation;
   levels:LShapeLevel[];
   radialStressFit:{order:number;rSquared:number;levels:number;fittedErrors:number[];differenceFromWilliams:number}|null;
+  radialStressPowerLawFit:{order:number;amplitude:number;background:number;rSquared:number;rootMeanSquareError:number;differenceFromWilliams:number}|null;
   meshConvergence:{radius:number;relativeDifferenceFromFinest:number[]}[];
   theoretical:{wedgeAngleDegrees:270;displacementExponent:number;stressExponent:number};
   interpretation:string[];
@@ -94,6 +95,36 @@ function runLevel(options:LShapeOptions,n:number,radii:number[],elementFormulati
     pathSamples};
 }
 
+function fitRadialStressWithBackground(samples:{radius:number;maximumPrincipalStress:number}[]):LShapeStudy["radialStressPowerLawFit"]{
+  if(samples.length<4||samples.some(sample=>!Number.isFinite(sample.radius)||sample.radius<=0
+    ||!Number.isFinite(sample.maximumPrincipalStress)||sample.maximumPrincipalStress<=0))return null;
+  const values=samples.map(sample=>sample.maximumPrincipalStress);
+  const mean=values.reduce((sum,value)=>sum+value,0)/values.length;
+  const totalSquares=values.reduce((sum,value)=>sum+(value-mean)**2,0);
+  if(totalSquares<=0)return null;
+  let best:{order:number;amplitude:number;background:number;squaredError:number}|null=null;
+  // For each trial exponent, solve the optimal amplitude and constant background by linear least squares.
+  for(let step=0;step<=4000;step++){
+    const order=-1.5+step*0.0005;
+    const powers=samples.map(sample=>Math.pow(sample.radius,order));
+    const meanPower=powers.reduce((sum,value)=>sum+value,0)/powers.length;
+    const variance=powers.reduce((sum,value)=>sum+(value-meanPower)**2,0);
+    if(variance<=0)continue;
+    const covariance=powers.reduce((sum,value,index)=>sum+(value-meanPower)*(values[index]-mean),0);
+    const amplitude=covariance/variance;
+    if(!Number.isFinite(amplitude)||amplitude<=0)continue;
+    const background=mean-amplitude*meanPower;
+    const squaredError=powers.reduce((sum,value,index)=>
+      sum+(values[index]-(amplitude*value+background))**2,0);
+    if(!best||squaredError<best.squaredError)best={order,amplitude,background,squaredError};
+  }
+  if(!best)return null;
+  return {order:best.order,amplitude:best.amplitude,background:best.background,
+    rSquared:1-best.squaredError/totalSquares,
+    rootMeanSquareError:Math.sqrt(best.squaredError/values.length),
+    differenceFromWilliams:best.order-L_SHAPE_WILLIAMS_STRESS_SLOPE_270};
+}
+
 export function runLShapeSingularityStudy(options:LShapeOptions={},resolutions:number[]=[24,36,48],
   radii:number[]=[0.55,0.45,0.35],elementFormulation:Q4ElementFormulation="standard"):LShapeStudy{
   if(!Array.isArray(resolutions)||resolutions.length<3)throw new Error("L-shaped study requires at least three mesh levels.");
@@ -116,14 +147,17 @@ export function runLShapeSingularityStudy(options:LShapeOptions={},resolutions:n
     try{radialStressFit=computeObservedOrder(fineSamples.map(s=>s.radius),fineSamples.map(s=>s.maximumPrincipalStress));}
     catch{radialStressFit=null;}
   }
+  const radialStressPowerLawFit=fitRadialStressWithBackground(fineSamples);
   return {elementFormulation,levels,radialStressFit:radialStressFit?{...radialStressFit,
       differenceFromWilliams:radialStressFit.order-L_SHAPE_WILLIAMS_STRESS_SLOPE_270}:null,
+    radialStressPowerLawFit,
     meshConvergence,theoretical:{wedgeAngleDegrees:270,displacementExponent:L_SHAPE_WILLIAMS_LAMBDA_270,
       stressExponent:L_SHAPE_WILLIAMS_STRESS_SLOPE_270},
     interpretation:[
       "The re-entrant corner is sharp and traction-free on both notch faces; the ideal linear-elastic stress at the corner is singular.",
       "Williams' leading symmetric 270-degree wedge eigenvalue is lambda=0.5444837368, so the corresponding stress scales as r^(lambda-1), approximately r^-0.4555163.",
-      "The radial fit uses maximum principal stress at nearest Gauss points on the 225-degree bisector. It is a diagnostic: boundary loading may mix eigenmodes, finite-domain effects and sampling offsets can bias the fitted slope.",
+      "The unshifted radial fit uses maximum principal stress at nearest Gauss points on the 225-degree bisector and is sensitive to nonsingular background stress.",
+      "A second diagnostic fits sigma(r)=A*r^p+B by profiling p and solving A and B with linear least squares; the constant B represents a nonsingular background contribution and does not prove that the asymptotic singular mode is isolated.",
       "Mesh convergence is assessed at fixed nonzero physical radii against the finest supplied Q4 mesh. The singular corner peak is never used as a convergence quantity.",
       "This is a Q4 numerical study with a Williams asymptotic exponent reference, not a full-field exact solution or experimental validation."
     ]};
