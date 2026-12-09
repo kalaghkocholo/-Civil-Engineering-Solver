@@ -274,3 +274,44 @@ export function canSolveRevision(revision: ModelRevision): boolean {
     && revision.approval.approvedRevisionId === revision.id
     && !revision.validation.issues.some(issue => issue.severity === "error");
 }
+
+
+/** Validate raw capture independently from recognition and engineering-model validation. */
+export function validateSketchDocument(document: SketchDocument): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  if (document.schemaVersion !== SKETCH_SCHEMA_VERSION) {
+    issues.push({ code: "UNSUPPORTED_SKETCH_VERSION", severity: "error", message: "Unsupported sketch document schema version." });
+  }
+  if (!nonEmpty(document.id) || !nonEmpty(document.title)) {
+    issues.push({ code: "INVALID_SKETCH_METADATA", severity: "error", message: "Sketch ID and title are required." });
+  }
+  if (document.coordinateSystem.kind !== "cartesian-2d" || document.coordinateSystem.unit !== "m"
+    || !isFinite(document.coordinateSystem.scale) || document.coordinateSystem.scale <= 0
+    || !isFinite(document.coordinateSystem.origin.x) || !isFinite(document.coordinateSystem.origin.y)) {
+    issues.push({ code: "INVALID_COORDINATE_SYSTEM", severity: "error", message: "Sketch coordinate system must be finite Cartesian SI coordinates with positive scale." });
+  }
+  uniqueIds(document.strokes, "stroke", issues);
+  const sequences = new Set<number>();
+  for (const stroke of document.strokes) {
+    if (!Number.isInteger(stroke.sequence) || stroke.sequence < 0 || sequences.has(stroke.sequence)) {
+      issues.push({ code: "INVALID_STROKE_SEQUENCE", severity: "error", message: `Stroke ${stroke.id} has a missing or duplicate sequence number.` });
+    }
+    sequences.add(stroke.sequence);
+    if (!isFinite(stroke.width) || stroke.width <= 0 || stroke.points.length < 2) {
+      issues.push({ code: "INVALID_STROKE", severity: "error", message: `Stroke ${stroke.id} must have positive width and at least two points.` });
+    }
+    let previousTime = -Infinity;
+    for (const point of stroke.points) {
+      if (![point.x, point.y, point.t].every(isFinite) || point.t < previousTime) {
+        issues.push({ code: "INVALID_STROKE_POINT", severity: "error", message: `Stroke ${stroke.id} has non-finite coordinates/time or non-monotonic timestamps.` });
+        break;
+      }
+      if (point.pressure !== undefined && (!isFinite(point.pressure) || point.pressure < 0 || point.pressure > 1)) {
+        issues.push({ code: "INVALID_STROKE_PRESSURE", severity: "error", message: `Stroke ${stroke.id} pressure must be normalized to [0,1].` });
+        break;
+      }
+      previousTime = point.t;
+    }
+  }
+  return issues;
+}
