@@ -34,11 +34,11 @@ Repository references:
 - [README](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/blob/main/README.md)
 - [Code baseline commit](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/8520ac8069dde0b024bb4351029934c65bdfa8ed)
 
-## 3. Queued workstream — Rust/WASM qualification gate
+## 3. Active workstream — Rust/WASM qualification gate
 
-**Status: QUEUED / PAUSED by explicit user priority decision on 2026-12-09.**
+**Status: ACTIVE again after completion of the three planned L-shape studies on 2026-12-09.**
 
-The work is preserved; do not delete or promote Rust/WASM. Resume only after the L-shape study is completed or the user explicitly changes priority.
+The L-shape priority switch is complete. Rust/WASM remains experimental and isolated; do not promote it to production. Resume the qualification sequence below.
 
 Objective: close the end-to-end qualification sequence in the agreed order. Do not jump ahead or start a parallel workstream.
 
@@ -65,11 +65,9 @@ Objective: close the end-to-end qualification sequence in the agreed order. Do n
 - Acceptance: define the quantities of interest, reference source/method, mesh sizes, tolerances, and reproducible artifacts before interpreting results. Separate verification from validation; report numerical differences rather than claiming universal accuracy.
 - Record each benchmark and its evidence artifact/commit.
 
-## 4. Active workstream — L-shape stress-fit study
+## 4. Completed workstream — L-shape stress-fit study
 
-**Status: ACTIVE by explicit user approval on 2026-12-09.** Rust/WASM qualification is paused and queued.
-
-This is a separate numerical-study workstream. Keep exactly one active task and proceed in the agreed order.
+**Status: DONE for the three originally planned studies, completed on 2026-12-09 by explicit user priority decision.** The L-shape workstream is no longer ACTIVE; Rust/WASM qualification is now the single ACTIVE workstream.
 
 Known recent repository work:
 - Commits `7bc24c54d8bba0ebb8d9f42244fb97814b3170ba`, `1dd25be1e2aaecf6322a664dea2023307f676bd1`, and `8520ac8069dde0b024bb4351029934c65bdfa8ed` refine the L-shape near-corner stress-fit evidence and add/assert a background-adjusted power-law fit.
@@ -90,7 +88,11 @@ When this workstream is reactivated, proceed in this order:
    - Dedicated workflow run [48335602775](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48335602775) on code commit `2f500b07580db4ef93cfb7a187ab7a2044266ccc`: **SUCCESS**; artifact ID `16298444650` inspected.
    - At `r=0.05`, the 64 mesh differs from the 80 mesh by about 5.48%; the 72 mesh differs by about 2.66%. Convergence is not monotonic at every radius. Solver residuals remained below `1e-9`; solve cost and DOF counts were recorded.
    - Persian report: `docs/l-shape-mesh-sensitivity-study-fa.md` (commit `97993dad3d2757a4a47b4b09979a0c30d68440ec`).
-3. **LSTRESS-03 — Stress-component separation: ACTIVE.** Examine `sigma_x`, `sigma_y`, `tau_xy`, and maximum principal stress independently; retain signed component data and clearly label any magnitude-based fit.
+3. **LSTRESS-03 — Stress-component separation: DONE.**
+   - Signed `sigma_x`, `sigma_y`, and `tau_xy` samples are retained; separate magnitude-based background-adjusted fits were calculated alongside maximum principal stress.
+   - Dedicated workflow run [48336362890](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48336362890) on code commit `c92ffbdb657f7e5f0d0a979e64859effd4f40155`: **SUCCESS**; artifact ID `16301961432` inspected.
+   - Finding: on the 64 mesh and five tested radii, maximum principal stress is within about 0.7–1.2% of `sigma_x`; the apparent principal-stress fit is therefore largely driven by `sigma_x`. `sigma_y` changes sign at the closest radius; `tau_xy` fit is formulation-sensitive.
+   - Persian report: `docs/l-shape-stress-component-study-fa.md` (commit `c8cf3e6a856a468666d6178c5a6c8ceaa90ab613`).
 4. Summarize evidence and limitations before recommending any formulation/default change.
 
 Do not change the default Q4 formulation until the evidence supports it and the decision is explicitly reviewed.
@@ -104,6 +106,7 @@ Do not change the default Q4 formulation until the evidence supports it and the 
 - The current L-shape study includes a background-adjusted radial power-law fit and corresponding evidence assertions (see the code baseline commit above).
 - LSTRESS-01 radial-sampling sensitivity is complete and its dedicated workflow artifact has been inspected; see `docs/l-shape-radial-sampling-study-fa.md`.
 - LSTRESS-02 mesh-size sensitivity is complete on 64/72/80 meshes; its dedicated workflow artifact has been inspected; see `docs/l-shape-mesh-sensitivity-study-fa.md`.
+- LSTRESS-03 stress-component separation is complete; signed components and magnitude fits are documented in `docs/l-shape-stress-component-study-fa.md`.
 
 ## 6. Session start protocol
 
