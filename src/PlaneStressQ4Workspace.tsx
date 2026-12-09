@@ -185,8 +185,6 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   function cancelCurrentTask() {
     revision.current++;
     cancelActiveSolverWorkerRequests();
-    setBusy(false);
-    setBenchmarkBusy(false);
     setError("FEM operation cancelled by user.");
     setNotice("");
   }
