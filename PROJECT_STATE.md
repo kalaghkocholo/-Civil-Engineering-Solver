@@ -34,69 +34,48 @@ Repository references:
 - [README](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/blob/main/README.md)
 - [Code baseline commit](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/8520ac8069dde0b024bb4351029934c65bdfa8ed)
 
-## 3. Active workstream — Sketch-to-Engineering-Model (SKETCH-00)
+## 3. Active workstream — Rust/WASM qualification (RUST-QOI-03)
 
 **Status: ACTIVE by explicit user priority decision on 2026-12-09.**
 
-The user has prioritized a mobile-first freehand drawing workflow: the user sketches geometry, nodes, loads, supports, dimensions and annotations with finger/stylus; Civil proposes interpretations with uncertainty, builds an editable engineering model, validates it independently, obtains explicit approval, and only then allows FEM solve. Research and phased acceptance plan: `docs/civil-sketch-to-engineering-model-roadmap-fa.md`.
+TypeScript remains the production/reference solver. Rust/WASM remains experimental and isolated; do not promote it, register it as the default, or change production solver selection based on these tests alone.
 
-Current phase: SKETCH-00 — architecture, domain scope and versioned data contracts. No sketch recognition feature has been implemented or qualified yet. Preserve TypeScript as production/reference solver; Rust/WASM remains experimental and isolated.
+### Completed qualification gates
 
-### Research basis and design constraints
-- Joffe et al. (2024), Sensors 24(9), 2923: four-stage hand-drawn structural sketch pipeline; their reported end-to-end fully correct result was 45.0% despite stronger component-level scores. This supports human review and end-to-end graph metrics, not autonomous solve from raw sketches.
-- Jamieson et al. (2024), Artificial Intelligence Review 57, 136: symbol, text and connectivity extraction are distinct problems; dataset scarcity, class imbalance, annotation and topology are key challenges.
-- SketchGraphs (15M parametric CAD sketches) can inform geometric constraints but is not a structural freehand symbol dataset. Quick, Draw! is generic doodle data, not a substitute for structural engineering annotation.
-- Architecture: immutable stroke capture + recognition hypotheses + versioned engineering graph + deterministic validation + explicit user approval + existing solver adapter. Recognition must never directly call the solver.
+#### RUST-E2E-01 — Browser UI E2E
+- Status: **DONE**.
+- Browser E2E run [48344682011](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48344682011), job `148448382251`, succeeded on code SHA `f3c094a4f0f10f795b5b775468fd8aafb3fb9ae4`.
+- The browser exercised 1-element, 2-element-wide and 4-element-square Q4 cases. WASM returned HTTP 200; no browser page errors or failed requests. The tested max-displacement and Gauss-point von Mises values matched TypeScript at displayed precision. This is limited browser parity evidence, not broad qualification.
 
-### SKETCH-00 acceptance
-- Define stable schemas for SketchDocument, Stroke, RecognitionHypothesis, EngineeringEntity, Relation, ReviewState, ValidationIssue and ModelRevision.
-- Preserve source strokes and provenance; separate sketch geometry from analytical idealization.
-- Every hypothesis has confidence/source model/version and review status; confidence is not treated as calibrated engineering correctness without evidence.
-- Any post-approval model edit invalidates approval; solve is blocked until validation passes and the exact revision is approved.
-- Create traceability from each first-phase symbol to a canonical Civil model type and a supported solver path.
+#### RUST-VERCEL-02 — Actual Vercel Production browser acceptance
+- Status: **PASSED**.
+- Production deployment `dpl_7prnydLioepsiT2vUeTG2eJdxTL8`, URL `https://civil-nl603dme1-kalaghkochak-9847.vercel.app`, source branch `main`, commit `1cd1b6e468947415076eddf0ab83504e5bbc461a`, was tested through an authenticated interactive Chromium/Playwright session.
+- Verified UI rendering, explicit experimental-engine opt-in, Rust Q4 worker and WASM loading (HTTP 200), and a successful 32-element Q4 solve. No console errors, failed network requests or mesh-quality warnings. Relative free-DOF residual `1.14e-15`, relative force imbalance `6.04e-16`, relative moment imbalance `1.92e-16`; maximum displacement `0.009477 mm`; maximum Gauss-point von Mises `0.5149 MPa`.
+- This closes the deployment/browser gate only; it does not establish broad numerical equivalence or production readiness.
 
-### Execution sequence
-SKETCH-00 architecture/contracts (ACTIVE) → SKETCH-01 mobile freehand canvas → SKETCH-02 geometric primitives/topology → SKETCH-03 dedicated annotated dataset → SKETCH-04 symbols/OCR/relations → SKETCH-05 correction workspace → SKETCH-06 validation/approval gate → SKETCH-07 restricted solver integration → SKETCH-08 continuum/complex geometry. Exact metrics and test gates are in the roadmap document.
+### RUST-QOI-03 — Broaden independent engineering quantities-of-interest comparisons
 
-## 4. Queued workstream — Rust/WASM qualification gate
+- Status: **ACTIVE**.
+- Objective: compare the full Rust/WASM Q4 result against the TypeScript reference on identical Solver Contract v1 inputs, larger/multi-element meshes and representative load/geometry variants. Do not compare only maxima.
+- Harness: `scripts/benchmarks/rust-q4-qoi.integration.test.ts`. It loads the same browser-target WASM glue/binary built by `build-browser.sh`, calls the real `solve_q4_contract` export, and calls `TypeScriptContinuumSolverAdapter.solve` directly with the same request.
+- Scenarios: regular 1x1, 2x1, 4x4, 8x8 and 16x16 meshes; a distorted 8x8 mesh; and a 4x4 mesh with edge tractions plus body forces.
+- Compared QoIs: every nodal displacement component; nodal reactions; all Gauss-point stress components `sigma_x`, `sigma_y`, `tau_xy`; strain components; von Mises stress; element area and Gauss-point geometry; independently integrated strain energy; solver residuals; global force and moment balance.
+- Matching is by node ID, element ID and natural Gauss-point coordinates, not by incidental array order. The common request deliberately omits `maxRuntimeMs` because the TypeScript reference adapter does not declare that request capability; the CI job/test timeout bounds the benchmark execution.
+- Predeclared acceptance tolerances: field relative L-infinity and L2 error `5e-8`; geometry relative error `1e-11`; force/moment balance relative error `1e-8`; each solver relative residual `1e-8`. A failed comparison must trigger root-cause analysis; do not loosen tolerances merely to obtain a pass.
+- Reproducible outputs are written to `artifacts/rust-q4-qoi/`: `results.json` (inputs and full engine outputs), `summary.csv`, and `report-fa.md`. Failed cases are retained with their request and engine outputs when available.
+- First harness attempt (run [48380955086](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48380955086), commit `3f5ec4d855cf4611fb73e9d0080303b666514b3f`) successfully built and loaded WASM but stopped before numerical comparison: TypeScript rejected `maxRuntimeMs` as an unsupported request capability. This was a harness/contract issue, not a numerical mismatch. The shared request was corrected to omit that field.
+- Current qualification workflow: [48381400514](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48381400514), run 62, on commit `64d592345814f69ccc7deedee7302f389f056f9c`; **IN PROGRESS** at last check. General CI run [48381400513](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48381400513) is also in progress; TypeScript validation has passed, but tests and production bundle are not yet confirmed.
 
-**Status: QUEUED / PAUSED by explicit user priority decision on 2026-12-09.**
+### RUST-QOI-03 acceptance and next action
+- Do not mark the gate passed until the current benchmark finishes all scenarios, all predeclared tolerances pass, the JSON/CSV/Persian report artifacts are uploaded and inspected, and general CI is green.
+- If any scenario fails, retain its artifact, identify the first divergent QoI and root cause, add a focused regression test, and rerun. Do not switch solver defaults or start Sketch work.
+- After this gate closes, review any remaining Rust qualification items (resource controls, cancellation, B-bar/deformed-mesh scope and performance) before considering any controlled product exposure.
 
-Rust/WASM remains experimental and isolated; do not promote it to production. Resume the qualification sequence below after the sketch-to-model work reaches an agreed checkpoint.
+## 4. Queued workstream — Sketch-to-Engineering-Model
 
-Objective: close the end-to-end qualification sequence in the agreed order. Do not jump ahead or start a parallel workstream.
+**Status: PAUSED / QUEUED by explicit user priority decision on 2026-12-09.**
 
-### RUST-E2E-01 — Re-run Browser UI E2E on latest main
-
-- Status: **DONE**
-- Completed on 2026-12-09. Browser UI E2E run [48344682011](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48344682011), job `browser-e2e` ID `148448382251`: **SUCCESS** on tested code SHA `f3c094a4f0f10f795b5b775468fd8aafb3fb9ae4`.
-- Browser E2E evidence: WASM request returned HTTP 200; no page errors or failed requests. Three browser scenarios passed (1-element, 2-element-wide, 4-element-square meshes). Rust/TypeScript maximum-displacement and Gauss-point von Mises outputs matched at the displayed precision in all scenarios; reported relative differences were 0 for displacement and stress in each scenario. Artifact `rust-q4-browser-e2e`, ID `16305032540`, inspected; screenshot `rust-q4-browser-e2e.png`.
-- General CI run [48344681973](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48344681973), job `verify` ID `148448382181`: **SUCCESS** on the same SHA. TypeScript validation and production bundle passed; 112 test files passed / 10 skipped, 792 tests passed / 10 skipped.
-- Scope note: this is browser-level parity evidence for the three tested Q4 cases, not broad qualification across all FEM formulations, mesh scales, or engineering validation.
-- Acceptance achieved for this E2E gate. The previous failure and harness fix are retained in the change log.
-- Acceptance: workflow completes and the Browser UI E2E job itself is green. If the run fails, classify it as a product/test failure or infrastructure failure using job steps/logs; do not infer from a missing artifact alone.
-- Record: run ID, head SHA, job conclusion, and relevant logs/artifacts.
-- Do not create a commit just to trigger the workflow if a manual workflow-dispatch/re-run action is available.
-
-### RUST-VERCEL-02 — Verify actual Vercel Production deployment
-
-- Status: **ACTIVE**
-- Required action: inspect the Vercel project/deployment records and verify the actual Production deployment serving the current approved `main` commit.
-- Current Vercel project discovered: `civil` (`prj_YpMZwoKNK07qTVhQUvpPl1o2L2Kd`) linked to `kalaghkocholo/-Civil-Engineering-Solver`, team `team_EQbDKSoynW5mBmlm0qnr78nx`.
-- Latest Production deployment for `main`: `dpl_AzQ2mTXHiifLZksS3PJm1JbM3toi`, URL `https://civil-khkg58r58-kalaghkochak-9847.vercel.app`, commit `8725e1eda4e73064018dd0c9139c6582428aa045`, state **BUILDING** at last check. Build logs confirm clone of the correct repo/branch/commit, `npm ci` success, and start of `build:rust-q4-wasm`; build has not yet been verified READY.
-- Prior Production deployment for tested code commit `f3c094a4f0f10f795b5b775468fd8aafb3fb9ae4`: `dpl_DWRpizLiyEogfL81iL81PvFaq8MU`, URL `https://civil-oz7lknetg-kalaghkochak-9847.vercel.app`, state **READY**, target **production**, source branch `main`.
-- Project Deployment Protection reports SSO enabled for `all` deployment types. No protection settings were changed. With the user's explicit approval on 2026-12-09, a temporary shareable URL was created for the Production deployment; it grants access to anyone holding the URL and Vercel reports expiry on 2026-12-10 at 4:38:49 PM. The bearer token is intentionally not stored in this repository. Authenticated HTTP smoke checks returned 200 for `/`, `/manifest.webmanifest`, the referenced production JavaScript bundle, and the referenced CSS bundle. The root response contains the expected Civil Engineering Solver title, app root, and asset references; the manifest identifies the PWA app. This verifies protected deployment access and delivery of the static app shell/assets, but does not yet verify interactive browser rendering or an actual FEM solve. Keep RUST-VERCEL-02 ACTIVE until an interactive browser smoke test is completed. Do not disable SSO or change protection settings.
-- Acceptance remains OPEN until the latest Production build reaches READY and a live smoke test is completed. Record deployment ID, URL/domain, environment = Production, source branch, source commit SHA, deployment/build status, and live smoke-test result.
-- A Vercel Preview deployment, local build, or CI build alone does not satisfy this gate.
-- Do not deploy/promote/rollback or change Vercel settings without explicit authorization.
-
-### RUST-QOI-03 — Broaden independent engineering QoI comparisons
-
-- Status: **QUEUED — blocked until RUST-VERCEL-02 is closed**
-- Required action: extend independent comparisons for larger meshes and multi-element problems.
-- Acceptance: define the quantities of interest, reference source/method, mesh sizes, tolerances, and reproducible artifacts before interpreting results. Separate verification from validation; report numerical differences rather than claiming universal accuracy.
-- Record each benchmark and its evidence artifact/commit.
-
+The already-committed sketch roadmap and isolated schema files remain in the repository, but no further sketch implementation, integration or solver connection is to proceed until the Rust/WASM qualification sequence is closed. Do not delete or revert the existing sketch files without explicit user instruction.
 ## 5. Completed workstream — L-shape stress-fit study
 
 **Status: DONE for the three originally planned studies, completed on 2026-12-09 by explicit user priority decision.** The L-shape workstream is no longer ACTIVE; Rust/WASM qualification is now the single ACTIVE workstream.
