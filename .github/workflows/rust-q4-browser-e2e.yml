@@ -40,11 +40,6 @@ jobs:
         run: npm ci
       - name: Build pinned Rust Q4 WebAssembly module
         run: VERCEL=1 npm run build:rust-q4-wasm
-      - name: Generate Node binding for direct WASM QoI comparison
-        run: |
-          mkdir -p artifacts/rust-q4-node
-          wasm-bindgen --target nodejs --out-dir artifacts/rust-q4-node rust/wasm-q4-prototype/target/wasm32-unknown-unknown/release/civil_rust_wasm_q4_prototype.wasm
-          echo '{"type":"commonjs"}' > artifacts/rust-q4-node/package.json
       - name: Run independent full-field Rust and TypeScript QoI benchmark
         env:
           RUST_Q4_QOI_REQUIRED: "1"
