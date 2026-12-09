@@ -16,13 +16,14 @@ describe("Q4 locking evidence matrix", () => {
         expect(row.factorNonzeros).toBeGreaterThan(0);
       }
     }
-    expect(report.cantilevers.map(row => row.slendernessRatio)).toEqual([4, 10, 20, 40]);
+    expect(report.cantilevers.map(row => row.slendernessRatio)).toEqual([5, 10, 20, 50]);
     for (const study of report.cantilevers) {
       expect(study.reference).toBe("Timoshenko beam approximation");
       expect(study.standard).toHaveLength(3);
       expect(study.pianSumihara).toHaveLength(3);
       expect(study.eas5).toHaveLength(3);
-      for (const rows of [study.standard, study.pianSumihara, study.eas5]) for (const row of rows) {
+      for (const [expectedFormulation, rows] of [["standard", study.standard], ["pian-sumihara", study.pianSumihara], ["eas5", study.eas5]] as const) for (const row of rows) {
+        expect(row.elementFormulation).toBe(expectedFormulation);
         expect(row.tipDeflection).toBeGreaterThan(0);
         expect(Number.isFinite(row.relativeDeflectionError)).toBe(true);
         expect(row.forceBalance).toBeLessThan(1e-5);
