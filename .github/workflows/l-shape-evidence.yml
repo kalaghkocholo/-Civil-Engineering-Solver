@@ -1,0 +1,45 @@
+name: L-shape formulation evidence
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/fem/benchmarks/l-shape-singularity*.ts"
+      - "src/fem/plane-stress-q4.ts"
+      - "src/fem/plane-stress-q4-sparse.ts"
+      - "src/fem/q4-element.ts"
+      - ".github/workflows/l-shape-evidence.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  l-shape-study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Run three-formulation L-shape evidence
+        env:
+          RUN_L_SHAPE_EVIDENCE: "1"
+        run: |
+          set -o pipefail
+          mkdir -p artifacts
+          npx vitest run src/fem/benchmarks/l-shape-singularity-production.test.ts --reporter=verbose --no-color 2>&1 | tee artifacts/l-shape-evidence.log
+          sed -n 's/^L_SHAPE_EVIDENCE_JSON //p' artifacts/l-shape-evidence.log > artifacts/l-shape-evidence.json
+          test -s artifacts/l-shape-evidence.json
+      - name: Upload L-shape numerical evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: l-shape-formulation-evidence-${{ github.sha }}
+          path: |
+            artifacts/l-shape-evidence.json
+            artifacts/l-shape-evidence.log
+          if-no-files-found: warn
+          retention-days: 90
