@@ -63,4 +63,17 @@ describe("sketch engineering graph contracts", () => {
     expect(draft.validation.status).toBe("failed");
     expect(() => approveModelRevision(draft, { approvedAt: "now", approvedBy: "user" })).toThrow(/validation/);
   });
+
+  it("validates ordered raw strokes and rejects malformed pointer samples", async () => {
+    const { validateSketchDocument } = await import("./schema");
+    const document = {
+      schemaVersion: 1 as const, id: "sketch-1", title: "Freehand", createdAt: "now", updatedAt: "now",
+      coordinateSystem: { kind: "cartesian-2d" as const, unit: "m" as const, origin: { x: 0, y: 0 }, scale: 1 },
+      strokes: [{ id: "s1", pointer: "pen" as const, color: "#111", width: 2, createdAt: "now", sequence: 0,
+        points: [{ x: 0, y: 0, t: 0, pressure: 0.3 }, { x: 1, y: 1, t: 10, pressure: 0.7 }] }],
+    };
+    expect(validateSketchDocument(document)).toEqual([]);
+    document.strokes[0].points[1].t = -1;
+    expect(validateSketchDocument(document).map(issue => issue.code)).toContain("INVALID_STROKE_POINT");
+  });
 });
