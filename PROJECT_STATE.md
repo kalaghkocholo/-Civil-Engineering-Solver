@@ -84,8 +84,13 @@ When this workstream is reactivated, proceed in this order:
    - Finding: fit is **not stable** as sample count increases. The fitted exponent moves toward zero at 6 points; amplitude/background become very large and opposite-signed; R² drops and RMSE rises roughly 10–13×. All target points mapped to distinct Gauss points (5/6/7 unique), with maximum sampling offset about `0.31h`–`0.32h`.
    - Full Persian report: `docs/l-shape-radial-sampling-study-fa.md` (commit `45ee3ec4fdf2d0b23b6c9899bb16028341e3e072`).
    - General CI run `48334643171` on code commit `20e608391b720900b958126f111e23198cc17a3b` was still running when this update was prepared; dedicated L-shape evidence is green.
-2. **LSTRESS-02 — Mesh-size sensitivity: ACTIVE.** Compare the current 64-resolution study with finer meshes; record convergence and cost.
-3. **LSTRESS-03 — Stress-component separation: QUEUED.** Examine relevant stress components independently and establish whether the apparent fit is driven only by maximum principal stress.
+2. **LSTRESS-02 — Mesh-size sensitivity: DONE.**
+   - The initial 64/80/96 attempt failed as designed at 14,210 DOFs because the sparse Q4 solver cap is 10,000 DOFs; the solver cap was not changed.
+   - Final admissible comparison: 64/72/80 divisions per side, fixed radii `[0.24, 0.19, 0.14, 0.09, 0.05]`, all three formulations.
+   - Dedicated workflow run [48335602775](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48335602775) on code commit `2f500b07580db4ef93cfb7a187ab7a2044266ccc`: **SUCCESS**; artifact ID `16298444650` inspected.
+   - At `r=0.05`, the 64 mesh differs from the 80 mesh by about 5.48%; the 72 mesh differs by about 2.66%. Convergence is not monotonic at every radius. Solver residuals remained below `1e-9`; solve cost and DOF counts were recorded.
+   - Persian report: `docs/l-shape-mesh-sensitivity-study-fa.md` (commit `97993dad3d2757a4a47b4b09979a0c30d68440ec`).
+3. **LSTRESS-03 — Stress-component separation: ACTIVE.** Examine `sigma_x`, `sigma_y`, `tau_xy`, and maximum principal stress independently; retain signed component data and clearly label any magnitude-based fit.
 4. Summarize evidence and limitations before recommending any formulation/default change.
 
 Do not change the default Q4 formulation until the evidence supports it and the decision is explicitly reviewed.
@@ -98,6 +103,7 @@ Do not change the default Q4 formulation until the evidence supports it and the 
 - The Rust/WASM JSON contract mapping for `edgeTractions` and `bodyForces` was already implemented and tested in earlier work; do not repeat that fix absent a regression.
 - The current L-shape study includes a background-adjusted radial power-law fit and corresponding evidence assertions (see the code baseline commit above).
 - LSTRESS-01 radial-sampling sensitivity is complete and its dedicated workflow artifact has been inspected; see `docs/l-shape-radial-sampling-study-fa.md`.
+- LSTRESS-02 mesh-size sensitivity is complete on 64/72/80 meshes; its dedicated workflow artifact has been inspected; see `docs/l-shape-mesh-sensitivity-study-fa.md`.
 
 ## 6. Session start protocol
 
@@ -125,3 +131,4 @@ Before ending a work session or moving to a new conversation:
 - 2026-12-09: By explicit user approval, switched the single ACTIVE workstream from Rust/WASM qualification to L-shape stress-fit study. Rust/WASM work is preserved as QUEUED / PAUSED.
 - 2026-12-09: Added radial sample-count sensitivity experiment for 5, 6, and 7 radial points across standard, Pian–Sumihara, and EAS5 Q4 formulations. Run `48334266642` succeeded on the initial evidence version; final raw-sample evidence run `48334643504` also succeeded, and its artifact was inspected. LSTRESS-01 marked DONE; LSTRESS-02 set ACTIVE.
 - 2026-12-09: Added Persian report `docs/l-shape-radial-sampling-study-fa.md` documenting LSTRESS-01 method, numerical results, limitations, and next steps.
+- 2026-12-09: Completed LSTRESS-02 with a successful 64/72/80 mesh comparison for all three Q4 formulations (run `48335602775`, artifact `16298444650`). The 96 mesh was rejected by the existing 10,000-DOF solver limit; the limit was preserved. Added `docs/l-shape-mesh-sensitivity-study-fa.md`; LSTRESS-03 set ACTIVE.
