@@ -113,16 +113,17 @@ def main():
 
         summary = json.loads(summary_path.read_text())
         summary["sensitivityCase"] = name
+        reference_material = json.loads(reference_path.read_text())["model"]["materials"][0]
         summary["materialParameters"] = {
-            "E1Pa": reference_material_e(reference_path),
-            "E2Pa": reference_material_e(reference_path),
-            "E3Pa": reference_material_e(reference_path),
-            "nu12": 0.3,
+            "E1Pa": reference_material["E"],
+            "E2Pa": reference_material["E"],
+            "E3Pa": reference_material["E"],
+            "nu12": reference_material["nu"],
             "nu13": nu13,
             "nu23": nu23,
             "G13Pa": g13,
             "G23Pa": g23,
-            "G12Pa": reference_material_e(reference_path) / 2.6,
+            "G12Pa": reference_material["E"] / (2.0 * (1.0 + reference_material["nu"])),
         }
         summary["runnerException"] = execution_error
         summary_path.write_text(json.dumps(summary, indent=2) + "\n")
@@ -152,15 +153,16 @@ def main():
 
     output_json = RUNNER_DIR / "civil_q4_orthotropic_sensitivity.json"
     output_csv = RUNNER_DIR / "civil_q4_orthotropic_sensitivity.csv"
+    reference_material = json.loads(reference_path.read_text())["model"]["materials"][0]
     payload = {
         "study": "one-factor-at-a-time and selected coupled/asymmetric sensitivity",
         "scope": "diagnostic CalculiX CPS4 orthotropic plane-stress-compliant material only",
         "fixedInPlaneProperties": {
-            "E1Pa": 210e9,
-            "E2Pa": 210e9,
-            "E3Pa": 210e9,
-            "nu12": 0.3,
-            "G12Pa": 210e9 / 2.6,
+            "E1Pa": reference_material["E"],
+            "E2Pa": reference_material["E"],
+            "E3Pa": reference_material["E"],
+            "nu12": reference_material["nu"],
+            "G12Pa": reference_material["E"] / (2.0 * (1.0 + reference_material["nu"])),
         },
         "tolerancesUnchanged": True,
         "cases": results,
@@ -180,10 +182,6 @@ def main():
     if hard_failures:
         raise SystemExit(f"{len(hard_failures)} sensitivity case(s) failed to execute; inspect logs")
 
-
-def reference_material_e(reference_path):
-    reference = json.loads(Path(reference_path).read_text())
-    return reference["model"]["materials"][0]["E"]
 
 
 if __name__ == "__main__":
