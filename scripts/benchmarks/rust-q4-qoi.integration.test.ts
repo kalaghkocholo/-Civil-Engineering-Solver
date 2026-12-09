@@ -1,23 +1,27 @@
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterAll, describe, it } from "vitest";
 import type { PlaneStressQ4Model } from "../../src/domain/model";
 import type { SolverElementResult, SolverRequest, SolverResultData, SolverResultEnvelope } from "../../src/fem/solver-contract";
 import { TypeScriptContinuumSolverAdapter } from "../../src/fem/typescript-solver-adapter";
 
-type RustNodeBinding = {
+type RustWasmModule = {
   solve_q4_contract: (requestJson: string) => string;
+  default: (input: Uint8Array) => Promise<unknown>;
 };
 
-const bindingPath = resolve(process.cwd(), "artifacts/rust-q4-node/civil_rust_wasm_q4_prototype.js");
-const wasmAvailable = existsSync(bindingPath);
+const wasmGluePath = resolve(process.cwd(), "public/wasm/rust-q4/civil_rust_wasm_q4_prototype.js");
+const wasmBinaryPath = resolve(process.cwd(), "public/wasm/rust-q4/civil_rust_wasm_q4_prototype_bg.wasm");
+const wasmAvailable = existsSync(wasmGluePath) && existsSync(wasmBinaryPath);
 if (process.env.RUST_Q4_QOI_REQUIRED === "1" && !wasmAvailable) {
-  throw new Error("Required Rust/WASM Node binding is missing: " + bindingPath);
+  throw new Error("Required browser-target Rust/WASM files are missing: " + wasmGluePath);
 }
-const require = createRequire(import.meta.url);
-const rustWasm = wasmAvailable ? require(bindingPath) as RustNodeBinding : undefined;
+const rustWasm = wasmAvailable
+  ? await import(pathToFileURL(wasmGluePath).href) as RustWasmModule
+  : undefined;
+if (rustWasm) await rustWasm.default(readFileSync(wasmBinaryPath));
 const runDescribe = wasmAvailable ? describe : describe.skip;
 
 const FIELD_TOLERANCE = 5e-8;
