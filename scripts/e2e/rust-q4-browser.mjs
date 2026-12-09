@@ -29,8 +29,19 @@ function reportNumber(report, label) {
 }
 
 async function solveCurrentEngine() {
+  // The workspace intentionally gates every experimental engine/capability
+  // behind an explicit acknowledgement. Exercise that user-facing gate in E2E.
+  const experimentalOptIn = page.locator(".solver-capability-optin input[type=\"checkbox\"]");
+  if (await experimentalOptIn.count()) {
+    await experimentalOptIn.check();
+  }
+
   const solveButton = page.locator("button.solve-button");
   await solveButton.waitFor();
+  await page.waitForFunction(() => {
+    const button = document.querySelector("button.solve-button");
+    return button !== null && !button.disabled;
+  }, undefined, { timeout: 10000 });
   await solveButton.click();
   await page.waitForFunction(() => {
     const button = document.querySelector("button.solve-button");
