@@ -25,7 +25,7 @@ describe("production L-shape Q4 formulation evidence", () => {
       runLShapeSingularityStudy(input, resolutions, radii, formulation)
     ]));
     const evidence = {
-      schemaVersion: 2,
+      schemaVersion: 3,
       gitCommit: process.env.GITHUB_SHA ?? "local",
       benchmark: "270-degree traction-free re-entrant corner",
       input,
@@ -60,6 +60,12 @@ describe("production L-shape Q4 formulation evidence", () => {
       expect(study.radialStressFit).not.toBeNull();
       expect(Number.isFinite(study.radialStressFit!.order)).toBe(true);
       expect(Number.isFinite(study.radialStressFit!.rSquared)).toBe(true);
+      expect(study.radialStressPowerLawFit).not.toBeNull();
+      expect(Number.isFinite(study.radialStressPowerLawFit!.order)).toBe(true);
+      expect(study.radialStressPowerLawFit!.amplitude).toBeGreaterThan(0);
+      expect(Number.isFinite(study.radialStressPowerLawFit!.background)).toBe(true);
+      expect(Number.isFinite(study.radialStressPowerLawFit!.rSquared)).toBe(true);
+      expect(Number.isFinite(study.radialStressPowerLawFit!.rootMeanSquareError)).toBe(true);
       expect(study.meshConvergence).toHaveLength(radii.length);
       expect(study.meshConvergence.every(item =>
         item.relativeDifferenceFromFinest.length === resolutions.length
