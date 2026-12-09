@@ -4,7 +4,7 @@ import { solveQ4_2D } from "../plane-stress-q4";
 
 const youngsModulus = 210e9;
 const poissonRatio = 0.3;
-const thickness = 0.02;
+const thickness = 0.002;
 const length = 2;
 const height = 0.5;
 const divisionsX = 4;
