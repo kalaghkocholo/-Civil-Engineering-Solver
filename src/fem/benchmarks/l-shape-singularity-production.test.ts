@@ -47,6 +47,13 @@ describe("production L-shape Q4 formulation evidence", () => {
         return {
           sampleCount,
           radii: sampleRadii,
+          stressSamples: finest.pathSamples.map(sample => ({
+            radius: sample.radius,
+            maximumPrincipalStress: sample.maximumPrincipalStress,
+            gaussX: sample.gaussX,
+            gaussY: sample.gaussY,
+            samplingDistance: sample.samplingDistance
+          })),
           uniqueGaussPoints,
           maximumSamplingDistance: Math.max(...finest.pathSamples.map(sample => sample.samplingDistance)),
           maximumSamplingDistanceOverH: Math.max(...finest.pathSamples.map(sample => sample.samplingDistance)) / finest.h,
