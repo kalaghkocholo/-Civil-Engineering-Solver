@@ -82,6 +82,8 @@ describe("production L-shape Q4 formulation evidence", () => {
         "The radial fit uses five fixed physical radii closer to the corner than the initial study; it remains diagnostic because boundary loading may mix eigenmodes and nearest-Gauss-point sampling can bias the slope.",
         "The coarsest meshes may not resolve the smallest radius; convergence is reported against the finest supplied mesh and sampling offsets are retained in the artifact.",
         "The singular corner peak is not used as a convergence quantity.",
+        "Radial sample-count sensitivity compares 5, 6, and 7 uniformly spaced physical radii over the same interval and mesh levels for each Q4 formulation; fit-parameter changes and nearest-Gauss-point sampling offsets are recorded.",
+        "Unique Gauss-point counts and maximum sampling offsets must be inspected alongside fit changes because denser target radii do not guarantee denser independent FE stress samples.",
         "This is numerical Q4 evidence with a Williams asymptotic reference, not a full-field exact solution or experimental validation."
       ]
     };
