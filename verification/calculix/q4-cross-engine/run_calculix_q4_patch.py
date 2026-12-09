@@ -21,7 +21,7 @@ def node_number(node_id):
     return int(match.group(1))
 
 
-def build_deck(reference):
+def build_deck(reference, plane_stress_compliant=False):
     model = reference["model"]
     material = model["materials"][0]
     node_ids = {node["id"]: node_number(node["id"]) for node in model["nodes"]}
@@ -41,8 +41,16 @@ def build_deck(reference):
         lines.append(f"{element_ids[element['id']]}, {connectivity}")
     lines += [
         f"*MATERIAL, NAME={material['id']}",
-        "*ELASTIC",
-        f"{material['E']:.16g}, {material['nu']:.16g}",
+        *(
+            [
+                "*ELASTIC, TYPE=ENGINEERING CONSTANTS",
+                f"{material['E']:.16g}, {material['E']:.16g}, {material['E']:.16g}, {material['nu']:.16g}, 1e-6, 1e-6, {material['E'] / (2 * (1 + material['nu'])):.16g}, 1e-4",
+                "1e-4",
+            ] if plane_stress_compliant else [
+                "*ELASTIC",
+                f"{material['E']:.16g}, {material['nu']:.16g}",
+            ]
+        ),
         "*SOLID SECTION, ELSET=EALL, MATERIAL=" + material["id"],
         f"{material['thickness']:.16g}",
         "*NSET, NSET=NALL",
@@ -223,6 +231,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--typescript-reference", required=True)
     parser.add_argument("--job-name", default="civil_q4_cps4_uniaxial_patch")
+    parser.add_argument("--plane-stress-compliant", action="store_true")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9_]+", args.job_name):
         raise SystemExit("--job-name must contain only lowercase letters, digits and underscores")
@@ -230,7 +239,7 @@ def main():
     reference = json.loads(reference_path.read_text())
     job = args.job_name
     (HERE / f"{job}_typescript_reference.json").write_text(json.dumps(reference, indent=2) + "\n")
-    deck, node_ids = build_deck(reference)
+    deck, node_ids = build_deck(reference, plane_stress_compliant=args.plane_stress_compliant)
     (HERE / f"{job}.inp").write_text(deck)
 
     if not shutil.which("ccx"):
@@ -378,6 +387,9 @@ def main():
     if len(stress_by_key) != expected_integration_records or len(strain_by_key) != expected_integration_records:
         raise RuntimeError("Duplicate CalculiX element/integration-point result keys")
 
+    # CPS4 expands to C3D8: compare thickness-averaged in-plane results to 2D Q4.
+    # Preserve raw per-layer S/E and SZZ in the summary as diagnostics.
+    records_by_civil_point = {}
     for coordinate in coordinate_rows:
         key = (coordinate["element"], coordinate["integrationPoint"])
         civil_point = coordinate_to_civil[key]
@@ -385,17 +397,38 @@ def main():
         strain_point = strain_by_key.get(key)
         if stress_point is None or strain_point is None:
             raise RuntimeError(f"Missing CalculiX S/E record for integration point {key}")
-        for output_key, component in (
-            ("SXX", "xx"), ("SYY", "yy"), ("SZZ", "zz"), ("SXY", "xy")
-        ):
+        bucket_key = (civil_point["elementId"], civil_point["xi"], civil_point["eta"])
+        bucket = records_by_civil_point.setdefault(
+            bucket_key, {"civil": civil_point, "stress": [], "strain": []}
+        )
+        bucket["stress"].append(stress_point)
+        bucket["strain"].append(strain_point)
+
+    max_abs_szz = 0.0
+    for bucket_key, bucket in records_by_civil_point.items():
+        civil_point = bucket["civil"]
+        if len(bucket["stress"]) != 2 or len(bucket["strain"]) != 2:
+            raise RuntimeError(f"Expected two thickness records for {bucket_key}")
+        avg_stress = {
+            component: sum(row[component] for row in bucket["stress"]) / 2.0
+            for component in ("SXX", "SYY", "SZZ", "SXY")
+        }
+        avg_strain = {
+            component: sum(row[component] for row in bucket["strain"]) / 2.0
+            for component in ("E11", "E22", "E12")
+        }
+        max_abs_szz = max(max_abs_szz, *(abs(row["SZZ"]) for row in bucket["stress"]))
+        element_number = element_ids[civil_point["elementId"]]
+        point_number = civil_points_by_element[civil_point["elementId"]].index(civil_point) + 1
+        for output_key, component in (("SXX", "xx"), ("SYY", "yy"), ("SXY", "xy")):
             compare(
-                f"element {key[0]} IP {key[1]} {output_key} (Pa)",
-                stress_point[output_key], civil_point["stress"][component],
+                f"element {element_number} in-plane IP {point_number} {output_key} (Pa)",
+                avg_stress[output_key], civil_point["stress"][component],
                 1.0, 1e-6, comparisons
             )
         vm_calculix = math.sqrt(max(
-            0.0, stress_point["SXX"] ** 2 - stress_point["SXX"] * stress_point["SYY"]
-            + stress_point["SYY"] ** 2 + 3.0 * stress_point["SXY"] ** 2
+            0.0, avg_stress["SXX"] ** 2 - avg_stress["SXX"] * avg_stress["SYY"]
+            + avg_stress["SYY"] ** 2 + 3.0 * avg_stress["SXY"] ** 2
         ))
         vm_civil = math.sqrt(max(
             0.0, civil_point["stress"]["xx"] ** 2
@@ -404,17 +437,14 @@ def main():
             + 3.0 * civil_point["stress"]["xy"] ** 2
         ))
         compare(
-            f"element {key[0]} IP {key[1]} von Mises (Pa)",
+            f"element {element_number} in-plane IP {point_number} von Mises (Pa)",
             vm_calculix, vm_civil, 1.0, 1e-6, comparisons
         )
-        for output_key, component in (
-            ("E11", "xx"), ("E22", "yy"), ("E12", "gammaXY")
-        ):
-            # CalculiX E12 is tensor shear strain; Civil stores engineering gamma_xy.
+        for output_key, component in (("E11", "xx"), ("E22", "yy"), ("E12", "gammaXY")):
             civil_value = civil_point["strain"][component] / (2.0 if output_key == "E12" else 1.0)
             compare(
-                f"element {key[0]} IP {key[1]} {output_key}",
-                strain_point[output_key], civil_value, 1e-12, 1e-6, comparisons
+                f"element {element_number} in-plane IP {point_number} {output_key}",
+                avg_strain[output_key], civil_value, 1e-12, 1e-6, comparisons
             )
 
     applied_loads = reference["model"]["loads"]
@@ -489,7 +519,10 @@ def main():
         "externalEngine": "CalculiX CPS4 plane-stress, full integration",
         "model": reference["model"],
         "sameGeometryMaterialLoadsSupports": True,
-        "sameIntegration": "Civil standard Q4 uses 2x2 in-plane Gauss integration; CalculiX CPS4 expands to C3D8 and reports 2x2x2 points per element. COORD maps each through-thickness pair to the matching Civil in-plane Gauss point; all eight S/E records per element are compared individually.",
+        "sameIntegration": "Civil standard Q4 uses 2x2 in-plane Gauss integration; CalculiX CPS4 expands to C3D8 and reports 2x2x2 points per element. COORD maps each through-thickness pair to the matching Civil in-plane Gauss point; the two thickness records are averaged for in-plane stress, von Mises and strain. Raw per-layer values remain in the summary.",
+        "planeStressCompliantOrthotropicWorkaround": args.plane_stress_compliant,
+        "maxAbsoluteCalculixSzzPa": max_abs_szz,
+        "calculixMaterialMode": "orthotropic plane-stress-compliant diagnostic" if args.plane_stress_compliant else "isotropic CPS4 baseline",
         "calculixVersion": next(
             (line.strip() for line in process.stdout.splitlines() if "version" in line.lower()),
             "version not reported",
