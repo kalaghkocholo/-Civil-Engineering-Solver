@@ -44,15 +44,19 @@ Objective: close the end-to-end qualification sequence in the agreed order. Do n
 
 ### RUST-E2E-01 — Re-run Browser UI E2E on latest main
 
-- Status: **OPEN**
-- Required action: trigger/re-run the Browser UI E2E workflow against the exact current `main` head.
+- Status: **DONE**
+- Completed on 2026-12-09. Browser UI E2E run [48344682011](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48344682011), job `browser-e2e` ID `148448382251`: **SUCCESS** on tested code SHA `f3c094a4f0f10f795b5b775468fd8aafb3fb9ae4`.
+- Browser E2E evidence: WASM request returned HTTP 200; no page errors or failed requests. Three browser scenarios passed (1-element, 2-element-wide, 4-element-square meshes). Rust/TypeScript maximum-displacement and Gauss-point von Mises outputs matched at the displayed precision in all scenarios; reported relative differences were 0 for displacement and stress in each scenario. Artifact `rust-q4-browser-e2e`, ID `16305032540`, inspected; screenshot `rust-q4-browser-e2e.png`.
+- General CI run [48344681973](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48344681973), job `verify` ID `148448382181`: **SUCCESS** on the same SHA. TypeScript validation and production bundle passed; 112 test files passed / 10 skipped, 792 tests passed / 10 skipped.
+- Scope note: this is browser-level parity evidence for the three tested Q4 cases, not broad qualification across all FEM formulations, mesh scales, or engineering validation.
+- Acceptance achieved for this E2E gate. The previous failure and harness fix are retained in the change log.
 - Acceptance: workflow completes and the Browser UI E2E job itself is green. If the run fails, classify it as a product/test failure or infrastructure failure using job steps/logs; do not infer from a missing artifact alone.
 - Record: run ID, head SHA, job conclusion, and relevant logs/artifacts.
 - Do not create a commit just to trigger the workflow if a manual workflow-dispatch/re-run action is available.
 
 ### RUST-VERCEL-02 — Verify actual Vercel Production deployment
 
-- Status: **QUEUED — blocked until RUST-E2E-01 is closed**
+- Status: **ACTIVE**
 - Required action: inspect the Vercel project/deployment records and verify the actual Production deployment serving the current approved `main` commit.
 - Acceptance: record deployment ID, URL/domain, environment = Production, source branch, source commit SHA, deployment/build status, and a live smoke-test result.
 - A Vercel Preview deployment, local build, or CI build alone does not satisfy this gate.
@@ -140,3 +144,5 @@ Before ending a work session or moving to a new conversation:
 - 2026-12-09: General CI run [48336362813](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48336362813) on code commit `c92ffbdb657f7e5f0d0a979e64859effd4f40155`: **SUCCESS** — TypeScript validation, unit/integration tests, and production bundle all passed.
 - 2026-12-09: RUST-E2E-01 investigation: workflow `.github/workflows/rust-q4-browser-e2e.yml` is active and supports `workflow_dispatch` (workflow ID `440212300`). The latest prior Browser E2E run found in repository history is [48305077281](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48305077281) on older commit `81f8ebd0ce37393d10eb6fe95d39eb90a4a70451`; it concluded FAILURE, but its job logs and artifacts currently return `BlobNotFound`, so the cause cannot be classified from available evidence. No run exists for then-current head `13cd519763cc0deade03bfbb8224c5650f5e9fc4`. The connected GitHub actions expose read and rerun-failed-job operations but no workflow-dispatch operation; therefore a fresh dispatch against latest `main` remains pending via GitHub Actions UI. RUST-E2E-01 stays OPEN.
 - 2026-12-09: Fresh Browser E2E run [48342855554](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48342855554) tested main commit `6266e46631ae159ed4f593e59aaf5c28d81d09f1`. Build, WASM build, browser setup, and preview server succeeded; the E2E job failed at the first Playwright click because `button.solve-button` was disabled. The screenshot and page text showed the explicit experimental opt-in checkbox was unchecked. The test did not reach a numerical solve or engine parity comparison; therefore this is a test-harness setup failure, not evidence of a Rust numerical defect. Artifact `rust-q4-browser-e2e` (ID `16304089468`) was successfully uploaded and inspected. Fixed the E2E harness to check the existing `.solver-capability-optin` checkbox and wait for the solve button to enable; commit [f3c094a4f0f10f795b5b775468fd8aafb3fb9ae4](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/f3c094a4f0f10f795b5b775468fd8aafb3fb9ae4). New Browser E2E run [48344682011](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48344682011) and general CI run `48344681973` were triggered by that main commit and were in progress when recorded. RUST-E2E-01 remains OPEN pending the new run's result.
+
+- 2026-12-09: Closed RUST-E2E-01 after Browser E2E run `48344682011` succeeded on `f3c094a4f0f10f795b5b775468fd8aafb3fb9ae4`. Browser logs confirm WASM HTTP 200, no page/request errors, and exact displayed Rust/TypeScript parity (zero reported relative difference) for 1-, 2-, and 4-element Q4 cases. Artifact `16305032540` inspected. General CI run `48344681973` also succeeded: TypeScript validation, 112 test files passed / 10 skipped, 792 tests passed / 10 skipped, and production bundle built. RUST-VERCEL-02 is now the single ACTIVE task; no deployment action has been taken.
