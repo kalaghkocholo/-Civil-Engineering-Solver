@@ -107,7 +107,8 @@ describe("production L-shape Q4 formulation evidence", () => {
           maximumSamplingDistanceOverH: Math.max(...level.pathSamples.map(sample => sample.samplingDistance)) / level.h
         })),
         meshConvergence: meshStudy.meshConvergence,
-        radialStressPowerLawFit: meshStudy.radialStressPowerLawFit
+        radialStressPowerLawFit: meshStudy.radialStressPowerLawFit,
+        stressComponentFits: meshStudy.stressComponentFits
       }];
     }));
     const evidence = {
@@ -130,6 +131,7 @@ describe("production L-shape Q4 formulation evidence", () => {
         "Unique Gauss-point counts and maximum sampling offsets must be inspected alongside fit changes because denser target radii do not guarantee denser independent FE stress samples.",
         "Mesh-size sensitivity compares 64, 72, and 80 divisions per side at fixed physical radii; node, element, DOF, iteration, residual, force-balance, sampling-offset, and observed solve-time data are recorded.",
         "Observed solve times are environment-dependent cost indicators and are not portable performance guarantees.",
+        "The signed sigma_x, sigma_y, and tau_xy values are retained separately; their magnitude-based power-law fits are reported alongside maximum principal stress.",
         "This is numerical Q4 evidence with a Williams asymptotic reference, not a full-field exact solution or experimental validation."
       ]
     };
@@ -144,7 +146,17 @@ describe("production L-shape Q4 formulation evidence", () => {
       expect(study.levels.every(level => Number.isFinite(level.forceBalanceRelative))).toBe(true);
       expect(study.levels.every(level => level.pathSamples.every(sample =>
         Number.isFinite(sample.maximumPrincipalStress) && sample.maximumPrincipalStress > 0
+        && Number.isFinite(sample.stressX) && Number.isFinite(sample.stressY) && Number.isFinite(sample.shearXY)
       ))).toBe(true);
+      for (const componentFit of Object.values(study.stressComponentFits)) {
+        expect(componentFit === null || (
+          Number.isFinite(componentFit.order)
+          && Number.isFinite(componentFit.amplitude)
+          && Number.isFinite(componentFit.background)
+          && Number.isFinite(componentFit.rSquared)
+          && Number.isFinite(componentFit.rootMeanSquareError)
+        )).toBe(true);
+      }
       const finest = study.levels[study.levels.length - 1];
       expect(finest.pathSamples.every(sample => sample.samplingDistance <= 0.35 * finest.h)).toBe(true);
       expect(new Set(finest.pathSamples.map(sample => `${sample.gaussX.toFixed(10)},${sample.gaussY.toFixed(10)}`)).size)
