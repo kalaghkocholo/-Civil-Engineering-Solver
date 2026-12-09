@@ -194,7 +194,7 @@ describe("Global Q4 plane-stress/plane-strain solver", () => {
     const expectedSy = material.E / (1 - material.nu ** 2) * (ey + material.nu * ex);
     const expectedTxy = material.E / (2 * (1 + material.nu)) * gamma;
     const centre = nodes.find(node => node.id === "W1_1")!;
-    for (const elementFormulation of ["standard", "eas5"] as const) {
+    for (const elementFormulation of ["standard", "pian-sumihara", "eas5"] as const) {
       const result = solveQ4_2D(model, "plane-stress", [], { elementFormulation });
       expect(result.displacement[centre.id].ux).toBeCloseTo(affine(centre.x, centre.y).ux, 10);
       expect(result.displacement[centre.id].uy).toBeCloseTo(affine(centre.x, centre.y).uy, 10);
