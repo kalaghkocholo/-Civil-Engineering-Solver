@@ -34,48 +34,42 @@ Repository references:
 - [README](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/blob/main/README.md)
 - [Code baseline commit](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/8520ac8069dde0b024bb4351029934c65bdfa8ed)
 
-## 3. Active workstream — Rust/WASM qualification (RUST-QOI-03)
+## 3. Active workstream — Independent multi-element Q4 verification with CalculiX (CALCULIX-Q4-MULTI-01)
 
-**Status: ACTIVE by explicit user priority decision on 2026-12-09.**
+**Status: ACTIVE by continuation of the agreed numerical-verification sequence, 2026-12-09.**
 
-TypeScript remains the production/reference solver. Rust/WASM remains experimental and isolated; do not promote it, register it as the default, or change production solver selection based on these tests alone.
+TypeScript remains the production/reference solver. Rust/WASM remains experimental and opt-in. No production solver defaults may change from this workstream.
 
-### Completed qualification gates
+### Completed Rust/WASM qualification gates
 
-#### RUST-E2E-01 — Browser UI E2E
-- Status: **DONE**.
-- Browser E2E run [48344682011](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48344682011), job `148448382251`, succeeded on code SHA `f3c094a4f0f10f795b5b775468fd8aafb3fb9ae4`.
-- The browser exercised 1-element, 2-element-wide and 4-element-square Q4 cases. WASM returned HTTP 200; no browser page errors or failed requests. The tested max-displacement and Gauss-point von Mises values matched TypeScript at displayed precision. This is limited browser parity evidence, not broad qualification.
+- `RUST-E2E-01`: DONE. Browser E2E run [48344682011](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48344682011) passed on the recorded three initial Q4 cases.
+- `RUST-VERCEL-02`: PASSED. The actual Production browser test on deployment `dpl_7prnydLioepsiT2vUeTG2eJdxTL8` verified a 32-element Q4 Rust/WASM solve, successful worker/WASM loads, and equilibrium/residual checks.
+- `RUST-QOI-03`: **PASSED for its explicitly stated scope**. Workflow [48381400514](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48381400514), commit `64d592345814f69ccc7deedee7302f389f056f9c`, passed all seven Q4 plane-stress scenarios. Full fields, reactions, Gauss-point stress/strain, von Mises, geometry, strain energy, residuals and force/moment balance were compared against TypeScript. Maximum relative field/energy differences were on the order of `1e-13`, below predeclared tolerances. Full report: `docs/rust-q4-qoi-comparison-fa.md`; machine-readable summary: `docs/rust-q4-qoi-comparison-summary.csv`; complete raw run artifact ID `16324605810`.
+- These are differential checks against the TypeScript implementation, not external-solver validation. Rust remains experimental/opt-in.
 
-#### RUST-VERCEL-02 — Actual Vercel Production browser acceptance
-- Status: **PASSED**.
-- Production deployment `dpl_7prnydLioepsiT2vUeTG2eJdxTL8`, URL `https://civil-nl603dme1-kalaghkochak-9847.vercel.app`, source branch `main`, commit `1cd1b6e468947415076eddf0ab83504e5bbc461a`, was tested through an authenticated interactive Chromium/Playwright session.
-- Verified UI rendering, explicit experimental-engine opt-in, Rust Q4 worker and WASM loading (HTTP 200), and a successful 32-element Q4 solve. No console errors, failed network requests or mesh-quality warnings. Relative free-DOF residual `1.14e-15`, relative force imbalance `6.04e-16`, relative moment imbalance `1.92e-16`; maximum displacement `0.009477 mm`; maximum Gauss-point von Mises `0.5149 MPa`.
-- This closes the deployment/browser gate only; it does not establish broad numerical equivalence or production readiness.
+### CALCULIX-Q4-MULTI-01 — Extend independent CalculiX verification beyond one element
 
-### RUST-QOI-03 — Broaden independent engineering quantities-of-interest comparisons
+- Existing baseline: workflow [47520476118](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/47520476118), commit `c56a938eb3bcedf83d37c0112a7c726c938f619b`, compared one unit-square Q4 plane-stress element against CalculiX 2.21 CPS4. It passed 72 scalar comparisons, including nodal displacement, support reactions, all CalculiX integration-point stress/strain records, energy and global balance. Evidence is indexed in `docs/civil-benchmark-evidence-index.md`.
+- Limitation: this is a single uniform affine patch. It does not independently verify multi-element assembly, inter-element connectivity, node/element mapping across a mesh, stress/strain recovery on multiple elements, or distributed loads.
+- Objective: extend the same independent code comparison to reproducible multi-element CPS4 cases while keeping the same geometry, material, thickness, loads, supports, units and formulation in Civil and CalculiX.
+- Planned first cases: (1) 2×2 regular Q4/CPS4 mesh under affine uniaxial plane stress; (2) 4×2 mesh with a nonuniform but statically equivalent nodal loading or edge traction; (3) a mild distorted multi-element mesh, only if the matching and integration-point coordinate mapping are robust.
+- Compare every nodal displacement component and support reaction; element/Gauss-point `SXX`, `SYY`, `SXY`, `E11`, `E22`, `E12`; von Mises derived consistently from in-plane plane-stress components; strain energy; element area/Jacobian; and global force/moment equilibrium. Match Gauss points by element ID and natural coordinates, not record order alone.
+- Keep numerical acceptance tolerances separate for displacement, reactions, stress, strain, energy and equilibrium. Establish them from solver precision and reference conditioning before looking at results. Retain all inputs, CalculiX `.inp/.dat/.frd/.sta/.log`, raw comparison JSON and summary CSV.
+- First inspect the existing one-element test/script and workflow, then design the smallest multi-element affine patch. Do not silently average integration-point values across an element or compare unlike stress measures. If CalculiX reports tensor shear strain `E12`, account explicitly for the engineering shear convention `gamma_xy = 2*E12` before comparison.
+- Do not start the Sketch workstream or broaden to Abaqus/ANSYS until this bounded CalculiX multi-element gate is closed.
 
-- Status: **ACTIVE**.
-- Objective: compare the full Rust/WASM Q4 result against the TypeScript reference on identical Solver Contract v1 inputs, larger/multi-element meshes and representative load/geometry variants. Do not compare only maxima.
-- Harness: `scripts/benchmarks/rust-q4-qoi.integration.test.ts`. It loads the same browser-target WASM glue/binary built by `build-browser.sh`, calls the real `solve_q4_contract` export, and calls `TypeScriptContinuumSolverAdapter.solve` directly with the same request.
-- Scenarios: regular 1x1, 2x1, 4x4, 8x8 and 16x16 meshes; a distorted 8x8 mesh; and a 4x4 mesh with edge tractions plus body forces.
-- Compared QoIs: every nodal displacement component; nodal reactions; all Gauss-point stress components `sigma_x`, `sigma_y`, `tau_xy`; strain components; von Mises stress; element area and Gauss-point geometry; independently integrated strain energy; solver residuals; global force and moment balance.
-- Matching is by node ID, element ID and natural Gauss-point coordinates, not by incidental array order. The common request deliberately omits `maxRuntimeMs` because the TypeScript reference adapter does not declare that request capability; the CI job/test timeout bounds the benchmark execution.
-- Predeclared acceptance tolerances: field relative L-infinity and L2 error `5e-8`; geometry relative error `1e-11`; force/moment balance relative error `1e-8`; each solver relative residual `1e-8`. A failed comparison must trigger root-cause analysis; do not loosen tolerances merely to obtain a pass.
-- Reproducible outputs are written to `artifacts/rust-q4-qoi/`: `results.json` (inputs and full engine outputs), `summary.csv`, and `report-fa.md`. Failed cases are retained with their request and engine outputs when available.
-- First harness attempt (run [48380955086](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48380955086), commit `3f5ec4d855cf4611fb73e9d0080303b666514b3f`) successfully built and loaded WASM but stopped before numerical comparison: TypeScript rejected `maxRuntimeMs` as an unsupported request capability. This was a harness/contract issue, not a numerical mismatch. The shared request was corrected to omit that field.
-- Current qualification workflow: [48381400514](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48381400514), run 62, on commit `64d592345814f69ccc7deedee7302f389f056f9c`; **IN PROGRESS** at last check. General CI run [48381400513](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48381400513) is also in progress; TypeScript validation has passed, but tests and production bundle are not yet confirmed.
+### Acceptance and immediate next action
 
-### RUST-QOI-03 acceptance and next action
-- Do not mark the gate passed until the current benchmark finishes all scenarios, all predeclared tolerances pass, the JSON/CSV/Persian report artifacts are uploaded and inspected, and general CI is green.
-- If any scenario fails, retain its artifact, identify the first divergent QoI and root cause, add a focused regression test, and rerun. Do not switch solver defaults or start Sketch work.
-- After this gate closes, review any remaining Rust qualification items (resource controls, cancellation, B-bar/deformed-mesh scope and performance) before considering any controlled product exposure.
+1. Extend the reference test/model generator to emit a multi-element mesh and exact shared contract/reference JSON without changing production solver code.
+2. Extend the CalculiX deck writer/parser to preserve element connectivity and identify each element's four integration points reliably.
+3. Run a focused dedicated workflow; inspect the raw artifact and all field-level differences. A green test alone is insufficient.
+4. If the multi-element case passes, add a mild distortion/load variant and update the benchmark evidence index. If it fails, isolate the first divergent quantity and fix the mapping/formulation issue; do not loosen tolerances to force a pass.
 
 ## 4. Queued workstream — Sketch-to-Engineering-Model
 
 **Status: PAUSED / QUEUED by explicit user priority decision on 2026-12-09.**
 
-The already-committed sketch roadmap and isolated schema files remain in the repository, but no further sketch implementation, integration or solver connection is to proceed until the Rust/WASM qualification sequence is closed. Do not delete or revert the existing sketch files without explicit user instruction.
+The already-committed sketch roadmap and isolated schema files remain in the repository. No further sketch implementation, integration or solver connection is to proceed until the independent multi-element verification sequence is closed. Do not delete or revert existing sketch files without explicit user instruction.
 ## 5. Completed workstream — L-shape stress-fit study
 
 **Status: DONE for the three originally planned studies, completed on 2026-12-09 by explicit user priority decision.** The L-shape workstream is no longer ACTIVE; Rust/WASM qualification is now the single ACTIVE workstream.
