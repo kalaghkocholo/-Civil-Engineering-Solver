@@ -11,6 +11,7 @@ import subprocess
 HERE = Path(__file__).resolve().parent
 STRESS_KEYS = ("SXX", "SYY", "SZZ", "SXY", "SXZ", "SYZ")
 STRAIN_KEYS = ("E11", "E22", "E33", "E12", "E13", "E23")
+COORD_KEYS = ("X", "Y", "Z")
 
 
 def node_number(node_id):
@@ -71,9 +72,7 @@ def build_deck(reference):
         "*NODE PRINT, NSET=NALL",
         "U, RF",
         "*EL PRINT, ELSET=EALL",
-        "S",
-        "*EL PRINT, ELSET=EALL",
-        "E",
+        "COORD, S, E",
         "*END STEP",
         "",
     ]
@@ -157,6 +156,21 @@ def parse_dat_table(path, quantity, keys):
         raise RuntimeError(f"{path.name}: no {quantity} integration-point rows parsed")
     return rows
 
+
+
+def q4_gauss_position(model, element, xi, eta):
+    """Map a Q4 natural-coordinate point to global x/y coordinates."""
+    node_by_id = {node["id"]: node for node in model["nodes"]}
+    nodes = [node_by_id[node_id] for node_id in element["nodes"]]
+    shape = (
+        0.25 * (1 - xi) * (1 - eta),
+        0.25 * (1 + xi) * (1 - eta),
+        0.25 * (1 + xi) * (1 + eta),
+        0.25 * (1 - xi) * (1 + eta),
+    )
+    x = sum(shape[i] * nodes[i]["x"] for i in range(4))
+    y = sum(shape[i] * nodes[i]["y"] for i in range(4))
+    return x, y
 
 def parse_dat_nodal_table(path, quantity):
     """Parse CalculiX .dat nodal displacement or force rows (higher precision than FRD)."""
@@ -274,34 +288,94 @@ def main():
         compare(f"support {value['entityId']} ry (N)", row["y"], value["ry"], 1e-3, 1e-6, comparisons)
         reaction_rows.append({"entityId": value["entityId"], "rx": row["x"], "ry": row["y"]})
 
+    coordinate_rows = parse_dat_table(dat_path, "coordinates", COORD_KEYS)
     stress_rows = parse_dat_table(dat_path, "stresses", STRESS_KEYS)
     strain_rows = parse_dat_table(dat_path, "strains", STRAIN_KEYS)
-    if len(stress_rows) != 8 or len(strain_rows) != 8:
+    if not (len(coordinate_rows) == len(stress_rows) == len(strain_rows) == 8):
         raise RuntimeError(
-            f"Expected eight CalculiX CPS4 integration-point records; got {len(stress_rows)} stress and {len(strain_rows)} strain rows"
+            "Expected eight CalculiX CPS4 integration-point records for COORD/S/E; got "
+            f"{len(coordinate_rows)} coordinates, {len(stress_rows)} stress and {len(strain_rows)} strain rows"
         )
     civil_points = civil["gaussPoints"]
     if len(civil_points) != 4:
-        raise RuntimeError("Civil reference must contain four Q4 Gauss points")
-    civil_stress = {
-        key: sum(point["stress"][component] for point in civil_points) / 4
-        for key, component in (("SXX", "xx"), ("SYY", "yy"), ("SZZ", "zz"), ("SXY", "xy"))
-    }
-    civil_strain = {
-        key: sum(point["strain"][component] for point in civil_points) / 4
-        for key, component in (("E11", "xx"), ("E22", "yy"), ("E12", "gammaXY"))
-    }
-    for point in stress_rows:
-        for key in ("SXX", "SYY", "SZZ", "SXY"):
-            compare(
-                f"Gauss point {point['integrationPoint']} {key} (Pa)",
-                point[key], civil_stress[key], 1.0, 1e-6, comparisons
+        raise RuntimeError("Civil reference must contain four Q4 in-plane Gauss points")
+
+    # CPS4 is expanded by CalculiX to C3D8: each 2x2 in-plane Q4 point
+    # has two through-thickness integration points. Match by reported global
+    # coordinates, never by the incidental DAT array order.
+    element = reference["model"]["elements"][0]
+    thickness = reference["model"]["materials"][0]["thickness"]
+    point_counts = {index: 0 for index in range(len(civil_points))}
+    coordinate_to_civil = {}
+    coordinate_tolerance = 5e-7 * max(
+        1.0,
+        max(node["x"] for node in reference["model"]["nodes"])
+        - min(node["x"] for node in reference["model"]["nodes"]),
+        max(node["y"] for node in reference["model"]["nodes"])
+        - min(node["y"] for node in reference["model"]["nodes"]),
+    )
+    for coordinate in coordinate_rows:
+        candidates = []
+        for index, civil_point in enumerate(civil_points):
+            x, y = q4_gauss_position(
+                reference["model"], element,
+                civil_point["xi"], civil_point["eta"]
             )
-    for point in strain_rows:
-        for key in ("E11", "E22", "E12"):
+            distance = math.hypot(coordinate["X"] - x, coordinate["Y"] - y)
+            candidates.append((distance, index, civil_point))
+        distance, index, civil_point = min(candidates, key=lambda item: item[0])
+        if distance > coordinate_tolerance:
+            raise RuntimeError(
+                f"CalculiX integration point {coordinate['integrationPoint']} "
+                f"does not map to a Civil Q4 Gauss point; xy distance={distance:.3e}"
+            )
+        expected_z = thickness / (2 * math.sqrt(3))
+        if abs(abs(coordinate["Z"]) - expected_z) > coordinate_tolerance:
+            raise RuntimeError(
+                f"Unexpected CPS4 through-thickness coordinate {coordinate['Z']}; "
+                f"expected +/-{expected_z}"
+            )
+        key = (coordinate["element"], coordinate["integrationPoint"])
+        coordinate_to_civil[key] = civil_point
+        point_counts[index] += 1
+
+    if any(count != 2 for count in point_counts.values()):
+        raise RuntimeError(
+            "Each 2D Q4 Gauss point must map to two CPS4 through-thickness points; "
+            f"observed counts={point_counts}"
+        )
+
+    stress_by_key = {
+        (row["element"], row["integrationPoint"]): row for row in stress_rows
+    }
+    strain_by_key = {
+        (row["element"], row["integrationPoint"]): row for row in strain_rows
+    }
+    if len(stress_by_key) != 8 or len(strain_by_key) != 8:
+        raise RuntimeError("Duplicate CalculiX element/integration-point result keys")
+
+    for coordinate in coordinate_rows:
+        key = (coordinate["element"], coordinate["integrationPoint"])
+        civil_point = coordinate_to_civil[key]
+        stress_point = stress_by_key.get(key)
+        strain_point = strain_by_key.get(key)
+        if stress_point is None or strain_point is None:
+            raise RuntimeError(f"Missing CalculiX S/E record for integration point {key}")
+        for output_key, component in (
+            ("SXX", "xx"), ("SYY", "yy"), ("SZZ", "zz"), ("SXY", "xy")
+        ):
             compare(
-                f"Gauss point {point['integrationPoint']} {key}",
-                point[key], civil_strain[key], 1e-12, 1e-6, comparisons
+                f"element {key[0]} integration point {key[1]} {output_key} (Pa)",
+                stress_point[output_key], civil_point["stress"][component],
+                1.0, 1e-6, comparisons
+            )
+        for output_key, component in (
+            ("E11", "xx"), ("E22", "yy"), ("E12", "gammaXY")
+        ):
+            compare(
+                f"element {key[0]} integration point {key[1]} {output_key}",
+                strain_point[output_key], civil_point["strain"][component],
+                1e-12, 1e-6, comparisons
             )
 
     applied_loads = reference["model"]["loads"]
@@ -376,12 +450,13 @@ def main():
         "externalEngine": "CalculiX CPS4 plane-stress, full integration",
         "model": reference["model"],
         "sameGeometryMaterialLoadsSupports": True,
-        "sameIntegration": "Civil standard Q4 uses 2x2 Gauss integration; every reported CalculiX CPS4 integration-point value is compared against the constant analytical/Civil patch field",
+        "sameIntegration": "Civil standard Q4 uses 2x2 in-plane Gauss integration; CalculiX CPS4 expands to C3D8 and reports 2x2x2 points. COORD maps each pair through thickness to the matching Civil in-plane Gauss point; all eight S/E records are compared individually.",
         "calculixVersion": next(
             (line.strip() for line in process.stdout.splitlines() if "version" in line.lower()),
             "version not reported",
         ),
         "calculixIntegrationPointRecordCount": len(stress_rows),
+        "integrationPointCoordinates": coordinate_rows,
         "integrationPointStressRows": stress_rows,
         "integrationPointStrainRows": strain_rows,
         "calculixSupportReactions": reaction_rows,
