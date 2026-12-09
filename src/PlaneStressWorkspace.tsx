@@ -63,6 +63,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   const [meshDivisionsY, setMeshDivisionsY] = useState(4);
   const [polygonCoordinates, setPolygonCoordinates] = useState("0,0\n4,0\n3,2\n1,3");
   const [polygonRefinement, setPolygonRefinement] = useState(1);
+  const [confirmRectangleReplacement, setConfirmRectangleReplacement] = useState(false);
   const [meshMaterialId, setMeshMaterialId] = useState("");
   const [formulation, setFormulation] = useState<CSTFormulation>("plane-stress");
   const stressJumpState = useMemo(() => {
@@ -150,7 +151,10 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
   }
 
   function generateRectangleMesh() {
-    if (!window.confirm("Replace the current continuum mesh? Existing nodes, elements, loads, supports and element loads will be replaced. Materials are retained.")) return;
+    setConfirmRectangleReplacement(true);
+  }
+
+  function applyRectangleMeshReplacement() {
     try {
       const mesh = createStructuredCSTModel({
         width: meshWidth,
@@ -171,6 +175,7 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
         edgeTractions: [],
         bodyForces: []
       });
+      setConfirmRectangleReplacement(false);
       setNotice(`Generated a structured ${meshDivisionsX} × ${meshDivisionsY} rectangular CST mesh with ${mesh.nodes.length} nodes and ${mesh.elements.length} elements. Re-apply supports and loads before solving.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not generate the rectangular CST mesh.");
@@ -960,7 +965,10 @@ export default function PlaneStressWorkspace({ onBack }: { onBack: () => void })
             <label>DIVISIONS X<NumberInput ariaLabel="Rectangle mesh divisions in X" min={1} value={meshDivisionsX} onChange={setMeshDivisionsX} /></label>
             <label>DIVISIONS Y<NumberInput ariaLabel="Rectangle mesh divisions in Y" min={1} value={meshDivisionsY} onChange={setMeshDivisionsY} /></label>
             <label>MATERIAL<select className="compact-number" aria-label="Material assigned to generated mesh" value={model.materials.some(material => material.id === meshMaterialId) ? meshMaterialId : (model.materials[0]?.id ?? "")} onChange={event => setMeshMaterialId(event.target.value)}>{model.materials.map(material => <option key={material.id} value={material.id}>{material.id}</option>)}</select></label>
-            <button className="small-action" onClick={generateRectangleMesh}>Replace with rectangle mesh</button>
+            {confirmRectangleReplacement ? <>
+              <button className="small-action" onClick={applyRectangleMeshReplacement}>Confirm replacement</button>
+              <button className="small-action" onClick={() => setConfirmRectangleReplacement(false)}>Cancel</button>
+            </> : <button className="small-action" onClick={generateRectangleMesh}>Replace with rectangle mesh</button>}
           </div>
           <p className="hint">Uniform axis-aligned mesh · {(meshDivisionsX + 1) * (meshDivisionsY + 1)} nodes · {2 * meshDivisionsX * meshDivisionsY} CST triangles. This operation replaces the current geometry and clears loads/supports; materials are retained. Re-apply boundary conditions before solving.</p>
         </article>
