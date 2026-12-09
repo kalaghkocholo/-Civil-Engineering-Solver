@@ -494,7 +494,7 @@
 
 این نتیجه فقط برای Q4 استاندارد، تحلیل خطی استاتیکی دوبعدی تنش صفحه‌ای، واحد SI و هفت سناریوی فوق معتبر است. این آزمون، مقایسه با حل‌گر خارجی، Validation آزمایشگاهی، تأیید B-bar، Plane Strain، غیرخطی، دینامیک، سه‌بعدی یا qualification عمومی Production نیست.
 
-**تصمیم:** دروازه‌ی cross-engine QoI برای دامنه‌ی تعریف‌شده **PASSED / Verified for stated cases**. TypeScript همچنان مرجع Production و Rust/WASM همچنان experimental/opt-in باقی می‌ماند. گام علمی بعدی، گسترش آزمون موجود CalculiX 2.21 CPS4 از patch تک‌المانی به مش‌های چندالمانی و اعوجاج‌یافته است؛ پیش از مقایسه‌ی pointwise تنش/کرنش باید نگاشت شماره‌ی نقاط گاوس CalculiX به مختصات طبیعی Q4 مستقلاً تثبیت شود.
+**تصمیم:** دروازه‌ی cross-engine QoI برای دامنه‌ی تعریف‌شده **PASSED / Verified for stated cases**. TypeScript همچنان مرجع Production و Rust/WASM همچنان experimental/opt-in باقی می‌ماند. گام علمی بعدی پس از موفقیت patch چندالمانی affine در بخش ۱۹، ساخت fixture خمش با میدان تنش غیر یکنواخت و مقایسه‌ی pointwise نقاط گاوس است؛ سپس مش اعوجاج‌یافته و مش‌های بزرگ‌تر افزوده شوند.
 
 ## ۱۹. گام فعال — گسترش cross-check خارجی CalculiX به میدان تنش غیر یکنواخت
 
