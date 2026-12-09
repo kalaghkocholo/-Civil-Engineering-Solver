@@ -67,17 +67,16 @@ TypeScript remains the production/reference solver. Rust/WASM remains experiment
 
 ### General CI status — separate paused-Sketch failure
 
-- General CI run [48381400513](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48381400513) on the same code SHA had successful TypeScript validation, but the Vitest suite ended with 112 test files passed, 1 failed and 11 skipped.
+- General CI run [48381400513](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48381400513) on the earlier code SHA had successful TypeScript validation, but the Vitest suite ended with 112 test files passed, 1 failed and 11 skipped. A fresh general CI run [48383902700](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48383902700) is testing the CalculiX changes; TypeScript validation has passed and the test stage is still in progress at last check.
 - The only failure was `src/sketch/schema.test.ts`, test `requires explicit review even when recognition confidence is high`: expected `ENTITY_REVIEW_REQUIRED`, but the validator returned an empty issue list. This is in the paused Sketch workstream, not Rust/Q4. Do not silently change Sketch while it is paused; record this as an independent repository CI issue.
 
 ### RUST-EXT-04 — Expand the existing CalculiX external check to multi-element Q4
 
-- The repository already has a CalculiX 2.21 CPS4 single-element uniaxial plane-stress patch: `src/fem/benchmarks/calculix-q4-patch.test.ts`, `verification/calculix/q4-cross-engine/run_calculix_q4_patch.py`, workflow `.github/workflows/calculix-q4-cross-engine.yml`.
-- Next, extend this external reference from one element to matched 2×1 and 4×4 meshes, then 8×8 and a valid distorted mesh. Preserve identical geometry, material, thickness, units, supports and loads between TypeScript and CalculiX.
-- Compare every nodal displacement, constrained reaction, element/Gauss stress and strain, strain energy, force balance and moment balance. Before pointwise stress comparison, independently establish the CPS4 integration-point numbering to Q4 natural-coordinate mapping with a non-uniform stress fixture; do not rely on array order or element-average stress.
-- Begin with nodal loading and fixed-edge support; add edge traction/body force only after the basic multi-element mapping is verified. Save `.inp`, `.dat`, `.frd`, JSON, CSV and interpretation report as workflow artifacts.
-- This is an external-code cross-check, not experimental Validation. Keep Rust experimental and do not change production defaults.
-
+- Existing baseline: CalculiX 2.21 CPS4 reference, files `src/fem/benchmarks/calculix-q4-patch.test.ts`, `verification/calculix/q4-cross-engine/run_calculix_q4_patch.py`, workflow `.github/workflows/calculix-q4-cross-engine.yml`.
+- **RUST-EXT-04A — 2×2 affine multi-element patch: PASSED.** Workflow [48383902714](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48383902714), run 9, commit `aca74cf4357063a3b6512481b54f9f90dd8958a1`, CalculiX 2.21. Model: 4 elements, 9 nodes, 18 DOFs; 32 CPS4 integration-point records were mapped by physical COORD to the 16 in-plane Civil Q4 Gauss points. All 284 scalar comparisons passed; maximum normalized difference was 0.30 of the allowed tolerance. Maximum displacement difference `4.286e-13 m`, reaction difference `5.672e-10 N`, and energy difference `1.190e-9 J`. Full report: `docs/calculix-q4-multielement-patch-fa.md`; artifact ID `16326630142`.
+- Limitation: this is a uniform affine stress patch. It verifies multi-element assembly, support reactions, energy/equilibrium and physical-coordinate mapping, but it does not yet challenge point matching with a spatially varying stress field.
+- **Next:** create a cantilever-bending fixture with non-uniform stress and compare every Gauss point using the established COORD mapping. Then increase to 4×4/8×8 and add a valid distorted mesh. Only after that, add separate traction/body-force fixtures. Keep geometry, material, thickness, units, supports and loads exactly matched.
+- Preserve `.inp`, `.dat`, `.frd`, TypeScript reference JSON, comparison JSON and interpretation report as workflow artifacts. This remains an external-code cross-check, not experimental Validation; keep Rust experimental and do not change production defaults.
 ## 4. Queued workstream — Sketch-to-Engineering-Model
 
 **Status: PAUSED / QUEUED by explicit user priority decision on 2026-12-09.**
