@@ -46,7 +46,7 @@ jobs:
           if payload is None:
               raise SystemExit("TypeScript Q4 reference JSON was not emitted by the test.")
           reference = json.loads(payload)
-          Path(sys.argv[2]).write_text(json.dumps(reference, indent=2) + "\\n")
+          Path(sys.argv[2]).write_text(json.dumps(reference, indent=2) + "\n")
           PY
           }
           emit_reference src/fem/benchmarks/calculix-q4-patch.test.ts "${RUNNER_TEMP}/civil-q4-patch-reference.json" "${RUNNER_TEMP}/civil-q4-patch-reference.log"

@@ -85,11 +85,10 @@ describe("Civil Q4 / CalculiX CPS4 nonuniform cantilever bending", () => {
     expect(result.freeDofResidual).toBeLessThan(1e-4);
     expect(Math.max(...nodes.map(node => Math.abs(result.displacement[node.id].uy)))).toBeGreaterThan(0);
     const sigmaX = integrationPoints.map(point => point.stress.xx);
-    console.log("CANTILEVER_GAUSS_SIGMA_X=" + JSON.stringify(sigmaX));
     expect(sigmaX.every(Number.isFinite)).toBe(true);
     expect(Math.max(...sigmaX) - Math.min(...sigmaX)).toBeGreaterThan(1e4);
-    expect(Math.min(sigmaX)).toBeLessThan(0);
-    expect(Math.max(sigmaX)).toBeGreaterThan(0);
+    expect(Math.min(...sigmaX)).toBeLessThan(0);
+    expect(Math.max(...sigmaX)).toBeGreaterThan(0);
 
     const strainEnergyJ = integrationPoints.reduce((sum, point) =>
       sum + 0.5 * (
