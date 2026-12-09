@@ -43,7 +43,7 @@ jobs:
       - name: Generate Node binding for direct WASM QoI comparison
         run: |
           mkdir -p artifacts/rust-q4-node
-          wasm-bindgen --target nodejs --out-dir artifacts/rust-q4-node public/wasm/rust-q4/civil_rust_wasm_q4_prototype_bg.wasm
+          wasm-bindgen --target nodejs --out-dir artifacts/rust-q4-node rust/wasm-q4-prototype/target/wasm32-unknown-unknown/release/civil_rust_wasm_q4_prototype.wasm
           echo '{"type":"commonjs"}' > artifacts/rust-q4-node/package.json
       - name: Run independent full-field Rust and TypeScript QoI benchmark
         env:
