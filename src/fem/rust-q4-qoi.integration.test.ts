@@ -70,6 +70,13 @@ const completedCases: Array<{
   rust: SolverResultEnvelope;
   metrics: ScenarioMetrics;
 }> = [];
+const failedCases: Array<{
+  name: string;
+  request: SolverRequest;
+  typescript?: SolverResultEnvelope;
+  rust?: SolverResultEnvelope;
+  error: string;
+}> = [];
 
 function finite(value: unknown, label: string): number {
   assert.equal(typeof value, "number", label + " must be numeric");
@@ -517,7 +524,7 @@ function compareScenario(
 }
 
 function writeArtifacts(): void {
-  if (completedCases.length === 0) return;
+  if (completedCases.length === 0 && failedCases.length === 0) return;
   const outputDirectory = resolve(process.cwd(), "artifacts/rust-q4-qoi");
   mkdirSync(outputDirectory, { recursive: true });
   const payload = {
@@ -530,7 +537,8 @@ function writeArtifacts(): void {
       equilibriumRelative: EQUILIBRIUM_TOLERANCE,
       solverRelativeResidual: 1e-8
     },
-    cases: completedCases
+    cases: completedCases,
+    failedCases
   };
   writeFileSync(resolve(outputDirectory, "results.json"), JSON.stringify(payload, null, 2) + "\n");
 
@@ -600,6 +608,8 @@ function writeArtifacts(): void {
     "",
     "## دامنه‌ی نتیجه",
     "",
+    ...(failedCases.length ? ["", "## سناریوهای ناموفق", "", ...failedCases.map(item => "- " + item.name + ": " + item.error)] : []),
+    "",
     "عبور از این آزمون فقط شواهد هم‌ارزی عددی دو پیاده‌سازی در سناریوهای ثبت‌شده است؛ به‌تنهایی اعتبارسنجی تجربی، پوشش همه‌ی هندسه‌ها یا صلاحیت Production را اثبات نمی‌کند.",
     ""
   ].join("\n");
@@ -627,19 +637,32 @@ runDescribe("Rust/WASM Q4 independent quantities-of-interest qualification", () 
           distributedLoads: scenario.distributedLoads
         });
         const request = makeRequest(scenario.name, model);
-        const typescriptEnvelope = await typescriptAdapter.solve(request);
-        const rustJson = rustWasm.solve_q4_contract(JSON.stringify(request));
-        const rustEnvelope = JSON.parse(rustJson) as SolverResultEnvelope;
-        const metrics = compareScenario(
-          scenario.name, model, typescriptEnvelope, rustEnvelope
-        );
-        completedCases.push({
-          name: scenario.name,
-          request,
-          typescript: typescriptEnvelope,
-          rust: rustEnvelope,
-          metrics
-        });
+        let typescriptEnvelope: SolverResultEnvelope | undefined;
+        let rustEnvelope: SolverResultEnvelope | undefined;
+        try {
+          typescriptEnvelope = await typescriptAdapter.solve(request);
+          const rustJson = rustWasm.solve_q4_contract(JSON.stringify(request));
+          rustEnvelope = JSON.parse(rustJson) as SolverResultEnvelope;
+          const metrics = compareScenario(
+            scenario.name, model, typescriptEnvelope, rustEnvelope
+          );
+          completedCases.push({
+            name: scenario.name,
+            request,
+            typescript: typescriptEnvelope,
+            rust: rustEnvelope,
+            metrics
+          });
+        } catch (error) {
+          failedCases.push({
+            name: scenario.name,
+            request,
+            ...(typescriptEnvelope ? { typescript: typescriptEnvelope } : {}),
+            ...(rustEnvelope ? { rust: rustEnvelope } : {}),
+            error: error instanceof Error ? error.message : String(error)
+          });
+          throw error;
+        }
       }
     } finally {
       writeArtifacts();
