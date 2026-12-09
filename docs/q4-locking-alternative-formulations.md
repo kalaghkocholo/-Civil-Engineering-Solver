@@ -7,10 +7,10 @@
 
 The standard fully integrated displacement Q4 now has:
 - Cook membrane midpoint convergence from 2×2 to 30×30;
-- cantilever slenderness ratios \(L/H=4,10,20,40\), three mesh levels each;
+- cantilever slenderness ratios \(L/H=5,10,20,50\), three mesh levels each;
 - force/moment equilibrium, solver residual and mesh-quality diagnostics.
 
-The finest \(L/H=40\) cantilever remains about 2.56% away from the 1D Timoshenko reference. This is a useful baseline but does not identify a corrected formulation.
+On the expanded \(L/H=50\) study, the finest standard-Q4 cantilever remains 2.548% away from the 1D Timoshenko reference, while Pian–Sumihara and EAS5 are each 0.053% away. This remains a diagnostic comparison against a 1D approximation, not an exact 2D elasticity error.
 
 ## 2. Candidate A — Pian–Sumihara assumed-stress Q1/PS
 
