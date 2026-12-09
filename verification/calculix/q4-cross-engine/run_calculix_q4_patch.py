@@ -288,64 +288,133 @@ def main():
         compare(f"support {value['entityId']} ry (N)", row["y"], value["ry"], 1e-3, 1e-6, comparisons)
         reaction_rows.append({"entityId": value["entityId"], "rx": row["x"], "ry": row["y"]})
 
+    model = reference["model"]
     coordinate_rows = parse_dat_table(dat_path, "coordinates", COORD_KEYS)
     stress_rows = parse_dat_table(dat_path, "stresses", STRESS_KEYS)
     strain_rows = parse_dat_table(dat_path, "strains", STRAIN_KEYS)
-    if not (len(coordinate_rows) == len(stress_rows) == len(strain_rows) == 8):
+    expected_integration_records = 8 * len(model["elements"])
+    if not (
+        len(coordinate_rows) == len(stress_rows) == len(strain_rows) == expected_integration_records
+    ):
         raise RuntimeError(
-            "Expected eight CalculiX CPS4 integration-point records for COORD/S/E; got "
+            f"Expected {expected_integration_records} CalculiX CPS4 records for COORD/S/E; got "
             f"{len(coordinate_rows)} coordinates, {len(stress_rows)} stress and {len(strain_rows)} strain rows"
         )
+
     civil_points = civil["gaussPoints"]
-    if len(civil_points) != expected_integration_records:
+    if len(civil_points) != 4 * len(model["elements"]):
         raise RuntimeError(
-            f"Civil reference must contain {expected_integration_records} Q4 Gauss points; got {len(civil_points)}"
+            f"Expected four Civil Q4 Gauss points per element; got {len(civil_points)}"
         )
-    element_ids = {element["id"]: index + 1 for index, element in enumerate(model["elements"])}
+    element_ids = {
+        element["id"]: index + 1 for index, element in enumerate(model["elements"])
+    }
+    element_by_calc_id = {
+        number: next(element for element in model["elements"] if element_ids[element["id"]] == number)
+        for number in element_ids.values()
+    }
+    material_by_id = {material["id"]: material for material in model["materials"]}
     civil_points_by_element = {}
     for point in civil_points:
-        civil_points_by_element.setdefault(element_ids[point["elementId"]], []).append(point)
-    if any(len(points) != 4 for points in civil_points_by_element.values()):
+        civil_points_by_element.setdefault(point["elementId"], []).append(point)
+    if any(len(civil_points_by_element.get(element["id"], [])) != 4 for element in model["elements"]):
         raise RuntimeError("Every Civil Q4 element must provide exactly four Gauss-point records")
 
-    for point in stress_rows:
-        matching = civil_points_by_element.get(point["element"])
-        if matching is None:
-            raise RuntimeError(f"No Civil Gauss-point reference for CalculiX element {point['element']}")
-        # The first multi-element case is an exact affine patch: stress and strain
-        # are constant, so each CalculiX point is compared to the same element field.
-        reference_point = matching[0]
-        for key, component in (("SXX", "xx"), ("SYY", "yy"), ("SZZ", "zz"), ("SXY", "xy")):
-            compare(
-                f"element {point['element']} IP {point['integrationPoint']} {key} (Pa)",
-                point[key], reference_point["stress"][component], 1.0, 1e-6, comparisons
+    # CPS4 expands to C3D8: two through-thickness points for each of the
+    # four in-plane Q4 Gauss points. Use COORD to map physical locations;
+    # do not rely on DAT row order or compare only element averages.
+    coordinate_tolerance = 5e-7 * max(
+        1.0,
+        max(node["x"] for node in model["nodes"]) - min(node["x"] for node in model["nodes"]),
+        max(node["y"] for node in model["nodes"]) - min(node["y"] for node in model["nodes"]),
+    )
+    point_counts = {
+        (element["id"], index): 0
+        for element in model["elements"] for index in range(4)
+    }
+    coordinate_to_civil = {}
+    for coordinate in coordinate_rows:
+        calc_element = element_by_calc_id.get(coordinate["element"])
+        if calc_element is None:
+            raise RuntimeError(f"CalculiX returned unknown element number {coordinate['element']}")
+        material = material_by_id[calc_element["material"]]
+        candidates = []
+        for index, civil_point in enumerate(civil_points_by_element[calc_element["id"]]):
+            x, y = q4_gauss_position(
+                model, calc_element, civil_point["xi"], civil_point["eta"]
             )
-        vm_calculix = math.sqrt(max(
-            0.0, point["SXX"] ** 2 - point["SXX"] * point["SYY"]
-            + point["SYY"] ** 2 + 3.0 * point["SXY"] ** 2
-        ))
-        vm_civil = math.sqrt(max(
-            0.0, reference_point["stress"]["xx"] ** 2
-            - reference_point["stress"]["xx"] * reference_point["stress"]["yy"]
-            + reference_point["stress"]["yy"] ** 2
-            + 3.0 * reference_point["stress"]["xy"] ** 2
-        ))
-        compare(
-            f"element {point['element']} IP {point['integrationPoint']} von Mises (Pa)",
-            vm_calculix, vm_civil, 1.0, 1e-6, comparisons
+            distance = math.hypot(coordinate["X"] - x, coordinate["Y"] - y)
+            candidates.append((distance, index, civil_point))
+        distance, index, civil_point = min(candidates, key=lambda item: item[0])
+        if distance > coordinate_tolerance:
+            raise RuntimeError(
+                f"CalculiX element {coordinate['element']} IP {coordinate['integrationPoint']} "
+                f"does not map to a Civil Q4 Gauss point; xy distance={distance:.3e}"
+            )
+        expected_z = material["thickness"] / (2 * math.sqrt(3))
+        if abs(abs(coordinate["Z"]) - expected_z) > coordinate_tolerance:
+            raise RuntimeError(
+                f"Unexpected CPS4 through-thickness coordinate {coordinate['Z']} "
+                f"for element {calc_element['id']}; expected +/-{expected_z}"
+            )
+        key = (coordinate["element"], coordinate["integrationPoint"])
+        if key in coordinate_to_civil:
+            raise RuntimeError(f"Duplicate CalculiX COORD record for integration point {key}")
+        coordinate_to_civil[key] = civil_point
+        point_counts[(calc_element["id"], index)] += 1
+
+    if any(count != 2 for count in point_counts.values()):
+        raise RuntimeError(
+            "Each in-plane Q4 Gauss point must map to two CPS4 through-thickness points; "
+            f"observed counts={point_counts}"
         )
 
-    for point in strain_rows:
-        matching = civil_points_by_element.get(point["element"])
-        if matching is None:
-            raise RuntimeError(f"No Civil strain reference for CalculiX element {point['element']}")
-        reference_point = matching[0]
-        for key, component in (("E11", "xx"), ("E22", "yy"), ("E12", "gammaXY")):
-            # CalculiX E12 is tensor shear strain; Civil stores engineering gamma_xy.
-            civil_value = reference_point["strain"][component] / (2.0 if key == "E12" else 1.0)
+    stress_by_key = {
+        (row["element"], row["integrationPoint"]): row for row in stress_rows
+    }
+    strain_by_key = {
+        (row["element"], row["integrationPoint"]): row for row in strain_rows
+    }
+    if len(stress_by_key) != expected_integration_records or len(strain_by_key) != expected_integration_records:
+        raise RuntimeError("Duplicate CalculiX element/integration-point result keys")
+
+    for coordinate in coordinate_rows:
+        key = (coordinate["element"], coordinate["integrationPoint"])
+        civil_point = coordinate_to_civil[key]
+        stress_point = stress_by_key.get(key)
+        strain_point = strain_by_key.get(key)
+        if stress_point is None or strain_point is None:
+            raise RuntimeError(f"Missing CalculiX S/E record for integration point {key}")
+        for output_key, component in (
+            ("SXX", "xx"), ("SYY", "yy"), ("SZZ", "zz"), ("SXY", "xy")
+        ):
             compare(
-                f"element {point['element']} IP {point['integrationPoint']} {key}",
-                point[key], civil_value, 1e-12, 1e-6, comparisons
+                f"element {key[0]} IP {key[1]} {output_key} (Pa)",
+                stress_point[output_key], civil_point["stress"][component],
+                1.0, 1e-6, comparisons
+            )
+        vm_calculix = math.sqrt(max(
+            0.0, stress_point["SXX"] ** 2 - stress_point["SXX"] * stress_point["SYY"]
+            + stress_point["SYY"] ** 2 + 3.0 * stress_point["SXY"] ** 2
+        ))
+        vm_civil = math.sqrt(max(
+            0.0, civil_point["stress"]["xx"] ** 2
+            - civil_point["stress"]["xx"] * civil_point["stress"]["yy"]
+            + civil_point["stress"]["yy"] ** 2
+            + 3.0 * civil_point["stress"]["xy"] ** 2
+        ))
+        compare(
+            f"element {key[0]} IP {key[1]} von Mises (Pa)",
+            vm_calculix, vm_civil, 1.0, 1e-6, comparisons
+        )
+        for output_key, component in (
+            ("E11", "xx"), ("E22", "yy"), ("E12", "gammaXY")
+        ):
+            # CalculiX E12 is tensor shear strain; Civil stores engineering gamma_xy.
+            civil_value = civil_point["strain"][component] / (2.0 if output_key == "E12" else 1.0)
+            compare(
+                f"element {key[0]} IP {key[1]} {output_key}",
+                strain_point[output_key], civil_value, 1e-12, 1e-6, comparisons
             )
 
     applied_loads = reference["model"]["loads"]
@@ -415,12 +484,12 @@ def main():
 
     summary = {
         "status": "PASS",
-        "qualification": "matched single-element Q4/CPS4 plane-stress differential check",
+        "qualification": "matched multi-element Q4/CPS4 plane-stress differential check",
         "civilEngine": "TypeScript solveQ4_2D standard Q4, full 2x2 Gauss integration",
         "externalEngine": "CalculiX CPS4 plane-stress, full integration",
         "model": reference["model"],
         "sameGeometryMaterialLoadsSupports": True,
-        "sameIntegration": "Civil standard Q4 uses 2x2 in-plane Gauss integration; CalculiX CPS4 expands to C3D8 and reports 2x2x2 points. COORD maps each pair through thickness to the matching Civil in-plane Gauss point; all eight S/E records are compared individually.",
+        "sameIntegration": "Civil standard Q4 uses 2x2 in-plane Gauss integration; CalculiX CPS4 expands to C3D8 and reports 2x2x2 points per element. COORD maps each through-thickness pair to the matching Civil in-plane Gauss point; all eight S/E records per element are compared individually.",
         "calculixVersion": next(
             (line.strip() for line in process.stdout.splitlines() if "version" in line.lower()),
             "version not reported",
