@@ -215,11 +215,8 @@ def compare(name, calculix, civil, absolute_tolerance, relative_tolerance, rows)
         "allowedDifference": tolerance,
         "normalizedDifference": normalized,
     })
-    if difference > tolerance:
-        raise RuntimeError(
-            f"{name}: CalculiX={calculix}, Civil={civil}, "
-            f"difference={difference}, tolerance={tolerance}"
-        )
+    # Keep collecting the full field even when one quantity is outside tolerance.
+    # The caller writes a diagnostic summary before returning a failed exit code.
 
 
 def main():
@@ -486,7 +483,7 @@ def main():
         raise RuntimeError(f"CalculiX relative force balance {relative_force_balance:.3e} exceeds 1e-8")
 
     summary = {
-        "status": "PASS",
+        "status": "PASS" if all(row["normalizedDifference"] <= 1.0 for row in comparisons) else "FAIL",
         "qualification": "matched multi-element Q4/CPS4 plane-stress differential check",
         "civilEngine": "TypeScript solveQ4_2D standard Q4, full 2x2 Gauss integration",
         "externalEngine": "CalculiX CPS4 plane-stress, full integration",
@@ -512,6 +509,13 @@ def main():
     summary_path = HERE / f"{job}_summary.json"
     summary_path.write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary, indent=2))
+    failed = [row for row in comparisons if row["normalizedDifference"] > 1.0]
+    if failed:
+        worst = max(failed, key=lambda row: row["normalizedDifference"])
+        raise RuntimeError(
+            f"{len(failed)} of {len(comparisons)} comparisons exceeded tolerance; "
+            f"worst: {worst['quantity']} normalized difference={worst['normalizedDifference']:.6g}"
+        )
 
 
 if __name__ == "__main__":
