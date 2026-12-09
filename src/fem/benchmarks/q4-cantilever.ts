@@ -22,6 +22,7 @@ export type Q4CantileverResolution = {
 export type Q4CantileverStudyRow = {
   divisionsX: number;
   divisionsY: number;
+  elementFormulation: Q4ElementFormulation;
   nodes: number;
   elements: number;
   dofs: number;
@@ -176,6 +177,7 @@ export function runQ4CantileverStudy(
     return {
       divisionsX: resolution.divisionsX,
       divisionsY: resolution.divisionsY,
+      elementFormulation: solved.elementFormulation,
       nodes: model.nodes.length,
       elements: model.elements.length,
       dofs,
