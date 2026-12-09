@@ -16,11 +16,11 @@
 - Only one workstream may be marked **ACTIVE**. Other workstreams must be **QUEUED**, **BLOCKED**, or **DONE**.
 - A task is not complete because it was attempted. Completion requires recorded evidence (commit, workflow run, deployment URL/status, or benchmark artifact as applicable).
 
-## 2. Verified repository snapshot
+## 2. Verified code baseline (before adding this register)
 
-Snapshot checked: 2026-12-09 (UTC).
+Snapshot checked: 2026-12-09 (UTC). This is the application/code baseline used to initialize the register, not necessarily the live branch HEAD after this file is committed. Always fetch the live `main` HEAD at session start.
 
-- Latest `main` commit: [`8520ac8069dde0b024bb4351029934c65bdfa8ed`](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/8520ac8069dde0b024bb4351029934c65bdfa8ed)
+- Code baseline commit: [`8520ac8069dde0b024bb4351029934c65bdfa8ed`](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/8520ac8069dde0b024bb4351029934c65bdfa8ed)
 - Commit message: `Assert background-adjusted L-shape stress fit`.
 - The commit updates the L-shape production evidence test to schema version 3 and asserts the background-adjusted power-law fit fields (order, positive amplitude, finite background, R², and RMSE).
 - CI on this commit: **SUCCESS**, run [48323607860](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48323607860).
@@ -32,7 +32,7 @@ Snapshot checked: 2026-12-09 (UTC).
 
 Repository references:
 - [README](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/blob/main/README.md)
-- [Latest commit](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/8520ac8069dde0b024bb4351029934c65bdfa8ed)
+- [Code baseline commit](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/8520ac8069dde0b024bb4351029934c65bdfa8ed)
 
 ## 3. Active workstream — Rust/WASM qualification gate
 
@@ -88,7 +88,7 @@ Do not change the default Q4 formulation until the evidence supports it and the 
 - TypeScript remains the production/reference solver.
 - Rust/WASM is experimental and must remain isolated until qualification gates are satisfied.
 - The Rust/WASM JSON contract mapping for `edgeTractions` and `bodyForces` was already implemented and tested in earlier work; do not repeat that fix absent a regression.
-- The current L-shape study includes a background-adjusted radial power-law fit and corresponding evidence assertions (see current head commit).
+- The current L-shape study includes a background-adjusted radial power-law fit and corresponding evidence assertions (see the code baseline commit above).
 
 ## 6. Session start protocol
 
@@ -111,4 +111,5 @@ Before ending a work session or moving to a new conversation:
 
 ## 8. Change log
 
-- 2026-12-09: Initial central project-state register created from live GitHub main head and verified workflow records. No solver/application code changed.
+- 2026-12-09: Initial central project-state register created from live GitHub main head and verified workflow records. Register creation commit: `d7fd3fb7e92da2c30f28af8c3ca018da79ecfaf0`. No solver/application code changed.
+- 2026-12-09: Clarified that the recorded code baseline is the pre-register application commit; the live `main` HEAD must always be fetched because every state-register update itself creates a new commit.
