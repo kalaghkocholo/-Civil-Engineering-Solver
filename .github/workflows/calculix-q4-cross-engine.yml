@@ -63,6 +63,10 @@ jobs:
           python3 verification/calculix/q4-cross-engine/run_calculix_q4_patch.py \
             --typescript-reference "${{ runner.temp }}/civil-q4-bending-reference.json" \
             --job-name civil_q4_cps4_cantilever_bending
+          python3 verification/calculix/q4-cross-engine/run_calculix_q4_patch.py \
+            --typescript-reference "${{ runner.temp }}/civil-q4-bending-reference.json" \
+            --job-name civil_q4_cps4_cantilever_compliant \
+            --plane-stress-compliant
       - name: Upload matched Q4 cross-engine evidence
         if: always()
         uses: actions/upload-artifact@v4
