@@ -76,6 +76,15 @@ function rejectPending(error: Error): void {
   pending.clear();
 }
 
+/** Terminate the shared worker and reject every in-flight request. Worker termination is the only reliable way to interrupt synchronous FEM kernels. */
+export function cancelActiveSolverWorkerRequests(reason = "FEM operation cancelled by user."): void {
+  const activeWorker = worker;
+  if (!activeWorker) return;
+  worker = null;
+  activeWorker.terminate();
+  rejectPending(new Error(reason));
+}
+
 function getWorker(): Worker {
   if (worker) return worker;
   const instance = new Worker(new URL("./solver.worker.ts", import.meta.url), { type: "module" });
