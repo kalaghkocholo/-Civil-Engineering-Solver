@@ -34,9 +34,11 @@ Repository references:
 - [README](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/blob/main/README.md)
 - [Code baseline commit](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/8520ac8069dde0b024bb4351029934c65bdfa8ed)
 
-## 3. Active workstream — Rust/WASM qualification gate
+## 3. Queued workstream — Rust/WASM qualification gate
 
-**Status: ACTIVE**
+**Status: QUEUED / PAUSED by explicit user priority decision on 2026-12-09.**
+
+The work is preserved; do not delete or promote Rust/WASM. Resume only after the L-shape study is completed or the user explicitly changes priority.
 
 Objective: close the end-to-end qualification sequence in the agreed order. Do not jump ahead or start a parallel workstream.
 
@@ -63,11 +65,11 @@ Objective: close the end-to-end qualification sequence in the agreed order. Do n
 - Acceptance: define the quantities of interest, reference source/method, mesh sizes, tolerances, and reproducible artifacts before interpreting results. Separate verification from validation; report numerical differences rather than claiming universal accuracy.
 - Record each benchmark and its evidence artifact/commit.
 
-## 4. Queued workstream — L-shape stress-fit study
+## 4. Active workstream — L-shape stress-fit study
 
-**Status: QUEUED / PAUSED while the active qualification gate is in progress.**
+**Status: ACTIVE by explicit user approval on 2026-12-09.** Rust/WASM qualification is paused and queued.
 
-This is a separate numerical-study workstream, not a continuation of the Rust/WASM E2E sequence. Do not silently substitute it for the active task.
+This is a separate numerical-study workstream. Keep exactly one active task and proceed in the agreed order.
 
 Known recent repository work:
 - Commits `7bc24c54d8bba0ebb8d9f42244fb97814b3170ba`, `1dd25be1e2aaecf6322a664dea2023307f676bd1`, and `8520ac8069dde0b024bb4351029934c65bdfa8ed` refine the L-shape near-corner stress-fit evidence and add/assert a background-adjusted power-law fit.
@@ -75,9 +77,13 @@ Known recent repository work:
 - This passing workflow is not, by itself, proof that all requested sensitivity studies are complete.
 
 When this workstream is reactivated, proceed in this order:
-1. **LSTRESS-01 — Radial sampling stability:** increase radial sample count and quantify changes in fitted order, amplitude, background, R², and RMSE.
-2. **LSTRESS-02 — Mesh-size sensitivity:** compare the current 64-resolution study with finer meshes; record convergence and cost.
-3. **LSTRESS-03 — Stress-component separation:** examine relevant stress components independently and establish whether the apparent fit is driven only by maximum principal stress.
+1. **LSTRESS-01 — Radial sampling stability: ACTIVE.** Increase radial sample count and quantify changes in fitted order, amplitude, background, R², and RMSE.
+   - Implementation commit: `9f88fe6df59508c93612d52e816373195e79c384` adds a 5/6/7-point sensitivity comparison for standard, Pian–Sumihara, and EAS5 on the same `[0.05, 0.24]` radial interval and mesh levels `[32, 48, 64]`.
+   - Follow-up commit: `13280a80c28049aff88a0855f81a5cc1998a8b1b` documents the need to inspect unique Gauss-point counts and sampling offsets alongside fit changes.
+   - Workflow run `48334266642` on commit `13280a80c28049aff88a0855f81a5cc1998a8b1b` was **IN PROGRESS** at the time of this state update. Do not mark this task complete until the job is green and the JSON artifact is inspected.
+   - Existing baseline evidence: run `48323607720` on code commit `8520ac8069dde0b024bb4351029934c65bdfa8ed` passed with five near-corner radii and all three formulations. It did not test sample-count stability.
+2. **LSTRESS-02 — Mesh-size sensitivity: QUEUED.** Compare the current 64-resolution study with finer meshes; record convergence and cost.
+3. **LSTRESS-03 — Stress-component separation: QUEUED.** Examine relevant stress components independently and establish whether the apparent fit is driven only by maximum principal stress.
 4. Summarize evidence and limitations before recommending any formulation/default change.
 
 Do not change the default Q4 formulation until the evidence supports it and the decision is explicitly reviewed.
@@ -89,6 +95,7 @@ Do not change the default Q4 formulation until the evidence supports it and the 
 - Rust/WASM is experimental and must remain isolated until qualification gates are satisfied.
 - The Rust/WASM JSON contract mapping for `edgeTractions` and `bodyForces` was already implemented and tested in earlier work; do not repeat that fix absent a regression.
 - The current L-shape study includes a background-adjusted radial power-law fit and corresponding evidence assertions (see the code baseline commit above).
+- The radial-sampling sensitivity experiment is implemented but remains unverified until workflow run `48334266642` completes and its artifact is reviewed.
 
 ## 6. Session start protocol
 
@@ -113,3 +120,5 @@ Before ending a work session or moving to a new conversation:
 
 - 2026-12-09: Initial central project-state register created from live GitHub main head and verified workflow records. Register creation commit: `d7fd3fb7e92da2c30f28af8c3ca018da79ecfaf0`. No solver/application code changed.
 - 2026-12-09: Clarified that the recorded code baseline is the pre-register application commit; the live `main` HEAD must always be fetched because every state-register update itself creates a new commit.
+- 2026-12-09: By explicit user approval, switched the single ACTIVE workstream from Rust/WASM qualification to L-shape stress-fit study. Rust/WASM work is preserved as QUEUED / PAUSED.
+- 2026-12-09: Added radial sample-count sensitivity experiment for 5, 6, and 7 radial points across standard, Pian–Sumihara, and EAS5 Q4 formulations; workflow run `48334266642` was still running when this entry was prepared.
