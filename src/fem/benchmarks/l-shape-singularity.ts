@@ -2,16 +2,18 @@ import type { PlaneStressQ4Model } from "../../domain/model";
 import { q4ShapeFunctions } from "../q4-element";
 import { solveQ4_2DSparse } from "../plane-stress-q4-sparse";
 import { computeObservedOrder, type ObservedOrderResult } from "../observed-order";
+import type { Q4ElementFormulation } from "../plane-stress-q4";
 
 export const L_SHAPE_WILLIAMS_LAMBDA_270 = 0.544483736782464;
 export const L_SHAPE_WILLIAMS_STRESS_SLOPE_270 = L_SHAPE_WILLIAMS_LAMBDA_270-1;
 
 export type LShapeOptions={halfWidth?:number;E?:number;nu?:number;thickness?:number;imposedStrain?:number};
-export type LShapeLevel={divisionsPerSide:number;h:number;nodes:number;elements:number;dofs:number;
+export type LShapeLevel={elementFormulation:Q4ElementFormulation;divisionsPerSide:number;h:number;nodes:number;elements:number;dofs:number;
   iterations:number;relativeResidual:number;forceBalanceRelative:number;
   pathSamples:{radius:number;targetX:number;targetY:number;gaussX:number;gaussY:number;samplingDistance:number;maximumPrincipalStress:number}[];
 };
 export type LShapeStudy={
+  elementFormulation:Q4ElementFormulation;
   levels:LShapeLevel[];
   radialStressFit:{order:number;rSquared:number;levels:number;fittedErrors:number[];differenceFromWilliams:number}|null;
   meshConvergence:{radius:number;relativeDifferenceFromFinest:number[]}[];
@@ -63,10 +65,10 @@ function principalMaximum(sx:number,sy:number,txy:number):number{
   return 0.5*(sx+sy)+Math.sqrt(0.25*(sx-sy)**2+txy**2);
 }
 
-function runLevel(options:LShapeOptions,n:number,radii:number[]):LShapeLevel{
+function runLevel(options:LShapeOptions,n:number,radii:number[],elementFormulation:Q4ElementFormulation):LShapeLevel{
   const model=generateLShapeQ4Model(options,n),half=options.halfWidth??1,strain=options.imposedStrain??1e-4,
     thickness=options.thickness??0.01,E=options.E??210e9;
-  const result=solveQ4_2DSparse(model,"plane-stress",{tolerance:1e-9,preconditioner:"ichol0"});
+  const result=solveQ4_2DSparse(model,"plane-stress",{tolerance:1e-9,preconditioner:"ichol0",elementFormulation});
   const nodeById=new Map(model.nodes.map(node=>[node.id,node]));
   const points:{x:number;y:number;stress:number}[]=[];
   for(const element of model.elements){
@@ -86,20 +88,20 @@ function runLevel(options:LShapeOptions,n:number,radii:number[]):LShapeLevel{
     return {radius,targetX,targetY,gaussX:nearest.x,gaussY:nearest.y,samplingDistance:distance,
       maximumPrincipalStress:Math.abs(nearest.stress)};
   });
-  return {divisionsPerSide:n,h:2*half/n,nodes:model.nodes.length,elements:model.elements.length,dofs:2*model.nodes.length,
+  return {elementFormulation,divisionsPerSide:n,h:2*half/n,nodes:model.nodes.length,elements:model.elements.length,dofs:2*model.nodes.length,
     iterations:result.solver.iterations,relativeResidual:result.solver.relativeResidual,
     forceBalanceRelative:result.forceBalance.resultant/(Math.max(E*strain,Number.MIN_VALUE)*2*half*thickness),
     pathSamples};
 }
 
 export function runLShapeSingularityStudy(options:LShapeOptions={},resolutions:number[]=[24,36,48],
-  radii:number[]=[0.55,0.45,0.35]):LShapeStudy{
+  radii:number[]=[0.55,0.45,0.35],elementFormulation:Q4ElementFormulation="standard"):LShapeStudy{
   if(!Array.isArray(resolutions)||resolutions.length<3)throw new Error("L-shaped study requires at least three mesh levels.");
   for(let i=0;i<resolutions.length;i++){
     validate(options,resolutions[i],radii);
     if(i>0&&resolutions[i]<=resolutions[i-1])throw new Error("L-shaped mesh resolutions must strictly increase.");
   }
-  const levels=resolutions.map(n=>runLevel(options,n,radii));
+  const levels=resolutions.map(n=>runLevel(options,n,radii,elementFormulation));
   const finest=levels[levels.length-1];
   const meshConvergence=radii.map((radius,index)=>({
     radius,relativeDifferenceFromFinest:levels.map(level=>{
@@ -114,7 +116,7 @@ export function runLShapeSingularityStudy(options:LShapeOptions={},resolutions:n
     try{radialStressFit=computeObservedOrder(fineSamples.map(s=>s.radius),fineSamples.map(s=>s.maximumPrincipalStress));}
     catch{radialStressFit=null;}
   }
-  return {levels,radialStressFit:radialStressFit?{...radialStressFit,
+  return {elementFormulation,levels,radialStressFit:radialStressFit?{...radialStressFit,
       differenceFromWilliams:radialStressFit.order-L_SHAPE_WILLIAMS_STRESS_SLOPE_270}:null,
     meshConvergence,theoretical:{wedgeAngleDegrees:270,displacementExponent:L_SHAPE_WILLIAMS_LAMBDA_270,
       stressExponent:L_SHAPE_WILLIAMS_STRESS_SLOPE_270},
