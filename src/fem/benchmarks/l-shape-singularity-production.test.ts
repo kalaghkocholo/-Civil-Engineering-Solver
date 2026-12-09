@@ -24,13 +24,57 @@ describe("production L-shape Q4 formulation evidence", () => {
       formulation,
       runLShapeSingularityStudy(input, resolutions, radii, formulation)
     ]));
+    // Isolate radial sample-count sensitivity while keeping the physical interval and mesh levels fixed.
+    // The sample locations are uniformly distributed between r=0.24 and r=0.05.
+    const radialSampleCounts = [5, 6, 7];
+    const radialSamplingSensitivity = Object.fromEntries(formulations.map(formulation => {
+      const samples = radialSampleCounts.map(sampleCount => {
+        const sampleRadii = Array.from({ length: sampleCount }, (_, index) =>
+          0.24 - (0.19 * index) / (sampleCount - 1)
+        );
+        const sampleStudy = runLShapeSingularityStudy(input, resolutions, sampleRadii, formulation);
+        const fit = sampleStudy.radialStressPowerLawFit;
+        const finest = sampleStudy.levels[sampleStudy.levels.length - 1];
+        const uniqueGaussPoints = new Set(finest.pathSamples.map(sample =>
+          `${sample.gaussX.toFixed(10)},${sample.gaussY.toFixed(10)}`
+        )).size;
+        expect(fit).not.toBeNull();
+        expect(Number.isFinite(fit!.order)).toBe(true);
+        expect(Number.isFinite(fit!.amplitude)).toBe(true);
+        expect(Number.isFinite(fit!.background)).toBe(true);
+        expect(Number.isFinite(fit!.rSquared)).toBe(true);
+        expect(Number.isFinite(fit!.rootMeanSquareError)).toBe(true);
+        return {
+          sampleCount,
+          radii: sampleRadii,
+          uniqueGaussPoints,
+          maximumSamplingDistance: Math.max(...finest.pathSamples.map(sample => sample.samplingDistance)),
+          maximumSamplingDistanceOverH: Math.max(...finest.pathSamples.map(sample => sample.samplingDistance)) / finest.h,
+          fit
+        };
+      });
+      const baseline = samples[0].fit!;
+      const changesFromFiveSamples = samples.slice(1).map(sample => {
+        const fit = sample.fit!;
+        return {
+          sampleCount: sample.sampleCount,
+          order: { absolute: fit.order - baseline.order },
+          amplitude: { absolute: fit.amplitude - baseline.amplitude, relative: (fit.amplitude - baseline.amplitude) / Math.abs(baseline.amplitude) },
+          background: { absolute: fit.background - baseline.background, relative: (fit.background - baseline.background) / Math.max(Math.abs(baseline.background), Number.MIN_VALUE) },
+          rSquared: { absolute: fit.rSquared - baseline.rSquared },
+          rootMeanSquareError: { absolute: fit.rootMeanSquareError - baseline.rootMeanSquareError, relative: (fit.rootMeanSquareError - baseline.rootMeanSquareError) / Math.max(baseline.rootMeanSquareError, Number.MIN_VALUE) }
+        };
+      });
+      return [formulation, { samples, changesFromFiveSamples }];
+    }));
     const evidence = {
-      schemaVersion: 3,
+      schemaVersion: 4,
       gitCommit: process.env.GITHUB_SHA ?? "local",
       benchmark: "270-degree traction-free re-entrant corner",
       input,
       resolutions,
       radii,
+      radialSamplingSensitivity,
       theoreticalStressSlope: L_SHAPE_WILLIAMS_STRESS_SLOPE_270,
       studies,
       interpretation: [
