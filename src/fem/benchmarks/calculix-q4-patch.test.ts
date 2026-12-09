@@ -131,8 +131,8 @@ describe("Civil multi-element Q4 / CalculiX CPS4 matched plane-stress patch", ()
         sigmaXXPa: appliedStress,
         sigmaYYPa: 0,
         tauXYPa: 0,
-        epsilonXX,
-        epsilonYY,
+        epsilonXX: epsilonX,
+        epsilonYY: epsilonY,
         gammaXY: 0,
         strainEnergyJ: expectedEnergy
       }
