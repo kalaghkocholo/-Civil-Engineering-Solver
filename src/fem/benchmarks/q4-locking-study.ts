@@ -54,7 +54,7 @@ export function runQ4LockingStudy(): Q4LockingStudyReport {
       poissonRatio, radialDivisions: [4, 8], angularDivisions: [8, 16], elementFormulation: "eas5"
     })
   }));
-  const cantilevers = [4, 10, 20, 40].map(slendernessRatio => {
+  const cantilevers = [5, 10, 20, 50].map(slendernessRatio => {
     const resolutions = [
       { divisionsX: slendernessRatio, divisionsY: 2 },
       { divisionsX: 2 * slendernessRatio, divisionsY: 4 },
