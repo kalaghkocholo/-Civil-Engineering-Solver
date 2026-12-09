@@ -1,6 +1,6 @@
 # Civil benchmark and evidence index
 
-**Reviewed:** 2026-12-07  
+**Reviewed:** 2026-12-09  
 **Branch:** `main`  
 **Purpose:** one navigation point for benchmark definitions, automated test locations, production workflow runs and retained machine-readable artifacts. This is an evidence index, not a combined scorecard or qualification certificate.
 
@@ -28,7 +28,7 @@ The same benchmark may have several runs. Prefer the latest run that matches the
 | Q4-INGLIS | Q4 elliptical-hole stress concentration; CST cross-check; adaptive strategies | `sigma_yy` at fixed physical major-axis points / Oore & Oore analytical field | `src/fem/benchmarks/q4-inglis-ellipse.test.ts`, `q4-inglis-adaptive*.test.ts`, `docs/benchmark-comparison-matrix.md` | Finite square domain and faceted ellipse; heuristic estimator; equal-DOF matching must be reported explicitly |
 | Q4-LAME | Q4 plane-strain quarter-annulus; standard, Pian–Sumihara and EAS5 | Inner/outer radial displacement plus radial/hoop stresses at three fixed physical radii / exact plane-strain Lamé field | `src/fem/benchmarks/q4-lame-cylinder.test.ts` | Nearest-Gauss-point offsets are reported; polygonal annulus and linear-elastic assumptions; not pressure-vessel or experimental validation |
 | Q4-CANTILEVER | Q4 bending response; three mesh levels with measured maximum edge length | Tip displacement and successive relative changes / Timoshenko beam approximation | `src/fem/benchmarks/q4-cantilever.test.ts` | Beam approximation includes 2D end effects; useful as a locking diagnostic, not exact 2D reference; monotonic error decay is not assumed |
-| RUST-TS-Q4-DIFF | Contract-v1 matched standard plane-stress Q4, single and multi-element; regular, distorted and two-material meshes | Nodal displacement, support reaction, Gauss stress/strain, von Mises, strain energy, area/Jacobian and force/moment residual | `src/fem/rust-q4-wasm.browser-smoke.ts::assertCrossEngineParity`; `src/fem/benchmarks/rust-q4-mms-cross-engine.test.ts` | Case-bounded TypeScript↔Rust differential verification; not experimental validation or broad commercial-solver parity; Rust remains experimental |
+| RUST-TS-Q4-DIFF | Contract-v1 matched standard plane-stress Q4; regular 1×1 through 16×16, distorted 8×8 and combined edge/body loads | Full nodal displacement/reaction fields, Gauss stress/strain, von Mises, independently integrated strain energy, area/Jacobian and force/moment residual | `scripts/benchmarks/rust-q4-qoi.integration.test.ts`; browser E2E `scripts/e2e/rust-q4-browser.mjs`; `docs/rust-q4-qoi-comparison-fa.md` | **Passed for seven stated cases** in run 48381400514; max field differences about 1e-13, far below predeclared 5e-8 tolerance. TypeScript↔Rust differential only; not external-solver parity or experimental validation; Rust remains experimental |
 | CIVIL-CALCULIX-Q4-CPS4 | One-element unit-square uniaxial plane-stress patch; same geometry/material/thickness/nodal loads/supports | 8 nodal displacement components, 4 support reaction components, 8 CalculiX integration-point records for S/E, strain energy, force and moment balance; 72 scalar comparisons | `src/fem/benchmarks/calculix-q4-patch.test.ts`; `verification/calculix/q4-cross-engine/run_calculix_q4_patch.py` | CalculiX 2.21 CPS4 versus Civil standard Q4; one uniform patch only; not multi-element, nonlinear, 3D or experimental validation |
 | Q4-LSHAPE | Q4 re-entrant-corner singularity | Principal stress at finite radii / Williams asymptotic exponent | `src/fem/benchmarks/l-shape-singularity.test.ts` | Never use singular corner peak as a finite convergence QoI |
 | MAT-INTERFACE | Two-material CST/Q4 patch | Displacement compatibility and traction continuity / exact affine field | `src/fem/benchmarks/material-interface-patch.test.ts` | Does not verify debonding or general interface-aware adaptivity |
@@ -312,3 +312,14 @@ Whenever a new benchmark or evidence workflow is added:
 - summarize numerical results and limitations in a dedicated report;
 - update the capability qualification register and traceability matrix;
 - do not change acceptance thresholds after observing the result without a documented engineering change.
+
+
+### Rust/WASM Q4 full-field QoI differential (2026-12-09)
+
+| Study | Workflow run | Source commit | Artifact | Primary source |
+|---|---:|---|---:|---|
+| Full-field TypeScript↔Rust/WASM Q4 differential: five regular mesh sizes, distorted mesh and combined distributed loads | [48381400514](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48381400514) | `64d592345814f69ccc7deedee7302f389f056f9c` | [16324605810](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48381400514/artifacts/16324605810) | `docs/rust-q4-qoi-comparison-fa.md`; CSV `docs/rust-q4-qoi-comparison-summary.csv` |
+
+All seven scenarios passed the predeclared field, geometry, residual and equilibrium tolerances. The largest tested model had 256 Q4 elements and 578 DOFs. This is case-bounded cross-engine verification, not an external-code or experimental validation.
+
+General CI run [48381400513](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48381400513) on the same source commit had successful TypeScript validation but failed one unrelated paused Sketch schema test (`ENTITY_REVIEW_REQUIRED` expected); 112 test files passed and 11 were skipped. Do not interpret that run as a Rust/Q4 QoI failure.
