@@ -322,3 +322,9 @@ u=1/3,t=1); left edge fixed; right-edge upward shear traction (q_y=1/16) with to
 - **Q4-VAL-04 CLOSED. Next and only active workstream: Q4-VAL-05 — distorted quadrilateral patch.** Initial fixture design: 2×2 multi-element patch, controlled interior-node distortion, CCW connectivity and positive Jacobians; prescribe an affine displacement field on the boundary and leave the interior node free. Verify exact affine displacement, constant Gauss-point strain/stress, equilibrium and mesh-quality diagnostics. Start with standard Q4 only; do not modify solver, tolerances, defaults or EAS/IM.
 - General CI [48446588309](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48446588309) had passed TypeScript validation and was still running unit/integration tests at the time of this update; no overall CI success is claimed.
 - Cook baseline report: `docs/cook-membrane-q4-baseline-fa.md`, commit `787051a38a5a48d5c32d8df935b8904270f1410c`. Roadmap handoff commit: `c2a73c7420f066a15d337943c33a548f2629d42e`.
+
+
+- 2026-12-10 **Q4-VAL-05 distorted quadrilateral patch implemented, not yet verified.** Test file `src/fem/benchmarks/distorted-q4-patch.test.ts`, commit `41bb2cf64f88ae37a1b38af78e311338fd5df92d`. Fixture: 2×2 Q4 patch, center node ((1.35,0.65)), affine prescribed displacements on the eight boundary nodes, center node free; (E=210\,GPa,
+u=0.3,t=0.01\,m), (epsilon_{xx}=10^{-4},epsilon_{yy}=-2\times10^{-5},\gamma_{xy}=3\times10^{-5}). Checks exact affine nodal displacement, constant Gauss-point stress/strain, positive Jacobians, quality metrics, energy and equilibrium.
+- CI [48447035778](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48447035778) was queued at the time of this update. Do not mark Q4-VAL-05 PASS until the exact run completes and the test result is inspected. No production solver changes or tolerance changes.
+- Roadmap implementation note commit: `8d7bcb1c07152a5ab584fd0a69f2ace0ca248731`.
