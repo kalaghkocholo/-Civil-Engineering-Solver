@@ -683,3 +683,18 @@ When the user says **«گام بعدی»**, **«ادامه بده»**, or asks w
 6. Keep all work on `main`; never create a branch unless the user explicitly changes this rule.
 
 **Current handoff (2026-12-10):** Step 2 — independent mathematical audit of EAS5 is ACTIVE. EAS-VAL-09 is CLOSED — ANALYSIS COMPLETE; EAS-VAL-07 remains CLOSED — NOT PASSED. The next action is to predeclare quadrature-convergence and EAS5 internal-matrix conditioning acceptance criteria, then run non-production verification studies. No solver code, quadrature, tolerance, default, or Production selection change is approved. EAS5 remains experimental/opt-in; standard Q4 remains the Production baseline. See `docs/verification/EAS5-mathematical-audit-progress-fa.md` for the detailed evidence and open questions.
+
+
+## 2026-12-10 — EAS5 criteria predeclared; verification harness next
+
+**Current ACTIVE workstream:** Step 2 — independent mathematical audit of EAS5.
+
+- Predeclared geometry groups A (affine), B (smoothly distorted) and C (severely distorted), with current mesh-quality limits explicitly defining the screening boundary.
+- Predeclared high-order reference convergence: 16×16 versus 20×20 relative difference ≤ 1e-10 for condensed stiffness and test-vector energy; otherwise extend to 24×24 and 32×32 until two successive levels satisfy the criterion.
+- Predeclared quadrature acceptance against the discretization error of the same quantity of interest: quadrature error ≤ 10% of mesh discretization error. If mesh error cannot be resolved above numerical noise, mark the result inconclusive rather than substituting an arbitrary absolute threshold.
+- Predeclared internal-solve screen using κ₂(H) times normalized backward residual: ≤1e-8 numerical pass; (1e-8, 1e-6] warning; >1e-6 or non-SPD/nonfinite/invalid-Jacobian/solve failure stops the sample. Pivot ratio is diagnostic only, not a condition estimate.
+- Required outputs: Kuu, R, H, condensed Ke, internal parameters, energy, internal force, equilibrium residual and stress at common natural coordinates. Preserve 3×3 stiffness integration versus 2×2 reporting points.
+- Near-incompressible plane strain remains a separate conservative case; retain Q4 B-bar selection.
+- No solver code, quadrature, tolerance, advisor, default, or Production selection changed.
+
+**Next single action:** build and run the three-group quadrature/conditioning study in a non-production verification harness, then perform an independent raw-data review. Continue on main only. EAS5 remains experimental/opt-in; Standard Q4 remains the Production baseline.
