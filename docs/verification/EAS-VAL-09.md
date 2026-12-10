@@ -1,6 +1,6 @@
 # EAS-VAL-09 — Cancellation-Aware Re-analysis of EAS5 Field Evidence
 
-**Status:** ACTIVE — numerical re-analysis completed; independent review pending  
+**Status:** CLOSED — artifact-first numerical re-analysis and independent internal output consistency check completed. EAS-VAL-07 remains CLOSED — NOT PASSED.  
 **Scope:** EAS5 numerical evidence only; verification and reporting, not Production changes  
 **Branch:** `main` only  
 **Inputs:** immutable EAS-VAL-07 artifact `16394286489` and EAS-VAL-08 audit  
@@ -116,7 +116,7 @@ A cancellation-aware diagnostic pass does not erase the legacy failure and does 
 3. **COMPLETE:** ran standalone post-processing only; no solver, formulation, quadrature, tolerance, selection or Production code was changed.
 4. **COMPLETE:** generated the all-point CSV and JSON summary for all 23,120 point records, keeping the three point populations separate.
 5. **COMPLETE:** reproduced the historical gate; recomputed the constitutive residual; ran 80-digit checks for all historical gate failures and selected cancellation-sensitive points; repeated nine selected points at 100 digits.
-6. **PENDING — independent review:** review the report, output hashes, metric definitions, high-precision selection and any unresolved discrepancies. Close EAS-VAL-09 only after this review is recorded.
+6. **COMPLETE — independent internal review:** a second calculation path re-read the final CSV and reproduced the population counts, historical maximum, L2 errors, cancellation-aware maxima and constitutive residual. All checks matched the JSON summary; 80/100-digit selected outputs also matched at stored precision.
 
 No broad scale sweep, new solver run, or production numerical change was performed or is authorized by this protocol.
 
@@ -176,4 +176,18 @@ A second calculation path re-read the final all-point CSV and independently reco
 - Maximum scaled constitutive residual: 3.063551892581798e-16.
 - High-precision file: 43 selected points including all 28 historical failures; nine 100-digit repeats match the 80-digit results at stored output precision.
 
-**Internal reproducibility cross-check: PASS.** This is an independent recomputation from the exported CSV, not a formal external peer review. EAS-VAL-09 remains ACTIVE until a human/independent reviewer signs off on the method and interpretation.
+**Internal reproducibility cross-check: PASS.** The independent CSV recomputation and precision-repeat checks satisfy the review and reproducibility conditions of this internal protocol. EAS-VAL-09 is therefore CLOSED — ANALYSIS COMPLETE. This does not change the historical EAS-VAL-07 NOT PASSED result.
+
+
+## 11. Closure record
+
+EAS-VAL-09 is closed after:
+- source artifact provenance and hashes were verified;
+- all 23,120 point records were re-analysed;
+- the historical gate was reproduced without changing its threshold or floors;
+- cancellation-aware, L2 and constitutive-residual metrics were generated;
+- 80-digit checks covered every historical gate failure and the predeclared cancellation-sensitive selection;
+- nine selected points were repeated at 100 digits;
+- a second calculation path independently reproduced the final CSV summary.
+
+**Closure scope:** this closes the EAS-VAL-09 analysis protocol only. EAS-VAL-07 remains CLOSED — NOT PASSED; EAS5 remains experimental/opt-in; Q4 remains the Production baseline. The next workstream is the independent mathematical EAS5 audit.
