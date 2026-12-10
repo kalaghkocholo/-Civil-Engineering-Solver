@@ -195,13 +195,18 @@ def main():
             reference_order = 20
             reference_converged = ref16_20 <= 1e-10
             if not reference_converged:
+                d20_24 = max(
+                    relnorm(rows["20"]["Ke"], rows["24"]["Ke"]),
+                    abs(rows["20"]["energy"]-rows["24"]["energy"]) /
+                    max(abs(rows["24"]["energy"]), np.finfo(float).tiny)
+                )
                 d24_32 = max(
                     relnorm(rows["24"]["Ke"], rows["32"]["Ke"]),
                     abs(rows["24"]["energy"]-rows["32"]["energy"]) /
                     max(abs(rows["32"]["energy"]), np.finfo(float).tiny)
                 )
                 reference_order = 32
-                reference_converged = d24_32 <= 1e-10
+                reference_converged = max(d20_24, d24_32) <= 1e-10
             reference = rows[str(reference_order)]
             summaries = []
             for order in orders:
