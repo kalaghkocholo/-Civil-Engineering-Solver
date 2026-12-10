@@ -64,7 +64,6 @@ function summarize(model: PlaneStressQ4Model, elementFormulation: "standard" | "
     linearSolver: "sparse-direct",
     ordering: "rcm"
   });
-  const nodeIndex = new Map(model.nodes.map((node, index) => [node.id, index]));
   const totalWork = model.loads.reduce((sum, load) => {
     const displacement = result.displacement[load.node];
     return sum + load.fx * displacement.ux + load.fy * displacement.uy;
@@ -112,7 +111,7 @@ function summarize(model: PlaneStressQ4Model, elementFormulation: "standard" | "
 }
 
 describe("EAS5 mesh convergence against independent OpenSeesPy FourNodeQuad", () => {
-  const meshes: MeshSpec[] = [2, 4, 8, 16].flatMap(nx => [
+  const meshes: MeshSpec[] = [4, 8, 16, 32].flatMap(nx => [
     { nx, ny: nx / 2, distorted: false },
     { nx, ny: nx / 2, distorted: true }
   ]);
