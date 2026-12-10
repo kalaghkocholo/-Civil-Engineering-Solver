@@ -30,6 +30,18 @@ def scalar_error(actual, reference):
     return abs(float(actual) - float(reference)) / max(abs(float(reference)), 1e-14)
 
 
+# FourNodeQuad.cpp defines this exact integration-point sequence. Civil's
+# TypeScript loops xi outer / eta inner, so fields are aligned by coordinates.
+A_GAUSS = 1.0 / math.sqrt(3.0)
+OPENSEES_GAUSS_POINTS = (
+    (-A_GAUSS, -A_GAUSS),
+    ( A_GAUSS, -A_GAUSS),
+    ( A_GAUSS,  A_GAUSS),
+    (-A_GAUSS,  A_GAUSS),
+)
+GAUSS_FIELD_RELATIVE_L2_TOLERANCE = 1e-7
+
+
 def minimum_corner_jacobian(model):
     node_by_id = {node["id"]: node for node in model["nodes"]}
     minimum = math.inf
@@ -134,6 +146,40 @@ def solve_opensees(case):
         "topUy": displacement_by_node[target_ids["top"]][1],
         "bottomUy": displacement_by_node[target_ids["bottom"]][1],
     }
+
+    # Extract the actual constitutive material response at each integration
+    # point; do not reconstruct OpenSees stress/strain from nodal displacements.
+    gauss_point_fields = []
+    for element_tag, element in enumerate(elements, start=1):
+        integration_points = []
+        for ip, (xi, eta) in enumerate(OPENSEES_GAUSS_POINTS, start=1):
+            try:
+                stress = np.asarray(
+                    ops.eleResponse(element_tag, "material", str(ip), "stress"), dtype=float
+                ).reshape(-1)
+                strain = np.asarray(
+                    ops.eleResponse(element_tag, "material", str(ip), "strain"), dtype=float
+                ).reshape(-1)
+            except Exception as error:
+                raise RuntimeError(
+                    f"OpenSeesPy material response failed: element={element_tag}, ip={ip}"
+                ) from error
+            if stress.size != 3 or strain.size != 3:
+                raise RuntimeError(
+                    f"Expected 3 stress and 3 strain components at element={element_tag}, ip={ip}; "
+                    f"received stress={stress.tolist()}, strain={strain.tolist()}"
+                )
+            if not np.all(np.isfinite(stress)) or not np.all(np.isfinite(strain)):
+                raise RuntimeError(f"Non-finite OpenSeesPy Gauss field at element={element_tag}, ip={ip}")
+            integration_points.append({
+                "integrationPoint": ip, "xi": xi, "eta": eta,
+                "stress": stress.tolist(), "strain": strain.tolist()
+            })
+        gauss_point_fields.append({
+            "element": element["id"], "elementTag": element_tag,
+            "integrationPoints": integration_points
+        })
+
     result = {
         "displacements": displacements,
         "reactions": reactions,
@@ -144,6 +190,14 @@ def solve_opensees(case):
             "momentBalanceRelative": moment_residual,
         },
         "supportReactionResultant": [reaction_fx, reaction_fy],
+        "gaussPointFields": gauss_point_fields,
+        "gaussPointFieldContract": {
+            "stressComponents": ["sigma_xx", "sigma_yy", "tau_xy"],
+            "strainComponents": ["epsilon_xx", "epsilon_yy", "gamma_xy"],
+            "shearStrainConvention": "engineering shear strain",
+            "integrationPointOrder": "(-a,-a), (+a,-a), (+a,+a), (-a,+a)",
+            "extraction": "ops.eleResponse(elementTag, material, integrationPoint, stress|strain)"
+        }
     }
     ops.wipe()
     return result
@@ -162,12 +216,85 @@ def compare_result(ts, reference):
     }
 
 
+def compare_gauss_fields(ts_fields, reference_fields):
+    reference_by_element = {item["element"]: item for item in reference_fields}
+    stress_differences, strain_differences = [], []
+    reference_stresses, reference_strains = [], []
+    point_records = []
+
+    for ts_element in ts_fields:
+        element_id = ts_element["element"]
+        reference_element = reference_by_element.get(element_id)
+        if reference_element is None:
+            raise RuntimeError(f"OpenSeesPy fields are missing element {element_id}")
+        ts_by_point = {
+            (round(float(point["xi"]), 12), round(float(point["eta"]), 12)): point
+            for point in ts_element["integrationPoints"]
+        }
+        reference_by_point = {
+            (round(float(point["xi"]), 12), round(float(point["eta"]), 12)): point
+            for point in reference_element["integrationPoints"]
+        }
+        expected_keys = {(round(xi, 12), round(eta, 12)) for xi, eta in OPENSEES_GAUSS_POINTS}
+        if set(ts_by_point) != expected_keys or set(reference_by_point) != expected_keys:
+            raise RuntimeError(
+                f"Gauss-point coordinate mismatch for {element_id}: "
+                f"TypeScript={sorted(ts_by_point)}, OpenSeesPy={sorted(reference_by_point)}"
+            )
+
+        for ip, (xi, eta) in enumerate(OPENSEES_GAUSS_POINTS, start=1):
+            key = (round(xi, 12), round(eta, 12))
+            ts_point, reference_point = ts_by_point[key], reference_by_point[key]
+            ts_stress = np.array([
+                ts_point["stress"]["sx"], ts_point["stress"]["sy"], ts_point["stress"]["txy"]
+            ], dtype=float)
+            ts_strain = np.array([
+                ts_point["strain"]["ex"], ts_point["strain"]["ey"], ts_point["strain"]["gammaXY"]
+            ], dtype=float)
+            ref_stress = np.asarray(reference_point["stress"], dtype=float)
+            ref_strain = np.asarray(reference_point["strain"], dtype=float)
+            stress_delta, strain_delta = ts_stress - ref_stress, ts_strain - ref_strain
+            stress_differences.extend(stress_delta.tolist())
+            strain_differences.extend(strain_delta.tolist())
+            reference_stresses.extend(ref_stress.tolist())
+            reference_strains.extend(ref_strain.tolist())
+            point_records.append({
+                "element": element_id, "integrationPoint": ip, "xi": xi, "eta": eta,
+                "openSeesStress": ref_stress.tolist(), "openSeesStrain": ref_strain.tolist(),
+                "typescriptStress": ts_stress.tolist(), "typescriptStrain": ts_strain.tolist(),
+                "typescriptMinusOpenSeesStress": stress_delta.tolist(),
+                "typescriptMinusOpenSeesStrain": strain_delta.tolist()
+            })
+
+    stress_differences = np.asarray(stress_differences, dtype=float)
+    strain_differences = np.asarray(strain_differences, dtype=float)
+    reference_stresses = np.asarray(reference_stresses, dtype=float)
+    reference_strains = np.asarray(reference_strains, dtype=float)
+    return {
+        "summary": {
+            "pointCount": len(point_records),
+            "stressL2Relative": float(np.linalg.norm(stress_differences) / max(np.linalg.norm(reference_stresses), 1e-14)),
+            "strainL2Relative": float(np.linalg.norm(strain_differences) / max(np.linalg.norm(reference_strains), 1e-14)),
+            "stressMaxAbsoluteDifference": float(np.max(np.abs(stress_differences))) if stress_differences.size else 0.0,
+            "strainMaxAbsoluteDifference": float(np.max(np.abs(strain_differences))) if strain_differences.size else 0.0,
+            "stressComponentOrder": ["sigma_xx", "sigma_yy", "tau_xy"],
+            "strainComponentOrder": ["epsilon_xx", "epsilon_yy", "gamma_xy"],
+            "shearStrainConvention": "engineering shear strain",
+            "matchingRule": "natural coordinates (xi, eta), not array index"
+        },
+        "points": point_records
+    }
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--typescript-jsonl", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--csv", required=True, type=Path)
+    parser.add_argument("--field-csv", type=Path, default=None)
     args = parser.parse_args()
+    if args.field_csv is None:
+        args.field_csv = args.output.with_name("eas5-mesh-convergence-opensees-gauss-fields.csv")
 
     cases = [
         json.loads(line)
@@ -184,6 +311,8 @@ def main():
         eas5_error = compare_result(case["results"]["eas5"], reference)
         standard = case["results"]["standard"]
         eas5 = case["results"]["eas5"]
+        standard_gauss_fields = compare_gauss_fields(standard["gaussPointFields"], reference["gaussPointFields"])
+        eas5_gauss_fields = compare_gauss_fields(eas5["gaussPointFields"], reference["gaussPointFields"])
         standard_force = standard["equilibrium"]["forceBalance"]["resultant"]
         eas5_force = eas5["equilibrium"]["forceBalance"]["resultant"]
         standard_moment = abs(float(standard["equilibrium"]["momentResidual"]))
@@ -202,6 +331,10 @@ def main():
             "positiveJacobians": minimum_corner_jacobian(case["model"]) > 0.0,
             "positiveStrainEnergy": standard["strainEnergy"] > 0 and eas5["strainEnergy"] > 0 and reference["strainEnergy"] > 0,
             "finiteEas5ReferenceDifference": all(math.isfinite(value) for value in eas5_error.values()),
+            "standardQ4GaussStressMatchesOpenSees": standard_gauss_fields["summary"]["stressL2Relative"] <= GAUSS_FIELD_RELATIVE_L2_TOLERANCE,
+            "standardQ4GaussStrainMatchesOpenSees": standard_gauss_fields["summary"]["strainL2Relative"] <= GAUSS_FIELD_RELATIVE_L2_TOLERANCE,
+            "allGaussFieldPointsExtracted": standard_gauss_fields["summary"]["pointCount"] == len(case["model"]["elements"]) * 4
+                and eas5_gauss_fields["summary"]["pointCount"] == len(case["model"]["elements"]) * 4,
         }
         records.append({
             "caseId": case["caseId"],
@@ -211,6 +344,12 @@ def main():
             "reference": reference,
             "standardQ4VsOpenSees": standard_error,
             "eas5VsOpenSees": eas5_error,
+            "standardQ4GaussPointFieldsVsOpenSees": standard_gauss_fields["summary"],
+            "eas5GaussPointFieldsVsOpenSees": eas5_gauss_fields["summary"],
+            "gaussPointFieldComparisons": {
+                "standardQ4": standard_gauss_fields["points"],
+                "eas5": eas5_gauss_fields["points"]
+            },
             "eas5VsStandardQ4": {
                 "tipMidUyRelative": scalar_error(eas5["tip"]["midUy"], standard["tip"]["midUy"]),
                 "strainEnergyRelative": scalar_error(eas5["strainEnergy"], standard["strainEnergy"]),
@@ -304,7 +443,9 @@ def main():
             "Q4_tip_rel_error", "EAS5_tip_rel_error",
             "OpenSees_energy", "Q4_energy", "EAS5_energy",
             "Q4_energy_rel_error", "EAS5_energy_rel_error",
-            "Q4_nodal_L2_rel_error", "EAS5_nodal_L2_rel_error", "passed"
+            "Q4_nodal_L2_rel_error", "EAS5_nodal_L2_rel_error",
+            "Q4_gauss_stress_L2_rel_error", "Q4_gauss_strain_L2_rel_error",
+            "EAS5_gauss_stress_L2_rel_error", "EAS5_gauss_strain_L2_rel_error", "passed"
         ])
         for record in records:
             case = next(item for item in cases if item["caseId"] == record["caseId"])
@@ -319,12 +460,55 @@ def main():
                 record["standardQ4VsOpenSees"]["strainEnergyRelative"],
                 record["eas5VsOpenSees"]["strainEnergyRelative"],
                 record["standardQ4VsOpenSees"]["nodalDisplacementL2Relative"],
-                record["eas5VsOpenSees"]["nodalDisplacementL2Relative"], record["passed"]
+                record["eas5VsOpenSees"]["nodalDisplacementL2Relative"],
+                record["standardQ4GaussPointFieldsVsOpenSees"]["stressL2Relative"],
+                record["standardQ4GaussPointFieldsVsOpenSees"]["strainL2Relative"],
+                record["eas5GaussPointFieldsVsOpenSees"]["stressL2Relative"],
+                record["eas5GaussPointFieldsVsOpenSees"]["strainL2Relative"],
+                record["passed"]
             ])
+
+    args.field_csv.parent.mkdir(parents=True, exist_ok=True)
+    with args.field_csv.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow([
+            "caseId", "nx", "ny", "distorted", "element", "integrationPoint", "xi", "eta",
+            "OpenSees_sigma_xx", "OpenSees_sigma_yy", "OpenSees_tau_xy",
+            "OpenSees_epsilon_xx", "OpenSees_epsilon_yy", "OpenSees_gamma_xy",
+            "Q4_sigma_xx", "Q4_sigma_yy", "Q4_tau_xy",
+            "Q4_epsilon_xx", "Q4_epsilon_yy", "Q4_gamma_xy",
+            "Q4_delta_sigma_xx", "Q4_delta_sigma_yy", "Q4_delta_tau_xy",
+            "Q4_delta_epsilon_xx", "Q4_delta_epsilon_yy", "Q4_delta_gamma_xy",
+            "EAS5_sigma_xx", "EAS5_sigma_yy", "EAS5_tau_xy",
+            "EAS5_epsilon_xx", "EAS5_epsilon_yy", "EAS5_gamma_xy",
+            "EAS5_delta_sigma_xx", "EAS5_delta_sigma_yy", "EAS5_delta_tau_xy",
+            "EAS5_delta_epsilon_xx", "EAS5_delta_epsilon_yy", "EAS5_delta_gamma_xy"
+        ])
+        for record in records:
+            q4_points = record["gaussPointFieldComparisons"]["standardQ4"]
+            eas_points = record["gaussPointFieldComparisons"]["eas5"]
+            if len(q4_points) != len(eas_points):
+                raise RuntimeError(f"Q4/EAS5 Gauss point count differs for {record['caseId']}")
+            for q4_point, eas_point in zip(q4_points, eas_points):
+                if (q4_point["element"], q4_point["integrationPoint"], q4_point["xi"], q4_point["eta"]) != (
+                    eas_point["element"], eas_point["integrationPoint"], eas_point["xi"], eas_point["eta"]
+                ):
+                    raise RuntimeError(f"Q4/EAS5 point mapping differs for {record['caseId']}")
+                writer.writerow([
+                    record["caseId"], record["mesh"]["nx"], record["mesh"]["ny"], record["mesh"]["distorted"],
+                    q4_point["element"], q4_point["integrationPoint"], q4_point["xi"], q4_point["eta"],
+                    *q4_point["openSeesStress"], *q4_point["openSeesStrain"],
+                    *q4_point["typescriptStress"], *q4_point["typescriptStrain"],
+                    *q4_point["typescriptMinusOpenSeesStress"], *q4_point["typescriptMinusOpenSeesStrain"],
+                    *eas_point["typescriptStress"], *eas_point["typescriptStrain"],
+                    *eas_point["typescriptMinusOpenSeesStress"], *eas_point["typescriptMinusOpenSeesStrain"]
+                ])
 
     print(json.dumps({
         "passed": summary["passed"],
         "caseCount": summary["caseCount"],
+        "gaussFieldToleranceRelativeL2": GAUSS_FIELD_RELATIVE_L2_TOLERANCE,
+        "fieldCsv": str(args.field_csv),
         "cases": [{
             "caseId": record["caseId"],
             "standardQ4VsOpenSees": record["standardQ4VsOpenSees"],
