@@ -242,3 +242,6 @@ Q4 mesh-quality در حال حاضر برای aspect ratio بالاتر از 10�
 **گام بعدی:** ساخت یک مسئله‌ی مرزی چندالمانی با هندسه‌ی کنترل‌شده و refinement منظم؛ حل مستقل آن با quadratureهای 3×3، 5×5 و 8×8 و مرجع همگرای پرمرتبه؛ سپس محاسبه‌ی خطای مش و بررسی قاعده‌ی «خطای quadrature ≤ 10٪ خطای گسسته‌سازی». این مرحله باید برای Plane Stress و Plane Strain جدا بماند و حالت نزدیک تراکم‌ناپذیر نیز مستقل گزارش شود.
 
 هیچ کد Production، default، advisor، tolerance یا قاعده‌ی انتگرال‌گیری Production تغییر نکرده است. EAS5 همچنان experimental/opt-in و Standard Q4 همچنان baseline Production است.
+
+
+**تکمیل وضعیت CI پس از پایان اجرا:** CI عمومی روی commit `65e4a253ecd6f2b8b284fe565be8b2706850bed5` با وضعیت **FAIL** پایان یافت. TypeScript validation موفق بود؛ Unit/Integration tests شامل 120 فایل موفق، 1 فایل ناموفق و 11 فایل skip‌شده بودند (818 تست موفق، 1 ناموفق، 11 skip). شکست یگانه در `src/sketch/schema.test.ts` و آزمون `requires explicit review even when recognition confidence is high` بود: آزمون انتظار داشت `ENTITY_REVIEW_REQUIRED` در آرایه‌ی خطاها باشد، اما آرایه خالی دریافت کرد. چون commit مطالعه‌ی EAS5 فقط فایل‌های verification/Python را تغییر داده و هیچ کد sketch یا حل‌گر را تغییر نداده، این مورد به‌عنوان failure مستقل و خارج از دامنه‌ی مطالعه‌ی EAS5 ثبت می‌شود؛ با این حال برای سلامت کلی main باید در workstream جداگانه بررسی شود.
