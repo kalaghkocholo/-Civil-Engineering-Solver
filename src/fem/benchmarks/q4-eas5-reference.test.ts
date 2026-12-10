@@ -11,7 +11,7 @@ import {
 
 type Quad = [Node2D, Node2D, Node2D, Node2D];
 
-const material: PlaneStressMaterial2D = { E: 210e9, nu: 0.3, thickness: 0.2 };
+const material: PlaneStressMaterial2D = { id: "steel", E: 210e9, nu: 0.3, thickness: 0.2 };
 const displacement: [number, number, number, number, number, number, number, number] = [
   1.2e-4, -3e-5, 4e-5, 8e-5, -6e-5, 1.1e-4, 2e-5, -7e-5
 ];
