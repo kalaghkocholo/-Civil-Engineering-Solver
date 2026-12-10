@@ -722,3 +722,16 @@ When the user says **«گام بعدی»**, **«ادامه بده»**, or asks w
 Build an independent multi-element boundary-value/refinement study with quadrature orders 3×3, 5×5 and 8×8 plus a verified high-order reference. Compare the quadrature error of each quantity of interest against the mesh-discretization error for the same problem, supports and load. Keep plane stress, ordinary plane strain and near-incompressible plane strain as separate result families. Only after this evidence and independent raw-data review can the 10% quadrature-vs-mesh-error criterion be evaluated.
 
 **Production restrictions remain unchanged:** Standard Q4 is the Production baseline; EAS5 remains experimental/opt-in. No production code, defaults, advisor, tolerances, or quadrature rules changed. Continue on `main` only.
+
+
+## CI final result — 2026-12-10 (commit 65e4a253)
+
+- Public CI run [48637585805](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48637585805) completed **FAIL**.
+- TypeScript validation: **SUCCESS**.
+- Unit/Integration: 120 test files passed, 1 failed, 11 skipped; 818 tests passed, 1 failed, 11 skipped.
+- Sole failure: `src/sketch/schema.test.ts` — `requires explicit review even when recognition confidence is high`; expected `ENTITY_REVIEW_REQUIRED` in the error array, received an empty array.
+- The EAS5 study commit changed only verification/Python files, not sketch or solver implementation. Record this as a separate main-health issue; do not silently attribute it to EAS5.
+- Q4 locking evidence run [48637585998](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48637585998) completed **FAIL** at the unchanged EAS-VAL-07 legacy gate (maximum normalized error 4.998651170762258e-8 > 1e-9). EAS-VAL-07 remains CLOSED — NOT PASSED.
+- The independent quadrature/conditioning JSON was generated and uploaded successfully in artifact [16451712566](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48637585998/artifacts/16451712566).
+
+**Do not change the EAS-VAL-07 gate or Production solver because of these statuses.** Track the sketch-schema CI failure separately from the active EAS5 mathematical audit.
