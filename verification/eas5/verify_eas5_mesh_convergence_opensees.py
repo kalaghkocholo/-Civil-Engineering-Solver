@@ -230,6 +230,10 @@ def main():
             key=lambda item: item["mesh"]["nx"],
         )
         finest = group[-1]["reference"]
+        finest_results = {
+            "standard": next(item for item in cases if item["caseId"] == group[-1]["caseId"])["results"]["standard"],
+            "eas5": next(item for item in cases if item["caseId"] == group[-1]["caseId"])["results"]["eas5"],
+        }
         series = []
         for record in group:
             case = next(item for item in cases if item["caseId"] == record["caseId"])
@@ -244,6 +248,12 @@ def main():
                     ),
                     "energyRelativeToFinestOpenSees": scalar_error(
                         result["strainEnergy"], finest["strainEnergy"]
+                    ),
+                    "tipMidUyRelativeToFinestSameFormulation": scalar_error(
+                        result["tip"]["midUy"], finest_results[name]["tip"]["midUy"]
+                    ),
+                    "energyRelativeToFinestSameFormulation": scalar_error(
+                        result["strainEnergy"], finest_results[name]["strainEnergy"]
                     ),
                 }
             row["openSees"] = {
