@@ -75,7 +75,7 @@ try {
     buffer: Buffer.from("%PDF-1.4\n% input workspace browser test\n")
   };
   await page.locator('input[type="file"]').nth(0).setInputFiles(file);
-  await page.getByText("مسئله-آزمایش.pdf", { exact: true }).waitFor({ state: "visible" });
+  await page.locator(".input-attachment-meta strong").filter({ hasText: "مسئله-آزمایش.pdf" }).waitFor({ state: "visible" });
   await page.getByText(/انتخاب فایل/).waitFor({ state: "visible" });
   checks.push("attachments:file-picker-and-persian-filename");
 
@@ -89,8 +89,8 @@ try {
 
   await page.setViewportSize({ width: 390, height: 844 });
   await assertNoHorizontalOverflow("freeform-input");
-  await page.getByRole("button", { name: "قلم آزاد" }).waitFor();
-  await page.getByRole("button", { name: "افزودن متن" }).waitFor();
+  await page.locator('button[title="قلم آزاد"]').waitFor({ state: "visible" });
+  await page.locator('button[title="افزودن متن"]').waitFor({ state: "visible" });
   checks.push("mobile-input:toolbar-visible");
 
   assert.deepEqual(pageErrors, [], "Uncaught browser exceptions were observed");
