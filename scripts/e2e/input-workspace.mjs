@@ -88,6 +88,25 @@ try {
   await page.locator(".input-attachment-meta strong").filter({ hasText: "مسئله-آزمایش.pdf" }).waitFor({ state: "visible" });
   checks.push("storage:indexeddb-restore-mixed-content-and-file");
 
+  await page.getByRole("button", { name: "انتخاب", exact: true }).click();
+  const movableText = page.locator("svg.input-canvas text").filter({ hasText: "تیر با نیروی ۲۰ کیلونیوتن" });
+  const originalX = Number(await movableText.getAttribute("x"));
+  const textBox = await movableText.boundingBox();
+  assert.ok(textBox, "Persian text should have a measurable canvas position");
+  await page.mouse.move(textBox.x + textBox.width / 2, textBox.y + textBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(textBox.x + textBox.width / 2 + 48, textBox.y + textBox.height / 2 + 32, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForFunction(({ originalX }) => {
+    const node = [...document.querySelectorAll("svg.input-canvas text")]
+      .find(element => element.textContent?.includes("تیر با نیروی ۲۰ کیلونیوتن"));
+    return node && Number(node.getAttribute("x")) > originalX + 10;
+  }, { originalX });
+  const movedX = Number(await movableText.getAttribute("x"));
+  assert.ok(movedX > originalX + 10, "Dragging a selected text item should update its saved canvas coordinate");
+  await waitForLocalSave();
+  checks.push("canvas-selection:drag-moves-text-and-persists-coordinate");
+
   await page.setViewportSize({ width: 390, height: 844 });
   await assertNoHorizontalOverflow("freeform-input");
   await page.locator('button[title="قلم آزاد"]').waitFor({ state: "visible" });
