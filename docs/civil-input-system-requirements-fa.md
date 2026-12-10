@@ -273,3 +273,26 @@ type InputCanvasItem =
 UI آینده باید سه اقدام قابل‌تشخیص داشته باشد: بارگذاری فایل، انتخاب عکس و گرفتن عکس. این اقدامات سند یا صفحه جداگانه نمی‌سازند؛ خروجی هرکدام به شکل asset در همان بوم قرار می‌گیرد. امکان افزودن چند asset در یک مسئله الزامی است.
 
 در مرورگر موبایل، دسترسی مستقیم دوربین ممکن است به مجوز، secure context و پشتیبانی دستگاه وابسته باشد. بنابراین پیاده‌سازی باید مسیر مستقیم دوربین را در صورت امکان ارائه کند و در غیر این صورت از انتخابگر رسانه/دوربین سیستم‌عامل fallback بگیرد. اصل عکس و metadata منبع حفظ شود. نوع فایل قابل‌تحلیل و محدودیت حجم در مرحله ingestion و با توجه به quota واقعی دستگاه تعیین می‌شود؛ پیوست‌کردن فایل ناشناخته نباید به معنی ادعای پشتیبانی از تحلیل آن باشد.
+
+
+## 12. INPUT-00 contract implementation status (2026-12-11)
+
+The first version of the independent contract is now present in:
+- `src/input/schema.ts`
+- `src/input/schema.test.ts`
+
+It defines a versioned `CIVIL_INPUT_WORKSPACE` document with:
+- logical canvas coordinates separate from physical engineering coordinates;
+- raw freehand strokes, typed text and asset placements coexisting in one ordered canvas;
+- asset metadata with acquisition provenance for `file-picker`, `photo-library`, `camera`, `clipboard` and `import`;
+- binary asset bytes explicitly kept outside the JSON document;
+- revision identity and deterministic validation;
+- JSON parse/serialize validation and tests for a mixed canvas containing handwriting, typed values, a camera image and an uploaded PDF.
+
+The contract intentionally does not define separate semantic item modes for user entry. The `kind` discriminator is an internal persistence representation; the user may draw or write any content without preselecting a category.
+
+The test suite includes mixed-source acceptance, round-trip serialization, camera/gallery/file provenance, missing asset references, duplicate IDs/order, invalid geometry/time, invalid metadata/revision, unknown item kind and malformed JSON.
+
+**Verification status:** GitHub Actions CI run `48659005087` was observed on code commit `ae77ae7aaf45080b322d599c1810156f562abe99`. Dependency installation and TypeScript validation passed; unit/integration tests were still running at the last check, so the contract is not yet marked fully verified. Documentation-only camera requirements were subsequently clarified in this document.
+
+**Not implemented yet:** the actual canvas UI, device camera/file-picker controls, IndexedDB asset-Blob store, autosave/recovery, OCR/vision, graph/table understanding, recognition overlays and model-review controls. These belong to INPUT-01 onward and must not be described as available in the app.
