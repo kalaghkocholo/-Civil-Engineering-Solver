@@ -228,6 +228,7 @@ function App() {
       <header>
         <div className="brand"><Activity /><div><b>CIVIL</b><small>ENGINEERING SOLVER</small></div></div>
         <div className="header-actions">
+          <button className="header-button" onClick={() => setWorkspace("input")}><FileText size={14} /> ورود مسئله آزاد</button>
           <button className="header-button" onClick={() => setWorkspace("continuum")}><Layers size={14} /> 2D CST FEM</button>
           <button className="header-button" onClick={() => setWorkspace("q4")}><Grid3X3 size={14} /> 2D Q4 FEM</button>
           <button className="header-button" onClick={() => setWorkspace("q8")}>2D Q8 FEM</button>
