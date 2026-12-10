@@ -418,3 +418,30 @@ EAS-VAL-01 بسته شد. هیچ کد، default، registry، adapter یا خرو
 4. جابه‌جایی‌های منتخب، انرژی، واکنش‌ها، تعادل و روند همگرایی ثبت شوند.
 5. محدودیت DOF حل‌گر TypeScript فعلی رعایت شود؛ سقف Production یا toleranceها برای اجرای mesh بزرگ‌تر تغییر نکنند.
 6. هیچ تغییر Production، ترفیع EAS5، یا تغییر default/انتخاب خودکار در این گام انجام نشود.
+
+
+---
+
+## Handoff جدید — ۱۰ دسامبر ۲۰۲۶
+
+مرجع وضعیت جاری، فایل `PROJECT_STATE.md` در شاخه‌ی `main` است.
+
+### EAS-VAL-05 — بسته شد
+
+- هشت مدل Plane Stress شامل چهار سطح مش (۴×۲ تا ۳۲×۱۶) و دو خانواده‌ی منظم/اعوجاج‌یافته ساخته و با TypeScript Q4 استاندارد، EAS5 و OpenSeesPy FourNodeQuad حل شدند.
+- اجرای اختصاصی [48517116368](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48517116368) **SUCCESS** شد؛ artifact [16390591422](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48517116368/artifacts/16390591422).
+- Q4 استاندارد با OpenSeesPy در میدان جابه‌جایی، واکنش و انرژی تا خطای نسبی حداکثر در حدود 10⁻¹³ تطبیق داشت.
+- EAS5 به پاسخ مرجع ریزمش نزدیک شد و خودهمگرایی جابه‌جایی/انرژی آن در چهار سطح آزمایش‌شده یکنواخت کاهشی بود. در مش نهایی اختلاف EAS5 با مرجع Q4/OpenSeesPy حدود ۰٫۲٪ باقی ماند؛ برتری عمومی EAS5 ادعا نمی‌شود.
+- گزارش: [eas5-mesh-convergence-opensees-fa.md](eas5-mesh-convergence-opensees-fa.md).
+- دامنه فقط Plane Stress است؛ مقایسه‌ی تنش/کرنش نقاط گاوس در این گام انجام نشده است. EAS5 experimental/opt-in باقی می‌ماند و Q4 استاندارد baseline تولیدی است.
+- اجرای تکمیلی [48517623508](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48517623508) برای ثبت شاخص‌های self-convergence در summary در زمان این handoff هنوز در حال اجرا بود. CI عمومی [48517624124](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48517624124) نیز هنوز در unit/integration بود؛ TypeScript validation موفق شده بود.
+
+### گام فعال بعدی — EAS-VAL-06
+
+**مقایسه‌ی مستقل میدان تنش و کرنش در نقاط گاوس.**
+
+1. روی همین cantilever و خانواده‌های مش منظم/اعوجاج‌یافته اجرا شود.
+2. ابتدا ترتیب نقاط انتگرال‌گیری و قرارداد مؤلفه‌های stress/strain خروجی OpenSeesPy FourNodeQuad به‌طور مستقل تثبیت شود.
+3. Q4 استاندارد TypeScript با OpenSeesPy در نقاط متناظر مقایسه شود تا قراردادها و ترتیب نقاط کنترل شوند.
+4. سپس میدان‌های EAS5 با همان مرجع مقایسه و اختلاف‌ها گزارش شوند؛ انتظار تطابق کامل دو فرمول‌بندی متفاوت از پیش فرض نشود.
+5. هیچ تغییر Production، quadrature، tolerance، default یا ترفیع EAS5 در این گام مجاز نیست.
