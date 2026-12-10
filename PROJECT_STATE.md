@@ -34,22 +34,27 @@ Repository references:
 - [README](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/blob/main/README.md)
 - [Code baseline commit](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/8520ac8069dde0b024bb4351029934c65bdfa8ed)
 
-## 3. Active workstream — EAS-VAL-06 (independent Gauss-point field comparison)
+## 3. Completed workstream — EAS-VAL-06 (independent Gauss-point field comparison)
 
-**Status: ACTIVE by the user's latest priority decision on 2026-12-10.** EAS-VAL-06 is the sole active workstream. EAS5 remains experimental/opt-in; standard Q4 remains the production baseline. No production solver, formulation, quadrature, tolerance or default changes are authorized.
+**Status: DONE / VERIFIED for the defined eight-model Plane Stress scope.** EAS5 remains experimental/opt-in; standard Q4 remains the production baseline.
 
-- Baseline `main` at activation: `9caff73ec1b08e5c80dae35f9455092410934275`.
-- EAS-VAL-05 is closed; dedicated OpenSeesPy workflow `48517116368` succeeded (artifact `16390591422`). Supplemental self-convergence run `48517623508` also succeeded (artifact `16390337063`).
-- General CI `48517624124` failed only at the paused Sketch test; TypeScript validation passed and the production bundle was skipped. This is separate from EAS numerical evidence.
-- Current task: extract OpenSeesPy FourNodeQuad material stress/strain at all four integration points; confirm point order and component convention; compare standard Q4 fields at coordinate-matched points; then report EAS5 field differences without requiring equality.
-- Predeclared standard-Q4 field gate: aggregated relative L2 error `<= 1e-7` separately for stress and strain. EAS5 results are descriptive, not an equality gate. Match by `(xi, eta)`, never by array index.
-- Preserve all raw point values and signed component differences in JSON/CSV artifacts. Do not modify production solver code or relax any existing tolerance.
+- Code under test: `94f11b7607d7bea97df74d975b367fb52d87d15f`.
+- Dedicated OpenSeesPy workflow `48519998636` completed **SUCCESS**; artifact `16391649058`.
+- Eight models, four regular/distorted mesh levels, 1360 elements and 5440 Gauss reporting points were compared.
+- Standard Q4 passed the predeclared relative-L2 field gate `<= 1e-7` in stress and strain for all eight models. Maximum observed relative errors: stress `2.762e-13`, strain `2.905e-13`.
+- EAS5 differences were retained without forcing equality. On the finest meshes, aggregate stress relative-L2 differences were 3.442–3.691%, strain 5.796–6.150%; the `sigma_yy` component still differed by 24.429–26.238%. All six componentwise relative-L2 errors decreased monotonically across the four mesh levels in both mesh families.
+- Full report: `docs/eas5-gauss-point-field-comparison-fa.md`; artifact includes pointwise JSON and a 5440-row CSV with raw values and signed component differences.
+- General CI `48519998543` failed only at the separate paused Sketch test: TypeScript validation passed, 120 test files passed / 1 failed / 11 skipped, 818 tests passed / 1 failed / 11 skipped. The EAS5 mesh convergence test itself passed all 8 cases; Production bundle was skipped after the Sketch failure.
+- No Production solver code, formulation, quadrature, existing tolerance, default, automatic selection or solver path changed.
 
-## 4. Queued workstream — External CalculiX cross-check (RUST-EXT-04)
+## 4. Active workstream — External CalculiX cross-check (RUST-EXT-04)
 
-**Status: QUEUED / PAUSED by the same priority decision.** Its parser, isotropic CPS4 bending discrepancy, orthotropic diagnostics, and unfinished investigations remain open; no findings are discarded or marked complete.
+**Status: ACTIVE again after EAS-VAL-06 closed.** Its parser, isotropic CPS4 bending discrepancy, orthotropic diagnostics and unfinished investigations remain open; no findings are discarded or marked complete.
 
-### RUST-EXT-04 investigation record (paused; retain all evidence)
+- Next single action: re-audit the existing standard isotropic CPS4 cantilever artifact. Separate global displacement/reaction/energy agreement from the in-plane Gauss stress-field mismatch and nonzero `S_{zz}`; determine whether the current pointwise stress comparison is a valid like-for-like criterion before proposing any further external reference.
+- Do not start a new solver, mesh/thickness sweep, alter tolerances or change Production during this audit.
+
+### RUST-EXT-04 investigation record (resumed; retain all evidence)
 
 TypeScript remains the production/reference solver. Rust/WASM remains experimental and opt-in; no production default, solver selection policy or qualification claim is changed by the completed differential tests.
 
@@ -136,7 +141,7 @@ TypeScript remains the production/reference solver. Rust/WASM remains experiment
 The already-committed sketch roadmap and isolated schema files remain in the repository. No further Sketch implementation, integration or solver connection is to proceed until the user explicitly reactivates that workstream. The isolated failing Sketch test in general CI is recorded above; do not change or delete the existing Sketch files without explicit user instruction.
 ## 5. Completed workstream — L-shape stress-fit study
 
-**Status: DONE for the three originally planned studies, completed on 2026-12-09 by explicit user priority decision.** The L-shape workstream is no longer ACTIVE; the external CalculiX Q4 cross-check (RUST-EXT-04) was subsequently active but is now QUEUED / PAUSED by the 2026-12-10 user priority decision; EAS-VAL-06 is the single ACTIVE workstream.
+**Status: DONE for the three originally planned studies, completed on 2026-12-09 by explicit user priority decision.** The L-shape workstream is no longer ACTIVE; RUST-EXT-04 was temporarily queued by the 2026-12-10 EAS-VAL-06 priority decision and has now resumed as the single ACTIVE workstream after EAS-VAL-06 was verified.
 
 Known recent repository work:
 - Commits `7bc24c54d8bba0ebb8d9f42244fb97814b3170ba`, `1dd25be1e2aaecf6322a664dea2023307f676bd1`, and `8520ac8069dde0b024bb4351029934c65bdfa8ed` refine the L-shape near-corner stress-fit evidence and add/assert a background-adjusted power-law fit.
@@ -478,7 +483,11 @@ u=0.3,t=0.01\,m), (epsilon_{xx}=10^{-4},epsilon_{yy}=-2\times10^{-5},\gamma_{xy}
 - Supplemental workflow [48517623508](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48517623508) completed **SUCCESS**; artifact [16390337063](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48517623508/artifacts/16390337063) includes same-formulation self-convergence fields in JSON/CSV. It reproduced all 8 models and the defined gates.
 - General CI [48517624124](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48517624124) completed **FAIL**: TypeScript validation passed; 120 test files passed, 1 failed, 11 skipped; 818 tests passed, 1 failed, 11 skipped. The sole failure is the paused Sketch test `src/sketch/schema.test.ts > requires explicit review even when recognition confidence is high` (expected `ENTITY_REVIEW_REQUIRED`, received an empty issue list). Production bundle was skipped. Do not modify the paused Sketch path in EAS5 work.
 - **EAS-VAL-05: DONE / VERIFIED** for the eight stated Plane Stress mesh cases on the successful dedicated run above. No Production solver logic, formula, quadrature, tolerance, default, solver selection policy, capacity limit or registry was changed. EAS5 remains experimental/opt-in; standard Q4 remains the Production baseline.
-- **Next and only ACTIVE workstream: EAS-VAL-06 — independent Gauss-point stress/strain field comparison.** On the same cantilever meshes, first establish OpenSeesPy integration-point output ordering and component conventions; compare standard Q4 against OpenSeesPy, then report EAS5 field differences without forcing equality. No Production changes or EAS5 promotion.
+- **EAS-VAL-06: DONE / VERIFIED** for the defined eight-model Plane Stress scope. Dedicated run `48519998636` succeeded (artifact `16391649058`); standard Q4 passed the predeclared stress/strain field gate in all eight models, while EAS5 field differences and componentwise trends were recorded in `docs/eas5-gauss-point-field-comparison-fa.md`. No Production changes or EAS5 promotion.
+- **Next and only ACTIVE workstream: RUST-EXT-04** — resume the standard isotropic CPS4 cantilever artifact audit. Separate global QoI agreement from the in-plane Gauss stress mismatch and nonzero `S_{zz}`; decide whether the existing pointwise stress criterion is like-for-like before any new external reference.
 
 
 - 2026-12-10: By the user's explicit continuation/priority decision, EAS-VAL-06 became the sole ACTIVE workstream. RUST-EXT-04 was moved to QUEUED / PAUSED without discarding its unresolved CalculiX findings. EAS-VAL-05 evidence was rechecked: workflow 48517116368 and supplemental 48517623508 succeeded; general CI 48517624124 failed only at the separate paused Sketch test. EAS-VAL-06 acceptance criteria and direct OpenSeesPy Gauss-point extraction were predeclared in the EAS roadmap. No production solver code or defaults changed.
+
+
+- 2026-12-10: EAS-VAL-06 closed for its defined scope after dedicated workflow 48519998636 succeeded. Eight Plane Stress models and 5440 reporting points were processed; standard Q4 maximum relative-L2 errors were 2.762e-13 (stress) and 2.905e-13 (strain). EAS5 differences were reported without equality gating; all six componentwise errors decreased over the tested mesh sequence, while sigma_yy remained 24.4–26.2% different on the finest meshes. Report: docs/eas5-gauss-point-field-comparison-fa.md; artifact 16391649058. No Production solver code/default/tolerance changed. RUST-EXT-04 is now the sole ACTIVE workstream again; next action is the existing standard isotropic CPS4 cantilever artifact audit described above.
