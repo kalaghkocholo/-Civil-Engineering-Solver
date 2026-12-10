@@ -328,3 +328,7 @@ u=1/3,t=1); left edge fixed; right-edge upward shear traction (q_y=1/16) with to
 u=0.3,t=0.01\,m), (epsilon_{xx}=10^{-4},epsilon_{yy}=-2\times10^{-5},\gamma_{xy}=3\times10^{-5}). Checks exact affine nodal displacement, constant Gauss-point stress/strain, positive Jacobians, quality metrics, energy and equilibrium.
 - CI [48447035778](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48447035778) was queued at the time of this update. Do not mark Q4-VAL-05 PASS until the exact run completes and the test result is inspected. No production solver changes or tolerance changes.
 - Roadmap implementation note commit: `8d7bcb1c07152a5ab584fd0a69f2ace0ca248731`.
+
+
+- Q4-VAL-05 first CI attempt [48447035778](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48447035778) failed at TypeScript validation before unit tests. Exact error: TS6133, unused callback parameter `node` in the boundary-node filter of `distorted-q4-patch.test.ts`. This was a test-source lint/type error, not a numerical failure.
+- Corrected only the unused parameter to `_` in commit `bda537e4a0951b79b0c900a62e1bdd93bca37d0c`. No test assertion, numerical value, solver, tolerance or quality threshold was changed. Awaiting the new CI run; Q4-VAL-05 remains NOT VERIFIED.
