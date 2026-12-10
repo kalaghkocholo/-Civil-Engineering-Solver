@@ -838,3 +838,31 @@ No ready-made freeform canvas/upload/camera implementation was present in these 
 
 ### Current active workstream and next action
 INPUT-00 remains ACTIVE pending CI completion. Once CI passes, complete any final compatibility/serialization review and mark INPUT-00 verified. Then begin **INPUT-01 — the unified mobile-first freeform canvas**, with freehand touch/stylus/mouse, typed text, file upload, photo-library selection, direct camera capture with fallback, multiple asset placement, pan/zoom, undo/redo and local persistence. Keep file bytes separate from JSON and preserve original input. Continue on `main` only; no branches. Solver code, numerical defaults and EAS5 qualification evidence remain unchanged.
+
+## 2026-12-11 — INPUT-01 first unified freeform canvas implementation
+
+**Current active workstream: INPUT-01 — unified mobile-first freeform input canvas.** INPUT-00's versioned workspace contract is implemented; INPUT-01 has its first integrated capture-and-persistence slice on `main`.
+
+### Verified implementation on main
+- Latest code head before this state update: `fea88d51fb5f4ad42e2a41c3c5e441e3ce5b9de4`.
+- `src/input/InputWorkspace.tsx`: one freeform canvas for touch/pen/mouse strokes, typed text placement, file attachment, photo-library selection, and camera capture.
+- `src/input/input-workspace.css`: responsive/mobile-first page and canvas styling.
+- `src/input/storage.ts`: separate IndexedDB database for input workspaces and binary assets; document metadata and canvas items remain JSON, while original files are stored as Blob records.
+- `src/App.tsx`: adds a main-navigation entry and routes to the input workspace.
+- Canvas controls include pan mode, zoom in/out/reset, undo and redo. Multiple files and images can coexist on the same canvas. Asset provenance distinguishes file picker, photo library and camera capture.
+- Camera uses the browser file input `capture="environment"` hint; platforms that do not provide direct capture can fall back to their native picker behavior.
+- Removing an attachment keeps its Blob in memory until the workspace closes, so undo/redo can restore the asset without losing its original bytes.
+- `src/sketch/schema.ts`: a narrowly scoped validator correction ensures an entity targeted by a proposed/unconfirmed recognition hypothesis remains review-required, even if a stale entity flag says confirmed. Recognition confidence does not constitute user approval. The existing test covers this invariant.
+
+### Scope boundary — not yet implemented
+- This is the capture, canvas and local-persistence slice only. OCR, vision-model interpretation, PDF content extraction, cross-source conflict detection, engineering-model reconstruction, contextual engineering review controls, and solver handoff are **not implemented yet**.
+- The current canvas does not silently convert drawings or uploaded files into engineering entities. Numerical solver code, solver defaults, EAS5 qualification evidence and production routing were not changed.
+
+### CI evidence
+- TypeScript validation passed on the code containing the canvas and review-state correction.
+- Production bundle passed on an earlier commit containing the main canvas component and navigation, but that run was superseded before the final small persistence/CSS refinements.
+- The latest CI run on code head `fea88d51fb5f4ad42e2a41c3c5e441e3ce5b9de4` was cancelled during the test stage by a delayed push event for an older commit. A CI run for that older commit is still running; it is not evidence for the final head.
+- Therefore, the final code head is **not yet fully CI-verified**. Re-run/verify CI against the exact current `main` head after the delayed workflow events settle. Do not mark INPUT-01 done or claim deployment acceptance until the final-head tests and production build pass.
+
+### Next single action
+Obtain a completed CI run for the exact latest `main` head, then run browser acceptance on that same code. After the capture canvas is verified, continue with the unified interpretation/review pipeline while preserving raw input, provenance, explicit ambiguity handling and approval-bound solver handoff. Continue on `main` only; no branches.
