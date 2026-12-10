@@ -108,7 +108,7 @@ def high_precision_state(nodes_raw, material_raw, displacement_raw, xi_raw, eta_
     strain = B * mp.matrix(displacement) + G * alpha
     stress = D * strain
     sx, sy, txy = stress[0], stress[1], stress[2]
-    von_mises = mp.sqrt(mp.mpf("0.5") * (sx * sx + sy * sy - sx * sy) + 3 * txy * txy)
+    von_mises = mp.sqrt(sx * sx - sx * sy + sy * sy + 3 * txy * txy)
     return {
         "determinantJ": det_j,
         "strain": {"ex": strain[0], "ey": strain[1], "gammaXY": strain[2]},
