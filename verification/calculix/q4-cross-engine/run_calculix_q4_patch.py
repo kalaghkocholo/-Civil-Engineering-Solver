@@ -209,13 +209,13 @@ def parse_dat_nodal_table(path, quantity):
 def parse_dat_total_forces(path, nset):
     """Parse CalculiX's pre-aggregated TOTALS force vector."""
     header_pattern = re.compile(
-        rf"^\s*total forces\s*\(fx,fy,fz\)\s+for set\s+{re.escape(nset)}\b",
+        rf"^\s*total\s+forces?\s*\(fx,fy,fz\)\s+for set\s+{re.escape(nset)}\b",
         re.IGNORECASE,
     )
     lines = path.read_text(errors="replace").splitlines()
     header = next((i for i, line in enumerate(lines) if header_pattern.search(line)), None)
     if header is None:
-        raise RuntimeError(f"{path.name}: total forces heading for set {nset} not found")
+        raise RuntimeError(f"{path.name}: total force(s) heading for set {nset} not found")
     number = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][+-]?\d+)?$")
     for line in lines[header + 1:]:
         fields = line.split()
