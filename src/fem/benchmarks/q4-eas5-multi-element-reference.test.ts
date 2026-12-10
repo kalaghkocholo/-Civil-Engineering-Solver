@@ -157,6 +157,7 @@ describe("Q4 EAS5 multi-element distorted patch independent-reference export", (
           globalDisplacement,
           globalStiffness,
           globalInternalForce,
+          globalEnergy,
           totalArea,
           expectedStrain
         }));
