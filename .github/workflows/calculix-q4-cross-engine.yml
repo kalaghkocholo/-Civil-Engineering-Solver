@@ -8,6 +8,7 @@ on:
       - "scripts/benchmarks/calculix-cps4-orthotropic-sensitivity.py"
       - "src/fem/benchmarks/calculix-q4-patch.test.ts"
       - "src/fem/benchmarks/calculix-q4-cantilever-bending.test.ts"
+      - "src/fem/benchmarks/cook-membrane.test.ts"
       - ".github/workflows/calculix-q4-cross-engine.yml"
   workflow_dispatch:
 
@@ -62,20 +63,56 @@ jobs:
           }
           emit_reference src/fem/benchmarks/calculix-q4-patch.test.ts "${RUNNER_TEMP}/civil-q4-patch-reference.json" "${RUNNER_TEMP}/civil-q4-patch-reference.log"
           emit_reference src/fem/benchmarks/calculix-q4-cantilever-bending.test.ts "${RUNNER_TEMP}/civil-q4-bending-reference.json" "${RUNNER_TEMP}/civil-q4-bending-reference.log"
+          emit_cook_references() {
+            local log_file="${RUNNER_TEMP}/civil-q4-cook-references.log"
+            set -o pipefail
+            npm test -- src/fem/benchmarks/cook-membrane.test.ts --silent=false 2>&1 | tee "$log_file"
+            python3 - "$log_file" "$RUNNER_TEMP" <<'PY'
+          import json, sys
+          from pathlib import Path
+          prefix = "CIVIL_Q4_COOK_REFERENCE_JSON="
+          expected = {2, 4, 8, 10}
+          seen = set()
+          for line in Path(sys.argv[1]).read_text().splitlines():
+              if prefix not in line:
+                  continue
+              reference = json.loads(line.split(prefix, 1)[1].strip())
+              divisions = int(reference["mesh"]["divisions"])
+              if divisions not in expected:
+                  raise SystemExit(f"Unexpected Cook mesh level: {divisions}")
+              Path(sys.argv[2], f"civil-q4-cook-{divisions}-reference.json").write_text(
+                  json.dumps(reference, indent=2) + "\n"
+              )
+              seen.add(divisions)
+          if seen != expected:
+              raise SystemExit(f"Cook references missing; expected {sorted(expected)}, got {sorted(seen)}")
+          PY
+          }
+          emit_cook_references
       - name: Install CalculiX
         run: |
           sudo apt-get update
           sudo apt-get install -y calculix-ccx
       - name: Test CalculiX DAT parser
         run: python3 verification/calculix/q4-cross-engine/test_dat_parser.py
-      - name: Run independent OpenSeesPy 2D plane-stress Q4 reference
+      - name: Run independent OpenSeesPy 2D plane-stress Q4 references
         id: opensees_reference
         if: steps.opensees_install.outcome == 'success'
         continue-on-error: true
         run: |
+          set +e
           python verification/calculix/q4-cross-engine/run_opensees_q4_plane_stress_reference.py \
             --typescript-reference "${{ runner.temp }}/civil-q4-bending-reference.json" \
             --output verification/calculix/q4-cross-engine/civil_q4_opensees_q4_plane_stress_summary.json
+          opensees_status=$?
+          for divisions in 2 4 8 10; do
+            python verification/calculix/q4-cross-engine/run_opensees_q4_plane_stress_reference.py \
+              --typescript-reference "${RUNNER_TEMP}/civil-q4-cook-${divisions}-reference.json" \
+              --output "verification/calculix/q4-cross-engine/civil_q4_cook_${divisions}_opensees_summary.json"
+            case_status=$?
+            if [ "$case_status" -ne 0 ]; then opensees_status=1; fi
+          done
+          exit "$opensees_status"
       - name: Run matched CalculiX CPS4 comparisons
         env:
           OPENSEES_INSTALL_OUTCOME: ${{ steps.opensees_install.outcome }}
