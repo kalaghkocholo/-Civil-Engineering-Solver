@@ -98,7 +98,7 @@ OpenSeesPy 3.8.0.0 با المان FourNodeQuad، ماده‌ی الاستیک �
 - Artifact کامل: [16390591422](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48517116368/artifacts/16390591422).
 - فایل CSV و JSON نتایج mesh convergence در artifact ذخیره شده‌اند.
 - اجرای تکمیلی [48517623508](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48517623508) نیز **SUCCESS** شد؛ artifact تکمیلی [16390337063](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48517623508/artifacts/16390337063) شاخص‌های خودهمگرایی هر فرمول‌بندی را در JSON/CSV ثبت می‌کند. این اجرا همان ۸ مدل و همان معیارها را با گزارش تکمیلی بازتولید کرد.
-- CI عمومی [48517624124](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48517624124) در زمان ثبت گزارش هنوز در مرحله‌ی unit/integration بود؛ TypeScript validation موفق شده بود.
+- CI عمومی [48517624124](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48517624124) با وضعیت **FAIL** پایان یافت: TypeScript validation موفق؛ ۱۲۰ فایل تست موفق، ۱ فایل ناموفق و ۱۱ skipped؛ ۸۱۸ تست موفق، ۱ ناموفق و ۱۱ skipped. تنها شکست، تست قدیمی و مستقل Sketch است: `src/sketch/schema.test.ts > requires explicit review even when recognition confidence is high`؛ انتظار `ENTITY_REVIEW_REQUIRED` بوده اما issue list خالی برگشته است. Production bundle به‌علت شکست تست اجرا نشد. مسیر Sketch در این گام تغییر نکرد.
 
 ## تصمیم
 
