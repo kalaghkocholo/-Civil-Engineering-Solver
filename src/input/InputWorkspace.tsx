@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent } from "react";
 import {
-  ArrowLeft, Camera, Check, FilePlus2, ImagePlus, MousePointer2, PenLine,
+  ArrowLeft, Camera, Check, FilePlus2, ImagePlus, MousePointer2, Move, PenLine,
   Redo2, Save, Trash2, Type, Undo2, ZoomIn, ZoomOut,
 } from "lucide-react";
 import {
@@ -16,7 +16,7 @@ import { loadLatestInputWorkspace, saveInputWorkspace } from "./storage";
 import "./input-workspace.css";
 import { getTextDirection } from "./text-direction";
 
-type Tool = "draw" | "text" | "pan";
+type Tool = "draw" | "text" | "select" | "pan";
 type ActiveStroke = {
   id: string;
   startedAt: number;
@@ -54,6 +54,13 @@ function strokePath(points: InputStrokeItem["points"]): string {
   return points.map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`).join(" ");
 }
 
+function moveCanvasItem(item: InputCanvasItem, dx: number, dy: number): InputCanvasItem {
+  if (item.kind === "stroke") {
+    return { ...item, points: item.points.map(point => ({ ...point, x: point.x + dx, y: point.y + dy })) };
+  }
+  return { ...item, position: { x: item.position.x + dx, y: item.position.y + dy } };
+}
+
 function pointerKind(pointerType: string): InputStrokeItem["pointer"] {
   if (pointerType === "touch" || pointerType === "pen" || pointerType === "mouse") return pointerType;
   return "unknown";
@@ -64,6 +71,8 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   const [blobs, setBlobs] = useState<Map<string, Blob>>(new Map());
   const [assetUrls, setAssetUrls] = useState<Map<string, string>>(new Map());
   const [tool, setTool] = useState<Tool>("draw");
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [dragPreview, setDragPreview] = useState<{ itemId: string; dx: number; dy: number } | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [liveStroke, setLiveStroke] = useState<InputStrokeItem | null>(null);
@@ -77,6 +86,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   const contentRef = useRef<SVGGElement>(null);
   const activeStrokeRef = useRef<ActiveStroke | null>(null);
   const panRef = useRef<{ pointerId: number; start: { x: number; y: number }; origin: { x: number; y: number } } | null>(null);
+  const dragRef = useRef<{ pointerId: number; itemId: string; start: { x: number; y: number }; dx: number; dy: number } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -196,6 +206,16 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
     if (!document) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
+    if (tool === "select") {
+      const target = event.target instanceof Element ? event.target.closest("[data-item-id]") : null;
+      const itemId = target?.getAttribute("data-item-id") ?? null;
+      setSelectedItemId(itemId);
+      if (itemId && items.some(item => item.id === itemId)) {
+        dragRef.current = { pointerId: event.pointerId, itemId, start: canvasPoint(event), dx: 0, dy: 0 };
+        setDragPreview({ itemId, dx: 0, dy: 0 });
+      }
+      return;
+    }
     if (tool === "pan") {
       panRef.current = { pointerId: event.pointerId, start: rootPoint(event), origin: pan };
       return;
@@ -226,6 +246,14 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
       setPan({ x: panning.origin.x + current.x - panning.start.x, y: panning.origin.y + current.y - panning.start.y });
       return;
     }
+    const dragging = dragRef.current;
+    if (dragging?.pointerId === event.pointerId) {
+      const point = canvasPoint(event);
+      dragging.dx = point.x - dragging.start.x;
+      dragging.dy = point.y - dragging.start.y;
+      setDragPreview({ itemId: dragging.itemId, dx: dragging.dx, dy: dragging.dy });
+      return;
+    }
     const active = activeStrokeRef.current;
     if (!active) return;
     const point = canvasPoint(event);
@@ -243,6 +271,17 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   function finishPointer(event: ReactPointerEvent<SVGSVGElement>) {
     if (panRef.current?.pointerId === event.pointerId) {
       panRef.current = null;
+      return;
+    }
+    const dragging = dragRef.current;
+    if (dragging?.pointerId === event.pointerId) {
+      dragRef.current = null;
+      setDragPreview(null);
+      if (Math.hypot(dragging.dx, dragging.dy) > 0.8) {
+        revise(items.map(item => item.id === dragging.itemId
+          ? moveCanvasItem(item, dragging.dx, dragging.dy)
+          : item));
+      }
       return;
     }
     const active = activeStrokeRef.current;
@@ -361,7 +400,8 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
         <div className="input-tool-group">
           <button className={tool === "draw" ? "selected" : ""} onClick={() => setTool("draw")} title="قلم آزاد"><PenLine size={17} /><span>قلم</span></button>
           <button className={tool === "text" ? "selected" : ""} onClick={() => setTool("text")} title="افزودن متن"><Type size={17} /><span>متن</span></button>
-          <button className={tool === "pan" ? "selected" : ""} onClick={() => setTool("pan")} title="جابجایی صفحه"><MousePointer2 size={17} /><span>جابجایی</span></button>
+          <button className={tool === "select" ? "selected" : ""} onClick={() => setTool("select")} title="انتخاب و جابه‌جایی جزء"><MousePointer2 size={17} /><span>انتخاب</span></button>
+          <button className={tool === "pan" ? "selected" : ""} onClick={() => setTool("pan")} title="جابجایی صفحه"><Move size={17} /><span>صفحه</span></button>
         </div>
         <div className="input-tool-group">
           <button disabled={!canUndo} onClick={undo} title="واگرد"><Undo2 size={17} /></button>
@@ -384,7 +424,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
       )}
 
       <section className="input-canvas-shell">
-        <div className={`input-canvas-hint tool-${tool}`}>{tool === "draw" ? "برای نوشتن یا رسم، روی صفحه بکشید" : tool === "text" ? "محل قرارگیری متن را روی صفحه انتخاب کنید" : "صفحه را بکشید تا جابجا شود"}</div>
+        <div className={`input-canvas-hint tool-${tool}`}>{tool === "draw" ? "برای نوشتن یا رسم، روی صفحه بکشید" : tool === "text" ? "محل قرارگیری متن را روی صفحه انتخاب کنید" : tool === "select" ? "برای جابه‌جایی، یک نوشته، خط یا فایل را بکشید" : "صفحه را بکشید تا جابجا شود"}</div>
         <svg
           ref={svgRef}
           className="input-canvas"
@@ -405,16 +445,19 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
           <g ref={contentRef} transform={`translate(${pan.x} ${pan.y}) scale(${zoom})`}>
             {items.map(item => {
               if (item.kind === "stroke") {
-                return <path key={item.id} d={strokePath(item.points)} fill="none" stroke={item.color} strokeWidth={item.width} strokeLinecap="round" strokeLinejoin="round" />;
+                const preview = dragPreview?.itemId === item.id ? dragPreview : null;
+                return <g key={item.id} data-item-id={item.id} className={selectedItemId === item.id ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}><path d={strokePath(item.points)} fill="none" stroke={item.color} strokeWidth={item.width} strokeLinecap="round" strokeLinejoin="round" /></g>;
               }
               if (item.kind === "text") {
-                return <text key={item.id} x={item.position.x} y={item.position.y} fill={item.color ?? "#f3d9a5"} fontSize={item.fontSize ?? 28} fontFamily="system-ui, sans-serif" direction={getTextDirection(item.text)} unicodeBidi="plaintext" textAnchor="start">{item.text}</text>;
+                const preview = dragPreview?.itemId === item.id ? dragPreview : null;
+                return <g key={item.id} data-item-id={item.id} className={selectedItemId === item.id ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}><text x={item.position.x} y={item.position.y} fill={item.color ?? "#f3d9a5"} fontSize={item.fontSize ?? 28} fontFamily="system-ui, sans-serif" direction={getTextDirection(item.text)} unicodeBidi="plaintext" textAnchor="start">{item.text}</text></g>;
               }
               const asset = assetById.get(item.assetId);
               if (!asset) return null;
               const url = assetUrls.get(item.assetId);
               if (asset.mimeType.startsWith("image/") && url) {
-                return <g key={item.id} transform={`translate(${item.position.x} ${item.position.y}) rotate(${item.rotationDeg})`}>
+                const preview = dragPreview?.itemId === item.id ? dragPreview : null;
+                return <g key={item.id} data-item-id={item.id} className={selectedItemId === item.id ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}><g transform={`translate(${item.position.x} ${item.position.y}) rotate(${item.rotationDeg})`}>
                   <rect width={item.size.width} height={item.size.height} rx="8" fill="#192a36" stroke="#56716f" strokeWidth="2" />
                   <image href={url} x="5" y="5" width={item.size.width - 10} height={item.size.height - 10} preserveAspectRatio="xMidYMid meet" />
                   <text x="8" y={item.size.height + 22} fill="#9bb0bd" fontSize="16" direction={getTextDirection(asset.fileName)} unicodeBidi="plaintext" textAnchor="start">{asset.fileName}</text>
@@ -425,7 +468,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
                 <text x="18" y="38" fill="#a5d6ca" fontSize="22">{asset.mimeType === "application/pdf" ? "PDF DOCUMENT" : "ATTACHED FILE"}</text>
                 <text x="18" y="78" fill="#d5e0e5" fontSize="19" direction={getTextDirection(asset.fileName)} unicodeBidi="plaintext" textAnchor="start">{asset.fileName.slice(0, 30)}</text>
                 <text x="18" y="112" fill="#8299a7" fontSize="15" direction="rtl" unicodeBidi="plaintext" textAnchor="start">{(asset.sizeBytes / 1024).toFixed(0)} KB · ضمیمه‌شده</text>
-              </g>;
+              </g></g>;
             })}
             {activeStroke && <path d={strokePath(activeStroke.points)} fill="none" stroke={activeStroke.color} strokeWidth={activeStroke.width} strokeLinecap="round" strokeLinejoin="round" />}
             {textAnchor && <g><circle cx={textAnchor.x} cy={textAnchor.y} r="9" fill="#e5c28a" stroke="#111d27" strokeWidth="3" /><path d={`M ${textAnchor.x} ${textAnchor.y} l 0 -42`} stroke="#e5c28a" strokeDasharray="5 5" strokeWidth="2" /></g>}
