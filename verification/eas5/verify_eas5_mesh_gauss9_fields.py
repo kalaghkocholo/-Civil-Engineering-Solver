@@ -121,7 +121,7 @@ def evaluate_element(element: dict, material: dict, gauss3: list, gauss2: list):
         ("direct2x2", "direct2x2", gauss2),
     ):
         ts_points = element[ts_key]
-        expected_points = [(xi, eta) for xi, _ in rule for eta, _ in rule]
+        expected_points = [(xi, eta) for xi in rule for eta in rule]
         if len(ts_points) != len(expected_points):
             raise RuntimeError(
                 f"{element['id']} {quadrature}: expected {len(expected_points)} points, got {len(ts_points)}"
