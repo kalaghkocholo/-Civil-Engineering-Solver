@@ -96,3 +96,8 @@
  .input-attachment-list{grid-template-columns:1fr}
  .input-bottom-note{align-items:flex-start}
 }
+
+.input-canvas [data-item-id]{cursor:grab}
+.input-canvas [data-item-id].canvas-item-selected{filter:drop-shadow(0 0 5px #7ed7c6)}
+.input-workspace:has(.tool-select) .input-canvas{cursor:default}
+.input-workspace:has(.tool-select) .input-canvas [data-item-id]{cursor:grab}
