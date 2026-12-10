@@ -202,7 +202,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
     }
     const point = canvasPoint(event);
     if (tool === "text") {
-      setTextAnchor(point);
+      setTextAnchor({ x: point.x, y: point.y });
       return;
     }
     const startedAt = performance.now();
