@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Node2D, PlaneStressMaterial2D } from "../../domain/model";
+
+// Vitest runs this file in Node; the project TS config intentionally omits @types/node.
+declare const process: { env: Record<string, string | undefined> };
 import {
   computeQ4EAS5ElementMatrices,
   evaluateQ4EAS5StateAtNaturalPoint,
@@ -15,15 +18,15 @@ const displacement: [number, number, number, number, number, number, number, num
 const geometries: Array<{ id: string; nodes: Quad }> = [
   {
     id: "rectangle",
-    nodes: [{ x: 0, y: 0 }, { x: 2, y: 0 }, { x: 2, y: 1 }, { x: 0, y: 1 }]
+    nodes: [{ id: "n1", x: 0, y: 0 }, { id: "n2", x: 2, y: 0 }, { id: "n3", x: 2, y: 1 }, { id: "n4", x: 0, y: 1 }]
   },
   {
     id: "skewed",
-    nodes: [{ x: 0, y: 0 }, { x: 2, y: 0.25 }, { x: 2.2, y: 1.3 }, { x: 0.2, y: 1 }]
+    nodes: [{ id: "n1", x: 0, y: 0 }, { id: "n2", x: 2, y: 0.25 }, { id: "n3", x: 2.2, y: 1.3 }, { id: "n4", x: 0.2, y: 1 }]
   },
   {
     id: "severely-distorted-convex",
-    nodes: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 2.5, y: 0.45 }, { x: -0.2, y: 1 }]
+    nodes: [{ id: "n1", x: 0, y: 0 }, { id: "n2", x: 4, y: 0 }, { id: "n3", x: 2.5, y: 0.45 }, { id: "n4", x: -0.2, y: 1 }]
   }
 ];
 const gauss3 = [-Math.sqrt(3 / 5), 0, Math.sqrt(3 / 5)];
