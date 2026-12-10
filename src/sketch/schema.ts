@@ -178,6 +178,10 @@ export function validateEngineeringGraph(graph: EngineeringGraph): ValidationIss
   uniqueIds(graph.hypotheses, "hypothesis", issues);
 
   const entities = new Map(graph.entities.map(entity => [entity.id, entity]));
+  // A proposed recognition hypothesis keeps its target unconfirmed even if a stale entity flag says otherwise.
+  const pendingHypothesisTargets = new Set(
+    graph.hypotheses.filter(hypothesis => hypothesis.reviewState !== "confirmed").map(hypothesis => hypothesis.targetEntityId),
+  );
   for (const entity of graph.entities) {
     if (!entity.geometry.every(point => isFinite(point.x) && isFinite(point.y))) {
       issues.push({ code: "NON_FINITE_GEOMETRY", severity: "error", entityId: entity.id, message: `Entity ${entity.id} contains non-finite coordinates.` });
@@ -190,7 +194,7 @@ export function validateEngineeringGraph(graph: EngineeringGraph): ValidationIss
     }
     if (entity.reviewState === "rejected") {
       issues.push({ code: "REJECTED_ENTITY", severity: "error", entityId: entity.id, message: `Entity ${entity.id} was rejected and must be removed or replaced.` });
-    } else if (entity.reviewState !== "confirmed") {
+    } else if (entity.reviewState !== "confirmed" || pendingHypothesisTargets.has(entity.id)) {
       issues.push({ code: "ENTITY_REVIEW_REQUIRED", severity: "error", entityId: entity.id, message: `Entity ${entity.id} has not been confirmed by the user.` });
     }
     for (const strokeId of entity.provenance.strokeIds) {
