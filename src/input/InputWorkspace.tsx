@@ -461,9 +461,10 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
                   <rect width={item.size.width} height={item.size.height} rx="8" fill="#192a36" stroke="#56716f" strokeWidth="2" />
                   <image href={url} x="5" y="5" width={item.size.width - 10} height={item.size.height - 10} preserveAspectRatio="xMidYMid meet" />
                   <text x="8" y={item.size.height + 22} fill="#9bb0bd" fontSize="16" direction={getTextDirection(asset.fileName)} unicodeBidi="plaintext" textAnchor="start">{asset.fileName}</text>
-                </g>;
+                </g></g>;
               }
-              return <g key={item.id} transform={`translate(${item.position.x} ${item.position.y}) rotate(${item.rotationDeg})`}>
+              const preview = dragPreview?.itemId === item.id ? dragPreview : null;
+              return <g key={item.id} data-item-id={item.id} className={selectedItemId === item.id ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}><g transform={`translate(${item.position.x} ${item.position.y}) rotate(${item.rotationDeg})`}>
                 <rect width={item.size.width} height={item.size.height} rx="8" fill="#1b2b37" stroke="#55716e" strokeWidth="2" />
                 <text x="18" y="38" fill="#a5d6ca" fontSize="22">{asset.mimeType === "application/pdf" ? "PDF DOCUMENT" : "ATTACHED FILE"}</text>
                 <text x="18" y="78" fill="#d5e0e5" fontSize="19" direction={getTextDirection(asset.fileName)} unicodeBidi="plaintext" textAnchor="start">{asset.fileName.slice(0, 30)}</text>
