@@ -191,6 +191,8 @@ def main():
             point_records, summary = evaluate_element(
                 element, case["material"], case["gaussRule3"], case["gaussRule2"]
             )
+            for point_record in point_records:
+                point_record["caseId"] = case_id
             records.extend(point_records)
             element_summaries.append(summary)
         total_elements += len(case["elements"])
