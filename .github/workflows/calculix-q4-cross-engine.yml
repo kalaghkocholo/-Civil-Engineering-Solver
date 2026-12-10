@@ -74,11 +74,15 @@ jobs:
             --job-name civil_q4_cps4_cantilever_compliant \
             --plane-stress-compliant
           compliant_status=$?
+          python3 verification/calculix/q4-cross-engine/run_calculix_q4_cps4r_diagnostic.py \
+            --typescript-reference "${{ runner.temp }}/civil-q4-bending-reference.json" \
+            --job-name civil_q4_cps4r_cantilever_diagnostic
+          cps4r_status=$?
           python3 scripts/benchmarks/calculix-cps4-orthotropic-sensitivity.py \
             --typescript-reference "${{ runner.temp }}/civil-q4-bending-reference.json"
           sensitivity_status=$?
-          echo "patch_status=$patch_status bending_status=$bending_status compliant_status=$compliant_status sensitivity_status=$sensitivity_status"
-          if [ "$patch_status" -ne 0 ] || [ "$bending_status" -ne 0 ] || [ "$compliant_status" -ne 0 ] || [ "$sensitivity_status" -ne 0 ]; then
+          echo "patch_status=$patch_status bending_status=$bending_status compliant_status=$compliant_status cps4r_status=$cps4r_status sensitivity_status=$sensitivity_status"
+          if [ "$patch_status" -ne 0 ] || [ "$bending_status" -ne 0 ] || [ "$compliant_status" -ne 0 ] || [ "$cps4r_status" -ne 0 ] || [ "$sensitivity_status" -ne 0 ]; then
             exit 1
           fi
       - name: Upload matched Q4 cross-engine evidence
