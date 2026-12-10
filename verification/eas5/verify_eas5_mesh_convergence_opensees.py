@@ -256,7 +256,7 @@ def main():
             "domain": {"length": 2.0, "height": 1.0, "thickness": 0.02},
             "material": {"E": 210e9, "nu": 0.3},
             "totalVerticalTipLoadN": -39000.0,
-            "meshLevels": [[2, 1], [4, 2], [8, 4], [16, 8]],
+            "meshLevels": [[4, 2], [8, 4], [16, 8], [32, 16]],
             "topologies": ["regular", "smoothly-distorted"],
             "comparisonPolicy": "standard Q4 is cross-engine equivalence gate; EAS5 differences are reported without presuming equality or superiority",
         },
