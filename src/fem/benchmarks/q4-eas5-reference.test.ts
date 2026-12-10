@@ -1,0 +1,86 @@
+import { describe, expect, it } from "vitest";
+import type { Node2D, PlaneStressMaterial2D } from "../../domain/model";
+import {
+  computeQ4EAS5ElementMatrices,
+  evaluateQ4EAS5StateAtNaturalPoint,
+  recoverQ4EAS5ElementState
+} from "../q4-eas5";
+
+type Quad = [Node2D, Node2D, Node2D, Node2D];
+
+const material: PlaneStressMaterial2D = { E: 210e9, nu: 0.3, thickness: 0.2 };
+const displacement: [number, number, number, number, number, number, number, number] = [
+  1.2e-4, -3e-5, 4e-5, 8e-5, -6e-5, 1.1e-4, 2e-5, -7e-5
+];
+const geometries: Array<{ id: string; nodes: Quad }> = [
+  {
+    id: "rectangle",
+    nodes: [{ x: 0, y: 0 }, { x: 2, y: 0 }, { x: 2, y: 1 }, { x: 0, y: 1 }]
+  },
+  {
+    id: "skewed",
+    nodes: [{ x: 0, y: 0 }, { x: 2, y: 0.25 }, { x: 2.2, y: 1.3 }, { x: 0.2, y: 1 }]
+  },
+  {
+    id: "severely-distorted-convex",
+    nodes: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 2.5, y: 0.45 }, { x: -0.2, y: 1 }]
+  }
+];
+const gauss3 = [-Math.sqrt(3 / 5), 0, Math.sqrt(3 / 5)];
+
+describe("Q4 EAS5 independent element reference export", () => {
+  it("emits deterministic local matrices and 2x2/3x3 stress samples", () => {
+    const cases = [];
+    for (const geometry of geometries) for (const formulation of ["plane-stress", "plane-strain"] as const) {
+      const matrices = computeQ4EAS5ElementMatrices(geometry.nodes, material, formulation, { includeDiagnostics: true });
+      const diagnostics = matrices.diagnostics;
+      expect(diagnostics).toBeDefined();
+      expect(diagnostics?.stiffnessQuadratureOrder).toBe(3);
+      expect(diagnostics?.reportingQuadratureOrder).toBe(2);
+      expect(diagnostics?.preSymmetrySkew).toBeLessThan(1e-12);
+      const recovered2x2 = recoverQ4EAS5ElementState(matrices, displacement, material, formulation);
+      const reportingSamples = matrices.integrationPoints.map(point =>
+        evaluateQ4EAS5StateAtNaturalPoint(
+          geometry.nodes, matrices, displacement, material, point.xi, point.eta, formulation
+        )
+      );
+      for (let index = 0; index < reportingSamples.length; index++) {
+        expect(reportingSamples[index].strain.ex).toBeCloseTo(recovered2x2.integrationPoints[index].strain.ex, 12);
+        expect(reportingSamples[index].strain.ey).toBeCloseTo(recovered2x2.integrationPoints[index].strain.ey, 12);
+        expect(reportingSamples[index].strain.gammaXY).toBeCloseTo(recovered2x2.integrationPoints[index].strain.gammaXY, 12);
+      }
+      const stiffnessSamples = gauss3.flatMap(xi => gauss3.map(eta =>
+        evaluateQ4EAS5StateAtNaturalPoint(geometry.nodes, matrices, displacement, material, xi, eta, formulation)
+      ));
+      const finiteValues = [
+        ...matrices.D.flat(),
+        ...matrices.stiffness.flat(),
+        ...matrices.internalH.flat(),
+        ...matrices.couplingR.flat(),
+        ...diagnostics!.compatibleStiffness.flat(),
+        ...diagnostics!.rawStiffness.flat(),
+        ...reportingSamples.flatMap(sample => [sample.strain.ex, sample.strain.ey, sample.strain.gammaXY, sample.stress.sx, sample.stress.sy, sample.stress.txy, sample.stress.sz, sample.vonMises]),
+        ...stiffnessSamples.flatMap(sample => [sample.strain.ex, sample.strain.ey, sample.strain.gammaXY, sample.stress.sx, sample.stress.sy, sample.stress.txy, sample.stress.sz, sample.vonMises])
+      ];
+      expect(finiteValues.every(Number.isFinite)).toBe(true);
+      cases.push({
+        id: geometry.id + "-" + formulation,
+        nodes: geometry.nodes,
+        material,
+        formulation,
+        displacement,
+        D: matrices.D,
+        stiffness: matrices.stiffness,
+        internalH: matrices.internalH,
+        couplingR: matrices.couplingR,
+        diagnostics,
+        reportingSamples2x2: reportingSamples,
+        stiffnessSamples3x3: stiffnessSamples
+      });
+    }
+    expect(cases).toHaveLength(6);
+    if (process.env.EAS5_REFERENCE_EMIT === "1") {
+      console.log("EAS5_REFERENCE_JSON " + JSON.stringify(cases));
+    }
+  });
+});

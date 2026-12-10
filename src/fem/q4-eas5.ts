@@ -2,6 +2,14 @@ import type { Node2D, PlaneStressMaterial2D } from "../domain/model";
 import { getCSTConstitutiveMatrix, type CSTFormulation } from "./plane-stress-cst";
 import { computeQ4ElementMatrices, q4ShapeFunctionDerivatives, type Q4ElementState, type Q4IntegrationPoint } from "./q4-element";
 
+export type Q4EAS5ElementDiagnostics = {
+  compatibleStiffness: number[][];
+  rawStiffness: number[][];
+  preSymmetrySkew: number;
+  stiffnessQuadratureOrder: 3;
+  reportingQuadratureOrder: 2;
+};
+
 export type Q4EAS5ElementMatrices = {
   area: number;
   D: number[][];
@@ -9,7 +17,10 @@ export type Q4EAS5ElementMatrices = {
   enhancedStrainMatrices: number[][][];
   internalH: number[][];
   couplingR: number[][];
+  /** 2x2 constitutive reporting points; EAS5 stiffness uses 3x3 quadrature. */
   integrationPoints: Q4IntegrationPoint[];
+  /** Present only when includeDiagnostics is explicitly requested. */
+  diagnostics?: Q4EAS5ElementDiagnostics;
 };
 
 function solveSpd(matrix: number[][], rhs: number[][]): number[][] {
@@ -116,7 +127,8 @@ function centerCovariantToCartesian(nodes: [Node2D, Node2D, Node2D, Node2D]) {
 export function computeQ4EAS5ElementMatrices(
   nodes: [Node2D, Node2D, Node2D, Node2D],
   material: PlaneStressMaterial2D,
-  formulation: CSTFormulation = "plane-stress"
+  formulation: CSTFormulation = "plane-stress",
+  options: { includeDiagnostics?: boolean } = {}
 ): Q4EAS5ElementMatrices {
   if (formulation !== "plane-stress" && formulation !== "plane-strain") throw new Error("Unsupported Q4 EAS5 formulation.");
   // Obtain compatible displacement B matrices. Do not apply plane-strain B-bar here.
@@ -154,12 +166,31 @@ export function computeQ4EAS5ElementMatrices(
   }
   const correction = multiply(transpose(R), solveSpd(H, R));
   const stiffness = Kuu.map((row, i) => row.map((value, j) => value - correction[i][j]));
+  let preSymmetrySkew = 0;
+  let rawScale = Number.MIN_VALUE;
+  if (options.includeDiagnostics) {
+    for (const row of stiffness) for (const value of row) rawScale = Math.max(rawScale, Math.abs(value));
+    for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) {
+      preSymmetrySkew = Math.max(preSymmetrySkew, Math.abs(stiffness[i][j] - stiffness[j][i]) / rawScale);
+    }
+  }
+  const diagnostics: Q4EAS5ElementDiagnostics | undefined = options.includeDiagnostics ? {
+    compatibleStiffness: Kuu.map(row => [...row]),
+    rawStiffness: stiffness.map(row => [...row]),
+    preSymmetrySkew,
+    stiffnessQuadratureOrder: 3,
+    reportingQuadratureOrder: 2
+  } : undefined;
   for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) {
     const average = 0.5 * (stiffness[i][j] + stiffness[j][i]);
     stiffness[i][j] = average; stiffness[j][i] = average;
   }
   if (stiffness.some(row => row.some(value => !Number.isFinite(value)))) throw new Error("Q4 EAS5 condensed stiffness contains non-finite values.");
-  return { area: base.area, D, stiffness, enhancedStrainMatrices, internalH: H, couplingR: R, integrationPoints: base.integrationPoints };
+  return {
+    area: base.area, D, stiffness, enhancedStrainMatrices, internalH: H, couplingR: R,
+    integrationPoints: base.integrationPoints,
+    ...(diagnostics ? { diagnostics } : {})
+  };
 }
 
 /**

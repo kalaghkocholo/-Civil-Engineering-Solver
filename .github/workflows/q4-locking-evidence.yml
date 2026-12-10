@@ -11,6 +11,8 @@ on:
       - "src/fem/q4-element.ts"
       - "src/fem/q4-pian-sumihara*.ts"
       - "src/fem/q4-eas5*.ts"
+      - "src/fem/benchmarks/q4-eas5-reference.test.ts"
+      - "verification/eas5/**"
       - "src/fem/plane-stress-q4.ts"
       - "src/fem/plane-stress-q4-sparse.ts"
       - ".github/workflows/q4-locking-evidence.yml"
@@ -28,7 +30,21 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - run: npm ci
+      - name: Verify EAS5 local element matrices against independent NumPy reference
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/q4-locking
+          EAS5_REFERENCE_EMIT=1 npx vitest run src/fem/benchmarks/q4-eas5-reference.test.ts --reporter=verbose --no-color 2>&1 | tee artifacts/q4-locking/eas5-reference-test.log
+          sed -n 's/^EAS5_REFERENCE_JSON //p' artifacts/q4-locking/eas5-reference-test.log > artifacts/q4-locking/eas5-typescript-reference.json
+          test -s artifacts/q4-locking/eas5-typescript-reference.json
+          python -m pip install --disable-pip-version-check numpy==2.2.3
+          python verification/eas5/verify_eas5_element_reference.py \
+            --typescript-json artifacts/q4-locking/eas5-typescript-reference.json \
+            --output artifacts/q4-locking/eas5-independent-reference-summary.json
       - name: Run Q4 locking evidence
         env:
           RUN_Q4_LOCKING_STUDY: "1"
@@ -46,5 +62,6 @@ jobs:
           path: |
             artifacts/q4-locking-evidence.json
             artifacts/q4-locking-evidence.log
+            artifacts/q4-locking/eas5-*
           if-no-files-found: warn
           retention-days: 90
