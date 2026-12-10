@@ -635,3 +635,10 @@ A literature/product-documentation review was performed in the conversation abou
 5. **QUEUED — qualification decision.**
 
 **Current handoff sentence:** The original EAS-VAL-07 artifact is verified and has been re-analysed over all 23,120 point records. Cancellation-aware metrics and 80/100-digit spot checks are complete; the historical gate remains NOT PASSED. We are waiting only for an independent review of the EAS-VAL-09 outputs before beginning the mathematical EAS5 audit. Continue on \`main\` only; EAS5 stays experimental/opt-in and standard Q4 stays Production baseline.
+
+
+### Independent output consistency check — PASS (formal peer review pending)
+
+A second calculation path re-read the final CSV and independently recomputed the counts, historical maximum, component absolute/L2 errors, cancellation-aware maxima and constitutive residual. All matched the JSON summary exactly: 23,120 rows split 12,240/5,440/5,440; historical max 4.998651170762258e-8; max e* 2.1908011320996213e-11 with zero diagnostic exceedances; max scaled material residual 3.063551892581798e-16. The 43-point high-precision set includes all 28 historical failures, and nine 100-digit repeats match the 80-digit results at stored output precision.
+
+This is an internal independent recomputation from the exported CSV, not a formal external peer review. EAS-VAL-09 remains ACTIVE until the method and interpretation receive independent human review. The next technical workstream remains the mathematical EAS5 audit, but it must not start before this review is recorded.
