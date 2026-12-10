@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent } from "react";
 import {
-  ArrowLeft, Camera, Check, FilePlus2, ImagePlus, Minus, MousePointer2, PenLine,
-  Plus, Redo2, Save, Trash2, Type, Undo2, ZoomIn, ZoomOut,
+  ArrowLeft, Camera, Check, FilePlus2, ImagePlus, MousePointer2, PenLine,
+  Redo2, Save, Trash2, Type, Undo2, ZoomIn, ZoomOut,
 } from "lucide-react";
 import {
   INPUT_WORKSPACE_FORMAT,
