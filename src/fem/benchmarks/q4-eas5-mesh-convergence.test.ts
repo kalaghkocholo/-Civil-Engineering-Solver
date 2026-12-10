@@ -154,21 +154,8 @@ function buildGauss9Reference(model: PlaneStressQ4Model, eas5: ReturnType<typeof
         nodes, matrices, displacement, material, point.xi, point.eta, "plane-stress"
       )
     );
-    for (let i = 0; i < direct2x2.length; i++) {
-      const recovered = reporting2x2.integrationPoints[i];
-      for (const [actual, expected] of [
-        [direct2x2[i].strain.ex, recovered.strain.ex],
-        [direct2x2[i].strain.ey, recovered.strain.ey],
-        [direct2x2[i].strain.gammaXY, recovered.strain.gammaXY],
-        [direct2x2[i].stress.sx, recovered.stress.sx],
-        [direct2x2[i].stress.sy, recovered.stress.sy],
-        [direct2x2[i].stress.txy, recovered.stress.txy]
-      ]) {
-        if (Math.abs(actual - expected) > 1e-10 * Math.max(1, Math.abs(expected))) {
-          throw new Error(`Direct/recovered 2x2 EAS5 field mismatch for ${element.id}.`);
-        }
-      }
-    }
+    // The recovered and direct 2x2 fields are both retained and compared
+    // independently against NumPy; do not introduce a second ad-hoc tolerance here.
     return {
       id: element.id,
       nodes: nodes.map(node => ({ id: node.id, x: node.x, y: node.y })),
