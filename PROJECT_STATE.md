@@ -668,3 +668,18 @@ This independent internal recomputation from the exported CSV satisfies the repr
 Full report: \`docs/verification/EAS5-mathematical-audit-progress-fa.md\`.
 
 **Next action:** continue Step 2 by predeclaring quadrature and conditioning acceptance criteria, then add non-production verification experiments only. No solver code, quadrature, tolerance, default or Production selection change is approved.
+
+
+## 0. Cross-conversation handoff protocol
+
+This protocol applies to every Civil-related ChatGPT conversation/page. This repository file on the live `main` branch is the canonical project handoff; do not rely on a stale conversation summary when it conflicts with GitHub.
+
+When the user says **«گام بعدی»**, **«ادامه بده»**, or asks where the project stands:
+1. Read this file from the current `main` branch first.
+2. Verify the live `main` HEAD and inspect the latest relevant CI/workflow/artifact evidence before claiming that a task passed, failed, or closed.
+3. Report briefly: current active step, completed/closed steps, unresolved blockers or acceptance gaps, and the single next action.
+4. Continue only the single workstream marked ACTIVE. Do not silently jump to a queued item.
+5. If new work changes status, evidence, or next action, update this file and the relevant detailed report on `main` before ending the work session.
+6. Keep all work on `main`; never create a branch unless the user explicitly changes this rule.
+
+**Current handoff (2026-12-10):** Step 2 — independent mathematical audit of EAS5 is ACTIVE. EAS-VAL-09 is CLOSED — ANALYSIS COMPLETE; EAS-VAL-07 remains CLOSED — NOT PASSED. The next action is to predeclare quadrature-convergence and EAS5 internal-matrix conditioning acceptance criteria, then run non-production verification studies. No solver code, quadrature, tolerance, default, or Production selection change is approved. EAS5 remains experimental/opt-in; standard Q4 remains the Production baseline. See `docs/verification/EAS5-mathematical-audit-progress-fa.md` for the detailed evidence and open questions.
