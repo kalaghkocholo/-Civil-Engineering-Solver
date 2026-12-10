@@ -41,7 +41,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p artifacts/q4-locking
-          EAS5_REFERENCE_EMIT=1 EAS5_MULTI_PATCH_EMIT=1 EAS5_NONAFFINE_EMIT=1 EAS5_MESH_CONVERGENCE_EMIT=1 npx vitest run \
+          EAS5_REFERENCE_EMIT=1 EAS5_MULTI_PATCH_EMIT=1 EAS5_NONAFFINE_EMIT=1 EAS5_MESH_CONVERGENCE_EMIT=1 EAS5_MESH_GAUSS9_EMIT=1 npx vitest run \
             src/fem/benchmarks/q4-eas5-reference.test.ts \
             src/fem/benchmarks/q4-eas5-multi-element-reference.test.ts \
             src/fem/benchmarks/q4-eas5-nonaffine-boundary-value.test.ts \
@@ -51,10 +51,12 @@ jobs:
           sed -n 's/^EAS5_MULTI_PATCH_JSON //p' artifacts/q4-locking/eas5-reference-test.log > artifacts/q4-locking/eas5-multi-patch-typescript-reference.json
           sed -n 's/^EAS5_NONAFFINE_JSON //p' artifacts/q4-locking/eas5-reference-test.log > artifacts/q4-locking/eas5-nonaffine-typescript-reference.json
           sed -n 's/^EAS5_MESH_CONVERGENCE_JSON //p' artifacts/q4-locking/eas5-reference-test.log > artifacts/q4-locking/eas5-mesh-convergence-typescript-reference.jsonl
+          sed -n 's/^EAS5_MESH_GAUSS9_JSON //p' artifacts/q4-locking/eas5-reference-test.log > artifacts/q4-locking/eas5-mesh-gauss9-typescript-reference.jsonl
           test -s artifacts/q4-locking/eas5-typescript-reference.json
           test -s artifacts/q4-locking/eas5-multi-patch-typescript-reference.json
           test -s artifacts/q4-locking/eas5-nonaffine-typescript-reference.json
           test -s artifacts/q4-locking/eas5-mesh-convergence-typescript-reference.jsonl
+          test -s artifacts/q4-locking/eas5-mesh-gauss9-typescript-reference.jsonl
           python -m pip install --disable-pip-version-check numpy==2.2.3 openseespy==3.8.0.0
           python verification/eas5/verify_eas5_element_reference.py \
             --typescript-json artifacts/q4-locking/eas5-typescript-reference.json \
@@ -69,6 +71,10 @@ jobs:
             --typescript-jsonl artifacts/q4-locking/eas5-mesh-convergence-typescript-reference.jsonl \
             --output artifacts/q4-locking/eas5-mesh-convergence-opensees-summary.json \
             --csv artifacts/q4-locking/eas5-mesh-convergence-opensees-summary.csv
+          python verification/eas5/verify_eas5_mesh_gauss9_fields.py \
+            --typescript-jsonl artifacts/q4-locking/eas5-mesh-gauss9-typescript-reference.jsonl \
+            --output artifacts/q4-locking/eas5-mesh-gauss9-field-summary.json \
+            --csv artifacts/q4-locking/eas5-mesh-gauss9-fields.csv
       - name: Run Q4 locking evidence
         env:
           RUN_Q4_LOCKING_STUDY: "1"
