@@ -177,6 +177,7 @@ describe("Simo-Rifai five-parameter Q4 EAS5", () => {
     expect(() => recoverQ4EAS5ElementState(
       matrices, [0, 0, 0, 0, 0, 0, Number.NaN, 0], material
     )).toThrow(/finite/);
+  });
 
   it.each(geometries)("preserves stiffness covariance under a 30-degree rigid rotation for %s", (_name, nodes) => {
     const angle = Math.PI / 6;
@@ -214,6 +215,5 @@ describe("Simo-Rifai five-parameter Q4 EAS5", () => {
       );
       expect(frobenius(difference) / frobenius(rotated.stiffness)).toBeLessThan(1e-10);
     }
-  });
   });
 });
