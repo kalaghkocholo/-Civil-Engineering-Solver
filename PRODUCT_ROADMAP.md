@@ -12,6 +12,8 @@ The user must not need to know solver names, FEM element names, or specialist so
 
 ## Product-wide principles
 
+11. **One freeform problem canvas:** the primary input experience is one open page where users can freely combine handwriting, typed text, numbers, equations, structural sketches, graphs, tables, photos and files. Users are never required to choose an input category or enter content item by item. Contextual engineering tools are optional aids for correction and confirmation, not mandatory input forms. Detailed requirements: [`docs/civil-input-system-requirements-fa.md`](docs/civil-input-system-requirements-fa.md).
+
 1. **Universal input:** accept text, images/photos, diagrams, graphs, tables and structured data; support touch/stylus drawing.
 2. **Accessible interaction:** plain language, recognizable icons, large touch targets, guided steps, undo/redo, and optional voice interaction/read-out where practical. Do not assume engineering or software literacy.
 3. **Interpret, do not guess:** extract dimensions, units, materials, loads, supports, axes, scales and other critical data. When confidence is insufficient or information is missing, ask a clear, simple question. Never silently invent critical engineering inputs.
@@ -32,12 +34,14 @@ The user must not need to know solver names, FEM element names, or specialist so
 - Deliverable: approved product requirements and acceptance criteria.
 
 ### Phase 2 — Universal input workspace
-- Create one clear entry point for text, photo/image, diagram, graph, table and file input.
-- Support importing and preserving source material.
-- Deliverable: input workspace and normalized source-document representation.
+- Create one freeform problem canvas as the single entry point; do not make text, photo/image, diagram, graph, table or file mutually exclusive input modes.
+- Allow all content types to coexist spatially and semantically in one document, in any order, without item-by-item submission.
+- Preserve original strokes, handwriting, typed text, imported source assets, placement and provenance.
+- Deliverable: mobile-first freeform input workspace and versioned multimodal source-document representation.
 
 ### Phase 3 — Smart drawing studio
-- Build a touch/stylus-friendly, Paint-like workspace with freehand drawing and selectable engineering tools.
+- Build the touch/stylus-friendly drawing capabilities inside the same freeform problem canvas; do not create a separate drawing-only workflow.
+
 - Candidate tools: select/move, erase, undo/redo, nodes/joints, members and structural shapes, supports, point/distributed/moment loads, dimensions and units, graph axes/curves/data points, tables, grid and snapping.
 - Preserve the original strokes while allowing conversion to structured objects.
 - Deliverable: editable drawing document and structured drawing entities.
