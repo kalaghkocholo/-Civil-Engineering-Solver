@@ -118,6 +118,7 @@ def evaluate_element(element: dict, material: dict, gauss3: list, gauss2: list):
     for quadrature, ts_key, rule in (
         ("stiffness3x3", "stiffness3x3", gauss3),
         ("reporting2x2", "reporting2x2", gauss2),
+        ("direct2x2", "direct2x2", gauss2),
     ):
         ts_points = element[ts_key]
         expected_points = [(xi, eta) for xi, _ in rule for eta, _ in rule]
@@ -202,8 +203,10 @@ def main():
             "elementCount": len(case["elements"]),
             "stiffness3x3PointCount": sum(item["stiffness3x3"]["pointCount"] for item in element_summaries),
             "reporting2x2PointCount": sum(item["reporting2x2"]["pointCount"] for item in element_summaries),
+            "direct2x2PointCount": sum(item["direct2x2"]["pointCount"] for item in element_summaries),
             "stiffness3x3MaxNormalizedError": max(item["stiffness3x3"]["maxNormalizedError"] for item in element_summaries),
             "reporting2x2MaxNormalizedError": max(item["reporting2x2"]["maxNormalizedError"] for item in element_summaries),
+            "direct2x2MaxNormalizedError": max(item["direct2x2"]["maxNormalizedError"] for item in element_summaries),
             "stiffness3x3MaxErrorByComponent": {
                 name: max(item["stiffness3x3"]["maxNormalizedErrorByComponent"][name] for item in element_summaries)
                 for name in element_summaries[0]["stiffness3x3"]["maxNormalizedErrorByComponent"]
@@ -212,6 +215,11 @@ def main():
                 name: max(item["reporting2x2"]["maxNormalizedErrorByComponent"][name] for item in element_summaries)
                 for name in element_summaries[0]["reporting2x2"]["maxNormalizedErrorByComponent"]
             },
+            "direct2x2MaxNormalizedError": max(item["direct2x2"]["maxNormalizedError"] for item in element_summaries),
+            "direct2x2MaxErrorByComponent": {
+                name: max(item["direct2x2"]["maxNormalizedErrorByComponent"][name] for item in element_summaries)
+                for name in element_summaries[0]["direct2x2"]["maxNormalizedErrorByComponent"]
+            },
         })
 
     expected_total_elements = sum(expected_specs.values())
@@ -219,6 +227,7 @@ def main():
         raise RuntimeError(f"Expected {expected_total_elements} total elements, got {total_elements}")
     total_3x3 = sum(item["stiffness3x3PointCount"] for item in case_summaries)
     total_2x2 = sum(item["reporting2x2PointCount"] for item in case_summaries)
+    total_direct_2x2 = sum(item["direct2x2PointCount"] for item in case_summaries)
     all_component_errors = [
         value
         for record in all_records
@@ -235,13 +244,14 @@ def main():
         "elementCount": total_elements,
         "stiffness3x3PointCount": total_3x3,
         "reporting2x2PointCount": total_2x2,
+        "direct2x2PointCount": total_direct_2x2,
         "fieldTolerance": FIELD_TOLERANCE,
         "stressFloorPa": STRESS_FLOOR_PA,
         "strainFloor": STRAIN_FLOOR,
         "jacobianRelativeTolerance": GEOMETRY_TOLERANCE,
         "maximumNormalizedFieldError": max_error,
         "caseSummaries": case_summaries,
-        "passed": max_error <= FIELD_TOLERANCE and total_3x3 == 9 * total_elements and total_2x2 == 4 * total_elements,
+        "passed": max_error <= FIELD_TOLERANCE and total_3x3 == 9 * total_elements and total_2x2 == 4 * total_elements and total_direct_2x2 == 4 * total_elements,
         "pointRecords": all_records,
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -286,6 +296,7 @@ def main():
         "elementCount": total_elements,
         "stiffness3x3PointCount": total_3x3,
         "reporting2x2PointCount": total_2x2,
+        "direct2x2PointCount": total_direct_2x2,
         "fieldTolerance": FIELD_TOLERANCE,
         "maximumNormalizedFieldError": max_error,
         "caseSummaries": case_summaries,
