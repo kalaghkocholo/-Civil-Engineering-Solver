@@ -57,7 +57,7 @@ jobs:
           test -s artifacts/q4-locking/eas5-nonaffine-typescript-reference.json
           test -s artifacts/q4-locking/eas5-mesh-convergence-typescript-reference.jsonl
           test -s artifacts/q4-locking/eas5-mesh-gauss9-typescript-reference.jsonl
-          python -m pip install --disable-pip-version-check numpy==2.2.3 openseespy==3.8.0.0
+          python -m pip install --disable-pip-version-check numpy==2.2.3 openseespy==3.8.0.0 mpmath==1.3.0
           python verification/eas5/verify_eas5_element_reference.py \
             --typescript-json artifacts/q4-locking/eas5-typescript-reference.json \
             --output artifacts/q4-locking/eas5-independent-reference-summary.json
@@ -71,6 +71,9 @@ jobs:
             --typescript-jsonl artifacts/q4-locking/eas5-mesh-convergence-typescript-reference.jsonl \
             --output artifacts/q4-locking/eas5-mesh-convergence-opensees-summary.json \
             --csv artifacts/q4-locking/eas5-mesh-convergence-opensees-summary.csv
+          python verification/eas5/diagnose_eas5_mesh_gauss9_roundoff.py \
+            --typescript-jsonl artifacts/q4-locking/eas5-mesh-gauss9-typescript-reference.jsonl \
+            --output artifacts/q4-locking/eas5-mesh-gauss9-roundoff-diagnostic.json
           python verification/eas5/verify_eas5_mesh_gauss9_fields.py \
             --typescript-jsonl artifacts/q4-locking/eas5-mesh-gauss9-typescript-reference.jsonl \
             --output artifacts/q4-locking/eas5-mesh-gauss9-field-summary.json \
