@@ -84,7 +84,7 @@ try {
   await openInputWorkspace();
   await page.locator("svg.input-canvas text").filter({ hasText: "تیر با نیروی ۲۰ کیلونیوتن" }).waitFor();
   await page.locator("svg.input-canvas text").filter({ hasText: "P = ۲۰ kN و نیروی قائم" }).waitFor();
-  await page.getByText("مسئله-آزمایش.pdf", { exact: true }).waitFor({ state: "visible" });
+  await page.locator(".input-attachment-meta strong").filter({ hasText: "مسئله-آزمایش.pdf" }).waitFor({ state: "visible" });
   checks.push("storage:indexeddb-restore-mixed-content-and-file");
 
   await page.setViewportSize({ width: 390, height: 844 });
