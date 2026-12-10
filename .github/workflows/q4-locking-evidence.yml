@@ -58,6 +58,8 @@ jobs:
           test -s artifacts/q4-locking/eas5-mesh-convergence-typescript-reference.jsonl
           test -s artifacts/q4-locking/eas5-mesh-gauss9-typescript-reference.jsonl
           python -m pip install --disable-pip-version-check numpy==2.2.3 openseespy==3.8.0.0 mpmath==1.3.0
+          python verification/eas5/run_eas5_quadrature_conditioning_study.py \
+            --output artifacts/q4-locking/eas5-quadrature-conditioning-study.json
           python verification/eas5/verify_eas5_element_reference.py \
             --typescript-json artifacts/q4-locking/eas5-typescript-reference.json \
             --output artifacts/q4-locking/eas5-independent-reference-summary.json
@@ -96,5 +98,6 @@ jobs:
             artifacts/q4-locking-evidence.json
             artifacts/q4-locking-evidence.log
             artifacts/q4-locking/eas5-*
+            artifacts/q4-locking/eas5-quadrature-conditioning-study.json
           if-no-files-found: warn
           retention-days: 90
