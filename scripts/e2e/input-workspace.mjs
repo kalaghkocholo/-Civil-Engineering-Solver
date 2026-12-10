@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+
+const baseUrl = process.env.BASE_URL ?? "http://127.0.0.1:4174";
+const browser = await chromium.launch({ headless: true });
+const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+const page = await context.newPage();
+const pageErrors = [];
+const consoleErrors = [];
+const failedRequests = [];
+const checks = [];
+
+page.on("pageerror", error => pageErrors.push(error.message));
+page.on("console", message => {
+  if (message.type() === "error") consoleErrors.push(message.text());
+});
+page.on("requestfailed", request => failedRequests.push(
+  `${request.method()} ${request.url()} :: ${request.failure()?.errorText ?? "unknown"}`
+));
+
+async function openInputWorkspace() {
+  await page.getByRole("button", { name: /ورود مسئله آزاد/ }).click();
+  await page.getByRole("heading", { name: "صورت مسئله را آزادانه وارد کنید", exact: true })
+    .waitFor({ state: "visible", timeout: 20000 });
+  await page.locator("svg.input-canvas").waitFor({ state: "visible" });
+}
+
+async function addCanvasText(text, x) {
+  await page.getByRole("button", { name: "متن", exact: true }).click();
+  await page.locator("svg.input-canvas").click({ position: { x, y: 150 } });
+  const input = page.getByLabel("متن یا مقدار موردنظر", { exact: true });
+  await input.fill(text);
+  await page.getByRole("button", { name: /درج در صفحه/ }).click();
+  const rendered = page.locator("svg.input-canvas text").filter({ hasText: text }).last();
+  await rendered.waitFor({ state: "attached" });
+  return rendered;
+}
+
+async function waitForLocalSave() {
+  await page.getByText("ذخیره‌شده روی دستگاه", { exact: false }).waitFor({ state: "visible", timeout: 15000 });
+}
+
+async function assertNoHorizontalOverflow(label) {
+  const dimensions = await page.evaluate(() => ({
+    viewport: document.documentElement.clientWidth,
+    document: document.documentElement.scrollWidth,
+    body: document.body.scrollWidth
+  }));
+  assert.ok(
+    Math.max(dimensions.document, dimensions.body) <= dimensions.viewport + 1,
+    `${label} horizontal overflow: ${JSON.stringify(dimensions)}`
+  );
+  checks.push(`mobile-layout:${label}`);
+}
+
+let screenshot = false;
+try {
+  const response = await page.goto(baseUrl, { waitUntil: "networkidle", timeout: 90000 });
+  assert.equal(response?.status(), 200, "Production preview must return HTTP 200");
+  await openInputWorkspace();
+
+  const persian = await addCanvasText("تیر با نیروی ۲۰ کیلونیوتن", 130);
+  assert.equal(await persian.getAttribute("direction"), "rtl");
+  assert.equal(await persian.getAttribute("unicode-bidi"), "plaintext");
+  checks.push("canvas-text:persian-rtl");
+
+  const mixed = await addCanvasText("P = ۲۰ kN و نیروی قائم", 330);
+  assert.equal(await mixed.getAttribute("direction"), "ltr");
+  assert.equal(await mixed.getAttribute("unicode-bidi"), "plaintext");
+  checks.push("canvas-text:mixed-first-strong-direction");
+
+  const file = {
+    name: "مسئله-آزمایش.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n% input workspace browser test\n")
+  };
+  await page.locator('input[type="file"]').nth(0).setInputFiles(file);
+  await page.getByText("مسئله-آزمایش.pdf", { exact: true }).waitFor({ state: "visible" });
+  await page.getByText(/انتخاب فایل/).waitFor({ state: "visible" });
+  checks.push("attachments:file-picker-and-persian-filename");
+
+  await waitForLocalSave();
+  await page.reload({ waitUntil: "networkidle" });
+  await openInputWorkspace();
+  await page.locator("svg.input-canvas text").filter({ hasText: "تیر با نیروی ۲۰ کیلونیوتن" }).waitFor();
+  await page.locator("svg.input-canvas text").filter({ hasText: "P = ۲۰ kN و نیروی قائم" }).waitFor();
+  await page.getByText("مسئله-آزمایش.pdf", { exact: true }).waitFor({ state: "visible" });
+  checks.push("storage:indexeddb-restore-mixed-content-and-file");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await assertNoHorizontalOverflow("freeform-input");
+  await page.getByRole("button", { name: "قلم آزاد" }).waitFor();
+  await page.getByRole("button", { name: "افزودن متن" }).waitFor();
+  checks.push("mobile-input:toolbar-visible");
+
+  assert.deepEqual(pageErrors, [], "Uncaught browser exceptions were observed");
+  assert.deepEqual(consoleErrors, [], "Browser console errors were observed");
+  assert.deepEqual(failedRequests, [], "Failed browser requests were observed");
+
+  const evidence = {
+    baseUrl,
+    checkedAt: new Date().toISOString(),
+    httpStatus: response?.status(),
+    checks,
+    mobileViewport: { width: 390, height: 844 },
+    pageErrors,
+    consoleErrors,
+    failedRequests
+  };
+  await (await import("node:fs/promises")).writeFile(
+    "input-workspace-e2e.json",
+    JSON.stringify(evidence, null, 2)
+  );
+  console.log(JSON.stringify(evidence, null, 2));
+} catch (error) {
+  console.error(error);
+  console.error("Visible page text:", (await page.locator("body").innerText().catch(() => "")).slice(-4000));
+  console.error("Browser errors:", pageErrors);
+  console.error("Console errors:", consoleErrors);
+  console.error("Failed requests:", failedRequests);
+  process.exitCode = 1;
+} finally {
+  await page.screenshot({ path: "input-workspace-e2e.png", fullPage: true })
+    .then(() => { screenshot = true; }).catch(() => {});
+  if (!screenshot) console.warn("Input workspace screenshot could not be captured");
+  await browser.close();
+}
