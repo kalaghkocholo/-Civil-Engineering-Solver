@@ -10,6 +10,7 @@ on:
       - "src/fem/benchmarks/q4-lame-cylinder*.ts"
       - "src/fem/q4-element.ts"
       - "src/fem/q4-pian-sumihara*.ts"
+      - "src/fem/q4-eas5*.ts"
       - "src/fem/plane-stress-q4.ts"
       - "src/fem/plane-stress-q4-sparse.ts"
       - ".github/workflows/q4-locking-evidence.yml"
