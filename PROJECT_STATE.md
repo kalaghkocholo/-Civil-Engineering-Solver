@@ -592,3 +592,46 @@ A literature/product-documentation review was performed in the conversation abou
 - Keep the unrelated paused Sketch CI failure separate from all EAS5 conclusions.
 
 **Current handoff sentence:** We are at the beginning of EAS-VAL-09 execution: protocol and research roadmap are recorded, but the original EAS-VAL-07 artifact has not yet been re-analysed. The next task is artifact retrieval, provenance/schema verification, and standalone cancellation-aware post-processing—nothing in the Production solver changes.
+
+## 2026-12-10 — EAS-VAL-09 numerical re-analysis completed; independent review pending
+
+**Current position:** EAS-VAL-09 remains the sole ACTIVE workstream. Its artifact-first numerical post-processing is complete; independent review is the immediate next action. Do not advance to the mathematical audit until the report, selection rule and reproducibility are independently checked.
+
+### Source provenance verified
+
+- Repository: \`kalaghkocholo/-Civil-Engineering-Solver\`, branch \`main\`.
+- Dedicated run: \`48524239164\` — [GitHub Actions run](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48524239164).
+- Artifact ID: \`16394286489\`; its generic artifact name is \`q4-locking-evidence-...\`, but run metadata title and ZIP contents identify the EAS5 Gauss9 evidence.
+- Artifact ZIP SHA-256: \`6a0de5e8b1c5ebf26714f7ea7ff51e2cb9ba01aa093487870ba0ae1174672c00\`.
+- Source commit: \`0eedb91b728f23e0992895af8e70b656391db6b9\`.
+- Input evidence files and their SHA-256 hashes are recorded in \`docs/verification/EAS-VAL-09-results-fa.md\`.
+
+### Numerical re-analysis results
+
+- Eight Plane Stress models; 1,360 elements; 12,240 actual 3x3 stiffness points; 5,440 recovered/reporting 2x2 points; 5,440 direct 2x2 points; 23,120 point records total.
+- All eight cases use E=210 GPa, nu=0.3, thickness 0.02 m. Plane-stress D and engineering-shear ordering were verified against the committed NumPy reference implementation.
+- Historical gate was reproduced exactly: max normalized error \`4.998651170762258e-8\`, at \`distorted-32x16 / Q498 / (0,0) / sigma_yy\`.
+- Historical failure population: 26 3x3 sigma_yy records, one recovered 2x2 sigma_yy record and one direct 2x2 sigma_yy record. All strain components and other reported stress components passed.
+- **EAS-VAL-07 remains CLOSED — NOT PASSED.** No historical threshold or floor changed.
+- Maximum cancellation-aware diagnostic \`e* = |Delta sigma_i| / sum_j |D_ij epsilon_ref,j|\` across all points and in-plane stress components is \`2.1908011320996213e-11\`; zero records exceed the proposed diagnostic threshold \`1e-9\`. This is not a replacement acceptance gate.
+- At Q498: \`S_y ≈ 6.5696848226 MPa\`, \`kappa_y ≈ 7.661568e6\`, \`e*_y ≈ 7.608662e-15\`.
+- Constitutive consistency residual: max absolute infinity norm \`4.824881500207725e-9 Pa\`; max scaled infinity residual \`3.063551892581798e-16\`.
+- High precision: 80-digit recomputation for 43 selected points, including all 28 historical gate failures; 100-digit repeats for nine selected points, stable to stored output precision.
+- These results strongly support cancellation/roundoff as the dominant explanation for the observed TS–NumPy discrepancies. They do **not** prove the mathematical correctness or mechanical accuracy of the full EAS5 formulation.
+
+### Deliverables
+
+- Full Persian report: \`docs/verification/EAS-VAL-09-results-fa.md\`.
+- Protocol and status: \`docs/verification/EAS-VAL-09.md\`.
+- Downloadable all-point CSV, JSON summary and high-precision JSON were generated in the execution conversation. Their SHA-256 hashes are recorded in the report.
+- No EAS5 solver rerun; no solver, formulation, quadrature, tolerance, default, automatic selection or Production code change.
+
+### Updated ordered handoff
+
+1. **ACTIVE — independent review of EAS-VAL-09:** inspect the re-analysis method, exact historical metric reproduction, denominator/engineering-shear conventions, all-point CSV/JSON, 80/100-digit selection and report. Record review findings and any corrections without changing historical EAS-VAL-07.
+2. **QUEUED — independent mathematical EAS5 audit:** after Step 1 review, inspect enhanced modes, mapping/Jacobian, G/H/R, internal solve/static condensation, orthogonality and independent Patch Tests.
+3. **QUEUED — mechanical and mesh robustness tests.**
+4. **QUEUED — matched independent/commercial reference comparison.**
+5. **QUEUED — qualification decision.**
+
+**Current handoff sentence:** The original EAS-VAL-07 artifact is verified and has been re-analysed over all 23,120 point records. Cancellation-aware metrics and 80/100-digit spot checks are complete; the historical gate remains NOT PASSED. We are waiting only for an independent review of the EAS-VAL-09 outputs before beginning the mathematical EAS5 audit. Continue on \`main\` only; EAS5 stays experimental/opt-in and standard Q4 stays Production baseline.
