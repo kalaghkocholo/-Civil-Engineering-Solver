@@ -197,25 +197,32 @@ def main() -> None:
     parser.add_argument("--typescript-json", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
-    case = json.loads(args.typescript_json.read_text(encoding="utf-8"))
-    result = evaluate_patch(case)
+    raw_cases = [
+        json.loads(line)
+        for line in args.typescript_json.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    results = [evaluate_patch(case) for case in raw_cases]
     summary = {
         "schemaVersion": 1,
         "reference": "independent NumPy EAS5 element formulation and global assembly",
-        "caseCount": 1,
-        "passed": result["passed"],
-        "cases": [result],
+        "caseCount": len(results),
+        "passed": len(results) == 2 and all(result["passed"] for result in results),
+        "cases": results,
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(json.dumps({
         "passed": summary["passed"],
-        "formulation": result["formulation"],
-        "maximumErrors": result["maximumErrors"],
-        "mesh": result["mesh"],
-        "equilibrium": result["equilibrium"],
-        "energy": result["energy"],
-        "checks": result["checks"],
+        "caseCount": summary["caseCount"],
+        "cases": [{
+            "formulation": result["formulation"],
+            "maximumErrors": result["maximumErrors"],
+            "mesh": result["mesh"],
+            "equilibrium": result["equilibrium"],
+            "energy": result["energy"],
+            "checks": result["checks"],
+        } for result in results],
     }, indent=2))
     if not summary["passed"]:
         sys.exit(1)
