@@ -40,7 +40,7 @@ describe("Distorted Q4 quadrilateral — affine patch verification", () => {
       { id: "Q3", nodes: ["n4", "n5", "n8", "n7"] as [string, string, string, string], material: "steel" },
       { id: "Q4", nodes: ["n5", "n6", "n9", "n8"] as [string, string, string, string], material: "steel" }
     ];
-    const boundaryNodes = nodes.filter((node, index) => {
+    const boundaryNodes = nodes.filter((_, index) => {
       const i = index % 3;
       const j = Math.floor(index / 3);
       return i === 0 || i === 2 || j === 0 || j === 2;
