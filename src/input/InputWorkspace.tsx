@@ -321,13 +321,10 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
 
   function removeAsset(assetId: string) {
     if (!document) return;
+    // Keep the Blob in memory so Undo can restore the asset placement without data loss.
+    // The IndexedDB save boundary prunes the stored binary when it is absent from the document.
     revise(items.filter(item => item.kind !== "asset-placement" || item.assetId !== assetId),
       document.assets.filter(asset => asset.id !== assetId));
-    setBlobs(current => {
-      const next = new Map(current);
-      next.delete(assetId);
-      return next;
-    });
   }
 
   if (!document) {
