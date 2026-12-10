@@ -550,15 +550,15 @@ A literature/product-documentation review was performed in the conversation abou
 
 ### Ordered roadmap — preserve this sequence
 
-**Step 1 — EAS-VAL-09: finish artifact-first numerical re-analysis (ACTIVE; next action).**
+**Step 1 — EAS-VAL-09: artifact-first numerical re-analysis (COMPLETE; independent review pending).**
 - Fetch and hash the exact immutable EAS-VAL-07 artifact `16394286489`; verify provenance and raw JSON/CSV schema.
-- Confirm units, point coordinates/mapping, component ordering, engineering-shear convention, material matrix D, and reference strain convention before computing any new metric.
-- Reproduce the historical pointwise metric exactly; preserve the old gate outcome.
-- Report signed/absolute stress error in Pa, legacy normalized error, constitutive contribution scale `S_i = sum_j |D_ij epsilon_ref,j|`, diagnostic `e*_sigma_i = |Delta sigma_i|/S_i`, cancellation factor `kappa_i = S_i/|sigma_ref,i|`, and componentwise L2 metrics.
-- Keep 3x3 stiffness points, recovered 2x2 points, and direct 2x2 points as separate populations.
-- Recompute `Delta sigma - D Delta epsilon` from raw values; reproduce Q498/Q277 80-digit checks and select any extra precision checks by a predeclared rule.
-- Deliver immutable provenance/hashes, CSV, JSON, precision-check records, and a Persian report. Do not rerun the solver for this step.
-- The proposed `e* <= 1e-9` is diagnostic only until verified against raw data and conventions; it never replaces the historical EAS-VAL-07 gate.
+- Completed: confirmed units, point coordinates, component ordering, engineering-shear convention, Plane Stress matrix D and reference-strain convention.
+- Completed: reproduced the historical pointwise metric and preserved its NOT PASSED outcome.
+- Completed: generated signed/absolute stress errors, legacy normalized errors, constitutive scales, cancellation-aware errors, cancellation factors and componentwise L2 metrics.
+- Completed: retained 3x3 stiffness, recovered/reporting 2x2 and direct 2x2 populations separately.
+- Completed: recomputed `Delta sigma - D Delta epsilon`; evaluated 80-digit references for all historical failures and selected cancellation-sensitive points, with 100-digit repeats for selected cases.
+- Delivered provenance/hashes, all-point CSV, JSON summary, high-precision records and Persian report. No solver rerun was performed.
+- Verified on the raw data as a diagnostic only: all `e*` values are below `1e-9`; this does not replace the historical EAS-VAL-07 gate.
 
 **Step 2 — independent mathematical audit of EAS5 (QUEUED; only after Step 1 review).**
 - Trace the actual Civil implementation and independently derive/check enhanced-mode functions, natural-to-physical mapping, Jacobian, G, H, R, internal-parameter solve/static condensation, and signs/orderings.
@@ -591,7 +591,7 @@ A literature/product-documentation review was performed in the conversation abou
 - Record new literature as research context and distinguish it from Civil-generated test evidence.
 - Keep the unrelated paused Sketch CI failure separate from all EAS5 conclusions.
 
-**Current handoff sentence:** We are at the beginning of EAS-VAL-09 execution: protocol and research roadmap are recorded, but the original EAS-VAL-07 artifact has not yet been re-analysed. The next task is artifact retrieval, provenance/schema verification, and standalone cancellation-aware post-processing—nothing in the Production solver changes.
+**Current handoff sentence:** EAS-VAL-09 artifact-first numerical post-processing is complete over all 23,120 point records. The next task is independent review of its method, outputs and interpretation; only after that review should the mathematical EAS5 audit begin. EAS-VAL-07 remains NOT PASSED and no Production solver change was made.
 
 ## 2026-12-10 — EAS-VAL-09 numerical re-analysis completed; independent review pending
 
