@@ -164,3 +164,16 @@ The artifact-first numerical re-analysis has been executed. The independent revi
 - EAS-VAL-09 remains **ACTIVE** until that review is recorded.
 - EAS-VAL-07 remains **CLOSED — NOT PASSED**.
 - No solver rerun or Production numerical/code change occurred.
+
+
+## 10. Independent output consistency check
+
+A second calculation path re-read the final all-point CSV and independently recomputed population counts, historical maximum, absolute errors, relative L2 errors, maximum cancellation-aware errors and the scaled constitutive residual. It matched the JSON summary exactly:
+
+- Population counts: 12,240 / 5,440 / 5,440.
+- Historical maximum: 4.998651170762258e-8.
+- Maximum e*: 2.1908011320996213e-11; zero values exceed the proposed diagnostic 1e-9.
+- Maximum scaled constitutive residual: 3.063551892581798e-16.
+- High-precision file: 43 selected points including all 28 historical failures; nine 100-digit repeats match the 80-digit results at stored output precision.
+
+**Internal reproducibility cross-check: PASS.** This is an independent recomputation from the exported CSV, not a formal external peer review. EAS-VAL-09 remains ACTIVE until a human/independent reviewer signs off on the method and interpretation.
