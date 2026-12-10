@@ -111,14 +111,14 @@ A cancellation-aware diagnostic pass does not erase the legacy failure and does 
 
 ## 6. Execution sequence
 
-1. Fetch and hash the exact EAS-VAL-07 artifact and its source input; do not regenerate or modify the historical data.
-2. Confirm CSV/JSON schemas, component ordering, units, point coordinates and the exact plane-stress (D) matrix used.
-3. Implement a standalone post-processing script only; do not modify the solver, EAS5 formula, quadrature, production tolerances, solver selection or defaults.
-4. Generate the all-point diagnostic CSV and machine-readable JSON with the metrics in Section 3.
-5. Reproduce Q498 and Q277 80-digit results and apply the predeclared selection rule to any additional critical points.
-6. Independently review the report, record any unresolved points and close EAS-VAL-09 only when its artifact and reproducibility checks are complete.
+1. **COMPLETE:** fetched and hash-verified the immutable EAS-VAL-07 artifact and confirmed its run provenance.
+2. **COMPLETE:** confirmed raw schemas, units, point coordinates, component ordering, engineering-shear convention and Plane Stress D matrix.
+3. **COMPLETE:** ran standalone post-processing only; no solver, formulation, quadrature, tolerance, selection or Production code was changed.
+4. **COMPLETE:** generated the all-point CSV and JSON summary for all 23,120 point records, keeping the three point populations separate.
+5. **COMPLETE:** reproduced the historical gate; recomputed the constitutive residual; ran 80-digit checks for all historical gate failures and selected cancellation-sensitive points; repeated nine selected points at 100 digits.
+6. **PENDING — independent review:** review the report, output hashes, metric definitions, high-precision selection and any unresolved discrepancies. Close EAS-VAL-09 only after this review is recorded.
 
-No broad scale sweep, new solver run, or production numerical change is authorized by this protocol.
+No broad scale sweep, new solver run, or production numerical change was performed or is authorized by this protocol.
 
 ## 7. Required deliverables
 
@@ -138,7 +138,7 @@ No broad scale sweep, new solver run, or production numerical change is authoriz
 - No new branch; use `main` only.
 - The unrelated paused Sketch CI failure remains separate and must not be mixed with EAS5 numerical evidence.
 
-**Best recommendation:** complete this narrow, artifact-first cancellation-aware re-analysis before designing a new solver experiment. It directly implements the original recommendation 5, adds the constitutive-scale metric from recommendations 3–4, preserves the historical gate from recommendations 1–2, and avoids spending a new solver run or changing Production code before the existing evidence has been fully interpreted.
+**Best recommendation:** the narrow artifact-first cancellation-aware re-analysis is complete. Independently review its report and reproducibility first; then proceed to the mathematical EAS5 audit. The original EAS-VAL-07 gate remains NOT PASSED and no Production change is authorized.
 
 
 ## 9. Execution record — 2026-12-10
