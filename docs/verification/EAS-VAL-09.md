@@ -1,6 +1,6 @@
 # EAS-VAL-09 — Cancellation-Aware Re-analysis of EAS5 Field Evidence
 
-**Status:** ACTIVE — protocol refinement / existing-artifact re-analysis not yet executed  
+**Status:** ACTIVE — numerical re-analysis completed; independent review pending  
 **Scope:** EAS5 numerical evidence only; verification and reporting, not Production changes  
 **Branch:** `main` only  
 **Inputs:** immutable EAS-VAL-07 artifact `16394286489` and EAS-VAL-08 audit  
@@ -139,3 +139,28 @@ No broad scale sweep, new solver run, or production numerical change is authoriz
 - The unrelated paused Sketch CI failure remains separate and must not be mixed with EAS5 numerical evidence.
 
 **Best recommendation:** complete this narrow, artifact-first cancellation-aware re-analysis before designing a new solver experiment. It directly implements the original recommendation 5, adds the constitutive-scale metric from recommendations 3–4, preserves the historical gate from recommendations 1–2, and avoids spending a new solver run or changing Production code before the existing evidence has been fully interpreted.
+
+
+## 9. Execution record — 2026-12-10
+
+The artifact-first numerical re-analysis has been executed. The independent review required before closing EAS-VAL-09 remains pending.
+
+- Source run: [48524239164](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48524239164)
+- Artifact ID: \`16394286489\`; ZIP SHA-256: \`6a0de5e8b1c5ebf26714f7ea7ff51e2cb9ba01aa093487870ba0ae1174672c00\`.
+- Source commit: \`0eedb91b728f23e0992895af8e70b656391db6b9\`.
+- Input populations: 12,240 3x3 stiffness points; 5,440 recovered/reporting 2x2 points; 5,440 direct 2x2 points; 23,120 total.
+- Reproduced historical maximum: \`4.998651170762258e-8\`; historical gate remains FAIL. There are 26 failed 3x3 sigma_yy records, one recovered 2x2 sigma_yy record and one direct 2x2 sigma_yy record. No other component failed.
+- Maximum cancellation-aware discrepancy over all in-plane stress components and all point populations: \`2.1908011320996213e-11\`; zero records exceed the proposed diagnostic threshold \`1e-9\`. This remains diagnostic only.
+- Q498: \`S_y ≈ 6.5696848226 MPa\`, \`kappa_y ≈ 7.661568e6\`, \`e*_y ≈ 7.608662e-15\`.
+- Maximum scaled constitutive residual \`Delta sigma - D Delta epsilon\`: \`3.063551892581798e-16\`; maximum absolute infinity residual \`4.824881500207725e-9 Pa\`.
+- High precision: 80 digits for 43 selected points, including all 28 historical gate failures; 100-digit repeats for nine selected points, stable to the stored output precision.
+- Full Persian results: \`docs/verification/EAS-VAL-09-results-fa.md\`.
+- Generated deliverables and hashes are listed in that report. The all-point CSV and JSON outputs are also attached to the execution conversation.
+
+### Updated execution decision
+
+- Step 1 numerical post-processing: **COMPLETE**.
+- Step 2 independent review of method, raw-output reproducibility and interpretation: **PENDING**.
+- EAS-VAL-09 remains **ACTIVE** until that review is recorded.
+- EAS-VAL-07 remains **CLOSED — NOT PASSED**.
+- No solver rerun or Production numerical/code change occurred.
