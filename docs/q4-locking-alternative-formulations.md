@@ -1,5 +1,7 @@
 # Q4 locking alternatives: formulation qualification
 
+> **Correction 2026-12-10:** EAS5 values and rankings in the historical sections below predate the engineering-shear transformation correction in commit cd51dd1701f81f0d6973c3c07368dcc3b0b342a2. Treat those EAS5 values as historical only. Corrected Cook evidence is recorded in docs/q4-q8-cook-membrane-evidence-2026-11-30.md; refreshed cantilever/cylinder values will be appended after the dedicated locking evidence run.
+
 **Status:** Pian–Sumihara Q1/PS and a separate five-parameter Simo–Rifai EAS5 Q4 formulation are implemented in dense and sparse Q4 solvers. Q1/E4 and Q1/E4T variants described below remain research/design candidates and must not be conflated with the implemented EAS5 kernel.  
 **Scope:** small-strain, isotropic 2D linear elasticity; four-node quadrilateral geometry.
 
