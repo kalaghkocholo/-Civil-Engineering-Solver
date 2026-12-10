@@ -47,14 +47,16 @@ Repository references:
 - General CI `48519998543` failed only at the separate paused Sketch test: TypeScript validation passed, 120 test files passed / 1 failed / 11 skipped, 818 tests passed / 1 failed / 11 skipped. The EAS5 mesh convergence test itself passed all 8 cases; Production bundle was skipped after the Sketch failure.
 - No Production solver code, formulation, quadrature, existing tolerance, default, automatic selection or solver path changed.
 
-## 4. Active workstream — External CalculiX cross-check (RUST-EXT-04)
+## 4. Completed workstream — External CalculiX cross-check (RUST-EXT-04)
 
-**Status: ACTIVE again after EAS-VAL-06 closed.** Its parser, isotropic CPS4 bending discrepancy, orthotropic diagnostics and unfinished investigations remain open; no findings are discarded or marked complete.
+**Status: CLOSED for the defined cantilever external-reference investigation.** This workstream was closed before the EAS-VAL sequence and is not being reactivated by completion of EAS-VAL-06.
 
-- Next single action: re-audit the existing standard isotropic CPS4 cantilever artifact. Separate global displacement/reaction/energy agreement from the in-plane Gauss stress-field mismatch and nonzero `S_{zz}`; determine whether the current pointwise stress comparison is a valid like-for-like criterion before proposing any further external reference.
-- Do not start a new solver, mesh/thickness sweep, alter tolerances or change Production during this audit.
+- The standard isotropic CPS4 cantilever was re-audited: global displacement/reaction/energy were close to Civil Q4, while pointwise in-plane stress fields and nonzero `S_{zz}` did not constitute a like-for-like 2D reference.
+- CalculiX CPS4R showed strong aspect-ratio/hourglass sensitivity in the tested bending fixture; its affine patch pass is limited to that patch.
+- OpenSeesPy `FourNodeQuad` Plane Stress supplied the independent 2D reference. Workflow `48445956729`, artifact `16353972016`, passed 264/264 comparisons for the defined 4×2 cantilever fixture.
+- Do not reopen RUST-EXT-04 unless new evidence or an explicit user priority decision requires it.
 
-### RUST-EXT-04 investigation record (resumed; retain all evidence)
+### RUST-EXT-04 investigation record (closed; retain all evidence)
 
 TypeScript remains the production/reference solver. Rust/WASM remains experimental and opt-in; no production default, solver selection policy or qualification claim is changed by the completed differential tests.
 
@@ -141,7 +143,7 @@ TypeScript remains the production/reference solver. Rust/WASM remains experiment
 The already-committed sketch roadmap and isolated schema files remain in the repository. No further Sketch implementation, integration or solver connection is to proceed until the user explicitly reactivates that workstream. The isolated failing Sketch test in general CI is recorded above; do not change or delete the existing Sketch files without explicit user instruction.
 ## 5. Completed workstream — L-shape stress-fit study
 
-**Status: DONE for the three originally planned studies, completed on 2026-12-09 by explicit user priority decision.** The L-shape workstream is no longer ACTIVE; RUST-EXT-04 was temporarily queued by the 2026-12-10 EAS-VAL-06 priority decision and has now resumed as the single ACTIVE workstream after EAS-VAL-06 was verified.
+**Status: DONE for the three originally planned studies, completed on 2026-12-09 by explicit user priority decision.** The L-shape workstream is no longer ACTIVE; RUST-EXT-04 was closed after its OpenSeesPy 2D reference investigation. EAS-VAL-06 was later activated and is now DONE; no new workstream has been activated after its completion.
 
 Known recent repository work:
 - Commits `7bc24c54d8bba0ebb8d9f42244fb97814b3170ba`, `1dd25be1e2aaecf6322a664dea2023307f676bd1`, and `8520ac8069dde0b024bb4351029934c65bdfa8ed` refine the L-shape near-corner stress-fit evidence and add/assert a background-adjusted power-law fit.
@@ -484,10 +486,14 @@ u=0.3,t=0.01\,m), (epsilon_{xx}=10^{-4},epsilon_{yy}=-2\times10^{-5},\gamma_{xy}
 - General CI [48517624124](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48517624124) completed **FAIL**: TypeScript validation passed; 120 test files passed, 1 failed, 11 skipped; 818 tests passed, 1 failed, 11 skipped. The sole failure is the paused Sketch test `src/sketch/schema.test.ts > requires explicit review even when recognition confidence is high` (expected `ENTITY_REVIEW_REQUIRED`, received an empty issue list). Production bundle was skipped. Do not modify the paused Sketch path in EAS5 work.
 - **EAS-VAL-05: DONE / VERIFIED** for the eight stated Plane Stress mesh cases on the successful dedicated run above. No Production solver logic, formula, quadrature, tolerance, default, solver selection policy, capacity limit or registry was changed. EAS5 remains experimental/opt-in; standard Q4 remains the Production baseline.
 - **EAS-VAL-06: DONE / VERIFIED** for the defined eight-model Plane Stress scope. Dedicated run `48519998636` succeeded (artifact `16391649058`); standard Q4 passed the predeclared stress/strain field gate in all eight models, while EAS5 field differences and componentwise trends were recorded in `docs/eas5-gauss-point-field-comparison-fa.md`. No Production changes or EAS5 promotion.
-- **Next and only ACTIVE workstream: RUST-EXT-04** — resume the standard isotropic CPS4 cantilever artifact audit. Separate global QoI agreement from the in-plane Gauss stress mismatch and nonzero `S_{zz}`; decide whether the existing pointwise stress criterion is like-for-like before any new external reference.
+- **EAS-VAL-06: DONE / VERIFIED** for its defined eight-model Plane Stress scope. Dedicated run `48519998636` succeeded (artifact `16391649058`); standard Q4 passed the predeclared stress/strain field gate in all eight models, while EAS5 field differences and componentwise trends were recorded in `docs/eas5-gauss-point-field-comparison-fa.md`.
+- **No new ACTIVE workstream is assigned yet.** RUST-EXT-04 remains CLOSED. The current report's remaining scope boundary is EAS5 output at the true 3×3 stiffness quadrature points; EAS-VAL-06 compared the four 2×2 reporting points only. Treat any extension of that output/verification as a candidate for user prioritization, not as an active task.
 
 
 - 2026-12-10: By the user's explicit continuation/priority decision, EAS-VAL-06 became the sole ACTIVE workstream. RUST-EXT-04 was moved to QUEUED / PAUSED without discarding its unresolved CalculiX findings. EAS-VAL-05 evidence was rechecked: workflow 48517116368 and supplemental 48517623508 succeeded; general CI 48517624124 failed only at the separate paused Sketch test. EAS-VAL-06 acceptance criteria and direct OpenSeesPy Gauss-point extraction were predeclared in the EAS roadmap. No production solver code or defaults changed.
 
 
 - 2026-12-10: EAS-VAL-06 closed for its defined scope after dedicated workflow 48519998636 succeeded. Eight Plane Stress models and 5440 reporting points were processed; standard Q4 maximum relative-L2 errors were 2.762e-13 (stress) and 2.905e-13 (strain). EAS5 differences were reported without equality gating; all six componentwise errors decreased over the tested mesh sequence, while sigma_yy remained 24.4–26.2% different on the finest meshes. Report: docs/eas5-gauss-point-field-comparison-fa.md; artifact 16391649058. No Production solver code/default/tolerance changed. RUST-EXT-04 is now the sole ACTIVE workstream again; next action is the existing standard isotropic CPS4 cantilever artifact audit described above.
+
+
+- 2026-12-10 correction: RUST-EXT-04 had already been CLOSED by the OpenSeesPy 2D cantilever reference run 48445956729 (264/264 PASS) before the EAS-VAL sequence. The temporary EAS-VAL-06 priority pause did not reopen RUST-EXT-04. EAS-VAL-06 is now DONE / VERIFIED; no new active workstream is assigned pending the user's next priority. The 3×3 EAS5 stiffness-point field output is recorded only as a possible follow-up gap, not an authorized implementation task.
