@@ -30,6 +30,24 @@ def scalar_error(actual, reference):
     return abs(float(actual) - float(reference)) / max(abs(float(reference)), 1e-14)
 
 
+def minimum_corner_jacobian(model):
+    node_by_id = {node["id"]: node for node in model["nodes"]}
+    minimum = math.inf
+    for element in model["elements"]:
+        points = [node_by_id[node_id] for node_id in element["nodes"]]
+        for xi in (-1.0, 1.0):
+            for eta in (-1.0, 1.0):
+                dxi = np.array([-(1 - eta), (1 - eta), (1 + eta), -(1 + eta)], dtype=float) / 4.0
+                deta = np.array([-(1 - xi), -(1 + xi), (1 + xi), (1 - xi)], dtype=float) / 4.0
+                x = np.array([point["x"] for point in points], dtype=float)
+                y = np.array([point["y"] for point in points], dtype=float)
+                x_xi, y_xi = float(dxi @ x), float(dxi @ y)
+                x_eta, y_eta = float(deta @ x), float(deta @ y)
+                determinant = x_xi * y_eta - x_eta * y_xi
+                minimum = min(minimum, determinant)
+    return minimum
+
+
 def solve_opensees(case):
     model = case["model"]
     nodes = model["nodes"]
@@ -179,6 +197,9 @@ def main():
             "eas5ForceEquilibrium": eas5_force / load_scale <= 1e-8,
             "standardQ4MomentEquilibrium": standard_moment / max(load_scale * 2.0, 1.0) <= 1e-8,
             "eas5MomentEquilibrium": eas5_moment / max(load_scale * 2.0, 1.0) <= 1e-8,
+            "openSeesForceEquilibrium": reference["equilibrium"]["forceBalanceRelative"] <= 1e-8,
+            "openSeesMomentEquilibrium": reference["equilibrium"]["momentBalanceRelative"] <= 1e-8,
+            "positiveJacobians": minimum_corner_jacobian(case["model"]) > 0.0,
             "positiveStrainEnergy": standard["strainEnergy"] > 0 and eas5["strainEnergy"] > 0 and reference["strainEnergy"] > 0,
             "finiteEas5ReferenceDifference": all(math.isfinite(value) for value in eas5_error.values()),
         }
