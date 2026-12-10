@@ -129,14 +129,21 @@ def geometry_quality(nodes: np.ndarray):
     dets = [jacobian(nodes, xi, eta)[1] for xi in (-1, 1) for eta in (-1, 1)]
     edges = [np.linalg.norm(nodes[(i+1)%4]-nodes[i]) for i in range(4)]
     aspect = max(edges) / min(edges)
-    # Corner angle skewness: normalized maximum deviation from 90 degrees.
-    angles = []
+    # Convexity is checked from consistently positive consecutive edge crosses.
+    crosses = []
+    for i in range(4):
+        e1 = nodes[(i+1)%4] - nodes[i]
+        e2 = nodes[(i+2)%4] - nodes[(i+1)%4]
+        crosses.append(float(np.cross(e1, e2)))
+    convex = min(crosses) > 0
+    # Skewness convention here is max |cos(corner angle)|; 0 is square-like,
+    # values near 1 indicate a nearly collinear corner.
+    cosines = []
     for i in range(4):
         v1 = nodes[(i-1)%4] - nodes[i]
         v2 = nodes[(i+1)%4] - nodes[i]
-        cosine = np.clip(np.dot(v1, v2)/(np.linalg.norm(v1)*np.linalg.norm(v2)), -1, 1)
-        angles.append(math.degrees(math.acos(cosine)))
-    skew = max(abs(a-90.0) for a in angles) / 90.0
+        cosines.append(float(np.clip(np.dot(v1, v2)/(np.linalg.norm(v1)*np.linalg.norm(v2)), -1, 1)))
+    skew = max(abs(value) for value in cosines)
     # Scaled Jacobian at corners; for 2D use det / (||col1|| ||col2||).
     scaled = []
     for xi in (-1, 1):
@@ -145,7 +152,8 @@ def geometry_quality(nodes: np.ndarray):
             scaled.append(det / (np.linalg.norm(J[:, 0])*np.linalg.norm(J[:, 1])))
     return {"corner_detJ_min": min(dets), "aspect_ratio": float(aspect),
             "skewness": float(skew), "scaled_jacobian_min": float(min(scaled)),
-            "convex_positive_jacobian": bool(min(dets) > 0)}
+            "convex": bool(convex),
+            "convex_positive_jacobian": bool(convex and min(dets) > 0)}
 
 
 def fixtures():
@@ -155,7 +163,7 @@ def fixtures():
         ("B-smooth-skew", "B-smoothly-distorted",
          [[0,0],[2,0.12],[2.12,1.08],[0.02,1]]),
         ("C-severe-convex", "C-severely-distorted",
-         [[0,0],[4,0],[2.5,0.45],[-0.2,1]]),
+         [[0,0],[4,0],[2,0.49],[-0.2,1]]),
     ]
 
 
