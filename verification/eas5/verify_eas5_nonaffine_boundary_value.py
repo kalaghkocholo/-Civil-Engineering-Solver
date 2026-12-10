@@ -147,6 +147,7 @@ def evaluate_case(case: dict) -> dict:
         "nonAffineResponse": ex_range > 1e-8 and ey_range > 1e-8,
         "fixedDisplacements": bool(np.all(displacement[fixed] == 0.0)),
     }
+    checks = {key: bool(value) for key, value in checks.items()}
     return {
         "formulation": formulation,
         "errors": {
