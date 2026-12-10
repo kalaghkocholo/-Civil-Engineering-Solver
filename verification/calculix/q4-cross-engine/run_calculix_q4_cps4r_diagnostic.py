@@ -19,22 +19,120 @@ from run_calculix_q4_patch import (
     compare,
     parse_dat_nodal_table,
     parse_dat_total_forces,
+    parse_dat_table,
+    COORD_KEYS,
+    STRESS_KEYS,
 )
+
+
+def apply_plane_stress_equivalent_scaling(deck, material, scale):
+    """Scale thickness by s and E by 1/s, preserving 2D plane-stress Et stiffness."""
+    original_e = float(material["E"])
+    original_t = float(material["thickness"])
+    scaled_e = original_e / scale
+    scaled_t = original_t * scale
+    lines = deck.splitlines()
+    elastic_indices = [i for i, line in enumerate(lines) if line.strip().upper() == "*ELASTIC"]
+    section_indices = [i for i, line in enumerate(lines) if line.strip().upper().startswith("*SOLID SECTION")]
+    if len(elastic_indices) != 1 or len(section_indices) != 1:
+        raise RuntimeError("Expected exactly one isotropic *ELASTIC and one *SOLID SECTION card")
+    elastic_values = [value.strip() for value in lines[elastic_indices[0] + 1].split(",")]
+    if len(elastic_values) != 2:
+        raise RuntimeError("Unexpected isotropic *ELASTIC data line")
+    elastic_values[0] = f"{scaled_e:.16g}"
+    lines[elastic_indices[0] + 1] = ", ".join(elastic_values)
+    lines[section_indices[0] + 1] = f"{scaled_t:.16g}"
+    return "\n".join(lines) + "\n", {
+        "scale": scale,
+        "originalE_Pa": original_e,
+        "scaledE_Pa": scaled_e,
+        "originalThickness_m": original_t,
+        "scaledThickness_m": scaled_t,
+        "originalEt_N_per_m": original_e * original_t,
+        "scaledEt_N_per_m": scaled_e * scaled_t,
+        "EtRelativeDifference": abs(scaled_e * scaled_t - original_e * original_t) / (original_e * original_t),
+        "planeStressStiffnessPreserved": True,
+    }
+
+
+def section_resultant_diagnostic(reference, coordinate_rows, stress_rows, thickness):
+    """Compare one-point stress resultants with applied shear and bending moment."""
+    model = reference["model"]
+    elements = model["elements"]
+    nodes = {node["id"]: node for node in model["nodes"]}
+    element_by_number = {index + 1: element for index, element in enumerate(elements)}
+    stress_by_key = {(row["element"], row["integrationPoint"]): row for row in stress_rows}
+    coordinate_by_key = {(row["element"], row["integrationPoint"]): row for row in coordinate_rows}
+    y_min = min(node["y"] for node in model["nodes"])
+    y_max = max(node["y"] for node in model["nodes"])
+    y_neutral = 0.5 * (y_min + y_max)
+    sections = {}
+    if len(coordinate_rows) != len(elements) or len(stress_rows) != len(elements):
+        return {"available": False, "reason": "Expected one integration-point record per CPS4R element"}
+    for number, element in element_by_number.items():
+        key = (number, 1)
+        if key not in coordinate_by_key or key not in stress_by_key:
+            return {"available": False, "reason": f"Missing one-point record for element {number}"}
+        element_nodes = [nodes[node_id] for node_id in element["nodes"]]
+        element_dy = max(node["y"] for node in element_nodes) - min(node["y"] for node in element_nodes)
+        if element_dy <= 0:
+            raise RuntimeError(f"Invalid element height for section diagnostic: {number}")
+        x_center = sum(node["x"] for node in element_nodes) / 4.0
+        y_center = sum(node["y"] for node in element_nodes) / 4.0
+        stress = stress_by_key[key]
+        section = sections.setdefault(x_center, {"x_m": x_center, "momentFromSxx_Nm": 0.0, "shearFromSxy_N": 0.0})
+        section["momentFromSxx_Nm"] += stress["SXX"] * (y_center - y_neutral) * element_dy * thickness
+        section["shearFromSxy_N"] += stress["SXY"] * element_dy * thickness
+    loads = model["loads"]
+    result = []
+    for x_center in sorted(sections):
+        section = sections[x_center]
+        right_loads = []
+        for load in loads:
+            load_node = nodes[load["node"]]
+            if load_node["x"] >= x_center:
+                right_loads.append((load_node, load))
+        expected_shear = sum(load["fy"] for _, load in right_loads)
+        expected_moment = sum((load_node["x"] - x_center) * load["fy"] for load_node, load in right_loads)
+        section.update({
+            "expectedShearFromLoads_N": expected_shear,
+            "expectedMomentFromLoads_Nm": expected_moment,
+            "shearResultantRatio": abs(section["shearFromSxy_N"]) / max(abs(expected_shear), 1e-30),
+            "bendingResultantRatio": abs(section["momentFromSxx_Nm"]) / max(abs(expected_moment), 1e-30),
+        })
+        result.append(section)
+    return {
+        "available": True,
+        "method": "one-point element stress integrated over each element's vertical section strip; diagnostic only",
+        "sections": result,
+    }
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--typescript-reference", required=True)
     parser.add_argument("--job-name", default="civil_q4_cps4r_cantilever_diagnostic")
+    parser.add_argument(
+        "--plane-stress-equivalent-scale",
+        type=float,
+        default=1.0,
+        help="Scale thickness by s and E by 1/s, preserving the 2D plane-stress Et stiffness.",
+    )
     args = parser.parse_args()
+    if not math.isfinite(args.plane_stress_equivalent_scale) or args.plane_stress_equivalent_scale <= 0:
+        raise SystemExit("--plane-stress-equivalent-scale must be finite and positive")
     if not args.job_name.replace("_", "").isalnum() or args.job_name.lower() != args.job_name:
         raise SystemExit("--job-name must contain lowercase letters, digits and underscores")
 
     reference = json.loads(Path(args.typescript_reference).read_text())
+    material = reference["model"]["materials"][0]
     deck, node_ids = build_deck(reference, plane_stress_compliant=False)
     deck = deck.replace("TYPE=CPS4,", "TYPE=CPS4R,", 1)
     if "TYPE=CPS4R," not in deck:
         raise RuntimeError("Could not switch generated CPS4 deck to CPS4R")
+    deck, scale_metadata = apply_plane_stress_equivalent_scaling(
+        deck, material, args.plane_stress_equivalent_scale
+    )
     job = args.job_name
     (HERE / f"{job}_typescript_reference.json").write_text(json.dumps(reference, indent=2) + "\n")
     (HERE / f"{job}.inp").write_text(deck)
@@ -65,6 +163,11 @@ def main():
     displacement_block = parse_dat_nodal_table(dat_path, "displacements")
     force_block = parse_dat_nodal_table(dat_path, "forces")
     total_force = parse_dat_total_forces(dat_path, "NALL")
+    coordinate_rows = parse_dat_table(dat_path, "coordinates", COORD_KEYS)
+    stress_rows = parse_dat_table(dat_path, "stresses", STRESS_KEYS)
+    stress_resultants = section_resultant_diagnostic(
+        reference, coordinate_rows, stress_rows, scale_metadata["scaledThickness_m"]
+    )
     civil = reference["results"]
     comparisons = []
 
@@ -123,7 +226,9 @@ def main():
             (line.strip() for line in process.stdout.splitlines() if "version" in line.lower()),
             "version not reported",
         ),
-        "sameGeometryMaterialLoadsSupports": True,
+        "sameGeometryLoadsSupports": True,
+        "planeStressEquivalentScaling": scale_metadata,
+        "stressResultantDiagnostic": stress_resultants,
         "stressAndStrainPointComparison": "intentionally omitted: CPS4R reduced integration is not pointwise comparable to four full-integration Civil Q4 Gauss points",
         "calculixSupportReactions": reaction_rows,
         "calculixAggregateNodalForceTotalN": total_force,
