@@ -177,5 +177,43 @@ describe("Simo-Rifai five-parameter Q4 EAS5", () => {
     expect(() => recoverQ4EAS5ElementState(
       matrices, [0, 0, 0, 0, 0, 0, Number.NaN, 0], material
     )).toThrow(/finite/);
+
+  it.each(geometries)("preserves stiffness covariance under a 30-degree rigid rotation for %s", (_name, nodes) => {
+    const angle = Math.PI / 6;
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    const rotatedNodes: Quad = nodes.map(node => ({
+      ...node,
+      x: c * node.x - s * node.y,
+      y: s * node.x + c * node.y
+    })) as Quad;
+    const dofRotation = Array.from({ length: 8 }, () => Array(8).fill(0) as number[]);
+    for (let node = 0; node < 4; node++) {
+      dofRotation[2 * node][2 * node] = c;
+      dofRotation[2 * node][2 * node + 1] = -s;
+      dofRotation[2 * node + 1][2 * node] = s;
+      dofRotation[2 * node + 1][2 * node + 1] = c;
+    }
+    const transpose = (matrix: number[][]) =>
+      matrix[0].map((_, column) => matrix.map(row => row[column]));
+    const multiply = (a: number[][], b: number[][]) =>
+      a.map(row => b[0].map((_, column) =>
+        row.reduce((sum, value, index) => sum + value * b[index][column], 0)
+      ));
+    const frobenius = (matrix: number[][]) =>
+      Math.sqrt(matrix.flat().reduce((sum, value) => sum + value * value, 0));
+    for (const formulation of ["plane-stress", "plane-strain"] as const) {
+      const original = computeQ4EAS5ElementMatrices(nodes, material, formulation);
+      const rotated = computeQ4EAS5ElementMatrices(rotatedNodes, material, formulation);
+      const expectedRotated = multiply(
+        dofRotation,
+        multiply(original.stiffness, transpose(dofRotation))
+      );
+      const difference = rotated.stiffness.map((row, i) =>
+        row.map((value, j) => value - expectedRotated[i][j])
+      );
+      expect(frobenius(difference) / frobenius(rotated.stiffness)).toBeLessThan(1e-10);
+    }
+  });
   });
 });

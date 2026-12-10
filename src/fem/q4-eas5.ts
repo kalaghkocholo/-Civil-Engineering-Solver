@@ -90,18 +90,20 @@ function centerCovariantToCartesian(nodes: [Node2D, Node2D, Node2D, Node2D]) {
   const yEta = (-nodes[0].y - nodes[1].y + nodes[2].y + nodes[3].y) / 4;
   const determinantJ0 = xXi * yEta - xEta * yXi;
   if (!(determinantJ0 > 0) || !Number.isFinite(determinantJ0)) throw new Error("Q4 EAS5 requires a positive center Jacobian.");
-  // DIANA Theory Manual, Assumed Strain Concepts, Eq. (22):
-  // eps_phys = (J0/J) J0^{-T} eps_iso J0^{-1}.
-  // Therefore the engineering-strain map is F0(T) with T = J0^{-T}.
+  // DIANA's tensor relation is eps_phys = (J0/J) T eps_iso T^T, T = J0^{-T}.
+  // Convert that relation to the engineering-strain Voigt order
+  // [eps_xixi, eps_etaeta, gamma_xieta] -> [eps_xx, eps_yy, gamma_xy].
   const inverseDeterminant = 1 / determinantJ0;
   const t11 = yEta * inverseDeterminant;
   const t12 = -xEta * inverseDeterminant;
   const t21 = -yXi * inverseDeterminant;
   const t22 = xXi * inverseDeterminant;
+  // Engineering shear is gamma = 2*epsilon_xy. The normal-to-shear
+  // terms therefore carry factor 2, while shear-to-normal terms carry 1.
   const transform = [
-    [t11 * t11, t21 * t21, 2 * t11 * t21],
-    [t12 * t12, t22 * t22, 2 * t12 * t22],
-    [t11 * t12, t21 * t22, t11 * t22 + t12 * t21]
+    [t11 * t11, t21 * t21, t11 * t21],
+    [t12 * t12, t22 * t22, t12 * t22],
+    [2 * t11 * t12, 2 * t21 * t22, t11 * t22 + t12 * t21]
   ];
   return { determinantJ0, transform };
 }
