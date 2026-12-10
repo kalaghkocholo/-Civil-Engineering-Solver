@@ -84,10 +84,23 @@ function summarize(model: PlaneStressQ4Model, elementFormulation: "standard" | "
   const reactions = model.supports.map(support => ({
     node: support.node, rx: result.reactions[support.node].rx, ry: result.reactions[support.node].ry
   }));
+  const gaussPointFields = model.elements.map(element => {
+    const state = result.elements[element.id];
+    if (!state) throw new Error(`Recovered element state is missing for ${element.id}.`);
+    return {
+      element: element.id,
+      integrationPoints: state.integrationPoints.map(point => ({
+        xi: point.xi, eta: point.eta, determinantJ: point.determinantJ,
+        stress: { sx: point.stress.sx, sy: point.stress.sy, txy: point.stress.txy },
+        strain: { ex: point.strain.ex, ey: point.strain.ey, gammaXY: point.strain.gammaXY }
+      }))
+    };
+  });
   return {
     elementFormulation,
     displacement,
     reactions,
+    gaussPointFields,
     strainEnergy: 0.5 * totalWork,
     tip: {
       midUy: result.displacement[midRight.id].uy,
