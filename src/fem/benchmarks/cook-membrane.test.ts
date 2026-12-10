@@ -154,7 +154,7 @@ describe("Cook's membrane — standard Q4 plane-stress baseline", () => {
       const reference = {
         case: "Cook's membrane " + divisions + "x" + divisions + " standard Q4",
         elementType: "Q4 standard fully integrated 2x2 Gauss / OpenSees FourNodeQuad",
-        units: "dimensionless benchmark units",
+        units: "consistent SI representation of the normalized benchmark (m, Pa, N)",
         mesh: {
           divisions,
           nodeCount: model.nodes.length,
