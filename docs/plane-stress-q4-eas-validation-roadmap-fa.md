@@ -368,3 +368,26 @@ u=1/3)، ضخامت (t=1).
 ### گام فعال بعدی — EAS-VAL-01 ممیزی شواهد EAS/IM
 
 برنامه‌ی هفت‌آزمونی بسته شد. کار بعدی، فقط ممیزی read-only فرمول‌بندی‌های موجود EAS5 و Pian–Sumihara در مطالعات locking و Cook است: تعریف دقیق درجات آزادی/مدهای داخلی، سازگاری tangent، patch test، کنترل انرژی و قیود، و تفکیک نتایج EAS از Q4 استاندارد. ابتدا شواهد موجود و شکاف‌ها ثبت می‌شوند؛ هیچ کد، default یا انتخاب خودکار تغییر نمی‌کند تا ممیزی کامل و آزمایش مستقل برای هر ادعا طراحی شود.
+
+
+---
+
+## بستن ممیزی EAS-VAL-01 — ۱۰ دسامبر ۲۰۲۶
+
+گزارش ممیزی: [eas5-pian-sumihara-audit-fa.md](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/blob/main/docs/eas5-pian-sumihara-audit-fa.md)، commit `4d7e01857b5a89432b58b11177e9b456774b84fb`.
+
+### یافته‌های قطعی
+
+1. EAS5 و Pian–Sumihara دو فرمول‌بندی متفاوت‌اند: اولی enhanced strain پنج‌پارامتری Simo–Rifai و دومی hybrid assumed-stress پنج‌پارامتری Hellinger–Reissner است.
+2. انتگرال‌گیری 3×3 در EAS5 با مود درجه‌دو پنجم و راهنمای نظری DIANA سازگار است؛ این انتخاب را به‌عنوان defect تغییر نمی‌دهیم.
+3. EAS5 سختی را با 3×3 انتگرال می‌گیرد ولی تنش/کرنش را در 2×2 نقاط reporting برمی‌گرداند. این دو مجموعه باید در قرارداد نتایج از هم تفکیک شوند؛ نقاط 2×2 نباید به‌عنوان تمام نقاط واقعی انتگرال‌گیری EAS5 معرفی شوند.
+4. Cook نشان می‌دهد EAS5 برای جابه‌جایی نقطه‌ی هدف بهتر است، اما Pian–Sumihara برای میدان تنش مقایسه‌شده بهتر است. بنابراین انتخاب فرمول‌بندی به QoI وابسته است.
+5. EAS5 آزمون patch تک‌المانی، مودهای صلب و positivity دارد؛ Pian–Sumihara علاوه بر آن patch دو‌المانی اعوجاج‌یافته و sweep ماده دارد. EAS5 هنوز به patch چندالمانی اعوجاج‌یافته و مرجع مستقل element-level نیاز دارد.
+6. ماتریس داخلی EAS5 با Cholesky و pivot guard کنترل می‌شود، اما condition estimate و skew ماتریس خام قبل از symmetrization ثبت نمی‌شود.
+7. مسیر managed بدون hint رفتاری، در حالت auto به standard می‌رسد؛ default استاندارد حفظ شده است. advisor با hint صریح bending-dominant فقط یک انتخاب با confidence متوسط می‌دهد و QoI را نمی‌سنجد.
+
+### تصمیم
+
+EAS-VAL-01 بسته شد. هیچ کد، default، registry، adapter یا خروجی Production تغییر نکرد.
+
+**گام فعال بعدی: EAS-VAL-02 — مرجع مستقل element-level برای EAS5.** این کار باید روی مستطیل، skew و چهارضلعی محدب اعوجاج‌یافته، ماتریس‌های (K_{uu},R,H)، سختی فشرده‌شده، انرژی، طیف/شرط H و skew قبل از symmetrization را مستقل محاسبه و با TypeScript مقایسه کند. در همان fixture، نقاط واقعی انتگرال‌گیری 3×3 از نقاط گزارش 2×2 جدا ثبت شوند. Q4 استاندارد 3×3 فقط کنترل تشخیصی است؛ default یا Production تغییر نمی‌کند.
