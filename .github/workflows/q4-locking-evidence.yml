@@ -14,6 +14,7 @@ on:
       - "src/fem/benchmarks/q4-eas5-reference.test.ts"
       - "src/fem/benchmarks/q4-eas5-multi-element-reference.test.ts"
       - "src/fem/benchmarks/q4-eas5-nonaffine-boundary-value.test.ts"
+      - "src/fem/benchmarks/q4-eas5-mesh-convergence.test.ts"
       - "verification/eas5/**"
       - "src/fem/plane-stress-q4.ts"
       - "src/fem/plane-stress-q4-sparse.ts"
@@ -26,7 +27,7 @@ permissions:
 jobs:
   locking-study:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -40,18 +41,21 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p artifacts/q4-locking
-          EAS5_REFERENCE_EMIT=1 EAS5_MULTI_PATCH_EMIT=1 EAS5_NONAFFINE_EMIT=1 npx vitest run \
+          EAS5_REFERENCE_EMIT=1 EAS5_MULTI_PATCH_EMIT=1 EAS5_NONAFFINE_EMIT=1 EAS5_MESH_CONVERGENCE_EMIT=1 npx vitest run \
             src/fem/benchmarks/q4-eas5-reference.test.ts \
             src/fem/benchmarks/q4-eas5-multi-element-reference.test.ts \
             src/fem/benchmarks/q4-eas5-nonaffine-boundary-value.test.ts \
+            src/fem/benchmarks/q4-eas5-mesh-convergence.test.ts \
             --reporter=verbose --no-color 2>&1 | tee artifacts/q4-locking/eas5-reference-test.log
           sed -n 's/^EAS5_REFERENCE_JSON //p' artifacts/q4-locking/eas5-reference-test.log > artifacts/q4-locking/eas5-typescript-reference.json
           sed -n 's/^EAS5_MULTI_PATCH_JSON //p' artifacts/q4-locking/eas5-reference-test.log > artifacts/q4-locking/eas5-multi-patch-typescript-reference.json
           sed -n 's/^EAS5_NONAFFINE_JSON //p' artifacts/q4-locking/eas5-reference-test.log > artifacts/q4-locking/eas5-nonaffine-typescript-reference.json
+          sed -n 's/^EAS5_MESH_CONVERGENCE_JSON //p' artifacts/q4-locking/eas5-reference-test.log > artifacts/q4-locking/eas5-mesh-convergence-typescript-reference.jsonl
           test -s artifacts/q4-locking/eas5-typescript-reference.json
           test -s artifacts/q4-locking/eas5-multi-patch-typescript-reference.json
           test -s artifacts/q4-locking/eas5-nonaffine-typescript-reference.json
-          python -m pip install --disable-pip-version-check numpy==2.2.3
+          test -s artifacts/q4-locking/eas5-mesh-convergence-typescript-reference.jsonl
+          python -m pip install --disable-pip-version-check numpy==2.2.3 openseespy==3.7.1.2
           python verification/eas5/verify_eas5_element_reference.py \
             --typescript-json artifacts/q4-locking/eas5-typescript-reference.json \
             --output artifacts/q4-locking/eas5-independent-reference-summary.json
@@ -61,6 +65,10 @@ jobs:
           python verification/eas5/verify_eas5_nonaffine_boundary_value.py \
             --typescript-json artifacts/q4-locking/eas5-nonaffine-typescript-reference.json \
             --output artifacts/q4-locking/eas5-nonaffine-independent-reference-summary.json
+          python verification/eas5/verify_eas5_mesh_convergence_opensees.py \
+            --typescript-jsonl artifacts/q4-locking/eas5-mesh-convergence-typescript-reference.jsonl \
+            --output artifacts/q4-locking/eas5-mesh-convergence-opensees-summary.json \
+            --csv artifacts/q4-locking/eas5-mesh-convergence-opensees-summary.csv
       - name: Run Q4 locking evidence
         env:
           RUN_Q4_LOCKING_STUDY: "1"
