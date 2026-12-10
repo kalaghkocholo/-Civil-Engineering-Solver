@@ -1,167 +1,141 @@
-# EAS-VAL-09 — Cancellation-Aware Numerical Verification Protocol
+# EAS-VAL-09 — Cancellation-Aware Re-analysis of EAS5 Field Evidence
 
-**Status:** PROPOSED — NOT RUN  
-**Scope:** EAS5 numerical evaluation only  
-**Repository target:** `main`  
-**Decision record:** Preserve EAS-VAL-07 as `CLOSED — NOT PASSED`; retain EAS-VAL-08 as the completed numerical-accuracy audit.
+**Status:** ACTIVE — protocol refinement / existing-artifact re-analysis not yet executed  
+**Scope:** EAS5 numerical evidence only; verification and reporting, not Production changes  
+**Branch:** `main` only  
+**Inputs:** immutable EAS-VAL-07 artifact `16394286489` and EAS-VAL-08 audit  
+**Historical decision:** EAS-VAL-07 remains `CLOSED — NOT PASSED`.
 
-## 1. Purpose
+## 1. Decision and purpose
 
-EAS-VAL-09 is a new, independently specified verification exercise. It investigates whether the very small strain differences and resulting stress discrepancy observed in the historical EAS5 comparison are explained by floating-point cancellation and operation-order sensitivity, rather than by an incorrect EAS5 formulation or an ill-conditioned solve.
+The best next step is **not** to rerun the EAS5 solver, alter its arithmetic, or replace the historical pointwise gate. First perform a reproducible, cancellation-aware post-processing of the already-preserved EAS-VAL-07 raw data.
 
-This protocol does not retroactively change the result of EAS-VAL-07. It does not presume that cancellation is the proven cause; it defines measurements that can support or reject that explanation.
+The observed failure is a strict pointwise normalized stress discrepancy at a component whose physical value is nearly zero. At Q498, \\(\\sigma_{yy}\\) is approximately 0.8575 Pa, formed by cancellation of constitutive contributions of approximately +3.28484284 MPa and -3.28484198 MPa. The TypeScript–NumPy absolute difference is approximately \\(4.99865\\times10^{-8}\\) Pa. The 80-digit spot reference gives 0.857485691476494 Pa; TypeScript is 0.857485669199377 Pa and NumPy is 0.857485619212866 Pa. The two double-precision paths fall on different sides of the high-precision value.
 
-## 2. Frozen decisions and exclusions
+This is consistent with cancellation and operation-order roundoff at the inspected points. It is not proof that every discrepant point has the same cause, and it does not convert the historical gate failure into a pass.
 
-The following are out of scope for this validation task and must not be changed as part of it:
+## 2. Frozen historical evidence
 
-- EAS5 formulation or production implementation;
-- quadrature/integration scheme;
-- production solver or solver selection;
-- production tolerances or default settings;
-- the historical EAS-VAL-07 pass/fail record or its original raw artifacts;
-- the current production default, which remains Q4.
+Do not change, replace, or relabel:
 
-EAS5 remains experimental and opt-in. No production promotion follows automatically from a passing EAS-VAL-09 result.
+- EAS-VAL-07 status: `CLOSED — NOT PASSED`;
+- the original pointwise criterion `1e-9`;
+- stress floor `1 Pa` and strain floor `1e-12`;
+- original input, JSON/CSV values, signed differences, workflow and artifact;
+- EAS-VAL-08 audit conclusions and scope.
 
-## 3. Pre-registration rule
+EAS-VAL-07 covered eight Plane Stress models, 1,360 elements, 12,240 actual 3×3 stiffness points, 5,440 recovered 2×2 points and 5,440 direct 2×2 evaluations. The maximum historical normalized error was `4.998651170762258e-8`, at `distorted-32x16 / Q498 / (0,0) / sigma_yy`. Aggregate relative-L2 field differences were approximately 1e-13. The strain pointwise comparison passed; its maximum normalized error was reported as approximately `6.96e-10`.
 
-Before running EAS-VAL-09, commit this protocol and the complete numerical acceptance rules, including all numerical thresholds, to the project record. Thresholds must not be tuned after inspecting EAS-VAL-09 outputs.
+## 3. Recommended diagnostic report — keep all views side by side
 
-The thresholds are intentionally not assigned arbitrary constants in this proposal. They must be derived and justified from:
-1. the precision and convergence of the independent high-precision reference;
-2. the characteristic strain and stress scales of the test case;
-3. the expected rounding-error envelope for the arithmetic path;
-4. the required engineering accuracy for this verification case.
+For every existing comparison point and every component, emit the following values together. No single metric is allowed to hide or overwrite another.
 
-If the team cannot justify a threshold before execution, the test is not ready to run.
+### 3.1 Absolute error
 
-## 4. Required independent reference
+- Strain: \\( |\\Delta\\varepsilon_i| \\)
+- Stress: \\( |\\Delta\\sigma_i| \\), in Pa
+- Preserve the signed difference as well as the absolute difference.
 
-Create an independent high-precision reference calculation using at least 80 decimal digits. The reference must not simply call the production EAS5 stress-recovery path with a different output format.
+This is the physically interpretable magnitude of the discrepancy.
 
-The reference record must identify:
-- exact input model and input-data hash;
-- EAS5 formulation assumptions and material matrix (D);
-- precision and arithmetic library/version;
-- the independent procedure used to calculate strain and stress;
-- reference vectors at the same physical/recovery locations as the candidate result.
+### 3.2 Historical pointwise normalized error
 
-Where practical, repeat the reference at a higher precision (for example, 100 or more decimal digits) and demonstrate that the reference itself has converged within a separately declared reference-error budget. The high-precision calculation is an oracle for this test case, not a proof of general EAS5 correctness.
-
-## 5. Measurements
-
-Retain raw components and report, at minimum, the following metrics separately.
-
-### 5.1 Strain comparison
-
-Compare candidate strain \\(\\varepsilon_c\\) directly with high-precision reference strain \\(\\varepsilon_r\\).
-
-Report:
-- component-wise signed difference;
-- component-wise absolute difference;
-- maximum absolute component error;
-- absolute (L_2) error;
-- scale-aware relative error.
-
-A relative metric must not divide by a near-zero reference component without a documented floor. Define the strain scale from the characteristic strain of the test case and the reference norm; record the exact scale and floor used.
-
-### 5.2 Stress comparison
-
-Compare candidate stress \\(\\sigma_c\\) directly with reference stress \\(\\sigma_r\\).
-
-Report:
-- component-wise signed and absolute differences;
-- maximum absolute component error;
-- absolute (L_2) error;
-- scale-aware relative error.
-
-The stress scale must be physically meaningful and declared before execution. It should account for both the reference stress level and the constitutive scale implied by \\(D\\) and the characteristic strain. Do not rely on percentage error alone when the reference stress is close to zero.
-
-### 5.3 Constitutive consistency
-
-Independently evaluate the residual
+Recompute the original metric exactly as registered:
 
 \\[
-r_{mat}=\\Delta\\sigma-D\\,\\Delta\\varepsilon,
+e_{legacy,i}=\\frac{|\\Delta q_i|}{\\max(|q_{ref,i}|,f_i)}
 \\]
 
-where \\(\\Delta\\sigma=\\sigma_c-\\sigma_r\\) and \\(\\Delta\\varepsilon=\\varepsilon_c-\\varepsilon_r\\).
+with the original stress floor 1 Pa and strain floor 1e-12. This column is diagnostic reproduction only; it must produce the same historical pass/fail outcome. Do not tune the floor.
 
-Report the signed residual vector, its absolute component values, its (L_2) norm, and a scale-aware normalized residual. This check helps distinguish a stress discrepancy propagated consistently from a strain discrepancy from an inconsistency in the material/recovery path.
+### 3.3 Cancellation-aware stress scale
 
-### 5.4 Cancellation and operation-order sensitivity
+For each stress component (i), compute the scale of the constitutive contributions:
 
-For the same mathematical case, record the intermediate terms that are subtracted or accumulated in the numerically sensitive strain calculation. Quantify the scale of the operands relative to the resulting small difference.
+\\[
+S_i=\\sum_j |D_{ij}\\,\\varepsilon_{ref,j}|,
+\\qquad
+e^*_{\\sigma_i}=\\frac{|\\Delta\\sigma_i|}{S_i}.
+\\]
 
-Where algebraically equivalent evaluation orders are available, compare them against the high-precision reference. Do not require bitwise equality between floating-point operation orders; assess whether their differences remain inside the pre-registered error envelope and whether the high-precision reference remains stable.
+Use the same plane-stress constitutive matrix (D), component ordering and engineering-shear convention as the validated EAS5 reference. Use the reference strain at the same physical point. If (S_i=0), mark the metric undefined; do not silently substitute zero.
 
-## 6. Test matrix
+The candidate diagnostic threshold from the original investigation is `e* <= 1e-9`. Treat it as a **proposed separate diagnostic gate**, not as a replacement for the historical gate. Before using it for a pass/fail decision, verify the calculation on the raw artifact and document the maximum by component and point. If the denominator, component convention or reference strain cannot be independently confirmed, report the metric without assigning a pass.
 
-The minimum test matrix is:
+### 3.4 Cancellation severity
 
-1. **Historical replay:** replay the exact EAS-VAL-07 input and preserve its original result separately. This is diagnostic only; it must not overwrite or relabel the historical record.
-2. **Independent strain check:** compare every relevant strain component against the high-precision reference.
-3. **Independent stress check:** compare every relevant stress component against the high-precision reference.
-4. **Constitutive consistency check:** evaluate the material residual above.
-5. **Scale/cancellation probes:** apply predeclared, mathematically controlled scale variants that exercise small differences and cancellation while preserving the intended physical equivalence. Record the scaling transformation and expected scaling of each quantity.
-6. **Equivalent arithmetic-order check:** where meaningful, evaluate algebraically equivalent operation orders and compare all variants to the same independent reference.
+Report the cancellation factor:
 
-The exact cases, scale factors, locations, and arithmetic variants must be listed in the execution manifest before the run.
+\\[
+\\kappa_i=\\frac{S_i}{|\\sigma_{ref,i}|}.
+\\]
 
-## 7. Acceptance and decision logic
+Large \\(\\kappa_i\\) identifies a small resultant formed from much larger opposing contributions. If the reference component is exactly zero, report \\(\\kappa_i=\\infty\\) (or a clearly labelled unbounded value), not a fabricated finite number.
 
-A result may be labelled **PASSED** only if all mandatory gates pass:
+Rank points by \\(\\kappa_i\\), and retain all historical gate failures plus the most cancellation-sensitive points in a dedicated diagnostic table.
 
-- the high-precision reference is demonstrated to be stable within its declared error budget;
-- strain error meets the pre-registered absolute and scale-aware limits;
-- stress error meets the pre-registered absolute and scale-aware limits;
-- the constitutive residual meets its pre-registered limit;
-- scale/cancellation probes behave consistently with their declared mathematical scaling;
-- no unexplained outlier, non-finite value, missing component, or unreported location exists.
+### 3.5 Aggregate per-component error
 
-Use **FAILED** when a mandatory gate violates its pre-registered limit or reveals an unexplained inconsistency.
+Report both absolute and relative (L_2) error for each of the six strain/stress components, with the exact aggregation domain and denominator stated. Keep 3×3 stiffness points, 2×2 recovered points and 2×2 direct points as separate populations. Do not pool unlike point sets.
 
-Use **INCONCLUSIVE** when the reference is not stable, the input/manifest is incomplete, a required metric cannot be computed, or the pre-registered limits cannot distinguish numerical noise from a meaningful discrepancy.
+### 3.6 Constitutive consistency
 
-Do not average a failed mandatory gate away with successful metrics. Do not modify limits after seeing results. Any revised limits require a new versioned protocol and a new test run.
+Independently calculate:
 
-## 8. Required artifacts
+\\[
+r_{mat}=\\Delta\\sigma-D\\,\\Delta\\varepsilon.
+\\]
 
-Store an immutable run bundle containing:
+Report signed and absolute components, maximum norm and units/scaling. The previously observed residuals were at approximately machine precision (component maxima around `2.1e-16` to `2.7e-16` in the reported normalized calculation). Recompute from the raw values rather than copying these historical summary numbers. This check tests whether the stress difference is consistent with the strain difference under the same linear material law; it is not a substitute for the field-error metrics.
 
-- protocol version and pre-registration commit;
-- execution manifest and input hash;
-- raw candidate strain/stress vectors;
-- raw high-precision reference vectors;
-- material matrix and constitutive residual data;
-- intermediate cancellation-sensitive terms;
-- per-component absolute errors and aggregate (L_2) errors;
-- all scales, floors, thresholds, and their justifications;
-- software/compiler/runtime versions and arithmetic precision;
-- machine-readable JSON summary and CSV component-level results;
-- final status with a concise explanation of every gate.
+## 4. High-precision spot checks
 
-Never replace the historical EAS-VAL-07 artifacts. Link the new EAS-VAL-09 bundle to them for traceability.
+Retain the existing 80-decimal checks at Q498 and Q277. They must be linked to the exact input, point coordinates, material matrix and precision settings.
 
-## 9. Execution sequence
+For any additional spot checks, select points by a rule fixed before inspecting their high-precision answers:
+1. every point that failed the historical pointwise gate;
+2. the highest cancellation-factor points from the complete raw dataset;
+3. any point where the cancellation-aware metric and legacy metric give materially different interpretations.
 
-1. Freeze and hash the EAS-VAL-07 input and raw artifacts.
-2. Finalize the EAS-VAL-09 manifest, reference method, scales, thresholds, and acceptance gates.
-3. Record/commit this complete pre-registration before running the test.
-4. Implement only test-side/reference-side instrumentation needed to collect the specified measurements; do not alter production numerical behavior.
-5. Run the test matrix and preserve raw outputs.
-6. Independently review the metrics and assign PASSED, FAILED, or INCONCLUSIVE.
-7. Make a separate engineering decision after review. A passing result supports the cancellation explanation for this case; it does not by itself qualify EAS5 for production.
+Use at least 80 decimal digits and verify reference stability by repeating at higher precision (for example 100 digits) for selected points. These are diagnostic spot checks, not a new all-point high-precision solver.
 
-## 10. Current status
+## 5. Interpretation and decision rules
 
-- EAS-VAL-01 through EAS-VAL-06: CLOSED.
-- EAS-VAL-07: CLOSED — NOT PASSED; historical result preserved.
-- EAS-VAL-08: CLOSED; numerical-accuracy audit retained.
-- EAS-VAL-09: PROPOSED — NOT RUN.
-- EAS5: experimental / opt-in.
-- Q4: current production baseline.
-- Production changes arising from this proposal: NONE.
+The final report must distinguish three questions:
 
-**Current recommendation:** do not change EAS5 production mathematics or settings. First pre-register and execute EAS-VAL-09 as an independent numerical-verification test. Reconsider EAS5 only after its evidence has been reviewed separately from the historical EAS-VAL-07 outcome.
+1. **Did the original EAS-VAL-07 gate pass?** No. It remains `CLOSED — NOT PASSED`.
+2. **How large is the discrepancy in physical units and across the full field?** Answer with absolute errors and per-component (L_2) metrics.
+3. **Is the pointwise discrepancy consistent with cancellation/roundoff?** Answer using (S_i), (e^*_{\\sigma_i}), \\(\\kappa_i\\), constitutive residuals and high-precision spot checks. State the scope of the evidence and any unexplained exceptions.
+
+A cancellation-aware diagnostic pass does not erase the legacy failure and does not qualify EAS5 generally. If a point remains unexplained, retain it as an open discrepancy; do not average it away.
+
+## 6. Execution sequence
+
+1. Fetch and hash the exact EAS-VAL-07 artifact and its source input; do not regenerate or modify the historical data.
+2. Confirm CSV/JSON schemas, component ordering, units, point coordinates and the exact plane-stress (D) matrix used.
+3. Implement a standalone post-processing script only; do not modify the solver, EAS5 formula, quadrature, production tolerances, solver selection or defaults.
+4. Generate the all-point diagnostic CSV and machine-readable JSON with the metrics in Section 3.
+5. Reproduce Q498 and Q277 80-digit results and apply the predeclared selection rule to any additional critical points.
+6. Independently review the report, record any unresolved points and close EAS-VAL-09 only when its artifact and reproducibility checks are complete.
+
+No broad scale sweep, new solver run, or production numerical change is authorized by this protocol.
+
+## 7. Required deliverables
+
+- immutable input/artifact hashes and provenance;
+- all-point CSV containing raw values, signed/absolute errors, legacy metric, (S_i), (e^*_{\\sigma_i}), \\(\\kappa_i\\), and point-set identity;
+- JSON summary with per-component max/absolute/L2 metrics and gate outcomes;
+- separate list of historical failures and severe-cancellation points;
+- 80/100-digit spot-check records;
+- a Persian report explaining the three questions in Section 5;
+- explicit statement that EAS-VAL-07 remains NOT PASSED.
+
+## 8. Project boundaries
+
+- EAS5 remains experimental / opt-in.
+- Standard Q4 remains the Production baseline.
+- No production formula, quadrature, solver, tolerance, default or automatic selection changes.
+- No new branch; use `main` only.
+- The unrelated paused Sketch CI failure remains separate and must not be mixed with EAS5 numerical evidence.
+
+**Best recommendation:** complete this narrow, artifact-first cancellation-aware re-analysis before designing a new solver experiment. It directly implements the original recommendation 5, adds the constitutive-scale metric from recommendations 3–4, preserves the historical gate from recommendations 1–2, and avoids spending a new solver run or changing Production code before the existing evidence has been fully interpreted.
