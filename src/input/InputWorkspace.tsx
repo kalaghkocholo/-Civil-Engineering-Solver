@@ -1,0 +1,464 @@
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  ArrowLeft, Camera, Check, FilePlus2, ImagePlus, Minus, MousePointer2, PenLine,
+  Plus, Redo2, Save, Trash2, Type, Undo2, ZoomIn, ZoomOut,
+} from "lucide-react";
+import {
+  INPUT_WORKSPACE_FORMAT,
+  INPUT_WORKSPACE_SCHEMA_VERSION,
+  validateInputWorkspaceDocument,
+  type InputAssetReference,
+  type InputCanvasItem,
+  type InputStrokeItem,
+  type InputWorkspaceDocument,
+} from "./schema";
+import { loadLatestInputWorkspace, saveInputWorkspace } from "./storage";
+import "./input-workspace.css";
+
+type Tool = "draw" | "text" | "pan";
+type ActiveStroke = {
+  id: string;
+  startedAt: number;
+  pointer: InputStrokeItem["pointer"];
+  points: InputStrokeItem["points"];
+};
+
+const CANVAS_WIDTH = 1600;
+const CANVAS_HEIGHT = 1000;
+const MAX_FILE_BYTES = 30 * 1024 * 1024;
+
+function makeId(prefix: string): string {
+  const value = typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  return `${prefix}-${value}`;
+}
+
+function createBlankWorkspace(): InputWorkspaceDocument {
+  const now = new Date().toISOString();
+  const id = makeId("problem");
+  const revisionId = makeId("revision");
+  return {
+    format: INPUT_WORKSPACE_FORMAT,
+    schemaVersion: INPUT_WORKSPACE_SCHEMA_VERSION,
+    metadata: { id, title: "مسئله جدید", createdAt: now, updatedAt: now },
+    revision: { id: revisionId, number: 1 },
+    coordinateSpace: { kind: "logical-canvas", unit: "logical-unit", origin: "top-left" },
+    items: [],
+    assets: [],
+  };
+}
+
+function strokePath(points: InputStrokeItem["points"]): string {
+  return points.map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`).join(" ");
+}
+
+function pointerKind(pointerType: string): InputStrokeItem["pointer"] {
+  if (pointerType === "touch" || pointerType === "pen" || pointerType === "mouse") return pointerType;
+  return "unknown";
+}
+
+export default function InputWorkspace({ onBack }: { onBack: () => void }) {
+  const [document, setDocument] = useState<InputWorkspaceDocument | null>(null);
+  const [blobs, setBlobs] = useState<Map<string, Blob>>(new Map());
+  const [assetUrls, setAssetUrls] = useState<Map<string, string>>(new Map());
+  const [tool, setTool] = useState<Tool>("draw");
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [liveStroke, setLiveStroke] = useState<InputStrokeItem | null>(null);
+  const [textAnchor, setTextAnchor] = useState<{ x: number; y: number } | null>(null);
+  const [textDraft, setTextDraft] = useState("");
+  const [past, setPast] = useState<InputWorkspaceDocument[]>([]);
+  const [future, setFuture] = useState<InputWorkspaceDocument[]>([]);
+  const [saveState, setSaveState] = useState<"loading" | "saved" | "saving" | "error">("loading");
+  const [error, setError] = useState("");
+  const svgRef = useRef<SVGSVGElement>(null);
+  const contentRef = useRef<SVGGElement>(null);
+  const activeStrokeRef = useRef<ActiveStroke | null>(null);
+  const panRef = useRef<{ pointerId: number; start: { x: number; y: number }; origin: { x: number; y: number } } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const galleryInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadLatestInputWorkspace().then(saved => {
+      if (cancelled) return;
+      if (saved) {
+        setDocument(saved.document);
+        setBlobs(saved.blobs);
+      } else {
+        setDocument(createBlankWorkspace());
+      }
+      setSaveState("saved");
+    }).catch(cause => {
+      if (cancelled) return;
+      setDocument(createBlankWorkspace());
+      setSaveState("error");
+      setError(cause instanceof Error ? cause.message : "بازیابی فضای ورودی انجام نشد.");
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    const next = new Map<string, string>();
+    for (const [id, blob] of blobs) next.set(id, URL.createObjectURL(blob));
+    setAssetUrls(next);
+    return () => { for (const url of next.values()) URL.revokeObjectURL(url); };
+  }, [blobs]);
+
+  useEffect(() => {
+    if (!document) return;
+    const issues = validateInputWorkspaceDocument(document);
+    const invalid = issues.some(issue => issue.severity === "error");
+    if (invalid) {
+      setSaveState("error");
+      setError("ساختار فضای ورودی معتبر نیست؛ ذخیره خودکار متوقف شد.");
+      return;
+    }
+    setSaveState("saving");
+    const timeout = window.setTimeout(() => {
+      void saveInputWorkspace(document, blobs).then(() => {
+        setSaveState("saved");
+        setError("");
+      }).catch(cause => {
+        setSaveState("error");
+        setError(cause instanceof Error ? cause.message : "ذخیره محلی انجام نشد.");
+      });
+    }, 650);
+    return () => window.clearTimeout(timeout);
+  }, [document, blobs]);
+
+  const items = document?.items ?? [];
+  const assetById = useMemo(() => new Map((document?.assets ?? []).map(asset => [asset.id, asset])), [document]);
+
+  function revise(nextItems: InputCanvasItem[], nextAssets = document?.assets ?? []) {
+    if (!document) return;
+    const now = new Date().toISOString();
+    setPast(current => [...current.slice(-39), document]);
+    setFuture([]);
+    setDocument({
+      ...document,
+      metadata: { ...document.metadata, updatedAt: now },
+      revision: { id: makeId("revision"), number: document.revision.number + 1, parentRevisionId: document.revision.id },
+      items: nextItems,
+      assets: nextAssets,
+    });
+  }
+
+  function undo() {
+    if (!document || past.length === 0) return;
+    const previous = past[past.length - 1];
+    setPast(current => current.slice(0, -1));
+    setFuture(current => [document, ...current]);
+    setDocument({
+      ...previous,
+      metadata: { ...previous.metadata, updatedAt: new Date().toISOString() },
+      revision: { id: makeId("revision"), number: document.revision.number + 1, parentRevisionId: document.revision.id },
+    });
+  }
+
+  function redo() {
+    if (!document || future.length === 0) return;
+    const next = future[0];
+    setFuture(current => current.slice(1));
+    setPast(current => [...current, document].slice(-40));
+    setDocument({
+      ...next,
+      metadata: { ...next.metadata, updatedAt: new Date().toISOString() },
+      revision: { id: makeId("revision"), number: document.revision.number + 1, parentRevisionId: document.revision.id },
+    });
+  }
+
+  function rootPoint(event: ReactPointerEvent<SVGSVGElement>) {
+    const svg = svgRef.current;
+    if (!svg) return { x: 0, y: 0 };
+    const point = svg.createSVGPoint();
+    point.x = event.clientX;
+    point.y = event.clientY;
+    const matrix = svg.getScreenCTM();
+    return matrix ? point.matrixTransform(matrix.inverse()) : { x: 0, y: 0 };
+  }
+
+  function canvasPoint(event: ReactPointerEvent<SVGSVGElement>) {
+    const svg = svgRef.current;
+    const group = contentRef.current;
+    if (!svg || !group) return { x: 0, y: 0 };
+    const point = svg.createSVGPoint();
+    point.x = event.clientX;
+    point.y = event.clientY;
+    const matrix = group.getScreenCTM();
+    return matrix ? point.matrixTransform(matrix.inverse()) : { x: 0, y: 0 };
+  }
+
+  function handlePointerDown(event: ReactPointerEvent<SVGSVGElement>) {
+    if (!document) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    if (tool === "pan") {
+      panRef.current = { pointerId: event.pointerId, start: rootPoint(event), origin: pan };
+      return;
+    }
+    const point = canvasPoint(event);
+    if (tool === "text") {
+      setTextAnchor(point);
+      return;
+    }
+    const startedAt = performance.now();
+    const active: ActiveStroke = {
+      id: makeId("stroke"),
+      startedAt,
+      pointer: pointerKind(event.pointerType),
+      points: [{ x: point.x, y: point.y, t: 0, ...(event.pressure > 0 ? { pressure: event.pressure } : {}) }],
+    };
+    activeStrokeRef.current = active;
+    setLiveStroke({
+      id: active.id, kind: "stroke", sequence: items.length, createdAt: new Date().toISOString(),
+      pointer: active.pointer, color: "#e5f1f3", width: active.pointer === "pen" ? 2.8 : 3.2, points: active.points,
+    });
+  }
+
+  function handlePointerMove(event: ReactPointerEvent<SVGSVGElement>) {
+    const panning = panRef.current;
+    if (panning?.pointerId === event.pointerId) {
+      const current = rootPoint(event);
+      setPan({ x: panning.origin.x + current.x - panning.start.x, y: panning.origin.y + current.y - panning.start.y });
+      return;
+    }
+    const active = activeStrokeRef.current;
+    if (!active) return;
+    const point = canvasPoint(event);
+    const previous = active.points[active.points.length - 1];
+    if (Math.hypot(point.x - previous.x, point.y - previous.y) < 0.8) return;
+    active.points.push({
+      x: point.x,
+      y: point.y,
+      t: Math.max(0, performance.now() - active.startedAt),
+      ...(event.pressure > 0 ? { pressure: event.pressure } : {}),
+    });
+    setLiveStroke(current => current ? { ...current, points: [...active.points] } : current);
+  }
+
+  function finishPointer(event: ReactPointerEvent<SVGSVGElement>) {
+    if (panRef.current?.pointerId === event.pointerId) {
+      panRef.current = null;
+      return;
+    }
+    const active = activeStrokeRef.current;
+    if (!active) return;
+    activeStrokeRef.current = null;
+    setLiveStroke(null);
+    if (active.points.length < 2) {
+      const point = active.points[0];
+      active.points.push({ ...point, x: point.x + 0.5, t: point.t + 1 });
+    }
+    const stroke: InputStrokeItem = {
+      id: active.id, kind: "stroke", sequence: items.length, createdAt: new Date().toISOString(),
+      pointer: active.pointer, color: "#e5f1f3", width: active.pointer === "pen" ? 2.8 : 3.2,
+      points: [...active.points],
+    };
+    revise([...items, stroke]);
+  }
+
+  function addText() {
+    if (!textAnchor || !textDraft.trim()) return;
+    const textItem: InputCanvasItem = {
+      id: makeId("text"), kind: "text", sequence: items.length, createdAt: new Date().toISOString(),
+      position: textAnchor, text: textDraft.trim(), fontSize: 28, color: "#f3d9a5",
+    };
+    revise([...items, textItem]);
+    setTextDraft("");
+    setTextAnchor(null);
+    setTool("draw");
+  }
+
+  async function addFiles(event: ChangeEvent<HTMLInputElement>, acquisition: InputAssetReference["acquisition"]) {
+    const input = event.currentTarget;
+    const files = Array.from(input.files ?? []);
+    input.value = "";
+    if (!document || files.length === 0) return;
+    const nextAssets = [...document.assets];
+    const nextItems = [...items];
+    const nextBlobs = new Map(blobs);
+    for (const file of files) {
+      if (file.size > MAX_FILE_BYTES) {
+        setError(`فایل «${file.name}» بزرگ‌تر از سقف ۳۰ مگابایت است و اضافه نشد.`);
+        continue;
+      }
+      const id = makeId("asset");
+      const createdAt = new Date().toISOString();
+      const asset: InputAssetReference = {
+        id,
+        fileName: file.name || "untitled",
+        mimeType: file.type || "application/octet-stream",
+        sizeBytes: file.size,
+        acquisition,
+        createdAt,
+      };
+      if (file.type.startsWith("image/")) {
+        try {
+          const bitmap = await createImageBitmap(file);
+          asset.pixelSize = { width: bitmap.width, height: bitmap.height };
+          bitmap.close();
+        } catch { /* The original image remains attached even when dimensions cannot be read. */ }
+      }
+      nextAssets.push(asset);
+      nextBlobs.set(id, file);
+      const isImage = file.type.startsWith("image/");
+      const index = nextAssets.length - 1;
+      nextItems.push({
+        id: makeId("placement"), kind: "asset-placement", sequence: nextItems.length,
+        createdAt, assetId: id,
+        position: { x: 70 + (index % 4) * 55, y: 80 + (index % 4) * 55 },
+        size: isImage ? { width: 430, height: 300 } : { width: 310, height: 390 },
+        rotationDeg: 0,
+      });
+    }
+    setBlobs(nextBlobs);
+    revise(nextItems, nextAssets);
+    setError("");
+  }
+
+  function removeAsset(assetId: string) {
+    if (!document) return;
+    revise(items.filter(item => item.kind !== "asset-placement" || item.assetId !== assetId),
+      document.assets.filter(asset => asset.id !== assetId));
+    setBlobs(current => {
+      const next = new Map(current);
+      next.delete(assetId);
+      return next;
+    });
+  }
+
+  if (!document) {
+    return <main className="input-loading"><span className="input-spinner" /> در حال آماده‌سازی فضای ورودی…</main>;
+  }
+
+  const statusLabel = saveState === "loading" ? "در حال بارگذاری" : saveState === "saving" ? "در حال ذخیره" : saveState === "error" ? "ذخیره ناموفق" : "ذخیره‌شده روی دستگاه";
+  const activeStroke = liveStroke;
+  const canUndo = past.length > 0;
+  const canRedo = future.length > 0;
+
+  return (
+    <main className="input-workspace">
+      <header className="input-header">
+        <button className="input-back" onClick={onBack}><ArrowLeft size={17} /> بازگشت</button>
+        <div className="input-heading"><strong>فضای آزاد ورود مسئله</strong><span>ترسیم، دست‌نویس، متن و فایل‌ها در یک صفحه</span></div>
+        <div className={`input-save-state ${saveState}`}><span />{statusLabel}</div>
+      </header>
+
+      <section className="input-intro">
+        <div><label>UNIFIED PROBLEM CANVAS</label><h1>صورت مسئله را آزادانه وارد کنید</h1><p>با انگشت یا قلم بنویسید و رسم کنید؛ متن، عکس و فایل را هر زمان خواستید به همین صفحه اضافه کنید.</p></div>
+        <div className="input-source-actions">
+          <button onClick={() => fileInputRef.current?.click()}><FilePlus2 size={16} /> بارگذاری فایل</button>
+          <button onClick={() => galleryInputRef.current?.click()}><ImagePlus size={16} /> انتخاب عکس</button>
+          <button className="camera-action" onClick={() => cameraInputRef.current?.click()}><Camera size={16} /> گرفتن عکس</button>
+          <input ref={fileInputRef} type="file" multiple className="input-hidden" onChange={event => void addFiles(event, "file-picker")} />
+          <input ref={galleryInputRef} type="file" accept="image/*" multiple className="input-hidden" onChange={event => void addFiles(event, "photo-library")} />
+          <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="input-hidden" onChange={event => void addFiles(event, "camera")} />
+        </div>
+      </section>
+
+      <section className="input-toolbar" aria-label="ابزارهای صفحه ترسیم">
+        <div className="input-tool-group">
+          <button className={tool === "draw" ? "selected" : ""} onClick={() => setTool("draw")} title="قلم آزاد"><PenLine size={17} /><span>قلم</span></button>
+          <button className={tool === "text" ? "selected" : ""} onClick={() => setTool("text")} title="افزودن متن"><Type size={17} /><span>متن</span></button>
+          <button className={tool === "pan" ? "selected" : ""} onClick={() => setTool("pan")} title="جابجایی صفحه"><MousePointer2 size={17} /><span>جابجایی</span></button>
+        </div>
+        <div className="input-tool-group">
+          <button disabled={!canUndo} onClick={undo} title="واگرد"><Undo2 size={17} /></button>
+          <button disabled={!canRedo} onClick={redo} title="ازنو"><Redo2 size={17} /></button>
+          <span className="input-tool-separator" />
+          <button onClick={() => setZoom(value => Math.max(0.5, Math.round((value - 0.1) * 10) / 10))} title="کوچک‌نمایی"><ZoomOut size={17} /></button>
+          <span className="input-zoom">{Math.round(zoom * 100)}٪</span>
+          <button onClick={() => setZoom(value => Math.min(2.5, Math.round((value + 0.1) * 10) / 10))} title="بزرگ‌نمایی"><ZoomIn size={17} /></button>
+          <button onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }} title="بازنشانی نما">۱:۱</button>
+        </div>
+      </section>
+
+      {textAnchor && (
+        <div className="input-text-entry">
+          <label htmlFor="input-canvas-text">متن یا مقدار موردنظر</label>
+          <input id="input-canvas-text" value={textDraft} onChange={event => setTextDraft(event.target.value)} onKeyDown={event => { if (event.key === "Enter") addText(); }} placeholder="مثلاً P = 20 kN یا توضیح مسئله" />
+          <button onClick={addText} disabled={!textDraft.trim()}><Check size={15} /> درج در صفحه</button>
+          <button className="text-cancel" onClick={() => { setTextAnchor(null); setTextDraft(""); }}>لغو</button>
+        </div>
+      )}
+
+      <section className="input-canvas-shell">
+        <div className={`input-canvas-hint tool-${tool}`}>{tool === "draw" ? "برای نوشتن یا رسم، روی صفحه بکشید" : tool === "text" ? "محل قرارگیری متن را روی صفحه انتخاب کنید" : "صفحه را بکشید تا جابجا شود"}</div>
+        <svg
+          ref={svgRef}
+          className="input-canvas"
+          viewBox={`0 0 ${CANVAS_WIDTH} ${CANVAS_HEIGHT}`}
+          role="img"
+          aria-label="بوم آزاد ورود صورت مسئله مهندسی"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={finishPointer}
+          onPointerCancel={finishPointer}
+        >
+          <defs>
+            <pattern id="input-grid-small" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M 32 0 L 0 0 0 32" fill="none" stroke="#30414d" strokeWidth="1" opacity=".45" /></pattern>
+            <pattern id="input-grid-large" width="160" height="160" patternUnits="userSpaceOnUse"><rect width="160" height="160" fill="url(#input-grid-small)" /><path d="M 160 0 L 0 0 0 160" fill="none" stroke="#405663" strokeWidth="1.4" opacity=".5" /></pattern>
+          </defs>
+          <rect x="0" y="0" width={CANVAS_WIDTH} height={CANVAS_HEIGHT} fill="#111d27" />
+          <rect x="0" y="0" width={CANVAS_WIDTH} height={CANVAS_HEIGHT} fill="url(#input-grid-large)" />
+          <g ref={contentRef} transform={`translate(${pan.x} ${pan.y}) scale(${zoom})`}>
+            {items.map(item => {
+              if (item.kind === "stroke") {
+                return <path key={item.id} d={strokePath(item.points)} fill="none" stroke={item.color} strokeWidth={item.width} strokeLinecap="round" strokeLinejoin="round" />;
+              }
+              if (item.kind === "text") {
+                return <text key={item.id} x={item.position.x} y={item.position.y} fill={item.color ?? "#f3d9a5"} fontSize={item.fontSize ?? 28} fontFamily="system-ui, sans-serif">{item.text}</text>;
+              }
+              const asset = assetById.get(item.assetId);
+              if (!asset) return null;
+              const url = assetUrls.get(item.assetId);
+              if (asset.mimeType.startsWith("image/") && url) {
+                return <g key={item.id} transform={`translate(${item.position.x} ${item.position.y}) rotate(${item.rotationDeg})`}>
+                  <rect width={item.size.width} height={item.size.height} rx="8" fill="#192a36" stroke="#56716f" strokeWidth="2" />
+                  <image href={url} x="5" y="5" width={item.size.width - 10} height={item.size.height - 10} preserveAspectRatio="xMidYMid meet" />
+                  <text x="8" y={item.size.height + 22} fill="#9bb0bd" fontSize="16">{asset.fileName}</text>
+                </g>;
+              }
+              return <g key={item.id} transform={`translate(${item.position.x} ${item.position.y}) rotate(${item.rotationDeg})`}>
+                <rect width={item.size.width} height={item.size.height} rx="8" fill="#1b2b37" stroke="#55716e" strokeWidth="2" />
+                <text x="18" y="38" fill="#a5d6ca" fontSize="22">{asset.mimeType === "application/pdf" ? "PDF DOCUMENT" : "ATTACHED FILE"}</text>
+                <text x="18" y="78" fill="#d5e0e5" fontSize="19">{asset.fileName.slice(0, 30)}</text>
+                <text x="18" y="112" fill="#8299a7" fontSize="15">{(asset.sizeBytes / 1024).toFixed(0)} KB · ضمیمه‌شده</text>
+              </g>;
+            })}
+            {activeStroke && <path d={strokePath(activeStroke.points)} fill="none" stroke={activeStroke.color} strokeWidth={activeStroke.width} strokeLinecap="round" strokeLinejoin="round" />}
+            {textAnchor && <g><circle cx={textAnchor.x} cy={textAnchor.y} r="9" fill="#e5c28a" stroke="#111d27" strokeWidth="3" /><path d={`M ${textAnchor.x} ${textAnchor.y} l 0 -42`} stroke="#e5c28a" strokeDasharray="5 5" strokeWidth="2" /></g>}
+          </g>
+        </svg>
+        <div className="input-canvas-footer"><span>{items.length} جزء روی صفحه</span><span>{document.assets.length} فایل و تصویر پیوست</span><span>مختصات بوم مستقل از اندازه نمایشگر</span></div>
+      </section>
+
+      {document.assets.length > 0 && (
+        <section className="input-attachments">
+          <div className="input-attachments-heading"><div><label>ATTACHED SOURCES</label><h2>فایل‌ها و تصاویر مسئله</h2></div><span>{document.assets.length} مورد</span></div>
+          <div className="input-attachment-list">
+            {document.assets.map(asset => (
+              <article className="input-attachment" key={asset.id}>
+                {asset.mimeType.startsWith("image/") && assetUrls.get(asset.id)
+                  ? <img src={assetUrls.get(asset.id)} alt={asset.fileName} />
+                  : <div className="input-file-icon"><FilePlus2 size={23} /><span>{asset.mimeType === "application/pdf" ? "PDF" : "FILE"}</span></div>}
+                <div className="input-attachment-meta"><strong>{asset.fileName}</strong><span>{(asset.sizeBytes / 1024).toFixed(0)} KB · {asset.acquisition === "camera" ? "دوربین" : asset.acquisition === "photo-library" ? "گالری عکس" : "انتخاب فایل"}</span></div>
+                <button onClick={() => removeAsset(asset.id)} title="حذف فایل"><Trash2 size={15} /></button>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <div className="input-bottom-note">
+        <Save size={16} />
+        <p>محتوای این صفحه به‌صورت خودکار و محلی روی دستگاه ذخیره می‌شود. فایل‌های اصلی جدا از اطلاعات ترسیم نگهداری می‌شوند.</p>
+      </div>
+      {error && <div className="input-error" role="status">{error}</div>}
+      <div className="input-next-phase"><strong>مرحله بعد:</strong> تفسیر یکپارچه دست‌نویس، نمودارها، متن و فایل‌ها؛ سپس نمایش مدل مهندسی برای بازبینی و تأیید شما. تا پیش از تأیید مدل، حل عددی اجرا نمی‌شود.</div>
+    </main>
+  );
+}
