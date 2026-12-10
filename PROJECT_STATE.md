@@ -748,3 +748,36 @@ Build an independent multi-element boundary-value/refinement study with quadratu
 - This product roadmap records the strategic target; it does not by itself change solver qualification, production defaults, or the currently recorded numerical-verification workstream. Preserve all existing qualification restrictions and the single-active-workstream rule until priorities are explicitly reconciled.
 - Roadmap commit: `0ea15f5b91844c79e3fb9e22ddcff8044ebf5113`.
 
+
+
+## 2026-12-11 — Universal input system explicitly reprioritized
+
+**Priority change by explicit user direction:** the user asked to proceed with the previously defined «گام‌های ورودی». This supersedes the prior handoff that marked the EAS5 mathematical audit ACTIVE. The EAS5 audit is now **PAUSED / QUEUED** at its last recorded evidence and next action; no EAS5 findings, artifacts, tolerances or solver restrictions are discarded. No EAS5/solver code or defaults are changed by this reprioritization.
+
+**The sole ACTIVE workstream is now INPUT-00 — requirements and versioned architecture for the unified freeform input system.**
+
+### Canonical input-system direction
+- The primary user experience is one professional, open problem canvas, not separate mutually exclusive input modes and not a workflow that forces the user to enter content item by item.
+- In the same canvas the user may freely combine handwriting, typed text, numbers, equations, structural drawings, graphs, tables, photos, scans and files, in any order and spatial arrangement.
+- AI interprets the complete page and cross-references its content. It produces traceable hypotheses and an editable engineering model; it does not silently convert uncertain values, supports, units, scales or relations into facts.
+- Contextual tools (e.g. support type, load type/direction/value, dimensions and graph axes) are optional, local correction/confirmation tools. They are not mandatory input forms.
+- Original input remains preserved separately from recognition overlays and the editable engineering model.
+- No solver call is allowed until deterministic validation passes and the user explicitly approves a specific model revision.
+
+### Documents established
+- Canonical detailed requirements: `docs/civil-input-system-requirements-fa.md`.
+- `PRODUCT_ROADMAP.md` Phase 2 and Phase 3 now specify one combined freeform canvas; drawing is part of that same canvas, not a separate drawing-only flow.
+- `docs/civil-sketch-to-engineering-model-roadmap-fa.md` is now explicitly a specialized sub-roadmap under the unified input-system requirements, not an independent competing input architecture.
+- Documentation commits on `main`: requirements `fb0553bdc3b01544aeadeccee657c18fd8c61f1e`; product roadmap alignment `aa0fd0d0b21db2b9791bae909930301236103489`; sketch roadmap alignment `1e5e6fbdf48b7cbc325777bae870e541841f4271`.
+
+### Verified implementation gap at the pre-documentation main baseline
+- Baseline inspected: `fcbf1dc40c6c106728dee87e894b93e536d02a22`.
+- `src/sketch/schema.ts` and `src/sketch/schema.test.ts` exist, but the schema is primarily a 2D sketch/engineering graph contract with limited structural entity types.
+- `src/App.tsx` does not contain an integrated freeform input canvas. No multimodal source-document model covering arbitrary canvas items, text, raster/file assets, tables, graphs and cross-source provenance was verified.
+- Therefore, existing sketch schema is reusable input, not proof that the freeform or multimodal input capability is implemented.
+- Last recorded general CI evidence before this documentation-only reprioritization: run `48637585805` on code commit `65e4a253ecd6f2b8b284fe565be8b2706850bed5` failed at the already recorded Sketch schema test `requires explicit review even when recognition confidence is high`; TypeScript validation passed. Do not silently change this separate test/behavior as part of requirements documentation. Refresh CI evidence for the current main before any code merge or qualification claim.
+
+### INPUT-00 acceptance and next action
+INPUT-00 is complete only when the versioned input document contract, coordinate-space rules, raw-source preservation, provenance, revision semantics, compatibility/migration strategy and acceptance tests are specified against the actual project storage/domain types.
+
+**Next single action:** inspect the existing `src/sketch/schema.ts`, project persistence/export-import contracts and domain model together; then propose a backward-compatible `InputWorkspaceDocument` contract and traceability map. Do not build the canvas or AI recognition before this contract is reviewed. Continue on `main` only; no branches. No solver code, numerical defaults, EAS5 settings or production routing are changed.
