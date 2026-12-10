@@ -14,6 +14,7 @@ import {
 } from "./schema";
 import { loadLatestInputWorkspace, saveInputWorkspace } from "./storage";
 import "./input-workspace.css";
+import { getTextDirection } from "./text-direction";
 
 type Tool = "draw" | "text" | "pan";
 type ActiveStroke = {
@@ -376,7 +377,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
       {textAnchor && (
         <div className="input-text-entry">
           <label htmlFor="input-canvas-text">متن یا مقدار موردنظر</label>
-          <input id="input-canvas-text" value={textDraft} onChange={event => setTextDraft(event.target.value)} onKeyDown={event => { if (event.key === "Enter") addText(); }} placeholder="مثلاً P = 20 kN یا توضیح مسئله" />
+          <input id="input-canvas-text" dir="auto" value={textDraft} onChange={event => setTextDraft(event.target.value)} onKeyDown={event => { if (event.key === "Enter") addText(); }} placeholder="مثلاً P = 20 kN یا توضیح مسئله" />
           <button onClick={addText} disabled={!textDraft.trim()}><Check size={15} /> درج در صفحه</button>
           <button className="text-cancel" onClick={() => { setTextAnchor(null); setTextDraft(""); }}>لغو</button>
         </div>
@@ -407,7 +408,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
                 return <path key={item.id} d={strokePath(item.points)} fill="none" stroke={item.color} strokeWidth={item.width} strokeLinecap="round" strokeLinejoin="round" />;
               }
               if (item.kind === "text") {
-                return <text key={item.id} x={item.position.x} y={item.position.y} fill={item.color ?? "#f3d9a5"} fontSize={item.fontSize ?? 28} fontFamily="system-ui, sans-serif">{item.text}</text>;
+                return <text key={item.id} x={item.position.x} y={item.position.y} fill={item.color ?? "#f3d9a5"} fontSize={item.fontSize ?? 28} fontFamily="system-ui, sans-serif" direction={getTextDirection(item.text)} unicodeBidi="plaintext" textAnchor="start">{item.text}</text>;
               }
               const asset = assetById.get(item.assetId);
               if (!asset) return null;
@@ -416,14 +417,14 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
                 return <g key={item.id} transform={`translate(${item.position.x} ${item.position.y}) rotate(${item.rotationDeg})`}>
                   <rect width={item.size.width} height={item.size.height} rx="8" fill="#192a36" stroke="#56716f" strokeWidth="2" />
                   <image href={url} x="5" y="5" width={item.size.width - 10} height={item.size.height - 10} preserveAspectRatio="xMidYMid meet" />
-                  <text x="8" y={item.size.height + 22} fill="#9bb0bd" fontSize="16">{asset.fileName}</text>
+                  <text x="8" y={item.size.height + 22} fill="#9bb0bd" fontSize="16" direction={getTextDirection(asset.fileName)} unicodeBidi="plaintext" textAnchor="start">{asset.fileName}</text>
                 </g>;
               }
               return <g key={item.id} transform={`translate(${item.position.x} ${item.position.y}) rotate(${item.rotationDeg})`}>
                 <rect width={item.size.width} height={item.size.height} rx="8" fill="#1b2b37" stroke="#55716e" strokeWidth="2" />
                 <text x="18" y="38" fill="#a5d6ca" fontSize="22">{asset.mimeType === "application/pdf" ? "PDF DOCUMENT" : "ATTACHED FILE"}</text>
-                <text x="18" y="78" fill="#d5e0e5" fontSize="19">{asset.fileName.slice(0, 30)}</text>
-                <text x="18" y="112" fill="#8299a7" fontSize="15">{(asset.sizeBytes / 1024).toFixed(0)} KB · ضمیمه‌شده</text>
+                <text x="18" y="78" fill="#d5e0e5" fontSize="19" direction={getTextDirection(asset.fileName)} unicodeBidi="plaintext" textAnchor="start">{asset.fileName.slice(0, 30)}</text>
+                <text x="18" y="112" fill="#8299a7" fontSize="15" direction="rtl" unicodeBidi="plaintext" textAnchor="start">{(asset.sizeBytes / 1024).toFixed(0)} KB · ضمیمه‌شده</text>
               </g>;
             })}
             {activeStroke && <path d={strokePath(activeStroke.points)} fill="none" stroke={activeStroke.color} strokeWidth={activeStroke.width} strokeLinecap="round" strokeLinejoin="round" />}
