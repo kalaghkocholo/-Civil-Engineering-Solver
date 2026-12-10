@@ -434,7 +434,7 @@ EAS-VAL-01 بسته شد. هیچ کد، default، registry، adapter یا خرو
 - EAS5 به پاسخ مرجع ریزمش نزدیک شد و خودهمگرایی جابه‌جایی/انرژی آن در چهار سطح آزمایش‌شده یکنواخت کاهشی بود. در مش نهایی اختلاف EAS5 با مرجع Q4/OpenSeesPy حدود ۰٫۲٪ باقی ماند؛ برتری عمومی EAS5 ادعا نمی‌شود.
 - گزارش: [eas5-mesh-convergence-opensees-fa.md](eas5-mesh-convergence-opensees-fa.md).
 - دامنه فقط Plane Stress است؛ مقایسه‌ی تنش/کرنش نقاط گاوس در این گام انجام نشده است. EAS5 experimental/opt-in باقی می‌ماند و Q4 استاندارد baseline تولیدی است.
-- اجرای تکمیلی [48517623508](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48517623508) برای ثبت شاخص‌های self-convergence در summary در زمان این handoff هنوز در حال اجرا بود. CI عمومی [48517624124](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48517624124) نیز هنوز در unit/integration بود؛ TypeScript validation موفق شده بود.
+- اجرای تکمیلی [48517623508](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48517623508) نیز **SUCCESS** شد؛ artifact [16390337063](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48517623508/artifacts/16390337063) شاخص‌های self-convergence را ثبت می‌کند. CI عمومی [48517624124](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48517624124) در زمان این handoff هنوز در unit/integration بود؛ TypeScript validation موفق شده بود.
 
 ### گام فعال بعدی — EAS-VAL-06
 
