@@ -125,11 +125,11 @@ def evaluate_patch(case: dict) -> dict:
     )
     sum_fx = float(np.sum(independent_internal_force[0::2]))
     sum_fy = float(np.sum(independent_internal_force[1::2]))
-    moment = sum(
+    moment = float(sum(
         float(node["x"]) * independent_internal_force[2 * index + 1]
         - float(node["y"]) * independent_internal_force[2 * index]
         for index, node in enumerate(nodes_all)
-    )
+    ))
     force_balance_relative = math.hypot(sum_fx, sum_fy) / resultant_scale
     moment_balance_relative = abs(moment) / (2.0 * resultant_scale)
 
