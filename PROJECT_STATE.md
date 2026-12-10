@@ -735,3 +735,16 @@ Build an independent multi-element boundary-value/refinement study with quadratu
 - The independent quadrature/conditioning JSON was generated and uploaded successfully in artifact [16451712566](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48637585998/artifacts/16451712566).
 
 **Do not change the EAS-VAL-07 gate or Production solver because of these statuses.** Track the sketch-schema CI failure separately from the active EAS5 mathematical audit.
+
+
+## 2026-12-11 — Product vision and phased roadmap recorded
+
+- The user's approved long-term product direction is now documented in [`PRODUCT_ROADMAP.md`](PRODUCT_ROADMAP.md).
+- Civil is intended to accept text, photographs/images, diagrams, graphs, tables and touch/stylus drawings; interpret them; build an editable engineering model; show that model and assumptions for user confirmation; automatically route to a compatible, evidence-qualified solver; then solve, check, explain and report.
+- The interface must be accessible to people without engineering/software literacy. It must use plain language and guided interactions, and ask rather than guess when critical data or units are ambiguous.
+- The roadmap is divided into eight ordered phases: (1) product definition/requirements, (2) universal input, (3) smart drawing studio, (4) multimodal understanding, (5) engineering model builder/review, (6) intelligent solver orchestration, (7) solve/verify/analyze, and (8) reporting/projects/offline workflow.
+- Execution rule: one phase at a time; agree requirements, inspect current code, identify gaps, plan narrowly, implement with approval, test and record evidence. Do not claim planned capabilities are already implemented.
+- **Immediate product-planning next step:** Phase 1 — agree the first-release boundary, user journeys, initial supported problem domains and acceptance criteria before changing application code.
+- This product roadmap records the strategic target; it does not by itself change solver qualification, production defaults, or the currently recorded numerical-verification workstream. Preserve all existing qualification restrictions and the single-active-workstream rule until priorities are explicitly reconciled.
+- Roadmap commit: `0ea15f5b91844c79e3fb9e22ddcff8044ebf5113`.
+
