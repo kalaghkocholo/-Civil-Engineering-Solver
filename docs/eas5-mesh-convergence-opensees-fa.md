@@ -97,7 +97,7 @@ OpenSeesPy 3.8.0.0 با المان FourNodeQuad، ماده‌ی الاستیک �
 - اجرای اختصاصی Q4 locking و EAS5: [Run 48517116368](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48517116368) — **SUCCESS**.
 - Artifact کامل: [16390591422](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48517116368/artifacts/16390591422).
 - فایل CSV و JSON نتایج mesh convergence در artifact ذخیره شده‌اند.
-- اجرای تکمیلی [48517623508](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48517623508) برای افزودن شاخص‌های خودهمگرایی به گزارش در زمان ثبت این نسخه هنوز در حال اجرا بود؛ نتیجه‌ی آن نباید پیشاپیش PASS فرض شود.
+- اجرای تکمیلی [48517623508](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48517623508) نیز **SUCCESS** شد؛ artifact تکمیلی [16390337063](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48517623508/artifacts/16390337063) شاخص‌های خودهمگرایی هر فرمول‌بندی را در JSON/CSV ثبت می‌کند. این اجرا همان ۸ مدل و همان معیارها را با گزارش تکمیلی بازتولید کرد.
 - CI عمومی [48517624124](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48517624124) در زمان ثبت گزارش هنوز در مرحله‌ی unit/integration بود؛ TypeScript validation موفق شده بود.
 
 ## تصمیم
