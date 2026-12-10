@@ -698,3 +698,27 @@ When the user says **«گام بعدی»**, **«ادامه بده»**, or asks w
 - No solver code, quadrature, tolerance, advisor, default, or Production selection changed.
 
 **Next single action:** build and run the three-group quadrature/conditioning study in a non-production verification harness, then perform an independent raw-data review. Continue on main only. EAS5 remains experimental/opt-in; Standard Q4 remains the Production baseline.
+
+
+## 2026-12-10 — EAS5 element-level quadrature/conditioning study completed; mesh-error comparison next
+
+**ACTIVE workstream remains Step 2: independent mathematical audit of EAS5.**
+
+### Completed in this session
+- Added independent NumPy study: `verification/eas5/run_eas5_quadrature_conditioning_study.py`.
+- Integrated it into the existing Q4 locking evidence workflow. No solver code was changed.
+- Current study head at time of evidence: `65e4a253ecd6f2b8b284fe565be8b2706850bed5`.
+- Artifact: run [48637585998](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48637585998), artifact ID `16451712566`; locally downloaded evidence archive SHA256 `cf73e5cd37be31e40bab218f72ab7e5a0d140cf037485ccfb419580bef490503`.
+- Coverage: 3 geometry groups × 3 material/formulation cases = 9 cases; 7 quadrature orders per case = 63 result rows. Kuu, R, H, Ke, alpha, energy, internal force, common-point 2×2 stress, cond₂(H), Cholesky pivot ratio and backward residual are recorded.
+- Independent raw-data checks: all 9 geometries have positive corner Jacobians and convexity checks; all 63 H matrices are finite/SPD; maximum backward residual 4.71e-17; maximum cond₂(H)×eta 2.05e-12, below the predeclared 1e-8 numerical screen.
+- cond₂(H) ranged from 16 to approximately 1.262e5. This remains a conditioning warning for more difficult geometries, not a reason to change production guards yet.
+- Affine and smoothly distorted cases: 16×16 vs 20×20 reference convergence met 1e-10; 3×3 condensed-stiffness errors were at machine level for affine and about 5.35e-9 to 5.99e-9 for smooth skew at nu=0.3. 5×5 reduced the latter to machine-level.
+- Severely distorted convex case: reference convergence is **NOT ESTABLISHED** even after 20×20→24×24→32×32. Therefore 32×32 is not an accepted reference for this group. Provisional 3×3 Ke differences to 32×32 were ~1.049% (plane stress), ~1.004% (plane strain) and ~0.0168% (near-incompressible plane strain); these are sensitivity indicators only, not qualified error estimates.
+- The study has not yet compared quadrature error against mesh-discretization error. No quadrature acceptance or production selection decision is possible yet.
+- Existing Q4 locking workflow remains FAIL at the unchanged legacy EAS-VAL-07 gate: maximum normalized field error 4.998651170762258e-8 > 1e-9. EAS-VAL-07 remains CLOSED — NOT PASSED; do not alter its threshold.
+- On the same code commit, public CI TypeScript validation passed; unit/integration suite was still running when first checked. Its final outcome must be refreshed before the next release/qualification decision.
+
+### Next single action
+Build an independent multi-element boundary-value/refinement study with quadrature orders 3×3, 5×5 and 8×8 plus a verified high-order reference. Compare the quadrature error of each quantity of interest against the mesh-discretization error for the same problem, supports and load. Keep plane stress, ordinary plane strain and near-incompressible plane strain as separate result families. Only after this evidence and independent raw-data review can the 10% quadrature-vs-mesh-error criterion be evaluated.
+
+**Production restrictions remain unchanged:** Standard Q4 is the Production baseline; EAS5 remains experimental/opt-in. No production code, defaults, advisor, tolerances, or quadrature rules changed. Continue on `main` only.
