@@ -1,0 +1,98 @@
+:root{color-scheme:dark}
+.input-workspace{min-height:100vh;background:#101923;color:#e5edf1;padding:0 0 34px;font-family:Inter,system-ui,-apple-system,sans-serif}
+.input-header{min-height:66px;padding:12px clamp(12px,3vw,34px);display:flex;align-items:center;gap:18px;border-bottom:1px solid #293946;background:#121e29}
+.input-back{display:inline-flex;align-items:center;gap:7px;background:transparent;border:1px solid #344a56;border-radius:6px;padding:8px 11px;color:#c5d5dc;font:inherit;font-size:11px;cursor:pointer}
+.input-back:hover{border-color:#60b9a9;color:#9ce0d1}
+.input-heading{display:flex;flex-direction:column;gap:4px;min-width:0}
+.input-heading strong{font-size:13px;font-weight:650}
+.input-heading span{font-size:10px;color:#8298a6}
+.input-save-state{margin-left:auto;display:flex;align-items:center;gap:8px;color:#8da3af;font-size:10px;white-space:nowrap}
+.input-save-state>span{width:7px;height:7px;border-radius:50%;background:#71c5a6}
+.input-save-state.saving>span{background:#e2b56d}
+.input-save-state.error>span{background:#e47f73}
+.input-intro{max-width:1500px;margin:0 auto;padding:28px clamp(14px,3vw,38px) 20px;display:flex;align-items:flex-end;justify-content:space-between;gap:22px}
+.input-intro label,.input-attachments-heading label{font-size:8px;letter-spacing:1.6px;color:#78c7b7}
+.input-intro h1{font-size:clamp(20px,3vw,28px);font-weight:600;margin:8px 0}
+.input-intro p{font-size:11px;line-height:1.7;color:#91a5b0;margin:0;max-width:620px}
+.input-source-actions{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end}
+.input-source-actions button{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid #3b5660;background:#1a2a35;color:#c9d8de;border-radius:6px;padding:10px 12px;font:inherit;font-size:10px;white-space:nowrap;cursor:pointer}
+.input-source-actions button:hover{border-color:#5bb7a7;color:#a6e2d4}
+.input-source-actions .camera-action{background:#1b3a36;border-color:#427e72;color:#b1e6d9}
+.input-hidden{display:none}
+.input-toolbar{max-width:1500px;margin:0 auto 10px;padding:0 clamp(14px,3vw,38px);display:flex;justify-content:space-between;align-items:center;gap:10px}
+.input-tool-group{display:flex;align-items:center;gap:5px}
+.input-tool-group button{min-width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 9px;border:1px solid #334956;border-radius:5px;background:#172631;color:#a9bac4;font:inherit;font-size:10px;cursor:pointer}
+.input-tool-group button:hover:not(:disabled){border-color:#5ab7a8;color:#a5e2d4}
+.input-tool-group button.selected{background:#20423e;border-color:#4b8f82;color:#a9e3d6}
+.input-tool-group button:disabled{opacity:.3;cursor:not-allowed}
+.input-tool-separator{height:22px;width:1px;background:#354955;margin:0 4px}
+.input-zoom{min-width:38px;text-align:center;color:#91a5b0;font-size:10px;font-variant-numeric:tabular-nums}
+.input-text-entry{max-width:1424px;margin:0 auto 10px;padding:10px 14px;display:flex;align-items:center;gap:9px;background:#1b2b36;border:1px solid #45635f;border-radius:6px}
+.input-text-entry label{font-size:10px;color:#9bb0ba;white-space:nowrap}
+.input-text-entry input{flex:1;min-width:0;background:#101c26;border:1px solid #3c525e;border-radius:4px;padding:9px 10px;color:#e5edf1;font:inherit;font-size:11px}
+.input-text-entry button{display:inline-flex;align-items:center;gap:5px;border:1px solid #4d897c;background:#22544b;color:#d4f1e8;border-radius:4px;padding:9px 10px;font:inherit;font-size:10px;white-space:nowrap;cursor:pointer}
+.input-text-entry button:disabled{opacity:.4;cursor:not-allowed}
+.input-text-entry .text-cancel{background:transparent;border-color:#465660;color:#a5b4bc}
+.input-canvas-shell{max-width:1424px;margin:0 auto;padding:0 0 8px;background:#111d27;border:1px solid #2e414e;border-radius:8px;overflow:hidden;position:relative}
+.input-canvas-hint{position:absolute;z-index:2;top:10px;left:12px;padding:7px 10px;border:1px solid #354d59;background:#14232edb;border-radius:4px;color:#a4b7c1;font-size:9px;pointer-events:none}
+.input-canvas-hint.tool-draw{border-color:#426b64;color:#9fd9ca}
+.input-canvas-hint.tool-text{border-color:#796647;color:#e5c998}
+.input-canvas{display:block;width:100%;height:min(68vh,720px);min-height:420px;touch-action:none;cursor:crosshair;user-select:none}
+.input-canvas:has(+ .input-canvas-footer){cursor:crosshair}
+.input-workspace:has(.tool-pan) .input-canvas{cursor:grab}
+.input-workspace:has(.tool-text) .input-canvas{cursor:text}
+.input-canvas-footer{display:flex;justify-content:space-between;gap:12px;padding:10px 14px 2px;border-top:1px solid #293b47;color:#8298a6;font-size:9px}
+.input-attachments{max-width:1424px;margin:18px auto 0;padding:0 0 14px}
+.input-attachments-heading{display:flex;align-items:center;justify-content:space-between;padding:0 2px 10px}
+.input-attachments-heading h2{font-size:13px;font-weight:550;margin:5px 0 0}
+.input-attachments-heading>span{font-size:9px;color:#91a6b1}
+.input-attachment-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:9px}
+.input-attachment{min-width:0;display:flex;align-items:center;gap:10px;padding:9px;background:#172631;border:1px solid #2f424e;border-radius:6px}
+.input-attachment>img,.input-file-icon{width:48px;height:48px;flex:0 0 48px;object-fit:cover;border-radius:4px;background:#101d27}
+.input-file-icon{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:#8fcfc0}
+.input-file-icon span{font-size:7px;letter-spacing:1px}
+.input-attachment-meta{min-width:0;flex:1;display:flex;flex-direction:column;gap:5px}
+.input-attachment-meta strong{font-size:10px;font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.input-attachment-meta span{font-size:8px;color:#8399a6}
+.input-attachment>button{display:flex;align-items:center;justify-content:center;width:29px;height:29px;border:1px solid #46515a;border-radius:4px;background:transparent;color:#9daeb7;cursor:pointer}
+.input-attachment>button:hover{color:#ff9c8e;border-color:#a45f57}
+.input-bottom-note{max-width:1424px;margin:14px auto 0;display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid #2d4845;background:#142823;border-radius:6px;color:#9bd4c6}
+.input-bottom-note p{font-size:10px;line-height:1.6;color:#9bb9b1;margin:0}
+.input-next-phase{max-width:1424px;margin:10px auto 0;padding:0 3px;color:#8499a5;font-size:9px;line-height:1.7}
+.input-next-phase strong{color:#d8b77d;font-weight:600}
+.input-error{max-width:1424px;margin:10px auto 0;padding:10px 12px;border:1px solid #87554d;background:#33211f;color:#ffc1b5;border-radius:5px;font-size:10px}
+.input-loading{min-height:100vh;display:flex;align-items:center;justify-content:center;gap:12px;background:#101923;color:#a8c0ca;font-size:12px}
+.input-spinner{width:18px;height:18px;border:2px solid #38534f;border-top-color:#8ad6c6;border-radius:50%;animation:input-spin .8s linear infinite}
+@keyframes input-spin{to{transform:rotate(360deg)}}
+@media(max-width:900px){
+ .input-intro{align-items:flex-start;flex-direction:column}
+ .input-source-actions{justify-content:flex-start}
+ .input-canvas-shell,.input-attachments,.input-bottom-note,.input-next-phase,.input-error{margin-left:12px;margin-right:12px}
+ .input-text-entry{margin-left:12px;margin-right:12px}
+}
+@media(max-width:600px){
+ .input-header{flex-wrap:wrap;gap:9px;padding:10px 12px}
+ .input-back{padding:7px 8px}
+ .input-heading{flex:1}
+ .input-heading strong{font-size:11px}
+ .input-heading span{font-size:8px}
+ .input-save-state{width:100%;margin-left:2px;font-size:9px}
+ .input-intro{padding:20px 14px 14px}
+ .input-intro h1{font-size:21px}
+ .input-intro p{font-size:10px}
+ .input-source-actions{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ .input-source-actions button{padding:9px 5px;font-size:9px;gap:5px}
+ .input-source-actions button svg{width:14px;height:14px}
+ .input-toolbar{padding:0 12px;flex-wrap:wrap;gap:8px}
+ .input-tool-group button{min-width:32px;height:33px;padding:0 7px}
+ .input-tool-group button span{font-size:9px}
+ .input-text-entry{align-items:stretch;flex-wrap:wrap;padding:9px}
+ .input-text-entry label{width:100%}
+ .input-text-entry input{flex-basis:100%}
+ .input-text-entry button{flex:1;justify-content:center}
+ .input-canvas{height:56vh;min-height:360px}
+ .input-canvas-hint{top:7px;left:7px;font-size:8px}
+ .input-canvas-footer{font-size:8px;flex-wrap:wrap}
+ .input-attachment-list{grid-template-columns:1fr}
+ .input-bottom-note{align-items:flex-start}
+}
