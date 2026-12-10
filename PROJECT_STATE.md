@@ -809,3 +809,32 @@ This is a proposal, not implemented code. No source code or numerical solver cod
 
 ### Next single action
 Review/approve the proposed versioned input contract, then implement only the contract types, deterministic validation and migration/serialization tests. The canvas UI is INPUT-01 and must wait until INPUT-00 contract tests pass. Do not start AI/OCR/model recognition yet.
+
+
+## 2026-12-11 — INPUT-00 first contract implementation and camera/file requirements
+
+User explicitly approved the proposed INPUT-00 architecture and added that the same canvas must support file upload, photo selection and taking a photo directly from the problem page. This is now part of the canonical input requirements.
+
+### Source-file review
+The three currently attached project text files were reopened:
+- `طراحی برنامه تحلیل عمرانی (13).txt`: solver architecture, numerical engines and meshing strategy; useful as architectural guidance, not input-canvas source code.
+- `طراحی برنامه تحلیل عمرانی (14).txt`: CI status and an unresolved test at the time of that report; useful as a quality-gate reference.
+- `طراحی برنامه تحلیل عمرانی (44).txt`: Rust/WASM audit; reinforces keeping the input contract solver-neutral.
+No ready-made freeform canvas/upload/camera implementation was present in these three text files. A search for the previously referenced `Civil-Engineering-Solver-uses-kit.zip` and `truss-sketch-kit.zip` did not find those ZIPs among the currently accessible conversation files, so no code from them was copied or assumed available.
+
+### Code added on main
+- `src/input/schema.ts`: versioned `CIVIL_INPUT_WORKSPACE` contract, logical canvas coordinates, raw stroke and typed-text items, asset placement, asset acquisition provenance (`file-picker`, `photo-library`, `camera`, `clipboard`, `import`), revision identity, deterministic validation, and JSON parse/serialize boundary.
+- `src/input/schema.test.ts`: tests for one mixed canvas containing freehand strokes, typed values, a camera photo and uploaded PDF; plus validation and round-trip cases.
+- Code commit: `ae77ae7aaf45080b322d599c1810156f562abe99`.
+- Requirements now explicitly specify three same-canvas actions: upload file, choose image from photo library, and capture image from camera. Mobile camera access must have a platform picker fallback; multiple files/photos can coexist in one problem.
+- Requirements/doc clarification commits: `327d7c5539aa0e9e7abe8d35191723306b0109a4` and `24053a39a48e19c07c19a6ae022533581f0cfb91`.
+
+### CI status and qualification
+- CI run `48659005087` was triggered for code commit `ae77ae7aaf45080b322d599c1810156f562abe99`.
+- Dependency installation and TypeScript validation passed.
+- Unit/integration tests were still in progress at the last status read; production bundle had not started. Do not mark INPUT-00 complete until the full CI run concludes successfully and any failures are addressed.
+- Documentation-only commits after that code commit do not alter the code under test.
+- No UI, camera API, file picker, IndexedDB asset-Blob persistence, autosave, OCR/vision or model reconstruction has been implemented in this slice.
+
+### Current active workstream and next action
+INPUT-00 remains ACTIVE pending CI completion. Once CI passes, complete any final compatibility/serialization review and mark INPUT-00 verified. Then begin **INPUT-01 — the unified mobile-first freeform canvas**, with freehand touch/stylus/mouse, typed text, file upload, photo-library selection, direct camera capture with fallback, multiple asset placement, pan/zoom, undo/redo and local persistence. Keep file bytes separate from JSON and preserve original input. Continue on `main` only; no branches. Solver code, numerical defaults and EAS5 qualification evidence remain unchanged.
