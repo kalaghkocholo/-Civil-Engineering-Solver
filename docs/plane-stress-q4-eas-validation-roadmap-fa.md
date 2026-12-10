@@ -468,6 +468,8 @@ EAS-VAL-01 بسته شد. هیچ کد، default، registry، adapter یا خرو
 - گزارش: [eas5-gauss9-field-verification-fa.md](eas5-gauss9-field-verification-fa.md). Artifact شامل JSON/CSV نقطه‌ای و `eas5-mesh-gauss9-roundoff-diagnostic.json`.
 - هیچ کد Production، فرمول، quadrature، tolerance، default یا solver path تغییر نکرد.
 
+- CI عمومی [48524239196](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48524239196) نیز TypeScript validation را پاس کرد، اما در تست مستقل Sketch شکست خورد: ۱۲۰ فایل تست موفق، ۱ فایل ناموفق و ۱۱ skipped؛ ۸۱۸ تست موفق، ۱ ناموفق و ۱۱ skipped. تست `q4-eas5-mesh-convergence` هر ۸ مورد را PASS کرد؛ Production bundle به علت شکست Sketch اجرا نشد. این شکست از دروازه‌ی عددی EAS-VAL-07 مستقل است.
+
 ### EAS-VAL-08 — ممیزی دقت عددی/مقیاس بسته شد
 
 - ممیزی نقطه‌ای ۸۰ رقمی برای دو محل بحرانی Q498 و Q277 اجرا و در artifact EAS-VAL-07 ثبت شد.
