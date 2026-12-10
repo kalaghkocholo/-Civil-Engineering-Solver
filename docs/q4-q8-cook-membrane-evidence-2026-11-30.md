@@ -1,5 +1,7 @@
 # Q4/Q8 Cook membrane comparison and common-point stress evidence — 2026-11-30
 
+> **Correction 2026-12-10:** The EAS5 values and rankings in the historical sections below predate the engineering-shear transformation correction in commit cd51dd1701f81f0d6973c3c07368dcc3b0b342a2. They are retained for audit history only. The post-correction section at the end of this file is the current EAS5 evidence.
+
 **Repository:** kalaghkocholo/-Civil-Engineering-Solver  
 **Branch:** main  
 **Initial 25-point numerical evidence:** commit `d68ed92fe1ec504bfb748ee0314b1d1a6aa73063`, [run 46354443984](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/46354443984) — success  
@@ -222,3 +224,54 @@ npx vitest run src/fem/benchmarks/q4-q8-cook-membrane.test.ts
 \`\`\`
 
 The dedicated GitHub Actions workflow stores the JSON numerical record and raw Vitest log as a 90-day artifact.
+
+
+## Post-correction EAS5 evidence — 2026-12-10
+
+The EAS5 enhanced-strain Voigt transformation was corrected in commit cd51dd1701f81f0d6973c3c07368dcc3b0b342a2. The tensor relation is now converted consistently to engineering shear, matching the compatible Q4 B matrix and the constitutive matrix. The Cook/Q8 study was rerun on the corrected code:
+
+- Workflow: [48449119092](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48449119092)
+- Artifact: [16354739575](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48449119092/artifacts/16354739575)
+- Commit under test: cd51dd1701f81f0d6973c3c07368dcc3b0b342a2
+- Result: success.
+
+### Corrected displacement comparison
+
+Relative absolute error in loaded-edge midpoint displacement against 23.9642:
+
+| Pair | Standard Q4 | Pian–Sumihara Q4 | Corrected EAS5 Q4 | Q8 |
+|---|---:|---:|---:|---:|
+| 1 | 32.598% | 6.840% | 6.883% | 5.201% |
+| 2 | 8.850% | 1.138% | 1.140% | 1.068% |
+| 3 | 3.794% | 0.5575% | 0.5577% | 0.414% |
+| 4 | 0.7845% | 0.128895% | 0.128903% | 0.1221% |
+
+At the finest pair, Pian–Sumihara and corrected EAS5 differ in midpoint displacement error by less than 0.00001 percentage point. The earlier apparent EAS5 advantage (0.034%) is not reproducible after the engineering-shear correction and must not be used.
+
+### Corrected whole-domain stress differences to refined Q8
+
+Percent; the Q8 reference is the 24×20 mesh. These remain numerical comparisons to a finite-element reference, not exact stress errors.
+
+| Pair | Standard Q4 tensor L2 | Pian–Sumihara tensor L2 | Corrected EAS5 tensor L2 | Q8 at that level |
+|---|---:|---:|---:|---:|
+| 1 | 56.740% | 22.324% | 22.716% | 23.46% |
+| 2 | 30.301% | 11.429% | 11.458% | 11.16% |
+| 3 | 20.170% | 8.061% | 8.070% | 6.49% |
+| 4 | 9.000% | 4.0435% | 4.0438% | 2.419% |
+
+| Pair | Standard Q4 energy | Pian–Sumihara energy | Corrected EAS5 energy | Q8 at that level |
+|---|---:|---:|---:|---:|
+| 1 | 57.415% | 22.266% | 22.609% | 23.48% |
+| 2 | 30.188% | 11.466% | 11.480% | 11.19% |
+| 3 | 19.938% | 8.027% | 8.031% | 6.45% |
+| 4 | 8.869% | 4.0856% | 4.0853% | 2.301% |
+
+### Updated interpretation
+
+1. Corrected EAS5 and Pian–Sumihara are nearly coincident for Cook midpoint displacement over all four matched-DOF pairs.
+2. Pian–Sumihara is marginally closer to the refined Q8 reference in tensor L2 at the finest Q4 pair (4.0435% vs 4.0438%); energy differences are effectively tied at displayed precision.
+3. No universal winner is established. The prior large EAS5 displacement advantage was an artifact of the pre-correction shear transformation.
+4. The standard Q4 baseline and Q8 results are unchanged by this EAS5-only correction.
+5. The 30-degree frame-invariance unit test was added separately; its CI result is tracked in the general CI run after the test-placement correction.
+
+Until the corrected EAS5 element-level independent reference and refreshed locking/cantilever evidence are complete, EAS5 remains experimental and opt-in.
