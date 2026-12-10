@@ -12,6 +12,7 @@ import PlaneStressQ8Workspace from "./PlaneStressQ8Workspace";
 import EngineeringReport from "./EngineeringReport";
 import IntegralCalculatorWorkspace from "./IntegralCalculatorWorkspace";
 import S235Workspace from "./S235Workspace";
+import InputWorkspace from "./input/InputWorkspace";
 
 const initialModel: Model = {
   nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 2, y: 0 }],
@@ -43,7 +44,7 @@ function App() {
   const [projectName, setProjectName] = useState("Structural model");
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [activeProjectCreatedAt, setActiveProjectCreatedAt] = useState<string | null>(null);
-  const [workspace, setWorkspace] = useState<"truss" | "continuum" | "q4" | "q8" | "integral" | "s235">("truss");
+  const [workspace, setWorkspace] = useState<"truss" | "continuum" | "q4" | "q8" | "integral" | "s235" | "input">("truss");
   const [savedProjects, setSavedProjects] = useState<Awaited<ReturnType<typeof listProjectsLocally>>>([]);
   const [savedProjectSelection, setSavedProjectSelection] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
@@ -208,6 +209,7 @@ function App() {
     }
   }
 
+  if (workspace === "input") return <InputWorkspace onBack={() => setWorkspace("truss")} />;
   if (workspace === "continuum") return <PlaneStressWorkspace onBack={() => setWorkspace("truss")} />;
   if (workspace === "q4") return <PlaneStressQ4Workspace onBack={() => setWorkspace("continuum")} />;
   if (workspace === "q8") return <PlaneStressQ8Workspace onBack={() => setWorkspace("q4")} />;
