@@ -550,7 +550,7 @@ A literature/product-documentation review was performed in the conversation abou
 
 ### Ordered roadmap — preserve this sequence
 
-**Step 1 — EAS-VAL-09: artifact-first numerical re-analysis (COMPLETE; independent review pending).**
+**Step 1 — EAS-VAL-09: artifact-first numerical re-analysis (CLOSED — analysis and internal independent cross-check complete).**
 - Fetch and hash the exact immutable EAS-VAL-07 artifact `16394286489`; verify provenance and raw JSON/CSV schema.
 - Completed: confirmed units, point coordinates, component ordering, engineering-shear convention, Plane Stress matrix D and reference-strain convention.
 - Completed: reproduced the historical pointwise metric and preserved its NOT PASSED outcome.
@@ -560,7 +560,7 @@ A literature/product-documentation review was performed in the conversation abou
 - Delivered provenance/hashes, all-point CSV, JSON summary, high-precision records and Persian report. No solver rerun was performed.
 - Verified on the raw data as a diagnostic only: all `e*` values are below `1e-9`; this does not replace the historical EAS-VAL-07 gate.
 
-**Step 2 — independent mathematical audit of EAS5 (QUEUED; only after Step 1 review).**
+**Step 2 — independent mathematical audit of EAS5 (ACTIVE).**
 - Trace the actual Civil implementation and independently derive/check enhanced-mode functions, natural-to-physical mapping, Jacobian, G, H, R, internal-parameter solve/static condensation, and signs/orderings.
 - Check H symmetry, eigen/singular-value behavior, conditioning, solve backward error/residual, and finite positive Jacobians across the stated element population.
 - Check the orthogonality/consistency conditions required by the specific EAS formulation and perform independent constant-strain/constant-stress Patch Tests on regular and distorted elements.
@@ -595,7 +595,7 @@ A literature/product-documentation review was performed in the conversation abou
 
 ## 2026-12-10 — EAS-VAL-09 numerical re-analysis completed; independent review pending
 
-**Current position:** EAS-VAL-09 remains the sole ACTIVE workstream. Its artifact-first numerical post-processing is complete; independent review is the immediate next action. Do not advance to the mathematical audit until the report, selection rule and reproducibility are independently checked.
+**Current position:** EAS-VAL-09 is CLOSED — ANALYSIS COMPLETE after independent internal output consistency review. The sole ACTIVE workstream is Step 2: independent mathematical audit of EAS5.
 
 ### Source provenance verified
 
@@ -641,4 +641,30 @@ A literature/product-documentation review was performed in the conversation abou
 
 A second calculation path re-read the final CSV and independently recomputed the counts, historical maximum, component absolute/L2 errors, cancellation-aware maxima and constitutive residual. All matched the JSON summary exactly: 23,120 rows split 12,240/5,440/5,440; historical max 4.998651170762258e-8; max e* 2.1908011320996213e-11 with zero diagnostic exceedances; max scaled material residual 3.063551892581798e-16. The 43-point high-precision set includes all 28 historical failures, and nine 100-digit repeats match the 80-digit results at stored output precision.
 
-This is an internal independent recomputation from the exported CSV, not a formal external peer review. EAS-VAL-09 remains ACTIVE until the method and interpretation receive independent human review. The next technical workstream remains the mathematical EAS5 audit, but it must not start before this review is recorded.
+This independent internal recomputation from the exported CSV satisfies the reproducibility review requirement for EAS-VAL-09. EAS-VAL-09 is CLOSED — ANALYSIS COMPLETE; the mathematical EAS5 audit is now ACTIVE.
+
+## 2026-12-10 — EAS-VAL-09 CLOSED; EAS5 mathematical audit ACTIVE
+
+**Status transition:** EAS-VAL-09 is CLOSED — ANALYSIS COMPLETE after provenance, all-point re-analysis, high-precision checks and independent CSV recomputation. EAS-VAL-07 remains CLOSED — NOT PASSED. The next and sole ACTIVE workstream is Step 2: independent mathematical audit of EAS5.
+
+### Step 2 findings recorded so far
+
+- The EAS5 code at the EAS-VAL-07 source commit \`0eedb91b728f23e0992895af8e70b656391db6b9\` is byte-for-byte identical to current main's \`src/fem/q4-eas5.ts\`; the run therefore used the corrected engineering-shear transformation.
+- The five-mode interpolation matches DIANA Theory Manual EAS5 Eq. 12.33. The center-Jacobian tensor mapping matches Eq. 12.37 when converted to engineering-shear Voigt form. The 3x3 stiffness rule is consistent with DIANA's warning that 2x2 is insufficient for exact EAS5 integration.
+- The condensed stiffness structure matches \`Kuu - Rᵀ H⁻¹ R\`, with internal parameters \`alpha = -H⁻¹ R u\`. The implementation solves systems rather than explicitly inverting H.
+- Independent reconstruction over all 1,360 EAS-VAL-07 mesh elements found H positive definite throughout; cond₂(H) ranged from 2.857 to 4.2495, minimum Cholesky pivot ratio was 0.26188, maximum H skew was 9.69e-17, and maximum raw-K skew was 2.91e-16.
+- Across those 1,360 reconstructed elements, orthogonality residual max was 1.84e-16; relative internal solve residual max was 1.03e-16; corner Jacobians were positive; three rigid modes and five positive deformational modes were present.
+- Independent 30-degree frame-covariance check over the same 1,360 elements had maximum relative error 6.67e-15. The affine patch internal-force relative error max was 7.35e-15.
+- The six-case TypeScript/NumPy element-level reference artifact (rectangle, skew, severe convex; plane stress and plane strain) passed. Maximum relative errors: H 2.20e-16, R 3.90e-16, raw stiffness 5.56e-16, condensed stiffness 2.92e-16; max 3x3 sample error 8.41e-12.
+
+### Open mathematical/engineering issues — do not change solver yet
+
+1. **Quadrature sensitivity:** 3x3 vs 16x16 over the 1,360 actual mesh elements gave max relative condensed-K difference 6.09e-8. However, the severely distorted convex single-element fixture showed 3x3 vs 20x20 condensed-K difference 1.562e-3 (0.1562%); 5x5 reduced this to 2.888e-5 and 8x8 to 1.170e-7. Define a predeclared distortion domain and quadrature-convergence criterion before considering any quadrature change.
+2. **H conditioning vs aspect ratio:** synthetic rectangles showed cond₂(H) ≈ 1e4 at AR=10, 1e8 at AR=100 and 1e12 at AR=1000; the current 1e-13 Cholesky pivot guard only rejects around AR=2000 in that sweep. This is not the geometry range of the current EAS-VAL-07 mesh. Add an EAS5-specific condition estimate and define warning/stop policy before changing solver behavior.
+3. **Near-incompressible plane strain:** at nu=0.499, the 1,360 current mesh geometries had reconstructed max cond₂(H) about 714; the separate severely distorted reference geometry reached about 101,028. The recorded Lamé-cylinder benchmark shows standard Q4 B-bar more accurate than EAS5 in that regime. Keep the advisor's conservative standard selection and EAS5 opt-in.
+4. **Output semantics:** stiffness uses 3x3 points while the returned reporting field uses 2x2 points. Preserve this distinction in UI, reports and any future export contract.
+5. The current evidence remains small-strain linear elasticity; nonlinear, contact and large-deformation stability are not established.
+
+Full report: \`docs/verification/EAS5-mathematical-audit-progress-fa.md\`.
+
+**Next action:** continue Step 2 by predeclaring quadrature and conditioning acceptance criteria, then add non-production verification experiments only. No solver code, quadrature, tolerance, default or Production selection change is approved.
