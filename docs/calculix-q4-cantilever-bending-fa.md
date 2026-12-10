@@ -345,7 +345,7 @@ Workflow عمومی CI شمارهٔ [48438663715](https://github.com/kalaghkocho
 
 اسکریپت مستقل `run_opensees_q4_plane_stress_reference.py` همان مدل 4×2 تیر یک‌سرگیردار را مستقیماً از JSON مرجع TypeScript خواند و با OpenSeesPy 3.8.0، المان `FourNodeQuad` و Plane Stress حل کرد. چهار نقطه‌ی گاوس (2\times2) در هر المان، با مختصات فیزیکی و شناسه‌ی المان، مستقیماً با نقاط Q4 تایپ‌اسکریپت تطبیق داده شدند.
 
-<badge color="success">PASS — 264/264 مقایسه</badge>
+**PASS — 264/264 مقایسه**
 
 | شاخص | نتیجه |
 |---|---:|
