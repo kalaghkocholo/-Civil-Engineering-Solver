@@ -105,6 +105,15 @@ def integrate(nodes: np.ndarray, nu: float, formulation: str, order: int):
     strain_energy = 0.5 * float(U_TEST @ Ke @ U_TEST)
     internal_force = Ke @ U_TEST
     residual = H @ alpha + R @ U_TEST
+    # Compare recovered stress at identical parent-space points for every rule.
+    report_points = [-1.0 / math.sqrt(3.0), 1.0 / math.sqrt(3.0)]
+    stress_samples = []
+    for xi in report_points:
+        for eta in report_points:
+            B, _ = compatible_B(nodes, xi, eta)
+            G = enhanced_G(nodes, xi, eta)
+            stress_samples.append(D @ (B @ U_TEST + G @ alpha))
+    stress_samples = np.asarray(stress_samples)
     eta_back = np.linalg.norm(residual) / (
         np.linalg.norm(H, 2) * np.linalg.norm(alpha) + np.linalg.norm(R @ U_TEST)
     )
@@ -113,6 +122,7 @@ def integrate(nodes: np.ndarray, nu: float, formulation: str, order: int):
     return {
         "Kuu": Kuu, "H": H, "R": R, "Ke": Ke, "alpha": alpha,
         "energy": strain_energy, "internal_force": internal_force,
+        "stress_samples_2x2": stress_samples,
         "condition_H_2": float(np.linalg.cond(H, 2)),
         "min_eigenvalue_H": float(eig[0]),
         "pivot_ratio": pivot_ratio,
@@ -194,6 +204,8 @@ def main():
             )
             reference_order = 20
             reference_converged = ref16_20 <= 1e-10
+            d20_24 = None
+            d24_32 = None
             if not reference_converged:
                 d20_24 = max(
                     relnorm(rows["20"]["Ke"], rows["24"]["Ke"]),
@@ -228,6 +240,9 @@ def main():
                         max(abs(reference["energy"]), np.finfo(float).tiny),
                     "relative_internal_force_error_to_reference": relnorm(item["internal_force"], reference["internal_force"]),
                     "relative_alpha_error_to_reference": relnorm(item["alpha"], reference["alpha"]),
+                    "relative_stress_error_to_reference_at_common_2x2_points": relnorm(
+                        item["stress_samples_2x2"], reference["stress_samples_2x2"]
+                    ),
                     "condition_H_2": item["condition_H_2"],
                     "pivot_ratio": item["pivot_ratio"],
                     "backward_residual": item["backward_residual"],
@@ -240,6 +255,8 @@ def main():
                 "reference_order": reference_order,
                 "reference_converged": reference_converged,
                 "reference_16_vs_20_max_relative_difference": ref16_20,
+                "reference_20_vs_24_max_relative_difference": d20_24,
+                "reference_24_vs_32_max_relative_difference": d24_32,
                 "quadrature_results": summaries
             })
     payload = {
