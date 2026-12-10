@@ -159,3 +159,66 @@ For this regular rectangular cantilever family, Pian–Sumihara and EAS5 produce
 The cantilever rows now record the actual `elementFormulation` returned by the solver, and both the default and production evidence tests assert that the three result groups correspond to `standard`, `pian-sumihara`, and `eas5`. This makes the formulation identity auditable in the emitted JSON rather than inferred only from the parent report field.
 
 The reference limitation remains unchanged: Timoshenko is a one-dimensional beam approximation. These percentages are diagnostic errors relative to that approximation; they do not isolate shear locking from end effects, discretization error, or differences between 1D and 2D continuum mechanics. No formulation is promoted to the global default by this result.
+
+
+## Post-correction EAS5 locking evidence — 2026-12-10
+
+The dedicated study was rerun after the engineering-shear transformation correction:
+
+- Workflow: [48450050894](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48450050894)
+- Artifact: [16355548790](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48450050894/artifacts/16355548790)
+- Tested commit: 4baeb60d2839e9f7eaa1b8848c7ff3fcdeafe447
+- Result: success; one dedicated evidence test passed.
+
+### Cook membrane — corrected EAS5 vs Pian–Sumihara
+
+Relative midpoint displacement error against the same Cook reference:
+
+| Mesh divisions | Standard Q4 | Pian–Sumihara | Corrected EAS5 |
+|---:|---:|---:|---:|
+| 2 | 50.5714% | 11.8314% | 12.1669% |
+| 4 | 23.6396% | 3.9322% | 3.9537% |
+| 8 | 7.8660% | 1.1476% | 1.1490% |
+| 16 | 2.2274% | 0.3376% | 0.3377% |
+| 24 | 1.0457% | 0.1683% | 0.1683% |
+| 30 | 0.6898% | 0.1142% | 0.1143% |
+
+After correction, EAS5 and Pian–Sumihara are very close on all six Cook meshes. The former pre-correction EAS5 advantage is not present.
+
+### Cantilevers — finest tested mesh per slenderness
+
+Reference is the one-dimensional Timoshenko beam approximation; these are diagnostic comparisons, not exact two-dimensional elasticity errors.
+
+| \(L/H\) | Standard Q4 error | Pian–Sumihara error | Corrected EAS5 error |
+|---:|---:|---:|---:|
+| 5 | 3.1196% | 0.6728% | 0.6728% |
+| 10 | 2.7809% | 0.2970% | 0.2970% |
+| 20 | 2.6316% | 0.1389% | 0.1389% |
+| 50 | 2.5479% | 0.0533% | 0.0533% |
+
+For the tested structured cantilevers, corrected EAS5 and Pian–Sumihara tip deflections are effectively identical to the displayed precision.
+
+### Lamé cylinder — near-incompressible plane strain, \(\nu=0.499\)
+
+Relative displacement error at the inner/outer radial boundaries:
+
+| Radial divisions | Standard Q4 B-bar | Pian–Sumihara | Corrected EAS5 |
+|---:|---:|---:|---:|
+| 4 | 0.6366% / 0.6356% | 1.2474% / 1.2455% | 1.2509% / 1.2490% |
+| 8 | 0.1610% / 0.1607% | 0.3213% / 0.3209% | 0.3216% / 0.3211% |
+| 16 | 0.0404% / 0.0403% | 0.0810% / 0.0808% | 0.0810% / 0.0809% |
+| 24 | 0.0179% / 0.0179% | 0.0360% / 0.0360% | 0.0360% / 0.0360% |
+
+For this near-incompressible plane-strain fixture, standard Q4 with B-bar is about twice as accurate in radial displacement as EAS5 and Pian–Sumihara. This supports the advisor's conservative rule to prefer the B-bar path for near-incompressible plane strain; it does not prove a universal ranking for all geometries or quantities of interest.
+
+### Solver behavior observed
+
+At finer cylinder meshes, the IC(0) preconditioner failed its positivity checks for Pian–Sumihara and EAS5 after diagonal-shift retries, and the current solver fell back to Jacobi-preconditioned CG. Residuals, force balance and moment balance remained within the study's accepted bounds. This is evidence of the current fallback path, not a claim that IC(0) is universally unsuitable. The desired future direct-solver fallback policy remains a separate solver workstream; no solver change was made here.
+
+### Current interpretation
+
+- Corrected EAS5 and Pian–Sumihara are nearly identical in the tested Cook and cantilever displacement measures.
+- In the near-incompressible Lamé cylinder, standard Q4 B-bar is more accurate than either alternative.
+- These results support case-dependent formulation selection, not automatic promotion of EAS5.
+- Standard Q4 remains the default. EAS5 and Pian–Sumihara remain explicit experimental options.
+- The earlier EAS5 values in the historical sections are superseded by this post-correction evidence.
