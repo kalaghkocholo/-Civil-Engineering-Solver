@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { PlaneStressQ4Model } from "../../domain/model";
+import type { Node2D, PlaneStressQ4Model } from "../../domain/model";
+import { computeQ4EAS5ElementMatrices, evaluateQ4EAS5StateAtNaturalPoint } from "../q4-eas5";
 import { solveQ4_2DSparse } from "../plane-stress-q4-sparse";
 
 declare const process: { env: Record<string, string | undefined> };
@@ -91,8 +92,9 @@ function summarize(model: PlaneStressQ4Model, elementFormulation: "standard" | "
       element: element.id,
       integrationPoints: state.integrationPoints.map(point => ({
         xi: point.xi, eta: point.eta, determinantJ: point.determinantJ,
-        stress: { sx: point.stress.sx, sy: point.stress.sy, txy: point.stress.txy },
-        strain: { ex: point.strain.ex, ey: point.strain.ey, gammaXY: point.strain.gammaXY }
+        stress: { sx: point.stress.sx, sy: point.stress.sy, txy: point.stress.txy, sz: point.stress.sz },
+        strain: { ex: point.strain.ex, ey: point.strain.ey, gammaXY: point.strain.gammaXY },
+        vonMises: point.vonMises
       }))
     };
   });
@@ -120,6 +122,70 @@ function summarize(model: PlaneStressQ4Model, elementFormulation: "standard" | "
     nodeOrder: model.nodes.map(node => node.id),
     supportOrder: model.supports.map(support => support.node),
     loadResultant: model.loads.reduce((sum, load) => ({ fx: sum.fx + load.fx, fy: sum.fy + load.fy }), { fx: 0, fy: 0 })
+  };
+}
+
+const gauss3 = [-Math.sqrt(3 / 5), 0, Math.sqrt(3 / 5)];
+
+function buildGauss9Reference(model: PlaneStressQ4Model, eas5: ReturnType<typeof summarize>, caseId: string) {
+  const nodeById = new Map(model.nodes.map(node => [node.id, node]));
+  const reportedByElement = new Map(eas5.gaussPointFields.map(element => [element.element, element]));
+  const elements = model.elements.map(element => {
+    const nodes = element.nodes.map(nodeId => {
+      const node = nodeById.get(nodeId);
+      if (!node) throw new Error(`Missing node ${nodeId} for ${element.id}.`);
+      return node;
+    }) as [Node2D, Node2D, Node2D, Node2D];
+    const displacement = nodes.flatMap(node => {
+      const value = eas5.displacement.find(item => item.node === node.id);
+      if (!value) throw new Error(`Missing displacement for ${node.id}.`);
+      return [value.ux, value.uy];
+    }) as [number, number, number, number, number, number, number, number];
+    const matrices = computeQ4EAS5ElementMatrices(nodes, material, "plane-stress");
+    const stiffness3x3 = gauss3.flatMap(xi => gauss3.map(eta =>
+      evaluateQ4EAS5StateAtNaturalPoint(nodes, matrices, displacement, material, xi, eta, "plane-stress")
+    ));
+    const reporting2x2 = reportedByElement.get(element.id);
+    if (!reporting2x2 || reporting2x2.integrationPoints.length !== 4) {
+      throw new Error(`Missing 2x2 EAS5 reporting state for ${element.id}.`);
+    }
+    const direct2x2 = reporting2x2.integrationPoints.map(point =>
+      evaluateQ4EAS5StateAtNaturalPoint(
+        nodes, matrices, displacement, material, point.xi, point.eta, "plane-stress"
+      )
+    );
+    for (let i = 0; i < direct2x2.length; i++) {
+      const recovered = reporting2x2.integrationPoints[i];
+      for (const [actual, expected] of [
+        [direct2x2[i].strain.ex, recovered.strain.ex],
+        [direct2x2[i].strain.ey, recovered.strain.ey],
+        [direct2x2[i].strain.gammaXY, recovered.strain.gammaXY],
+        [direct2x2[i].stress.sx, recovered.stress.sx],
+        [direct2x2[i].stress.sy, recovered.stress.sy],
+        [direct2x2[i].stress.txy, recovered.stress.txy]
+      ]) {
+        if (Math.abs(actual - expected) > 1e-10 * Math.max(1, Math.abs(expected))) {
+          throw new Error(`Direct/recovered 2x2 EAS5 field mismatch for ${element.id}.`);
+        }
+      }
+    }
+    return {
+      id: element.id,
+      nodes: nodes.map(node => ({ id: node.id, x: node.x, y: node.y })),
+      displacement,
+      reporting2x2: reporting2x2.integrationPoints,
+      direct2x2,
+      stiffness3x3
+    };
+  });
+  return {
+    schemaVersion: 1,
+    caseId,
+    formulation: "plane-stress",
+    material,
+    gaussRule3: gauss3,
+    gaussRule2: [-1 / Math.sqrt(3), 1 / Math.sqrt(3)],
+    elements
   };
 }
 
@@ -163,6 +229,9 @@ describe("EAS5 mesh convergence against independent OpenSeesPy FourNodeQuad", ()
 
       if (process.env.EAS5_MESH_CONVERGENCE_EMIT === "1") {
         console.log("EAS5_MESH_CONVERGENCE_JSON " + JSON.stringify(reference));
+      }
+      if (process.env.EAS5_MESH_GAUSS9_EMIT === "1") {
+        console.log("EAS5_MESH_GAUSS9_JSON " + JSON.stringify(buildGauss9Reference(model, eas5, caseId)));
       }
     }
   );
