@@ -55,7 +55,7 @@ jobs:
           test -s artifacts/q4-locking/eas5-multi-patch-typescript-reference.json
           test -s artifacts/q4-locking/eas5-nonaffine-typescript-reference.json
           test -s artifacts/q4-locking/eas5-mesh-convergence-typescript-reference.jsonl
-          python -m pip install --disable-pip-version-check numpy==2.2.3 openseespy==3.7.1.2
+          python -m pip install --disable-pip-version-check numpy==2.2.3 openseespy==3.8.0.0
           python verification/eas5/verify_eas5_element_reference.py \
             --typescript-json artifacts/q4-locking/eas5-typescript-reference.json \
             --output artifacts/q4-locking/eas5-independent-reference-summary.json
