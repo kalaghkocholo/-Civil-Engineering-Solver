@@ -34,9 +34,22 @@ Repository references:
 - [README](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/blob/main/README.md)
 - [Code baseline commit](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/8520ac8069dde0b024bb4351029934c65bdfa8ed)
 
-## 3. Active workstream — External CalculiX cross-check (RUST-EXT-04)
+## 3. Active workstream — EAS-VAL-06 (independent Gauss-point field comparison)
 
-**Status: ACTIVE as the next verification step after RUST-QOI-03 closed on 2026-12-09.**
+**Status: ACTIVE by the user's latest priority decision on 2026-12-10.** EAS-VAL-06 is the sole active workstream. EAS5 remains experimental/opt-in; standard Q4 remains the production baseline. No production solver, formulation, quadrature, tolerance or default changes are authorized.
+
+- Baseline `main` at activation: `9caff73ec1b08e5c80dae35f9455092410934275`.
+- EAS-VAL-05 is closed; dedicated OpenSeesPy workflow `48517116368` succeeded (artifact `16390591422`). Supplemental self-convergence run `48517623508` also succeeded (artifact `16390337063`).
+- General CI `48517624124` failed only at the paused Sketch test; TypeScript validation passed and the production bundle was skipped. This is separate from EAS numerical evidence.
+- Current task: extract OpenSeesPy FourNodeQuad material stress/strain at all four integration points; confirm point order and component convention; compare standard Q4 fields at coordinate-matched points; then report EAS5 field differences without requiring equality.
+- Predeclared standard-Q4 field gate: aggregated relative L2 error `<= 1e-7` separately for stress and strain. EAS5 results are descriptive, not an equality gate. Match by `(xi, eta)`, never by array index.
+- Preserve all raw point values and signed component differences in JSON/CSV artifacts. Do not modify production solver code or relax any existing tolerance.
+
+## 4. Queued workstream — External CalculiX cross-check (RUST-EXT-04)
+
+**Status: QUEUED / PAUSED by the same priority decision.** Its parser, isotropic CPS4 bending discrepancy, orthotropic diagnostics, and unfinished investigations remain open; no findings are discarded or marked complete.
+
+### RUST-EXT-04 investigation record (paused; retain all evidence)
 
 TypeScript remains the production/reference solver. Rust/WASM remains experimental and opt-in; no production default, solver selection policy or qualification claim is changed by the completed differential tests.
 
@@ -70,7 +83,7 @@ TypeScript remains the production/reference solver. Rust/WASM remains experiment
 - General CI run [48381400513](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48381400513) on the earlier code SHA had successful TypeScript validation, but the Vitest suite ended with 112 test files passed, 1 failed and 11 skipped. A fresh general CI run [48383902700](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48383902700) is testing the CalculiX changes; TypeScript validation has passed and the test stage is still in progress at last check.
 - The only failure was `src/sketch/schema.test.ts`, test `requires explicit review even when recognition confidence is high`: expected `ENTITY_REVIEW_REQUIRED`, but the validator returned an empty issue list. This is in the paused Sketch workstream, not Rust/Q4. Do not silently change Sketch while it is paused; record this as an independent repository CI issue.
 
-### RUST-EXT-04B — Cantilever bending with nonuniform stress (IN PROGRESS)
+### RUST-EXT-04B — Cantilever bending with nonuniform stress (PAUSED / QUEUED)
 
 - Added `src/fem/benchmarks/calculix-q4-cantilever-bending.test.ts` with an independent 4×2 Q4 cantilever fixture: 15 nodes, 8 elements, E=210 GPa, nu=0.3, a 2.0 m × 0.5 m domain, left-edge clamping and a 1,000 N downward nodal load distributed over the right edge. The test verifies a nonuniform signed sigma_x field, equilibrium and emits the same TypeScript reference payload as the affine patch.
 - Updated `.github/workflows/calculix-q4-cross-engine.yml` to run the affine patch and cantilever cases separately and preserve distinct CalculiX input/output/reference/summary files. The Python runner accepts a validated job name and stores per-case evidence without overwriting the affine case.
@@ -90,7 +103,7 @@ TypeScript remains the production/reference solver. Rust/WASM remains experiment
 - Next active action: sensitivity study of nu13/nu23 and G13/G23, then thickness/mesh sensitivity. Keep the standard isotropic CPS4 mismatch open, preserve all tolerances, and do not modify the Civil production solver.
 - Current conclusion: the simple finite-thickness hypothesis is insufficient. The nonuniform-stress case remains OPEN / NOT PASSED. Next isolate the discrepancy by checking CalculiX CPS4 expansion/constraint behavior and the Civil Q4 element stiffness against an independently assembled single-element or patch-level stiffness matrix. Inspect the complete displacement, reaction, stress and strain fields after the comparison harness is made diagnostic (collect all differences rather than stopping at the first mismatch). Do not modify production solver behavior or relax tolerances to force a pass.
 
-### RUST-EXT-04C — Orthotropic diagnostic material sensitivity (ACTIVE / RUNNING)
+### RUST-EXT-04C — Orthotropic diagnostic material sensitivity (PAUSED / QUEUED)
 
 - Added `scripts/benchmarks/calculix-cps4-orthotropic-sensitivity.py` on main. It reuses the existing matched CalculiX runner and TypeScript 4×2 cantilever reference; it does not change Civil production code or the existing comparison tolerances.
 - The 10-case matrix includes the baseline, one-factor changes to `nu13/nu23` (1e-4, 1e-2, 1e-1), one-factor changes to `G13/G23` (1, 1e4, 1e8 Pa), one coupled case, and two asymmetric cases. In-plane `E1/E2/E3`, `nu12`, and `G12` remain fixed to the TypeScript reference material.
@@ -123,7 +136,7 @@ TypeScript remains the production/reference solver. Rust/WASM remains experiment
 The already-committed sketch roadmap and isolated schema files remain in the repository. No further Sketch implementation, integration or solver connection is to proceed until the user explicitly reactivates that workstream. The isolated failing Sketch test in general CI is recorded above; do not change or delete the existing Sketch files without explicit user instruction.
 ## 5. Completed workstream — L-shape stress-fit study
 
-**Status: DONE for the three originally planned studies, completed on 2026-12-09 by explicit user priority decision.** The L-shape workstream is no longer ACTIVE; the external CalculiX Q4 cross-check (RUST-EXT-04) is now the single ACTIVE workstream.
+**Status: DONE for the three originally planned studies, completed on 2026-12-09 by explicit user priority decision.** The L-shape workstream is no longer ACTIVE; the external CalculiX Q4 cross-check (RUST-EXT-04) was subsequently active but is now QUEUED / PAUSED by the 2026-12-10 user priority decision; EAS-VAL-06 is the single ACTIVE workstream.
 
 Known recent repository work:
 - Commits `7bc24c54d8bba0ebb8d9f42244fb97814b3170ba`, `1dd25be1e2aaecf6322a664dea2023307f676bd1`, and `8520ac8069dde0b024bb4351029934c65bdfa8ed` refine the L-shape near-corner stress-fit evidence and add/assert a background-adjusted power-law fit.
@@ -466,3 +479,6 @@ u=0.3,t=0.01\,m), (epsilon_{xx}=10^{-4},epsilon_{yy}=-2\times10^{-5},\gamma_{xy}
 - General CI [48517624124](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48517624124) completed **FAIL**: TypeScript validation passed; 120 test files passed, 1 failed, 11 skipped; 818 tests passed, 1 failed, 11 skipped. The sole failure is the paused Sketch test `src/sketch/schema.test.ts > requires explicit review even when recognition confidence is high` (expected `ENTITY_REVIEW_REQUIRED`, received an empty issue list). Production bundle was skipped. Do not modify the paused Sketch path in EAS5 work.
 - **EAS-VAL-05: DONE / VERIFIED** for the eight stated Plane Stress mesh cases on the successful dedicated run above. No Production solver logic, formula, quadrature, tolerance, default, solver selection policy, capacity limit or registry was changed. EAS5 remains experimental/opt-in; standard Q4 remains the Production baseline.
 - **Next and only ACTIVE workstream: EAS-VAL-06 — independent Gauss-point stress/strain field comparison.** On the same cantilever meshes, first establish OpenSeesPy integration-point output ordering and component conventions; compare standard Q4 against OpenSeesPy, then report EAS5 field differences without forcing equality. No Production changes or EAS5 promotion.
+
+
+- 2026-12-10: By the user's explicit continuation/priority decision, EAS-VAL-06 became the sole ACTIVE workstream. RUST-EXT-04 was moved to QUEUED / PAUSED without discarding its unresolved CalculiX findings. EAS-VAL-05 evidence was rechecked: workflow 48517116368 and supplemental 48517623508 succeeded; general CI 48517624124 failed only at the separate paused Sketch test. EAS-VAL-06 acceptance criteria and direct OpenSeesPy Gauss-point extraction were predeclared in the EAS roadmap. No production solver code or defaults changed.
