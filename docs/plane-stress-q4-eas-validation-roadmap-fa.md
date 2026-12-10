@@ -1,7 +1,7 @@
 # نقشه‌راه تثبیت Plane Stress، بهبود Q4 و اعتبارسنجی EAS
 
 تاریخ ثبت: 2026-12-10  
-وضعیت: **EAS-VAL-06 برای دامنه‌ی تعریف‌شده بسته شد؛ workstream بعدی هنوز تعیین نشده است**  
+وضعیت: **EAS-VAL-06 بسته شد؛ EAS-VAL-07 فعال است**  
 مخزن: `kalaghkocholo/-Civil-Engineering-Solver`  
 شاخهٔ مجاز: `main` בלבד
 
