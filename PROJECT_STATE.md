@@ -781,3 +781,31 @@ Build an independent multi-element boundary-value/refinement study with quadratu
 INPUT-00 is complete only when the versioned input document contract, coordinate-space rules, raw-source preservation, provenance, revision semantics, compatibility/migration strategy and acceptance tests are specified against the actual project storage/domain types.
 
 **Next single action:** inspect the existing `src/sketch/schema.ts`, project persistence/export-import contracts and domain model together; then propose a backward-compatible `InputWorkspaceDocument` contract and traceability map. Do not build the canvas or AI recognition before this contract is reviewed. Continue on `main` only; no branches. No solver code, numerical defaults, EAS5 settings or production routing are changed.
+
+
+## 2026-12-11 — INPUT-00 repository audit and contract proposal
+
+**INPUT-00 remains the sole ACTIVE workstream.** The current `main` head before this handoff update is `8487a0a152949dfc3d47a48847a4f9df9316ae69`.
+
+### Read-only audit completed
+- `src/project.ts`: solver project format `CESPROJ`, schema versions 1–4, 20 MB import cap; parser validates solver-domain models and should not be overloaded with raw multimodal canvas content.
+- `src/project-storage.ts`: IndexedDB database `civil-engineering-solver`, DB version 1, object store `projects`; save/load always round-trip through `parseProjectJson`.
+- `src/domain/model.ts`: canonical solver domain types use SI engineering coordinates and physical units; these are not canvas coordinates.
+- `src/sketch/schema.ts`: current SketchDocument assumes 2D Cartesian coordinates in metres, source image is optional inline data URL, and recognition provenance is stroke-oriented. Engineering entity types are currently a limited 2D structural set.
+- `src/App.tsx`: no integrated freeform canvas entry point was verified; current UI is organized around solver workspaces/forms.
+- Existing project storage and solver model validation are useful foundations but are not the right container for arbitrary raw canvas strokes, handwriting, images, PDFs, tables and graphs.
+
+### Proposed contract
+Detailed proposal is recorded in Section 11 of `docs/civil-input-system-requirements-fa.md`:
+- a versioned `InputWorkspaceDocument` independent from `ProjectDocument`;
+- logical canvas coordinates distinct from screen pixels and SI engineering coordinates;
+- generic canvas items so the UI does not force the user to preselect text/graph/table/sketch categories;
+- large binary assets stored separately from the JSON document;
+- source evidence/provenance generalized beyond stroke IDs;
+- input-document revisions and engineering-model revisions kept distinct;
+- old `ProjectDocument` and `SketchDocument` schema v1 remain readable through explicit compatibility/migration tests.
+
+This is a proposal, not implemented code. No source code or numerical solver code was changed in this workstream.
+
+### Next single action
+Review/approve the proposed versioned input contract, then implement only the contract types, deterministic validation and migration/serialization tests. The canvas UI is INPUT-01 and must wait until INPUT-00 contract tests pass. Do not start AI/OCR/model recognition yet.
