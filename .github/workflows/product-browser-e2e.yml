@@ -6,6 +6,8 @@ on:
     paths:
       - ".github/workflows/product-browser-e2e.yml"
       - "scripts/e2e/product-smoke.mjs"
+      - "scripts/e2e/input-workspace.mjs"
+      - "src/input/**"
       - "src/App.tsx"
       - "src/PlaneStressWorkspace.tsx"
       - "src/PlaneStressQ4Workspace.tsx"
@@ -70,5 +72,7 @@ jobs:
           path: |
             product-browser-e2e.json
             product-browser-e2e.png
+            input-workspace-e2e.json
+            input-workspace-e2e.png
           if-no-files-found: warn
           retention-days: 30
