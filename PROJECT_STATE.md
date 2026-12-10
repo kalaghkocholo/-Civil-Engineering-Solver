@@ -442,3 +442,27 @@ u=0.3,t=0.01\,m), (epsilon_{xx}=10^{-4},epsilon_{yy}=-2\times10^{-5},\gamma_{xy}
 - Report: `docs/eas5-nonaffine-boundary-value-fa.md`.
 - No Production solver logic, formula, quadrature, tolerance, default, solver selection policy, or registry was changed. EAS5 remains experimental/opt-in; standard Q4 remains the Production baseline. This is independent numerical Verification, not experimental Validation or general EAS5 qualification.
 - **EAS-VAL-04 is closed for the stated fixture. Next and only active workstream: EAS-VAL-05 — mesh refinement and independent 2D reference for the non-affine problem.** Repeat the loaded boundary-value fixture across matched regular/distorted mesh levels; compare EAS5 and standard Q4 against an independent 2D reference (OpenSeesPy/FourNodeQuad) using predeclared QoIs, compatible loads/supports, energy and convergence. Keep it verification-only; no Production promotion or default changes.
+
+
+## 2026-12-10 — EAS-VAL-05 mesh convergence and OpenSeesPy cross-engine verification
+
+- EAS-VAL-05 fixture: linear-elastic Plane Stress cantilever, L=2 m, H=1 m, thickness=0.02 m, E=210 GPa, nu=0.3; left edge fully clamped; consistent nodal equivalent of a uniform downward right-edge load, total -39,000 N.
+- Meshes: regular and smoothly distorted coordinate mappings; four levels 4×2, 8×4, 16×8 and 32×16. Eight models total; each solved in TypeScript with standard Q4 and EAS5. The 32×16 case has 561 nodes / 1,122 nodal DOFs and uses the existing sparse-direct Q4 solver; no solver capacity or production limit was changed.
+- Independent reference: OpenSeesPy 3.8.0.0, FourNodeQuad, ElasticIsotropic, PlaneStress. Same node coordinates, CCW connectivity, thickness, prescribed supports and nodal load vectors. The reference reports all nodal displacements, support reactions, strain energy, force balance and moment balance.
+- Dedicated workflow [48517116368](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48517116368) completed **SUCCESS**; artifact [16390591422](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48517116368/artifacts/16390591422). Its TypeScript + OpenSeesPy comparison step passed all 8 models and all defined gates.
+- Standard Q4 TypeScript vs OpenSeesPy maximum relative errors across all 8 models: nodal displacement L2 2.83e-13; support reactions L2 3.19e-13; strain energy 2.67e-13.
+- EAS5 vs same-mesh OpenSeesPy nodal displacement L2 relative differences:
+  - regular 4×2 / 8×4 / 16×8 / 32×16: 10.342%, 2.771%, 0.736%, 0.198%.
+  - distorted 4×2 / 8×4 / 16×8 / 32×16: 11.685%, 3.209%, 0.853%, 0.228%.
+- EAS5 energy relative differences to same-mesh OpenSeesPy:
+  - regular: 10.268%, 2.759%, 0.7346%, 0.1976%.
+  - distorted: 11.614%, 3.204%, 0.8534%, 0.2279%.
+- EAS5 self-convergence against its own 32×16 solution was monotonic over the four tested levels. Tip displacement relative differences: regular 3.765% → 1.213% → 0.299% → 0; distorted 3.031% → 0.966% → 0.244% → 0. Energy relative differences: regular 4.197% → 1.362% → 0.337% → 0; distorted 3.481% → 1.101% → 0.279% → 0.
+- Finest OpenSeesPy reference tip displacement / energy: regular -3.4897090e-4 m / 6.8402505 J; distorted -3.4893260e-4 m / 6.8395976 J. Finest EAS5: regular -3.4963543e-4 m / 6.8537699 J; distorted -3.4970255e-4 m / 6.8551869 J.
+- Interpretation is fixture-specific: EAS5 was closer to the finest OpenSees reference than standard Q4 on the coarser meshes in this cantilever, and its own QoIs converged monotonically in the tested sequence. At 32×16 EAS5 remains about 0.19–0.22% from the OpenSees/Q4 reference. This does not establish universal superiority or exact equivalence.
+- Scope boundary: Plane Stress only; no Gauss-point stress/strain field comparison in EAS-VAL-05; 32×16 OpenSeesPy result is a numerical fine-mesh reference, not a closed-form analytical solution.
+- Report: `docs/eas5-mesh-convergence-opensees-fa.md`.
+- Supplemental workflow [48517623508](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48517623508) adds same-formulation self-convergence fields to the artifact summary; it was still in progress at the time of this state update. Do not claim its overall workflow status until checked.
+- General CI [48517624124](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48517624124) was still in unit/integration at the time of this state update; TypeScript validation passed. Do not claim overall CI success until checked.
+- **EAS-VAL-05: DONE / VERIFIED** for the eight stated Plane Stress mesh cases on the successful dedicated run above. No Production solver logic, formula, quadrature, tolerance, default, solver selection policy, capacity limit or registry was changed. EAS5 remains experimental/opt-in; standard Q4 remains the Production baseline.
+- **Next and only ACTIVE workstream: EAS-VAL-06 — independent Gauss-point stress/strain field comparison.** On the same cantilever meshes, first establish OpenSeesPy integration-point output ordering and component conventions; compare standard Q4 against OpenSeesPy, then report EAS5 field differences without forcing equality. No Production changes or EAS5 promotion.
