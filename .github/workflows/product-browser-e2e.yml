@@ -64,6 +64,10 @@ jobs:
         env:
           BASE_URL: http://127.0.0.1:4174
         run: node scripts/e2e/product-smoke.mjs
+      - name: Run freeform input browser end-to-end checks
+        env:
+          BASE_URL: http://127.0.0.1:4174
+        run: node scripts/e2e/input-workspace.mjs
       - name: Upload browser evidence
         if: always()
         uses: actions/upload-artifact@v4
