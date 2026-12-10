@@ -1,6 +1,6 @@
 :root{color-scheme:dark}
 .input-workspace{min-height:100vh;background:#101923;color:#e5edf1;padding:0 0 34px;font-family:Inter,system-ui,-apple-system,sans-serif}
-.input-header{min-height:66px;padding:12px clamp(12px,3vw,34px);display:flex;align-items:center;gap:18px;border-bottom:1px solid #293946;background:#121e29}
+.input-header{height:auto;min-height:66px;padding:12px clamp(12px,3vw,34px);display:flex;align-items:center;gap:18px;border-bottom:1px solid #293946;background:#121e29}
 .input-back{display:inline-flex;align-items:center;gap:7px;background:transparent;border:1px solid #344a56;border-radius:6px;padding:8px 11px;color:#c5d5dc;font:inherit;font-size:11px;cursor:pointer}
 .input-back:hover{border-color:#60b9a9;color:#9ce0d1}
 .input-heading{display:flex;flex-direction:column;gap:4px;min-width:0}
