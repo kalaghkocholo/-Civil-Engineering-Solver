@@ -332,3 +332,16 @@ u=0.3,t=0.01\,m), (epsilon_{xx}=10^{-4},epsilon_{yy}=-2\times10^{-5},\gamma_{xy}
 
 - Q4-VAL-05 first CI attempt [48447035778](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/48447035778) failed at TypeScript validation before unit tests. Exact error: TS6133, unused callback parameter `node` in the boundary-node filter of `distorted-q4-patch.test.ts`. This was a test-source lint/type error, not a numerical failure.
 - Corrected only the unused parameter to `_` in commit `bda537e4a0951b79b0c900a62e1bdd93bca37d0c`. No test assertion, numerical value, solver, tolerance or quality threshold was changed. Awaiting the new CI run; Q4-VAL-05 remains NOT VERIFIED.
+
+
+- 2026-12-10 **Seven-test Q4 verification program CLOSED — 7/7 axes have executed PASS evidence.** Consolidated report: `docs/q4-seven-test-qualification-summary-fa.md`, commit `18e0691d8dad97fd29c5f183bb66ffba5a33be3f`.
+- Test 1 single-element affine patch: workflow 47520476118, artifact 15932369233, 72 comparisons PASS.
+- Test 2 multi-element affine patch: workflow 48383902714, artifact 16326630142, standard CPS4 report 284 comparisons PASS. Correction: the older 140 count belongs to a CPS4R diagnostic fixture, not this standard CPS4 report.
+- Test 3 cantilever: OpenSeesPy workflow 48445956729, artifact 16353972016, 264/264 PASS.
+- Test 4 Cook: OpenSeesPy workflow 48446588268, artifact 16355251531, four mesh levels and 5696/5696 comparisons PASS.
+- Test 5 distorted quad: `src/fem/benchmarks/distorted-q4-patch.test.ts` passed in general CI 48447149731. TypeScript validation passed. The first run failed only due TS6133 unused callback parameter; fixed without changing assertions/tolerances.
+- Test 6 mesh refinement: Q4 MMS (regular/distorted, plane stress and plane strain B-bar), q4-mesh-convergence/GCI, q4-mesh-refinement, Q4/Q8 Cook matched-DOF and locking-study tests all passed in the same general CI unit suite.
+- Test 7 rigid-body modes: `src/fem/plane-stress-q4-sparse.test.ts` (18 tests) and `src/fem/q4-element.test.ts` (10 tests) passed; checks include free translations, remaining rotation, isolated nodes, component-local scales and zero internal force for rigid translation.
+- General CI 48447149731 overall remains FAIL: 800 passed, 1 failed, 11 skipped. The only failure is the pre-existing paused Sketch test `requires explicit review even when recognition confidence is high`; Production bundle was skipped. The seven Q4 verification axes above passed individually. No Sketch, solver default, or Production behavior was changed.
+- **Next and only active workstream: EAS-VAL-01 — read-only audit of existing EAS5 and Pian–Sumihara evidence.** Inspect internal modes/DOFs, tangent consistency, patch behavior, energy/constraint handling and the existing Cook/locking studies; identify gaps before any implementation. EAS/IM remains experimental and opt-in; standard Q4 remains the baseline. No default changes.
+- Roadmap closure commit: `e031c704056cf55802babca8132df70e3693070b`.
