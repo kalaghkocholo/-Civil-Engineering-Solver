@@ -523,3 +523,72 @@ u=0.3,t=0.01\,m), (epsilon_{xx}=10^{-4},epsilon_{yy}=-2\times10^{-5},\gamma_{xy}
 - Execution order: fetch/hash the original artifact; verify schema, units, point mapping, D matrix and engineering-shear ordering; write a standalone post-processing script; generate JSON/CSV and a Persian report; independently review all outliers. Do not rerun EAS5 or change formula, quadrature, solver, production tolerances, defaults or auto-selection as part of this workstream.
 - The revised protocol is `docs/verification/EAS-VAL-09.md`. **Status: protocol refined and committed; artifact re-analysis NOT YET EXECUTED.** No new workflow run or numerical PASS is claimed.
 - EAS5 remains experimental/opt-in; standard Q4 remains the Production baseline. The unrelated paused Sketch CI failure remains separate. Continue on `main` only; no branches.
+
+## 2026-12-10 — EAS5 research review and cross-conversation execution roadmap
+
+**Purpose:** Keep every Civil conversation aligned on the same EAS5 investigation, current position, decisions, and next action. This section supplements (does not supersede) the detailed EAS-VAL-07/08/09 records above.
+
+### Current position — single source of truth
+
+- **Only ACTIVE workstream: EAS-VAL-09 — cancellation-aware re-analysis of the immutable EAS-VAL-07 artifact.**
+- EAS-VAL-09 protocol is documented in `docs/verification/EAS-VAL-09.md`; its post-processing has **not yet been executed**. The next concrete action is to fetch and hash artifact `16394286489`, inspect its raw schema and conventions, and implement the standalone analysis described there.
+- **EAS-VAL-07 remains CLOSED — NOT PASSED.** Its historical pointwise threshold (1e-9), stress floor (1 Pa), strain floor (1e-12), raw results, and workflow/artifact are immutable evidence. Do not relabel it PASS or tune its gate after seeing the result.
+- **EAS-VAL-08 remains CLOSED** as an interpretive precision/scale audit.
+- EAS5 remains experimental / opt-in. Standard Q4 remains the Production baseline.
+- No solver code, EAS5 formulation, quadrature, production tolerance, solver default, or automatic element selection is authorized to change under the current workstream.
+- Continue on `main` only. Do not create branches.
+
+### Research review completed — what it establishes and what it does not
+
+A literature/product-documentation review was performed in the conversation about EAS-VAL-07. It is a research synthesis, not a new numerical validation run and not a qualification certificate for Civil EAS5.
+
+1. **Foundational EAS theory:** Simo & Rifai (1990), “A class of mixed assumed strain methods and the method of incompatible modes,” DOI `10.1002/nme.1620290802`. Key implication: EAS correctness depends on the assumed enhanced modes, compatibility/orthogonality structure, mapping, and elimination of internal parameters—not merely on adding internal strain modes.
+2. **Stability and locking:** Braess (1998), “Enhanced assumed strain elements and locking in membrane problems.” Key implication: evaluate stability and locking behavior separately from agreement between two implementations.
+3. **Mesh distortion:** Pfefferkorn & Betsch (2021), “Mesh distortion insensitive and locking-free Petrov–Galerkin low-order EAS elements for linear elasticity.” Key implication: mesh-distortion sensitivity and Patch Test behavior are known formulation-level concerns; do not infer robustness from regular meshes alone.
+4. **Commercial implementation context:** Abaqus incompatible-mode elements (e.g. CPS4I/CPE4I) and ANSYS PLANE182 Enhanced Strain options demonstrate established use of internal/enhanced modes. Their internal formulations and mode counts are not assumed identical to Civil EAS5. Use them as mechanical-response benchmarks, not as direct algebraic equivalence references.
+5. **Numerical-analysis interpretation:** Q498 is consistent with cancellation and double-precision operation-order effects in the inspected data. The two 80-digit spot checks and moderate H condition estimates are limited evidence; they do not prove that every historical outlier has the same cause or establish correctness of the complete EAS5 formulation.
+
+### Ordered roadmap — preserve this sequence
+
+**Step 1 — EAS-VAL-09: finish artifact-first numerical re-analysis (ACTIVE; next action).**
+- Fetch and hash the exact immutable EAS-VAL-07 artifact `16394286489`; verify provenance and raw JSON/CSV schema.
+- Confirm units, point coordinates/mapping, component ordering, engineering-shear convention, material matrix D, and reference strain convention before computing any new metric.
+- Reproduce the historical pointwise metric exactly; preserve the old gate outcome.
+- Report signed/absolute stress error in Pa, legacy normalized error, constitutive contribution scale `S_i = sum_j |D_ij epsilon_ref,j|`, diagnostic `e*_sigma_i = |Delta sigma_i|/S_i`, cancellation factor `kappa_i = S_i/|sigma_ref,i|`, and componentwise L2 metrics.
+- Keep 3x3 stiffness points, recovered 2x2 points, and direct 2x2 points as separate populations.
+- Recompute `Delta sigma - D Delta epsilon` from raw values; reproduce Q498/Q277 80-digit checks and select any extra precision checks by a predeclared rule.
+- Deliver immutable provenance/hashes, CSV, JSON, precision-check records, and a Persian report. Do not rerun the solver for this step.
+- The proposed `e* <= 1e-9` is diagnostic only until verified against raw data and conventions; it never replaces the historical EAS-VAL-07 gate.
+
+**Step 2 — independent mathematical audit of EAS5 (QUEUED; only after Step 1 review).**
+- Trace the actual Civil implementation and independently derive/check enhanced-mode functions, natural-to-physical mapping, Jacobian, G, H, R, internal-parameter solve/static condensation, and signs/orderings.
+- Check H symmetry, eigen/singular-value behavior, conditioning, solve backward error/residual, and finite positive Jacobians across the stated element population.
+- Check the orthogonality/consistency conditions required by the specific EAS formulation and perform independent constant-strain/constant-stress Patch Tests on regular and distorted elements.
+- Do not assume conclusions from another EAS5 variant apply to Civil's exact five-mode formulation.
+
+**Step 3 — mechanical performance and mesh robustness (QUEUED).**
+- Run separately defined tests for constant-field patch behavior, bending/shear-locking response, Cook's membrane, regular/parallelogram/trapezoidal or smoothly distorted meshes, and mesh-refinement convergence.
+- Add near-incompressible/volumetric-locking tests only where the chosen plane-stress/plane-strain formulation and constitutive assumptions make them mathematically applicable.
+- Predeclare quantities of interest, reference solutions, mesh families, and acceptance criteria before execution.
+
+**Step 4 — independent commercial/reference comparison (QUEUED).**
+- Compare matched mechanical outputs with Abaqus CPS4I and ANSYS PLANE182 Enhanced Strain where available, with identical geometry, material, thickness, loads, supports, and compatible output locations.
+- Use higher-order elements (e.g. CPS8R) or a refined independent reference as additional context, not as an unquestioned exact solution.
+- Compare displacements, reactions, energy, and compatible stress/strain fields. Do not demand equality of proprietary internal modes or internal parameters.
+- Existing OpenSeesPy FourNodeQuad evidence is a standard four-node Q4 reference, not a direct EAS5 implementation or a matching nine-point 3x3 EAS reference.
+
+**Step 5 — qualification decision (QUEUED; only after evidence review).**
+- Decide whether EAS5 has a defensible, bounded use case and whether any further implementation work is justified.
+- Keep verification, validation, and production qualification claims distinct.
+- Production promotion or changes to defaults/automatic selection require explicit evidence and a separate recorded decision; no such promotion is currently approved.
+
+### Cross-conversation handoff rules
+
+- At the start of every Civil continuation, read the live `main:PROJECT_STATE.md` and use this section as the navigation map.
+- Do not restart completed EAS-VAL-07 or EAS-VAL-08 work; consult their reports and immutable artifact instead.
+- Do not skip EAS-VAL-09 and jump directly to solver rewrites or commercial comparison.
+- When EAS-VAL-09 is completed, update this register with its commit, artifact hashes, outputs, independent review, and explicit status; then move exactly one next workstream to ACTIVE.
+- Record new literature as research context and distinguish it from Civil-generated test evidence.
+- Keep the unrelated paused Sketch CI failure separate from all EAS5 conclusions.
+
+**Current handoff sentence:** We are at the beginning of EAS-VAL-09 execution: protocol and research roadmap are recorded, but the original EAS-VAL-07 artifact has not yet been re-analysed. The next task is artifact retrieval, provenance/schema verification, and standalone cancellation-aware post-processing—nothing in the Production solver changes.
