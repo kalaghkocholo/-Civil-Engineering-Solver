@@ -37,6 +37,7 @@ async function addCanvasText(text, x) {
 }
 
 async function waitForLocalSave() {
+  await page.locator(".input-save-state.saving").waitFor({ state: "visible", timeout: 10000 });
   await page.getByText("ذخیره‌شده روی دستگاه", { exact: false }).waitFor({ state: "visible", timeout: 15000 });
 }
 
