@@ -101,3 +101,13 @@
 .input-canvas [data-item-id].canvas-item-selected{filter:drop-shadow(0 0 5px #7ed7c6)}
 .input-workspace:has(.tool-select) .input-canvas{cursor:default}
 .input-workspace:has(.tool-select) .input-canvas [data-item-id]{cursor:grab}
+
+.input-selection-panel{max-width:1424px;margin:0 auto 10px;padding:10px 14px;display:flex;align-items:center;gap:9px;flex-wrap:wrap;background:#1a2c36;border:1px solid #47736a;border-radius:6px}
+.input-selection-panel>span{font-size:10px;color:#a8c9c0;margin-right:auto}
+.input-selection-panel input{flex:1;min-width:180px;background:#101c26;border:1px solid #3c525e;border-radius:4px;padding:9px 10px;color:#e5edf1;font:inherit;font-size:11px}
+.input-selection-panel button{display:inline-flex;align-items:center;justify-content:center;gap:5px;border:1px solid #4d897c;background:#22544b;color:#d4f1e8;border-radius:4px;padding:9px 11px;font:inherit;font-size:10px;white-space:nowrap;cursor:pointer}
+.input-selection-panel button:disabled{opacity:.4;cursor:not-allowed}
+.input-selection-panel .selection-delete{background:#452a2a;border-color:#87554d;color:#ffc1b5}
+.input-selection-panel .selection-clear{background:transparent;border-color:#465660;color:#a5b4bc}
+@media(max-width:900px){.input-selection-panel{margin-left:12px;margin-right:12px}}
+@media(max-width:600px){.input-selection-panel{align-items:stretch}.input-selection-panel>span{width:100%}.input-selection-panel input{flex-basis:100%}.input-selection-panel button{flex:1}}
