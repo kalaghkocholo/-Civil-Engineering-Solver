@@ -107,6 +107,19 @@ try {
   await waitForLocalSave();
   checks.push("canvas-selection:drag-moves-text-and-persists-coordinate");
 
+  await page.getByLabel("ویرایش متن انتخاب‌شده", { exact: true }).fill("تیر ویرایش‌شده با نیروی ۲۵ کیلونیوتن");
+  await page.getByRole("button", { name: "ثبت ویرایش", exact: true }).click();
+  await page.locator("svg.input-canvas text").filter({ hasText: "تیر ویرایش‌شده با نیروی ۲۵ کیلونیوتن" }).waitFor();
+  await waitForLocalSave();
+  checks.push("canvas-edit:updates-selected-persian-text");
+
+  await page.getByRole("button", { name: "حذف جزء", exact: true }).click();
+  await page.locator("svg.input-canvas text").filter({ hasText: "تیر ویرایش‌شده با نیروی ۲۵ کیلونیوتن" }).waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "واگرد", exact: true }).click();
+  await page.locator("svg.input-canvas text").filter({ hasText: "تیر ویرایش‌شده با نیروی ۲۵ کیلونیوتن" }).waitFor();
+  await waitForLocalSave();
+  checks.push("canvas-delete:removes-selected-item-and-undo-restores-it");
+
   await page.setViewportSize({ width: 390, height: 844 });
   await assertNoHorizontalOverflow("freeform-input");
   await page.locator('button[title="قلم آزاد"]').waitFor({ state: "visible" });
