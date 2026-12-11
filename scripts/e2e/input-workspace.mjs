@@ -77,8 +77,15 @@ try {
   };
   await page.locator('input[type="file"]').nth(0).setInputFiles(file);
   await page.locator(".input-attachment-meta strong").filter({ hasText: "مسئله-آزمایش.pdf" }).waitFor({ state: "visible" });
+  const image = {
+    name: "نقشه-سازه.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==", "base64")
+  };
+  await page.locator('input[type="file"]').nth(1).setInputFiles(image);
+  await page.locator(".input-attachment-meta strong").filter({ hasText: "نقشه-سازه.png" }).waitFor({ state: "visible" });
   await page.getByText(/انتخاب فایل/).waitFor({ state: "visible" });
-  checks.push("attachments:file-picker-and-persian-filename");
+  checks.push("attachments:file-picker-image-and-persian-filename");
 
   await waitForLocalSave();
   await page.reload({ waitUntil: "networkidle" });
@@ -86,6 +93,7 @@ try {
   await page.locator("svg.input-canvas text").filter({ hasText: "تیر با نیروی ۲۰ کیلونیوتن" }).waitFor();
   await page.locator("svg.input-canvas text").filter({ hasText: "P = ۲۰ kN و نیروی قائم" }).waitFor();
   await page.locator(".input-attachment-meta strong").filter({ hasText: "مسئله-آزمایش.pdf" }).waitFor({ state: "visible" });
+  await page.locator(".input-attachment-meta strong").filter({ hasText: "نقشه-سازه.png" }).waitFor({ state: "visible" });
   checks.push("storage:indexeddb-restore-mixed-content-and-file");
 
   await page.getByRole("button", { name: "انتخاب", exact: true }).click();
@@ -119,6 +127,45 @@ try {
   await page.locator("svg.input-canvas text").filter({ hasText: "تیر ویرایش‌شده با نیروی ۲۵ کیلونیوتن" }).waitFor();
   await waitForLocalSave();
   checks.push("canvas-delete:removes-selected-item-and-undo-restores-it");
+
+  await page.getByRole("button", { name: "انتخاب", exact: true }).click();
+  const imageNode = page.locator("svg.input-canvas image").first();
+  const imageBox = await imageNode.boundingBox();
+  assert.ok(imageBox, "Attached image should be rendered on the canvas");
+  await page.mouse.click(imageBox.x + imageBox.width / 2, imageBox.y + imageBox.height / 2);
+  const resizeHandle = page.locator("svg.input-canvas [data-resize-handle]");
+  await resizeHandle.waitFor({ state: "visible" });
+  const outline = page.locator("svg.input-canvas [data-resize-outline]");
+  const originalWidth = Number(await outline.getAttribute("width"));
+  const originalHeight = Number(await outline.getAttribute("height"));
+  const handleBox = await resizeHandle.boundingBox();
+  assert.ok(handleBox, "Selected image resize handle should be visible");
+  await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handleBox.x + handleBox.width / 2 + 70, handleBox.y + handleBox.height / 2 + 50, { steps: 5 });
+  await page.mouse.up();
+  await page.waitForFunction(({ originalWidth }) => {
+    const node = document.querySelector("svg.input-canvas [data-resize-outline]");
+    return node && Number(node.getAttribute("width")) > originalWidth + 20;
+  }, { originalWidth });
+  const resizedWidth = Number(await outline.getAttribute("width"));
+  const resizedHeight = Number(await outline.getAttribute("height"));
+  assert.ok(resizedWidth > originalWidth + 20, "Dragging the image corner should increase its width");
+  assert.ok(Math.abs(resizedWidth / resizedHeight - originalWidth / originalHeight) < 0.01, "Image resizing must preserve its aspect ratio");
+  await waitForLocalSave();
+  await page.reload({ waitUntil: "networkidle" });
+  await openInputWorkspace();
+  await page.getByRole("button", { name: "انتخاب", exact: true }).click();
+  const restoredImage = page.locator("svg.input-canvas image").first();
+  const restoredImageBox = await restoredImage.boundingBox();
+  assert.ok(restoredImageBox, "Resized image should render after reload");
+  await page.mouse.click(restoredImageBox.x + restoredImageBox.width / 2, restoredImageBox.y + restoredImageBox.height / 2);
+  const restoredOutline = page.locator("svg.input-canvas [data-resize-outline]");
+  await restoredOutline.waitFor({ state: "visible" });
+  const persistedWidth = Number(await restoredOutline.getAttribute("width"));
+  const persistedHeight = Number(await restoredOutline.getAttribute("height"));
+  assert.ok(Math.abs(persistedWidth - resizedWidth) < 0.1 && Math.abs(persistedHeight - resizedHeight) < 0.1, "Resized image dimensions must persist in IndexedDB");
+  checks.push("canvas-resize:image-aspect-ratio-and-indexeddb-persistence");
 
   await page.setViewportSize({ width: 390, height: 844 });
   await assertNoHorizontalOverflow("freeform-input");
