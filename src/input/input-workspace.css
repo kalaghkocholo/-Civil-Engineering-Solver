@@ -111,3 +111,7 @@
 .input-selection-panel .selection-clear{background:transparent;border-color:#465660;color:#a5b4bc}
 @media(max-width:900px){.input-selection-panel{margin-left:12px;margin-right:12px}}
 @media(max-width:600px){.input-selection-panel{align-items:stretch}.input-selection-panel>span{width:100%}.input-selection-panel input{flex-basis:100%}.input-selection-panel button{flex:1}}
+
+
+.input-canvas [data-resize-handle]{cursor:nwse-resize;touch-action:none}
+.input-canvas [data-resize-outline]{pointer-events:none}
