@@ -74,6 +74,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [textEditDraft, setTextEditDraft] = useState("");
   const [dragPreview, setDragPreview] = useState<{ itemId: string; dx: number; dy: number } | null>(null);
+  const [resizePreview, setResizePreview] = useState<{ itemId: string; width: number; height: number } | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [liveStroke, setLiveStroke] = useState<InputStrokeItem | null>(null);
@@ -88,6 +89,16 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   const activeStrokeRef = useRef<ActiveStroke | null>(null);
   const panRef = useRef<{ pointerId: number; start: { x: number; y: number }; origin: { x: number; y: number } } | null>(null);
   const dragRef = useRef<{ pointerId: number; itemId: string; start: { x: number; y: number }; dx: number; dy: number } | null>(null);
+  const resizeRef = useRef<{
+    pointerId: number;
+    itemId: string;
+    start: { x: number; y: number };
+    width: number;
+    height: number;
+    rotationDeg: number;
+    aspectRatio: number;
+    preserveAspect: boolean;
+  } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -209,6 +220,27 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     if (tool === "select") {
+      const resizeTarget = event.target instanceof Element ? event.target.closest("[data-resize-handle]") : null;
+      const resizeItemId = resizeTarget?.getAttribute("data-item-id") ?? null;
+      const resizeItem = items.find(item => item.id === resizeItemId);
+      if (resizeItem?.kind === "asset-placement") {
+        const point = canvasPoint(event);
+        const asset = assetById.get(resizeItem.assetId);
+        const preserveAspect = Boolean(asset?.mimeType.startsWith("image/"));
+        resizeRef.current = {
+          pointerId: event.pointerId,
+          itemId: resizeItem.id,
+          start: point,
+          width: resizeItem.size.width,
+          height: resizeItem.size.height,
+          rotationDeg: resizeItem.rotationDeg,
+          aspectRatio: resizeItem.size.width / resizeItem.size.height,
+          preserveAspect,
+        };
+        setSelectedItemId(resizeItem.id);
+        setResizePreview({ itemId: resizeItem.id, width: resizeItem.size.width, height: resizeItem.size.height });
+        return;
+      }
       const target = event.target instanceof Element ? event.target.closest("[data-item-id]") : null;
       const itemId = target?.getAttribute("data-item-id") ?? null;
       setSelectedItemId(itemId);
@@ -250,6 +282,30 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
       setPan({ x: panning.origin.x + current.x - panning.start.x, y: panning.origin.y + current.y - panning.start.y });
       return;
     }
+    const resizing = resizeRef.current;
+    if (resizing?.pointerId === event.pointerId) {
+      const point = canvasPoint(event);
+      const dx = point.x - resizing.start.x;
+      const dy = point.y - resizing.start.y;
+      const radians = resizing.rotationDeg * Math.PI / 180;
+      const localDx = dx * Math.cos(radians) + dy * Math.sin(radians);
+      const localDy = -dx * Math.sin(radians) + dy * Math.cos(radians);
+      let width = resizing.width + localDx;
+      let height = resizing.height + localDy;
+      if (resizing.preserveAspect) {
+        const scale = 1 + (localDx + localDy) / (resizing.width + resizing.height);
+        const minScale = Math.max(100 / resizing.width, 80 / resizing.height);
+        const maxScale = Math.min(1400 / resizing.width, 1000 / resizing.height);
+        const boundedScale = Math.max(minScale, Math.min(maxScale, scale));
+        width = resizing.width * boundedScale;
+        height = resizing.height * boundedScale;
+      } else {
+        width = Math.max(100, Math.min(1400, width));
+        height = Math.max(80, Math.min(1000, height));
+      }
+      setResizePreview({ itemId: resizing.itemId, width, height });
+      return;
+    }
     const dragging = dragRef.current;
     if (dragging?.pointerId === event.pointerId) {
       const point = canvasPoint(event);
@@ -275,6 +331,18 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   function finishPointer(event: ReactPointerEvent<SVGSVGElement>) {
     if (panRef.current?.pointerId === event.pointerId) {
       panRef.current = null;
+      return;
+    }
+    const resizing = resizeRef.current;
+    if (resizing?.pointerId === event.pointerId) {
+      resizeRef.current = null;
+      const preview = resizePreview;
+      setResizePreview(null);
+      if (preview && (Math.abs(preview.width - resizing.width) > 0.5 || Math.abs(preview.height - resizing.height) > 0.5)) {
+        revise(items.map(item => item.id === resizing.itemId && item.kind === "asset-placement"
+          ? { ...item, size: { width: preview.width, height: preview.height } }
+          : item));
+      }
       return;
     }
     const dragging = dragRef.current;
@@ -492,22 +560,30 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
               const asset = assetById.get(item.assetId);
               if (!asset) return null;
               const url = assetUrls.get(item.assetId);
+              const displaySize = resizePreview?.itemId === item.id ? resizePreview : item.size;
               if (asset.mimeType.startsWith("image/") && url) {
                 const preview = dragPreview?.itemId === item.id ? dragPreview : null;
                 return <g key={item.id} data-item-id={item.id} className={selectedItemId === item.id ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}><g transform={`translate(${item.position.x} ${item.position.y}) rotate(${item.rotationDeg})`}>
-                  <rect width={item.size.width} height={item.size.height} rx="8" fill="#192a36" stroke="#56716f" strokeWidth="2" />
-                  <image href={url} x="5" y="5" width={item.size.width - 10} height={item.size.height - 10} preserveAspectRatio="xMidYMid meet" />
-                  <text x="8" y={item.size.height + 22} fill="#9bb0bd" fontSize="16" direction={getTextDirection(asset.fileName)} unicodeBidi="plaintext" textAnchor="start">{asset.fileName}</text>
+                  <rect width={displaySize.width} height={displaySize.height} rx="8" fill="#192a36" stroke="#56716f" strokeWidth="2" />
+                  <image href={url} x="5" y="5" width={displaySize.width - 10} height={displaySize.height - 10} preserveAspectRatio="xMidYMid meet" />
+                  <text x="8" y={displaySize.height + 22} fill="#9bb0bd" fontSize="16" direction={getTextDirection(asset.fileName)} unicodeBidi="plaintext" textAnchor="start">{asset.fileName}</text>
                 </g></g>;
               }
               const preview = dragPreview?.itemId === item.id ? dragPreview : null;
               return <g key={item.id} data-item-id={item.id} className={selectedItemId === item.id ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}><g transform={`translate(${item.position.x} ${item.position.y}) rotate(${item.rotationDeg})`}>
-                <rect width={item.size.width} height={item.size.height} rx="8" fill="#1b2b37" stroke="#55716e" strokeWidth="2" />
+                <rect width={displaySize.width} height={displaySize.height} rx="8" fill="#1b2b37" stroke="#55716e" strokeWidth="2" />
                 <text x="18" y="38" fill="#a5d6ca" fontSize="22">{asset.mimeType === "application/pdf" ? "PDF DOCUMENT" : "ATTACHED FILE"}</text>
                 <text x="18" y="78" fill="#d5e0e5" fontSize="19" direction={getTextDirection(asset.fileName)} unicodeBidi="plaintext" textAnchor="start">{asset.fileName.slice(0, 30)}</text>
                 <text x="18" y="112" fill="#8299a7" fontSize="15" direction="rtl" unicodeBidi="plaintext" textAnchor="start">{(asset.sizeBytes / 1024).toFixed(0)} KB · ضمیمه‌شده</text>
               </g></g>;
             })}
+            {selectedItem?.kind === "asset-placement" && (() => {
+              const size = resizePreview?.itemId === selectedItem.id ? resizePreview : selectedItem.size;
+              return <g transform={`translate(${selectedItem.position.x} ${selectedItem.position.y}) rotate(${selectedItem.rotationDeg})`}>
+                <rect data-resize-outline="true" x="0" y="0" width={size.width} height={size.height} rx="8" fill="none" stroke="#8fe0ce" strokeWidth="3" strokeDasharray="10 7" pointerEvents="none" />
+                <circle data-resize-handle="true" data-item-id={selectedItem.id} cx={size.width} cy={size.height} r="15" fill="#a8e8d9" stroke="#10232c" strokeWidth="4" />
+              </g>;
+            })()}
             {activeStroke && <path d={strokePath(activeStroke.points)} fill="none" stroke={activeStroke.color} strokeWidth={activeStroke.width} strokeLinecap="round" strokeLinejoin="round" />}
             {textAnchor && <g><circle cx={textAnchor.x} cy={textAnchor.y} r="9" fill="#e5c28a" stroke="#111d27" strokeWidth="3" /><path d={`M ${textAnchor.x} ${textAnchor.y} l 0 -42`} stroke="#e5c28a" strokeDasharray="5 5" strokeWidth="2" /></g>}
           </g>
