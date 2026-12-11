@@ -72,6 +72,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   const [assetUrls, setAssetUrls] = useState<Map<string, string>>(new Map());
   const [tool, setTool] = useState<Tool>("draw");
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [textEditDraft, setTextEditDraft] = useState("");
   const [dragPreview, setDragPreview] = useState<{ itemId: string; dx: number; dy: number } | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -141,6 +142,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   }, [document, blobs]);
 
   const items = document?.items ?? [];
+  const selectedItem = items.find(item => item.id === selectedItemId) ?? null;
   const assetById = useMemo(() => new Map((document?.assets ?? []).map(asset => [asset.id, asset])), [document]);
 
   function revise(nextItems: InputCanvasItem[], nextAssets = document?.assets ?? []) {
@@ -210,6 +212,8 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
       const target = event.target instanceof Element ? event.target.closest("[data-item-id]") : null;
       const itemId = target?.getAttribute("data-item-id") ?? null;
       setSelectedItemId(itemId);
+      const selected = items.find(item => item.id === itemId);
+      setTextEditDraft(selected?.kind === "text" ? selected.text : "");
       if (itemId && items.some(item => item.id === itemId)) {
         dragRef.current = { pointerId: event.pointerId, itemId, start: canvasPoint(event), dx: 0, dy: 0 };
         setDragPreview({ itemId, dx: 0, dy: 0 });
@@ -310,6 +314,25 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
     setTextDraft("");
     setTextAnchor(null);
     setTool("draw");
+  }
+
+  function editSelectedText() {
+    if (!document || !selectedItem || selectedItem.kind !== "text" || !textEditDraft.trim()) return;
+    revise(items.map(item => item.id === selectedItem.id
+      ? { ...item, text: textEditDraft.trim() }
+      : item));
+  }
+
+  function deleteSelectedItem() {
+    if (!document || !selectedItem) return;
+    const nextItems = items.filter(item => item.id !== selectedItem.id);
+    const nextAssets = selectedItem.kind === "asset-placement"
+      ? document.assets.filter(asset => asset.id !== selectedItem.assetId)
+      : document.assets;
+    // Keep binary Blobs in memory so Undo can restore a deleted attachment.
+    revise(nextItems, nextAssets);
+    setSelectedItemId(null);
+    setTextEditDraft("");
   }
 
   async function addFiles(event: ChangeEvent<HTMLInputElement>, acquisition: InputAssetReference["acquisition"]) {
@@ -421,6 +444,20 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
           <button onClick={addText} disabled={!textDraft.trim()}><Check size={15} /> درج در صفحه</button>
           <button className="text-cancel" onClick={() => { setTextAnchor(null); setTextDraft(""); }}>لغو</button>
         </div>
+      )}
+
+      {tool === "select" && selectedItem && (
+        <section className="input-selection-panel" aria-label="ویرایش جزء انتخاب‌شده">
+          <span>{selectedItem.kind === "text" ? "متن انتخاب‌شده" : selectedItem.kind === "stroke" ? "دست‌خط یا ترسیم انتخاب‌شده" : "فایل انتخاب‌شده"}</span>
+          {selectedItem.kind === "text" && (
+            <>
+              <input aria-label="ویرایش متن انتخاب‌شده" dir="auto" value={textEditDraft} onChange={event => setTextEditDraft(event.target.value)} />
+              <button onClick={editSelectedText} disabled={!textEditDraft.trim()}>ثبت ویرایش</button>
+            </>
+          )}
+          <button className="selection-delete" onClick={deleteSelectedItem} title="حذف جزء انتخاب‌شده"><Trash2 size={15} /> حذف جزء</button>
+          <button className="selection-clear" onClick={() => { setSelectedItemId(null); setTextEditDraft(""); }}>لغو انتخاب</button>
+        </section>
       )}
 
       <section className="input-canvas-shell">
