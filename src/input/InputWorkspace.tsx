@@ -73,6 +73,8 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   const [tool, setTool] = useState<Tool>("draw");
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [textEditDraft, setTextEditDraft] = useState("");
+  const [strokeEditColor, setStrokeEditColor] = useState("#e5f1f3");
+  const [strokeEditWidth, setStrokeEditWidth] = useState(3.2);
   const [dragPreview, setDragPreview] = useState<{ itemId: string; dx: number; dy: number } | null>(null);
   const [resizePreview, setResizePreview] = useState<{ itemId: string; width: number; height: number } | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -246,6 +248,10 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
       setSelectedItemId(itemId);
       const selected = items.find(item => item.id === itemId);
       setTextEditDraft(selected?.kind === "text" ? selected.text : "");
+      if (selected?.kind === "stroke") {
+        setStrokeEditColor(selected.color);
+        setStrokeEditWidth(selected.width);
+      }
       if (itemId && items.some(item => item.id === itemId)) {
         dragRef.current = { pointerId: event.pointerId, itemId, start: canvasPoint(event), dx: 0, dy: 0 };
         setDragPreview({ itemId, dx: 0, dy: 0 });
@@ -391,6 +397,16 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
       : item));
   }
 
+  function editSelectedStroke() {
+    if (!document || !selectedItem || selectedItem.kind !== "stroke") return;
+    const color = /^#[0-9a-f]{6}$/i.test(strokeEditColor) ? strokeEditColor : selectedItem.color;
+    const width = Number.isFinite(strokeEditWidth) ? Math.max(0.8, Math.min(18, strokeEditWidth)) : selectedItem.width;
+    if (color === selectedItem.color && Math.abs(width - selectedItem.width) < 0.01) return;
+    revise(items.map(item => item.id === selectedItem.id && item.kind === "stroke"
+      ? { ...item, color, width }
+      : item));
+  }
+
   function deleteSelectedItem() {
     if (!document || !selectedItem) return;
     const nextItems = items.filter(item => item.id !== selectedItem.id);
@@ -522,6 +538,13 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
               <input aria-label="ویرایش متن انتخاب‌شده" dir="auto" value={textEditDraft} onChange={event => setTextEditDraft(event.target.value)} />
               <button onClick={editSelectedText} disabled={!textEditDraft.trim()}>ثبت ویرایش</button>
             </>
+          )}
+          {selectedItem.kind === "stroke" && (
+            <div className="input-stroke-editor">
+              <label>رنگ خط <input aria-label="رنگ دست‌خط انتخاب‌شده" type="color" value={strokeEditColor} onChange={event => setStrokeEditColor(event.target.value)} /></label>
+              <label>ضخامت <input aria-label="ضخامت دست‌خط انتخاب‌شده" type="range" min="0.8" max="18" step="0.2" value={strokeEditWidth} onChange={event => setStrokeEditWidth(Number(event.target.value))} /><output>{strokeEditWidth.toFixed(1)}</output></label>
+              <button onClick={editSelectedStroke}>اعمال تغییرات</button>
+            </div>
           )}
           <button className="selection-delete" onClick={deleteSelectedItem} title="حذف جزء انتخاب‌شده"><Trash2 size={15} /> حذف جزء</button>
           <button className="selection-clear" onClick={() => { setSelectedItemId(null); setTextEditDraft(""); }}>لغو انتخاب</button>
