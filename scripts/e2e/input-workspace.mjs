@@ -167,6 +167,44 @@ try {
   assert.ok(Math.abs(persistedWidth - resizedWidth) < 0.1 && Math.abs(persistedHeight - resizedHeight) < 0.1, "Resized image dimensions must persist in IndexedDB");
   checks.push("canvas-resize:image-aspect-ratio-and-indexeddb-persistence");
 
+  await page.getByRole("button", { name: "قلم", exact: true }).click();
+  const canvasBox = await page.locator("svg.input-canvas").boundingBox();
+  assert.ok(canvasBox, "Freehand canvas should be measurable");
+  await page.mouse.move(canvasBox.x + 180, canvasBox.y + 260);
+  await page.mouse.down();
+  await page.mouse.move(canvasBox.x + 240, canvasBox.y + 280, { steps: 6 });
+  await page.mouse.move(canvasBox.x + 300, canvasBox.y + 250, { steps: 6 });
+  await page.mouse.up();
+  const createdStroke = page.locator("svg.input-canvas g[data-item-id] path").last();
+  await createdStroke.waitFor({ state: "visible" });
+  await waitForLocalSave();
+  checks.push("canvas-stroke:create-freehand-path");
+
+  await page.getByRole("button", { name: "انتخاب", exact: true }).click();
+  const strokeBox = await createdStroke.boundingBox();
+  assert.ok(strokeBox, "Created freehand stroke should be selectable");
+  await page.mouse.click(strokeBox.x + strokeBox.width / 2, strokeBox.y + strokeBox.height / 2);
+  await page.getByLabel("رنگ دست‌خط انتخاب‌شده", { exact: true }).waitFor({ state: "visible" });
+  await page.getByLabel("رنگ دست‌خط انتخاب‌شده", { exact: true }).fill("#ff8844");
+  await page.getByLabel("ضخامت دست‌خط انتخاب‌شده", { exact: true }).fill("6");
+  await page.getByRole("button", { name: "اعمال تغییرات", exact: true }).click();
+  await page.waitForFunction(() => {
+    const path = [...document.querySelectorAll("svg.input-canvas g[data-item-id] path")].at(-1);
+    return path?.getAttribute("stroke") === "#ff8844" && Number(path?.getAttribute("stroke-width")) === 6;
+  });
+  await waitForLocalSave();
+  checks.push("canvas-stroke:edit-color-and-width");
+
+  await page.getByRole("button", { name: "حذف جزء", exact: true }).click();
+  await page.locator("svg.input-canvas g[data-item-id] path").last().waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "واگرد", exact: true }).click();
+  const restoredStroke = page.locator("svg.input-canvas g[data-item-id] path").last();
+  await restoredStroke.waitFor({ state: "visible" });
+  assert.equal(await restoredStroke.getAttribute("stroke"), "#ff8844");
+  assert.equal(await restoredStroke.getAttribute("stroke-width"), "6");
+  await waitForLocalSave();
+  checks.push("canvas-stroke:delete-and-undo-restores-style");
+
   await page.setViewportSize({ width: 390, height: 844 });
   await assertNoHorizontalOverflow("freeform-input");
   await page.locator('button[title="قلم آزاد"]').waitFor({ state: "visible" });
