@@ -185,8 +185,16 @@ try {
   assert.ok(strokeBox, "Created freehand stroke should be selectable");
   await page.mouse.click(strokeBox.x + strokeBox.width / 2, strokeBox.y + strokeBox.height / 2);
   await page.getByLabel("رنگ دست‌خط انتخاب‌شده", { exact: true }).waitFor({ state: "visible" });
-  await page.getByLabel("رنگ دست‌خط انتخاب‌شده", { exact: true }).fill("#ff8844");
-  await page.getByLabel("ضخامت دست‌خط انتخاب‌شده", { exact: true }).fill("6");
+  await page.getByLabel("رنگ دست‌خط انتخاب‌شده", { exact: true }).evaluate(element => {
+    element.value = "#ff8844";
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+    element.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await page.getByLabel("ضخامت دست‌خط انتخاب‌شده", { exact: true }).evaluate(element => {
+    element.value = "6";
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+    element.dispatchEvent(new Event("change", { bubbles: true }));
+  });
   await page.getByRole("button", { name: "اعمال تغییرات", exact: true }).click();
   await page.waitForFunction(() => {
     const path = [...document.querySelectorAll("svg.input-canvas g[data-item-id] path")].at(-1);
