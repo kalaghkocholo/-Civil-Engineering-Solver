@@ -6,6 +6,7 @@ import {
 import {
   INPUT_WORKSPACE_FORMAT,
   INPUT_WORKSPACE_SCHEMA_VERSION,
+  nextInputCanvasItemSequence,
   validateInputWorkspaceDocument,
   type InputAssetReference,
   type InputCanvasItem,
@@ -392,7 +393,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
     };
     activeStrokeRef.current = active;
     setLiveStroke({
-      id: active.id, kind: "stroke", sequence: items.length, createdAt: new Date().toISOString(),
+      id: active.id, kind: "stroke", sequence: nextInputCanvasItemSequence(items), createdAt: new Date().toISOString(),
       pointer: active.pointer, color: "#e5f1f3", width: active.pointer === "pen" ? 2.8 : 3.2, points: active.points,
     });
   }
@@ -519,7 +520,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
       active.points.push({ ...point, x: point.x + 0.5, t: point.t + 1 });
     }
     const stroke: InputStrokeItem = {
-      id: active.id, kind: "stroke", sequence: items.length, createdAt: new Date().toISOString(),
+      id: active.id, kind: "stroke", sequence: nextInputCanvasItemSequence(items), createdAt: new Date().toISOString(),
       pointer: active.pointer, color: "#e5f1f3", width: active.pointer === "pen" ? 2.8 : 3.2,
       points: [...active.points],
     };
@@ -529,7 +530,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   function addText() {
     if (!textAnchor || !textDraft.trim()) return;
     const textItem: InputCanvasItem = {
-      id: makeId("text"), kind: "text", sequence: items.length, createdAt: new Date().toISOString(),
+      id: makeId("text"), kind: "text", sequence: nextInputCanvasItemSequence(items), createdAt: new Date().toISOString(),
       position: textAnchor, text: textDraft.trim(), fontSize: 28, color: "#f3d9a5",
     };
     revise([...items, textItem]);
@@ -611,7 +612,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
       const isImage = file.type.startsWith("image/");
       const index = nextAssets.length - 1;
       nextItems.push({
-        id: makeId("placement"), kind: "asset-placement", sequence: nextItems.length,
+        id: makeId("placement"), kind: "asset-placement", sequence: nextInputCanvasItemSequence(nextItems),
         createdAt, assetId: id,
         position: { x: 70 + (index % 4) * 55, y: 80 + (index % 4) * 55 },
         size: isImage ? { width: 430, height: 300 } : { width: 310, height: 390 },
