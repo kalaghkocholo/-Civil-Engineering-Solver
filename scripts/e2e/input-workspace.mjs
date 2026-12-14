@@ -170,11 +170,12 @@ try {
   await page.getByRole("button", { name: "قلم", exact: true }).click();
   const canvasBox = await page.locator("svg.input-canvas").boundingBox();
   assert.ok(canvasBox, "Freehand canvas should be measurable");
-  // Draw in an unobstructed canvas region; earlier coordinates overlapped the attached image card.
-  await page.mouse.move(canvasBox.x + 900, canvasBox.y + 700);
+  // Draw in an unobstructed region using the rendered canvas bounds, not viewBox units.
+  const drawStart = { x: canvasBox.x + canvasBox.width * 0.64, y: canvasBox.y + canvasBox.height * 0.76 };
+  await page.mouse.move(drawStart.x, drawStart.y);
   await page.mouse.down();
-  await page.mouse.move(canvasBox.x + 960, canvasBox.y + 720, { steps: 6 });
-  await page.mouse.move(canvasBox.x + 1020, canvasBox.y + 690, { steps: 6 });
+  await page.mouse.move(drawStart.x + 55, drawStart.y + 18, { steps: 6 });
+  await page.mouse.move(drawStart.x + 110, drawStart.y - 10, { steps: 6 });
   await page.mouse.up();
   const createdStroke = page.locator("svg.input-canvas g[data-item-id] path").last();
   await createdStroke.waitFor({ state: "visible" });
