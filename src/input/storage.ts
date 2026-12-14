@@ -13,6 +13,49 @@ type StoredInputAsset = {
   blob: Blob;
 };
 
+export type InputStorageStatus = {
+  supported: boolean;
+  usageBytes: number | null;
+  quotaBytes: number | null;
+  persistent: boolean | null;
+};
+
+function storageManager(): StorageManager | null {
+  if (typeof navigator === "undefined" || !navigator.storage) return null;
+  return navigator.storage;
+}
+
+/** Returns browser-provided estimates; values are approximate, not a guaranteed free-space count. */
+export async function inspectInputStorage(): Promise<InputStorageStatus> {
+  const storage = storageManager();
+  if (!storage) {
+    return { supported: false, usageBytes: null, quotaBytes: null, persistent: null };
+  }
+
+  const [estimate, persistent] = await Promise.all([
+    typeof storage.estimate === "function"
+      ? storage.estimate().catch(() => null)
+      : Promise.resolve(null),
+    typeof storage.persisted === "function"
+      ? storage.persisted().catch(() => null)
+      : Promise.resolve(null),
+  ]);
+
+  return {
+    supported: true,
+    usageBytes: typeof estimate?.usage === "number" ? estimate.usage : null,
+    quotaBytes: typeof estimate?.quota === "number" ? estimate.quota : null,
+    persistent,
+  };
+}
+
+/** Must be called from an explicit user action; browsers may deny the request. */
+export async function requestInputStoragePersistence(): Promise<boolean | null> {
+  const storage = storageManager();
+  if (!storage || typeof storage.persist !== "function") return null;
+  return storage.persist();
+}
+
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === "undefined") {
@@ -75,7 +118,14 @@ export async function saveInputWorkspace(
       }
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error ?? new Error("Could not save the input workspace."));
-      transaction.onabort = () => reject(transaction.error ?? new Error("Input workspace save was aborted."));
+      transaction.onabort = () => {
+        const cause = transaction.error;
+        if (cause?.name === "QuotaExceededError") {
+          reject(new Error("فضای ذخیره‌سازی دستگاه کافی نیست. فایل‌های اصلی حذف نشده‌اند؛ ابتدا از پروژه خروجی پشتیبان بگیرید یا فضای دستگاه را آزاد کنید."));
+          return;
+        }
+        reject(cause ?? new Error("Input workspace save was aborted."));
+      };
     });
   } finally {
     db.close();
@@ -91,37 +141,31 @@ export async function loadLatestInputWorkspace(): Promise<{
     return await new Promise((resolve, reject) => {
       const transaction = db.transaction([WORKSPACES, ASSETS], "readonly");
       const workspaceRequest = transaction.objectStore(WORKSPACES).getAll();
-      const assetRequest = transaction.objectStore(ASSETS).getAll();
-      let documents: InputWorkspaceDocument[] = [];
-      let assets: StoredInputAsset[] = [];
-      let workspaceDone = false;
-      let assetsDone = false;
-      const finish = () => {
-        if (!workspaceDone || !assetsDone) return;
+
+      workspaceRequest.onsuccess = () => {
+        const documents = workspaceRequest.result as InputWorkspaceDocument[];
         documents.sort((a, b) => Date.parse(b.metadata.updatedAt) - Date.parse(a.metadata.updatedAt));
         const document = documents[0];
         if (!document) {
           resolve(null);
           return;
         }
-        const blobs = new Map<string, Blob>();
-        for (const asset of assets) {
-          if (asset.workspaceId === document.metadata.id) blobs.set(asset.id, asset.blob);
-        }
-        resolve({ document, blobs });
+
+        // Load only this workspace's binary assets instead of materializing every stored Blob.
+        const assetRequest = transaction.objectStore(ASSETS)
+          .index("workspaceId")
+          .getAll(IDBKeyRange.only(document.metadata.id));
+        assetRequest.onsuccess = () => {
+          const blobs = new Map<string, Blob>();
+          for (const asset of assetRequest.result as StoredInputAsset[]) {
+            blobs.set(asset.id, asset.blob);
+          }
+          resolve({ document, blobs });
+        };
+        assetRequest.onerror = () => reject(assetRequest.error ?? new Error("Could not load saved input files."));
       };
-      workspaceRequest.onsuccess = () => {
-        documents = workspaceRequest.result as InputWorkspaceDocument[];
-        workspaceDone = true;
-        finish();
-      };
-      assetRequest.onsuccess = () => {
-        assets = assetRequest.result as StoredInputAsset[];
-        assetsDone = true;
-        finish();
-      };
+
       workspaceRequest.onerror = () => reject(workspaceRequest.error ?? new Error("Could not load saved input workspaces."));
-      assetRequest.onerror = () => reject(assetRequest.error ?? new Error("Could not load saved input files."));
       transaction.onerror = () => reject(transaction.error ?? new Error("Could not read local input storage."));
       transaction.onabort = () => reject(transaction.error ?? new Error("Input workspace read was aborted."));
     });
