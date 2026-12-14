@@ -72,14 +72,16 @@ try {
     });
   });
   await recoveryPage.goto(baseUrl, { waitUntil: "networkidle" });
+  await recoveryPage.waitForTimeout(500);
+  const openAttemptsBeforeInput = await recoveryPage.evaluate(() => window.__civilInputDbOpenAttempts);
   await recoveryPage.getByRole("button", { name: /ورود مسئله آزاد/ }).click();
   await recoveryPage.getByRole("alert").getByText("بازیابی اطلاعات قبلی انجام نشد").waitFor({ state: "visible" });
   await recoveryPage.waitForTimeout(1000);
-  assert.equal(await recoveryPage.evaluate(() => window.__civilInputDbOpenAttempts), 1,
+  assert.equal(await recoveryPage.evaluate(() => window.__civilInputDbOpenAttempts), openAttemptsBeforeInput + 1,
     "A failed workspace read must not trigger a blank workspace autosave");
   await recoveryPage.getByRole("button", { name: "تلاش دوباره", exact: true }).click();
   await recoveryPage.getByRole("alert").getByText("بازیابی اطلاعات قبلی انجام نشد").waitFor({ state: "visible" });
-  assert.equal(await recoveryPage.evaluate(() => window.__civilInputDbOpenAttempts), 2,
+  assert.equal(await recoveryPage.evaluate(() => window.__civilInputDbOpenAttempts), openAttemptsBeforeInput + 2,
     "Retry must perform one new read attempt and remain guarded after failure");
   await recoveryPage.close();
   checks.push("storage:failed-recovery-never-autosaves-blank-workspace");
