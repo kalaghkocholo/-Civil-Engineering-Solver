@@ -203,8 +203,11 @@ try {
   await page.mouse.up();
   const createdStroke = page.locator("svg.input-canvas g[data-item-id] path").last();
   await createdStroke.waitFor({ state: "visible" });
+  const createdPathData = await createdStroke.getAttribute("d");
+  const recordedPointCount = (createdPathData?.match(/[ML]\s/g) ?? []).length;
+  assert.ok(recordedPointCount >= 5, "A multi-event freehand gesture should retain enough path samples");
   await waitForLocalSave();
-  checks.push("canvas-stroke:create-freehand-path");
+  checks.push("canvas-stroke:create-freehand-path-with-samples");
 
   await page.getByRole("button", { name: "انتخاب", exact: true }).click();
   const strokePoint = await createdStroke.evaluate(path => {
