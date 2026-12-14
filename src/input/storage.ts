@@ -83,6 +83,13 @@ function openDatabase(): Promise<IDBDatabase> {
   });
 }
 
+export function inputStorageAbortError(cause: DOMException | null): Error {
+  if (cause?.name === "QuotaExceededError") {
+    return new Error("فضای ذخیره‌سازی دستگاه کافی نیست. فایل‌های اصلی حذف نشده‌اند؛ ابتدا از پروژه خروجی پشتیبان بگیرید یا فضای دستگاه را آزاد کنید.");
+  }
+  return cause ?? new Error("Input workspace save was aborted.");
+}
+
 export async function saveInputWorkspace(
   document: InputWorkspaceDocument,
   blobs: Map<string, Blob>,
@@ -119,12 +126,7 @@ export async function saveInputWorkspace(
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error ?? new Error("Could not save the input workspace."));
       transaction.onabort = () => {
-        const cause = transaction.error;
-        if (cause?.name === "QuotaExceededError") {
-          reject(new Error("فضای ذخیره‌سازی دستگاه کافی نیست. فایل‌های اصلی حذف نشده‌اند؛ ابتدا از پروژه خروجی پشتیبان بگیرید یا فضای دستگاه را آزاد کنید."));
-          return;
-        }
-        reject(cause ?? new Error("Input workspace save was aborted."));
+        reject(inputStorageAbortError(transaction.error));
       };
     });
   } finally {
