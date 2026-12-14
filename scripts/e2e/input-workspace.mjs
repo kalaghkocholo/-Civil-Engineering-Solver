@@ -184,7 +184,7 @@ try {
 
   await page.getByRole("button", { name: "انتخاب", exact: true }).click();
   const strokePoint = await createdStroke.evaluate(path => {
-    const match = path.getAttribute("d")?.match(/^M\\s*([-+\\d.]+)[,\\s]+([-+\\d.]+)/);
+    const match = path.getAttribute("d")?.match(/^M\s*([-+\d.]+)[,\s]+([-+\d.]+)/);
     if (!match) return null;
     const point = new DOMPoint(Number(match[1]), Number(match[2])).matrixTransform(path.getScreenCTM());
     return { x: point.x, y: point.y };
