@@ -445,7 +445,7 @@ try {
   });
 
   await page.getByRole("button", { name: "انتخاب", exact: true }).click();
-  const stableText = page.locator("svg.input-canvas text").filter({ hasText: "تیر با نیروی ۲۰ کیلونیوتن" });
+  const stableText = page.locator("svg.input-canvas text").filter({ hasText: "تیر ویرایش‌شده با نیروی ۲۵ کیلونیوتن" });
   const stableTextBox = await stableText.boundingBox();
   assert.ok(stableTextBox, "Existing committed text must remain available for the interrupted-save test");
   await page.mouse.click(stableTextBox.x + stableTextBox.width / 2, stableTextBox.y + stableTextBox.height / 2);
@@ -458,7 +458,7 @@ try {
     "An aborted IndexedDB transaction must leave the previously committed workspace and every original Blob unchanged");
   await page.reload({ waitUntil: "networkidle" });
   await openInputWorkspace();
-  await page.locator("svg.input-canvas text").filter({ hasText: "تیر با نیروی ۲۰ کیلونیوتن" }).waitFor({ state: "visible" });
+  await page.locator("svg.input-canvas text").filter({ hasText: "تیر ویرایش‌شده با نیروی ۲۵ کیلونیوتن" }).waitFor({ state: "visible" });
   await page.locator("svg.input-canvas text").filter({ hasText: "متن آزمایشی که نباید ذخیره شود" }).waitFor({ state: "detached" });
   await page.locator(".input-attachment-meta strong").filter({ hasText: "مسئله-آزمایش.pdf" }).waitFor({ state: "visible" });
   await page.locator(".input-attachment-meta strong").filter({ hasText: "نقشه-سازه.png" }).waitFor({ state: "visible" });
