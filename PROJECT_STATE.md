@@ -904,3 +904,20 @@ Continue the storage lifecycle audit with explicit attachment delete → save �
 - CI run [49220041514](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49220041514) is currently `IN_PROGRESS` on the same code head. TypeScript validation has passed; the unit/integration stage has not yet completed. Do not claim overall CI success until final completion.
 
 **Next single action:** wait for CI run `49220041514` to finish. If successful, continue with an injected IndexedDB transaction-abort/QuotaExceededError test and verify that the previously committed workspace and its Blobs remain recoverable. No automatic cleanup; no solver changes.
+
+
+## 2026-12-14 — INPUT-01.1 transaction-abort recovery verified
+
+This entry supersedes the earlier pending status above.
+
+- Current application code head: `0fdcf512a6c8f0a524012a89d37909863043eea8` on `main`.
+- Centralized IndexedDB transaction-abort error mapping. The final transaction abort handler now owns error reporting so request failures that bubble into an abort are reported with the final transaction cause; quota exhaustion receives the Persian storage-capacity guidance.
+- Added unit coverage for quota exhaustion, ordinary transaction aborts and missing transaction errors.
+- Added browser fault injection that aborts the next workspace write after its first workspace-store request is queued.
+- The E2E comparison confirms the committed workspace metadata, revision, canvas items, asset references and original PDF/image Blob metadata are unchanged after the aborted write. After reload, the previously committed text and both attachments are present; the uncommitted test text is absent.
+- Product browser E2E run [49221153302](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49221153302) completed **SUCCESS** on exact code head `0fdcf512a6c8f0a524012a89d37909863043eea8`. Both general product E2E and freeform-input E2E steps passed.
+- CI run [49221153489](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49221153489) completed **SUCCESS** on the same exact code head: TypeScript validation, unit/integration tests and production bundle all passed.
+- No solver numerical kernels, defaults, EAS5 qualification evidence or solver routing were changed. No branch was created. No user data was automatically deleted.
+
+### Next single action
+Add a separate deterministic QuotaExceededError fault-injection test at the IndexedDB transaction boundary (not merely a unit test of the error-message mapper). Verify that the user receives the storage-capacity error and that the previously committed workspace and original Blobs remain recoverable after reload. Keep the existing transaction-abort test. Work on `main` only; no automatic cleanup and no solver changes.
