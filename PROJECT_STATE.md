@@ -921,3 +921,25 @@ This entry supersedes the earlier pending status above.
 
 ### Next single action
 Add a separate deterministic QuotaExceededError fault-injection test at the IndexedDB transaction boundary (not merely a unit test of the error-message mapper). Verify that the user receives the storage-capacity error and that the previously committed workspace and original Blobs remain recoverable after reload. Keep the existing transaction-abort test. Work on `main` only; no automatic cleanup and no solver changes.
+
+
+## 2026-12-14 — INPUT-01.1 QuotaExceededError recovery verified
+
+This entry closes the specific storage-fault recovery action recorded immediately above.
+
+- Application/test code head: `f7b8da1a2385f773d8e61daaad81b33cae81ace8` on `main`.
+- Added deterministic browser fault injection at the IndexedDB workspace transaction boundary. The injected failure carries a `QuotaExceededError` cause and exercises the real save/recovery path, not only the error-message mapper.
+- The browser test verifies that the Persian storage-capacity recovery guidance is shown, including confirmation that original files were not deleted.
+- The test snapshots committed workspace metadata, revision, canvas items, asset references and original PDF/image Blob metadata before the failed save, then confirms they are unchanged afterward. After reload, the previously committed text and both original attachments remain available; the uncommitted test text is absent.
+- Product browser E2E run [49231326309](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49231326309) completed **SUCCESS** on the exact code head above. Both the transaction-abort and quota-failure recovery scenarios passed.
+- CI run [49231326328](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49231326328) completed **SUCCESS** on the same exact code head: TypeScript validation, unit/integration tests and production bundle all passed.
+- No production numerical solver kernels/defaults, EAS5 qualification evidence or solver routing changed. No branch was created and no saved user data was automatically deleted.
+
+**INPUT-01.1 status: DONE / VERIFIED for the editor and local-storage safeguards listed in this section.** This does not claim that OCR/AI interpretation, semantic model reconstruction or solver handoff is implemented.
+
+## 2026-12-14 — INPUT-02 layer and organization audit opened
+
+**Sole ACTIVE workstream: INPUT-02 — non-prescriptive layering and organization inside the same freeform canvas.** This follows the canonical PRODUCT_ROADMAP.md requirement: selection, grouping, z-order, source regions and spatial relationships must be available as contextual capabilities without forcing users to classify input before adding it.
+
+### Next single action
+Perform a read-only audit of the current input item schema, InputWorkspace.tsx, canvas rendering order, selection/history operations and IndexedDB serialization. Produce a gap list for grouping, z-order, source regions and spatial relationships, distinguishing already-supported behavior from missing behavior. Do not change code until the audit is grounded in the current implementation. Preserve the one-canvas workflow, original source assets, undo/redo and all existing data. Continue on main only; no branches. No solver numerical changes.
