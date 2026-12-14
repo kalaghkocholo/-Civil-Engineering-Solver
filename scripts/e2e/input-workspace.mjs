@@ -193,12 +193,12 @@ try {
   await page.mouse.click(strokePoint.x, strokePoint.y);
   await page.getByLabel("رنگ دست‌خط انتخاب‌شده", { exact: true }).waitFor({ state: "visible" });
   await page.getByLabel("رنگ دست‌خط انتخاب‌شده", { exact: true }).evaluate(element => {
-    element.value = "#ff8844";
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(element, "#ff8844");
     element.dispatchEvent(new Event("input", { bubbles: true }));
     element.dispatchEvent(new Event("change", { bubbles: true }));
   });
   await page.getByLabel("ضخامت دست‌خط انتخاب‌شده", { exact: true }).evaluate(element => {
-    element.value = "6";
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(element, "6");
     element.dispatchEvent(new Event("input", { bubbles: true }));
     element.dispatchEvent(new Event("change", { bubbles: true }));
   });
