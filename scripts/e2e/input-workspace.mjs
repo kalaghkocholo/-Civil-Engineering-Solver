@@ -245,6 +245,34 @@ try {
   checks.push("canvas-stroke:delete-and-undo-restores-style");
 
   await page.setViewportSize({ width: 390, height: 844 });
+
+  // Exercise the real two-pointer touch path in Chromium, not only the pure viewport math.
+  const touchCanvas = page.locator("svg.input-canvas");
+  const touchBounds = await touchCanvas.boundingBox();
+  assert.ok(touchBounds, "Mobile canvas must be measurable for pinch validation");
+  const touchY = touchBounds.y + touchBounds.height * 0.52;
+  const touchCenter = touchBounds.x + touchBounds.width * 0.48;
+  const touchStart = [
+    { x: touchCenter - 45, y: touchY, id: 11, radiusX: 2, radiusY: 2, force: 1 },
+    { x: touchCenter + 45, y: touchY, id: 12, radiusX: 2, radiusY: 2, force: 1 }
+  ];
+  const touchExpanded = [
+    { x: touchCenter - 95, y: touchY - 8, id: 11, radiusX: 2, radiusY: 2, force: 1 },
+    { x: touchCenter + 95, y: touchY + 8, id: 12, radiusX: 2, radiusY: 2, force: 1 }
+  ];
+  const touchZoomBefore = await zoomLabel.innerText();
+  const strokeCountBeforePinch = await page.locator("svg.input-canvas g[data-item-id] path").count();
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: touchStart });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: touchExpanded });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await page.waitForFunction(previous => document.querySelector(".input-zoom")?.textContent?.trim() !== previous, touchZoomBefore);
+  const strokeCountAfterPinch = await page.locator("svg.input-canvas g[data-item-id] path").count();
+  assert.equal(strokeCountAfterPinch, strokeCountBeforePinch, "Pinch gesture must not create an accidental freehand stroke");
+  checks.push("mobile-viewport:two-finger-pinch-zooms-without-drawing");
+  await cdp.detach();
+
   await assertNoHorizontalOverflow("freeform-input");
   await page.locator('button[title="قلم آزاد"]').waitFor({ state: "visible" });
   await page.locator('button[title="افزودن متن"]').waitFor({ state: "visible" });
