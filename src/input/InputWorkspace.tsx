@@ -80,6 +80,8 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   const [resizePreview, setResizePreview] = useState<{ itemId: string; width: number; height: number } | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const viewportRef = useRef({ zoom, pan });
+  viewportRef.current = { zoom, pan };
   const [liveStroke, setLiveStroke] = useState<InputStrokeItem | null>(null);
   const [textAnchor, setTextAnchor] = useState<{ x: number; y: number } | null>(null);
   const [textDraft, setTextDraft] = useState("");
@@ -219,19 +221,20 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
     setPan(next.pan);
   }
 
-  function handleCanvasWheel(event: WheelEvent) {
-    event.preventDefault();
-    const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
-    changeZoomAt(viewportPoint(event.clientX, event.clientY), zoom * factor);
-  }
-
   useEffect(() => {
     const svg = svgRef.current;
     if (!svg) return;
-    const listener = (event: WheelEvent) => handleCanvasWheel(event);
+    const listener = (event: WheelEvent) => {
+      event.preventDefault();
+      const current = viewportRef.current;
+      const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
+      const next = zoomAtPoint(current, viewportPoint(event.clientX, event.clientY), current.zoom * factor);
+      setZoom(next.zoom);
+      setPan(next.pan);
+    };
     svg.addEventListener("wheel", listener, { passive: false });
     return () => svg.removeEventListener("wheel", listener);
-  }, [zoom, pan]);
+  }, []);
 
   function canvasPoint(event: ReactPointerEvent<SVGSVGElement>) {
     const svg = svgRef.current;
