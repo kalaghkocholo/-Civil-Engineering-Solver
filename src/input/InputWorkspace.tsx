@@ -614,7 +614,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
       )}
 
       <section className="input-canvas-shell">
-        <div className={`input-canvas-hint tool-${tool}`}>{tool === "draw" ? "برای نوشتن یا رسم، روی صفحه بکشید" : tool === "text" ? "محل قرارگیری متن را روی صفحه انتخاب کنید" : tool === "select" ? "برای جابه‌جایی، یک نوشته، خط یا فایل را بکشید" : "صفحه را بکشید تا جابجا شود"}</div>
+        <div className={`input-canvas-hint tool-${tool}`}>{tool === "draw" ? "برای نوشتن و رسم بکشید؛ با دو انگشت بزرگ‌نمایی کنید" : tool === "text" ? "محل قرارگیری متن را روی صفحه انتخاب کنید" : tool === "select" ? "برای جابه‌جایی، یک نوشته، خط یا فایل را بکشید" : "صفحه را بکشید تا جابجا شود"}</div>
         <svg
           ref={svgRef}
           className="input-canvas"
