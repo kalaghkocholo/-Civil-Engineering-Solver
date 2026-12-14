@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
 import {
   ArrowLeft, Camera, Check, FilePlus2, ImagePlus, MousePointer2, Move, PenLine,
   Redo2, Save, Trash2, Type, Undo2, ZoomIn, ZoomOut,
@@ -15,6 +15,7 @@ import {
 import { loadLatestInputWorkspace, saveInputWorkspace } from "./storage";
 import "./input-workspace.css";
 import { getTextDirection } from "./text-direction";
+import { beginPinch, clampCanvasZoom, updatePinch, zoomAtPoint, type PinchStart, type ViewportPoint } from "./viewport";
 
 type Tool = "draw" | "text" | "select" | "pan";
 type ActiveStroke = {
@@ -91,6 +92,8 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   const activeStrokeRef = useRef<ActiveStroke | null>(null);
   const panRef = useRef<{ pointerId: number; start: { x: number; y: number }; origin: { x: number; y: number } } | null>(null);
   const dragRef = useRef<{ pointerId: number; itemId: string; start: { x: number; y: number }; dx: number; dy: number } | null>(null);
+  const pointerPositionsRef = useRef<Map<number, ViewportPoint>>(new Map());
+  const pinchRef = useRef<{ pointerIds: [number, number]; start: PinchStart } | null>(null);
   const resizeRef = useRef<{
     pointerId: number;
     itemId: string;
@@ -196,14 +199,30 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
     });
   }
 
-  function rootPoint(event: ReactPointerEvent<SVGSVGElement>) {
+  function viewportPoint(clientX: number, clientY: number): ViewportPoint {
     const svg = svgRef.current;
     if (!svg) return { x: 0, y: 0 };
     const point = svg.createSVGPoint();
-    point.x = event.clientX;
-    point.y = event.clientY;
+    point.x = clientX;
+    point.y = clientY;
     const matrix = svg.getScreenCTM();
     return matrix ? point.matrixTransform(matrix.inverse()) : { x: 0, y: 0 };
+  }
+
+  function rootPoint(event: ReactPointerEvent<SVGSVGElement>) {
+    return viewportPoint(event.clientX, event.clientY);
+  }
+
+  function changeZoomAt(point: ViewportPoint, requestedZoom: number) {
+    const next = zoomAtPoint({ zoom, pan }, point, requestedZoom);
+    setZoom(next.zoom);
+    setPan(next.pan);
+  }
+
+  function handleCanvasWheel(event: ReactWheelEvent<SVGSVGElement>) {
+    event.preventDefault();
+    const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
+    changeZoomAt(viewportPoint(event.clientX, event.clientY), zoom * factor);
   }
 
   function canvasPoint(event: ReactPointerEvent<SVGSVGElement>) {
@@ -221,6 +240,26 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
     if (!document) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
+    if (event.pointerType === "touch") {
+      pointerPositionsRef.current.set(event.pointerId, rootPoint(event));
+      if (pointerPositionsRef.current.size >= 2) {
+        const activePointers = Array.from(pointerPositionsRef.current.entries()).slice(-2);
+        const first = activePointers[0];
+        const second = activePointers[1];
+        pinchRef.current = {
+          pointerIds: [first[0], second[0]],
+          start: beginPinch({ zoom, pan }, first[1], second[1]),
+        };
+        activeStrokeRef.current = null;
+        setLiveStroke(null);
+        panRef.current = null;
+        dragRef.current = null;
+        resizeRef.current = null;
+        setDragPreview(null);
+        setResizePreview(null);
+        return;
+      }
+    }
     if (tool === "select") {
       const resizeTarget = event.target instanceof Element ? event.target.closest("[data-resize-handle]") : null;
       const resizeItemId = resizeTarget?.getAttribute("data-item-id") ?? null;
@@ -282,6 +321,20 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   }
 
   function handlePointerMove(event: ReactPointerEvent<SVGSVGElement>) {
+    if (pointerPositionsRef.current.has(event.pointerId)) {
+      pointerPositionsRef.current.set(event.pointerId, rootPoint(event));
+    }
+    const pinch = pinchRef.current;
+    if (pinch) {
+      const first = pointerPositionsRef.current.get(pinch.pointerIds[0]);
+      const second = pointerPositionsRef.current.get(pinch.pointerIds[1]);
+      if (first && second) {
+        const next = updatePinch(pinch.start, first, second);
+        setZoom(next.zoom);
+        setPan(next.pan);
+      }
+      return;
+    }
     const panning = panRef.current;
     if (panning?.pointerId === event.pointerId) {
       const current = rootPoint(event);
@@ -335,6 +388,15 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   }
 
   function finishPointer(event: ReactPointerEvent<SVGSVGElement>) {
+    const wasTouchPointer = pointerPositionsRef.current.has(event.pointerId);
+    pointerPositionsRef.current.delete(event.pointerId);
+    if (pinchRef.current?.pointerIds.includes(event.pointerId)) {
+      pinchRef.current = null;
+      return;
+    }
+    if (wasTouchPointer && activeStrokeRef.current === null && !panRef.current && !dragRef.current && !resizeRef.current) {
+      return;
+    }
     if (panRef.current?.pointerId === event.pointerId) {
       panRef.current = null;
       return;
@@ -514,9 +576,9 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
           <button disabled={!canUndo} onClick={undo} title="واگرد"><Undo2 size={17} /></button>
           <button disabled={!canRedo} onClick={redo} title="ازنو"><Redo2 size={17} /></button>
           <span className="input-tool-separator" />
-          <button onClick={() => setZoom(value => Math.max(0.5, Math.round((value - 0.1) * 10) / 10))} title="کوچک‌نمایی"><ZoomOut size={17} /></button>
+          <button onClick={() => changeZoomAt({ x: CANVAS_WIDTH / 2, y: CANVAS_HEIGHT / 2 }, clampCanvasZoom(zoom - 0.1))} title="کوچک‌نمایی"><ZoomOut size={17} /></button>
           <span className="input-zoom">{Math.round(zoom * 100)}٪</span>
-          <button onClick={() => setZoom(value => Math.min(2.5, Math.round((value + 0.1) * 10) / 10))} title="بزرگ‌نمایی"><ZoomIn size={17} /></button>
+          <button onClick={() => changeZoomAt({ x: CANVAS_WIDTH / 2, y: CANVAS_HEIGHT / 2 }, clampCanvasZoom(zoom + 0.1))} title="بزرگ‌نمایی"><ZoomIn size={17} /></button>
           <button onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }} title="بازنشانی نما">۱:۱</button>
         </div>
       </section>
@@ -563,6 +625,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
           onPointerMove={handlePointerMove}
           onPointerUp={finishPointer}
           onPointerCancel={finishPointer}
+          onWheel={handleCanvasWheel}
         >
           <defs>
             <pattern id="input-grid-small" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M 32 0 L 0 0 0 32" fill="none" stroke="#30414d" strokeWidth="1" opacity=".45" /></pattern>
