@@ -943,3 +943,30 @@ This entry closes the specific storage-fault recovery action recorded immediatel
 
 ### Next single action
 Perform a read-only audit of the current input item schema, InputWorkspace.tsx, canvas rendering order, selection/history operations and IndexedDB serialization. Produce a gap list for grouping, z-order, source regions and spatial relationships, distinguishing already-supported behavior from missing behavior. Do not change code until the audit is grounded in the current implementation. Preserve the one-canvas workflow, original source assets, undo/redo and all existing data. Continue on main only; no branches. No solver numerical changes.
+
+
+## 2026-12-14 — INPUT-02 read-only schema and canvas audit
+
+Audit performed against the current `main` implementation after the INPUT-01.1 verification. No application code was changed in this audit.
+
+### Confirmed existing capabilities
+- `src/input/schema.ts` schema v1 supports three item kinds only: raw freehand strokes, typed text and asset placements. Each item has `id`, unique non-negative `sequence` and `createdAt`.
+- `InputWorkspace.tsx` supports selecting one item at a time, dragging it to move, editing text/stroke appearance, deleting, and resizing asset placements. Selection is represented by one `selectedItemId`; there is no multi-selection state.
+- Canvas rendering currently follows the `document.items` array order. New strokes/text/assets are appended. There is no explicit z-index or user-facing bring-forward/send-back operation.
+- The current `sequence` is validated as unique, but rendering does not sort by it. It is assigned from `items.length` when adding a stroke, text or asset.
+- Undo/redo stores bounded whole-document snapshots in memory; each revise/undo/redo creates a new workspace revision. The history does not provide grouping or multi-item transform operations.
+- IndexedDB persists the document JSON and separate original asset Blobs. Asset metadata records acquisition source; canvas items do not yet model source regions, region membership, or semantic/spatial links between items.
+
+### INPUT-02 gaps confirmed
+- **Grouping:** no group entity, group ID, group/ungroup command, or group-level move/transform.
+- **Multi-selection:** only one item can be selected; no additive selection or selection rectangle/lasso.
+- **Z-order:** no explicit z-index or reorder controls. Array order currently determines stacking; the `sequence` field is not used as a rendering-order contract.
+- **Source regions:** no region/area entity or stable region geometry; no way to associate a set of strokes/text/assets with a photographed page or a bounded source area.
+- **Spatial relationships:** no typed relationships such as contains, overlaps, points-to, adjacent-to, derived-from, or source-of. No relationship graph is persisted.
+- **Provenance granularity:** asset acquisition is tracked, but individual strokes/text and derived groups/regions do not carry source/provenance links.
+
+### Additional integrity issue discovered during audit
+The current validator requires every item's `sequence` to be unique, while add operations assign `sequence: items.length` and deletion leaves remaining sequence values unchanged. If an item is deleted from the middle of the array, adding a new item can reuse an existing sequence value. The next autosave validation then rejects the document and stops autosave. This is a concrete invariant mismatch and should be fixed with a regression test before using sequence/order as the foundation for INPUT-02 layering. Do not silently reinterpret `sequence` as z-index.
+
+### Next single action
+Fix the sequence-allocation invariant narrowly: new item sequence must remain unique after arbitrary deletion/undo/redo, and the test suite must cover deleting a middle item then adding each supported item kind and verifying validation plus persistence. Preserve existing item order and schema-v1 readability; do not introduce groups, z-index, regions or relationships in that fix. Continue on `main` only, no branches. No solver numerical changes.
