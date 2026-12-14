@@ -78,6 +78,11 @@ export type InputCanvasItem =
   | InputTextItem
   | InputAssetPlacementItem;
 
+/** Allocates a stable unique ordering value even when earlier items were deleted. */
+export function nextInputCanvasItemSequence(items: readonly Pick<InputCanvasItem, "sequence">[]): number {
+  return items.reduce((highest, item) => Math.max(highest, item.sequence), -1) + 1;
+}
+
 export type InputAssetAcquisition =
   | "file-picker"
   | "photo-library"
