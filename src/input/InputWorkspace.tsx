@@ -109,6 +109,10 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   const galleryInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => () => {
+    if (liveStrokeFrameRef.current !== null) cancelAnimationFrame(liveStrokeFrameRef.current);
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     void loadLatestInputWorkspace().then(saved => {
@@ -401,9 +405,10 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
     }
     const active = activeStrokeRef.current;
     if (!active) return;
-    const samples = typeof event.nativeEvent.getCoalescedEvents === "function"
+    const coalescedSamples = typeof event.nativeEvent.getCoalescedEvents === "function"
       ? event.nativeEvent.getCoalescedEvents()
-      : [event.nativeEvent];
+      : [];
+    const samples = coalescedSamples.length > 0 ? coalescedSamples : [event.nativeEvent];
     let appended = false;
     for (const sample of samples) {
       const point = canvasPointFromClient(sample.clientX, sample.clientY);
