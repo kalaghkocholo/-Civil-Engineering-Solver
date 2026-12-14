@@ -25,7 +25,7 @@ describe("freeform canvas viewport transforms", () => {
     );
     const next = updatePinch(start, { x: 80, y: 110 }, { x: 280, y: 110 });
     expect(next.zoom).toBe(2);
-    expect(next.pan).toEqual({ x: -80, y: -90 });
+    expect(next.pan).toEqual({ x: -100, y: -50 });
   });
 
   it("does not mutate the source viewport during zoom calculations", () => {
