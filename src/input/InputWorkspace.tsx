@@ -90,6 +90,8 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   const [past, setPast] = useState<InputWorkspaceDocument[]>([]);
   const [future, setFuture] = useState<InputWorkspaceDocument[]>([]);
   const [saveState, setSaveState] = useState<"loading" | "saved" | "saving" | "error">("loading");
+  const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [error, setError] = useState("");
   const svgRef = useRef<SVGSVGElement>(null);
   const contentRef = useRef<SVGGElement>(null);
@@ -119,6 +121,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
 
   useEffect(() => {
     let cancelled = false;
+    setLoadStatus("loading");
     void loadLatestInputWorkspace().then(saved => {
       if (cancelled) return;
       if (saved) {
@@ -127,15 +130,20 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
       } else {
         setDocument(createBlankWorkspace());
       }
+      setError("");
       setSaveState("saved");
+      setLoadStatus("ready");
     }).catch(cause => {
       if (cancelled) return;
-      setDocument(createBlankWorkspace());
+      // Never replace an unreadable saved workspace with a blank document.
+      // Keep the editor closed until the user retries a successful read.
+      setDocument(null);
       setSaveState("error");
+      setLoadStatus("error");
       setError(cause instanceof Error ? cause.message : "بازیابی فضای ورودی انجام نشد.");
     });
     return () => { cancelled = true; };
-  }, []);
+  }, [loadAttempt]);
 
   useEffect(() => {
     const next = new Map<string, string>();
@@ -173,7 +181,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   }, [blobs]);
 
   useEffect(() => {
-    if (!document) return;
+    if (!document || loadStatus !== "ready") return;
     const issues = validateInputWorkspaceDocument(document);
     const invalid = issues.some(issue => issue.severity === "error");
     if (invalid) {
@@ -192,7 +200,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
       });
     }, 650);
     return () => window.clearTimeout(timeout);
-  }, [document, blobs]);
+  }, [document, blobs, loadStatus]);
 
   const items = document?.items ?? [];
   const selectedItem = items.find(item => item.id === selectedItemId) ?? null;
@@ -623,7 +631,22 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
       document.assets.filter(asset => asset.id !== assetId));
   }
 
-  if (!document) {
+  if (loadStatus === "error") {
+    return (
+      <main className="input-loading input-load-error">
+        <section role="alert" className="input-load-error-card">
+          <strong>بازیابی اطلاعات قبلی انجام نشد</strong>
+          <p>{error || "فضای ذخیره‌سازی دستگاه در دسترس نیست."}</p>
+          <p>برای جلوگیری از جایگزین‌شدن اطلاعات قبلی، صفحه ویرایش تا زمان بازیابی موفق متوقف شده است. هیچ فضای خالی به‌جای پروژه ذخیره نمی‌شود.</p>
+          <div>
+            <button type="button" onClick={() => { setError(""); setLoadAttempt(current => current + 1); }}>تلاش دوباره</button>
+            <button type="button" className="input-load-back" onClick={onBack}>بازگشت</button>
+          </div>
+        </section>
+      </main>
+    );
+  }
+  if (!document || loadStatus === "loading") {
     return <main className="input-loading"><span className="input-spinner" /> در حال آماده‌سازی فضای ورودی…</main>;
   }
 
