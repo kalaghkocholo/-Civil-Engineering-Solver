@@ -16,7 +16,7 @@ function points(
 
 describe("render-only freehand stroke simplification", () => {
   it("reduces dense straight paths while retaining the original endpoints", () => {
-    const source = points(Array.from({ length: 101 }, (_, index) => [index, 0]));
+    const source = points(Array.from({ length: 101 }, (_, index): [number, number] => [index, 0]));
     const simplified = simplifyStrokeForRendering(source);
 
     expect(simplified).toHaveLength(2);
