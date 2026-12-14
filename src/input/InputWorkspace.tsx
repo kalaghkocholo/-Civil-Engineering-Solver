@@ -16,6 +16,7 @@ import { loadLatestInputWorkspace, saveInputWorkspace } from "./storage";
 import "./input-workspace.css";
 import { getTextDirection } from "./text-direction";
 import { simplifyStrokeForRendering } from "./stroke-render";
+import { createImagePreview } from "./image-preview";
 import { beginPinch, clampCanvasZoom, updatePinch, zoomAtPoint, type PinchStart, type ViewportPoint } from "./viewport";
 
 type Tool = "draw" | "text" | "select" | "pan";
@@ -72,6 +73,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   const [document, setDocument] = useState<InputWorkspaceDocument | null>(null);
   const [blobs, setBlobs] = useState<Map<string, Blob>>(new Map());
   const [assetUrls, setAssetUrls] = useState<Map<string, string>>(new Map());
+  const [assetPreviewUrls, setAssetPreviewUrls] = useState<Map<string, { url: string; width: number; height: number }>>(new Map());
   const [tool, setTool] = useState<Tool>("draw");
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [textEditDraft, setTextEditDraft] = useState("");
@@ -139,6 +141,34 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
     for (const [id, blob] of blobs) next.set(id, URL.createObjectURL(blob));
     setAssetUrls(next);
     return () => { for (const url of next.values()) URL.revokeObjectURL(url); };
+  }, [blobs]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const createdUrls: string[] = [];
+    setAssetPreviewUrls(new Map());
+    void Promise.all(Array.from(blobs.entries()).map(async ([id, blob]) => {
+      if (!blob.type.startsWith("image/")) return null;
+      try {
+        const preview = await createImagePreview(blob);
+        const url = URL.createObjectURL(preview.blob);
+        createdUrls.push(url);
+        return [id, { url, width: preview.width, height: preview.height }] as const;
+      } catch {
+        // Keep the original asset usable when preview decoding/encoding is unavailable.
+        return null;
+      }
+    })).then(entries => {
+      if (cancelled) {
+        for (const url of createdUrls) URL.revokeObjectURL(url);
+        return;
+      }
+      setAssetPreviewUrls(new Map(entries.filter((entry): entry is NonNullable<typeof entry> => entry !== null)));
+    });
+    return () => {
+      cancelled = true;
+      for (const url of createdUrls) URL.revokeObjectURL(url);
+    };
   }, [blobs]);
 
   useEffect(() => {
@@ -694,12 +724,15 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
               const asset = assetById.get(item.assetId);
               if (!asset) return null;
               const url = assetUrls.get(item.assetId);
+              const previewAsset = assetPreviewUrls.get(item.assetId);
+              const useOriginalForDetail = zoom >= 1.5;
+              const renderUrl = useOriginalForDetail ? url : previewAsset?.url ?? url;
               const displaySize = resizePreview?.itemId === item.id ? resizePreview : item.size;
-              if (asset.mimeType.startsWith("image/") && url) {
+              if (asset.mimeType.startsWith("image/") && renderUrl) {
                 const preview = dragPreview?.itemId === item.id ? dragPreview : null;
                 return <g key={item.id} data-item-id={item.id} className={selectedItemId === item.id ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}><g transform={`translate(${item.position.x} ${item.position.y}) rotate(${item.rotationDeg})`}>
                   <rect width={displaySize.width} height={displaySize.height} rx="8" fill="#192a36" stroke="#56716f" strokeWidth="2" />
-                  <image href={url} x="5" y="5" width={displaySize.width - 10} height={displaySize.height - 10} preserveAspectRatio="xMidYMid meet" />
+                  <image href={renderUrl} data-image-render-mode={useOriginalForDetail ? "original" : previewAsset ? "optimized-preview" : "original-fallback"} data-preview-width={previewAsset?.width ?? ""} data-preview-height={previewAsset?.height ?? ""} x="5" y="5" width={displaySize.width - 10} height={displaySize.height - 10} preserveAspectRatio="xMidYMid meet" />
                   <text x="8" y={displaySize.height + 22} fill="#9bb0bd" fontSize="16" direction={getTextDirection(asset.fileName)} unicodeBidi="plaintext" textAnchor="start">{asset.fileName}</text>
                 </g></g>;
               }
@@ -731,8 +764,8 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
           <div className="input-attachment-list">
             {document.assets.map(asset => (
               <article className="input-attachment" key={asset.id}>
-                {asset.mimeType.startsWith("image/") && assetUrls.get(asset.id)
-                  ? <img src={assetUrls.get(asset.id)} alt={asset.fileName} />
+                {asset.mimeType.startsWith("image/") && (assetPreviewUrls.get(asset.id)?.url ?? assetUrls.get(asset.id))
+                  ? <img src={assetPreviewUrls.get(asset.id)?.url ?? assetUrls.get(asset.id)} alt={asset.fileName} loading="lazy" decoding="async" />
                   : <div className="input-file-icon"><FilePlus2 size={23} /><span>{asset.mimeType === "application/pdf" ? "PDF" : "FILE"}</span></div>}
                 <div className="input-attachment-meta"><strong>{asset.fileName}</strong><span>{(asset.sizeBytes / 1024).toFixed(0)} KB · {asset.acquisition === "camera" ? "دوربین" : asset.acquisition === "photo-library" ? "گالری عکس" : "انتخاب فایل"}</span></div>
                 <button onClick={() => removeAsset(asset.id)} title="حذف فایل"><Trash2 size={15} /></button>
