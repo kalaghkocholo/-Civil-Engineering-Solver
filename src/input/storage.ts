@@ -124,7 +124,8 @@ export async function saveInputWorkspace(
         }
       }
       transaction.oncomplete = () => resolve();
-      transaction.onerror = () => reject(transaction.error ?? new Error("Could not save the input workspace."));
+      // Request errors bubble to the transaction before its abort event. Let onabort
+      // report the final cause so QuotaExceededError receives the user-facing message.
       transaction.onabort = () => {
         reject(inputStorageAbortError(transaction.error));
       };
