@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { inspectInputStorage, requestInputStoragePersistence } from "./storage";
+import { inputStorageAbortError, inspectInputStorage, requestInputStoragePersistence } from "./storage";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -37,6 +37,21 @@ describe("input storage protection", () => {
 
     await expect(requestInputStoragePersistence()).resolves.toBe(false);
     expect(persist).toHaveBeenCalledTimes(1);
+  });
+
+  it("explains quota exhaustion without suggesting stored files were deleted", () => {
+    const error = inputStorageAbortError(new DOMException("Quota exceeded", "QuotaExceededError"));
+    expect(error.message).toContain("فایل‌های اصلی حذف نشده‌اند");
+    expect(error.message).toContain("فضای ذخیره‌سازی دستگاه کافی نیست");
+  });
+
+  it("preserves the original error for non-quota transaction aborts", () => {
+    const cause = new DOMException("Simulated transaction abort", "AbortError");
+    expect(inputStorageAbortError(cause)).toBe(cause);
+  });
+
+  it("provides a fallback when the transaction has no error", () => {
+    expect(inputStorageAbortError(null).message).toContain("Input workspace save was aborted");
   });
 
   it("degrades gracefully when estimate or persistence inspection fails", async () => {
