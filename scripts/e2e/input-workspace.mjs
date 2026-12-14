@@ -70,6 +70,28 @@ try {
   assert.equal(await mixed.getAttribute("unicode-bidi"), "plaintext");
   checks.push("canvas-text:mixed-first-strong-direction");
 
+  const zoomCanvas = page.locator("svg.input-canvas");
+  const zoomBounds = await zoomCanvas.boundingBox();
+  assert.ok(zoomBounds, "Canvas must be measurable for focal zoom validation");
+  const focalClient = { x: zoomBounds.x + zoomBounds.width * 0.37, y: zoomBounds.y + zoomBounds.height * 0.43 };
+  const contentPointBeforeZoom = await zoomCanvas.evaluate((svg, point) => {
+    const group = svg.querySelector("g[transform^='translate']");
+    const local = new DOMPoint(point.x, point.y);
+    return local.matrixTransform(group.getScreenCTM().inverse()).toJSON();
+  }, focalClient);
+  await page.mouse.move(focalClient.x, focalClient.y);
+  await page.mouse.wheel(0, -420);
+  await page.waitForFunction(() => Number(document.querySelector(".input-zoom")?.textContent?.replace("%", "")) > 100);
+  const contentPointAfterZoom = await zoomCanvas.evaluate((svg, point) => {
+    const group = svg.querySelector("g[transform^='translate']");
+    const local = new DOMPoint(point.x, point.y);
+    return local.matrixTransform(group.getScreenCTM().inverse()).toJSON();
+  }, focalClient);
+  assert.ok(Math.abs(contentPointAfterZoom.x - contentPointBeforeZoom.x) < 1.5);
+  assert.ok(Math.abs(contentPointAfterZoom.y - contentPointBeforeZoom.y) < 1.5);
+  await page.getByRole("button", { name: "بازنشانی نما", exact: false }).click();
+  checks.push("canvas-viewport:wheel-zoom-keeps-pointer-focal-point");
+
   const file = {
     name: "مسئله-آزمایش.pdf",
     mimeType: "application/pdf",
