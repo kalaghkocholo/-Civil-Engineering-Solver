@@ -101,13 +101,41 @@ try {
   };
   await page.locator('input[type="file"]').nth(0).setInputFiles(file);
   await page.locator(".input-attachment-meta strong").filter({ hasText: "مسئله-آزمایش.pdf" }).waitFor({ state: "visible" });
+  const largeImageDataUrl = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 2400;
+    canvas.height = 1200;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Could not create large image fixture");
+    context.fillStyle = "#d6e4ec";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = "#234b63";
+    context.fillRect(120, 120, 2160, 960);
+    context.fillStyle = "#f4c77b";
+    context.fillRect(300, 300, 1800, 600);
+    return canvas.toDataURL("image/png");
+  });
   const image = {
     name: "نقشه-سازه.png",
     mimeType: "image/png",
-    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==", "base64")
+    buffer: Buffer.from(largeImageDataUrl.split(",")[1], "base64")
   };
   await page.locator('input[type="file"]').nth(1).setInputFiles(image);
   await page.locator(".input-attachment-meta strong").filter({ hasText: "نقشه-سازه.png" }).waitFor({ state: "visible" });
+  const canvasImage = page.locator("svg.input-canvas image").first();
+  await page.waitForFunction(() => {
+    const image = document.querySelector("svg.input-canvas image");
+    return image?.getAttribute("data-image-render-mode") === "optimized-preview";
+  });
+  assert.equal(await canvasImage.getAttribute("data-preview-width"), "1600");
+  assert.equal(await canvasImage.getAttribute("data-preview-height"), "800");
+  for (let index = 0; index < 5; index += 1) {
+    await page.locator('button[title="بزرگ‌نمایی"]').click();
+  }
+  await page.waitForFunction(() => document.querySelector("svg.input-canvas image")?.getAttribute("data-image-render-mode") === "original");
+  await page.locator('button[title="بازنشانی نما"]').click();
+  await page.waitForFunction(() => document.querySelector("svg.input-canvas image")?.getAttribute("data-image-render-mode") === "optimized-preview");
+  checks.push("attachments:downsampled-preview-and-original-at-detail-zoom");
   await page.getByText(/انتخاب فایل/).waitFor({ state: "visible" });
   checks.push("attachments:file-picker-image-and-persian-filename");
 
