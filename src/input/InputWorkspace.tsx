@@ -90,6 +90,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   const svgRef = useRef<SVGSVGElement>(null);
   const contentRef = useRef<SVGGElement>(null);
   const activeStrokeRef = useRef<ActiveStroke | null>(null);
+  const liveStrokeFrameRef = useRef<number | null>(null);
   const panRef = useRef<{ pointerId: number; start: { x: number; y: number }; origin: { x: number; y: number } } | null>(null);
   const dragRef = useRef<{ pointerId: number; itemId: string; start: { x: number; y: number }; dx: number; dy: number } | null>(null);
   const pointerPositionsRef = useRef<Map<number, ViewportPoint>>(new Map());
@@ -219,20 +220,45 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
     setPan(next.pan);
   }
 
+  function cancelLiveStrokeFrame() {
+    if (liveStrokeFrameRef.current !== null) {
+      cancelAnimationFrame(liveStrokeFrameRef.current);
+      liveStrokeFrameRef.current = null;
+    }
+  }
+
+  function scheduleLiveStrokeRender() {
+    if (liveStrokeFrameRef.current !== null) return;
+    const strokeId = activeStrokeRef.current?.id;
+    if (!strokeId) return;
+    liveStrokeFrameRef.current = requestAnimationFrame(() => {
+      liveStrokeFrameRef.current = null;
+      const active = activeStrokeRef.current;
+      if (!active || active.id !== strokeId) return;
+      setLiveStroke(current => current?.id === strokeId
+        ? { ...current, points: [...active.points] }
+        : current);
+    });
+  }
+
   function handleCanvasWheel(event: ReactWheelEvent<SVGSVGElement>) {
     const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
     changeZoomAt(viewportPoint(event.clientX, event.clientY), zoom * factor);
   }
 
-  function canvasPoint(event: ReactPointerEvent<SVGSVGElement>) {
+  function canvasPointFromClient(clientX: number, clientY: number) {
     const svg = svgRef.current;
     const group = contentRef.current;
     if (!svg || !group) return { x: 0, y: 0 };
     const point = svg.createSVGPoint();
-    point.x = event.clientX;
-    point.y = event.clientY;
+    point.x = clientX;
+    point.y = clientY;
     const matrix = group.getScreenCTM();
     return matrix ? point.matrixTransform(matrix.inverse()) : { x: 0, y: 0 };
+  }
+
+  function canvasPoint(event: ReactPointerEvent<SVGSVGElement>) {
+    return canvasPointFromClient(event.clientX, event.clientY);
   }
 
   function handlePointerDown(event: ReactPointerEvent<SVGSVGElement>) {
@@ -250,6 +276,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
           start: beginPinch({ zoom, pan }, first[1], second[1]),
         };
         activeStrokeRef.current = null;
+        cancelLiveStrokeFrame();
         setLiveStroke(null);
         panRef.current = null;
         dragRef.current = null;
@@ -374,16 +401,23 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
     }
     const active = activeStrokeRef.current;
     if (!active) return;
-    const point = canvasPoint(event);
-    const previous = active.points[active.points.length - 1];
-    if (Math.hypot(point.x - previous.x, point.y - previous.y) < 0.8) return;
-    active.points.push({
-      x: point.x,
-      y: point.y,
-      t: Math.max(0, performance.now() - active.startedAt),
-      ...(event.pressure > 0 ? { pressure: event.pressure } : {}),
-    });
-    setLiveStroke(current => current ? { ...current, points: [...active.points] } : current);
+    const samples = typeof event.nativeEvent.getCoalescedEvents === "function"
+      ? event.nativeEvent.getCoalescedEvents()
+      : [event.nativeEvent];
+    let appended = false;
+    for (const sample of samples) {
+      const point = canvasPointFromClient(sample.clientX, sample.clientY);
+      const previous = active.points[active.points.length - 1];
+      if (Math.hypot(point.x - previous.x, point.y - previous.y) < 0.8) continue;
+      active.points.push({
+        x: point.x,
+        y: point.y,
+        t: Math.max(0, sample.timeStamp - active.startedAt),
+        ...(sample.pressure > 0 ? { pressure: sample.pressure } : {}),
+      });
+      appended = true;
+    }
+    if (appended) scheduleLiveStrokeRender();
   }
 
   function finishPointer(event: ReactPointerEvent<SVGSVGElement>) {
@@ -425,6 +459,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
     }
     const active = activeStrokeRef.current;
     if (!active) return;
+    cancelLiveStrokeFrame();
     activeStrokeRef.current = null;
     setLiveStroke(null);
     if (active.points.length < 2) {
