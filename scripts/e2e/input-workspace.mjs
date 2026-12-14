@@ -388,6 +388,82 @@ try {
   await page.locator(".input-attachment-meta strong").filter({ hasText: "مسئله-آزمایش.pdf" }).waitFor({ state: "visible" });
   checks.push("storage:quota-preflight-rejects-upload-without-data-loss");
 
+  // Snapshot the committed workspace metadata and original binary assets before fault injection.
+  const readCommittedStorage = async () => page.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("civil-input-workspaces", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(["workspaces", "assets"], "readonly");
+      const workspacesRequest = transaction.objectStore("workspaces").getAll();
+      const assetsRequest = transaction.objectStore("assets").getAll();
+      transaction.oncomplete = () => {
+        const documents = workspacesRequest.result.map(document => ({
+          metadata: document.metadata,
+          revision: document.revision,
+          items: document.items,
+          assetIds: document.assets.map(asset => asset.id).sort()
+        }));
+        const assets = assetsRequest.result.map(asset => ({
+          id: asset.id,
+          fileName: asset.fileName,
+          mimeType: asset.mimeType,
+          size: asset.blob.size,
+          type: asset.blob.type
+        })).sort((a, b) => a.id.localeCompare(b.id));
+        db.close();
+        resolve({ documents, assets });
+      };
+      transaction.onerror = () => { db.close(); reject(transaction.error); };
+      transaction.onabort = () => { db.close(); reject(transaction.error); };
+    });
+  });
+  const committedBeforeAbort = await readCommittedStorage();
+  assert.ok(committedBeforeAbort.documents.length > 0, "A previously committed workspace must exist before fault injection");
+  assert.ok(committedBeforeAbort.assets.length >= 2, "Original PDF and image Blobs must be committed before fault injection");
+
+  // Abort the next workspace write after its first request is queued; IndexedDB must roll back the whole transaction.
+  await page.evaluate(() => {
+    const prototype = IDBObjectStore.prototype;
+    const originalPut = prototype.put;
+    window.__civilAbortNextWorkspaceSave = true;
+    prototype.put = function (...args) {
+      const request = Reflect.apply(originalPut, this, args);
+      if (window.__civilAbortNextWorkspaceSave
+        && this.transaction.db.name === "civil-input-workspaces"
+        && this.name === "workspaces") {
+        window.__civilAbortNextWorkspaceSave = false;
+        queueMicrotask(() => {
+          try { this.transaction.abort(); } catch {}
+          prototype.put = originalPut;
+        });
+      }
+      return request;
+    };
+  });
+
+  await page.getByRole("button", { name: "انتخاب", exact: true }).click();
+  const stableText = page.locator("svg.input-canvas text").filter({ hasText: "تیر با نیروی ۲۰ کیلونیوتن" });
+  const stableTextBox = await stableText.boundingBox();
+  assert.ok(stableTextBox, "Existing committed text must remain available for the interrupted-save test");
+  await page.mouse.click(stableTextBox.x + stableTextBox.width / 2, stableTextBox.y + stableTextBox.height / 2);
+  await page.getByLabel("ویرایش متن انتخاب‌شده", { exact: true }).fill("متن آزمایشی که نباید ذخیره شود");
+  await page.getByRole("button", { name: "ثبت ویرایش", exact: true }).click();
+  await page.locator(".input-save-state.error").waitFor({ state: "visible", timeout: 15000 });
+  await page.locator(".input-error").waitFor({ state: "visible" });
+  const committedAfterAbort = await readCommittedStorage();
+  assert.deepEqual(committedAfterAbort, committedBeforeAbort,
+    "An aborted IndexedDB transaction must leave the previously committed workspace and every original Blob unchanged");
+  await page.reload({ waitUntil: "networkidle" });
+  await openInputWorkspace();
+  await page.locator("svg.input-canvas text").filter({ hasText: "تیر با نیروی ۲۰ کیلونیوتن" }).waitFor({ state: "visible" });
+  await page.locator("svg.input-canvas text").filter({ hasText: "متن آزمایشی که نباید ذخیره شود" }).waitFor({ state: "detached" });
+  await page.locator(".input-attachment-meta strong").filter({ hasText: "مسئله-آزمایش.pdf" }).waitFor({ state: "visible" });
+  await page.locator(".input-attachment-meta strong").filter({ hasText: "نقشه-سازه.png" }).waitFor({ state: "visible" });
+  checks.push("storage:aborted-write-rolls-back-document-and-preserves-original-blobs-after-reload");
+
   await assertNoHorizontalOverflow("freeform-input");
   await page.locator('button[title="قلم آزاد"]').waitFor({ state: "visible" });
   await page.locator('button[title="افزودن متن"]').waitFor({ state: "visible" });
