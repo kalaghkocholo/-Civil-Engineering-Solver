@@ -170,10 +170,11 @@ try {
   await page.getByRole("button", { name: "قلم", exact: true }).click();
   const canvasBox = await page.locator("svg.input-canvas").boundingBox();
   assert.ok(canvasBox, "Freehand canvas should be measurable");
-  await page.mouse.move(canvasBox.x + 180, canvasBox.y + 260);
+  // Draw in an unobstructed canvas region; earlier coordinates overlapped the attached image card.
+  await page.mouse.move(canvasBox.x + 900, canvasBox.y + 700);
   await page.mouse.down();
-  await page.mouse.move(canvasBox.x + 240, canvasBox.y + 280, { steps: 6 });
-  await page.mouse.move(canvasBox.x + 300, canvasBox.y + 250, { steps: 6 });
+  await page.mouse.move(canvasBox.x + 960, canvasBox.y + 720, { steps: 6 });
+  await page.mouse.move(canvasBox.x + 1020, canvasBox.y + 690, { steps: 6 });
   await page.mouse.up();
   const createdStroke = page.locator("svg.input-canvas g[data-item-id] path").last();
   await createdStroke.waitFor({ state: "visible" });
@@ -181,9 +182,14 @@ try {
   checks.push("canvas-stroke:create-freehand-path");
 
   await page.getByRole("button", { name: "انتخاب", exact: true }).click();
-  const strokeBox = await createdStroke.boundingBox();
-  assert.ok(strokeBox, "Created freehand stroke should be selectable");
-  await page.mouse.click(strokeBox.x + strokeBox.width / 2, strokeBox.y + strokeBox.height / 2);
+  const strokePoint = await createdStroke.evaluate(path => {
+    const match = path.getAttribute("d")?.match(/^M\\s*([-+\\d.]+)[,\\s]+([-+\\d.]+)/);
+    if (!match) return null;
+    const point = new DOMPoint(Number(match[1]), Number(match[2])).matrixTransform(path.getScreenCTM());
+    return { x: point.x, y: point.y };
+  });
+  assert.ok(strokePoint, "Created freehand stroke should expose a selectable point");
+  await page.mouse.click(strokePoint.x, strokePoint.y);
   await page.getByLabel("رنگ دست‌خط انتخاب‌شده", { exact: true }).waitFor({ state: "visible" });
   await page.getByLabel("رنگ دست‌خط انتخاب‌شده", { exact: true }).evaluate(element => {
     element.value = "#ff8844";
