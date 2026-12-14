@@ -79,9 +79,11 @@ try {
     const local = new DOMPoint(point.x, point.y);
     return local.matrixTransform(group.getScreenCTM().inverse()).toJSON();
   }, focalClient);
+  const zoomLabel = page.locator(".input-zoom");
+  const zoomBefore = await zoomLabel.innerText();
   await page.mouse.move(focalClient.x, focalClient.y);
   await page.mouse.wheel(0, -420);
-  await page.waitForFunction(() => parseFloat(document.querySelector(".input-zoom")?.textContent ?? "0") > 100);
+  await page.waitForFunction(previous => document.querySelector(".input-zoom")?.textContent?.trim() !== previous, zoomBefore);
   const contentPointAfterZoom = await zoomCanvas.evaluate((svg, point) => {
     const group = svg.querySelector("g[transform^='translate']");
     const local = new DOMPoint(point.x, point.y);
