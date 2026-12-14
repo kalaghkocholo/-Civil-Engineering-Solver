@@ -866,3 +866,30 @@ INPUT-00 remains ACTIVE pending CI completion. Once CI passes, complete any fina
 
 ### Next single action
 Obtain a completed CI run for the exact latest `main` head, then run browser acceptance on that same code. After the capture canvas is verified, continue with the unified interpretation/review pipeline while preserving raw input, provenance, explicit ambiguity handling and approval-bound solver handoff. Continue on `main` only; no branches.
+
+
+## 2026-12-14 — INPUT-01.1 editor performance and local-storage safeguards
+
+**Sole ACTIVE workstream remains INPUT-01.1 — complete and harden the unified freeform canvas.** The current code changes remain limited to the input workspace; the production numerical solver, EAS5 settings and solver routing are unchanged. Work remains on `main` only.
+
+### Completed implementation and evidence
+- Canvas text supports Persian/Arabic RTL and mixed-script direction detection; Unicode bidi handling and RTL tests are present.
+- Browser E2E covers mobile canvas layout, local persistence/reload, attachment restoration, selection/move/edit/delete/undo, image resize persistence, stroke editing/undo, focal zoom, wheel zoom, two-finger pinch, render-only stroke simplification and optimized image previews.
+- Drawing input is batched through animation frames and coalesced pointer events; original stroke samples remain preserved while the display path is simplified.
+- Large images use an optimized preview up to the configured rendering threshold and original image at detailed zoom; original binary Blob remains the stored source.
+- Local storage status now reports approximate usage/quota and persistent-storage state. A persistence request is initiated only by an explicit user action.
+- File selection performs an approximate capacity preflight; a quota estimate is not treated as guaranteed free space. IndexedDB stores only the active workspace's Blobs when loading.
+- Commits for storage implementation: `8f97219b11ae70a50b9b868b468d8a871d8af315`, `31f067f131ff27ab72e10bcf06551675add802d8`, `926280d011306a4c33538372b832967d768a84cb`, `fc16d440c5c43850310912b780efc25d567ee742`, `1891a68f4f80f9dcc45938efb708d868e6a6140b`, `96f11e01b328adb3fcba8d5da558f16422c3ffb3`.
+- On commit `96f11e01b328adb3fcba8d5da558f16422c3ffb3`, CI run [49218534180](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49218534180) and Product browser E2E run [49218534191](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49218534191) both completed SUCCESS.
+
+### Storage recovery defect found and corrected
+- Read-only lifecycle review found that a failed IndexedDB read previously created a blank workspace document. The autosave effect could then write that blank document, risking replacement of the user's prior workspace if the original read failed transiently.
+- The editor now remains closed on load failure, displays a recovery message and retry action, and gates autosave on successful workspace hydration. A blank workspace is created only after a successful read that confirms no saved workspace exists.
+- Fix commits: `67df2cf727934d99b0a56fbdfd8de0c78564f434` and `91f6980af5f33e0d74dcb77d712e890e1c015c4c`.
+- A first E2E attempt failed because the test counted the application's separate startup IndexedDB access as if it were the input-workspace read. The test was corrected to record the baseline open count before entering the freeform workspace; no application-code rollback or tolerance change was needed.
+- Corrected browser test commit: `8ef0e8d408b7809db42e56f1a9a72ace770fa4d5`.
+- Product browser E2E run [49219490251](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49219490251) completed SUCCESS on exact head `8ef0e8d408b7809db42e56f1a9a72ace770fa4d5`, including the failed-recovery/no-blank-autosave check.
+- CI run [49219490295](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49219490295) is still IN PROGRESS on that exact head. TypeScript validation has passed; unit/integration tests are still running. Do not claim full CI success until this run completes.
+
+### Next single action
+Wait for CI run `49219490295` to complete and inspect its final result. If it passes, continue the storage lifecycle audit with explicit attachment delete → save → Undo → save → Redo → save → Undo → reload coverage, then test transaction-failure/no-data-loss behavior. Do not add automatic cleanup or delete any old workspace/project data. Do not change solver code or numerical defaults.
