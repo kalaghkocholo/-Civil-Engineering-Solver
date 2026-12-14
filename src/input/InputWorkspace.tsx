@@ -12,8 +12,9 @@ import {
   type InputStrokeItem,
   type InputWorkspaceDocument,
 } from "./schema";
-import { loadLatestInputWorkspace, saveInputWorkspace } from "./storage";
+import { inspectInputStorage, loadLatestInputWorkspace, saveInputWorkspace } from "./storage";
 import "./input-workspace.css";
+import StorageStatusPanel from "./StorageStatusPanel";
 import { getTextDirection } from "./text-direction";
 import { simplifyStrokeForRendering } from "./stroke-render";
 import { createImagePreview } from "./image-preview";
@@ -563,6 +564,15 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
     const files = Array.from(input.files ?? []);
     input.value = "";
     if (!document || files.length === 0) return;
+    const incomingBytes = files.reduce((total, file) => total + file.size, 0);
+    const storageStatus = await inspectInputStorage();
+    if (storageStatus.usageBytes !== null && storageStatus.quotaBytes !== null) {
+      const estimatedAvailable = Math.max(0, storageStatus.quotaBytes - storageStatus.usageBytes);
+      if (incomingBytes > estimatedAvailable) {
+        setError(`حجم فایل‌های انتخاب‌شده از فضای باقی‌مانده تخمینی بیشتر است. فایل‌ها اضافه نشدند؛ ابتدا نسخه پشتیبان تهیه کنید یا فضای دستگاه را آزاد کنید. هیچ داده‌ای حذف نشده است.`);
+        return;
+      }
+    }
     const nextAssets = [...document.assets];
     const nextItems = [...items];
     const nextBlobs = new Map(blobs);
@@ -774,6 +784,8 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
           </div>
         </section>
       )}
+
+      <StorageStatusPanel />
 
       <div className="input-bottom-note">
         <Save size={16} />
