@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
 import {
   ArrowLeft, Camera, Check, FilePlus2, ImagePlus, MousePointer2, Move, PenLine,
   Redo2, Save, Trash2, Type, Undo2, ZoomIn, ZoomOut,
@@ -221,20 +221,10 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
     setPan(next.pan);
   }
 
-  useEffect(() => {
-    const svg = svgRef.current;
-    if (!svg) return;
-    const listener = (event: WheelEvent) => {
-      event.preventDefault();
-      const current = viewportRef.current;
-      const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
-      const next = zoomAtPoint(current, viewportPoint(event.clientX, event.clientY), current.zoom * factor);
-      setZoom(next.zoom);
-      setPan(next.pan);
-    };
-    svg.addEventListener("wheel", listener, { passive: false });
-    return () => svg.removeEventListener("wheel", listener);
-  }, []);
+  function handleCanvasWheel(event: ReactWheelEvent<SVGSVGElement>) {
+    const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
+    changeZoomAt(viewportPoint(event.clientX, event.clientY), zoom * factor);
+  }
 
   function canvasPoint(event: ReactPointerEvent<SVGSVGElement>) {
     const svg = svgRef.current;
@@ -636,6 +626,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
           onPointerMove={handlePointerMove}
           onPointerUp={finishPointer}
           onPointerCancel={finishPointer}
+          onWheel={handleCanvasWheel}
         >
           <defs>
             <pattern id="input-grid-small" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M 32 0 L 0 0 0 32" fill="none" stroke="#30414d" strokeWidth="1" opacity=".45" /></pattern>
