@@ -15,6 +15,7 @@ import {
 import { loadLatestInputWorkspace, saveInputWorkspace } from "./storage";
 import "./input-workspace.css";
 import { getTextDirection } from "./text-direction";
+import { simplifyStrokeForRendering } from "./stroke-render";
 import { beginPinch, clampCanvasZoom, updatePinch, zoomAtPoint, type PinchStart, type ViewportPoint } from "./viewport";
 
 type Tool = "draw" | "text" | "select" | "pan";
@@ -165,6 +166,13 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   const items = document?.items ?? [];
   const selectedItem = items.find(item => item.id === selectedItemId) ?? null;
   const assetById = useMemo(() => new Map((document?.assets ?? []).map(asset => [asset.id, asset])), [document]);
+  const renderedStrokePoints = useMemo(() => {
+    const paths = new Map<string, InputStrokeItem["points"]>();
+    for (const item of items) {
+      if (item.kind === "stroke") paths.set(item.id, simplifyStrokeForRendering(item.points));
+    }
+    return paths;
+  }, [items]);
 
   function revise(nextItems: InputCanvasItem[], nextAssets = document?.assets ?? []) {
     if (!document) return;
@@ -676,7 +684,8 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
             {items.map(item => {
               if (item.kind === "stroke") {
                 const preview = dragPreview?.itemId === item.id ? dragPreview : null;
-                return <g key={item.id} data-item-id={item.id} className={selectedItemId === item.id ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}><path d={strokePath(item.points)} fill="none" stroke={item.color} strokeWidth={item.width} strokeLinecap="round" strokeLinejoin="round" /></g>;
+                const renderPoints = renderedStrokePoints.get(item.id) ?? item.points;
+                return <g key={item.id} data-item-id={item.id} className={selectedItemId === item.id ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}><path d={strokePath(renderPoints)} data-raw-point-count={item.points.length} data-render-point-count={renderPoints.length} fill="none" stroke={item.color} strokeWidth={item.width} strokeLinecap="round" strokeLinejoin="round" /></g>;
               }
               if (item.kind === "text") {
                 const preview = dragPreview?.itemId === item.id ? dragPreview : null;
@@ -709,7 +718,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
                 <circle data-resize-handle="true" data-item-id={selectedItem.id} cx={size.width} cy={size.height} r="15" fill="#a8e8d9" stroke="#10232c" strokeWidth="4" />
               </g>;
             })()}
-            {activeStroke && <path d={strokePath(activeStroke.points)} fill="none" stroke={activeStroke.color} strokeWidth={activeStroke.width} strokeLinecap="round" strokeLinejoin="round" />}
+            {activeStroke && <path d={strokePath(simplifyStrokeForRendering(activeStroke.points))} fill="none" stroke={activeStroke.color} strokeWidth={activeStroke.width} strokeLinecap="round" strokeLinejoin="round" />}
             {textAnchor && <g><circle cx={textAnchor.x} cy={textAnchor.y} r="9" fill="#e5c28a" stroke="#111d27" strokeWidth="3" /><path d={`M ${textAnchor.x} ${textAnchor.y} l 0 -42`} stroke="#e5c28a" strokeDasharray="5 5" strokeWidth="2" /></g>}
           </g>
         </svg>
