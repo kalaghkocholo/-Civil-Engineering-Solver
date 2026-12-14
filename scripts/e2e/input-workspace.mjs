@@ -425,6 +425,9 @@ try {
   assert.ok(committedBeforeAbort.assets.length >= 2, "Original PDF and image Blobs must be committed before fault injection");
 
   // Abort the next workspace write after its first request is queued; IndexedDB must roll back the whole transaction.
+  await page.getByRole("button", { name: "متن", exact: true }).click();
+  await page.locator("svg.input-canvas").click({ position: { x: 145, y: 465 } });
+  await page.getByLabel("متن یا مقدار موردنظر", { exact: true }).fill("متن آزمایشی که نباید ذخیره شود");
   await page.evaluate(() => {
     const prototype = IDBObjectStore.prototype;
     const originalPut = prototype.put;
@@ -443,14 +446,7 @@ try {
       return request;
     };
   });
-
-  await page.getByRole("button", { name: "انتخاب", exact: true }).click();
-  const stableText = page.locator("svg.input-canvas text").filter({ hasText: "تیر ویرایش‌شده با نیروی ۲۵ کیلونیوتن" });
-  const stableTextBox = await stableText.boundingBox();
-  assert.ok(stableTextBox, "Existing committed text must remain available for the interrupted-save test");
-  await page.mouse.click(stableTextBox.x + stableTextBox.width / 2, stableTextBox.y + stableTextBox.height / 2);
-  await page.getByLabel("ویرایش متن انتخاب‌شده", { exact: true }).fill("متن آزمایشی که نباید ذخیره شود");
-  await page.getByRole("button", { name: "ثبت ویرایش", exact: true }).click();
+  await page.getByRole("button", { name: /درج در صفحه/ }).click();
   await page.locator(".input-save-state.error").waitFor({ state: "visible", timeout: 15000 });
   await page.locator(".input-error").waitFor({ state: "visible" });
   const committedAfterAbort = await readCommittedStorage();
