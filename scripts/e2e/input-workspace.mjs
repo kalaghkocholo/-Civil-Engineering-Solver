@@ -460,6 +460,52 @@ try {
   await page.locator(".input-attachment-meta strong").filter({ hasText: "نقشه-سازه.png" }).waitFor({ state: "visible" });
   checks.push("storage:aborted-write-rolls-back-document-and-preserves-original-blobs-after-reload");
 
+  // Simulate a quota-caused transaction abort and verify both the Persian recovery message and rollback.
+  const committedBeforeQuota = await readCommittedStorage();
+  await page.getByRole("button", { name: "متن", exact: true }).click();
+  await page.locator("svg.input-canvas").click({ position: { x: 235, y: 515 } });
+  await page.getByLabel("متن یا مقدار موردنظر", { exact: true }).fill("متن آزمایشی خطای کمبود فضا");
+  await page.evaluate(() => {
+    const prototype = IDBObjectStore.prototype;
+    const originalPut = prototype.put;
+    window.__civilQuotaAbortNextWorkspaceSave = true;
+    prototype.put = function (...args) {
+      const request = Reflect.apply(originalPut, this, args);
+      if (window.__civilQuotaAbortNextWorkspaceSave
+        && this.transaction.db.name === "civil-input-workspaces"
+        && this.name === "workspaces") {
+        window.__civilQuotaAbortNextWorkspaceSave = false;
+        const transaction = this.transaction;
+        Object.defineProperty(transaction, "error", {
+          configurable: true,
+          value: new DOMException("Simulated storage quota exhaustion", "QuotaExceededError")
+        });
+        queueMicrotask(() => {
+          try { transaction.abort(); } catch {}
+          prototype.put = originalPut;
+        });
+      }
+      return request;
+    };
+  });
+  await page.getByRole("button", { name: /درج در صفحه/ }).click();
+  await page.locator(".input-save-state.error").waitFor({ state: "visible", timeout: 15000 });
+  const quotaMessage = await page.locator(".input-error").innerText();
+  assert.ok(quotaMessage.includes("فضای ذخیره‌سازی دستگاه کافی نیست"),
+    `Quota abort must show the Persian storage-capacity guidance; received: ${quotaMessage}`);
+  assert.ok(quotaMessage.includes("فایل‌های اصلی حذف نشده‌اند"),
+    "Quota guidance must reassure the user that original files were not deleted");
+  const committedAfterQuota = await readCommittedStorage();
+  assert.deepEqual(committedAfterQuota, committedBeforeQuota,
+    "A quota-caused abort must leave the previously committed workspace and every original Blob unchanged");
+  await page.reload({ waitUntil: "networkidle" });
+  await openInputWorkspace();
+  await page.locator("svg.input-canvas text").filter({ hasText: "تیر ویرایش‌شده با نیروی ۲۵ کیلونیوتن" }).waitFor({ state: "visible" });
+  await page.locator("svg.input-canvas text").filter({ hasText: "متن آزمایشی خطای کمبود فضا" }).waitFor({ state: "detached" });
+  await page.locator(".input-attachment-meta strong").filter({ hasText: "مسئله-آزمایش.pdf" }).waitFor({ state: "visible" });
+  await page.locator(".input-attachment-meta strong").filter({ hasText: "نقشه-سازه.png" }).waitFor({ state: "visible" });
+  checks.push("storage:quota-abort-shows-recovery-guidance-and-preserves-committed-workspace-and-blobs-after-reload");
+
   await assertNoHorizontalOverflow("freeform-input");
   await page.locator('button[title="قلم آزاد"]').waitFor({ state: "visible" });
   await page.locator('button[title="افزودن متن"]').waitFor({ state: "visible" });
