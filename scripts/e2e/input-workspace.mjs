@@ -204,10 +204,15 @@ try {
   const createdStroke = page.locator("svg.input-canvas g[data-item-id] path").last();
   await createdStroke.waitFor({ state: "visible" });
   const createdPathData = await createdStroke.getAttribute("d");
-  const recordedPointCount = (createdPathData?.match(/[ML]\s/g) ?? []).length;
-  assert.ok(recordedPointCount >= 5, "A multi-event freehand gesture should retain enough path samples");
+  const renderedPointCount = (createdPathData?.match(/[ML]\s/g) ?? []).length;
+  const rawPointCount = Number(await createdStroke.getAttribute("data-raw-point-count"));
+  const declaredRenderPointCount = Number(await createdStroke.getAttribute("data-render-point-count"));
+  assert.ok(rawPointCount >= 5, "The original freehand stroke must retain its captured raw samples");
+  assert.ok(renderedPointCount >= 3, "The rendered path must retain its endpoints and meaningful corner");
+  assert.ok(renderedPointCount < rawPointCount, "The display path should simplify redundant samples without changing raw data");
+  assert.equal(renderedPointCount, declaredRenderPointCount, "The rendered path count must match its render-only metadata");
   await waitForLocalSave();
-  checks.push("canvas-stroke:create-freehand-path-with-samples");
+  checks.push("canvas-stroke:raw-samples-preserved-and-render-path-simplified");
 
   await page.getByRole("button", { name: "انتخاب", exact: true }).click();
   const strokePoint = await createdStroke.evaluate(path => {
