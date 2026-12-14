@@ -60,6 +60,16 @@ try {
   assert.equal(response?.status(), 200, "Production preview must return HTTP 200");
   await openInputWorkspace();
 
+  const storagePanel = page.getByRole("region", { name: "وضعیت فضای ذخیره‌سازی" });
+  await storagePanel.waitFor({ state: "visible" });
+  await storagePanel.getByText("مصرف تخمینی:", { exact: false }).waitFor({ state: "visible" });
+  const protectButton = storagePanel.getByRole("button", { name: "درخواست حفاظت از داده‌های محلی" });
+  if (await protectButton.isVisible().catch(() => false)) {
+    await protectButton.click();
+    await storagePanel.getByRole("status").waitFor({ state: "visible" });
+  }
+  checks.push("storage:usage-quota-status-and-explicit-persistence-request");
+
   const persian = await addCanvasText("تیر با نیروی ۲۰ کیلونیوتن", 130);
   assert.equal(await persian.getAttribute("direction"), "rtl");
   assert.equal(await persian.getAttribute("unicode-bidi"), "plaintext");
@@ -308,6 +318,24 @@ try {
   assert.equal(strokeCountAfterPinch, strokeCountBeforePinch, "Pinch gesture must not create an accidental freehand stroke");
   checks.push("mobile-viewport:two-finger-pinch-zooms-without-drawing");
   await cdp.detach();
+
+  // Force a tiny reported quota and verify upload preflight rejects new data without removing existing attachments.
+  const attachmentCountBeforeQuotaCheck = await page.locator(".input-attachment").count();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.storage, "estimate", {
+      configurable: true,
+      value: async () => ({ usage: 1024, quota: 1024 })
+    });
+  });
+  await page.locator('input[type="file"]').nth(0).setInputFiles({
+    name: "oversized-by-quota.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("must not be attached")
+  });
+  await page.getByText(/حجم فایل‌های انتخاب‌شده از فضای باقی‌مانده تخمینی بیشتر است/).waitFor({ state: "visible" });
+  assert.equal(await page.locator(".input-attachment").count(), attachmentCountBeforeQuotaCheck, "Quota preflight must not add files or remove existing attachments");
+  await page.locator(".input-attachment-meta strong").filter({ hasText: "مسئله-آزمایش.pdf" }).waitFor({ state: "visible" });
+  checks.push("storage:quota-preflight-rejects-upload-without-data-loss");
 
   await assertNoHorizontalOverflow("freeform-input");
   await page.locator('button[title="قلم آزاد"]').waitFor({ state: "visible" });
