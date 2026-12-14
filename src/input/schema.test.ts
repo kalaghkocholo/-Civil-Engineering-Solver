@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   inputWorkspaceToJson,
+  nextInputCanvasItemSequence,
   parseInputWorkspaceJson,
   validateInputWorkspaceDocument,
   type InputWorkspaceDocument,
@@ -108,6 +109,11 @@ describe("freeform input workspace contract", () => {
     if (placement.kind !== "asset-placement") throw new Error("Expected asset placement.");
     placement.assetId = "missing";
     expect(validateInputWorkspaceDocument(candidate).map(issue => issue.code)).toContain("MISSING_ASSET_REFERENCE");
+  });
+
+  it("allocates a unique sequence after deletion leaves gaps", () => {
+    expect(nextInputCanvasItemSequence([])).toBe(0);
+    expect(nextInputCanvasItemSequence([{ sequence: 0 }, { sequence: 2 }, { sequence: 3 }])).toBe(4);
   });
 
   it("rejects duplicate IDs and item ordering values", () => {
