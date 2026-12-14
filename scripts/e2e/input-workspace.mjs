@@ -58,6 +58,32 @@ let screenshot = false;
 try {
   const response = await page.goto(baseUrl, { waitUntil: "networkidle", timeout: 90000 });
   assert.equal(response?.status(), 200, "Production preview must return HTTP 200");
+  // A failed IndexedDB read must not create and autosave a blank replacement workspace.
+  const recoveryPage = await context.newPage();
+  await recoveryPage.addInitScript(() => {
+    let openAttempts = 0;
+    Object.defineProperty(window, "__civilInputDbOpenAttempts", { get: () => openAttempts });
+    Object.defineProperty(window.indexedDB, "open", {
+      configurable: true,
+      value: () => {
+        openAttempts += 1;
+        throw new DOMException("Simulated IndexedDB recovery failure", "UnknownError");
+      }
+    });
+  });
+  await recoveryPage.goto(baseUrl, { waitUntil: "networkidle" });
+  await recoveryPage.getByRole("button", { name: /ورود مسئله آزاد/ }).click();
+  await recoveryPage.getByRole("alert").getByText("بازیابی اطلاعات قبلی انجام نشد").waitFor({ state: "visible" });
+  await recoveryPage.waitForTimeout(1000);
+  assert.equal(await recoveryPage.evaluate(() => window.__civilInputDbOpenAttempts), 1,
+    "A failed workspace read must not trigger a blank workspace autosave");
+  await recoveryPage.getByRole("button", { name: "تلاش دوباره", exact: true }).click();
+  await recoveryPage.getByRole("alert").getByText("بازیابی اطلاعات قبلی انجام نشد").waitFor({ state: "visible" });
+  assert.equal(await recoveryPage.evaluate(() => window.__civilInputDbOpenAttempts), 2,
+    "Retry must perform one new read attempt and remain guarded after failure");
+  await recoveryPage.close();
+  checks.push("storage:failed-recovery-never-autosaves-blank-workspace");
+
   await openInputWorkspace();
 
   const storagePanel = page.getByRole("region", { name: "وضعیت فضای ذخیره‌سازی" });
