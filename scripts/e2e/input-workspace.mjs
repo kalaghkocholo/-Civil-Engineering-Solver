@@ -426,7 +426,7 @@ try {
 
   // Abort the next workspace write after its first request is queued; IndexedDB must roll back the whole transaction.
   await page.getByRole("button", { name: "متن", exact: true }).click();
-  await page.locator("svg.input-canvas").click({ position: { x: 145, y: 465 } });
+  await page.locator("svg.input-canvas").click({ position: { x: 145, y: 150 } });
   await page.getByLabel("متن یا مقدار موردنظر", { exact: true }).fill("متن آزمایشی که نباید ذخیره شود");
   await page.evaluate(() => {
     const prototype = IDBObjectStore.prototype;
@@ -463,7 +463,7 @@ try {
   // Simulate a quota-caused transaction abort and verify both the Persian recovery message and rollback.
   const committedBeforeQuota = await readCommittedStorage();
   await page.getByRole("button", { name: "متن", exact: true }).click();
-  await page.locator("svg.input-canvas").click({ position: { x: 235, y: 515 } });
+  await page.locator("svg.input-canvas").click({ position: { x: 235, y: 150 } });
   await page.getByLabel("متن یا مقدار موردنظر", { exact: true }).fill("متن آزمایشی خطای کمبود فضا");
   await page.evaluate(() => {
     const prototype = IDBObjectStore.prototype;
