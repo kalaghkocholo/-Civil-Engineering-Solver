@@ -894,3 +894,13 @@ Obtain a completed CI run for the exact latest `main` head, then run browser acc
 
 ### Next single action
 Continue the storage lifecycle audit with explicit attachment delete → save → Undo → save → Redo → save → Undo → reload coverage, then test transaction-failure/no-data-loss behavior. Do not add automatic cleanup or delete any old workspace/project data. Do not change solver code or numerical defaults.
+
+
+### Attachment delete/Undo/Redo lifecycle coverage — 2026-12-14
+- Added a browser scenario that removes an attached image, waits for the IndexedDB save boundary, Undo-restores it, waits for save, Redo-removes it, waits for save, Undo-restores it again, then reloads and verifies the attachment is present on the canvas.
+- The scenario specifically exercises the case where the deleted Blob has already been pruned from IndexedDB; successful Undo must restore it from the in-memory Blob map and persist it again.
+- Test commit: `836fadb6702fe6ae825e2a2d74ebf1bd5275b3e9`.
+- Product browser E2E run [49220041509](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49220041509) completed **SUCCESS** on exact code head `836fadb6702fe6ae825e2a2d74ebf1bd5275b3e9`. This includes the new attachment lifecycle check.
+- CI run [49220041514](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49220041514) is currently `IN_PROGRESS` on the same code head. TypeScript validation has passed; the unit/integration stage has not yet completed. Do not claim overall CI success until final completion.
+
+**Next single action:** wait for CI run `49220041514` to finish. If successful, continue with an injected IndexedDB transaction-abort/QuotaExceededError test and verify that the previously committed workspace and its Blobs remain recoverable. No automatic cleanup; no solver changes.
