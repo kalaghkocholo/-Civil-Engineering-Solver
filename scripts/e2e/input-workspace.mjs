@@ -218,6 +218,67 @@ try {
   await waitForLocalSave();
   checks.push("canvas-delete:removes-selected-item-and-undo-restores-it");
 
+  // Deleting a middle item creates a sequence gap; every new item kind must still save.
+  await page.getByRole("button", { name: "انتخاب", exact: true }).click();
+  const middleText = page.locator("svg.input-canvas text").filter({ hasText: "P = ۲۰ kN و نیروی قائم" });
+  const middleTextBox = await middleText.boundingBox();
+  assert.ok(middleTextBox, "Middle text item should be measurable before deletion");
+  await page.mouse.click(middleTextBox.x + middleTextBox.width / 2, middleTextBox.y + middleTextBox.height / 2);
+  await page.getByRole("button", { name: "حذف جزء", exact: true }).click();
+  await middleText.waitFor({ state: "detached" });
+  await waitForLocalSave();
+
+  const postDeleteText = "پس از حذف جزء میانی";
+  await addCanvasText(postDeleteText, 560);
+  await waitForLocalSave();
+
+  await page.getByRole("button", { name: "قلم", exact: true }).click();
+  const sequenceCanvasBox = await page.locator("svg.input-canvas").boundingBox();
+  assert.ok(sequenceCanvasBox, "Canvas should be measurable for post-delete stroke");
+  const sequenceStrokeStart = {
+    x: sequenceCanvasBox.x + sequenceCanvasBox.width * 0.74,
+    y: sequenceCanvasBox.y + sequenceCanvasBox.height * 0.72
+  };
+  await page.mouse.move(sequenceStrokeStart.x, sequenceStrokeStart.y);
+  await page.mouse.down();
+  await page.mouse.move(sequenceStrokeStart.x + 42, sequenceStrokeStart.y + 16, { steps: 4 });
+  await page.mouse.up();
+  await page.locator("svg.input-canvas g[data-item-id] path").last().waitFor({ state: "visible" });
+  await waitForLocalSave();
+
+  await page.locator('input[type="file"]').nth(0).setInputFiles({
+    name: "پس-از-حذف.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("new source after deleting a middle canvas item")
+  });
+  await page.locator(".input-attachment-meta strong").filter({ hasText: "پس-از-حذف.txt" }).waitFor({ state: "visible" });
+  await waitForLocalSave();
+
+  const sequenceAudit = await page.evaluate(async () => new Promise((resolve, reject) => {
+    const request = indexedDB.open("civil-input-workspaces");
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const transaction = db.transaction("workspaces", "readonly");
+      const records = transaction.objectStore("workspaces").getAll();
+      records.onerror = () => reject(records.error);
+      records.onsuccess = () => {
+        const saved = records.result.sort((a, b) => Date.parse(b.metadata.updatedAt) - Date.parse(a.metadata.updatedAt))[0];
+        db.close();
+        resolve({ sequences: saved.items.map(item => item.sequence), kinds: [...new Set(saved.items.map(item => item.kind))] });
+      };
+    };
+  }));
+  assert.equal(new Set(sequenceAudit.sequences).size, sequenceAudit.sequences.length, "Persisted item sequence values must remain unique after deletion and new insertions");
+  assert.ok(sequenceAudit.kinds.includes("text") && sequenceAudit.kinds.includes("stroke") && sequenceAudit.kinds.includes("asset-placement"));
+  await page.reload({ waitUntil: "networkidle" });
+  await openInputWorkspace();
+  await page.locator("svg.input-canvas text").filter({ hasText: postDeleteText }).waitFor({ state: "visible" });
+  await page.locator("svg.input-canvas g[data-item-id] path").last().waitFor({ state: "visible" });
+  await page.locator(".input-attachment-meta strong").filter({ hasText: "پس-از-حذف.txt" }).waitFor({ state: "visible" });
+  checks.push("canvas-sequence:delete-middle-add-text-stroke-asset-validate-and-reload");
+
+
   await page.getByRole("button", { name: "انتخاب", exact: true }).click();
   const imageNode = page.locator("svg.input-canvas image").first();
   const imageBox = await imageNode.boundingBox();
