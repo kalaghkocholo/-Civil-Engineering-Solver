@@ -257,6 +257,29 @@ try {
   assert.ok(Math.abs(persistedWidth - resizedWidth) < 0.1 && Math.abs(persistedHeight - resizedHeight) < 0.1, "Resized image dimensions must persist in IndexedDB");
   checks.push("canvas-resize:image-aspect-ratio-and-indexeddb-persistence");
 
+  // Exercise the full attachment lifecycle after each state reaches IndexedDB.
+  const imageAttachment = page.locator(".input-attachment").filter({ hasText: "نقشه-سازه.png" });
+  await imageAttachment.locator('button[title="حذف فایل"]').click();
+  await imageAttachment.waitFor({ state: "detached" });
+  await waitForLocalSave();
+
+  await page.getByRole("button", { name: "واگرد", exact: true }).click();
+  await imageAttachment.waitFor({ state: "visible" });
+  await waitForLocalSave();
+
+  await page.getByRole("button", { name: "ازنو", exact: true }).click();
+  await imageAttachment.waitFor({ state: "detached" });
+  await waitForLocalSave();
+
+  await page.getByRole("button", { name: "واگرد", exact: true }).click();
+  await imageAttachment.waitFor({ state: "visible" });
+  await waitForLocalSave();
+  await page.reload({ waitUntil: "networkidle" });
+  await openInputWorkspace();
+  await imageAttachment.waitFor({ state: "visible" });
+  await page.locator("svg.input-canvas image").first().waitFor({ state: "visible" });
+  checks.push("storage:attachment-delete-save-undo-redo-undo-reload-restores-original");
+
   await page.getByRole("button", { name: "قلم", exact: true }).click();
   const canvasBox = await page.locator("svg.input-canvas").boundingBox();
   assert.ok(canvasBox, "Freehand canvas should be measurable");
