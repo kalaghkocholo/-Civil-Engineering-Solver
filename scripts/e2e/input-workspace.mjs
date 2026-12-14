@@ -221,9 +221,14 @@ try {
   // Deleting a middle item creates a sequence gap; every new item kind must still save.
   await page.getByRole("button", { name: "انتخاب", exact: true }).click();
   const middleText = page.locator("svg.input-canvas text").filter({ hasText: "P = ۲۰ kN و نیروی قائم" });
-  const middleTextBox = await middleText.boundingBox();
-  assert.ok(middleTextBox, "Middle text item should be measurable before deletion");
-  await page.mouse.click(middleTextBox.x + middleTextBox.width / 2, middleTextBox.y + middleTextBox.height / 2);
+  const middleTextGroup = middleText.locator("xpath=..");
+  await middleTextGroup.click();
+  await middleTextGroup.waitFor({ state: "visible" });
+  await page.waitForFunction(() => {
+    const node = [...document.querySelectorAll("svg.input-canvas g[data-item-id]")]
+      .find(element => element.querySelector("text")?.textContent?.includes("P = ۲۰ kN و نیروی قائم"));
+    return node?.classList.contains("canvas-item-selected");
+  });
   await page.getByRole("button", { name: "حذف جزء", exact: true }).click();
   await middleText.waitFor({ state: "detached" });
   await waitForLocalSave();
