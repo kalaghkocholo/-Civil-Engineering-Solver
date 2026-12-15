@@ -296,11 +296,11 @@ try {
   await imageGroup.waitFor({ state: "visible" });
   // Capture the real browser hit-test stack at the exact point Playwright will click.
   // This distinguishes SVG geometry/stacking issues from locator targeting issues.
-  // The outer SVG group bounding box also includes its filename text, which can
-  // extend beyond the visible card. Target the actual card rectangle instead.
-  const imageCard = imageGroup.locator(":scope > g > rect");
-  const imageBox = await imageCard.boundingBox();
-  assert.ok(imageBox, "Image card rectangle must have a measurable bounding box");
+  // The image itself is painted above the backing rectangle and receives the
+  // real pointer event. Clicking the rectangle is correctly intercepted by it.
+  const imagePreview = imageGroup.locator(":scope > g > image");
+  const imageBox = await imagePreview.boundingBox();
+  assert.ok(imageBox, "Image preview must have a measurable bounding box");
   const intendedClickPoint = { x: imageBox.x + imageBox.width / 2, y: imageBox.y + imageBox.height / 2 };
   const browserGeometry = await page.evaluate(async ({ x, y }) => {
     const db = await new Promise((resolve, reject) => {
@@ -348,7 +348,7 @@ try {
     browserGeometry
   }));
   // Use the real pointer path; do not bypass Playwright's hit-target checks.
-  await imageCard.click();
+  await imagePreview.click();
   const selectedImageId = await imageGroup.getAttribute("data-item-id");
   const resizeHandle = page.locator("svg.input-canvas [data-resize-handle]");
   await resizeHandle.waitFor({ state: "visible" });
@@ -377,7 +377,7 @@ try {
   await page.getByRole("button", { name: "انتخاب", exact: true }).click();
   const restoredImageGroup = page.locator("svg.input-canvas g[data-item-id]").filter({ hasText: "نقشه-سازه.png" });
   await restoredImageGroup.waitFor({ state: "visible" });
-  await restoredImageGroup.locator(":scope > g > rect").click();
+  await restoredImageGroup.locator(":scope > g > image").click();
   const restoredImageId = await restoredImageGroup.getAttribute("data-item-id");
   const restoredOutline = page.locator("svg.input-canvas [data-resize-outline]");
   const restoredHandle = page.locator("svg.input-canvas [data-resize-handle]");
