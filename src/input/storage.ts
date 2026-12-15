@@ -1,4 +1,18 @@
 import type { InputWorkspaceDocument } from "./schema";
+import {
+  applyInputWorkspaceV2Operation,
+  type InputWorkspaceV2Operation,
+  type InputWorkspaceV2OperationOptions,
+} from "./operations-v2";
+import {
+  migrateInputWorkspaceV1ToV2,
+  parseInputWorkspaceDocumentJson,
+  validateInputWorkspaceDocumentV2,
+  type InputWorkspaceDocumentAny,
+  type InputWorkspaceDocumentV1,
+  type InputWorkspaceDocumentV2,
+  type InputWorkspaceMigrationOptionsV1ToV2,
+} from "./schema-v2";
 
 const DATABASE = "civil-input-workspaces";
 const VERSION = 1;
@@ -90,10 +104,38 @@ export function inputStorageAbortError(cause: DOMException | null): Error {
   return cause ?? new Error("Input workspace save was aborted.");
 }
 
+function validateAnyDocument(document: InputWorkspaceDocumentAny): void {
+  if (document.schemaVersion === 1) {
+    // The v1 validator remains the authoritative legacy contract.
+    const { validateInputWorkspaceDocument } = requireV1Validation();
+    const errors = validateInputWorkspaceDocument(document).filter(issue => issue.severity === "error");
+    if (errors.length) throw new Error("Invalid input workspace v1: " + errors.map(issue => issue.code).join(", ") + ".");
+    return;
+  }
+  const errors = validateInputWorkspaceDocumentV2(document).filter(issue => issue.severity === "error");
+  if (errors.length) throw new Error("Invalid input workspace v2: " + errors.map(issue => issue.code).join(", ") + ".");
+}
+
+// Static import indirection keeps the v1 validator explicit without changing its implementation.
+import { validateInputWorkspaceDocument } from "./schema";
+function requireV1Validation() {
+  return { validateInputWorkspaceDocument };
+}
+
+/** Existing v1 save API retained for legacy callers. */
 export async function saveInputWorkspace(
   document: InputWorkspaceDocument,
   blobs: Map<string, Blob>,
 ): Promise<void> {
+  await saveInputWorkspaceAny(document, blobs);
+}
+
+/** Saves either schema version using the existing stores and atomic transaction. */
+export async function saveInputWorkspaceAny(
+  document: InputWorkspaceDocumentAny,
+  blobs: Map<string, Blob>,
+): Promise<void> {
+  validateAnyDocument(document);
   const db = await openDatabase();
   try {
     await new Promise<void>((resolve, reject) => {
@@ -124,19 +166,17 @@ export async function saveInputWorkspace(
         }
       }
       transaction.oncomplete = () => resolve();
-      // Request errors bubble to the transaction before its abort event. Let onabort
-      // report the final cause so QuotaExceededError receives the user-facing message.
-      transaction.onabort = () => {
-        reject(inputStorageAbortError(transaction.error));
-      };
+      transaction.onabort = () => reject(inputStorageAbortError(transaction.error));
+      transaction.onerror = () => reject(inputStorageAbortError(transaction.error));
     });
   } finally {
     db.close();
   }
 }
 
-export async function loadLatestInputWorkspace(): Promise<{
-  document: InputWorkspaceDocument;
+/** Loads the most recently updated workspace and dispatches validation by schema version. */
+export async function loadLatestInputWorkspaceAny(): Promise<{
+  document: InputWorkspaceDocumentAny;
   blobs: Map<string, Blob>;
 } | null> {
   const db = await openDatabase();
@@ -146,31 +186,115 @@ export async function loadLatestInputWorkspace(): Promise<{
       const workspaceRequest = transaction.objectStore(WORKSPACES).getAll();
 
       workspaceRequest.onsuccess = () => {
-        const documents = workspaceRequest.result as InputWorkspaceDocument[];
-        documents.sort((a, b) => Date.parse(b.metadata.updatedAt) - Date.parse(a.metadata.updatedAt));
-        const document = documents[0];
-        if (!document) {
-          resolve(null);
-          return;
-        }
-
-        // Load only this workspace's binary assets instead of materializing every stored Blob.
-        const assetRequest = transaction.objectStore(ASSETS)
-          .index("workspaceId")
-          .getAll(IDBKeyRange.only(document.metadata.id));
-        assetRequest.onsuccess = () => {
-          const blobs = new Map<string, Blob>();
-          for (const asset of assetRequest.result as StoredInputAsset[]) {
-            blobs.set(asset.id, asset.blob);
+        try {
+          const documents = (workspaceRequest.result as Array<{ metadata?: { updatedAt?: string } }>)
+            .filter(value => value && value.metadata && typeof value.metadata.updatedAt === "string");
+          documents.sort((a, b) => Date.parse(b.metadata!.updatedAt!) - Date.parse(a.metadata!.updatedAt!));
+          const raw = documents[0];
+          if (!raw) {
+            resolve(null);
+            return;
           }
-          resolve({ document, blobs });
-        };
-        assetRequest.onerror = () => reject(assetRequest.error ?? new Error("Could not load saved input files."));
+          const document = parseInputWorkspaceDocumentJson(JSON.stringify(raw));
+          validateAnyDocument(document);
+          const assetRequest = transaction.objectStore(ASSETS)
+            .index("workspaceId")
+            .getAll(IDBKeyRange.only(document.metadata.id));
+          assetRequest.onsuccess = () => {
+            const blobs = new Map<string, Blob>();
+            for (const asset of assetRequest.result as StoredInputAsset[]) blobs.set(asset.id, asset.blob);
+            resolve({ document, blobs });
+          };
+          assetRequest.onerror = () => reject(assetRequest.error ?? new Error("Could not load saved input files."));
+        } catch (cause) {
+          reject(cause instanceof Error ? cause : new Error("Saved input workspace is invalid."));
+        }
       };
 
       workspaceRequest.onerror = () => reject(workspaceRequest.error ?? new Error("Could not load saved input workspaces."));
       transaction.onerror = () => reject(transaction.error ?? new Error("Could not read local input storage."));
       transaction.onabort = () => reject(transaction.error ?? new Error("Input workspace read was aborted."));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Legacy editor guard: it cannot edit v2 yet. Refuse rather than letting a v1
+ * editor rewrite a v2 record and silently discard its additional contract fields.
+ */
+export async function loadLatestInputWorkspace(): Promise<{
+  document: InputWorkspaceDocument;
+  blobs: Map<string, Blob>;
+} | null> {
+  const saved = await loadLatestInputWorkspaceAny();
+  if (saved && saved.document.schemaVersion !== 1) {
+    throw new Error("این پروژه با ساختار نسخهٔ ۲ ذخیره شده است. برای جلوگیری از حذف اطلاعات جدید، ویرایشگر قدیمی آن را باز نمی‌کند؛ ابتدا سازگاری کامل ویرایشگر را فعال کنید.");
+  }
+  return saved as { document: InputWorkspaceDocument; blobs: Map<string, Blob> } | null;
+}
+
+/**
+ * Pure preparation step for the first v2-only user action. A v1 document is
+ * migrated only when this function is called by that action, never on open.
+ */
+export function prepareInputWorkspaceV2Action(
+  document: InputWorkspaceDocumentAny,
+  operation: InputWorkspaceV2Operation,
+  migrationOptions: InputWorkspaceMigrationOptionsV1ToV2,
+  operationOptions: InputWorkspaceV2OperationOptions,
+): InputWorkspaceDocumentV2 {
+  const v2 = document.schemaVersion === 1
+    ? migrateInputWorkspaceV1ToV2(document as InputWorkspaceDocumentV1, migrationOptions)
+    : document as InputWorkspaceDocumentV2;
+  return applyInputWorkspaceV2Operation(v2, operation, operationOptions);
+}
+
+/**
+ * Atomically performs the first v2-only action. If the stored document is v1,
+ * migration and the requested operation are committed together in one metadata
+ * transaction. The assets store is deliberately not opened or modified.
+ */
+export async function applyStoredInputWorkspaceV2Action(
+  workspaceId: string,
+  operation: InputWorkspaceV2Operation,
+  migrationOptions: InputWorkspaceMigrationOptionsV1ToV2,
+  operationOptions: InputWorkspaceV2OperationOptions,
+): Promise<InputWorkspaceDocumentV2> {
+  const db = await openDatabase();
+  try {
+    return await new Promise((resolve, reject) => {
+      const transaction = db.transaction([WORKSPACES], "readwrite");
+      const store = transaction.objectStore(WORKSPACES);
+      const request = store.get(workspaceId);
+      let result: InputWorkspaceDocumentV2 | null = null;
+      let operationError: Error | null = null;
+
+      request.onsuccess = () => {
+        try {
+          if (!request.result) throw new Error("Input workspace no longer exists.");
+          const current = parseInputWorkspaceDocumentJson(JSON.stringify(request.result));
+          if (current.metadata.id !== workspaceId) throw new Error("Input workspace identity mismatch.");
+          result = prepareInputWorkspaceV2Action(current, operation, migrationOptions, operationOptions);
+          store.put(result);
+        } catch (cause) {
+          operationError = cause instanceof Error ? cause : new Error("Could not migrate input workspace.");
+          transaction.abort();
+        }
+      };
+      request.onerror = () => {
+        operationError = request.error ?? new Error("Could not read input workspace for migration.");
+        transaction.abort();
+      };
+      transaction.oncomplete = () => {
+        if (result) resolve(result);
+        else reject(new Error("Input workspace migration completed without a document."));
+      };
+      transaction.onabort = () => reject(operationError ?? inputStorageAbortError(transaction.error));
+      transaction.onerror = () => {
+        // onabort owns the final rejection to avoid reporting a transient request error.
+      };
     });
   } finally {
     db.close();
