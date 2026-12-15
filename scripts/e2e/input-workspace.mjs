@@ -25,9 +25,9 @@ async function openInputWorkspace() {
   await page.locator("svg.input-canvas").waitFor({ state: "visible" });
 }
 
-async function addCanvasText(text, x) {
+async function addCanvasText(text, x, y = 150) {
   await page.getByRole("button", { name: "متن", exact: true }).click();
-  await page.locator("svg.input-canvas").click({ position: { x, y: 150 } });
+  await page.locator("svg.input-canvas").click({ position: { x, y } });
   const input = page.getByLabel("متن یا مقدار موردنظر", { exact: true });
   await input.fill(text);
   await page.getByRole("button", { name: /درج در صفحه/ }).click();
@@ -218,19 +218,25 @@ try {
   await waitForLocalSave();
   checks.push("canvas-delete:removes-selected-item-and-undo-restores-it");
 
-  // Deleting a middle item creates a sequence gap; every new item kind must still save.
+  // Create two visible text items after the image so the first is a true middle item
+  // and is not occluded by the earlier image placement.
+  const middleTextValue = "جزء میانی برای آزمون توالی";
+  const trailingTextValue = "جزء بعدی که باید حفظ شود";
+  await addCanvasText(middleTextValue, 560, 150);
+  await addCanvasText(trailingTextValue, 560, 240);
+
   await page.getByRole("button", { name: "انتخاب", exact: true }).click();
-  const middleText = page.locator("svg.input-canvas text").filter({ hasText: "P = ۲۰ kN و نیروی قائم" });
+  const middleText = page.locator("svg.input-canvas text").filter({ hasText: middleTextValue });
   const middleTextGroup = middleText.locator("xpath=..");
   await middleTextGroup.click();
-  await middleTextGroup.waitFor({ state: "visible" });
-  await page.waitForFunction(() => {
+  await page.waitForFunction(expected => {
     const node = [...document.querySelectorAll("svg.input-canvas g[data-item-id]")]
-      .find(element => element.querySelector("text")?.textContent?.includes("P = ۲۰ kN و نیروی قائم"));
+      .find(element => element.querySelector("text")?.textContent?.includes(expected));
     return node?.classList.contains("canvas-item-selected");
-  });
+  }, middleTextValue);
   await page.getByRole("button", { name: "حذف جزء", exact: true }).click();
   await middleText.waitFor({ state: "detached" });
+  await page.locator("svg.input-canvas text").filter({ hasText: trailingTextValue }).waitFor({ state: "visible" });
   await waitForLocalSave();
 
   const postDeleteText = "پس از حذف جزء میانی";
@@ -279,6 +285,7 @@ try {
   await page.reload({ waitUntil: "networkidle" });
   await openInputWorkspace();
   await page.locator("svg.input-canvas text").filter({ hasText: postDeleteText }).waitFor({ state: "visible" });
+  await page.locator("svg.input-canvas text").filter({ hasText: trailingTextValue }).waitFor({ state: "visible" });
   await page.locator("svg.input-canvas g[data-item-id] path").last().waitFor({ state: "visible" });
   await page.locator(".input-attachment-meta strong").filter({ hasText: "پس-از-حذف.txt" }).waitFor({ state: "visible" });
   checks.push("canvas-sequence:delete-middle-add-text-stroke-asset-validate-and-reload");
