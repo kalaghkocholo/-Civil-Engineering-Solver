@@ -299,15 +299,45 @@ try {
   const imageBox = await imageGroup.boundingBox();
   assert.ok(imageBox, "Image placement group must have a measurable bounding box");
   const intendedClickPoint = { x: imageBox.x + 10, y: imageBox.y + 10 };
-  const hitTestStack = await page.evaluate(({ x, y }) =>
-    document.elementsFromPoint(x, y).slice(0, 12).map(element => ({
-      tag: element.tagName.toLowerCase(),
-      text: (element.textContent ?? "").trim().slice(0, 80),
-      itemId: element.closest("[data-item-id]")?.getAttribute("data-item-id") ?? null,
-      pointerEvents: getComputedStyle(element).pointerEvents,
-      x: element.getAttribute("x"),
-      y: element.getAttribute("y")
-    })), intendedClickPoint);
+  const browserGeometry = await page.evaluate(async ({ x, y }) => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("civil-input-workspaces");
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => resolve(request.result);
+    });
+    const saved = await new Promise((resolve, reject) => {
+      const request = db.transaction("workspaces", "readonly").objectStore("workspaces").getAll();
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => resolve(request.result.sort((a, b) =>
+        Date.parse(b.metadata.updatedAt) - Date.parse(a.metadata.updatedAt))[0]);
+    });
+    db.close();
+    const groups = [...document.querySelectorAll("svg.input-canvas g[data-item-id]")].map(group => {
+      const inner = group.querySelector(":scope > g");
+      const box = group.getBBox();
+      const matrix = inner?.getScreenCTM();
+      return {
+        itemId: group.getAttribute("data-item-id"),
+        transform: inner?.getAttribute("transform"),
+        localBox: { x: box.x, y: box.y, width: box.width, height: box.height },
+        screenOrigin: matrix ? new DOMPoint(0, 0).matrixTransform(matrix).toJSON() : null,
+        screenBox: group.getBoundingClientRect().toJSON()
+      };
+    });
+    return {
+      savedPlacements: saved.items.filter(item => item.kind === "asset-placement").map(item => ({
+        id: item.id, assetId: item.assetId, position: item.position, size: item.size, rotationDeg: item.rotationDeg,
+        fileName: saved.assets.find(asset => asset.id === item.assetId)?.fileName
+      })),
+      groups,
+      hitTestStack: document.elementsFromPoint(x, y).slice(0, 12).map(element => ({
+        tag: element.tagName.toLowerCase(),
+        itemId: element.closest("[data-item-id]")?.getAttribute("data-item-id") ?? null,
+        pointerEvents: getComputedStyle(element).pointerEvents,
+        text: (element.textContent ?? "").trim().slice(0, 80)
+      }))
+    };
+  }, intendedClickPoint);
   console.log("IMAGE_SELECTION_HIT_TEST", JSON.stringify({
     imageBox,
     intendedClickPoint,
