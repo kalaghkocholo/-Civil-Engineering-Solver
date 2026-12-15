@@ -1021,3 +1021,26 @@ Prepare a backward-compatible INPUT-02 data-contract proposal for grouping/multi
 
 ### Next single action
 Review and approve or amend the five explicit decisions in section 10 of `docs/input-02-data-contract-proposal-fa.md`. Only after those contract decisions are approved should INPUT-02A implement the v2 types, validator and pure migration with regression tests. Continue on main only; no branches. No FEM numerical changes.
+
+
+## 2026-12-15 — INPUT-02 research and roadmap saved
+
+**The active Civil workstream remains INPUT-02.** A research pass was completed against official standards and software documentation, and the findings plus a staged implementation roadmap were saved on `main`.
+
+### New durable research/roadmap artifact
+- Added [docs/input-02-research-and-roadmap-fa.md](docs/input-02-research-and-roadmap-fa.md).
+- Research covers Autodesk AutoCAD Groups, ANSYS Mechanical Named Selections, Abaqus Sets (conceptual distinction), W3C SVG 2 rendering order, CVAT z-order, W3C Web Annotation SVG selectors, PDF page coordinate systems (CropBox/Rotate/UserUnit), buildingSMART IFC spatial containment, W3C PROV-O, IndexedDB transaction atomicity, and evolutionary database migration.
+- The document explicitly separates source-supported facts from Civil-specific architectural inference and decisions still requiring user approval.
+- Key refinements: (1) Canvas Group is distinct from Engineering Set; consider independent `groupMemberships` rather than baking exclusive `groupId` into every item, while keeping first UI release flat/exclusive; (2) keep `zOrder` independent from `sequence`; (3) define PDF source-region coordinates against an explicit page reference frame including CropBox/rotation/UserUnit or renderer-equivalent transform; (4) separate four spatial/annotation relationships from provenance `derived-from`; (5) migrate v1 only when a v2-only feature is first used, not on open.
+- The research artifact also defines INPUT-02R, 02A, 02B, 02C, 02D, 02E and 02V stages, acceptance gates, and project protection rules.
+- Research artifact commit: [8f504b3e3585fa672dcb7b8000c72a08d2f9b9c0](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/8f504b3e3585fa672dcb7b8000c72a08d2f9b9c0).
+- The original [docs/input-02-data-contract-proposal-fa.md](docs/input-02-data-contract-proposal-fa.md) now links to the research addendum and states that its refinements supersede conflicting draft details. Proposal-link update commit: [997431bb8faf694dc460e370efe57c1ea4c6bab2](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/997431bb8faf694dc460e370efe57c1ea4c6bab2).
+
+### Current status and boundaries
+- **INPUT-02R research: DONE / DOCUMENTED.**
+- **Contract decisions: PENDING USER APPROVAL.** No schema v2 types, validators, migrations, UI, IndexedDB changes or relationship engine have been implemented.
+- No FEM kernels, solver defaults/routing, EAS5 qualification evidence, user workspaces or original asset Blobs were changed.
+- Work remains on `main`; no branch was created.
+
+### Next single action
+Review the revised recommendations in section 7 of `docs/input-02-research-and-roadmap-fa.md` and approve or amend the five decision areas. After approval, begin INPUT-02A only; preserve v1, existing item-array order and Blobs, and keep all FEM solver code out of scope.
