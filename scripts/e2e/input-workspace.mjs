@@ -342,7 +342,7 @@ try {
     imageBox,
     intendedClickPoint,
     imageItemId: await imageGroup.getAttribute("data-item-id"),
-    hitTestStack: browserGeometry.hitTestStack
+    browserGeometry
   }));
   // Use the real pointer path; do not bypass Playwright's hit-target checks.
   await imageGroup.click({ position: { x: 10, y: 10 } });
