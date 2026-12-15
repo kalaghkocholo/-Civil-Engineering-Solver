@@ -294,8 +294,27 @@ try {
   await page.getByRole("button", { name: "انتخاب", exact: true }).click();
   const imageGroup = page.locator("svg.input-canvas g[data-item-id]").filter({ hasText: "نقشه-سازه.png" });
   await imageGroup.waitFor({ state: "visible" });
-  // Attachments are intentionally layered with overlapping default positions.
-  // Click the image's exposed upper-left area, not its center which a later file card can cover.
+  // Capture the real browser hit-test stack at the exact point Playwright will click.
+  // This distinguishes SVG geometry/stacking issues from locator targeting issues.
+  const imageBox = await imageGroup.boundingBox();
+  assert.ok(imageBox, "Image placement group must have a measurable bounding box");
+  const intendedClickPoint = { x: imageBox.x + 10, y: imageBox.y + 10 };
+  const hitTestStack = await page.evaluate(({ x, y }) =>
+    document.elementsFromPoint(x, y).slice(0, 12).map(element => ({
+      tag: element.tagName.toLowerCase(),
+      text: (element.textContent ?? "").trim().slice(0, 80),
+      itemId: element.closest("[data-item-id]")?.getAttribute("data-item-id") ?? null,
+      pointerEvents: getComputedStyle(element).pointerEvents,
+      x: element.getAttribute("x"),
+      y: element.getAttribute("y")
+    })), intendedClickPoint);
+  console.log("IMAGE_SELECTION_HIT_TEST", JSON.stringify({
+    imageBox,
+    intendedClickPoint,
+    imageItemId: await imageGroup.getAttribute("data-item-id"),
+    hitTestStack
+  }));
+  // Use the real pointer path; do not bypass Playwright's hit-target checks.
   await imageGroup.click({ position: { x: 10, y: 10 } });
   const selectedImageId = await imageGroup.getAttribute("data-item-id");
   const resizeHandle = page.locator("svg.input-canvas [data-resize-handle]");
