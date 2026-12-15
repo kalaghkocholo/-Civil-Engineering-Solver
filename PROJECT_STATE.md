@@ -1044,3 +1044,22 @@ Review and approve or amend the five explicit decisions in section 10 of `docs/i
 
 ### Next single action
 Review the revised recommendations in section 7 of `docs/input-02-research-and-roadmap-fa.md` and approve or amend the five decision areas. After approval, begin INPUT-02A only; preserve v1, existing item-array order and Blobs, and keep all FEM solver code out of scope.
+## INPUT-02A — Schema v2 contract and pure v1-to-v2 migration (2026-12-16)
+
+- **Status: DONE / CI VERIFIED.** User approved the revised architecture decisions and INPUT-02A was implemented on main.
+- Added src/input/schema-v2.ts:
+  - Explicit v2 types for document, groups, many-to-many group memberships, source regions, spatial relationships, and provenance records.
+  - Independent zOrder; v1 migration derives it only from the existing items array order and never sorts by sequence.
+  - Source-region frames explicitly distinguish image-pixel coordinates from PDF visible-page coordinates. PDF frame records include page index, MediaBox, effective CropBox, rotation, UserUnit, top-left origin, and the normalization reference.
+  - Spatial relationships (contains, overlaps, adjacent-to, points-to) are separate from provenance activities/lineage.
+  - Validation covers z-order permutation, group and membership references, source asset/frame/polygon references, PDF box/page validity, relationship endpoints/duplicates/self-reference, and provenance references.
+  - Version-dispatching JSON parser and v2 serializer are additive; the established v1 parser remains available.
+  - Pure deterministic v1-to-v2 migration creates a new revision, preserves item/asset metadata and item-array order, initializes new collections empty, and does not access or modify binary Blobs.
+- Added src/input/schema-v2.test.ts covering migration/order preservation, v1/v2 parser dispatch, JSON round-trip, z-order errors, multi-group membership, image/PDF source regions, spatial relationship validation, provenance separation, and invalid migration/version cases.
+- Verified commit: https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/e6d0aaf41971e5243af08e9676549edbb403770d
+- GitHub Actions on this exact commit:
+  - CI run 49641257608: SUCCESS; TypeScript validation, unit/integration tests, and production bundle completed successfully.
+  - Product browser E2E run 49641257516: SUCCESS; product and freeform-input browser checks and evidence upload completed successfully.
+- Not implemented in INPUT-02A: no IndexedDB schema/version/store/index change; no automatic migration on workspace open; no canvas group/z-order/source-region/relationship UI; no FEM mapping or solver behavior.
+- Safety boundaries observed: no FEM kernels, solver defaults/routing, EAS5 qualification evidence, user workspace data, or original asset Blobs changed. Work remained on main; no secondary branch created.
+- Next stage: INPUT-02B — document operations and history. Before implementation, inspect current document/history state and design/test pure operations for z-order, group membership, source-region and relationship editing with undo/redo integration. Preserve existing v1 history behavior and do not add UI or IndexedDB persistence changes in this stage unless separately justified and explicitly scoped.
