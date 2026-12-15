@@ -86,6 +86,152 @@ try {
   await recoveryPage.close();
   checks.push("storage:failed-recovery-never-autosaves-blank-workspace");
 
+
+  // Isolated browser profiles verify schema compatibility without touching the
+  // main regression profile or any real user workspace.
+  async function seedWorkspace(context, document) {
+    const seedPage = await context.newPage();
+    await seedPage.goto(baseUrl, { waitUntil: "networkidle" });
+    await seedPage.evaluate(async value => {
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open("civil-input-workspaces", 1);
+        request.onupgradeneeded = () => {
+          const database = request.result;
+          if (!database.objectStoreNames.contains("workspaces")) {
+            database.createObjectStore("workspaces", { keyPath: "metadata.id" });
+          }
+          if (!database.objectStoreNames.contains("assets")) {
+            const assets = database.createObjectStore("assets", { keyPath: "id" });
+            assets.createIndex("workspaceId", "workspaceId", { unique: false });
+          }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      await new Promise((resolve, reject) => {
+        const transaction = db.transaction(["workspaces", "assets"], "readwrite");
+        transaction.objectStore("workspaces").put(value);
+        transaction.objectStore("assets").put({
+          id: "asset-original",
+          workspaceId: value.metadata.id,
+          fileName: "original-source.txt",
+          mimeType: "text/plain",
+          blob: new Blob(["original-source-bytes"], { type: "text/plain" })
+        });
+        transaction.oncomplete = resolve;
+        transaction.onerror = () => reject(transaction.error);
+        transaction.onabort = () => reject(transaction.error);
+      });
+      db.close();
+    }, document);
+    await seedPage.close();
+  }
+
+  const compatibilityBase = {
+    format: "CIVIL_INPUT_WORKSPACE",
+    metadata: {
+      id: "compatibility-workspace",
+      title: "Compatibility fixture",
+      createdAt: "2026-12-16T00:00:00.000Z",
+      updatedAt: "2026-12-16T00:01:00.000Z"
+    },
+    revision: { id: "compatibility-revision-v1", number: 1 },
+    coordinateSpace: { kind: "logical-canvas", unit: "logical-unit", origin: "top-left" },
+    items: [{
+      id: "compatibility-text",
+      kind: "text",
+      sequence: 17,
+      createdAt: "2026-12-16T00:00:01.000Z",
+      position: { x: 80, y: 100 },
+      text: "legacy item remains readable"
+    }],
+    assets: [{
+      id: "asset-original",
+      fileName: "original-source.txt",
+      mimeType: "text/plain",
+      sizeBytes: 21,
+      acquisition: "file-picker",
+      createdAt: "2026-12-16T00:00:02.000Z"
+    }]
+  };
+  const v1Context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  await seedWorkspace(v1Context, { ...compatibilityBase, schemaVersion: 1 });
+  const v1Page = await v1Context.newPage();
+  await v1Page.goto(baseUrl, { waitUntil: "networkidle" });
+  await v1Page.getByRole("button", { name: /ورود مسئله آزاد/ }).click();
+  await v1Page.getByRole("heading", { name: "صورت مسئله را آزادانه وارد کنید", exact: true })
+    .waitFor({ state: "visible", timeout: 20000 });
+  await v1Page.locator("svg.input-canvas text").filter({ hasText: "legacy item remains readable" }).waitFor();
+  await v1Page.getByText("ذخیره‌شده روی دستگاه", { exact: false }).waitFor({ state: "visible", timeout: 15000 });
+  const v1AfterOpen = await v1Page.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("civil-input-workspaces", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const result = await new Promise((resolve, reject) => {
+      const transaction = db.transaction(["workspaces", "assets"], "readonly");
+      const workspaceRequest = transaction.objectStore("workspaces").get("compatibility-workspace");
+      const assetRequest = transaction.objectStore("assets").get("asset-original");
+      transaction.oncomplete = async () => resolve({
+        document: workspaceRequest.result,
+        assetText: await assetRequest.result.blob.text()
+      });
+      transaction.onerror = () => reject(transaction.error);
+    });
+    db.close();
+    return result;
+  });
+  assert.equal(v1AfterOpen.document.schemaVersion, 1, "Opening a legacy v1 workspace must not trigger migration");
+  assert.equal(v1AfterOpen.document.revision.id, "compatibility-revision-v1");
+  assert.deepEqual(v1AfterOpen.document.items.map(item => [item.id, item.sequence]), [["compatibility-text", 17]]);
+  assert.equal(v1AfterOpen.assetText, "original-source-bytes", "The original stored Blob must survive a v1 open unchanged");
+  checks.push("storage:v1-open-preserves-schema-revision-item-order-and-original-blob");
+  await v1Context.close();
+
+  const v2Context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const v2Document = {
+    ...compatibilityBase,
+    schemaVersion: 2,
+    zOrder: ["compatibility-text"],
+    groups: [],
+    groupMemberships: [],
+    sourceRegions: [],
+    spatialRelationships: [],
+    provenance: []
+  };
+  await seedWorkspace(v2Context, v2Document);
+  const v2Page = await v2Context.newPage();
+  await v2Page.goto(baseUrl, { waitUntil: "networkidle" });
+  await v2Page.getByRole("button", { name: /ورود مسئله آزاد/ }).click();
+  await v2Page.getByRole("alert").getByText("بازیابی اطلاعات قبلی انجام نشد").waitFor({ state: "visible" });
+  await v2Page.getByText(/ساختار نسخهٔ ۲ ذخیره شده است/).waitFor({ state: "visible" });
+  const v2AfterRefusal = await v2Page.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("civil-input-workspaces", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const result = await new Promise((resolve, reject) => {
+      const transaction = db.transaction(["workspaces", "assets"], "readonly");
+      const workspaceRequest = transaction.objectStore("workspaces").get("compatibility-workspace");
+      const assetRequest = transaction.objectStore("assets").get("asset-original");
+      transaction.oncomplete = async () => resolve({
+        document: workspaceRequest.result,
+        assetText: await assetRequest.result.blob.text()
+      });
+      transaction.onerror = () => reject(transaction.error);
+    });
+    db.close();
+    return result;
+  });
+  assert.equal(v2AfterRefusal.document.schemaVersion, 2, "The v1 editor must refuse to rewrite a v2 workspace");
+  assert.deepEqual(v2AfterRefusal.document.zOrder, ["compatibility-text"]);
+  assert.deepEqual(v2AfterRefusal.document.provenance, []);
+  assert.equal(v2AfterRefusal.assetText, "original-source-bytes");
+  checks.push("storage:v2-legacy-editor-refuses-open-without-mutating-document-or-blob");
+  await v2Context.close();
+
   await openInputWorkspace();
 
   const storagePanel = page.getByRole("region", { name: "وضعیت فضای ذخیره‌سازی" });
