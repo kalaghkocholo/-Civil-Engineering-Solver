@@ -468,7 +468,7 @@ try {
   checks.push("canvas-stroke:edit-color-and-width");
 
   await page.getByRole("button", { name: "حذف جزء", exact: true }).click();
-  await page.locator("svg.input-canvas g[data-item-id] path").last().waitFor({ state: "detached" });
+  await createdStroke.waitFor({ state: "detached" });
   await page.getByRole("button", { name: "واگرد", exact: true }).click();
   const restoredStroke = page.locator(`svg.input-canvas g[data-item-id="${createdStrokeItemId}"] path`);
   await restoredStroke.waitFor({ state: "visible" });
