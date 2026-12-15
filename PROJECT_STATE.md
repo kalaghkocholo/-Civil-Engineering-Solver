@@ -992,3 +992,32 @@ This entry closes the sequence-allocation defect recorded in the 2026-12-14 INPU
 
 ### Next single action
 Prepare a backward-compatible INPUT-02 data-contract proposal for grouping/multi-selection, explicit z-order, source-region geometry and typed spatial relationships. First inspect the current schema/history serialization and document migration/validation invariants; do not implement these capabilities until the contract and regression cases are reviewed. Preserve schema-v1 readability, existing item order, provenance and undo/redo. Continue on main only; no branches. No FEM numerical changes.
+
+## 2026-12-15 — INPUT-02 backward-compatible data-contract proposal drafted
+
+**Sole ACTIVE workstream remains INPUT-02 — non-prescriptive layering and organization inside the same freeform canvas.** The next planned action from the previous entry has been completed as a documentation-only architecture proposal. No application, storage, schema, UI or FEM solver code was changed.
+
+### Source-grounded audit
+- Audited current main schema, validator, serializer/parser, input workspace rendering and selection state, in-memory undo/redo snapshots, IndexedDB persistence, browser E2E scenarios, and the canonical Civil input requirements.
+- Confirmed v1 contains stroke, typed text and asset placement only; `sequence` is unique creation/order metadata but is not the rendering-order contract.
+- Confirmed actual v1 visual stacking follows `document.items` array order. Therefore migration must preserve the existing array order and must not sort by `sequence`.
+- Confirmed current selection is single-item, history is whole-document in-memory snapshots, and IndexedDB stores JSON separately from original asset Blobs.
+- Confirmed the input requirements already call for z-order, source regions and provenance-capable source references, while explicitly requiring a new schema version rather than breaking v1.
+
+### Proposal artifact
+- Added [docs/input-02-data-contract-proposal-fa.md](docs/input-02-data-contract-proposal-fa.md).
+- Proposes schema v2 with explicit `zOrder`, flat groups and single group membership, transient UI multi-selection, normalized source-page polygons, and typed spatial relationships.
+- Defines deterministic v1→v2 migration that preserves all original fields and current visual order, initializes new collections empty, and never modifies original Blobs.
+- Defines v1/v2 parser and validator separation, group/z-order/region/relationship invariants, atomic save requirements, undo/redo behavior, acceptance tests, phased implementation, and explicit out-of-scope boundaries.
+- The five relationship types are limited to `contains`, `overlaps`, `points-to`, `adjacent-to`, and `derived-from`; they are descriptive input relationships, not solver constraints.
+- Recommends no IndexedDB database-version bump unless object stores/indexes actually change; JSON schema version remains independent.
+- Proposal commit: [e46c47511f234fae90dc08396624698dd6b67274](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/e46c47511f234fae90dc08396624698dd6b67274).
+
+### Status and boundary
+- **Design proposal: DRAFTED / READY FOR REVIEW.**
+- Schema v1 remains the only implemented format. No schema v2 code, migration function, validator, UI controls or relationship engine has been implemented.
+- No user workspace, IndexedDB asset Blob, solver kernel, solver default/routing or EAS5 qualification evidence was modified.
+- Work remains on main only; no branch was created.
+
+### Next single action
+Review and approve or amend the five explicit decisions in section 10 of `docs/input-02-data-contract-proposal-fa.md`. Only after those contract decisions are approved should INPUT-02A implement the v2 types, validator and pure migration with regression tests. Continue on main only; no branches. No FEM numerical changes.
