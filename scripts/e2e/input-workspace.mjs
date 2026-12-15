@@ -187,6 +187,69 @@ try {
   assert.deepEqual(v1AfterOpen.document.items.map(item => [item.id, item.sequence]), [["compatibility-text", 17]]);
   assert.equal(v1AfterOpen.assetText, "original-source-bytes", "The original stored Blob must survive a v1 open unchanged");
   checks.push("storage:v1-open-preserves-schema-revision-item-order-and-original-blob");
+
+  // Simulate another tab completing v1→v2 migration while this legacy editor
+  // remains open. Its later autosave must be rejected rather than downgrading v2.
+  const concurrentlyMigrated = {
+    ...v1AfterOpen.document,
+    schemaVersion: 2,
+    revision: {
+      id: "compatibility-revision-v2",
+      number: 2,
+      parentRevisionId: "compatibility-revision-v1"
+    },
+    zOrder: ["compatibility-text"],
+    groups: [],
+    groupMemberships: [],
+    sourceRegions: [],
+    spatialRelationships: [],
+    provenance: []
+  };
+  await v1Page.evaluate(async documentV2 => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("civil-input-workspaces", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    await new Promise((resolve, reject) => {
+      const transaction = db.transaction("workspaces", "readwrite");
+      transaction.objectStore("workspaces").put(documentV2);
+      transaction.oncomplete = resolve;
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error);
+    });
+    db.close();
+  }, concurrentlyMigrated);
+  await v1Page.getByRole("button", { name: "متن", exact: true }).click();
+  await v1Page.locator("svg.input-canvas").click({ position: { x: 180, y: 180 } });
+  await v1Page.getByLabel("متن یا مقدار موردنظر", { exact: true }).fill("stale tab write must be rejected");
+  await v1Page.getByRole("button", { name: /درج در صفحه/ }).click();
+  await v1Page.locator(".input-save-state.error").waitFor({ state: "visible", timeout: 15000 });
+  await v1Page.getByText(/ساختار پروژه در برگهٔ دیگری تغییر کرده است/).waitFor({ state: "visible" });
+  const afterStaleTabSave = await v1Page.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("civil-input-workspaces", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const result = await new Promise((resolve, reject) => {
+      const transaction = db.transaction(["workspaces", "assets"], "readonly");
+      const workspaceRequest = transaction.objectStore("workspaces").get("compatibility-workspace");
+      const assetRequest = transaction.objectStore("assets").get("asset-original");
+      transaction.oncomplete = async () => resolve({
+        document: workspaceRequest.result,
+        assetText: await assetRequest.result.blob.text()
+      });
+      transaction.onerror = () => reject(transaction.error);
+    });
+    db.close();
+    return result;
+  });
+  assert.equal(afterStaleTabSave.document.schemaVersion, 2, "A stale v1 tab must not downgrade a migrated v2 document");
+  assert.equal(afterStaleTabSave.document.revision.id, "compatibility-revision-v2");
+  assert.deepEqual(afterStaleTabSave.document.zOrder, ["compatibility-text"]);
+  assert.equal(afterStaleTabSave.assetText, "original-source-bytes");
+  checks.push("storage:stale-v1-tab-save-is-rejected-after-cross-tab-v2-migration");
   await v1Context.close();
 
   const v2Context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
