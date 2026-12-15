@@ -292,15 +292,19 @@ try {
 
 
   await page.getByRole("button", { name: "انتخاب", exact: true }).click();
-  const imageNode = page.locator("svg.input-canvas image").first();
-  const imageBox = await imageNode.boundingBox();
-  assert.ok(imageBox, "Attached image should be rendered on the canvas");
-  await page.mouse.click(imageBox.x + imageBox.width / 2, imageBox.y + imageBox.height / 2);
+  const imageGroup = page.locator("svg.input-canvas g[data-item-id]").filter({ hasText: "نقشه-سازه.png" });
+  await imageGroup.waitFor({ state: "visible" });
+  // Attachments are intentionally layered with overlapping default positions.
+  // Click the image's exposed upper-left area, not its center which a later file card can cover.
+  await imageGroup.click({ position: { x: 10, y: 10 } });
+  const selectedImageId = await imageGroup.getAttribute("data-item-id");
   const resizeHandle = page.locator("svg.input-canvas [data-resize-handle]");
   await resizeHandle.waitFor({ state: "visible" });
   const outline = page.locator("svg.input-canvas [data-resize-outline]");
+  assert.equal(await resizeHandle.getAttribute("data-item-id"), selectedImageId, "Resize handle must belong to the requested image, not an overlapping attachment");
   const originalWidth = Number(await outline.getAttribute("width"));
   const originalHeight = Number(await outline.getAttribute("height"));
+  assert.ok(originalWidth > 400 && originalHeight > 250, `Selected image must use image placement dimensions, received ${originalWidth}x${originalHeight}`);
   const handleBox = await resizeHandle.boundingBox();
   assert.ok(handleBox, "Selected image resize handle should be visible");
   await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
@@ -319,11 +323,14 @@ try {
   await page.reload({ waitUntil: "networkidle" });
   await openInputWorkspace();
   await page.getByRole("button", { name: "انتخاب", exact: true }).click();
-  const restoredImage = page.locator("svg.input-canvas image").first();
-  const restoredImageBox = await restoredImage.boundingBox();
-  assert.ok(restoredImageBox, "Resized image should render after reload");
-  await page.mouse.click(restoredImageBox.x + restoredImageBox.width / 2, restoredImageBox.y + restoredImageBox.height / 2);
+  const restoredImageGroup = page.locator("svg.input-canvas g[data-item-id]").filter({ hasText: "نقشه-سازه.png" });
+  await restoredImageGroup.waitFor({ state: "visible" });
+  await restoredImageGroup.click({ position: { x: 10, y: 10 } });
+  const restoredImageId = await restoredImageGroup.getAttribute("data-item-id");
   const restoredOutline = page.locator("svg.input-canvas [data-resize-outline]");
+  const restoredHandle = page.locator("svg.input-canvas [data-resize-handle]");
+  await restoredHandle.waitFor({ state: "visible" });
+  assert.equal(await restoredHandle.getAttribute("data-item-id"), restoredImageId, "Reloaded resize handle must belong to the image");
   await restoredOutline.waitFor({ state: "visible" });
   const persistedWidth = Number(await restoredOutline.getAttribute("width"));
   const persistedHeight = Number(await restoredOutline.getAttribute("height"));
