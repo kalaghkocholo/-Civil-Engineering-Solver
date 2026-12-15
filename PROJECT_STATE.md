@@ -1089,3 +1089,37 @@ Review the revised recommendations in section 7 of `docs/input-02-research-and-r
 - No additional branch was created.
 
 **Next single action: INPUT-02C0 — implement the runtime v1/v2 storage compatibility bridge and first-use migration before exposing v2-only UI controls.** Current source audit shows the editor and IndexedDB adapter still use v1-only types/validation; visible group/z-order controls before this bridge could lose v2 fields on save/reload. Keep the existing IndexedDB v1 stores and atomic transaction, do not migrate on open, trigger migration only on the first v2-only user action, preserve original Blob bytes and asset IDs, and add rollback/reload browser evidence. After C0 passes, proceed to INPUT-02C1 for transient multi-selection and visible group/z-order controls. No FEM numerical changes.
+
+
+## INPUT-02C0 — v1/v2 storage bridge implementation in progress (2026-12-16)
+
+**Status: IMPLEMENTED IN PART / VERIFICATION PENDING. Do not mark INPUT-02C0 DONE yet.** Work is committed directly to `main`; no branch created.
+
+### Commits
+- `3191d338ca85b04a248133d92b36586ec5c681f0` — `feat(input): add atomic v1 to v2 storage bridge`.
+- `9d9b3620c54574055d923218d85a619948fd4a20` — `test(input): cover v2 first-use storage migration`.
+
+### Implemented
+- Added version-dispatched `loadLatestInputWorkspaceAny` and schema-aware `saveInputWorkspaceAny` using the existing IndexedDB v1 database and existing `workspaces`/`assets` stores; no database version bump or object-store/index changes.
+- Kept the old v1 `saveInputWorkspace` entry point; it delegates to schema-aware save.
+- The legacy editor loader now refuses a v2 document with an explicit Persian safety error instead of allowing a v1 editor to rewrite and strip v2-only fields.
+- Added pure `prepareInputWorkspaceV2Action`: first v2-only action migrates v1 in memory then applies the requested v2 operation; existing v2 documents are not migrated again.
+- Added `applyStoredInputWorkspaceV2Action`: reads and writes only the `workspaces` store in one readwrite transaction; migration plus requested operation commit together. The `assets` store is not opened, so stored Blob bytes and asset records are untouched. If validation/operation fails, the transaction aborts before any document replacement.
+- Added unit tests for no-migration-on-open principle, first-use migration plus operation, already-v2 operation, v1 item-array/sequence preservation, asset metadata preservation, and invalid-operation non-mutation.
+
+### Verification observed so far
+- TypeScript validation: **SUCCESS** on the test commit.
+- Production bundle: **SUCCESS** in Product browser E2E run `49644361946`.
+- Product browser E2E segment: **SUCCESS**.
+- CI unit/integration test step was still running at the last check in CI run `49644361896`.
+- Freeform-input browser E2E segment was still running at the last check in Product browser run `49644361946`.
+
+### Remaining before completion
+1. Poll both workflow runs to terminal states; inspect/fix any failures and rerun.
+2. Add/verify browser-level storage compatibility evidence for opening v1 unchanged and refusing unsafe v2 editing in the v1-only editor.
+3. Add transaction-level verification for rollback and unchanged stored Blob records; current unit tests cover the pure preparation step, not a real IndexedDB transaction failure.
+4. Complete editor state/history support for v2 before enabling v2 document editing. Current UI still stores v1-typed state; v2-only controls must remain unavailable until this is implemented and tested.
+5. Update this status only after all required checks pass. No INPUT-02C1 visible controls yet.
+
+### Safety boundary
+No FEM solver/numerical code, EAS5 evidence, original user Blob data, or actual IndexedDB user data was modified by these commits. Existing database version remains 1. No deployment claim is made.
