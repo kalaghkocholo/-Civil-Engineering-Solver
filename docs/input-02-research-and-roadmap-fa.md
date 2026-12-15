@@ -332,3 +332,36 @@ zOrder = document.items.map((item) => item.id);
 13. Martin Fowler / Danilo Sato, Parallel Change: https://martinfowler.com/bliki/ParallelChange.html
 
 **یادداشت اعتبار:** مستندات رسمی نرم‌افزارها و استانداردها برای اثبات قابلیت‌ها/تعاریف استفاده شده‌اند. این منابع لزوماً schema داخلی نرم‌افزارهای تجاری را منتشر نمی‌کنند؛ بنابراین طراحی `groupMemberships` و مدل پیشنهادی Civil استنباط معماری است، نه ادعای کپی‌برداری از ساختار داخلی AutoCAD/ANSYS/Abaqus.
+
+
+## Clarification after INPUT-02B source audit — runtime bridge before visible v2 controls
+
+Source inspection of the current canvas and IndexedDB adapter found an important integration boundary that was not explicit enough in the original stage list:
+
+- `InputWorkspace.tsx` still loads, validates, revises and renders only `InputWorkspaceDocument` schema v1. Its existing undo/redo snapshots are v1-typed.
+- `storage.ts` currently reads and writes v1 documents through the existing IndexedDB v1 database and the `workspaces`/`assets` stores. It keeps original Blob bytes in the separate `assets` store and saves document plus asset records in one readwrite transaction.
+- The v2 schema and pure operations exist, but the live editor cannot safely expose group or z-order mutations yet: a v2 document would be rejected by the v1 validator on the next load/save, or the new fields could be lost by a v1 reconstruction.
+
+### Required sequencing refinement
+
+Before adding visible group/z-order controls, insert **INPUT-02C0 — runtime v1/v2 storage compatibility and first-use migration**:
+
+1. Add version-dispatching load/validation for persisted workspace JSON while keeping the legacy v1 parser and behavior intact.
+2. Allow v1 and v2 document metadata to use the existing IndexedDB `workspaces` store; do not bump the IndexedDB database version because no object store/index change is required.
+3. Keep the existing `assets` Blob store and atomic transaction boundary. A metadata-only v1→v2 migration must not read, copy, transform or delete Blob bytes.
+4. Do not migrate merely by opening a v1 workspace. Keep it v1 until the user performs the first action that requires a v2-only field (grouping or z-order).
+5. On that first action, migrate in memory using the already-tested pure migration function, apply the requested operation, validate v2, and persist the resulting document atomically. If validation or transaction commit fails, keep the old v1 document and original Blobs intact and show an actionable error.
+6. Update editor document/history typing so normal edits, item insertion/deletion, undo and redo preserve schema version and keep v2 `zOrder` a complete permutation of current item IDs. New items append to paint order; deleted items are removed from paint order. Never sort by `sequence`.
+7. Add tests for v1 open without migration, v1/v2 load-save round-trip, first-use migration, failed-save rollback, Blob identity/preservation, v2 undo/redo, and adding/removing items while v2 is active.
+
+Only after C0 passes should **INPUT-02C1 — visible canvas UI** add transient multi-selection, group/ungroup, z-order commands, and paint-order/hit-testing consistency. The UI must not imply that visual groups or spatial relationships are engineering sets, physical connections or FEM constraints.
+
+### Acceptance boundary
+
+- Existing v1 documents remain byte/semantically unchanged when simply opened and edited using v1-compatible features.
+- No automatic migration on open; first v2-only user action is the migration trigger.
+- Existing original Blobs remain unchanged and associated with the same asset IDs.
+- Existing single-selection, stroke drawing, text editing, resize, attachment recovery and v1 undo/redo browser checks remain green.
+- No FEM solver or numerical code is in scope.
+
+This is a sequencing refinement based on the actual current editor/storage implementation, not a change to the approved v2 data contract.
