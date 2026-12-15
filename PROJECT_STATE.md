@@ -1063,3 +1063,29 @@ Review the revised recommendations in section 7 of `docs/input-02-research-and-r
 - Not implemented in INPUT-02A: no IndexedDB schema/version/store/index change; no automatic migration on workspace open; no canvas group/z-order/source-region/relationship UI; no FEM mapping or solver behavior.
 - Safety boundaries observed: no FEM kernels, solver defaults/routing, EAS5 qualification evidence, user workspace data, or original asset Blobs changed. Work remained on main; no secondary branch created.
 - Next stage: INPUT-02B — document operations and history. Before implementation, inspect current document/history state and design/test pure operations for z-order, group membership, source-region and relationship editing with undo/redo integration. Preserve existing v1 history behavior and do not add UI or IndexedDB persistence changes in this stage unless separately justified and explicitly scoped.
+
+
+## 2026-12-15/16 — INPUT-02B immutable document operations and history verified
+
+**Status: DONE / CI VERIFIED.** The document-operation layer for schema v2 has been implemented on the existing `main` branch and both required workflows passed on the exact commit.
+
+### Implementation
+- Commit: [fdc38f4542e543e241cda8efd6d908d4c7771e91](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/fdc38f4542e543e241cda8efd6d908d4c7771e91) — `feat(input): add immutable v2 document operations and history`.
+- Added `src/input/operations-v2.ts` and `src/input/operations-v2.test.ts`.
+- Pure immutable operations now cover z-order replacement; group create/delete and membership add/remove; source-region add/update/remove; spatial-relationship add/remove; provenance add/remove.
+- Each successful document edit creates exactly one new revision with caller-supplied ID/time and a parent pointer to the prior revision. Invalid resulting documents are rejected by the v2 validator; inputs and nested arrays are not mutated.
+- Group deletion and source-region deletion remove dependent spatial relationships but refuse deletion while provenance refers to the target. Group membership cannot be reduced below the schema minimum.
+- In-memory history uses immutable snapshots, supports undo/redo as new revisions, clears redo after a fresh edit, and is bounded to 40 prior snapshots.
+- Tests cover z-order independent of sequence, invalid z-order, groups and overlapping memberships, region updates and reference cleanup, provenance protection/separation, revision chain, undo/redo, and history limit.
+
+### Exact verification evidence
+- General CI run [49642426124](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49642426124): **SUCCESS**. TypeScript validation, unit/integration tests and production bundle all passed. Vitest: 130 test files passed, 11 skipped; 880 tests passed, 11 skipped.
+- Product/freeform browser E2E run [49642425187](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49642425187): **SUCCESS**. Production preview build, product browser checks, freeform-input browser checks and evidence upload all completed. This is regression evidence for the existing UI; it does not claim the new v2 operations are wired into the UI.
+- The exact tested code SHA is the current `main` head at the time of this update: `fdc38f4542e543e241cda8efd6d908d4c7771e91`.
+
+### Scope boundary
+- No UI/multi-selection integration, IndexedDB persistence or automatic v1→v2 migration on workspace open was added.
+- No original asset Blob, user workspace data, FEM kernel, production solver default/routing or EAS5 qualification evidence was changed.
+- No additional branch was created.
+
+**Next single action: INPUT-02C — inspect and then implement the canvas UI integration for transient multi-selection, group/ungroup controls, z-order controls, and render/hit-test consistency with v2 zOrder.** Keep v1 behavior backward-compatible, preserve existing item-array order and Blob data, and do not infer solver constraints from visual relationships. Add focused tests and mobile browser E2E before marking the stage complete.
