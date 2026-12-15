@@ -14,6 +14,7 @@ import {
   type InputWorkspaceDocument,
 } from "./schema";
 import { inspectInputStorage, loadLatestInputWorkspace, saveInputWorkspace } from "./storage";
+import { findNextAssetPlacement } from "./placement";
 import "./input-workspace.css";
 import StorageStatusPanel from "./StorageStatusPanel";
 import { getTextDirection } from "./text-direction";
@@ -585,9 +586,19 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
     const nextAssets = [...document.assets];
     const nextItems = [...items];
     const nextBlobs = new Map(blobs);
+    const fileErrors: string[] = [];
     for (const file of files) {
       if (file.size > MAX_FILE_BYTES) {
-        setError(`فایل «${file.name}» بزرگ‌تر از سقف ۳۰ مگابایت است و اضافه نشد.`);
+        fileErrors.push(`فایل «${file.name}» بزرگ‌تر از سقف ۳۰ مگابایت است و اضافه نشد.`);
+        continue;
+      }
+      const isImage = file.type.startsWith("image/");
+      const size = isImage ? { width: 430, height: 300 } : { width: 310, height: 390 };
+      const occupiedPlacements = nextItems.filter((item): item is Extract<InputCanvasItem, { kind: "asset-placement" }> =>
+        item.kind === "asset-placement");
+      const position = findNextAssetPlacement(occupiedPlacements, size);
+      if (!position) {
+        fileErrors.push(`برای فایل «${file.name}» فضای خالی کافی روی بوم نیست؛ فایل اضافه نشد. جابه‌جا یا حذف‌کردن یک پیوست، فضای لازم را آزاد می‌کند.`);
         continue;
       }
       const id = makeId("asset");
@@ -600,7 +611,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
         acquisition,
         createdAt,
       };
-      if (file.type.startsWith("image/")) {
+      if (isImage) {
         try {
           const bitmap = await createImageBitmap(file);
           asset.pixelSize = { width: bitmap.width, height: bitmap.height };
@@ -609,19 +620,14 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
       }
       nextAssets.push(asset);
       nextBlobs.set(id, file);
-      const isImage = file.type.startsWith("image/");
-      const index = nextAssets.length - 1;
       nextItems.push({
         id: makeId("placement"), kind: "asset-placement", sequence: nextInputCanvasItemSequence(nextItems),
-        createdAt, assetId: id,
-        position: { x: 70 + (index % 4) * 55, y: 80 + (index % 4) * 55 },
-        size: isImage ? { width: 430, height: 300 } : { width: 310, height: 390 },
-        rotationDeg: 0,
+        createdAt, assetId: id, position, size, rotationDeg: 0,
       });
     }
     setBlobs(nextBlobs);
     revise(nextItems, nextAssets);
-    setError("");
+    setError(fileErrors.join(" "));
   }
 
   function removeAsset(assetId: string) {
