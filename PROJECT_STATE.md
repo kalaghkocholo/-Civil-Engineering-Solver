@@ -970,3 +970,25 @@ The current validator requires every item's `sequence` to be unique, while add o
 
 ### Next single action
 Fix the sequence-allocation invariant narrowly: new item sequence must remain unique after arbitrary deletion/undo/redo, and the test suite must cover deleting a middle item then adding each supported item kind and verifying validation plus persistence. Preserve existing item order and schema-v1 readability; do not introduce groups, z-index, regions or relationships in that fix. Continue on `main` only, no branches. No solver numerical changes.
+
+## 2026-12-15 — INPUT-02 sequence invariant and canvas resize E2E verified
+
+This entry closes the sequence-allocation defect recorded in the 2026-12-14 INPUT-02 audit. It also records the first fully green browser run that exercises the attachment image-resize path end to end.
+
+### Verified current-main evidence
+- Exact tested main code/workflow head: b44edaf357c48bdf55bcea269a6efe369434ad49 (Pin browser E2E to stable Ubuntu 24.04 runner). The live main branch was checked and pointed to this exact SHA before this state update.
+- The sequence allocator now uses the highest existing sequence plus one (rather than items.length), so deleting an item from the middle cannot cause a new stroke, text item or attachment to reuse an existing sequence.
+- The browser E2E check canvas-sequence:delete-middle-add-text-stroke-asset-validate-and-reload passed. It covers deleting a middle item, adding supported item kinds, checking sequence validity and reloading the saved workspace.
+- The browser E2E check canvas-resize:image-aspect-ratio-and-indexeddb-persistence passed. The test selects the actual SVG image surface, resizes the image, checks aspect-ratio preservation and verifies the resized placement after IndexedDB reload.
+- The browser E2E check for stroke deletion/Undo by the created stroke's stable item identity also completed within the successful freeform-input E2E run.
+- Product browser E2E run [49626728674](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49626728674), job 152836470027: SUCCESS on the exact head above. Both product and freeform-input browser checks passed. The freeform report lists the sequence, image-resize/persistence, stroke-delete/Undo, storage recovery, mobile layout and input-toolbar checks as passed; page errors, console errors and failed requests were empty.
+- Browser evidence artifact: [product-browser-e2e, artifact 16920193138](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49626728674/artifacts/16920193138).
+- General CI run [49626728772](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49626728772), job 152836667122: SUCCESS on the same exact head. TypeScript validation, unit/integration tests and production build passed. Vitest reported 128 test files passed, 11 skipped; 860 tests passed, 11 skipped.
+- The browser runner is now pinned to ubuntu-24.04; on this runner Playwright/Chromium installation completed successfully. This addresses the earlier runner/package-repository failure; it is a test-environment stabilization, not an application behavior change.
+- The image selection/resize path is now verified by the browser test on this head. Earlier attempts that changed only test selectors or diagnostics were not treated as an application fix; this status is based on the successful end-to-end assertion above.
+- No FEM numerical kernels, production solver defaults/routing, EAS5 qualification evidence or persisted user project data were changed in this verification step. No additional branch was created.
+
+**INPUT-02 sequence-allocation subtask: DONE / VERIFIED.** Image resize and persistence: E2E VERIFIED on the exact head above.
+
+### Next single action
+Prepare a backward-compatible INPUT-02 data-contract proposal for grouping/multi-selection, explicit z-order, source-region geometry and typed spatial relationships. First inspect the current schema/history serialization and document migration/validation invariants; do not implement these capabilities until the contract and regression cases are reviewed. Preserve schema-v1 readability, existing item order, provenance and undo/redo. Continue on main only; no branches. No FEM numerical changes.
