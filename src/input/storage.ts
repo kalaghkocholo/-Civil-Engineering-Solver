@@ -130,6 +130,23 @@ export async function saveInputWorkspace(
   await saveInputWorkspaceAny(document, blobs);
 }
 
+/**
+ * Rejects stale or cross-version writes. A save is valid only when it keeps
+ * the stored schema version and either re-saves the same revision or is a
+ * direct child of the currently stored revision.
+ */
+export function assertInputWorkspaceSaveIsCurrent(
+  incoming: InputWorkspaceDocumentAny,
+  stored: InputWorkspaceDocumentAny,
+): void {
+  if (incoming.schemaVersion !== stored.schemaVersion) {
+    throw new Error("ساختار پروژه در برگهٔ دیگری تغییر کرده است. برای جلوگیری از بازنویسی اطلاعات جدید، این برگه را دوباره بارگذاری کنید.");
+  }
+  if (incoming.revision.id === stored.revision.id) return;
+  if (incoming.revision.parentRevisionId === stored.revision.id) return;
+  throw new Error("نسخهٔ ذخیره‌شدهٔ پروژه در برگهٔ دیگری تغییر کرده است. این برگه ذخیره نشد؛ صفحه را دوباره بارگذاری کنید تا تغییرات جدید از بین نرود.");
+}
+
 /** Saves either schema version using the existing stores and atomic transaction. */
 export async function saveInputWorkspaceAny(
   document: InputWorkspaceDocumentAny,
@@ -142,32 +159,54 @@ export async function saveInputWorkspaceAny(
       const transaction = db.transaction([WORKSPACES, ASSETS], "readwrite");
       const workspaceStore = transaction.objectStore(WORKSPACES);
       const assetStore = transaction.objectStore(ASSETS);
-      workspaceStore.put(document);
-      const keep = new Set(document.assets.map(asset => asset.id));
-      const cursorRequest = assetStore.index("workspaceId").openCursor(IDBKeyRange.only(document.metadata.id));
-      cursorRequest.onsuccess = () => {
-        const cursor = cursorRequest.result;
-        if (!cursor) return;
-        const stored = cursor.value as StoredInputAsset;
-        if (!keep.has(stored.id)) cursor.delete();
-        cursor.continue();
-      };
-      for (const asset of document.assets) {
-        const blob = blobs.get(asset.id);
-        if (blob) {
-          const record: StoredInputAsset = {
-            id: asset.id,
-            workspaceId: document.metadata.id,
-            fileName: asset.fileName,
-            mimeType: asset.mimeType,
-            blob,
+      let saveError: Error | null = null;
+
+      const existingRequest = workspaceStore.get(document.metadata.id);
+      existingRequest.onsuccess = () => {
+        try {
+          const rawExisting = existingRequest.result as InputWorkspaceDocumentAny | undefined;
+          if (rawExisting) {
+            const existing = parseInputWorkspaceDocumentJson(JSON.stringify(rawExisting));
+            assertInputWorkspaceSaveIsCurrent(document, existing);
+          }
+
+          workspaceStore.put(document);
+          const keep = new Set(document.assets.map(asset => asset.id));
+          const cursorRequest = assetStore.index("workspaceId").openCursor(IDBKeyRange.only(document.metadata.id));
+          cursorRequest.onsuccess = () => {
+            const cursor = cursorRequest.result;
+            if (!cursor) return;
+            const stored = cursor.value as StoredInputAsset;
+            if (!keep.has(stored.id)) cursor.delete();
+            cursor.continue();
           };
-          assetStore.put(record);
+          for (const asset of document.assets) {
+            const blob = blobs.get(asset.id);
+            if (blob) {
+              const record: StoredInputAsset = {
+                id: asset.id,
+                workspaceId: document.metadata.id,
+                fileName: asset.fileName,
+                mimeType: asset.mimeType,
+                blob,
+              };
+              assetStore.put(record);
+            }
+          }
+        } catch (cause) {
+          saveError = cause instanceof Error ? cause : new Error("Could not save input workspace.");
+          transaction.abort();
         }
-      }
+      };
+      existingRequest.onerror = () => {
+        saveError = existingRequest.error ?? new Error("Could not check the current workspace revision.");
+        transaction.abort();
+      };
       transaction.oncomplete = () => resolve();
-      transaction.onabort = () => reject(inputStorageAbortError(transaction.error));
-      transaction.onerror = () => reject(inputStorageAbortError(transaction.error));
+      transaction.onabort = () => reject(saveError ?? inputStorageAbortError(transaction.error));
+      transaction.onerror = () => {
+        // onabort owns the final rejection to avoid reporting a transient request error.
+      };
     });
   } finally {
     db.close();
