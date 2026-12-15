@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  assertInputWorkspaceSaveIsCurrent,
   prepareInputWorkspaceV2Action,
 } from "./storage";
 import {
@@ -95,5 +96,45 @@ describe("v2 first-use storage bridge", () => {
     )).toThrow(/INVALID_Z_ORDER/);
     expect(legacy.schemaVersion).toBe(1);
     expect(legacy.revision.id).toBe("revision-v1");
+  });
+});
+
+
+describe("schema-aware storage concurrency guard", () => {
+  it("allows an unchanged revision and a direct child revision", () => {
+    const stored = makeV1();
+    expect(() => assertInputWorkspaceSaveIsCurrent(stored, stored)).not.toThrow();
+    const child = {
+      ...stored,
+      revision: {
+        id: "revision-child",
+        number: 2,
+        parentRevisionId: stored.revision.id,
+      },
+    };
+    expect(() => assertInputWorkspaceSaveIsCurrent(child, stored)).not.toThrow();
+  });
+
+  it("rejects a stale same-schema revision from another tab", () => {
+    const stale = makeV1();
+    const stored = {
+      ...makeV1(),
+      revision: {
+        id: "revision-saved-in-another-tab",
+        number: 2,
+        parentRevisionId: "revision-v1",
+      },
+    };
+    expect(() => assertInputWorkspaceSaveIsCurrent(stale, stored))
+      .toThrow(/نسخهٔ ذخیره‌شدهٔ پروژه در برگهٔ دیگری تغییر کرده است/);
+  });
+
+  it("rejects a stale v1 editor attempting to overwrite a v2 workspace", () => {
+    const staleV1 = makeV1();
+    const storedV2 = migrateInputWorkspaceV1ToV2(staleV1, migrationOptions);
+    expect(() => assertInputWorkspaceSaveIsCurrent(staleV1, storedV2))
+      .toThrow(/ساختار پروژه در برگهٔ دیگری تغییر کرده است/);
+    expect(storedV2.schemaVersion).toBe(2);
+    expect(storedV2.zOrder).toEqual(["item-first", "item-second"]);
   });
 });
