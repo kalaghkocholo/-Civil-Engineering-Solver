@@ -314,7 +314,7 @@ try {
   const resizedWidth = Number(await outline.getAttribute("width"));
   const resizedHeight = Number(await outline.getAttribute("height"));
   assert.ok(resizedWidth > originalWidth + 20, "Dragging the image corner should increase its width");
-  assert.ok(Math.abs(resizedWidth / resizedHeight - originalWidth / originalHeight) < 0.01, "Image resizing must preserve its aspect ratio");
+  assert.ok(Math.abs(resizedWidth / resizedHeight - originalWidth / originalHeight) < 0.01, `Image resizing must preserve its aspect ratio (before ${originalWidth}x${originalHeight}, after ${resizedWidth}x${resizedHeight})`);
   await waitForLocalSave();
   await page.reload({ waitUntil: "networkidle" });
   await openInputWorkspace();
