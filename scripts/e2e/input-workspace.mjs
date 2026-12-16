@@ -28,6 +28,48 @@ const page = await context.newPage();
 const pageErrors = [];
 const consoleErrors = [];
 const failedRequests = [];
+
+// WebKit-only, test-harness instrumentation: observe IndexedDB requests and
+// transaction lifecycle without changing application storage behavior.
+if (browserName === "webkit") {
+  await page.addInitScript(() => {
+    const trace = [];
+    let nextTransactionId = 1;
+    const record = (event) => {
+      trace.push({ at: Math.round(performance.now()), ...event });
+      if (trace.length > 300) trace.splice(0, trace.length - 300);
+    };
+    Object.defineProperty(window, "__civilIndexedDbTrace", { value: trace });
+
+    const databasePrototype = IDBDatabase.prototype;
+    const originalTransaction = databasePrototype.transaction;
+    databasePrototype.transaction = function (...args) {
+      const tx = originalTransaction.apply(this, args);
+      const id = nextTransactionId++;
+      const stores = Array.from(tx.objectStoreNames);
+      record({ kind: "transaction-start", id, database: this.name, mode: tx.mode, stores });
+      for (const type of ["complete", "abort", "error"]) {
+        tx.addEventListener(type, () => record({ kind: "transaction-" + type, id, error: tx.error?.name ?? null }));
+      }
+      return tx;
+    };
+
+    const storePrototype = IDBObjectStore.prototype;
+    for (const method of ["add", "put", "get", "getAll", "getAllKeys", "delete", "clear", "openCursor", "openKeyCursor"]) {
+      const original = storePrototype[method];
+      if (typeof original !== "function") continue;
+      storePrototype[method] = function (...args) {
+        const request = original.apply(this, args);
+        const tx = this.transaction;
+        const requestId = Math.random().toString(36).slice(2, 8);
+        record({ kind: "request-start", requestId, method, store: this.name, mode: tx.mode });
+        request.addEventListener("success", () => record({ kind: "request-success", requestId, method, store: this.name }));
+        request.addEventListener("error", () => record({ kind: "request-error", requestId, method, store: this.name, error: request.error?.name ?? null }));
+        return request;
+      };
+    }
+  });
+}
 const checks = [];
 
 page.on("pageerror", error => pageErrors.push(error.message));
@@ -69,6 +111,7 @@ async function waitForLocalSave() {
     }, { timeout: 15000 });
   } catch (cause) {
     const detail = await status.getAttribute("title");
+    const indexedDbTrace = await page.evaluate(() => window.__civilIndexedDbTrace?.slice(-120) ?? []);
     const storageDiagnostic = await Promise.race([
       page.evaluate(async () => {
         const estimate = await navigator.storage?.estimate?.().catch(() => null);
@@ -116,7 +159,7 @@ async function waitForLocalSave() {
       }),
       new Promise(resolve => setTimeout(() => resolve({ timedOut: true }), 2500))
     ]);
-    throw new Error(`Local save did not complete; state=${await status.getAttribute("class")}; detail=${detail || "not provided"}; storage=${JSON.stringify(storageDiagnostic)}; ${cause instanceof Error ? cause.message : String(cause)}`);
+    throw new Error(`Local save did not complete; state=${await status.getAttribute("class")}; detail=${detail || "not provided"}; storage=${JSON.stringify(storageDiagnostic)}; indexedDbTrace=${JSON.stringify(indexedDbTrace)}; ${cause instanceof Error ? cause.message : String(cause)}`);
   }
 }
 
