@@ -750,7 +750,7 @@ try {
     return canvas instanceof HTMLCanvasElement && canvas.width > 0 && canvas.height > 0;
   }, { timeout: 30000 });
   const secondPdfSize = await pdfCanvas.evaluate(canvas => ({ width: canvas.width, height: canvas.height }));
-  assert.ok(secondPdfSize.width > firstPdfSize.height,
+  assert.ok(secondPdfSize.height > secondPdfSize.width && secondPdfSize.width < firstPdfSize.width,
     `Rotated/cropped PDF page should use its effective viewport dimensions: ${JSON.stringify({ firstPdfSize, secondPdfSize })}`);
   const pdfOverlay = v2Page.getByTestId("v2-pdf-region-overlay");
   const pdfBounds = await pdfOverlay.boundingBox();
