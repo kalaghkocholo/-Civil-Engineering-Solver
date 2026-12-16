@@ -38,6 +38,7 @@ export default function PdfSourceRegionEditor({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<Array<{ u: number; v: number }>>([]);
+  const [pointerDownCount, setPointerDownCount] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<SVGSVGElement>(null);
   const dragRef = useRef<{ pointerId: number; index: number } | null>(null);
@@ -136,6 +137,7 @@ export default function PdfSourceRegionEditor({
   }
 
   function handlePointerDown(event: ReactPointerEvent<SVGSVGElement>) {
+    setPointerDownCount(count => count + 1);
     if (disabled || loading || !prepared) return;
     const vertex = event.target instanceof Element ? event.target.closest("[data-pdf-region-vertex]") : null;
     if (vertex) {
@@ -217,7 +219,7 @@ export default function PdfSourceRegionEditor({
             <canvas ref={canvasRef} data-testid="v2-pdf-page-canvas" aria-label={`نمای صفحهٔ PDF شمارهٔ ${pageIndex + 1}`} />
             <svg ref={overlayRef} data-testid="v2-pdf-region-overlay"
               viewBox={`0 0 ${prepared.viewport.width} ${prepared.viewport.height}`}
-              data-pdf-region-draft-count={draft.length} role="img" aria-label="صفحه PDF و محدوده‌های منبع"
+              data-pdf-region-draft-count={draft.length} data-pdf-region-pointer-count={pointerDownCount} role="img" aria-label="صفحه PDF و محدوده‌های منبع"
               onPointerDown={handlePointerDown} onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp} onPointerCancel={handlePointerUp}>
               {pageRegions.filter(region => region.id !== selectedRegionId).map(region => (
