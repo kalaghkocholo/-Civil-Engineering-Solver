@@ -91,7 +91,7 @@ for (const engine of engines) {
           request.onsuccess = () => setResult(request.result?.value ?? null);
           request.onerror = () => setResult(`request-error:${request.error?.name}`);
         });
-        assert.equal(scalarRead.requestResult, "indexeddb-ok", "scalar value must round-trip");
+        if (scalarRead.requestResult !== "indexeddb-ok") throw new Error("scalar value did not round-trip");
         await runTransaction(db, "blob-put-transaction", "readwrite", (store, setResult) => {
           const blob = new Blob(["civil-idb-blob-roundtrip"], { type: "application/pdf" });
           const request = store.put({ id: "blob", blob });
@@ -106,7 +106,7 @@ for (const engine of engines) {
           });
           request.onerror = () => setResult(`request-error:${request.error?.name}`);
         });
-        assert.deepEqual(blobRead.requestResult, { size: 24, type: "application/pdf" }, "Blob metadata must round-trip");
+        if (blobRead.requestResult?.size !== 24 || blobRead.requestResult?.type !== "application/pdf") throw new Error("Blob metadata did not round-trip");
         await bounded("multi-request-atomic-transaction", () => new Promise((resolve, reject) => {
           const tx = db.transaction("records", "readwrite");
           const store = tx.objectStore("records");
