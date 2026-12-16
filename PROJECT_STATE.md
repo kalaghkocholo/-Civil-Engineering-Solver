@@ -1582,15 +1582,3 @@ Perform a read-only audit and design for selecting PDF pages and defining source
 3. Perform manual iPhone Safari acceptance for PDF open, page switch, region drawing/editing, Undo/Redo and reload.
 4. Review the initial application chunk warning and PDF worker asset delivery without compromising lazy loading or local/offline behavior.
 5. Only after these checks, close D6-B and begin D7 Spatial Relationships. Keep FEM numerical validation independent and progressing.
-
-
-## D6-B WebKit IndexedDB save diagnostic — 2026-12-17
-
-**D6-B remains ACTIVE; WebKit compatibility is NOT VERIFIED.** The previous Chromium/WebKit E2E run has now completed and produced a useful failure trace.
-
-- Run [49895183458](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49895183458), job `153766403054`, completed **FAIL** at the WebKit freeform-input save check. Chromium product/freeform checks passed. The isolated IndexedDB diagnostics passed in both Chromium and WebKit for open, scalar put/get, PDF Blob put/get, multi-request atomic transaction and close.
-- The application-level WebKit trace shows the first workspace read and an earlier complete write transaction succeeding. In the next readwrite transaction, the workspace record put succeeded, then an `assets` store put request failed with `UnknownError`; the transaction emitted `error`/abort and the UI remained in `saving`. There were no page errors, console errors or failed network requests.
-- This rules out a blanket inability to use IndexedDB or store ordinary PDF Blobs in the tested WebKit environment. It does **not** yet identify which asset record or Blob property caused the failing request, and it does not prove a PDF.js worker or WebKit engine defect.
-- Diagnostic-only commit `5a73cd5dc4afc4eeb97d21ecf16e640e3ca4491b` extends the WebKit E2E trace to record safe metadata for each `assets.put` request (record ID, filename, MIME type, Blob tag/constructor/size/type and request/transaction error messages). It does not record file contents and does not change application behavior.
-- Exact-head WebKit E2E using this richer instrumentation is still **PENDING**. The next action is to run the Product browser E2E workflow on this commit, inspect the failing asset metadata, then isolate that specific record/Blob in a minimal test before considering any application fix.
-- Preserve the current atomic workspace+asset transaction, FIFO queue, revision checks, Undo/Redo, original Blob bytes and rollback guarantees. Do not split transactions, replace IndexedDB, add automatic retries, or mask the error with a longer timeout without evidence. No FEM/solver changes, no deployment, no branch, and no real-user IndexedDB data was touched.
