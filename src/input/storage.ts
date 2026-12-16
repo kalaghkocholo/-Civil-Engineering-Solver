@@ -305,6 +305,13 @@ export async function saveInputWorkspaceAny(
         storedInOpfs = false;
       }
 
+      // Keep an unchanged legacy/IndexedDB asset in place when OPFS is
+      // unavailable. A metadata-only edit must never rewrite the same Blob.
+      if (!storedInOpfs && existing && existingBlob === blob) {
+        knownAssetBlobs.set(blob, asset.id);
+        continue;
+      }
+
       recordsToWrite.push({
         id: asset.id,
         workspaceId: document.metadata.id,
