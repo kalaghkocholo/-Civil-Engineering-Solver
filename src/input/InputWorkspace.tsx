@@ -15,7 +15,7 @@ import {
 } from "./schema";
 import { inspectInputStorage } from "./storage";
 import { createInputWorkspacePendingSaveFlusher, createInputWorkspacePersistence } from "./editor-persistence";
-import { createInputWorkspaceTransitionLock } from "./editor-transition-lock";
+import { canAcquireInputWorkspaceTransition, createInputWorkspaceTransitionLock } from "./editor-transition-lock";
 import { runInputWorkspaceFirstV2Action, type RunFirstV2ActionOptions } from "./first-v2-action";
 import {
   getInputWorkspaceEditorDocument,
@@ -183,13 +183,15 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const acquireTransitionLock = useCallback((): (() => void) | null => {
     // Do not begin migration while a pointer gesture or asynchronous file import
     // can still commit a V1 edit based on an older snapshot.
-    if (activeFileImportsRef.current > 0
-      || activeStrokeRef.current
-      || panRef.current
-      || dragRef.current
-      || resizeRef.current
-      || pinchRef.current
-      || pointerPositionsRef.current.size > 0) {
+    if (!canAcquireInputWorkspaceTransition({
+      activeFileImports: activeFileImportsRef.current,
+      activeStroke: Boolean(activeStrokeRef.current),
+      activePan: Boolean(panRef.current),
+      activeDrag: Boolean(dragRef.current),
+      activeResize: Boolean(resizeRef.current),
+      activePinch: Boolean(pinchRef.current),
+      activePointers: pointerPositionsRef.current.size,
+    })) {
       return null;
     }
     const release = transitionLockRef.current.acquire();
