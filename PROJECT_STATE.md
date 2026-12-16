@@ -1503,3 +1503,30 @@ D5 is closed. The next input-workspace slice is **D6 — Source Regions**, to be
 
 ### Next sole ACTIVE slice — D6-B: PDF Page Source Regions
 Perform a read-only audit and design for selecting PDF pages and defining source regions in page coordinates. Preserve the same metadata-only, revision-safe persistence and original PDF/Blob bytes. Verify page indexing, coordinate transforms/rotation, multi-page identity, undo/redo, reload, deletion guards and browser rendering before enabling the feature. Do not start D7 spatial relationships until D6-B is independently verified. Keep FEM numerical validation moving independently; D6 must not block it.
+
+
+## INPUT-02C1-D6B — PDF Source Regions: audit and design (2026-12-16)
+
+**Status: AUDIT/DESIGN DONE; IMPLEMENTATION is the sole ACTIVE slice.** Read-only audit completed on the verified D6-A baseline. Design record: `docs/d6-b-pdf-source-regions-design-fa.md`, committed as `df1eba0ac0497799d2bca9b6fae7da5818448798`. No application code, dependencies, IndexedDB data, Blobs or solver code changed during this audit/design step.
+
+### Repository audit findings
+- `InputAssetReference.pageCount` is already optional in V1/V2 asset metadata.
+- V2 schema already has a preliminary `pdf-visible-page` source-frame type with zero-based `pageIndex`, MediaBox/CropBox fields, rotation, UserUnit and top-left normalized coordinates. Unit tests validate only a synthetic metadata object; there is no real PDF parser/render test.
+- The V2 source-region UI currently filters to `image/*`, requires `pixelSize`, and saves only `image-pixels`. No PDF page selector, renderer or page-specific region list exists.
+- V1 file attachment accepts PDF as a Blob but does not parse it or populate `pageCount`. Current browser tests verify only the PDF attachment card, not PDF rendering.
+- Existing V2 source-region operations and persistence already provide immutable revisions, metadata-only atomic writes, persisted Undo/Redo and reference-safe deletion. D6-B should reuse them.
+
+### Design decisions
+1. Use exact-pinned `pdfjs-dist@6.5.438`, loaded lazily; bundle a matching local worker and use the legacy build for the Safari path. Keep PDF.js out of the initial application bundle. Align the Node engine floor with the package requirement (22.13+); validate the CI Node 22 runtime.
+2. Use PDF.js public `PDFPageProxy.view` as the visible page bounds, plus `rotate`, `userUnit` and `getViewport`. The public API describes `view` as the visible page portion; it does not expose raw MediaBox and CropBox as two independent public values. Do not fabricate those two fields from one visible rectangle. Replace the preliminary schema's dual-box assumption with an accurately named `visibleBox` frame (or retain explicit backward compatibility if any real stored PDF regions are discovered).
+3. Store page indexes zero-based in the workspace; convert to PDF.js's one-based page number only at the API boundary. Persist rotation/UserUnit and normalized coordinates relative to the visible page after rotation, top-left origin. Use PDF.js viewport transforms; no hand-coded rotation math.
+4. Render only the selected page, cancel superseded render tasks, release PDF.js resources on page/document changes, and keep the original PDF Blob immutable. No raster replacement, OCR, text extraction, engineering semantics or FEM integration in D6-B.
+5. Filter and display regions by both `assetId` and `pageIndex`. Preserve the existing metadata-only operations, Undo/Redo, revision safety and relationship/provenance deletion guards.
+6. Verify multi-page PDFs, non-zero visible-box origins, 0/90/180/270 rotation, page-index boundaries, normalized-coordinate round trips, reload, reference-safe deletion and byte-for-byte original Blob preservation. Run Chromium and WebKit browser coverage, followed by manual iPhone Safari acceptance; PDF.js documents Safari 18+ as mostly supported on its legacy build, with no main automated Safari matrix.
+
+### Next implementation steps
+- Implement the `visibleBox` source-frame contract and unit tests.
+- Add a lazy PDF.js helper with a locally bundled, version-matched worker and explicit load/render/cancel/destroy lifecycle.
+- Add PDF page selection and page-specific polygon overlay in the V2 source-region UI.
+- Add real multi-page/rotated PDF fixtures and browser tests for persistence, Undo/Redo, reload, deletion guards and original Blob byte preservation.
+- Do not mark D6-B complete until exact-head CI and browser E2E pass. Do not start D7 until D6-B is verified. FEM validation remains independent and must continue in parallel.
