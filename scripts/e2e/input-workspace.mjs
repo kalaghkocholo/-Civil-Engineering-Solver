@@ -990,7 +990,7 @@ try {
 
   // A just-created edit must be committed before leaving, even while the 650 ms
   // autosave debounce is still pending. Reopen in the same isolated profile.
-  const backFlushContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const backFlushContext = await createContext({ viewport: { width: 390, height: 844 } });
   const backFlushPage = await backFlushContext.newPage();
   await backFlushPage.goto(baseUrl, { waitUntil: "networkidle" });
   await backFlushPage.getByRole("button", { name: /ورود مسئله آزاد/ }).click();
