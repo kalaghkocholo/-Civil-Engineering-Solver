@@ -114,6 +114,22 @@ try {
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });
+      let regionImageBlob = null;
+      if (value.assets.some(asset => asset.id === "region-photo")) {
+        const canvas = document.createElement("canvas");
+        canvas.width = 240;
+        canvas.height = 120;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("Could not create source-region PNG fixture");
+        context.fillStyle = "#d6e4ec";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.fillStyle = "#234b63";
+        context.fillRect(24, 18, 192, 84);
+        context.fillStyle = "#f4c77b";
+        context.fillRect(60, 36, 120, 48);
+        regionImageBlob = await new Promise((resolve, reject) => canvas.toBlob(blob =>
+          blob ? resolve(blob) : reject(new Error("Could not encode source-region PNG fixture")), "image/png"));
+      }
       await new Promise((resolve, reject) => {
         const transaction = db.transaction(["workspaces", "assets"], "readwrite");
         transaction.objectStore("workspaces").put(value);
@@ -124,26 +140,13 @@ try {
           mimeType: "text/plain",
           blob: new Blob(["original-source-bytes"], { type: "text/plain" })
         });
-        if (value.assets.some(asset => asset.id === "region-photo")) {
-          const canvas = document.createElement("canvas");
-          canvas.width = 240;
-          canvas.height = 120;
-          const context = canvas.getContext("2d");
-          if (!context) throw new Error("Could not create source-region PNG fixture");
-          context.fillStyle = "#d6e4ec";
-          context.fillRect(0, 0, canvas.width, canvas.height);
-          context.fillStyle = "#234b63";
-          context.fillRect(24, 18, 192, 84);
-          context.fillStyle = "#f4c77b";
-          context.fillRect(60, 36, 120, 48);
-          const imageBlob = await new Promise((resolve, reject) => canvas.toBlob(blob =>
-            blob ? resolve(blob) : reject(new Error("Could not encode source-region PNG fixture")), "image/png"));
+        if (regionImageBlob) {
           transaction.objectStore("assets").put({
             id: "region-photo",
             workspaceId: value.metadata.id,
             fileName: "region-source.png",
             mimeType: "image/png",
-            blob: imageBlob
+            blob: regionImageBlob
           });
         }
         transaction.oncomplete = resolve;
