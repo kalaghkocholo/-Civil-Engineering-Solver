@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 
 const baseUrl = process.env.BASE_URL ?? "http://127.0.0.1:4174";
-const browser = await chromium.launch({ headless: true });
+const browserName = process.env.PLAYWRIGHT_BROWSER === "webkit" ? "webkit" : "chromium";
+const browserType = browserName === "webkit" ? webkit : chromium;
+const browser = await browserType.launch({ headless: true });
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
 const page = await context.newPage();
 const pageErrors = [];
@@ -1571,7 +1573,7 @@ try {
     failedRequests
   };
   await (await import("node:fs/promises")).writeFile(
-    "input-workspace-e2e.json",
+    browserName === "chromium" ? "input-workspace-e2e.json" : `input-workspace-e2e-${browserName}.json`,
     JSON.stringify(evidence, null, 2)
   );
   console.log(JSON.stringify(evidence, null, 2));
@@ -1583,7 +1585,7 @@ try {
   console.error("Failed requests:", failedRequests);
   process.exitCode = 1;
 } finally {
-  await page.screenshot({ path: "input-workspace-e2e.png", fullPage: true })
+  await page.screenshot({ path: browserName === "chromium" ? "input-workspace-e2e.png" : `input-workspace-e2e-${browserName}.png`, fullPage: true })
     .then(() => { screenshot = true; }).catch(() => {});
   if (!screenshot) console.warn("Input workspace screenshot could not be captured");
   await browser.close();
