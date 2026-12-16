@@ -736,15 +736,22 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   }
 
   async function handleBackAfterFlush() {
-    if (transitionLockRef.current.isLocked()) return;
+    const releaseTransition = acquireTransitionLock();
+    if (!releaseTransition) {
+      setError("یک عملیات ویرایش یا ورود فایل هنوز در حال انجام است؛ پس از پایان آن دوباره بازگشت را انتخاب کنید.");
+      return;
+    }
     try {
       await flushPendingSave();
       setSaveState("saved");
       setError("");
+      releaseTransition();
       onBack();
     } catch (cause) {
       setSaveState("error");
       setError(cause instanceof Error ? cause.message : "ذخیرهٔ تغییرات پیش از خروج انجام نشد.");
+    } finally {
+      releaseTransition();
     }
   }
 
