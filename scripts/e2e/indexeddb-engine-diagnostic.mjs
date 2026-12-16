@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import { chromium, webkit } from "playwright";
+
+const baseUrl = process.env.BASE_URL ?? "http://127.0.0.1:4174";
+const selected = process.env.PLAYWRIGHT_BROWSER ?? "both";
+const engines = selected === "both" ? ["chromium", "webkit"] : [selected];
+const results = [];
+
+for (const engine of engines) {
+  const browserType = engine === "webkit" ? webkit : chromium;
+  let browser;
+  let context;
+  let userDataDir;
+  if (engine === "webkit") {
+    const fs = await import("node:fs/promises");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    userDataDir = await fs.mkdtemp(path.join(os.tmpdir(), "civil-idb-diagnostic-"));
+    context = await webkit.launchPersistentContext(userDataDir, {
+      headless: true,
+      viewport: { width: 1280, height: 900 }
+    });
+  } else {
+    browser = await chromium.launch({ headless: true });
+    context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  }
+
+  try {
+    const page = await context.newPage();
+    const response = await page.goto(baseUrl, { waitUntil: "networkidle", timeout: 90000 });
+    assert.equal(response?.status(), 200, `${engine}: preview must return HTTP 200`);
+
+    const report = await page.evaluate(async () => {
+      const prefix = `civil-idb-diagnostic-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+      const stages = [];
+      const timeoutMs = 5000;
+
+      const bounded = async (label, operation) => {
+        const startedAt = performance.now();
+        let timer;
+        try {
+          const value = await Promise.race([
+            operation(),
+            new Promise((_, reject) => {
+              timer = setTimeout(() => reject(new Error(`${label} timed out after ${timeoutMs}ms`)), timeoutMs);
+            })
+          ]);
+          stages.push({ label, status: "passed", durationMs: Math.round(performance.now() - startedAt), detail: value ?? null });
+          return value;
+        } catch (error) {
+          stages.push({ label, status: "failed", durationMs: Math.round(performance.now() - startedAt), error: String(error) });
+          throw error;
+        } finally {
+          clearTimeout(timer);
+        }
+      };
+
+      const openDb = (name) => bounded("open", () => new Promise((resolve, reject) => {
+        const request = indexedDB.open(name, 1);
+        request.onupgradeneeded = () => request.result.createObjectStore("records", { keyPath: "id" });
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error ?? new Error("open request error"));
+        request.onblocked = () => reject(new Error("open request blocked"));
+      }));
+
+      const runTransaction = (db, label, mode, enqueue) => bounded(label, () => new Promise((resolve, reject) => {
+        let requestResult;
+        let requestError;
+        let transaction;
+        try {
+          transaction = db.transaction("records", mode);
+          enqueue(transaction.objectStore("records"), value => { requestResult = value; }, error => { requestError = error; });
+        } catch (error) {
+          reject(error);
+          return;
+        }
+        transaction.oncomplete = () => resolve({ requestResult: requestResult ?? null });
+        transaction.onerror = () => reject(transaction.error ?? requestError ?? new Error("transaction error"));
+        transaction.onabort = () => reject(transaction.error ?? requestError ?? new Error("transaction aborted"));
+      }));
+
+      const db = await openDb(prefix);
+      try {
+        await runTransaction(db, "scalar-put-transaction", "readwrite", (store, setResult) => {
+          const request = store.put({ id: "scalar", value: "indexeddb-ok" });
+          request.onsuccess = () => setResult(request.result);
+          request.onerror = () => setResult(`request-error:${request.error?.name}`);
+        });
+        await runTransaction(db, "scalar-get-transaction", "readonly", (store, setResult) => {
+          const request = store.get("scalar");
+          request.onsuccess = () => setResult(request.result?.value ?? null);
+          request.onerror = () => setResult(`request-error:${request.error?.name}`);
+        });
+        await runTransaction(db, "blob-put-transaction", "readwrite", (store, setResult) => {
+          const blob = new Blob(["civil-idb-blob-roundtrip"], { type: "application/pdf" });
+          const request = store.put({ id: "blob", blob });
+          request.onsuccess = () => setResult(request.result);
+          request.onerror = () => setResult(`request-error:${request.error?.name}`);
+        });
+        await runTransaction(db, "blob-get-transaction", "readonly", (store, setResult) => {
+          const request = store.get("blob");
+          request.onsuccess = () => setResult({
+            size: request.result?.blob?.size ?? null,
+            type: request.result?.blob?.type ?? null
+          });
+          request.onerror = () => setResult(`request-error:${request.error?.name}`);
+        });
+        await bounded("multi-request-atomic-transaction", () => new Promise((resolve, reject) => {
+          const tx = db.transaction("records", "readwrite");
+          const store = tx.objectStore("records");
+          const first = store.put({ id: "atomic-a", value: 1 });
+          const second = store.put({ id: "atomic-b", value: 2, blob: new Blob(["two"]) });
+          const requestErrors = [];
+          first.onerror = () => requestErrors.push(first.error?.name ?? "first-error");
+          second.onerror = () => requestErrors.push(second.error?.name ?? "second-error");
+          tx.oncomplete = () => resolve({ requestErrors });
+          tx.onerror = () => reject(tx.error ?? new Error(requestErrors.join(",")));
+          tx.onabort = () => reject(tx.error ?? new Error(`atomic transaction aborted: ${requestErrors.join(",")}`));
+        }));
+        await bounded("connection-close", async () => {
+          db.close();
+          return "closed";
+        });
+      } finally {
+        db.close();
+      }
+
+      return { origin: location.origin, databaseName: prefix, stages };
+    }, { timeout: 45000 });
+
+    const failed = report.stages.filter(stage => stage.status !== "passed");
+    results.push({ engine, report });
+    if (failed.length) throw new Error(`${engine} IndexedDB diagnostic failed: ${JSON.stringify(failed)}`);
+  } catch (error) {
+    results.push({ engine, error: String(error) });
+    throw error;
+  } finally {
+    await context.close();
+    if (browser) await browser.close();
+    if (userDataDir) {
+      const fs = await import("node:fs/promises");
+      await fs.rm(userDataDir, { recursive: true, force: true });
+    }
+  }
+}
+
+await import("node:fs/promises").then(fs => fs.writeFile(
+  "indexeddb-engine-diagnostic.json",
+  JSON.stringify({ generatedAt: new Date().toISOString(), results }, null, 2)
+));
+console.log(JSON.stringify(results, null, 2));
