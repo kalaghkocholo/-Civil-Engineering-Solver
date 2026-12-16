@@ -372,6 +372,74 @@ export async function applyStoredInputWorkspaceV2Operation(
 }
 
 /**
+ * Persists a V2 Undo/Redo snapshot as a new revision.
+ * The caller supplies a reducer-produced next revision; this transaction
+ * verifies its parent against the stored head before committing it.
+ * Only workspace metadata is touched; the assets store and original Blobs
+ * remain outside this transaction.
+ */
+export async function applyStoredInputWorkspaceV2HistoryRestore(
+  workspaceId: string,
+  expectedStoredRevisionId: string,
+  targetDocument: InputWorkspaceDocumentV2,
+): Promise<InputWorkspaceDocumentV2> {
+  const db = await openDatabase();
+  try {
+    return await new Promise((resolve, reject) => {
+      const transaction = db.transaction([WORKSPACES], "readwrite");
+      const store = transaction.objectStore(WORKSPACES);
+      const request = store.get(workspaceId);
+      let result: InputWorkspaceDocumentV2 | null = null;
+      let operationError: Error | null = null;
+
+      request.onsuccess = () => {
+        try {
+          if (!request.result) throw new Error("Input workspace no longer exists.");
+          const current = parseInputWorkspaceDocumentJson(JSON.stringify(request.result));
+          if (current.metadata.id !== workspaceId) throw new Error("Input workspace identity mismatch.");
+          if (current.schemaVersion !== 2) throw new Error("V2 history restore requires a schema-version 2 workspace.");
+          if (current.revision.id !== expectedStoredRevisionId) {
+            throw new Error("نسخهٔ ذخیره‌شدهٔ پروژه در برگهٔ دیگری تغییر کرده است. واگرد/ازنو انجام نشد؛ ابتدا پروژه را دوباره بارگذاری کنید.");
+          }
+          if (targetDocument.schemaVersion !== 2 || targetDocument.metadata.id !== workspaceId) {
+            throw new Error("V2 history snapshot does not belong to this workspace.");
+          }
+          if (targetDocument.revision.parentRevisionId !== current.revision.id
+            || targetDocument.revision.number !== current.revision.number + 1
+            || !targetDocument.revision.id.trim()) {
+            throw new Error("V2 history restore must be the next revision of the stored workspace.");
+          }
+          const errors = validateInputWorkspaceDocumentV2(targetDocument)
+            .filter(issue => issue.severity === "error");
+          if (errors.length > 0) {
+            throw new Error("V2 history restore rejected: " + errors.map(issue => issue.code).join(", ") + ".");
+          }
+          result = targetDocument;
+          store.put(result);
+        } catch (cause) {
+          operationError = cause instanceof Error ? cause : new Error("Could not restore V2 workspace history.");
+          transaction.abort();
+        }
+      };
+      request.onerror = () => {
+        operationError = request.error ?? new Error("Could not read input workspace for V2 history restore.");
+        transaction.abort();
+      };
+      transaction.oncomplete = () => {
+        if (result) resolve(result);
+        else reject(new Error("V2 history restore completed without a document."));
+      };
+      transaction.onabort = () => reject(operationError ?? inputStorageAbortError(transaction.error));
+      transaction.onerror = () => {
+        // onabort owns the final rejection to avoid reporting a transient request error.
+      };
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/**
  * Atomically performs the first v2-only action. If the stored document is v1,
  * migration and the requested operation are committed together in one metadata
  * transaction. The assets store is deliberately not opened or modified.
