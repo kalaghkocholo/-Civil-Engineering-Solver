@@ -318,6 +318,48 @@ async function run(): Promise<Record<string, unknown>> {
   assert(await reloadedByOrchestrator.blobs.get("asset-orchestrator")?.text() === originalBytes,
     "The first V2 action and reload must preserve original Blob bytes.");
 
+  // A subsequent V2-only operation must use the same revision-aware FIFO
+  // coordinator and update metadata atomically without touching original assets.
+  const subsequent = await persistence.runV2Operation({
+    workspaceId: initialDocument.metadata.id,
+    operation: { type: "set-z-order", itemIds: ["item-first", "item-second"] },
+    operationOptions: {
+      revisionId: "orchestrator-v2-second-action",
+      updatedAt: "2026-12-16T00:14:00.000Z",
+    },
+    flushPendingSave,
+  });
+  assert(subsequent.revision.id === "orchestrator-v2-second-action",
+    "A subsequent V2 operation must commit as a new revision.");
+  assert(subsequent.revision.parentRevisionId === "orchestrator-v2-action",
+    "A subsequent V2 operation must preserve revision parentage.");
+
+  let staleV2OperationRejected = false;
+  try {
+    await persistence.runV2Operation({
+      workspaceId: initialDocument.metadata.id,
+      operation: { type: "set-z-order", itemIds: ["item-second", "item-first"] },
+      operationOptions: {
+        revisionId: "orchestrator-v2-stale-action",
+        updatedAt: "2026-12-16T00:15:00.000Z",
+      },
+      flushPendingSave: async () => undefined,
+    });
+  } catch {
+    staleV2OperationRejected = true;
+  }
+  assert(staleV2OperationRejected, "A stale V2 operation must be rejected by the stored revision guard.");
+
+  const afterSubsequentOperation = await createInputWorkspacePersistence().load();
+  assert(afterSubsequentOperation?.document.schemaVersion === 2,
+    "A subsequent V2 operation must leave the workspace in native V2.");
+  assert(afterSubsequentOperation.document.revision.id === "orchestrator-v2-second-action",
+    "A rejected stale V2 operation must not overwrite the latest committed revision.");
+  assert(afterSubsequentOperation.document.zOrder.join(",") === "item-first,item-second",
+    "A rejected stale V2 operation must preserve the latest committed z-order.");
+  assert(await afterSubsequentOperation.blobs.get("asset-orchestrator")?.text() === originalBytes,
+    "Subsequent V2 operations must preserve original Blob bytes.");
+
   return {
     rollback: "passed",
     atomicFirstUseMigration: "passed",
@@ -332,6 +374,9 @@ async function run(): Promise<Record<string, unknown>> {
     firstOperationUndo: "passed",
     nativeV2Reload: "passed",
     originalOrchestratorBlobBytesPreserved: true,
+    subsequentV2Operation: "passed",
+    staleV2OperationRejected: true,
+    subsequentV2BlobBytesPreserved: true,
     resultingRevision: afterCommit.document.revision,
     resultingZOrder: afterCommit.document.zOrder,
   };
