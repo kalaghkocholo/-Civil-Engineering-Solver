@@ -129,6 +129,48 @@ describe("schema-aware storage concurrency guard", () => {
       .toThrow(/نسخهٔ ذخیره‌شدهٔ پروژه در برگهٔ دیگری تغییر کرده است/);
   });
 
+  it("allows multiple local revisions since the last successful save", () => {
+    const baseline = makeV1();
+    const locallyEdited = {
+      ...baseline,
+      revision: {
+        id: "revision-local-4",
+        number: 4,
+        parentRevisionId: "revision-local-3",
+      },
+    };
+    expect(() => assertInputWorkspaceSaveIsCurrent(
+      locallyEdited,
+      baseline,
+      baseline.revision.id,
+    )).not.toThrow();
+  });
+
+  it("rejects a second tab even when the local document has several newer edits", () => {
+    const baseline = makeV1();
+    const storedByOtherTab = {
+      ...makeV1(),
+      revision: {
+        id: "revision-other-tab",
+        number: 2,
+        parentRevisionId: baseline.revision.id,
+      },
+    };
+    const locallyEdited = {
+      ...baseline,
+      revision: {
+        id: "revision-local-4",
+        number: 4,
+        parentRevisionId: "revision-local-3",
+      },
+    };
+    expect(() => assertInputWorkspaceSaveIsCurrent(
+      locallyEdited,
+      storedByOtherTab,
+      baseline.revision.id,
+    )).toThrow(/برگهٔ دیگری تغییر کرده است/);
+  });
+
   it("rejects a stale v1 editor attempting to overwrite a v2 workspace", () => {
     const staleV1 = makeV1();
     const storedV2 = migrateInputWorkspaceV1ToV2(staleV1, migrationOptions);
