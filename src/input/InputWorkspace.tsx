@@ -311,8 +311,14 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
 
   async function exportInputWorkspaceBackup() {
     if (!document || loadStatus !== "ready" || transitionLocked) return;
+    const release = acquireTransitionLock();
+    if (!release) {
+      setError("برای پشتیبان‌گیری ابتدا رسم، ویرایش یا ورود فایل جاری را کامل کنید.");
+      return;
+    }
     setBackupMessage("");
     try {
+      await flushPendingSave();
       const assets = await Promise.all(document.assets.map(async asset => {
         const blob = blobs.get(asset.id);
         if (!blob) throw new Error(`فایل «${asset.fileName}» برای تهیهٔ نسخهٔ پشتیبان در دسترس نیست.`);
@@ -338,6 +344,8 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       setBackupMessage("نسخهٔ پشتیبان شامل اطلاعات ترسیم و فایل‌های اصلی آماده شد؛ آن را در Files ذخیره کنید.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "تهیهٔ نسخهٔ پشتیبان انجام نشد.");
+    } finally {
+      release();
     }
   }
 
@@ -345,8 +353,14 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
+    const release = acquireTransitionLock();
+    if (!release) {
+      setError("برای بازیابی پشتیبان ابتدا رسم، ویرایش یا ورود فایل جاری را کامل کنید.");
+      return;
+    }
     setBackupMessage("");
     try {
+      await flushPendingSave();
       if (file.size > MAX_BACKUP_FILE_BYTES) {
         throw new Error("حجم نسخهٔ پشتیبان بیش از حد مجاز برای واردسازی در این دستگاه است.");
       }
@@ -385,7 +399,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         if (bytes.byteLength !== reference.sizeBytes) {
           throw new Error(`اندازهٔ فایل «${reference.fileName}» با اطلاعات ثبت‌شده مطابقت ندارد.`);
         }
-        sourceBlobs.set(entry.id, new Blob([bytes], { type: reference.mimeType }));
+        sourceBlobs.set(entry.id, new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], { type: reference.mimeType }));
       }
       if (sourceBlobs.size !== assetRefs.size) {
         throw new Error("نسخهٔ پشتیبان همهٔ فایل‌های اصلی را در بر ندارد.");
@@ -457,6 +471,8 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       setBackupMessage("نسخهٔ پشتیبان به‌عنوان یک فضای مستقل بازیابی شد؛ فضای قبلی نیز محفوظ ماند.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "بازیابی نسخهٔ پشتیبان انجام نشد.");
+    } finally {
+      release();
     }
   }
 
