@@ -1321,3 +1321,21 @@ Begin with a read-only audit of `InputWorkspace.tsx`, `editor-state.ts`, `editor
 - Exact-head Product browser E2E run [49779787300](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49779787300): **SUCCESS**. Production build, product smoke, full freeform-input browser checks and V2 IndexedDB transaction harness completed successfully.
 - This is an orchestration foundation, not yet wired into `InputWorkspace.tsx`; the caller-supplied lock has not yet been connected to all component editing paths. Do not expose a V2 action control until component-level locking is integrated and verified, including asynchronous file-import completion paths. UI remains V2 read-only.
 - No FEM numerical kernels, solver defaults/routing, EAS5 evidence, IndexedDB schema, or actual user data changed. No deployment claim. All changes remain on `main`; no branch created.
+
+## INPUT-02C1-D1 — component transition lock integration (2026-12-16)
+
+**Status: IMPLEMENTED / TYPECHECK SUCCESS / UNIT+INTEGRATION CI PENDING / PRODUCT BROWSER E2E PENDING. Not yet verified. No V2 UI control exposed.**
+
+- Added `src/input/editor-transition-lock.ts` and `src/input/editor-transition-lock.test.ts`. The lock is synchronous, single-owner, rejects concurrent acquisition, and returns an idempotent release callback.
+- Integrated the lock boundary into `src/input/InputWorkspace.tsx`:
+  - V1 content revision, undo and redo paths refuse mutation while the transition lock is held.
+  - Pointer input is blocked while locked.
+  - Transition acquisition is refused while a pen stroke, pan, drag, resize, pinch/touch pointer, or asynchronous file import is active. This prevents a migration snapshot from racing a pending interaction or import.
+  - File imports are counted from event entry through all asynchronous storage/bitmap work and decremented in `finally`, including early-return and error paths.
+  - Back navigation now acquires the same transition lock before flushing pending saves. If a gesture/import is active, it stays in the editor and asks the user to retry; if flush fails, it stays in the editor and reports the save error. Release is idempotent.
+- Commits on `main`: helper `42a2f9fe2085c42b6dfc220eda3a8eb4152baa01`; helper tests `28dbdceb67106c180e744175d9ae969856e8eb82`; component guards `31a7ce7a55bab1ea4b11733994acc152667cdb51`; back-navigation lock `ae479c5637bbc90da4227f6ec984835cf25c0109`.
+- Exact application code head: `ae479c5637bbc90da4227f6ec984835cf25c0109`.
+- General CI run [49780620966](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49780620966): dependency install and TypeScript validation **SUCCESS**; unit/integration tests **IN PROGRESS** at this update; Production bundle pending.
+- Product browser E2E run [49780621088](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49780621088): application dependency install and Production build **SUCCESS**; Playwright browser/system setup **IN PROGRESS**; product, freeform-input and IndexedDB browser checks pending.
+- The lock primitive and component guard are foundations only. `runInputWorkspaceFirstV2Action` is not yet wired to a V2 control; V2 remains read-only. Do not expose a V2 operation until component-level lock acquisition is passed into the orchestrator and browser tests cover active pointer and in-flight file-import races.
+- Scope is limited to the input workspace component and the new lock helper/tests. No FEM numerical kernels, solver defaults/routing, EAS5 evidence, IndexedDB schema, original Blobs or actual user IndexedDB contents changed. No deployment claim. Work remains on `main`; no branch created.
