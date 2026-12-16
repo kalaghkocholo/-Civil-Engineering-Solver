@@ -264,6 +264,129 @@ for (const engine of engines) {
           });
         }
 
+        // Reproduce Civil's actual two-store persistence topology and operation order.
+        // Capture the File objects first, then clear the input exactly as InputWorkspace.addFiles does.
+        const fileInput = document.querySelector("#civil-picker-file-diagnostic");
+        const civilFiles = Array.from(fileInput.files ?? []);
+        fileInput.value = "";
+        if (fileInput.files?.length !== 0 || civilFiles.length !== 3) {
+          throw new Error("Civil-style file capture/clear behavior did not match expectations");
+        }
+        stages.push({
+          label: "civil-style-capture-then-clear-file-input",
+          status: "passed",
+          detail: { capturedFileCount: civilFiles.length, inputCleared: fileInput.files.length === 0 }
+        });
+
+        const civilDbName = `${prefix}-civil-shaped`;
+        const civilDb = await bounded("civil-shaped-open", () => new Promise((resolve, reject) => {
+          const request = indexedDB.open(civilDbName, 1);
+          request.onupgradeneeded = () => {
+            const db = request.result;
+            db.createObjectStore("workspaces", { keyPath: "metadata.id" });
+            const assets = db.createObjectStore("assets", { keyPath: "id" });
+            assets.createIndex("workspaceId", "workspaceId", { unique: false });
+          };
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error ?? new Error("civil-shaped open failed"));
+          request.onblocked = () => reject(new Error("civil-shaped open blocked"));
+        }));
+
+        const workspaceId = "civil-diagnostic-workspace";
+        const civilAssets = civilFiles.map((file, index) => ({
+          id: `civil-asset-${index}`,
+          fileName: file.name || "untitled",
+          mimeType: file.type || "application/octet-stream",
+          sizeBytes: file.size
+        }));
+        const civilBlobs = new Map(civilFiles.map((file, index) => [civilAssets[index].id, file]));
+        const saveCivilStyleSnapshot = (label, revisionNumber) => bounded(label, () => new Promise((resolve, reject) => {
+          const document = {
+            metadata: { id: workspaceId, updatedAt: new Date().toISOString() },
+            revision: { id: `revision-${revisionNumber}`, number: revisionNumber },
+            items: [{ id: `text-${revisionNumber}`, kind: "text", text: `revision ${revisionNumber}` }],
+            assets: civilAssets
+          };
+          let saveError = null;
+          let transaction;
+          try {
+            transaction = civilDb.transaction(["workspaces", "assets"], "readwrite");
+            const workspaceStore = transaction.objectStore("workspaces");
+            const assetStore = transaction.objectStore("assets");
+            const existingRequest = workspaceStore.get(workspaceId);
+            existingRequest.onsuccess = () => {
+              try {
+                workspaceStore.put(document);
+                const keep = new Set(document.assets.map(asset => asset.id));
+                const cursorRequest = assetStore.index("workspaceId")
+                  .openCursor(IDBKeyRange.only(workspaceId));
+                cursorRequest.onsuccess = () => {
+                  const cursor = cursorRequest.result;
+                  if (!cursor) return;
+                  const stored = cursor.value;
+                  if (!keep.has(stored.id)) cursor.delete();
+                  cursor.continue();
+                };
+                for (const asset of document.assets) {
+                  const blob = civilBlobs.get(asset.id);
+                  if (blob) {
+                    assetStore.put({
+                      id: asset.id,
+                      workspaceId,
+                      fileName: asset.fileName,
+                      mimeType: asset.mimeType,
+                      blob
+                    });
+                  }
+                }
+              } catch (error) {
+                saveError = error instanceof Error ? error : new Error(String(error));
+                transaction.abort();
+              }
+            };
+            existingRequest.onerror = () => {
+              saveError = existingRequest.error ?? new Error("workspace get failed");
+              transaction.abort();
+            };
+          } catch (error) {
+            reject(error);
+            return;
+          }
+          transaction.oncomplete = () => resolve({ fileCount: civilAssets.length, revisionNumber });
+          transaction.onabort = () => reject(saveError ?? transaction.error ?? new Error("civil-style transaction aborted"));
+          transaction.onerror = () => {};
+        }));
+
+        await saveCivilStyleSnapshot("civil-shaped-first-save-two-stores-cursor-and-files", 1);
+        await saveCivilStyleSnapshot("civil-shaped-second-save-reuses-same-files", 2);
+        const civilReadback = await bounded("civil-shaped-readback", () => new Promise((resolve, reject) => {
+          const tx = civilDb.transaction(["workspaces", "assets"], "readonly");
+          const workspaceRequest = tx.objectStore("workspaces").get(workspaceId);
+          const assetRequest = tx.objectStore("assets").index("workspaceId").getAll(IDBKeyRange.only(workspaceId));
+          let workspace;
+          let assets;
+          workspaceRequest.onsuccess = () => { workspace = workspaceRequest.result; };
+          assetRequest.onsuccess = () => { assets = assetRequest.result; };
+          tx.oncomplete = () => resolve({
+            revisionNumber: workspace?.revision?.number ?? null,
+            assetCount: assets?.length ?? 0,
+            fileNames: (assets ?? []).map(asset => asset.fileName),
+            sizes: (assets ?? []).map(asset => asset.blob?.size ?? null)
+          });
+          tx.onerror = () => reject(tx.error ?? new Error("civil-shaped readback failed"));
+          tx.onabort = () => reject(tx.error ?? new Error("civil-shaped readback aborted"));
+        }));
+        if (civilReadback.revisionNumber !== 2 || civilReadback.assetCount !== 3
+          || civilReadback.sizes.some((size, index) => size !== civilFiles[index].size)) {
+          throw new Error(`Civil-shaped storage readback mismatch: ${JSON.stringify(civilReadback)}`);
+        }
+        stages.push({
+          label: "civil-shaped-second-save-readback-summary",
+          status: "passed",
+          detail: civilReadback
+        });
+        civilDb.close();
+
         await bounded("multi-request-atomic-transaction", () => new Promise((resolve, reject) => {
           const tx = db.transaction("records", "readwrite");
           const store = tx.objectStore("records");
