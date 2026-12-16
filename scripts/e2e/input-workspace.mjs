@@ -859,7 +859,7 @@ try {
 
   // Edit a persisted page-specific PDF polygon after reload, then delete only
   // that region. The original PDF Blob must remain byte-for-byte unchanged.
-  let pdfState = await readV2Storage();
+  pdfState = await readV2Storage();
   const pdfRegionBeforeEdit = pdfState.document.sourceRegions.find(region =>
     region.assetId === "region-pdf" && region.sourceFrame.kind === "pdf-visible-page" && region.sourceFrame.pageIndex === 1);
   assert.ok(pdfRegionBeforeEdit, "Reloaded PDF page 2 region must be available for editing");
