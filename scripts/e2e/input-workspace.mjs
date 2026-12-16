@@ -4,101 +4,12 @@ import { chromium, webkit } from "playwright";
 const baseUrl = process.env.BASE_URL ?? "http://127.0.0.1:4174";
 const browserName = process.env.PLAYWRIGHT_BROWSER === "webkit" ? "webkit" : "chromium";
 const browserType = browserName === "webkit" ? webkit : chromium;
-const browser = browserName === "webkit" ? null : await browserType.launch({ headless: true });
-const persistentContexts = [];
-const userDataDirs = [];
-
-async function createContext(options) {
-  if (browserName !== "webkit") return browser.newContext(options);
-  const fs = await import("node:fs/promises");
-  const os = await import("node:os");
-  const path = await import("node:path");
-  const userDataDir = await fs.mkdtemp(path.join(os.tmpdir(), "civil-webkit-e2e-"));
-  userDataDirs.push(userDataDir);
-  const persistentContext = await webkit.launchPersistentContext(userDataDir, {
-    headless: true,
-    ...options
-  });
-  persistentContexts.push(persistentContext);
-  return persistentContext;
-}
-
-const context = await createContext({ viewport: { width: 1440, height: 1000 } });
+const browser = await browserType.launch({ headless: true });
+const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
 const page = await context.newPage();
 const pageErrors = [];
 const consoleErrors = [];
 const failedRequests = [];
-
-// WebKit-only, test-harness instrumentation: observe IndexedDB requests and
-// transaction lifecycle without changing application storage behavior.
-if (browserName === "webkit") {
-  await page.addInitScript(() => {
-    const trace = [];
-    let nextTransactionId = 1;
-    const record = (event) => {
-      trace.push({ at: Math.round(performance.now()), ...event });
-      if (trace.length > 300) trace.splice(0, trace.length - 300);
-    };
-    Object.defineProperty(window, "__civilIndexedDbTrace", { value: trace });
-
-    const databasePrototype = IDBDatabase.prototype;
-    const originalTransaction = databasePrototype.transaction;
-    databasePrototype.transaction = function (...args) {
-      const tx = originalTransaction.apply(this, args);
-      const id = nextTransactionId++;
-      const stores = Array.from(tx.objectStoreNames);
-      record({ kind: "transaction-start", id, database: this.name, mode: tx.mode, stores });
-      for (const type of ["complete", "abort", "error"]) {
-        tx.addEventListener(type, () => record({
-          kind: "transaction-" + type,
-          id,
-          error: tx.error?.name ?? null,
-          message: tx.error?.message ?? null
-        }));
-      }
-      return tx;
-    };
-
-    const storePrototype = IDBObjectStore.prototype;
-    for (const method of ["add", "put", "get", "getAll", "getAllKeys", "delete", "clear", "openCursor", "openKeyCursor"]) {
-      const original = storePrototype[method];
-      if (typeof original !== "function") continue;
-      storePrototype[method] = function (...args) {
-        const request = original.apply(this, args);
-        const tx = this.transaction;
-        const requestId = Math.random().toString(36).slice(2, 8);
-        const value = args[0];
-        const blob = value && typeof value === "object" ? value.blob : null;
-        const valueInfo = method === "put" || method === "add"
-          ? {
-              recordId: typeof value?.id === "string" ? value.id : null,
-              fileName: typeof value?.fileName === "string" ? value.fileName : null,
-              mimeType: typeof value?.mimeType === "string" ? value.mimeType : null,
-              blob: blob && typeof blob === "object" ? {
-                tag: Object.prototype.toString.call(blob),
-                isBlob: blob instanceof Blob,
-                constructor: blob.constructor?.name ?? null,
-                size: typeof blob.size === "number" ? blob.size : null,
-                type: typeof blob.type === "string" ? blob.type : null
-              } : null
-            }
-          : undefined;
-        record({ kind: "request-start", requestId, method, store: this.name, mode: tx.mode, valueInfo });
-        request.addEventListener("success", () => record({ kind: "request-success", requestId, method, store: this.name, valueInfo }));
-        request.addEventListener("error", () => record({
-          kind: "request-error",
-          requestId,
-          method,
-          store: this.name,
-          error: request.error?.name ?? null,
-          message: request.error?.message ?? null,
-          valueInfo
-        }));
-        return request;
-      };
-    }
-  });
-}
 const checks = [];
 
 page.on("pageerror", error => pageErrors.push(error.message));
@@ -128,67 +39,13 @@ async function addCanvasText(text, x, y = 150) {
 }
 
 async function waitForLocalSave() {
-  const status = page.locator(".input-header .input-save-state");
-  await status.waitFor({ state: "visible", timeout: 10000 });
-  // Autosave is debounced by 650 ms. Do not mistake the previous revision's
-  // "saved" badge for completion of the edit that just triggered this check.
-  await page.waitForTimeout(800);
+  await page.locator(".input-save-state.saving").waitFor({ state: "visible", timeout: 10000 });
   try {
-    await page.waitForFunction(() => {
-      const current = document.querySelector(".input-header .input-save-state");
-      return current && current.classList.contains("saved");
-    }, { timeout: 15000 });
+    await page.getByText("ذخیره‌شده روی دستگاه", { exact: false }).waitFor({ state: "visible", timeout: 15000 });
   } catch (cause) {
+    const status = page.locator(".input-save-state");
     const detail = await status.getAttribute("title");
-    const indexedDbTrace = await page.evaluate(() => window.__civilIndexedDbTrace?.slice(-120) ?? []);
-    const storageDiagnostic = await Promise.race([
-      page.evaluate(async () => {
-        const estimate = await navigator.storage?.estimate?.().catch(() => null);
-        if (typeof indexedDB.databases !== "function") {
-          return { databasesApi: "unavailable", usage: estimate?.usage ?? null, quota: estimate?.quota ?? null };
-        }
-        const databases = await indexedDB.databases();
-        const existing = databases.find(database => database.name === "civil-input-workspaces");
-        if (!existing) return { database: "missing", databases, usage: estimate?.usage ?? null, quota: estimate?.quota ?? null };
-        const db = await new Promise((resolve, reject) => {
-          const request = indexedDB.open("civil-input-workspaces");
-          request.onsuccess = () => resolve(request.result);
-          request.onerror = () => reject(request.error);
-          request.onblocked = () => reject(new Error("diagnostic database open blocked"));
-        });
-        try {
-          return await new Promise((resolve, reject) => {
-            const transaction = db.transaction(["workspaces", "assets"], "readonly");
-            const workspaces = transaction.objectStore("workspaces").getAll();
-            const assets = transaction.objectStore("assets").getAll();
-            let workspaceRows;
-            let assetRows;
-            workspaces.onsuccess = () => { workspaceRows = workspaces.result; };
-            assets.onsuccess = () => { assetRows = assets.result; };
-            transaction.oncomplete = () => resolve({
-              database: { name: db.name, version: db.version, stores: [...db.objectStoreNames] },
-              workspaceCount: workspaceRows?.length ?? null,
-              workspaces: (workspaceRows ?? []).map(row => ({
-                id: row.metadata?.id,
-                revision: row.revision?.id,
-                updatedAt: row.metadata?.updatedAt,
-                assetCount: row.assets?.length
-              })),
-              assetCount: assetRows?.length ?? null,
-              assetBlobBytes: (assetRows ?? []).reduce((sum, row) => sum + (row.blob?.size ?? 0), 0),
-              usage: estimate?.usage ?? null,
-              quota: estimate?.quota ?? null
-            });
-            transaction.onerror = () => reject(transaction.error ?? new Error("diagnostic read failed"));
-            transaction.onabort = () => reject(transaction.error ?? new Error("diagnostic read aborted"));
-          });
-        } finally {
-          db.close();
-        }
-      }),
-      new Promise(resolve => setTimeout(() => resolve({ timedOut: true }), 2500))
-    ]);
-    throw new Error(`Local save did not complete; state=${await status.getAttribute("class")}; detail=${detail || "not provided"}; storage=${JSON.stringify(storageDiagnostic)}; indexedDbTrace=${JSON.stringify(indexedDbTrace)}; ${cause instanceof Error ? cause.message : String(cause)}`);
+    throw new Error(`Local save did not complete; state=${await status.getAttribute("class")}; detail=${detail || "not provided"}; ${cause instanceof Error ? cause.message : String(cause)}`);
   }
 }
 
@@ -373,7 +230,7 @@ try {
       createdAt: "2026-12-16T00:00:02.000Z"
     }]
   };
-  const v1Context = await createContext({ viewport: { width: 1440, height: 1000 } });
+  const v1Context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   await seedWorkspace(v1Context, { ...compatibilityBase, schemaVersion: 1 });
   const v1Page = await v1Context.newPage();
   await v1Page.goto(baseUrl, { waitUntil: "networkidle" });
@@ -471,7 +328,7 @@ try {
   checks.push("storage:stale-v1-tab-save-is-rejected-after-cross-tab-v2-migration");
   await v1Context.close();
 
-  const v2Context = await createContext({ viewport: { width: 1440, height: 1000 } });
+  const v2Context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   await v2Context.addInitScript(() => {
     const originalTransaction = IDBDatabase.prototype.transaction;
     IDBDatabase.prototype.transaction = function (...args) {
@@ -1115,7 +972,7 @@ try {
 
   // A just-created edit must be committed before leaving, even while the 650 ms
   // autosave debounce is still pending. Reopen in the same isolated profile.
-  const backFlushContext = await createContext({ viewport: { width: 390, height: 844 } });
+  const backFlushContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const backFlushPage = await backFlushContext.newPage();
   await backFlushPage.goto(baseUrl, { waitUntil: "networkidle" });
   await backFlushPage.getByRole("button", { name: /ورود مسئله آزاد/ }).click();
@@ -1742,11 +1599,5 @@ try {
   await page.screenshot({ path: browserName === "chromium" ? "input-workspace-e2e.png" : `input-workspace-e2e-${browserName}.png`, fullPage: true })
     .then(() => { screenshot = true; }).catch(() => {});
   if (!screenshot) console.warn("Input workspace screenshot could not be captured");
-  if (browser) {
-    await browser.close();
-  } else {
-    await Promise.all(persistentContexts.map(browserContext => browserContext.close().catch(() => {})));
-    const fs = await import("node:fs/promises");
-    await Promise.all(userDataDirs.map(userDataDir => fs.rm(userDataDir, { recursive: true, force: true })));
-  }
+  await browser.close();
 }
