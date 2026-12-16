@@ -351,7 +351,7 @@ for (const engine of engines) {
           sizeBytes: file.size
         }));
         const civilBlobs = new Map(civilFiles.map((file, index) => [civilAssets[index].id, file]));
-        const saveCivilStyleSnapshot = (label, revisionNumber) => bounded(label, () => new Promise((resolve, reject) => {
+        const saveCivilStyleSnapshot = (label, revisionNumber, blobSource = civilBlobs) => bounded(label, () => new Promise((resolve, reject) => {
           const document = {
             metadata: { id: workspaceId, updatedAt: new Date().toISOString() },
             revision: { id: `revision-${revisionNumber}`, number: revisionNumber },
@@ -379,7 +379,7 @@ for (const engine of engines) {
                   cursor.continue();
                 };
                 for (const asset of document.assets) {
-                  const blob = civilBlobs.get(asset.id);
+                  const blob = blobSource.get(asset.id);
                   if (blob) {
                     assetStore.put({
                       id: asset.id,
@@ -435,6 +435,45 @@ for (const engine of engines) {
           label: "civil-shaped-second-save-readback-summary",
           status: "passed",
           detail: civilReadback
+        });
+        const reloadedAssetBlobs = await bounded("civil-shaped-read-assets-for-next-edit", () => new Promise((resolve, reject) => {
+          const tx = civilDb.transaction("assets", "readonly");
+          const request = tx.objectStore("assets").index("workspaceId").getAll(IDBKeyRange.only(workspaceId));
+          request.onsuccess = () => resolve(new Map((request.result ?? []).map(record => [record.id, record.blob])));
+          request.onerror = () => reject(request.error ?? new Error("could not reload persisted asset Blobs"));
+        }));
+        const reloadedKinds = Array.from(reloadedAssetBlobs.values()).map(blob => ({
+          constructor: blob?.constructor?.name ?? null,
+          tag: Object.prototype.toString.call(blob),
+          isBlob: blob instanceof Blob,
+          size: blob?.size ?? null,
+          type: blob?.type ?? null
+        }));
+        await saveCivilStyleSnapshot("civil-shaped-third-save-reuses-idb-reloaded-files", 3, reloadedAssetBlobs);
+        const reloadedReadback = await bounded("civil-shaped-reloaded-files-readback", () => new Promise((resolve, reject) => {
+          const tx = civilDb.transaction(["workspaces", "assets"], "readonly");
+          const workspaceRequest = tx.objectStore("workspaces").get(workspaceId);
+          const assetRequest = tx.objectStore("assets").index("workspaceId").getAll(IDBKeyRange.only(workspaceId));
+          let workspace;
+          let assets;
+          workspaceRequest.onsuccess = () => { workspace = workspaceRequest.result; };
+          assetRequest.onsuccess = () => { assets = assetRequest.result; };
+          tx.oncomplete = () => resolve({
+            revisionNumber: workspace?.revision?.number ?? null,
+            assetCount: assets?.length ?? 0,
+            sizes: (assets ?? []).map(asset => asset.blob?.size ?? null)
+          });
+          tx.onerror = () => reject(tx.error ?? new Error("reloaded-file readback failed"));
+          tx.onabort = () => reject(tx.error ?? new Error("reloaded-file readback aborted"));
+        }));
+        if (reloadedReadback.revisionNumber !== 3 || reloadedReadback.assetCount !== 3
+          || reloadedReadback.sizes.some((size, index) => size !== civilFiles[index].size)) {
+          throw new Error(`Reloaded-file persistence mismatch: ${JSON.stringify(reloadedReadback)}`);
+        }
+        stages.push({
+          label: "civil-shaped-idb-reloaded-file-reuse-summary",
+          status: "passed",
+          detail: { reloadedKinds, reloadedReadback }
         });
         civilDb.close();
 
