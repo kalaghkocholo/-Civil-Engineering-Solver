@@ -863,6 +863,7 @@ try {
   const pdfRegionBeforeEdit = pdfState.document.sourceRegions.find(region =>
     region.assetId === "region-pdf" && region.sourceFrame.kind === "pdf-visible-page" && region.sourceFrame.pageIndex === 1);
   assert.ok(pdfRegionBeforeEdit, "Reloaded PDF page 2 region must be available for editing");
+  const pdfRegionBeforeEditRevisionId = pdfState.document.revision.id;
   const pdfOverlayAfterReload = v2Page.getByTestId("v2-pdf-region-overlay");
   await pdfOverlayAfterReload.scrollIntoViewIfNeeded();
   await v2Page.getByRole("button", { name: /ناحیه 1 · ویرایش/ }).last().click();
@@ -881,8 +882,8 @@ try {
   assert.ok(pdfRegionAfterEdit, "Editing a PDF source region must retain its stable ID");
   assert.notDeepEqual(pdfRegionAfterEdit.polygon, pdfRegionBeforeEdit.polygon,
     "Dragging a PDF source vertex must update the normalized polygon");
-  assert.equal(pdfState.document.revision.parentRevisionId, pdfState.document.revision.number > 1
-    ? pdfState.document.revision.parentRevisionId : undefined);
+  assert.equal(pdfState.document.revision.parentRevisionId, pdfRegionBeforeEditRevisionId,
+    "PDF region edit must persist as the next child revision");
   checks.push("v2-pdf-source-regions:reload-edit-drag-preserves-region-id");
 
   v2Page.once("dialog", dialog => dialog.accept());
