@@ -1480,6 +1480,15 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           <p>{v2Document.metadata.title}</p>
           <p>اطلاعات پروژه بدون مهاجرت یا بازنویسی بارگذاری شده‌اند. ترتیب لایه‌ها، گروه‌بندی اجزا، ناحیه‌های منبع تصویر و واگرد/ازنو فعال‌اند؛ روابط مکانی هنوز غیرفعال‌اند.</p>
           <p>{v2Document.items.length} جزء روی صفحه · {v2Document.assets.length} فایل و تصویر پیوست</p>
+          <div className="input-source-actions">
+            <button type="button" onClick={() => void exportInputWorkspaceBackup()} disabled={loadStatus !== "ready" || transitionLocked}>
+              <Download size={16} /> پشتیبان‌گیری
+            </button>
+            <button type="button" onClick={() => backupInputRef.current?.click()} disabled={loadStatus !== "ready" || transitionLocked}>
+              <Upload size={16} /> بازیابی پشتیبان
+            </button>
+            <input ref={backupInputRef} type="file" accept=".civinput.json,application/json" className="input-hidden" onChange={event => void importInputWorkspaceBackup(event)} />
+          </div>
           <div className="input-v2-toolbar" aria-label="ابزارهای تاریخچه نسخه دوم">
             <button type="button" onClick={undoV2} disabled={transitionLocked || editorState.history.past.length === 0}>واگرد</button>
             <button type="button" onClick={redoV2} disabled={transitionLocked || editorState.history.future.length === 0}>ازنو</button>
@@ -1693,6 +1702,8 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
               </div>
             )}
           </section>
+          <StorageStatusPanel />
+          {backupMessage && <p className="input-storage-message" role="status">{backupMessage}</p>}
           {error && <p className="input-v2-error" role="alert">{error}</p>}
           <button type="button" className="input-load-back" disabled={transitionLocked}
             onClick={() => void handleBackAfterFlush()}>بازگشت</button>
