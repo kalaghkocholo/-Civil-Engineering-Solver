@@ -24,8 +24,89 @@ type StoredInputAsset = {
   workspaceId: string;
   fileName: string;
   mimeType: string;
-  blob: Blob;
+  /** Missing on legacy records, which are treated as IndexedDB-backed. */
+  storage?: "indexeddb" | "opfs";
+  /** Present for the IndexedDB fallback and legacy records only. */
+  blob?: Blob;
 };
+
+type OpfsWritableLike = {
+  write(data: Blob): Promise<void>;
+  close(): Promise<void>;
+  abort?(): Promise<void>;
+};
+
+type OpfsFileHandleLike = {
+  createWritable(): Promise<OpfsWritableLike>;
+  getFile(): Promise<File>;
+};
+
+type OpfsDirectoryHandleLike = {
+  getDirectoryHandle(name: string, options?: { create?: boolean }): Promise<OpfsDirectoryHandleLike>;
+  getFileHandle(name: string, options?: { create?: boolean }): Promise<OpfsFileHandleLike>;
+  removeEntry(name: string): Promise<void>;
+};
+
+const OPFS_ASSET_DIRECTORY = "civil-input-assets";
+const knownAssetBlobs = new WeakMap<Blob, string>();
+
+function opfsStorage(): { getDirectory?: () => Promise<OpfsDirectoryHandleLike> } | null {
+  const storage = storageManager();
+  return storage as unknown as { getDirectory?: () => Promise<OpfsDirectoryHandleLike> } | null;
+}
+
+async function getOpfsAssetDirectory(create: boolean): Promise<OpfsDirectoryHandleLike | null> {
+  const storage = opfsStorage();
+  if (!storage || typeof storage.getDirectory !== "function") return null;
+  const root = await storage.getDirectory();
+  try {
+    return await root.getDirectoryHandle(OPFS_ASSET_DIRECTORY, { create });
+  } catch (cause) {
+    if (!create && cause instanceof DOMException && cause.name === "NotFoundError") return null;
+    throw cause;
+  }
+}
+
+function opfsAssetName(id: string): string {
+  return encodeURIComponent(id);
+}
+
+async function writeOpfsAsset(id: string, blob: Blob): Promise<boolean> {
+  const directory = await getOpfsAssetDirectory(true);
+  if (!directory) return false;
+  const handle = await directory.getFileHandle(opfsAssetName(id), { create: true });
+  const writable = await handle.createWritable();
+  try {
+    await writable.write(blob);
+    await writable.close();
+    knownAssetBlobs.set(blob, id);
+    return true;
+  } catch (cause) {
+    try { await writable.abort?.(); } catch { /* Preserve the original write error. */ }
+    throw cause;
+  }
+}
+
+async function readOpfsAsset(id: string): Promise<Blob> {
+  const directory = await getOpfsAssetDirectory(false);
+  if (!directory) throw new Error("فایل اصلی در فضای OPFS پیدا نشد؛ برای جلوگیری از نمایش پروژه ناقص، بازیابی متوقف شد.");
+  try {
+    const file = await (await directory.getFileHandle(opfsAssetName(id))).getFile();
+    knownAssetBlobs.set(file, id);
+    return file;
+  } catch {
+    throw new Error("یکی از فایل‌های اصلی پروژه در فضای OPFS در دسترس نیست. داده‌های پروژه حذف یا بازنویسی نشدند؛ از نسخهٔ پشتیبان استفاده کنید.");
+  }
+}
+
+async function removeOpfsAsset(id: string): Promise<void> {
+  try {
+    const directory = await getOpfsAssetDirectory(false);
+    await directory?.removeEntry(opfsAssetName(id));
+  } catch {
+    // Cleanup is best-effort and never invalidates a successfully committed workspace.
+  }
+}
 
 export type InputStorageStatus = {
   supported: boolean;
@@ -179,46 +260,95 @@ export async function saveInputWorkspaceAny(
   validateAnyDocument(document);
   const db = await openDatabase();
   try {
-    await new Promise<void>((resolve, reject) => {
+    // Read existing asset metadata before touching OPFS. IndexedDB transactions
+    // must not be held open while asynchronous file-system operations run.
+    const existingAssets = await new Promise<StoredInputAsset[]>((resolve, reject) => {
+      const transaction = db.transaction([ASSETS], "readonly");
+      const request = transaction.objectStore(ASSETS).index("workspaceId")
+        .getAll(IDBKeyRange.only(document.metadata.id));
+      let records: StoredInputAsset[] = [];
+      request.onsuccess = () => { records = request.result as StoredInputAsset[]; };
+      request.onerror = () => reject(request.error ?? new Error("Could not inspect stored input assets."));
+      transaction.oncomplete = () => resolve(records);
+      transaction.onerror = () => reject(transaction.error ?? new Error("Could not inspect stored input assets."));
+      transaction.onabort = () => reject(transaction.error ?? new Error("Asset inspection was aborted."));
+    });
+    const existingById = new Map(existingAssets.map(asset => [asset.id, asset]));
+    const recordsToWrite: StoredInputAsset[] = [];
+
+    for (const asset of document.assets) {
+      const existing = existingById.get(asset.id);
+      const incomingBlob = blobs.get(asset.id);
+
+      if (existing?.storage === "opfs") {
+        if (incomingBlob && knownAssetBlobs.get(incomingBlob) !== asset.id) {
+          throw new Error("محتوای فایل با شناسهٔ ثابت تغییر کرده است. برای جایگزینی فایل، آن را به‌عنوان فایل جدید وارد کنید تا نسخهٔ قبلی محفوظ بماند.");
+        }
+        continue;
+      }
+
+      const existingBlob = existing?.blob;
+      if (existingBlob && incomingBlob && existingBlob !== incomingBlob) {
+        throw new Error("محتوای فایل با شناسهٔ ثابت تغییر کرده است. برای جایگزینی فایل، آن را با شناسهٔ جدید وارد کنید.");
+      }
+      const blob = incomingBlob ?? existingBlob;
+      if (!blob) {
+        throw new Error("فایل پیوست‌شده در حافظهٔ محلی پیدا نشد؛ ذخیره متوقف شد تا ارجاع ناقص ایجاد نشود.");
+      }
+
+      let storedInOpfs = false;
+      try {
+        storedInOpfs = await writeOpfsAsset(asset.id, blob);
+      } catch {
+        // OPFS may be unavailable or full. Fall back to IndexedDB Blob storage.
+        // The fallback is still valid and preserves the original bytes.
+        storedInOpfs = false;
+      }
+
+      recordsToWrite.push({
+        id: asset.id,
+        workspaceId: document.metadata.id,
+        fileName: asset.fileName,
+        mimeType: asset.mimeType,
+        storage: storedInOpfs ? "opfs" : "indexeddb",
+        ...(storedInOpfs ? {} : { blob }),
+      });
+      if (!storedInOpfs) knownAssetBlobs.set(blob, asset.id);
+    }
+
+    const obsoleteOpfsIds = await new Promise<string[]>((resolve, reject) => {
       const transaction = db.transaction([WORKSPACES, ASSETS], "readwrite");
       const workspaceStore = transaction.objectStore(WORKSPACES);
       const assetStore = transaction.objectStore(ASSETS);
       let saveError: Error | null = null;
-
+      const obsolete: string[] = [];
       const existingRequest = workspaceStore.get(document.metadata.id);
+
       existingRequest.onsuccess = () => {
         try {
           const rawExisting = existingRequest.result as InputWorkspaceDocumentAny | undefined;
           if (rawExisting) {
-            const existing = parseInputWorkspaceDocumentJson(JSON.stringify(rawExisting));
-            assertInputWorkspaceSaveIsCurrent(document, existing, expectedStoredRevisionId);
+            const storedDocument = parseInputWorkspaceDocumentJson(JSON.stringify(rawExisting));
+            assertInputWorkspaceSaveIsCurrent(document, storedDocument, expectedStoredRevisionId);
           } else if (expectedStoredRevisionId !== undefined && expectedStoredRevisionId !== null) {
             throw new Error("پروژهٔ ذخیره‌شده دیگر در دسترس نیست؛ برای جلوگیری از بازنویسی اطلاعات، ذخیره انجام نشد.");
           }
 
           workspaceStore.put(document);
+          for (const record of recordsToWrite) assetStore.put(record);
+
           const keep = new Set(document.assets.map(asset => asset.id));
           const cursorRequest = assetStore.index("workspaceId").openCursor(IDBKeyRange.only(document.metadata.id));
           cursorRequest.onsuccess = () => {
             const cursor = cursorRequest.result;
             if (!cursor) return;
             const stored = cursor.value as StoredInputAsset;
-            if (!keep.has(stored.id)) cursor.delete();
+            if (!keep.has(stored.id)) {
+              if (stored.storage === "opfs") obsolete.push(stored.id);
+              cursor.delete();
+            }
             cursor.continue();
           };
-          for (const asset of document.assets) {
-            const blob = blobs.get(asset.id);
-            if (blob) {
-              const record: StoredInputAsset = {
-                id: asset.id,
-                workspaceId: document.metadata.id,
-                fileName: asset.fileName,
-                mimeType: asset.mimeType,
-                blob,
-              };
-              assetStore.put(record);
-            }
-          }
         } catch (cause) {
           saveError = cause instanceof Error ? cause : new Error("Could not save input workspace.");
           transaction.abort();
@@ -228,12 +358,15 @@ export async function saveInputWorkspaceAny(
         saveError = existingRequest.error ?? new Error("Could not check the current workspace revision.");
         transaction.abort();
       };
-      transaction.oncomplete = () => resolve();
+      transaction.oncomplete = () => resolve(obsolete);
       transaction.onabort = () => reject(saveError ?? inputStorageAbortError(transaction.error));
       transaction.onerror = () => {
         // onabort owns the final rejection to avoid reporting a transient request error.
       };
     });
+
+    // Remove OPFS bytes only after the metadata transaction has committed.
+    for (const id of obsoleteOpfsIds) await removeOpfsAsset(id);
   } finally {
     db.close();
   }
@@ -246,9 +379,11 @@ export async function loadLatestInputWorkspaceAny(): Promise<{
 } | null> {
   const db = await openDatabase();
   try {
-    return await new Promise((resolve, reject) => {
+    const loaded = await new Promise<{ document: InputWorkspaceDocumentAny; assets: StoredInputAsset[] } | null>((resolve, reject) => {
       const transaction = db.transaction([WORKSPACES, ASSETS], "readonly");
       const workspaceRequest = transaction.objectStore(WORKSPACES).getAll();
+      let document: InputWorkspaceDocumentAny | null = null;
+      let assets: StoredInputAsset[] = [];
 
       workspaceRequest.onsuccess = () => {
         try {
@@ -256,30 +391,39 @@ export async function loadLatestInputWorkspaceAny(): Promise<{
             .filter(value => value && value.metadata && typeof value.metadata.updatedAt === "string");
           documents.sort((a, b) => Date.parse(b.metadata!.updatedAt!) - Date.parse(a.metadata!.updatedAt!));
           const raw = documents[0];
-          if (!raw) {
-            resolve(null);
-            return;
-          }
-          const document = parseInputWorkspaceDocumentJson(JSON.stringify(raw));
+          if (!raw) return;
+          document = parseInputWorkspaceDocumentJson(JSON.stringify(raw));
           validateAnyDocument(document);
-          const assetRequest = transaction.objectStore(ASSETS)
-            .index("workspaceId")
+          const assetRequest = transaction.objectStore(ASSETS).index("workspaceId")
             .getAll(IDBKeyRange.only(document.metadata.id));
-          assetRequest.onsuccess = () => {
-            const blobs = new Map<string, Blob>();
-            for (const asset of assetRequest.result as StoredInputAsset[]) blobs.set(asset.id, asset.blob);
-            resolve({ document, blobs });
-          };
+          assetRequest.onsuccess = () => { assets = assetRequest.result as StoredInputAsset[]; };
           assetRequest.onerror = () => reject(assetRequest.error ?? new Error("Could not load saved input files."));
         } catch (cause) {
           reject(cause instanceof Error ? cause : new Error("Saved input workspace is invalid."));
         }
       };
-
       workspaceRequest.onerror = () => reject(workspaceRequest.error ?? new Error("Could not load saved input workspaces."));
+      transaction.oncomplete = () => {
+        if (!document) resolve(null);
+        else resolve({ document, assets });
+      };
       transaction.onerror = () => reject(transaction.error ?? new Error("Could not read local input storage."));
       transaction.onabort = () => reject(transaction.error ?? new Error("Input workspace read was aborted."));
     });
+
+    if (!loaded) return null;
+    const blobs = new Map<string, Blob>();
+    for (const asset of loaded.assets) {
+      const blob = asset.storage === "opfs"
+        ? await readOpfsAsset(asset.id)
+        : asset.blob;
+      if (!blob) {
+        throw new Error("یکی از فایل‌های پروژه فاقد دادهٔ اصلی است؛ بازیابی متوقف شد تا اطلاعات ناقص نمایش داده نشود.");
+      }
+      knownAssetBlobs.set(blob, asset.id);
+      blobs.set(asset.id, blob);
+    }
+    return { document: loaded.document, blobs };
   } finally {
     db.close();
   }
