@@ -64,7 +64,7 @@ export async function openPdfBlob(blob: Blob): Promise<PdfJsDocument> {
   }
   const pdfjs = await loadPdfJsRuntime();
   const data = new Uint8Array(await blob.arrayBuffer());
-  const loadingTask = pdfjs.getDocument({ data, isEvalSupported: false, enableXfa: false });
+  const loadingTask = pdfjs.getDocument({ data, enableXfa: false });
   try {
     return await loadingTask.promise as unknown as PdfJsDocument;
   } catch (error) {
