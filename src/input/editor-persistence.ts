@@ -1,0 +1,103 @@
+import {
+  applyStoredInputWorkspaceV2Action,
+  createInputWorkspaceSaveQueue,
+  loadLatestInputWorkspaceAny,
+  saveInputWorkspaceAny,
+} from "./storage";
+import type { InputWorkspaceDocumentAny, InputWorkspaceDocumentV2, InputWorkspaceMigrationOptionsV1ToV2 } from "./schema-v2";
+import type { InputWorkspaceV2Operation, InputWorkspaceV2OperationOptions } from "./operations-v2";
+
+export type LoadedInputWorkspaceAny = {
+  document: InputWorkspaceDocumentAny;
+  blobs: Map<string, Blob>;
+};
+
+export type InputWorkspacePersistenceDependencies = {
+  load: () => Promise<LoadedInputWorkspaceAny | null>;
+  save: (
+    document: InputWorkspaceDocumentAny,
+    blobs: Map<string, Blob>,
+    expectedStoredRevisionId: string | null | undefined,
+  ) => Promise<void>;
+  applyStoredV2Action: (
+    workspaceId: string,
+    expectedStoredRevisionId: string,
+    operation: InputWorkspaceV2Operation,
+    migrationOptions: InputWorkspaceMigrationOptionsV1ToV2,
+    operationOptions: InputWorkspaceV2OperationOptions,
+  ) => Promise<InputWorkspaceDocumentV2>;
+};
+
+export type RunFirstV2ActionInput = {
+  workspaceId: string;
+  operation: InputWorkspaceV2Operation;
+  migrationOptions: InputWorkspaceMigrationOptionsV1ToV2;
+  operationOptions: InputWorkspaceV2OperationOptions;
+  /**
+   * The editor must cancel its pending debounce and enqueue/await the latest
+   * local save through this same coordinator before migration is attempted.
+   */
+  flushPendingSave: () => Promise<void>;
+};
+
+const defaultDependencies: InputWorkspacePersistenceDependencies = {
+  load: loadLatestInputWorkspaceAny,
+  save: saveInputWorkspaceAny,
+  applyStoredV2Action: applyStoredInputWorkspaceV2Action,
+};
+
+/**
+ * Coordinates version-aware storage access and first-use V2 migration.
+ *
+ * The coordinator owns one FIFO queue and the last successfully committed
+ * revision ID. It deliberately does not own UI state or debounce timers:
+ * callers must explicitly flush any pending debounced edit before requesting
+ * a V2-only operation.
+ */
+export function createInputWorkspacePersistence(
+  dependencies: InputWorkspacePersistenceDependencies = defaultDependencies,
+) {
+  const enqueue = createInputWorkspaceSaveQueue();
+  let expectedStoredRevisionId: string | null | undefined;
+
+  async function load(): Promise<LoadedInputWorkspaceAny | null> {
+    const saved = await dependencies.load();
+    expectedStoredRevisionId = saved?.document.revision.id ?? null;
+    return saved;
+  }
+
+  function save(
+    document: InputWorkspaceDocumentAny,
+    blobs: Map<string, Blob>,
+  ): Promise<void> {
+    return enqueue(async () => {
+      await dependencies.save(document, blobs, expectedStoredRevisionId);
+      expectedStoredRevisionId = document.revision.id;
+    });
+  }
+
+  async function runFirstV2Action(input: RunFirstV2ActionInput): Promise<InputWorkspaceDocumentV2> {
+    await input.flushPendingSave();
+    return enqueue(async () => {
+      if (typeof expectedStoredRevisionId !== "string" || expectedStoredRevisionId.length === 0) {
+        throw new Error("The workspace must be successfully saved before its first V2-only action.");
+      }
+      const result = await dependencies.applyStoredV2Action(
+        input.workspaceId,
+        expectedStoredRevisionId,
+        input.operation,
+        input.migrationOptions,
+        input.operationOptions,
+      );
+      expectedStoredRevisionId = result.revision.id;
+      return result;
+    });
+  }
+
+  return {
+    load,
+    save,
+    runFirstV2Action,
+    getExpectedStoredRevisionId: () => expectedStoredRevisionId,
+  };
+}
