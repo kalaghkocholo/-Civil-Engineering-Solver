@@ -1,0 +1,123 @@
+import { describe, expect, it } from "vitest";
+import {
+  createInputWorkspaceEditorStateV1,
+  createInputWorkspaceEditorStateV2,
+  getInputWorkspaceEditorDocument,
+  reduceInputWorkspaceEditorState,
+} from "./editor-state";
+import {
+  applyInputWorkspaceV2Operation,
+} from "./operations-v2";
+import {
+  migrateInputWorkspaceV1ToV2,
+  type InputWorkspaceDocumentV1,
+} from "./schema-v2";
+
+const baseV1 = (): InputWorkspaceDocumentV1 => ({
+  format: "CIVIL_INPUT_WORKSPACE",
+  schemaVersion: 1,
+  metadata: {
+    id: "editor-state-workspace",
+    title: "Editor state",
+    createdAt: "2026-12-16T08:00:00.000Z",
+    updatedAt: "2026-12-16T08:00:00.000Z",
+  },
+  revision: { id: "editor-v1-r1", number: 1 },
+  coordinateSpace: { kind: "logical-canvas", unit: "logical-unit", origin: "top-left" },
+  items: [
+    { id: "item-a", kind: "text", sequence: 10, createdAt: "2026-12-16T08:00:01.000Z", position: { x: 1, y: 2 }, text: "A" },
+    { id: "item-b", kind: "text", sequence: 2, createdAt: "2026-12-16T08:00:02.000Z", position: { x: 3, y: 4 }, text: "B" },
+  ],
+  assets: [],
+});
+
+const baseV2 = () => migrateInputWorkspaceV1ToV2(baseV1(), {
+  revisionId: "editor-v2-r2",
+  updatedAt: "2026-12-16T08:01:00.000Z",
+});
+
+describe("discriminated input workspace editor state", () => {
+  it("loads V1 as V1 without migration or content changes", () => {
+    const source = baseV1();
+    const snapshot = structuredClone(source);
+    const state = reduceInputWorkspaceEditorState(null, { type: "load-v1", document: source });
+
+    expect(state.mode).toBe("v1");
+    expect(getInputWorkspaceEditorDocument(state)).toEqual(snapshot);
+    expect(source).toEqual(snapshot);
+    expect(state.mode === "v1" ? state.past : []).toEqual([]);
+    expect(state.mode === "v1" ? state.future : []).toEqual([]);
+  });
+
+  it("loads V2 into its native history without flattening V2 fields", () => {
+    const source = baseV2();
+    const state = createInputWorkspaceEditorStateV2(source);
+
+    expect(state.mode).toBe("v2");
+    expect(state.history).toEqual({ past: [], present: source, future: [] });
+    expect(getInputWorkspaceEditorDocument(state)).toEqual(source);
+    expect(state.history.present.zOrder).toEqual(["item-a", "item-b"]);
+    expect(state.history.present.groups).toEqual([]);
+    expect(state.history.present.provenance).toEqual([]);
+  });
+
+  it("commits V1 snapshots only in V1 mode and clears redo history", () => {
+    const first = baseV1();
+    const state = createInputWorkspaceEditorStateV1(first);
+    const second: InputWorkspaceDocumentV1 = {
+      ...first,
+      metadata: { ...first.metadata, title: "Edited" },
+      revision: { id: "editor-v1-r2", number: 2, parentRevisionId: first.revision.id },
+    };
+    const committed = reduceInputWorkspaceEditorState(state, { type: "commit-v1", document: second });
+
+    expect(committed.mode).toBe("v1");
+    if (committed.mode !== "v1") throw new Error("Expected V1 state.");
+    expect(committed.document).toEqual(second);
+    expect(committed.past).toEqual([first]);
+    expect(committed.future).toEqual([]);
+    expect(first.metadata.title).toBe("Editor state");
+  });
+
+  it("commits V2 through the V2 history contract and preserves its full document", () => {
+    const first = baseV2();
+    const state = createInputWorkspaceEditorStateV2(first);
+    const second = applyInputWorkspaceV2Operation(first, {
+      type: "set-z-order",
+      itemIds: ["item-b", "item-a"],
+    }, { revisionId: "editor-v2-r3", updatedAt: "2026-12-16T08:02:00.000Z" });
+    const committed = reduceInputWorkspaceEditorState(state, { type: "commit-v2", document: second });
+
+    expect(committed.mode).toBe("v2");
+    if (committed.mode !== "v2") throw new Error("Expected V2 state.");
+    expect(committed.history.past).toEqual([first]);
+    expect(committed.history.present).toEqual(second);
+    expect(committed.history.present.zOrder).toEqual(["item-b", "item-a"]);
+    expect(committed.history.present.schemaVersion).toBe(2);
+  });
+
+  it("rejects a V2 commit in V1 mode and leaves the original state unchanged", () => {
+    const state = createInputWorkspaceEditorStateV1(baseV1());
+    const v2 = baseV2();
+
+    expect(() => reduceInputWorkspaceEditorState(state, { type: "commit-v2", document: v2 }))
+      .toThrow(/not in V2 mode/);
+    expect(state.document.schemaVersion).toBe(1);
+    expect(state.past).toEqual([]);
+  });
+
+  it("rejects a V1 commit in V2 mode and leaves V2 history intact", () => {
+    const v2 = baseV2();
+    const state = createInputWorkspaceEditorStateV2(v2);
+
+    expect(() => reduceInputWorkspaceEditorState(state, { type: "commit-v1", document: baseV1() }))
+      .toThrow(/not in V1 mode/);
+    expect(state.history.present).toEqual(v2);
+    expect(state.history.past).toEqual([]);
+  });
+
+  it("rejects commits before a document has been loaded", () => {
+    expect(() => reduceInputWorkspaceEditorState(null, { type: "commit-v1", document: baseV1() }))
+      .toThrow(/not in V1 mode/);
+  });
+});
