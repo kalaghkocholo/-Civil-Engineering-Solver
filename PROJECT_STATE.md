@@ -1471,3 +1471,35 @@ D4 is closed. Before exposing any additional V2 features, add and verify each on
 
 ### Next
 D5 is closed. The next input-workspace slice is **D6 — Source Regions**, to be separately audited, designed and tested. Keep the master scientific/engineering roadmap and the FEM track progressing in parallel; D6 must not become a prerequisite for numerical FEM validation.
+
+
+## INPUT-02C1-D6A — Image Source Regions (2026-12-16)
+
+**Status: DONE / IMPLEMENTED / VERIFIED.** D6-A is closed on exact tested main head `ad88890dac32c6379d8c859afd320f3ea9af30ba`. The application feature implementation is in `c4c40269b42b4be3099f020d5b35c6bb9875f94a`; subsequent commits `1b1cccdba8b778f5e2d0409a64b85311f882bd35`, `db97fa81d933ddef8d2fd50c62cbeb5c983be20a`, `4b2c58040449656949f5c5bddaf51623d9964aba`, and `ad88890dac32c6379d8c859afd320f3ea9af30ba` corrected the isolated browser fixture/selector assertions without changing the source-region application behavior.
+
+### Implemented
+- Added image-reference selection and a source-region editor using the image's exact original pixel dimensions.
+- Source-region polygons use normalized coordinates; users can add vertices and drag/edit vertices through pointer interaction.
+- Added create/update, select/list, and delete flows for source regions.
+- Schema validation rejects invalid/self-intersecting polygons.
+- Deletion is blocked when a region is referenced by spatial relationships or provenance records.
+- All changes use the existing V2 editor transition lock, pending-save flush, FIFO revision-checked persistence, atomic metadata-only storage and commit-after-success history behavior. Undo/Redo persist as child revisions.
+- Source regions remain visual/source metadata only. They do not infer engineering semantics or modify FEM inputs, loads, supports, constraints or solver state.
+- No IndexedDB schema migration or object-store change was introduced.
+
+### Exact-head verification
+- Exact tested main head: `ad88890dac32c6379d8c859afd320f3ea9af30ba`.
+- General CI [49845026299](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49845026299): **SUCCESS**. TypeScript validation, unit/integration tests and production bundle all passed. Vitest: **136 test files passed, 11 skipped; 938 tests passed, 11 skipped**.
+- Product browser E2E [49845026394](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49845026394): **SUCCESS**. Product smoke, freeform-input browser checks, source-region rendered interactions and V2 IndexedDB transaction harness all passed.
+- Browser evidence included source-region creation with normalized polygon persistence, vertex drag preserving region identity, Undo/Redo/reload recovery, metadata-only deletion, and preservation of original Blob bytes. The wider harness also verified storage rollback, stale-tab rejection, group behavior, and original asset preservation.
+- Browser report: HTTP 200; no page errors, console errors or failed requests. Mobile viewport checked at 390×844.
+- Artifact [product-browser-e2e, ID 17023375602](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49845026394/artifacts/17023375602), retained through 2027-01-15.
+- Production bundle emitted a non-blocking chunk-size warning for the 695.39 kB main JS chunk (197.35 kB gzip). Build succeeded; this is a future performance/code-splitting observation, not a D6-A test failure.
+
+### Scope protection
+- Work remained on `main`; no branch created and no deployment performed.
+- Browser checks used isolated fixtures/profiles. No actual user IndexedDB contents or original user Blob bytes were modified.
+- No FEM numerical kernels, solver defaults/routing, EAS5 qualification evidence or engineering reconstruction semantics changed.
+
+### Next sole ACTIVE slice — D6-B: PDF Page Source Regions
+Perform a read-only audit and design for selecting PDF pages and defining source regions in page coordinates. Preserve the same metadata-only, revision-safe persistence and original PDF/Blob bytes. Verify page indexing, coordinate transforms/rotation, multi-page identity, undo/redo, reload, deletion guards and browser rendering before enabling the feature. Do not start D7 spatial relationships until D6-B is independently verified. Keep FEM numerical validation moving independently; D6 must not block it.
