@@ -1190,3 +1190,17 @@ No FEM solver/numerical code, EAS5 evidence, original user Blob data, or actual 
 - This is a tested orchestration layer only so far; `InputWorkspace.tsx` still uses the legacy V1 load/save route. The next C1-B slice is to connect the coordinator to the component, explicitly drain the 650 ms debounce before a V2 action, and add real-browser coverage for save/flush/migration/conflict/reload. Keep C1-C history and C1-D controls out of this change.
 - No FEM numerical code, solver defaults/routing, EAS5 evidence, original user Blob data or actual user IndexedDB contents are in scope. No deployment claim.
 
+
+
+## INPUT-02C1 — C1-B coordinator verification update (2026-12-16)
+
+**Status: coordinator layer DONE / VERIFIED; live component integration remains ACTIVE and is the next slice.** This entry supersedes the earlier C1-B paragraph above that said the coordinator workflows were still in progress.
+
+- Coordinator commit: `cab5aaae026c79296234527c7e8e3032c55480f9`.
+- Exact-head general CI run [49722675344](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49722675344): **SUCCESS**. Dependency installation, TypeScript validation, unit/integration tests, and Production bundle all completed successfully.
+- Exact-head Product browser E2E run [49722675278](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49722675278): **SUCCESS**. Production build, Playwright/Chromium setup, product/freeform checks, v2 IndexedDB transaction/rollback/stale-first-use checks, and evidence upload completed successfully.
+- Exact tested coordinator code SHA: `cab5aaae026c79296234527c7e8e3032c55480f9`.
+- Scope verified: the standalone version-aware persistence coordinator, FIFO baseline progression, pending-save flush gate, abort-on-flush-failure, cross-tab conflict propagation, and refusal to migrate an unsaved workspace.
+- **Not yet complete:** `InputWorkspace.tsx` still uses the legacy V1-only load/save route and V1 history. Do not claim the live editor is V2-compatible and do not enable V2-only controls yet.
+- Next implementation slice: integrate the version-aware coordinator with the live editor. Load must dispatch V1/V2 without eager migration; save must use the coordinator queue and baseline; the 650 ms pending debounce must be explicitly flushed before a first V2 action; V2 must never pass through V1 validation/save. Add component-level and real-browser tests for load/save/flush/migration/conflict/reload. Keep visible V2 controls and unrelated C1-C/C1-D work out until the safe editor state/history path is complete.
+- Main head before this documentation update: `a3e3a57fdc6b18f5d5c375dd5ef0382f8926e397`. No branch was created. No FEM numerical code, solver defaults/routing, EAS5 evidence, original user Blob data, or actual IndexedDB user data changed. No deployment claim.
