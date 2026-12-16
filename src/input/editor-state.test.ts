@@ -136,6 +136,49 @@ describe("discriminated input workspace editor state", () => {
     expect(redone.future).toEqual([]);
   });
 
+  it("routes V2 undo and redo through the discriminated editor state as new revisions", () => {
+    const first = baseV2();
+    const edited = applyInputWorkspaceV2Operation(first, {
+      type: "set-z-order", itemIds: ["item-b", "item-a"],
+    }, { revisionId: "editor-v2-r3", updatedAt: "2026-12-16T08:02:00.000Z" });
+    const committed = reduceInputWorkspaceEditorState(
+      createInputWorkspaceEditorStateV2(first),
+      { type: "commit-v2", document: edited },
+    );
+    const undone = reduceInputWorkspaceEditorState(committed, {
+      type: "undo-v2", revisionId: "editor-v2-undo-r4", updatedAt: "2026-12-16T08:03:00.000Z",
+    });
+    expect(undone.mode).toBe("v2");
+    if (undone.mode !== "v2") throw new Error("Expected V2 state.");
+    expect(undone.history.present.zOrder).toEqual(first.zOrder);
+    expect(undone.history.present.revision).toEqual({
+      id: "editor-v2-undo-r4", number: 4, parentRevisionId: edited.revision.id,
+    });
+    expect(undone.history.future).toEqual([edited]);
+
+    const redone = reduceInputWorkspaceEditorState(undone, {
+      type: "redo-v2", revisionId: "editor-v2-redo-r5", updatedAt: "2026-12-16T08:04:00.000Z",
+    });
+    expect(redone.mode).toBe("v2");
+    if (redone.mode !== "v2") throw new Error("Expected V2 state.");
+    expect(redone.history.present.zOrder).toEqual(edited.zOrder);
+    expect(redone.history.present.revision).toEqual({
+      id: "editor-v2-redo-r5", number: 5, parentRevisionId: undone.history.present.revision.id,
+    });
+    expect(redone.history.future).toEqual([]);
+  });
+
+  it("rejects V2 undo and redo while the editor is in V1 mode", () => {
+    const state = createInputWorkspaceEditorStateV1(baseV1());
+    expect(() => reduceInputWorkspaceEditorState(state, {
+      type: "undo-v2", revisionId: "wrong-mode-undo", updatedAt: "2026-12-16T08:03:00.000Z",
+    })).toThrow(/V2 undo is only available/);
+    expect(() => reduceInputWorkspaceEditorState(state, {
+      type: "redo-v2", revisionId: "wrong-mode-redo", updatedAt: "2026-12-16T08:03:00.000Z",
+    })).toThrow(/V2 redo is only available/);
+    expect(state.document.schemaVersion).toBe(1);
+  });
+
   it("rejects a V2 commit in V1 mode and leaves the original state unchanged", () => {
     const state = createInputWorkspaceEditorStateV1(baseV1());
     const v2 = baseV2();
