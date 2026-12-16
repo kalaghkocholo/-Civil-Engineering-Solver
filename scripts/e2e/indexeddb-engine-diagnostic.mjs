@@ -58,10 +58,22 @@ for (const engine of engines) {
       window.__civilSequentialFiles = { pdf: input.files[0] };
       input.value = "";
     });
+    const sequentialPngDataUrl = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 64;
+      canvas.height = 32;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Could not create sequential PNG fixture");
+      context.fillStyle = "#d6e4ec";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.fillStyle = "#234b63";
+      context.fillRect(8, 8, 48, 16);
+      return canvas.toDataURL("image/png");
+    });
     await page.locator("#civil-sequential-second").setInputFiles({
       name: "sequence-image.png",
       mimeType: "image/png",
-      buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l2sAAAAASUVORK5CYII=", "base64")
+      buffer: Buffer.from(sequentialPngDataUrl.split(",")[1], "base64")
     });
     await page.locator("#civil-sequential-second").evaluate(input => {
       window.__civilSequentialFiles.image = input.files[0];
