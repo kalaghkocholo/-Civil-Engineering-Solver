@@ -13,7 +13,18 @@ import {
   type InputStrokeItem,
   type InputWorkspaceDocument,
 } from "./schema";
-import { createInputWorkspaceSaveQueue, inspectInputStorage, loadLatestInputWorkspace, saveInputWorkspace } from "./storage";
+import { inspectInputStorage } from "./storage";
+import { createInputWorkspacePersistence } from "./editor-persistence";
+import {
+  getInputWorkspaceEditorDocument,
+  reduceInputWorkspaceEditorState,
+  type InputWorkspaceEditorState,
+} from "./editor-state";
+import {
+  validateInputWorkspaceDocumentV2,
+  type InputWorkspaceDocumentAny,
+  type InputWorkspaceDocumentV1,
+} from "./schema-v2";
 import { findNextAssetPlacement } from "./placement";
 import "./input-workspace.css";
 import StorageStatusPanel from "./StorageStatusPanel";
@@ -73,7 +84,10 @@ function pointerKind(pointerType: string): InputStrokeItem["pointer"] {
 }
 
 export default function InputWorkspace({ onBack }: { onBack: () => void }) {
-  const [document, setDocument] = useState<InputWorkspaceDocument | null>(null);
+  const [editorState, setEditorState] = useState<InputWorkspaceEditorState | null>(null);
+  const document = editorState ? getInputWorkspaceEditorDocument(editorState) : null;
+  const past = editorState?.mode === "v1" ? editorState.past : [];
+  const future = editorState?.mode === "v1" ? editorState.future : [];
   const [blobs, setBlobs] = useState<Map<string, Blob>>(new Map());
   const [assetUrls, setAssetUrls] = useState<Map<string, string>>(new Map());
   const [assetPreviewUrls, setAssetPreviewUrls] = useState<Map<string, { url: string; width: number; height: number }>>(new Map());
@@ -89,16 +103,15 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   const [liveStroke, setLiveStroke] = useState<InputStrokeItem | null>(null);
   const [textAnchor, setTextAnchor] = useState<{ x: number; y: number } | null>(null);
   const [textDraft, setTextDraft] = useState("");
-  const [past, setPast] = useState<InputWorkspaceDocument[]>([]);
-  const [future, setFuture] = useState<InputWorkspaceDocument[]>([]);
+
   const [saveState, setSaveState] = useState<"loading" | "saved" | "saving" | "error">("loading");
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [error, setError] = useState("");
-  const savedRevisionIdRef = useRef<string | null>(null);
   const latestRevisionIdRef = useRef<string | null>(null);
-  const saveQueueRef = useRef<ReturnType<typeof createInputWorkspaceSaveQueue> | null>(null);
-  if (!saveQueueRef.current) saveQueueRef.current = createInputWorkspaceSaveQueue();
+  const persistenceRef = useRef<ReturnType<typeof createInputWorkspacePersistence> | null>(null);
+  if (!persistenceRef.current) persistenceRef.current = createInputWorkspacePersistence();
+  const pendingSaveTimerRef = useRef<number | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const contentRef = useRef<SVGGElement>(null);
   const activeStrokeRef = useRef<ActiveStroke | null>(null);
@@ -128,18 +141,18 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   useEffect(() => {
     let cancelled = false;
     setLoadStatus("loading");
-    void loadLatestInputWorkspace().then(saved => {
+    void persistenceRef.current!.load().then(saved => {
       if (cancelled) return;
       if (saved) {
-        savedRevisionIdRef.current = saved.document.revision.id;
         latestRevisionIdRef.current = saved.document.revision.id;
-        setDocument(saved.document);
+        setEditorState(reduceInputWorkspaceEditorState(null, saved.document.schemaVersion === 1
+          ? { type: "load-v1", document: saved.document as InputWorkspaceDocumentV1 }
+          : { type: "load-v2", document: saved.document as Extract<InputWorkspaceDocumentAny, { schemaVersion: 2 }> }));
         setBlobs(saved.blobs);
       } else {
         const blank = createBlankWorkspace();
-        savedRevisionIdRef.current = null;
         latestRevisionIdRef.current = blank.revision.id;
-        setDocument(blank);
+        setEditorState(reduceInputWorkspaceEditorState(null, { type: "load-v1", document: blank }));
       }
       setError("");
       setSaveState("saved");
@@ -148,7 +161,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
       if (cancelled) return;
       // Never replace an unreadable saved workspace with a blank document.
       // Keep the editor closed until the user retries a successful read.
-      setDocument(null);
+      setEditorState(null);
       setSaveState("error");
       setLoadStatus("error");
       setError(cause instanceof Error ? cause.message : "بازیابی فضای ورودی انجام نشد.");
@@ -194,7 +207,9 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   useEffect(() => {
     if (!document || loadStatus !== "ready") return;
     latestRevisionIdRef.current = document.revision.id;
-    const issues = validateInputWorkspaceDocument(document);
+    const issues = document.schemaVersion === 1
+      ? validateInputWorkspaceDocument(document)
+      : validateInputWorkspaceDocumentV2(document);
     const invalid = issues.some(issue => issue.severity === "error");
     if (invalid) {
       setSaveState("error");
@@ -202,11 +217,12 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
       return;
     }
     setSaveState("saving");
-    const timeout = window.setTimeout(() => {
-      // Serialize autosaves: a later debounced save must read the baseline
-      // revision only after the previous transaction has committed.
-      void saveQueueRef.current!(() => saveInputWorkspace(document, blobs, savedRevisionIdRef.current)).then(() => {
-        savedRevisionIdRef.current = document.revision.id;
+    if (pendingSaveTimerRef.current !== null) window.clearTimeout(pendingSaveTimerRef.current);
+    pendingSaveTimerRef.current = window.setTimeout(() => {
+      pendingSaveTimerRef.current = null;
+      // The persistence coordinator serializes writes and advances its baseline
+      // only after each transaction commits successfully.
+      void persistenceRef.current!.save(document, blobs).then(() => {
         if (latestRevisionIdRef.current === document.revision.id) {
           setSaveState("saved");
           setError("");
@@ -218,7 +234,12 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
         }
       });
     }, 650);
-    return () => window.clearTimeout(timeout);
+    return () => {
+      if (pendingSaveTimerRef.current !== null) {
+        window.clearTimeout(pendingSaveTimerRef.current);
+        pendingSaveTimerRef.current = null;
+      }
+    };
   }, [document, blobs, loadStatus]);
 
   const items = document?.items ?? [];
@@ -233,41 +254,34 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   }, [items]);
 
   function revise(nextItems: InputCanvasItem[], nextAssets = document?.assets ?? []) {
-    if (!document) return;
+    if (!document || document.schemaVersion !== 1) return;
     const now = new Date().toISOString();
-    setPast(current => [...current.slice(-39), document]);
-    setFuture([]);
-    setDocument({
+    const nextDocument: InputWorkspaceDocumentV1 = {
       ...document,
       metadata: { ...document.metadata, updatedAt: now },
       revision: { id: makeId("revision"), number: document.revision.number + 1, parentRevisionId: document.revision.id },
       items: nextItems,
       assets: nextAssets,
-    });
+    };
+    setEditorState(current => reduceInputWorkspaceEditorState(current, { type: "commit-v1", document: nextDocument }));
   }
 
   function undo() {
-    if (!document || past.length === 0) return;
-    const previous = past[past.length - 1];
-    setPast(current => current.slice(0, -1));
-    setFuture(current => [document, ...current]);
-    setDocument({
-      ...previous,
-      metadata: { ...previous.metadata, updatedAt: new Date().toISOString() },
-      revision: { id: makeId("revision"), number: document.revision.number + 1, parentRevisionId: document.revision.id },
-    });
+    if (!editorState || editorState.mode !== "v1" || editorState.past.length === 0) return;
+    setEditorState(current => reduceInputWorkspaceEditorState(current, {
+      type: "undo-v1",
+      revisionId: makeId("revision"),
+      updatedAt: new Date().toISOString(),
+    }));
   }
 
   function redo() {
-    if (!document || future.length === 0) return;
-    const next = future[0];
-    setFuture(current => current.slice(1));
-    setPast(current => [...current, document].slice(-40));
-    setDocument({
-      ...next,
-      metadata: { ...next.metadata, updatedAt: new Date().toISOString() },
-      revision: { id: makeId("revision"), number: document.revision.number + 1, parentRevisionId: document.revision.id },
-    });
+    if (!editorState || editorState.mode !== "v1" || editorState.future.length === 0) return;
+    setEditorState(current => reduceInputWorkspaceEditorState(current, {
+      type: "redo-v1",
+      revisionId: makeId("revision"),
+      updatedAt: new Date().toISOString(),
+    }));
   }
 
   function viewportPoint(clientX: number, clientY: number): ViewportPoint {
@@ -674,10 +688,24 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
     return <main className="input-loading"><span className="input-spinner" /> در حال آماده‌سازی فضای ورودی…</main>;
   }
 
+  if (editorState?.mode === "v2") {
+    return (
+      <main className="input-loading input-load-error">
+        <section className="input-load-error-card" aria-label="فضای ورودی نسخه دوم">
+          <strong>پروژه با ساختار نسخهٔ ۲ بازیابی شد</strong>
+          <p>{document.metadata.title}</p>
+          <p>این پروژه بدون مهاجرت یا تغییر اطلاعات بارگذاری شده است. ویرایشگر فعلی هنوز ابزارهای ویرایش نسخهٔ ۲ را فعال نکرده؛ برای جلوگیری از حذف گروه‌ها، ترتیب لایه‌ها و اطلاعات منبع، این نسخه فعلاً فقط‌خواندنی است.</p>
+          <p>{document.items.length} جزء روی صفحه · {document.assets.length} فایل و تصویر پیوست</p>
+          <button type="button" className="input-load-back" onClick={onBack}>بازگشت</button>
+        </section>
+      </main>
+    );
+  }
+
   const statusLabel = saveState === "loading" ? "در حال بارگذاری" : saveState === "saving" ? "در حال ذخیره" : saveState === "error" ? "ذخیره ناموفق" : "ذخیره‌شده روی دستگاه";
   const activeStroke = liveStroke;
-  const canUndo = past.length > 0;
-  const canRedo = future.length > 0;
+  const canUndo = editorState?.mode === "v1" && past.length > 0;
+  const canRedo = editorState?.mode === "v1" && future.length > 0;
 
   return (
     <main className="input-workspace">
