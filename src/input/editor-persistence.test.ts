@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createInputWorkspacePersistence, type InputWorkspacePersistenceDependencies } from "./editor-persistence";
+import { createInputWorkspacePendingSaveFlusher, createInputWorkspacePersistence, type InputWorkspacePersistenceDependencies } from "./editor-persistence";
 import type { InputWorkspaceDocumentV1, InputWorkspaceDocumentV2 } from "./schema-v2";
 
 const v1 = (): InputWorkspaceDocumentV1 => ({
@@ -46,6 +46,115 @@ function dependencies(
     ...overrides,
   };
 }
+
+
+describe("pending autosave flush barrier", () => {
+  it("cancels the debounce, awaits an in-flight save, and does not write the committed revision twice", async () => {
+    const events: string[] = [];
+    let baseline: string | null | undefined = "persist-v1-r1";
+    let resolvePending!: () => void;
+    const pending = new Promise<void>(resolve => { resolvePending = resolve; });
+    const latest = {
+      document: { ...v1(), revision: { id: "persist-v1-r2", number: 2, parentRevisionId: "persist-v1-r1" } },
+      blobs: new Map<string, Blob>(),
+    };
+    const flush = createInputWorkspacePendingSaveFlusher({
+      cancelDebounce: () => { events.push("cancel"); },
+      getPendingSave: () => pending,
+      getLatestSnapshot: () => { events.push("snapshot"); return latest; },
+      getExpectedStoredRevisionId: () => baseline,
+      save: async document => { events.push("save:" + document.revision.id); baseline = document.revision.id; },
+    });
+
+    const running = flush();
+    await Promise.resolve();
+    expect(events).toEqual(["cancel"]);
+    baseline = "persist-v1-r2";
+    resolvePending();
+    await running;
+
+    expect(events).toEqual(["cancel", "snapshot"]);
+    expect(baseline).toBe("persist-v1-r2");
+  });
+
+  it("persists the latest snapshot when the debounce had not fired", async () => {
+    const events: string[] = [];
+    let baseline: string | null | undefined = "persist-v1-r1";
+    const latest = {
+      document: { ...v1(), revision: { id: "persist-v1-r3", number: 3, parentRevisionId: "persist-v1-r2" } },
+      blobs: new Map<string, Blob>(),
+    };
+    const flush = createInputWorkspacePendingSaveFlusher({
+      cancelDebounce: () => { events.push("cancel"); },
+      getPendingSave: () => null,
+      getLatestSnapshot: () => { events.push("snapshot"); return latest; },
+      getExpectedStoredRevisionId: () => baseline,
+      save: async document => { events.push("save:" + document.revision.id); baseline = document.revision.id; },
+    });
+
+    await flush();
+
+    expect(events).toEqual(["cancel", "snapshot", "save:persist-v1-r3"]);
+    expect(baseline).toBe("persist-v1-r3");
+  });
+
+  it("waits for an older in-flight revision then saves the newer current snapshot", async () => {
+    const events: string[] = [];
+    let baseline: string | null | undefined = "persist-v1-r1";
+    let resolvePending!: () => void;
+    const pending = new Promise<void>(resolve => { resolvePending = resolve; });
+    const latest = {
+      document: { ...v1(), revision: { id: "persist-v1-r3", number: 3, parentRevisionId: "persist-v1-r2" } },
+      blobs: new Map<string, Blob>(),
+    };
+    const flush = createInputWorkspacePendingSaveFlusher({
+      cancelDebounce: () => { events.push("cancel"); },
+      getPendingSave: () => pending,
+      getLatestSnapshot: () => { events.push("snapshot"); return latest; },
+      getExpectedStoredRevisionId: () => baseline,
+      save: async document => { events.push("save:" + document.revision.id); baseline = document.revision.id; },
+    });
+
+    const running = flush();
+    baseline = "persist-v1-r2";
+    resolvePending();
+    await running;
+
+    expect(events).toEqual(["cancel", "snapshot", "save:persist-v1-r3"]);
+    expect(baseline).toBe("persist-v1-r3");
+  });
+
+  it("propagates an in-flight save failure and does not start a later save", async () => {
+    const save = vi.fn(async () => undefined);
+    const flush = createInputWorkspacePendingSaveFlusher({
+      cancelDebounce: vi.fn(),
+      getPendingSave: () => Promise.reject(new Error("save conflict")),
+      getLatestSnapshot: () => ({ document: v1(), blobs: new Map<string, Blob>() }),
+      getExpectedStoredRevisionId: () => "persist-v1-r1",
+      save,
+    });
+
+    await expect(flush()).rejects.toThrow("save conflict");
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("propagates latest-save failure without pretending the revision was committed", async () => {
+    const save = vi.fn(async () => { throw new Error("quota failure"); });
+    const flush = createInputWorkspacePendingSaveFlusher({
+      cancelDebounce: vi.fn(),
+      getPendingSave: () => null,
+      getLatestSnapshot: () => ({
+        document: { ...v1(), revision: { id: "persist-v1-r2", number: 2, parentRevisionId: "persist-v1-r1" } },
+        blobs: new Map<string, Blob>(),
+      }),
+      getExpectedStoredRevisionId: () => "persist-v1-r1",
+      save,
+    });
+
+    await expect(flush()).rejects.toThrow("quota failure");
+    expect(save).toHaveBeenCalledOnce();
+  });
+});
 
 describe("version-aware editor persistence coordinator", () => {
   it("loads either schema and records its committed revision without migrating", async () => {
