@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Civil storage API diagnostic</title></head>
+<body>
+  <input id="first-file" type="file" hidden>
+  <input id="second-file" type="file" accept="image/*" hidden>
+  <output id="ready">loading</output>
+  <script type="module">
+    import { saveInputWorkspaceAny, loadLatestInputWorkspaceAny } from "/src/input/storage.ts";
+    window.__civilStorageApi = { saveInputWorkspaceAny, loadLatestInputWorkspaceAny };
+    document.querySelector("#ready").textContent = "ready";
+  </script>
+</body>
+</html>
