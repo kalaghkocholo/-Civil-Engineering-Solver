@@ -365,3 +365,12 @@ Only after C0 passes should **INPUT-02C1 — visible canvas UI** add transient m
 - No FEM solver or numerical code is in scope.
 
 This is a sequencing refinement based on the actual current editor/storage implementation, not a change to the approved v2 data contract.
+
+
+## 13. Storage architecture alignment update (2026-12-17)
+
+The input workspace storage layer is maintained as a separate workstream from INPUT-02 schema migration and from the FEM solver. The implementation record is documented in `docs/civil-input-system-requirements-fa.md`. The current code includes IndexedDB metadata, OPFS binary assets with IndexedDB Blob fallback, explicit persistent-storage request, standalone backup/restore, workspace listing/deletion, conservative orphan cleanup, and a service-worker cache restricted to fingerprinted static assets.
+
+Backup format version 2 adds per-asset SHA-256 integrity verification while retaining import compatibility for version 1 backups. No IndexedDB database version bump is required because the changes do not add or modify object stores or indexes.
+
+The code has not been marked verified until project-level TypeScript/build checks and real iOS Safari / Home Screen acceptance are completed. Do not infer persistence guarantees from quota estimates or from a successful `persist()` request.

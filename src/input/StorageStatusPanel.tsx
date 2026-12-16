@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import { HardDrive, RefreshCw, ShieldCheck } from "lucide-react";
+import { HardDrive, RefreshCw, ShieldCheck, Trash2, FolderOpen } from "lucide-react";
 import {
   inspectInputStorage,
   requestInputStoragePersistence,
+  listInputWorkspaces,
+  deleteInputWorkspace,
+  cleanupOrphanedOpfsAssets,
+  type StoredInputWorkspaceSummary,
   type InputStorageStatus,
 } from "./storage";
 
@@ -19,11 +23,13 @@ function formatBytes(bytes: number | null): string {
   return `${value.toFixed(1)} ${units[unit]}`;
 }
 
-export default function StorageStatusPanel() {
+export default function StorageStatusPanel({ activeWorkspaceId }: { activeWorkspaceId?: string | null }) {
   const [status, setStatus] = useState<InputStorageStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [requesting, setRequesting] = useState(false);
   const [message, setMessage] = useState("");
+  const [workspaces, setWorkspaces] = useState<StoredInputWorkspaceSummary[]>([]);
+  const [managing, setManaging] = useState(false);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -36,7 +42,12 @@ export default function StorageStatusPanel() {
     }
   }, []);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  const refreshWorkspaces = useCallback(async () => {
+    try { setWorkspaces(await listInputWorkspaces()); }
+    catch { setMessage("فهرست فضاهای ذخیره‌شده قابل خواندن نیست؛ هیچ داده‌ای حذف نشده است."); }
+  }, []);
+
+  useEffect(() => { void refresh(); void refreshWorkspaces(); }, [refresh, refreshWorkspaces]);
 
   async function protectStorage() {
     setRequesting(true);
@@ -94,6 +105,47 @@ export default function StorageStatusPanel() {
           )}
         </>
       )}
+
+      <div className="input-storage-workspaces">
+        <div className="input-storage-heading">
+          <div><FolderOpen size={16} /><strong>فضاهای ذخیره‌شده</strong></div>
+          <button type="button" className="input-storage-refresh" onClick={() => { void refreshWorkspaces(); }} disabled={managing}>به‌روزرسانی فهرست</button>
+        </div>
+        {workspaces.length === 0 ? <p className="input-storage-muted">فضای ذخیره‌شده‌ای پیدا نشد.</p> : (
+          <ul>
+            {workspaces.map(item => (
+              <li key={item.id}>
+                <span><strong>{item.title || "مسئله بدون عنوان"}</strong><small>{new Date(item.updatedAt).toLocaleString()} · نسخه {item.schemaVersion}</small></span>
+                {item.id === activeWorkspaceId ? <small>در حال استفاده</small> : (
+                  <button type="button" className="input-storage-refresh" disabled={managing}
+                    onClick={() => {
+                      if (!window.confirm("این فضای ذخیره‌شده و فایل‌های پیوست آن برای همیشه از این دستگاه حذف شود؟ پیش از حذف، در صورت نیاز نسخهٔ پشتیبان بگیرید.")) return;
+                      setManaging(true);
+                      void deleteInputWorkspace(item.id).then(() => {
+                        setMessage("فضای انتخاب‌شده حذف شد.");
+                        return refreshWorkspaces();
+                      }).catch(() => setMessage("حذف کامل نشد؛ اطلاعات نامطمئن دست‌نخورده باقی ماند."))
+                        .finally(() => setManaging(false));
+                    }}>
+                    <Trash2 size={13} /> حذف
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        <button type="button" className="input-storage-protect" disabled={managing}
+          onClick={() => {
+            if (!window.confirm("فقط فایل‌های OPFS بدون ارجاع که بیش از ۲۴ ساعت از آخرین تغییرشان گذشته پاک‌سازی شوند؟ فایل‌های متصل به پروژه‌ها حذف نمی‌شوند.")) return;
+            setManaging(true);
+            void cleanupOrphanedOpfsAssets().then(count => setMessage(`پاک‌سازی تمام شد؛ ${count} فایل یتیم قدیمی حذف شد.`))
+              .catch(() => setMessage("پاک‌سازی انجام نشد؛ فایل‌های نامطمئن حفظ شدند."))
+              .finally(() => setManaging(false));
+          }}>
+          <Trash2 size={14} /> پاک‌سازی فایل‌های یتیم قدیمی
+        </button>
+      </div>
+
       <p className="input-storage-disclaimer">این اعداد تخمینی‌اند و فضای آزاد قطعی را نشان نمی‌دهند. هیچ فایل یا پروژه‌ای به‌صورت خودکار حذف نمی‌شود.</p>
       {message && <p className="input-storage-message" role="status">{message}</p>}
     </section>

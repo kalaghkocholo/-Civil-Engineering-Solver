@@ -62,6 +62,15 @@ function makeId(prefix: string): string {
 const MAX_BACKUP_FILE_BYTES = 1024 * 1024 * 1024;
 const MAX_BACKUP_HEADER_BYTES = 20 * 1024 * 1024;
 const BACKUP_MAGIC = "CIVINP01";
+
+async function sha256Hex(blob: Blob): Promise<string> {
+  if (typeof crypto === "undefined" || !crypto.subtle) {
+    throw new Error("این مرورگر امکان بررسی SHA-256 فایل پشتیبان را فراهم نمی‌کند.");
+  }
+  const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
 function createBlankWorkspace(): InputWorkspaceDocument {
   const now = new Date().toISOString();
   const id = makeId("problem");
@@ -311,14 +320,14 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       const assets = document.assets.map(asset => {
         const blob = blobs.get(asset.id);
         if (!blob) throw new Error(`فایل «${asset.fileName}» برای تهیهٔ نسخهٔ پشتیبان در دسترس نیست.`);
-        const entry = { id: asset.id, offset, size: blob.size };
+        const entry = { id: asset.id, offset, size: blob.size, sha256: await sha256Hex(blob) };
         offset += blob.size;
         blobParts.push(blob);
         return entry;
       });
       const payload = {
         format: "CIVIL_INPUT_WORKSPACE_BACKUP",
-        version: 1,
+        version: 2,
         exportedAt: new Date().toISOString(),
         document,
         assets,
@@ -380,9 +389,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         format?: unknown;
         version?: unknown;
         document?: InputWorkspaceDocumentAny;
-        assets?: Array<{ id?: unknown; offset?: unknown; size?: unknown }>;
+        assets?: Array<{ id?: unknown; offset?: unknown; size?: unknown; sha256?: unknown }>;
       };
-      if (raw.format !== "CIVIL_INPUT_WORKSPACE_BACKUP" || raw.version !== 1
+      if (raw.format !== "CIVIL_INPUT_WORKSPACE_BACKUP" || (raw.version !== 1 && raw.version !== 2)
         || !raw.document || !Array.isArray(raw.assets)) {
         throw new Error("ساختار فایل نسخهٔ پشتیبان معتبر نیست.");
       }
@@ -414,6 +423,15 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         const blob = file.slice(dataStart + entry.offset, dataStart + entry.offset + entry.size, reference.mimeType);
         if (blob.size !== reference.sizeBytes) {
           throw new Error(`دادهٔ فایل «${reference.fileName}» در نسخهٔ پشتیبان ناقص است.`);
+        }
+        if (raw.version === 2) {
+          if (typeof entry.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(entry.sha256)) {
+            throw new Error("اثر انگشت SHA-256 یکی از فایل‌های پشتیبان معتبر نیست.");
+          }
+          const actualDigest = await sha256Hex(blob);
+          if (actualDigest !== entry.sha256) {
+            throw new Error(`محتوای فایل «${reference.fileName}» با اثر انگشت نسخهٔ پشتیبان مطابقت ندارد؛ بازیابی متوقف شد.`);
+          }
         }
         sourceBlobs.set(entry.id, blob);
         expectedOffset += entry.size;
@@ -1728,7 +1746,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
               </div>
             )}
           </section>
-          <StorageStatusPanel />
+          <StorageStatusPanel activeWorkspaceId={document?.metadata.id ?? null} />
           {backupMessage && <p className="input-storage-message" role="status">{backupMessage}</p>}
           {error && <p className="input-v2-error" role="alert">{error}</p>}
           <button type="button" className="input-load-back" disabled={transitionLocked}
@@ -1759,7 +1777,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           <button type="button" onClick={() => backupInputRef.current?.click()} disabled={loadStatus !== "ready" || transitionLocked}>
             <Upload size={16} /> بازیابی پشتیبان
           </button>
-          <input ref={backupInputRef} type="file" accept=".civinput.json,application/json" className="input-hidden" onChange={event => void importInputWorkspaceBackup(event)} />
+          <input ref={backupInputRef} type="file" accept=".civinput,application/octet-stream" className="input-hidden" onChange={event => void importInputWorkspaceBackup(event)} />
           <button onClick={() => fileInputRef.current?.click()}><FilePlus2 size={16} /> بارگذاری فایل</button>
           <button onClick={() => galleryInputRef.current?.click()}><ImagePlus size={16} /> انتخاب عکس</button>
           <button className="camera-action" onClick={() => cameraInputRef.current?.click()}><Camera size={16} /> گرفتن عکس</button>
@@ -1902,7 +1920,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         </section>
       )}
 
-      <StorageStatusPanel />
+      <StorageStatusPanel activeWorkspaceId={document?.metadata.id ?? null} />
       {backupMessage && <p className="input-storage-message" role="status">{backupMessage}</p>}
 
       <div className="input-bottom-note">

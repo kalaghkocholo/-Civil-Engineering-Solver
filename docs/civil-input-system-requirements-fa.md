@@ -295,4 +295,18 @@ The test suite includes mixed-source acceptance, round-trip serialization, camer
 
 **Verification status:** GitHub Actions CI run `48659005087` was observed on code commit `ae77ae7aaf45080b322d599c1810156f562abe99`. Dependency installation and TypeScript validation passed; unit/integration tests were still running at the last check, so the contract is not yet marked fully verified. Documentation-only camera requirements were subsequently clarified in this document.
 
-**Not implemented yet:** the actual canvas UI, device camera/file-picker controls, IndexedDB asset-Blob store, autosave/recovery, OCR/vision, graph/table understanding, recognition overlays and model-review controls. These belong to INPUT-01 onward and must not be described as available in the app.
+**Implemented in the current input workspace:** the canvas UI, file/gallery/camera pickers, versioned IndexedDB workspace metadata, binary asset persistence using OPFS with IndexedDB Blob fallback, autosave, recovery, and standalone export/import backup. These capabilities are present in code but must not be described as fully verified on every browser until device-level acceptance is complete. **Not implemented:** OCR/vision, graph/table understanding, recognition overlays and model-review controls.
+
+
+## 13. Storage architecture implementation update (2026-12-17)
+
+The current implementation uses the following separation:
+- IndexedDB stores versioned workspace documents and asset metadata.
+- OPFS stores original binary asset bytes when available; IndexedDB Blob records remain the fallback.
+- The browser Storage API is used for quota estimates and an explicit persistent-storage request.
+- A standalone `.civinput` backup stores the document and original binary assets. Version 2 backups include SHA-256 digests per asset; version 1 backups remain importable for backward compatibility.
+- The storage panel lists saved workspaces, prevents deleting the currently open workspace, and offers explicit deletion of other workspaces.
+- OPFS orphan cleanup is explicit and conservative: only unreferenced files older than 24 hours are eligible. Uncertain entries are retained.
+- The service worker caches the app shell and fingerprinted static build assets only; arbitrary same-origin GET responses are not cached.
+
+**Verification caveat:** these changes are implementation updates, not a claim of successful TypeScript/build or iOS Safari runtime verification. Browser quota estimates are advisory, persistent storage remains browser-controlled, and user-cleared site data still requires an external backup for recovery.

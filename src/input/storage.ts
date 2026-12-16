@@ -433,6 +433,144 @@ export async function saveInputWorkspaceAny(
   }
 }
 
+
+
+export type StoredInputWorkspaceSummary = {
+  id: string;
+  title: string;
+  updatedAt: string;
+  schemaVersion: number;
+};
+
+/** Lists valid local input workspaces without loading their binary assets. */
+export async function listInputWorkspaces(): Promise<StoredInputWorkspaceSummary[]> {
+  const db = await openDatabase();
+  try {
+    return await new Promise((resolve, reject) => {
+      const transaction = db.transaction([WORKSPACES], "readonly");
+      const request = transaction.objectStore(WORKSPACES).getAll();
+      request.onsuccess = () => {
+        try {
+          const summaries = (request.result as InputWorkspaceDocumentAny[])
+            .map(raw => {
+              const document = parseInputWorkspaceDocumentJson(JSON.stringify(raw));
+              validateAnyDocument(document);
+              return {
+                id: document.metadata.id,
+                title: document.metadata.title,
+                updatedAt: document.metadata.updatedAt,
+                schemaVersion: document.schemaVersion,
+              };
+            })
+            .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+          resolve(summaries);
+        } catch (cause) {
+          reject(cause instanceof Error ? cause : new Error("Could not list input workspaces."));
+        }
+      };
+      request.onerror = () => reject(request.error ?? new Error("Could not list input workspaces."));
+      transaction.onerror = () => reject(transaction.error ?? new Error("Input workspace listing failed."));
+      transaction.onabort = () => reject(transaction.error ?? new Error("Input workspace listing was aborted."));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Deletes one workspace and its asset metadata atomically. OPFS bytes are
+ * removed only after IndexedDB confirms the metadata transaction committed.
+ */
+export async function deleteInputWorkspace(workspaceId: string): Promise<boolean> {
+  const db = await openDatabase();
+  let opfsIds: string[] = [];
+  try {
+    const deleted = await new Promise<boolean>((resolve, reject) => {
+      const transaction = db.transaction([WORKSPACES, ASSETS], "readwrite");
+      const workspaceStore = transaction.objectStore(WORKSPACES);
+      const assetStore = transaction.objectStore(ASSETS);
+      let found = false;
+      const workspaceRequest = workspaceStore.get(workspaceId);
+      workspaceRequest.onsuccess = () => {
+        if (!workspaceRequest.result) return;
+        found = true;
+        workspaceStore.delete(workspaceId);
+        const assetsRequest = assetStore.index("workspaceId").getAll(IDBKeyRange.only(workspaceId));
+        assetsRequest.onsuccess = () => {
+          const assets = assetsRequest.result as StoredInputAsset[];
+          opfsIds = assets.filter(asset => asset.storage === "opfs").map(asset => asset.id);
+          for (const asset of assets) assetStore.delete(asset.id);
+        };
+        assetsRequest.onerror = () => {
+          try { transaction.abort(); } catch { /* transaction may already be inactive */ }
+        };
+      };
+      workspaceRequest.onerror = () => {
+        try { transaction.abort(); } catch { /* transaction may already be inactive */ }
+      };
+      transaction.oncomplete = () => resolve(found);
+      transaction.onerror = () => reject(transaction.error ?? new Error("Workspace deletion failed."));
+      transaction.onabort = () => reject(transaction.error ?? new Error("Workspace deletion was aborted."));
+    });
+    if (deleted) {
+      for (const id of opfsIds) await removeOpfsAsset(id);
+    }
+    return deleted;
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Removes only unreferenced OPFS files older than 24 hours. The age threshold
+ * protects files being written by another tab before their metadata commits.
+ * If directory iteration is unsupported, cleanup safely does nothing.
+ */
+export async function cleanupOrphanedOpfsAssets(): Promise<number> {
+  const directory = await getOpfsAssetDirectory(false);
+  if (!directory) return 0;
+  const db = await openDatabase();
+  let referencedIds = new Set<string>();
+  try {
+    referencedIds = await new Promise<Set<string>>((resolve, reject) => {
+      const transaction = db.transaction([ASSETS], "readonly");
+      const request = transaction.objectStore(ASSETS).getAll();
+      request.onsuccess = () => {
+        const records = request.result as StoredInputAsset[];
+        resolve(new Set(records.filter(asset => asset.storage === "opfs").map(asset => asset.id)));
+      };
+      request.onerror = () => reject(request.error ?? new Error("Could not inspect OPFS references."));
+      transaction.onerror = () => reject(transaction.error ?? new Error("Could not inspect OPFS references."));
+      transaction.onabort = () => reject(transaction.error ?? new Error("OPFS reference scan was aborted."));
+    });
+  } finally {
+    db.close();
+  }
+
+  const iterable = directory as unknown as {
+    entries?: () => AsyncIterableIterator<[string, { getFile?: () => Promise<File> }]>;
+  };
+  if (typeof iterable.entries !== "function") return 0;
+
+  const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+  let removed = 0;
+  for await (const [name, handle] of iterable.entries()) {
+    let id: string;
+    try { id = decodeURIComponent(name); } catch { continue; }
+    if (referencedIds.has(id) || typeof handle.getFile !== "function") continue;
+    try {
+      const file = await handle.getFile();
+      if (file.lastModified > 0 && file.lastModified < cutoff) {
+        await directory.removeEntry(name);
+        removed += 1;
+      }
+    } catch {
+      // Keep uncertain entries; cleanup must never compromise committed data.
+    }
+  }
+  return removed;
+}
+
 /** Loads the most recently updated workspace and dispatches validation by schema version. */
 export async function loadLatestInputWorkspaceAny(): Promise<{
   document: InputWorkspaceDocumentAny;
