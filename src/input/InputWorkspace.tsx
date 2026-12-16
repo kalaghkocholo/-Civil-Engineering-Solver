@@ -296,8 +296,42 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
 
   useEffect(() => () => {
     if (liveStrokeFrameRef.current !== null) cancelAnimationFrame(liveStrokeFrameRef.current);
-    if (pendingSaveTimerRef.current !== null) window.clearTimeout(pendingSaveTimerRef.current);
+    // The storage lifecycle effect below performs a final best-effort flush.
+    // Do not discard the debounce timer here before that flush can inspect refs.
   }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    const flush = (updateUi: boolean) => {
+      void flushPendingSave().then(() => {
+        if (mounted && updateUi) {
+          setSaveState("saved");
+          setError("");
+        }
+      }).catch(cause => {
+        if (mounted && updateUi) {
+          setSaveState("error");
+          setError(cause instanceof Error ? cause.message : "ذخیرهٔ نهایی فضای ورودی انجام نشد.");
+        }
+      });
+    };
+    const handleVisibilityChange = () => {
+      if (window.document.visibilityState === "hidden") flush(true);
+    };
+    const handlePageHide = () => flush(false);
+
+    window.document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("pagehide", handlePageHide);
+
+    return () => {
+      window.document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("pagehide", handlePageHide);
+      mounted = false;
+      // Navigation/unmount flush is opportunistic only. Autosave while active
+      // remains the primary guarantee; browsers may terminate pagehide work.
+      void flushPendingSave().catch(() => undefined);
+    };
+  }, [flushPendingSave]);
 
   useEffect(() => {
     let cancelled = false;
