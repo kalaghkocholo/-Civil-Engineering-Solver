@@ -1545,3 +1545,40 @@ Perform a read-only audit and design for selecting PDF pages and defining source
 - General CI [49860017163](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49860017163) was still running its unit/integration test step at the time of this note.
 - The current V2 source-region UI still filters to image assets only. No PDF page selector, canvas renderer, PDF-specific overlay, or PDF browser test has been added. D6-B remains open.
 - Next: complete CI; implement the PDF-specific V2 source-region editor using the new loader; add real multi-page and rotated PDF fixtures; verify page-specific regions, undo/redo, reload, deletion guards and byte-for-byte Blob preservation in Chromium/WebKit; then update this record with exact-head evidence. Manual iPhone Safari acceptance remains required.
+
+## D6-B implementation progress — PDF source-region editor (2026-12-16)
+
+**Status: PDF page selection, rendering and source-region interactions IMPLEMENTED; exact-head CI and Chromium browser E2E VERIFIED. D6-B remains open pending WebKit/iPhone Safari acceptance and final performance review.**
+
+- Exact tested main head:  b8670aeb83593d15ead6dc508d1ff683587c64fb.
+- PDF.js 6.5.438 remains pinned and dynamically imported. Matching local parser and renderer worker assets are bundled; no CDN dependency is used.
+- Added real PDF page selection/rendering and a page-specific normalized polygon overlay in the V2 source-region workspace. Only the selected page is rendered; page index is zero-based in the workspace.
+- Geometry is based on PDF.js visible-page bounds, rotation, UserUnit and viewport transforms. The persisted frame uses visibleBox; it does not pretend the public page.view API independently supplies MediaBox and CropBox.
+- PDF region selection state is isolated from image-region selection. Undo/delete invalidation clears stale selected-region state.
+- PDF regions remain visual source metadata only. Operations reuse the existing V2 revision-safe editor action pipeline and metadata-only IndexedDB persistence. Original PDF Blob bytes remain unchanged.
+
+### Exact-head verification
+- General CI [49864578917](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49864578917): **SUCCESS** on exact head b8670aeb83593d15ead6dc508d1ff683587c64fb. TypeScript validation and production bundle passed. Vitest: **137 test files passed, 11 skipped; 951 tests passed, 11 skipped**.
+- Product browser E2E [49864579003](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49864579003): **SUCCESS** on the same exact head. Product browser, freeform-input browser and V2 IndexedDB transaction harness all passed.
+- PDF-specific rendered browser evidence included:
+  - real first-page PDF rendering;
+  - a rotated page with a non-default visible CropBox frame and persisted region;
+  - multi-page regions remaining scoped to their own page;
+  - Undo/Redo, reload recovery and byte-for-byte original PDF Blob preservation;
+  - editing a persisted page-2 polygon after reload while preserving its stable region ID;
+  - deleting only the page-2 region while preserving the page-1 region and original PDF Blob bytes.
+- The wider E2E harness also passed image source regions, groups, storage rollback, stale-tab conflict handling, mobile layout and existing freeform regressions. Browser report: HTTP 200, viewport 390×844, **no page errors, console errors or failed requests**.
+- V2 IndexedDB transaction harness: rollback, atomic first-use migration, stale-action rejection, transition-gate behavior, undo/reload, and original Blob byte preservation all passed.
+- Evidence artifact [product-browser-e2e, ID 17031330553](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49864579003/artifacts/17031330553), retained through 2027-01-15.
+
+### Remaining acceptance and performance work
+- Chromium automated coverage is green. WebKit automated coverage and manual iPhone Safari acceptance have **not** yet been completed; keep D6-B open until browser compatibility is checked.
+- Production build succeeds and PDF.js stays outside the initial application chunk. The build emits separate local assets: PDF renderer worker about 424 kB, PDF parser worker about 2.44 MB, and lazy PDF module about 500 kB. The main application JS chunk is about 709 kB (201 kB gzip), triggering Vite's non-blocking >500 kB chunk warning. Record this as a performance/code-splitting follow-up; do not hide it by merely raising the warning threshold.
+- No deployment, branch creation, real-user IndexedDB mutation, original Blob rewrite, or FEM numerical-kernel change was made.
+
+### Next
+1. Inspect the final PDF editor and test instrumentation for cleanup; keep only diagnostics that materially improve regression detection.
+2. Run WebKit browser coverage if supported by the current CI setup, and document the result.
+3. Perform manual iPhone Safari acceptance for PDF open, page switch, region drawing/editing, Undo/Redo and reload.
+4. Review the initial application chunk warning and PDF worker asset delivery without compromising lazy loading or local/offline behavior.
+5. Only after these checks, close D6-B and begin D7 Spatial Relationships. Keep FEM numerical validation independent and progressing.
