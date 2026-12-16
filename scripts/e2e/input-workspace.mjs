@@ -63,7 +63,54 @@ async function waitForLocalSave() {
   } catch (cause) {
     const status = page.locator(".input-save-state");
     const detail = await status.getAttribute("title");
-    throw new Error(`Local save did not complete; state=${await status.getAttribute("class")}; detail=${detail || "not provided"}; ${cause instanceof Error ? cause.message : String(cause)}`);
+    const storageDiagnostic = await Promise.race([
+      page.evaluate(async () => {
+        const estimate = await navigator.storage?.estimate?.().catch(() => null);
+        if (typeof indexedDB.databases !== "function") {
+          return { databasesApi: "unavailable", usage: estimate?.usage ?? null, quota: estimate?.quota ?? null };
+        }
+        const databases = await indexedDB.databases();
+        const existing = databases.find(database => database.name === "civil-input-workspaces");
+        if (!existing) return { database: "missing", databases, usage: estimate?.usage ?? null, quota: estimate?.quota ?? null };
+        const db = await new Promise((resolve, reject) => {
+          const request = indexedDB.open("civil-input-workspaces");
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+          request.onblocked = () => reject(new Error("diagnostic database open blocked"));
+        });
+        try {
+          return await new Promise((resolve, reject) => {
+            const transaction = db.transaction(["workspaces", "assets"], "readonly");
+            const workspaces = transaction.objectStore("workspaces").getAll();
+            const assets = transaction.objectStore("assets").getAll();
+            let workspaceRows;
+            let assetRows;
+            workspaces.onsuccess = () => { workspaceRows = workspaces.result; };
+            assets.onsuccess = () => { assetRows = assets.result; };
+            transaction.oncomplete = () => resolve({
+              database: { name: db.name, version: db.version, stores: [...db.objectStoreNames] },
+              workspaceCount: workspaceRows?.length ?? null,
+              workspaces: (workspaceRows ?? []).map(row => ({
+                id: row.metadata?.id,
+                revision: row.revision?.id,
+                updatedAt: row.metadata?.updatedAt,
+                assetCount: row.assets?.length
+              })),
+              assetCount: assetRows?.length ?? null,
+              assetBlobBytes: (assetRows ?? []).reduce((sum, row) => sum + (row.blob?.size ?? 0), 0),
+              usage: estimate?.usage ?? null,
+              quota: estimate?.quota ?? null
+            });
+            transaction.onerror = () => reject(transaction.error ?? new Error("diagnostic read failed"));
+            transaction.onabort = () => reject(transaction.error ?? new Error("diagnostic read aborted"));
+          });
+        } finally {
+          db.close();
+        }
+      }),
+      new Promise(resolve => setTimeout(() => resolve({ timedOut: true }), 2500))
+    ]);
+    throw new Error(`Local save did not complete; state=${await status.getAttribute("class")}; detail=${detail || "not provided"}; storage=${JSON.stringify(storageDiagnostic)}; ${cause instanceof Error ? cause.message : String(cause)}`);
   }
 }
 
