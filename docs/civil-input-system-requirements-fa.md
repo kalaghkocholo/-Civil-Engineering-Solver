@@ -302,7 +302,7 @@ The test suite includes mixed-source acceptance, round-trip serialization, camer
 
 The current implementation uses the following separation:
 - IndexedDB stores versioned workspace documents and asset metadata.
-- OPFS stores original binary asset bytes when available; IndexedDB Blob records remain the fallback. New binary asset records include an optional SHA-256 digest that is checked when the asset is loaded; legacy records without a digest remain readable.
+- OPFS stores original binary asset bytes when available; IndexedDB Blob records remain the fallback. New binary asset records include an optional SHA-256 digest that is verified when the asset is loaded in a browser with Web Crypto support; if verification is unavailable, loading stops rather than silently trusting the bytes. Legacy records without a digest remain readable.
 - The browser Storage API is used for quota estimates and an explicit persistent-storage request.
 - A standalone `.civinput` backup stores the document and original binary assets. Version 2 backups include SHA-256 digests per asset; version 1 backups remain importable for backward compatibility.
 - The storage panel lists saved workspaces, prevents deleting the currently open workspace, and offers explicit deletion of other workspaces.

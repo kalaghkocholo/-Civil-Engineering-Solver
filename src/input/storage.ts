@@ -628,7 +628,10 @@ export async function loadInputWorkspaceById(workspaceId: string): Promise<{
       if (!blob) throw new Error("یکی از فایل‌های فضای انتخاب‌شده فاقد دادهٔ اصلی است؛ اطلاعات ناقص نمایش داده نشد.");
       if (asset.sha256) {
         const actualDigest = await digestInputAsset(blob);
-        if (actualDigest && actualDigest !== asset.sha256) {
+        if (!actualDigest) {
+          throw new Error("مرورگر امکان بررسی یکپارچگی فایل ذخیره‌شده را فراهم نمی‌کند؛ برای جلوگیری از استفادهٔ بدون کنترل، بارگذاری متوقف شد.");
+        }
+        if (actualDigest !== asset.sha256) {
           throw new Error("یک فایل از فضای انتخاب‌شده با اثر انگشت SHA-256 ثبت‌شده مطابقت ندارد؛ بارگذاری متوقف شد.");
         }
       }
@@ -691,7 +694,10 @@ export async function loadLatestInputWorkspaceAny(): Promise<{
       }
       if (asset.sha256) {
         const actualDigest = await digestInputAsset(blob);
-        if (actualDigest && actualDigest !== asset.sha256) {
+        if (!actualDigest) {
+          throw new Error("مرورگر امکان بررسی یکپارچگی فایل ذخیره‌شده را فراهم نمی‌کند؛ برای جلوگیری از استفادهٔ بدون کنترل، بارگذاری متوقف شد.");
+        }
+        if (actualDigest !== asset.sha256) {
           throw new Error("یک فایل ذخیره‌شده با اثر انگشت SHA-256 ثبت‌شده مطابقت ندارد؛ برای جلوگیری از استفاده از دادهٔ خراب، بارگذاری متوقف شد.");
         }
       }
