@@ -312,7 +312,7 @@ export async function saveInputWorkspaceAny(
 
       // Track the target even if OPFS creation fails partway through. After
       // the metadata transaction we reconcile it against committed records.
-      if (existing?.storage !== "opfs") newlyWrittenOpfsIds.push(asset.id);
+      newlyWrittenOpfsIds.push(asset.id);
       let storedInOpfs = false;
       try {
         storedInOpfs = await writeOpfsAsset(asset.id, blob);
