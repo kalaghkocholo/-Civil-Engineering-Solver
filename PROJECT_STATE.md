@@ -1158,3 +1158,27 @@ No FEM solver/numerical code, EAS5 evidence, original user Blob data, or actual 
 - `InputWorkspace.tsx` still has V1-typed editor state/history. It must not load/edit/save V2 documents through the legacy editor, and no V2-only controls are enabled.
 - **Next and sole ACTIVE workstream: INPUT-02C1 — V2 editor state/history integration, then transient multi-selection and visible group/z-order controls.** Start with a read-only design/audit of editor state, undo/redo snapshots, V1 compatibility and save/load routing. Define a safe discriminated V1/V2 editor-state strategy and tests before adding UI controls. Keep migration first-use only; do not migrate merely by opening a workspace. Preserve original Blob bytes and asset IDs. No FEM numerical changes, no solver-default changes, and no additional branches.
 - No deployment claim is made. Work remains on `main` only.
+
+## INPUT-02C0 — final verification after stale first-use guard (2026-12-16)
+
+**Status: DONE / VERIFIED on exact tested code SHA `ae93f99a3cbcbcff152db9fb4978f4f359733ac4`.** This supersedes any earlier C0 verification SHA/status above.
+
+- Added expected-stored-revision validation to `applyStoredInputWorkspaceV2Action`; a stale first-use V2 action now aborts rather than overwriting a newer stored V2 revision.
+- Extended the real-browser IndexedDB transaction harness to assert that a stale first-use action is rejected and the committed V2 revision, zOrder and original Blob bytes remain intact.
+- Exact-head CI run [49682875625](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49682875625): **SUCCESS**. Dependency installation, TypeScript validation, unit/integration tests and Production bundle all completed successfully.
+- Exact-head Product browser E2E run [49682875538](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49682875538): **SUCCESS**. Production build, Playwright/Chromium, product checks, freeform checks, v2 IndexedDB transaction/rollback and stale-first-use checks, and evidence upload all completed successfully.
+- C0 closes storage compatibility, first-use migration, atomic rollback, autosave FIFO/baseline concurrency and stale first-use action rejection.
+- No deployment claim. No FEM numerical code, solver defaults/routing, EAS5 evidence, original user Blob data or actual user IndexedDB contents changed.
+
+## INPUT-02C1 — V2 editor state/history integration
+
+**Status: ACTIVE — design/audit completed; implementation not started.**
+
+- Read-only audit confirms `InputWorkspace.tsx` still holds a V1-only `InputWorkspaceDocument` state, V1-only `past/future` arrays, calls `loadLatestInputWorkspace()`, and routes edits/undo/redo through V1-specific logic.
+- V2 schema and immutable operation/history primitives already exist in `schema-v2.ts` and `operations-v2.ts`; the gap is safe editor integration, not missing base data contracts.
+- Design and staged test plan committed as [`docs/input-02c1-editor-integration-plan-fa.md`](docs/input-02c1-editor-integration-plan-fa.md), commit `5eae900313172a780595bcba623a409a1ba77f06`.
+- Recommended architecture: one discriminated editor state (`mode: v1` with V1 document/history OR `mode: v2` with `InputWorkspaceV2History`); version-aware load/save dispatch; keep V1 edit paths impossible for V2 documents; preserve V2 history semantics and revision chains.
+- Critical race to test: a V1 edit may be waiting in the 650ms autosave debounce when the first V2-only action is requested. Before migration, drain the same editor's FIFO save queue and use the latest committed expected revision; if another tab changed the stored revision, stop and surface conflict. Never silently migrate from a stale document.
+- Selection remains transient UI state. Canvas groups and zOrder are visual organization only and must not imply FEM supports, loads, constraints or structural connections.
+- Next implementation sequence: C1-A discriminated state/dispatch and unit tests; C1-B version-aware load/save plus serialized first-use migration; C1-C V2 history/undo/redo; C1-D multi-selection and visible group/z-order controls. No controls before C1-A through C1-C and required persistence tests pass.
+- No code/UI implementation for C1 has been made yet. Work remains on `main`; no extra branch. FEM kernel, solver defaults/routing and EAS5 evidence remain out of scope.
