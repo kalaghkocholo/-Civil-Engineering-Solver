@@ -556,7 +556,7 @@ try {
     if (!blob) throw new Error("Source image Blob fixture is missing");
     return { type: blob.type, size: blob.size, bytes: Array.from(new Uint8Array(await blob.arrayBuffer())) };
   });
-  await v2Page.getByLabel("تصویر مرجع").selectOption("region-photo");
+  await v2Page.getByLabel("تصویر مرجع", { exact: true }).selectOption("region-photo");
   const sourceCanvas = v2Page.getByTestId("v2-source-region-canvas");
   await sourceCanvas.locator("image").waitFor({ state: "visible" });
   const sourceBounds = await sourceCanvas.boundingBox();
