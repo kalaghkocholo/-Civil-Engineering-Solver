@@ -107,6 +107,55 @@ for (const engine of engines) {
           request.onerror = () => setResult(`request-error:${request.error?.name}`);
         });
         if (blobRead.requestResult?.size !== 24 || blobRead.requestResult?.type !== "application/pdf") throw new Error("Blob metadata did not round-trip");
+
+        const fileFixtures = [
+          { id: "file-text", file: new File(["civil-idb-file-roundtrip"], "source.txt", { type: "text/plain" }) },
+          { id: "file-image", file: new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13])], "source.png", { type: "image/png" }) }
+        ];
+        for (const fixture of fileFixtures) {
+          let directFileStored = false;
+          try {
+            await runTransaction(db, `${fixture.id}-direct-file-put-transaction`, "readwrite", (store, setResult) => {
+              const request = store.put({ id: fixture.id, blob: fixture.file });
+              request.onsuccess = () => setResult(request.result);
+              request.onerror = () => setResult(`request-error:${request.error?.name}`);
+            });
+            directFileStored = true;
+            const directRead = await runTransaction(db, `${fixture.id}-direct-file-get-transaction`, "readonly", (store, setResult) => {
+              const request = store.get(fixture.id);
+              request.onsuccess = () => setResult({
+                tag: Object.prototype.toString.call(request.result?.blob),
+                isFile: request.result?.blob instanceof File,
+                size: request.result?.blob?.size ?? null,
+                type: request.result?.blob?.type ?? null,
+                name: request.result?.blob?.name ?? null,
+                text: request.result?.blob?.text ? "text-readable" : "text-unavailable"
+              });
+              request.onerror = () => setResult(`request-error:${request.error?.name}`);
+            });
+            if (directRead.requestResult?.size !== fixture.file.size || directRead.requestResult?.type !== fixture.file.type) {
+              throw new Error(`${fixture.id}: direct File metadata did not round-trip`);
+            }
+          } catch (error) {
+            stages.push({ label: `${fixture.id}-direct-file-summary`, status: "failed", error: String(error) });
+          }
+          const normalizedBlob = new Blob([fixture.file], { type: fixture.file.type });
+          await runTransaction(db, `${fixture.id}-normalized-blob-put-transaction`, "readwrite", (store, setResult) => {
+            const request = store.put({ id: `${fixture.id}-normalized`, blob: normalizedBlob });
+            request.onsuccess = () => setResult(request.result);
+            request.onerror = () => setResult(`request-error:${request.error?.name}`);
+          }).then(() => {
+            stages.push({ label: `${fixture.id}-normalized-blob-summary`, status: "passed", detail: {
+              directFileStored,
+              sourceTag: Object.prototype.toString.call(fixture.file),
+              normalizedTag: Object.prototype.toString.call(normalizedBlob),
+              size: normalizedBlob.size,
+              type: normalizedBlob.type
+            } });
+          }).catch(error => {
+            stages.push({ label: `${fixture.id}-normalized-blob-summary`, status: "failed", error: String(error) });
+          });
+        }
         await bounded("multi-request-atomic-transaction", () => new Promise((resolve, reject) => {
           const tx = db.transaction("records", "readwrite");
           const store = tx.objectStore("records");
