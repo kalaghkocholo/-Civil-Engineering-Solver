@@ -1472,4 +1472,4 @@ D4 is closed. Before exposing any additional V2 features, add and verify each on
 - MDN IndexedDB: https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API
 
 ### Next action
-Complete the D5 design decision record (especially safe group deletion and label behavior), then implement only Groups on `main`. Keep D5 ACTIVE until exact-head general CI and Product browser E2E both pass on the same application code SHA. Update this register after each verified milestone.\n
+Complete the D5 design decision record (especially safe group deletion and label behavior), then implement only Groups on `main`. Keep D5 ACTIVE until exact-head general CI and Product browser E2E both pass on the same application code SHA. Update this register after each verified milestone.
