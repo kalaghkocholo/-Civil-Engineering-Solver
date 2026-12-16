@@ -43,6 +43,8 @@ function dependencies(
     load: vi.fn(async () => ({ document: v1(), blobs: new Map<string, Blob>() })),
     save: vi.fn(async () => undefined),
     applyStoredV2Action: vi.fn(async () => v2("persist-v2-action", "persist-v2-migration")),
+    applyStoredV2Operation: vi.fn(async (_id, _expected, _operation, options) =>
+      ({ ...v2(options.revisionId, "persist-v2-action"), revision: { id: options.revisionId, number: 4, parentRevisionId: "persist-v2-action" } })),
     ...overrides,
   };
 }
@@ -257,6 +259,70 @@ describe("version-aware editor persistence coordinator", () => {
     ]);
     expect(result.schemaVersion).toBe(2);
     expect(persistence.getExpectedStoredRevisionId()).toBe("persist-v2-action");
+  });
+
+  it("applies a subsequent V2 operation after flushing and advances the committed revision baseline", async () => {
+    const events: string[] = [];
+    const currentV2 = v2("persist-v2-action", "persist-v2-migration");
+    const deps = dependencies({
+      load: vi.fn(async () => ({ document: currentV2, blobs: new Map<string, Blob>() })),
+      applyStoredV2Operation: vi.fn(async (_id, expected, _operation, options) => {
+        events.push("operation:" + expected);
+        return {
+          ...currentV2,
+          revision: { id: options.revisionId, number: 4, parentRevisionId: expected },
+          metadata: { ...currentV2.metadata, updatedAt: options.updatedAt },
+        };
+      }),
+    });
+    const persistence = createInputWorkspacePersistence(deps);
+    await persistence.load();
+
+    const result = await persistence.runV2Operation({
+      workspaceId: currentV2.metadata.id,
+      operation: { type: "set-z-order", itemIds: [] },
+      operationOptions: { revisionId: "persist-v2-next", updatedAt: "2026-12-16T08:03:00.000Z" },
+      flushPendingSave: async () => { events.push("flush"); },
+    });
+
+    expect(events).toEqual(["flush", "operation:persist-v2-action"]);
+    expect(result.revision.id).toBe("persist-v2-next");
+    expect(persistence.getExpectedStoredRevisionId()).toBe("persist-v2-next");
+    expect(deps.applyStoredV2Operation).toHaveBeenCalledOnce();
+    expect(deps.applyStoredV2Action).not.toHaveBeenCalled();
+  });
+
+  it("does not run a V2 operation when the pending save flush fails", async () => {
+    const deps = dependencies();
+    const persistence = createInputWorkspacePersistence(deps);
+    await persistence.load();
+
+    await expect(persistence.runV2Operation({
+      workspaceId: "persistence-workspace",
+      operation: { type: "set-z-order", itemIds: [] },
+      operationOptions: { revisionId: "persist-v2-failed", updatedAt: "2026-12-16T08:04:00.000Z" },
+      flushPendingSave: async () => { throw new Error("pending V2 save conflict"); },
+    })).rejects.toThrow("pending V2 save conflict");
+
+    expect(deps.applyStoredV2Operation).not.toHaveBeenCalled();
+    expect(persistence.getExpectedStoredRevisionId()).toBe("persist-v1-r1");
+  });
+
+  it("propagates cross-tab V2 revision conflicts without advancing the baseline", async () => {
+    const deps = dependencies({
+      applyStoredV2Operation: vi.fn(async () => { throw new Error("cross-tab V2 conflict"); }),
+    });
+    const persistence = createInputWorkspacePersistence(deps);
+    await persistence.load();
+
+    await expect(persistence.runV2Operation({
+      workspaceId: "persistence-workspace",
+      operation: { type: "set-z-order", itemIds: [] },
+      operationOptions: { revisionId: "persist-v2-conflict", updatedAt: "2026-12-16T08:05:00.000Z" },
+      flushPendingSave: async () => undefined,
+    })).rejects.toThrow("cross-tab V2 conflict");
+
+    expect(persistence.getExpectedStoredRevisionId()).toBe("persist-v1-r1");
   });
 
   it("does not attempt migration if flushing the pending save fails", async () => {
