@@ -1339,3 +1339,14 @@ Begin with a read-only audit of `InputWorkspace.tsx`, `editor-state.ts`, `editor
 - Product browser E2E run [49780621088](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49780621088): application dependency install and Production build **SUCCESS**; Playwright browser/system setup **IN PROGRESS**; product, freeform-input and IndexedDB browser checks pending.
 - The lock primitive and component guard are foundations only. `runInputWorkspaceFirstV2Action` is not yet wired to a V2 control; V2 remains read-only. Do not expose a V2 operation until component-level lock acquisition is passed into the orchestrator and browser tests cover active pointer and in-flight file-import races.
 - Scope is limited to the input workspace component and the new lock helper/tests. No FEM numerical kernels, solver defaults/routing, EAS5 evidence, IndexedDB schema, original Blobs or actual user IndexedDB contents changed. No deployment claim. Work remains on `main`; no branch created.
+
+
+## INPUT-02C1-D1 — exact-head verification closeout (2026-12-16)
+
+**Status: DONE / VERIFIED on exact application code SHA `ae479c5637bbc90da4227f6ec984835cf25c0109`.**
+
+- General CI run [49780620966](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49780620966): **SUCCESS** on the exact application code SHA. Dependency installation, TypeScript validation, unit/integration tests, and Production bundle all completed successfully.
+- Product browser E2E run [49780621088](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49780621088): **SUCCESS** on the same exact application code SHA. Production build, Playwright/Chromium setup, product browser checks, freeform-input browser checks, V2 IndexedDB transaction browser checks, and evidence upload all completed successfully.
+- The two failure notification emails received at 2026-12-16 10:53 UTC refer to commit `d7de20dc35db62c38f9c51f5096ac855d1bfd3b0`, not the current application code head. Their TypeScript failure was confined to three test assertions that accessed `history` on the V1/V2 union without preserving the V2 narrowing. That commit is not the current `main` head; the current branch head is a docs-only commit whose parent is the verified application code SHA above. No duplicate code change or rerun is needed for those stale notifications.
+- Current branch remains `main`; no branch created. No FEM numerical kernels, solver defaults/routing, EAS5 evidence, IndexedDB schema, original Blobs, or actual user IndexedDB contents changed in this verification closeout. No deployment claim.
+- Next technical slice remains wiring `runInputWorkspaceFirstV2Action` into the component only after the active-gesture and in-flight-import race coverage is complete; keep V2 UI controls hidden until that integration and browser verification pass.
