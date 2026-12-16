@@ -297,6 +297,9 @@ export async function saveInputWorkspaceAny(
         throw new Error("فایل پیوست‌شده در حافظهٔ محلی پیدا نشد؛ ذخیره متوقف شد تا ارجاع ناقص ایجاد نشود.");
       }
 
+      // Track the target even if OPFS creation fails partway through. After
+      // the metadata transaction we reconcile it against committed records.
+      if (existing?.storage !== "opfs") newlyWrittenOpfsIds.push(asset.id);
       let storedInOpfs = false;
       try {
         storedInOpfs = await writeOpfsAsset(asset.id, blob);
@@ -305,8 +308,6 @@ export async function saveInputWorkspaceAny(
         // The fallback is still valid and preserves the original bytes.
         storedInOpfs = false;
       }
-      if (storedInOpfs && existing?.storage !== "opfs") newlyWrittenOpfsIds.push(asset.id);
-
       // Keep an unchanged legacy/IndexedDB asset in place when OPFS is
       // unavailable. A metadata-only edit must never rewrite the same Blob.
       if (!storedInOpfs && existing && existingBlob === blob) {
@@ -398,6 +399,24 @@ export async function saveInputWorkspaceAny(
         // Keep any uncertain file rather than risk deleting a concurrent save.
       }
       throw cause;
+    }
+
+    // Reconcile writes against committed metadata. This also removes partial
+    // OPFS files left by a failed write that safely fell back to IndexedDB.
+    const committedAssets = await new Promise<StoredInputAsset[]>((resolve, reject) => {
+      const transaction = db.transaction([ASSETS], "readonly");
+      const request = transaction.objectStore(ASSETS).index("workspaceId")
+        .getAll(IDBKeyRange.only(document.metadata.id));
+      let records: StoredInputAsset[] = [];
+      request.onsuccess = () => { records = request.result as StoredInputAsset[]; };
+      request.onerror = () => reject(request.error ?? new Error("Could not reconcile committed OPFS assets."));
+      transaction.oncomplete = () => resolve(records);
+      transaction.onerror = () => reject(transaction.error ?? new Error("Could not reconcile committed OPFS assets."));
+      transaction.onabort = () => reject(transaction.error ?? new Error("OPFS reconciliation was aborted."));
+    });
+    const committedOpfsIds = new Set(committedAssets.filter(asset => asset.storage === "opfs").map(asset => asset.id));
+    for (const id of newlyWrittenOpfsIds) {
+      if (!committedOpfsIds.has(id)) await removeOpfsAsset(id);
     }
 
     // Remove OPFS bytes only after the metadata transaction has committed.
