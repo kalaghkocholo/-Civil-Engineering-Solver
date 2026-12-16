@@ -1430,46 +1430,44 @@ D4 is closed. Before exposing any additional V2 features, add and verify each on
 
 ## INPUT-02C1-D5 — Groups (2026-12-16)
 
-**Status: ACTIVE / READ-ONLY CODE AUDIT COMPLETE / DESIGN DECISIONS REQUIRED / NO D5 IMPLEMENTATION CHANGES YET.** This is the sole active input-workspace workstream after D4.
+**Status: DONE / IMPLEMENTED / VERIFIED.** D5 is closed on exact application code SHA `75e94520508759251809af8556a3f147837aed7e`. The two explicit product decisions were approved before implementation: safe deletion blocks on spatial/provenance references; new group labels must be valid while legacy unnamed groups remain compatible.
 
-### Verified baseline
-- Live `main` HEAD: docs-only commit `592d7218cd5ac6ce4634f1a20a28d73b0684e737`.
-- Verified application code SHA: `9bad73805e28572de465227da19d38564f26f601`.
-- General CI run [49812626971](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49812626971): SUCCESS on the exact application code SHA.
-- Product browser E2E run [49812627041](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49812627041): SUCCESS on the same exact application code SHA.
-- Repository remains on `main`; no branch or deployment.
+### Verified baseline and commits
+- D4 baseline application SHA: `9bad73805e28572de465227da19d38564f26f601`.
+- D5 implementation commit: `f1cac120c5cde4cbc86da4d271b44b694897ce53`.
+- D5 TypeScript repair/verification commit: `75e94520508759251809af8556a3f147837aed7e`.
+- General CI [49825965107](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49825965107): **SUCCESS** on exact SHA `75e94520508759251809af8556a3f147837aed7e`. TypeScript validation and production bundle passed. Vitest: **136 test files passed, 11 skipped; 937 tests passed, 11 skipped**.
+- Product browser E2E [49825965220](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49825965220): **SUCCESS** on the same exact SHA. Product smoke, V1/freeform input regression coverage, rendered V2 group interactions, IndexedDB transaction harness and evidence upload passed.
+- Rendered D5 browser evidence included:
+  - `v2-groups:create-persists-group-and-memberships-as-one-revision`
+  - `v2-groups:rename-persists-trimmed-label`
+  - `v2-groups:add-selected-items-in-one-atomic-operation`
+  - `v2-groups:remove-membership-respects-minimum-size`
+  - `v2-groups:undo-redo-persist-membership-as-child-revisions`
+  - `v2-groups:delete-removes-only-group-and-membership-records`
+  - `v2-groups:reload-recovers-group-memberships-and-original-blob`
+  - `v2-groups:aborted-transaction-rolls-back-document-and-preserves-blob`
+  - `v2-groups:cross-tab-conflict-does-not-overwrite-group-state`
+- The E2E run reported no page errors, console errors or failed requests.
 
-### Read-only audit findings
-- `src/input/schema-v2.ts` already defines `InputCanvasGroupV2` and separate `InputGroupMembershipV2` records. Group membership is not stored by mutating canvas items.
-- V2 document already includes `groups` and `groupMemberships`; the V2 validator checks group/membership IDs and references and requires at least two memberships per persisted group.
-- `src/input/operations-v2.ts` already implements `create-group`, `delete-group`, `add-group-membership`, and `remove-group-membership`. There is no `rename-group` operation.
-- Existing unit test explicitly verifies overlapping membership: one item may belong to more than one group. Do not silently change this existing contract to exclusive membership. Nested groups are not represented by the current membership type.
-- Removing a membership that would leave fewer than two members is rejected; the current error directs the caller to delete the group explicitly.
-- Current `delete-group` removes its membership records and also silently removes spatial relationships that reference the group. It refuses deletion when provenance records reference the group. This mixed cascade/block policy needs a deliberate safe D5 decision; do not expose deletion until it is resolved and tested.
-- `src/input/storage.ts` applies subsequent V2 operations in a revision-checked atomic read/write transaction on `WORKSPACES` only. It does not open the `ASSETS` store. The shared FIFO coordinator in `src/input/editor-persistence.ts` flushes pending saves and advances its expected revision only after successful storage.
-- `src/input/v2-editor-actions.ts` acquires the shared transition lock, flushes pending saves, persists first, and commits editor history only after storage succeeds. Undo/Redo are persisted as new child revisions.
-- V2 history stacks are in-memory editor state; after reload the saved document state is recovered, but the prior in-memory Undo/Redo stack is initialized empty. D5 browser acceptance should match this existing behavior unless a separate persisted-history requirement is explicitly approved.
-- The V2 branch in `src/input/InputWorkspace.tsx` currently exposes only layer ordering and Undo/Redo. It explicitly states Groups, Source Regions and Spatial Relationships are disabled. The rendered browser E2E in `scripts/e2e/input-workspace.mjs` covers layer ordering, persisted Undo/Redo, reload recovery, stale-tab conflict rejection and original Blob preservation; it does not exercise group UI or group operations through IndexedDB.
-- The existing group unit tests cover create/delete, independent membership records, overlapping memberships and the minimum-two-members rule. They do not cover rename (not implemented), rendered UI, persisted group operations, group Undo/Redo, group reload recovery, group-related cross-tab conflicts, transaction failure, or preservation of source Blobs during group operations.
+### Implemented behavior and accepted decisions
+1. Reused the existing V2 `groups` and `groupMemberships` schema. No IndexedDB schema version, object-store definition or migration changed.
+2. New groups require a trimmed label of 1–80 characters. Existing persisted groups whose label is omitted remain valid and display as legacy unnamed groups; they can be renamed.
+3. Added the immutable `rename-group` operation and atomic batch `add-group-memberships` operation.
+4. Preserved overlapping membership: one canvas item may belong to multiple groups. Nested groups are not included.
+5. Kept the minimum-two-members invariant. UI explains why a member cannot be removed when only two remain; the user must explicitly delete the group instead.
+6. Group deletion is rejected if any spatial relationship or provenance record references the group. It no longer silently removes relationships. A successful deletion removes only the group and its membership records; it preserves canvas items and assets.
+7. Added multi-selection to the existing V2 layer list and minimal create, rename, add-members, remove-membership and delete controls. Grouping remains organizational metadata only; it does not infer engineering meaning or connect groups to loads, supports, constraints or FEM input.
+8. Every group mutation uses `runInputWorkspaceV2EditorAction`, the shared transition lock, pending-save flush, FIFO revision-checked persistence and commit-after-storage-success behavior. Undo/Redo persist as new child revisions.
+9. Added unit tests for label validation/legacy compatibility, rename, batch membership, overlapping membership, minimum-size enforcement, safe deletion against spatial/provenance references and immutable revision lineage.
+10. Added rendered browser tests for create/rename/add/remove/delete, persisted Undo/Redo, reload recovery, aborted transaction rollback, stale-tab conflict rejection and original Blob byte preservation.
 
-### D5 design constraints and next implementation scope
-1. Reuse the current V2 group and membership schema; no IndexedDB schema/store migration.
-2. Preserve overlapping memberships because this is explicitly supported by the current schema tests. Do not add nested groups in this slice.
-3. Add a validated rename operation; define a non-empty user-facing label policy while retaining compatibility with existing groups whose label is omitted.
-4. Keep the minimum-two-members invariant unless a documented product decision changes it. UI must explain why a member cannot be removed when only two remain and offer explicit group deletion.
-5. Resolve group deletion safety before UI exposure. Preferred safe behavior: do not silently discard spatial relationships; reject deletion while any spatial relationship or provenance record references the group, or require an explicit separately persisted removal/confirmation operation. Preserve all underlying canvas items and assets.
-6. The current V2 view is a layer list, not an editable canvas. Add explicit multi-selection in that list, then minimal create/add/remove/rename/delete controls with clear membership visibility. An item may appear in multiple groups.
-7. Route every group mutation through `runInputWorkspaceV2EditorAction` and the existing FIFO revision-checked persistence path. Do not optimistically commit UI history.
-8. Add unit tests for rename, duplicate/missing IDs, invalid memberships, overlapping membership, minimum-size boundaries, safe deletion with group relationships/provenance, immutability and revision lineage.
-9. Add rendered browser tests for create/edit/rename/add/remove/delete, Undo/Redo as new revisions, reload recovery of group state, cross-tab conflict non-overwrite, failed transaction rollback, and original Blob byte preservation.
-10. No V1 behavior changes, no actual user IndexedDB inspection or mutation, no Blob/ASSETS writes, no FEM/solver semantics, no OCR/source-region/spatial-relationship UI, no deployment, no branch.
+### Scope protection
+- Work remained on `main`; no branch created and no deployment performed.
+- No V1 editing or migration behavior changed.
+- No actual user IndexedDB data was inspected or modified. Browser tests used isolated test profiles and fixtures.
+- No original user Blob bytes or `ASSETS` store records were written, transformed or deleted.
+- No FEM numerical kernels, solver defaults/routing, EAS5 evidence, OCR, source-region or spatial-relationship UI, or solver semantics changed.
 
-### Research references reviewed for this stage
-- Figma grouping/layers: https://help.figma.com/hc/en-us/articles/360039958934-Use-groups-in-Figma
-- Autodesk AutoCAD Groups: https://help.autodesk.com/view/ACD/2026/ENU/
-- Inkscape grouping: https://inkscape-manuals.readthedocs.io/en/latest/objects.html
-- Collaborative undo: https://dl.acm.org/doi/10.1145/143062.143073
-- MDN IndexedDB: https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API
-
-### Next action
-Complete the D5 design decision record (especially safe group deletion and label behavior), then implement only Groups on `main`. Keep D5 ACTIVE until exact-head general CI and Product browser E2E both pass on the same application code SHA. Update this register after each verified milestone.
+### Next
+D5 is closed. The next input-workspace slice is **D6 — Source Regions**, to be separately audited, designed and tested. Keep the master scientific/engineering roadmap and the FEM track progressing in parallel; D6 must not become a prerequisite for numerical FEM validation.
