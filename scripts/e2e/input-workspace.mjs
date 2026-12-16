@@ -261,8 +261,19 @@ try {
   const v2Context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const v2Document = {
     ...compatibilityBase,
+    items: [
+      ...compatibilityBase.items,
+      {
+        id: "compatibility-text-2",
+        kind: "text",
+        sequence: 23,
+        createdAt: "2026-12-16T00:00:03.000Z",
+        position: { x: 180, y: 160 },
+        text: "second V2 layer"
+      }
+    ],
     schemaVersion: 2,
-    zOrder: ["compatibility-text"],
+    zOrder: ["compatibility-text", "compatibility-text-2"],
     groups: [],
     groupMemberships: [],
     sourceRegions: [],
@@ -274,35 +285,157 @@ try {
   await v2Page.goto(baseUrl, { waitUntil: "networkidle" });
   await v2Page.getByRole("button", { name: /ورود مسئله آزاد/ }).click();
   await v2Page.getByText("پروژه با ساختار نسخهٔ ۲ بازیابی شد", { exact: true }).waitFor({ state: "visible" });
-  await v2Page.getByText(/ویرایشگر فعلی هنوز ابزارهای ویرایش نسخهٔ ۲ را فعال نکرده/).waitFor({ state: "visible" });
+  await v2Page.getByText(/در این مرحله فقط ترتیب لایه‌ها و واگرد\/ازنو فعال است/).waitFor({ state: "visible" });
   assert.equal(await v2Page.locator("svg.input-canvas").count(), 0,
     "A V2 document must not enter the legacy V1 editing canvas");
   assert.equal(await v2Page.getByRole("button", { name: "متن", exact: true }).count(), 0,
-    "V2 editing controls must remain unavailable until their version-safe integration is complete");
-  const v2AfterRefusal = await v2Page.evaluate(async () => {
+    "V2 documents must not expose legacy V1 editing controls");
+  await v2Page.getByRole("button", { name: "واگرد", exact: true }).waitFor({ state: "visible" });
+  await v2Page.getByRole("button", { name: "واگرد", exact: true }).isDisabled();
+  await v2Page.getByTestId("v2-layer-row-compatibility-text").waitFor({ state: "visible" });
+  await v2Page.getByTestId("v2-layer-row-compatibility-text-2").waitFor({ state: "visible" });
+
+  async function readV2Storage() {
+    return v2Page.evaluate(async () => {
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open("civil-input-workspaces", 1);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const result = await new Promise((resolve, reject) => {
+        const transaction = db.transaction(["workspaces", "assets"], "readonly");
+        const workspaceRequest = transaction.objectStore("workspaces").get("compatibility-workspace");
+        const assetRequest = transaction.objectStore("assets").get("asset-original");
+        transaction.oncomplete = async () => resolve({
+          document: workspaceRequest.result,
+          assetText: await assetRequest.result.blob.text()
+        });
+        transaction.onerror = () => reject(transaction.error);
+      });
+      db.close();
+      return result;
+    });
+  }
+
+  const v2BeforeEdit = await readV2Storage();
+  assert.equal(v2BeforeEdit.document.schemaVersion, 2);
+  assert.equal(v2BeforeEdit.document.revision.id, "compatibility-revision-v1");
+  assert.deepEqual(v2BeforeEdit.document.zOrder, ["compatibility-text", "compatibility-text-2"]);
+  assert.equal(v2BeforeEdit.assetText, "original-source-bytes");
+  checks.push("storage:v2-native-load-does-not-migrate-or-rewrite-original-blob");
+
+  await v2Page.getByRole("button", { name: "بردن compatibility-text به جلو" }).click();
+  await v2Page.locator(".input-save-state.saved").waitFor({ state: "visible", timeout: 15000 });
+  await v2Page.waitForFunction(async () => {
     const db = await new Promise((resolve, reject) => {
       const request = indexedDB.open("civil-input-workspaces", 1);
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
-    const result = await new Promise((resolve, reject) => {
-      const transaction = db.transaction(["workspaces", "assets"], "readonly");
-      const workspaceRequest = transaction.objectStore("workspaces").get("compatibility-workspace");
-      const assetRequest = transaction.objectStore("assets").get("asset-original");
-      transaction.oncomplete = async () => resolve({
-        document: workspaceRequest.result,
-        assetText: await assetRequest.result.blob.text()
-      });
-      transaction.onerror = () => reject(transaction.error);
+    const document = await new Promise((resolve, reject) => {
+      const transaction = db.transaction("workspaces", "readonly");
+      const request = transaction.objectStore("workspaces").get("compatibility-workspace");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
     });
     db.close();
-    return result;
-  });
-  assert.equal(v2AfterRefusal.document.schemaVersion, 2, "The v1 editor must refuse to rewrite a v2 workspace");
-  assert.deepEqual(v2AfterRefusal.document.zOrder, ["compatibility-text"]);
-  assert.deepEqual(v2AfterRefusal.document.provenance, []);
-  assert.equal(v2AfterRefusal.assetText, "original-source-bytes");
-  checks.push("storage:v2-loads-in-native-readonly-mode-without-mutating-document-or-blob");
+    return document?.zOrder?.join(",") === "compatibility-text-2,compatibility-text";
+  }, null, { timeout: 15000 });
+  const v2AfterEdit = await readV2Storage();
+  assert.deepEqual(v2AfterEdit.document.zOrder, ["compatibility-text-2", "compatibility-text"]);
+  assert.equal(v2AfterEdit.document.revision.parentRevisionId, v2BeforeEdit.document.revision.id);
+  assert.equal(v2AfterEdit.document.revision.number, v2BeforeEdit.document.revision.number + 1);
+  assert.equal(v2AfterEdit.assetText, "original-source-bytes");
+  checks.push("v2-ui:layer-order-action-persists-before-editor-commit");
+
+  await v2Page.getByRole("button", { name: "واگرد", exact: true }).click();
+  await v2Page.waitForFunction(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("civil-input-workspaces", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const document = await new Promise((resolve, reject) => {
+      const transaction = db.transaction("workspaces", "readonly");
+      const request = transaction.objectStore("workspaces").get("compatibility-workspace");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    db.close();
+    return document?.zOrder?.join(",") === "compatibility-text,compatibility-text-2";
+  }, null, { timeout: 15000 });
+  const v2AfterUndo = await readV2Storage();
+  assert.equal(v2AfterUndo.document.revision.parentRevisionId, v2AfterEdit.document.revision.id);
+  assert.equal(v2AfterUndo.document.revision.number, v2AfterEdit.document.revision.number + 1);
+  assert.equal(v2AfterUndo.assetText, "original-source-bytes");
+  checks.push("v2-ui:undo-persists-as-new-revision");
+
+  await v2Page.getByRole("button", { name: "ازنو", exact: true }).click();
+  await v2Page.waitForFunction(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("civil-input-workspaces", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const document = await new Promise((resolve, reject) => {
+      const transaction = db.transaction("workspaces", "readonly");
+      const request = transaction.objectStore("workspaces").get("compatibility-workspace");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    db.close();
+    return document?.zOrder?.join(",") === "compatibility-text-2,compatibility-text";
+  }, null, { timeout: 15000 });
+  const v2AfterRedo = await readV2Storage();
+  assert.equal(v2AfterRedo.document.revision.parentRevisionId, v2AfterUndo.document.revision.id);
+  assert.equal(v2AfterRedo.document.revision.number, v2AfterUndo.document.revision.number + 1);
+  assert.equal(v2AfterRedo.assetText, "original-source-bytes");
+  checks.push("v2-ui:redo-persists-as-new-revision");
+
+  await v2Page.reload({ waitUntil: "networkidle" });
+  await v2Page.getByRole("button", { name: /ورود مسئله آزاد/ }).click();
+  await v2Page.getByText("پروژه با ساختار نسخهٔ ۲ بازیابی شد", { exact: true }).waitFor({ state: "visible" });
+  const v2AfterReload = await readV2Storage();
+  assert.equal(v2AfterReload.document.revision.id, v2AfterRedo.document.revision.id);
+  assert.deepEqual(v2AfterReload.document.zOrder, ["compatibility-text-2", "compatibility-text"]);
+  assert.equal(v2AfterReload.assetText, "original-source-bytes");
+  checks.push("v2-ui:reload-recovers-persisted-layer-order-and-history-head");
+
+  // Simulate a competing tab advancing the stored revision. The rendered
+  // component must show the conflict and must not overwrite the newer record.
+  const competingDocument = {
+    ...v2AfterReload.document,
+    revision: {
+      id: "compatibility-revision-external",
+      number: v2AfterReload.document.revision.number + 1,
+      parentRevisionId: v2AfterReload.document.revision.id
+    },
+    zOrder: ["compatibility-text", "compatibility-text-2"]
+  };
+  await v2Page.evaluate(async documentV2 => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("civil-input-workspaces", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    await new Promise((resolve, reject) => {
+      const transaction = db.transaction("workspaces", "readwrite");
+      transaction.objectStore("workspaces").put(documentV2);
+      transaction.oncomplete = resolve;
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error);
+    });
+    db.close();
+  }, competingDocument);
+  await v2Page.getByRole("button", { name: "بردن compatibility-text-2 به جلو" }).click();
+  await v2Page.locator(".input-save-state.error").waitFor({ state: "visible", timeout: 15000 });
+  await v2Page.getByText(/نسخهٔ ذخیره‌شدهٔ پروژه در برگهٔ دیگری تغییر کرده است/).waitFor({ state: "visible" });
+  const v2AfterConflict = await readV2Storage();
+  assert.equal(v2AfterConflict.document.revision.id, "compatibility-revision-external",
+    "A stale V2 editor must not overwrite a newer revision from another tab");
+  assert.deepEqual(v2AfterConflict.document.zOrder, ["compatibility-text", "compatibility-text-2"]);
+  assert.equal(v2AfterConflict.assetText, "original-source-bytes");
+  checks.push("v2-ui:cross-tab-conflict-is-visible-and-does-not-overwrite-storage");
   await v2Context.close();
 
   // A just-created edit must be committed before leaving, even while the 650 ms
