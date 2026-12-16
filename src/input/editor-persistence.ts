@@ -142,3 +142,5 @@ export function createInputWorkspacePendingSaveFlusher(
     }
   };
 }
+
+export type InputWorkspacePersistence = ReturnType<typeof createInputWorkspacePersistence>;
