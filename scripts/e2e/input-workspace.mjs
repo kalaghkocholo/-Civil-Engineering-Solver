@@ -857,6 +857,60 @@ try {
   assert.deepEqual(pdfBlobAfter, pdfBlobBefore, "PDF source regions must never rewrite original PDF Blob bytes");
   checks.push("v2-pdf-source-regions:undo-redo-reload-and-byte-preservation");
 
+  // Edit a persisted page-specific PDF polygon after reload, then delete only
+  // that region. The original PDF Blob must remain byte-for-byte unchanged.
+  let pdfState = await readV2Storage();
+  const pdfRegionBeforeEdit = pdfState.document.sourceRegions.find(region =>
+    region.assetId === "region-pdf" && region.sourceFrame.kind === "pdf-visible-page" && region.sourceFrame.pageIndex === 1);
+  assert.ok(pdfRegionBeforeEdit, "Reloaded PDF page 2 region must be available for editing");
+  const pdfOverlayAfterReload = v2Page.getByTestId("v2-pdf-region-overlay");
+  await pdfOverlayAfterReload.scrollIntoViewIfNeeded();
+  await v2Page.getByRole("button", { name: /ناحیه 1 · ویرایش/ }).last().click();
+  const pdfVertex = pdfOverlayAfterReload.locator('[data-pdf-region-vertex="0"]');
+  await pdfVertex.scrollIntoViewIfNeeded();
+  const pdfVertexBounds = await pdfVertex.boundingBox();
+  assert.ok(pdfVertexBounds, "Persisted PDF polygon vertices must be editable after reload");
+  await v2Page.mouse.move(pdfVertexBounds.x + pdfVertexBounds.width / 2, pdfVertexBounds.y + pdfVertexBounds.height / 2);
+  await v2Page.mouse.down();
+  await v2Page.mouse.move(pdfVertexBounds.x + pdfVertexBounds.width / 2 + 12,
+    pdfVertexBounds.y + pdfVertexBounds.height / 2 + 8, { steps: 3 });
+  await v2Page.mouse.up();
+  await v2Page.getByRole("button", { name: "ذخیره تغییرات ناحیه" }).last().click();
+  pdfState = await readV2Storage();
+  const pdfRegionAfterEdit = pdfState.document.sourceRegions.find(region => region.id === pdfRegionBeforeEdit.id);
+  assert.ok(pdfRegionAfterEdit, "Editing a PDF source region must retain its stable ID");
+  assert.notDeepEqual(pdfRegionAfterEdit.polygon, pdfRegionBeforeEdit.polygon,
+    "Dragging a PDF source vertex must update the normalized polygon");
+  assert.equal(pdfState.document.revision.parentRevisionId, pdfState.document.revision.number > 1
+    ? pdfState.document.revision.parentRevisionId : undefined);
+  checks.push("v2-pdf-source-regions:reload-edit-drag-preserves-region-id");
+
+  v2Page.once("dialog", dialog => dialog.accept());
+  await v2Page.getByRole("button", { name: "حذف ناحیه", exact: true }).last().click();
+  pdfState = await readV2Storage();
+  assert.equal(pdfState.document.sourceRegions.some(region => region.id === pdfRegionBeforeEdit.id), false,
+    "Deleting page 2 source region must remove only the selected metadata record");
+  assert.equal(pdfState.document.sourceRegions.filter(region =>
+    region.assetId === "region-pdf" && region.sourceFrame.kind === "pdf-visible-page").length, 1,
+  "The page 1 PDF source region must remain after deleting page 2 region");
+  const pdfBlobAfterDelete = await v2Page.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("civil-input-workspaces", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const blob = await new Promise((resolve, reject) => {
+      const transaction = db.transaction("assets", "readonly");
+      const request = transaction.objectStore("assets").get("region-pdf");
+      request.onsuccess = () => resolve(request.result?.blob ?? null);
+      request.onerror = () => reject(request.error);
+    });
+    db.close();
+    return blob ? { type: blob.type, size: blob.size, bytes: Array.from(new Uint8Array(await blob.arrayBuffer())) } : null;
+  });
+  assert.deepEqual(pdfBlobAfterDelete, pdfBlobBefore, "Deleting a PDF region must preserve the original PDF Blob");
+  checks.push("v2-pdf-source-regions:delete-page-region-preserves-other-pages-and-original-blob");
+
   const afterRegions = await readV2Storage();
 
   // An aborted WORKSPACES transaction must not commit a group rename or editor history.
