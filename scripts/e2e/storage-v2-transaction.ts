@@ -320,6 +320,8 @@ async function run(): Promise<Record<string, unknown>> {
 
   // A subsequent V2-only operation must use the same revision-aware FIFO
   // coordinator and update metadata atomically without touching original assets.
+  const stalePersistence = createInputWorkspacePersistence();
+  await stalePersistence.load(); // Snapshot the pre-operation revision to simulate another tab.
   const subsequent = await persistence.runV2Operation({
     workspaceId: initialDocument.metadata.id,
     operation: { type: "set-z-order", itemIds: ["item-first", "item-second"] },
@@ -336,7 +338,7 @@ async function run(): Promise<Record<string, unknown>> {
 
   let staleV2OperationRejected = false;
   try {
-    await persistence.runV2Operation({
+    await stalePersistence.runV2Operation({
       workspaceId: initialDocument.metadata.id,
       operation: { type: "set-z-order", itemIds: ["item-second", "item-first"] },
       operationOptions: {
