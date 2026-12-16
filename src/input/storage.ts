@@ -401,22 +401,29 @@ export async function saveInputWorkspaceAny(
       throw cause;
     }
 
-    // Reconcile writes against committed metadata. This also removes partial
-    // OPFS files left by a failed write that safely fell back to IndexedDB.
-    const committedAssets = await new Promise<StoredInputAsset[]>((resolve, reject) => {
-      const transaction = db.transaction([ASSETS], "readonly");
-      const request = transaction.objectStore(ASSETS).index("workspaceId")
-        .getAll(IDBKeyRange.only(document.metadata.id));
-      let records: StoredInputAsset[] = [];
-      request.onsuccess = () => { records = request.result as StoredInputAsset[]; };
-      request.onerror = () => reject(request.error ?? new Error("Could not reconcile committed OPFS assets."));
-      transaction.oncomplete = () => resolve(records);
-      transaction.onerror = () => reject(transaction.error ?? new Error("Could not reconcile committed OPFS assets."));
-      transaction.onabort = () => reject(transaction.error ?? new Error("OPFS reconciliation was aborted."));
-    });
-    const committedOpfsIds = new Set(committedAssets.filter(asset => asset.storage === "opfs").map(asset => asset.id));
-    for (const id of newlyWrittenOpfsIds) {
-      if (!committedOpfsIds.has(id)) await removeOpfsAsset(id);
+    try {
+      // Reconcile writes against committed metadata. This also removes partial
+      // OPFS files left by a failed write that safely fell back to IndexedDB.
+      const committedAssets = await new Promise<StoredInputAsset[]>((resolve, reject) => {
+        const transaction = db.transaction([ASSETS], "readonly");
+        const request = transaction.objectStore(ASSETS).index("workspaceId")
+          .getAll(IDBKeyRange.only(document.metadata.id));
+        let records: StoredInputAsset[] = [];
+        request.onsuccess = () => { records = request.result as StoredInputAsset[]; };
+        request.onerror = () => reject(request.error ?? new Error("Could not reconcile committed OPFS assets."));
+        transaction.oncomplete = () => resolve(records);
+        transaction.onerror = () => reject(transaction.error ?? new Error("Could not reconcile committed OPFS assets."));
+        transaction.onabort = () => reject(transaction.error ?? new Error("OPFS reconciliation was aborted."));
+      });
+      const committedOpfsIds = new Set(committedAssets.filter(asset => asset.storage === "opfs").map(asset => asset.id));
+      for (const id of newlyWrittenOpfsIds) {
+        if (!committedOpfsIds.has(id)) await removeOpfsAsset(id);
+      }
+  
+  
+    } catch {
+      // The metadata commit already succeeded; cleanup failure must not mark
+      // the saved workspace as failed or risk deleting a referenced asset.
     }
 
     // Remove OPFS bytes only after the metadata transaction has committed.
