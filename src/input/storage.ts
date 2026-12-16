@@ -275,6 +275,7 @@ export async function saveInputWorkspaceAny(
     });
     const existingById = new Map(existingAssets.map(asset => [asset.id, asset]));
     const recordsToWrite: StoredInputAsset[] = [];
+    const newlyWrittenOpfsIds: string[] = [];
 
     for (const asset of document.assets) {
       const existing = existingById.get(asset.id);
@@ -304,6 +305,7 @@ export async function saveInputWorkspaceAny(
         // The fallback is still valid and preserves the original bytes.
         storedInOpfs = false;
       }
+      if (storedInOpfs && existing?.storage !== "opfs") newlyWrittenOpfsIds.push(asset.id);
 
       // Keep an unchanged legacy/IndexedDB asset in place when OPFS is
       // unavailable. A metadata-only edit must never rewrite the same Blob.
@@ -323,7 +325,9 @@ export async function saveInputWorkspaceAny(
       if (!storedInOpfs) knownAssetBlobs.set(blob, asset.id);
     }
 
-    const obsoleteOpfsIds = await new Promise<string[]>((resolve, reject) => {
+    let obsoleteOpfsIds: string[];
+    try {
+      obsoleteOpfsIds = await new Promise<string[]>((resolve, reject) => {
       const transaction = db.transaction([WORKSPACES, ASSETS], "readwrite");
       const workspaceStore = transaction.objectStore(WORKSPACES);
       const assetStore = transaction.objectStore(ASSETS);
@@ -370,7 +374,31 @@ export async function saveInputWorkspaceAny(
       transaction.onerror = () => {
         // onabort owns the final rejection to avoid reporting a transient request error.
       };
-    });
+      });
+    } catch (cause) {
+      // If the metadata commit failed after OPFS writes, remove only files that
+      // are still unreferenced. A concurrent tab's committed file is preserved.
+      try {
+        const committedAssets = await new Promise<StoredInputAsset[]>((resolve, reject) => {
+          const transaction = db.transaction([ASSETS], "readonly");
+          const request = transaction.objectStore(ASSETS).index("workspaceId")
+            .getAll(IDBKeyRange.only(document.metadata.id));
+          let records: StoredInputAsset[] = [];
+          request.onsuccess = () => { records = request.result as StoredInputAsset[]; };
+          request.onerror = () => reject(request.error ?? new Error("Could not reconcile OPFS assets."));
+          transaction.oncomplete = () => resolve(records);
+          transaction.onerror = () => reject(transaction.error ?? new Error("Could not reconcile OPFS assets."));
+          transaction.onabort = () => reject(transaction.error ?? new Error("OPFS reconciliation was aborted."));
+        });
+        const committedOpfsIds = new Set(committedAssets.filter(asset => asset.storage === "opfs").map(asset => asset.id));
+        for (const id of newlyWrittenOpfsIds) {
+          if (!committedOpfsIds.has(id)) await removeOpfsAsset(id);
+        }
+      } catch {
+        // Keep any uncertain file rather than risk deleting a concurrent save.
+      }
+      throw cause;
+    }
 
     // Remove OPFS bytes only after the metadata transaction has committed.
     for (const id of obsoleteOpfsIds) await removeOpfsAsset(id);
