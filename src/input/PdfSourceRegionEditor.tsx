@@ -126,6 +126,13 @@ export default function PdfSourceRegionEditor({
     region.sourceFrame.kind === "pdf-visible-page" && region.sourceFrame.pageIndex === pageIndex);
   const selectedRegion = pageRegions.find(region => region.id === selectedRegionId) ?? null;
 
+  useEffect(() => {
+    if (selectedRegionId && !regions.some(region => region.id === selectedRegionId)) {
+      setDraft([]);
+      onSelectRegion(null);
+    }
+  }, [regions, selectedRegionId]);
+
   function pointFromEvent(event: ReactPointerEvent<SVGSVGElement>) {
     const svg = overlayRef.current;
     if (!svg || !prepared) return null;
