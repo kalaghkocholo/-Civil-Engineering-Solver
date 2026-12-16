@@ -667,7 +667,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
       <header className="input-header">
         <button className="input-back" onClick={onBack}><ArrowLeft size={17} /> بازگشت</button>
         <div className="input-heading"><strong>فضای آزاد ورود مسئله</strong><span>ترسیم، دست‌نویس، متن و فایل‌ها در یک صفحه</span></div>
-        <div className={`input-save-state ${saveState}`}><span />{statusLabel}</div>
+        <div className={`input-save-state ${saveState}`} title={error || undefined}><span />{statusLabel}</div>
       </header>
 
       <section className="input-intro">
