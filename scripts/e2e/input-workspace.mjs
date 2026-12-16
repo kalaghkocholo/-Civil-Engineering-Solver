@@ -305,6 +305,44 @@ try {
   checks.push("storage:v2-loads-in-native-readonly-mode-without-mutating-document-or-blob");
   await v2Context.close();
 
+  // A just-created edit must be committed before leaving, even while the 650 ms
+  // autosave debounce is still pending. Reopen in the same isolated profile.
+  const backFlushContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const backFlushPage = await backFlushContext.newPage();
+  await backFlushPage.goto(baseUrl, { waitUntil: "networkidle" });
+  await backFlushPage.getByRole("button", { name: /ورود مسئله آزاد/ }).click();
+  await backFlushPage.getByRole("heading", { name: "صورت مسئله را آزادانه وارد کنید", exact: true })
+    .waitFor({ state: "visible", timeout: 20000 });
+  await backFlushPage.getByRole("button", { name: "متن", exact: true }).click();
+  await backFlushPage.locator("svg.input-canvas").click({ position: { x: 180, y: 180 } });
+  await backFlushPage.getByLabel("متن یا مقدار موردنظر", { exact: true }).fill("saved before leaving");
+  await backFlushPage.getByRole("button", { name: /درج در صفحه/ }).click();
+  await backFlushPage.locator("svg.input-canvas text").filter({ hasText: "saved before leaving" }).waitFor({ state: "visible" });
+  await backFlushPage.locator(".input-back").click();
+  await backFlushPage.getByRole("button", { name: /ورود مسئله آزاد/ }).waitFor({ state: "visible" });
+  await backFlushPage.getByRole("button", { name: /ورود مسئله آزاد/ }).click();
+  await backFlushPage.locator("svg.input-canvas text").filter({ hasText: "saved before leaving" })
+    .waitFor({ state: "visible", timeout: 15000 });
+  const backFlushDocument = await backFlushPage.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("civil-input-workspaces", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const document = await new Promise((resolve, reject) => {
+      const transaction = db.transaction("workspaces", "readonly");
+      const request = transaction.objectStore("workspaces").getAll();
+      request.onsuccess = () => resolve(request.result[0]);
+      request.onerror = () => reject(request.error);
+    });
+    db.close();
+    return document;
+  });
+  assert.ok(backFlushDocument.items.some(item => item.kind === "text" && item.text === "saved before leaving"),
+    "Leaving immediately after an edit must flush the debounced edit to IndexedDB");
+  checks.push("storage:back-navigation-flushes-pending-debounced-edit");
+  await backFlushContext.close();
+
   await openInputWorkspace();
 
   const storagePanel = page.getByRole("region", { name: "وضعیت فضای ذخیره‌سازی" });
