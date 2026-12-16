@@ -189,7 +189,7 @@
 .input-v2-pdf-page-control span{color:#91a6b1;font-size:10px;white-space:nowrap}
 .input-v2-pdf-frame{position:relative;width:100%;margin:12px 0;border:1px solid #49636b;border-radius:7px;overflow:hidden;background:#0d1b24}
 .input-v2-pdf-frame canvas{display:block;width:100%;height:auto}
-.input-v2-pdf-frame svg{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.input-v2-pdf-frame svg{position:absolute;inset:0;z-index:2;display:block;width:100%;height:100%;touch-action:none;pointer-events:all;cursor:crosshair}
 
 .input-v2-source-region-list,.input-v2-source-actions{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}
 .input-v2-source-region-list button,.input-v2-source-actions button{border:1px solid #527f73;background:#21483f;color:#e0f2ec;border-radius:5px;padding:8px 10px;font:inherit;font-size:10px;cursor:pointer}
