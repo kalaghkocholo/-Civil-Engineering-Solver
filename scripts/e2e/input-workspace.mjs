@@ -130,6 +130,29 @@ try {
         regionImageBlob = await new Promise((resolve, reject) => canvas.toBlob(blob =>
           blob ? resolve(blob) : reject(new Error("Could not encode source-region PNG fixture")), "image/png"));
       }
+      let regionPdfBlob = null;
+      if (value.assets.some(asset => asset.id === "region-pdf")) {
+        const stream = content => `<< /Length ${content.length} >>\\nstream\\n${content}\\nendstream`;
+        const objects = [
+          "<< /Type /Catalog /Pages 2 0 R >>",
+          "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>",
+          "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << >> /Contents 4 0 R >>",
+          stream("q 0.93 0.95 0.97 rg 0 0 300 200 re f 0.1 0.25 0.4 rg 30 30 240 140 re f Q"),
+          "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /CropBox [20 10 280 190] /Rotate 90 /Resources << >> /Contents 6 0 R >>",
+          stream("q 0.95 0.9 0.8 rg 20 10 260 180 re f 0.2 0.3 0.5 RG 2 w 30 20 m 260 170 l S Q")
+        ];
+        let pdf = "%PDF-1.7\\n";
+        const offsets = [0];
+        for (let index = 0; index < objects.length; index += 1) {
+          offsets.push(new TextEncoder().encode(pdf).length);
+          pdf += `${index + 1} 0 obj\\n${objects[index]}\\nendobj\\n`;
+        }
+        const xrefOffset = new TextEncoder().encode(pdf).length;
+        pdf += `xref\\n0 ${objects.length + 1}\\n0000000000 65535 f \\n`;
+        for (const offset of offsets.slice(1)) pdf += `${String(offset).padStart(10, "0")} 00000 n \\n`;
+        pdf += `trailer\\n<< /Size ${objects.length + 1} /Root 1 0 R >>\\nstartxref\\n${xrefOffset}\\n%%EOF`;
+        regionPdfBlob = new Blob([pdf], { type: "application/pdf" });
+      }
       await new Promise((resolve, reject) => {
         const transaction = db.transaction(["workspaces", "assets"], "readwrite");
         transaction.objectStore("workspaces").put(value);
@@ -147,6 +170,15 @@ try {
             fileName: "region-source.png",
             mimeType: "image/png",
             blob: regionImageBlob
+          });
+        }
+        if (regionPdfBlob) {
+          transaction.objectStore("assets").put({
+            id: "region-pdf",
+            workspaceId: value.metadata.id,
+            fileName: "source-pages.pdf",
+            mimeType: "application/pdf",
+            blob: regionPdfBlob
           });
         }
         transaction.oncomplete = resolve;
@@ -328,6 +360,15 @@ try {
         acquisition: "file-picker",
         createdAt: "2026-12-16T00:00:05.000Z",
         pixelSize: { width: 240, height: 120 }
+      },
+      {
+        id: "region-pdf",
+        fileName: "source-pages.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: 1200,
+        acquisition: "file-picker",
+        createdAt: "2026-12-16T00:00:06.000Z",
+        pageCount: 2
       }
     ],
     zOrder: ["compatibility-text", "compatibility-text-2", "compatibility-text-3"],
@@ -673,6 +714,136 @@ try {
   });
   assert.deepEqual(sourceBlobAfterDelete, sourceBlobBefore);
   checks.push("v2-source-regions:delete-removes-metadata-only-and-preserves-original-blob");
+
+  // D6-B: render real local PDF pages, preserve rotation/crop geometry, and
+  // persist independent normalized regions for separate pages.
+  const pdfBlobBefore = await v2Page.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("civil-input-workspaces", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const blob = await new Promise((resolve, reject) => {
+      const transaction = db.transaction("assets", "readonly");
+      const request = transaction.objectStore("assets").get("region-pdf");
+      request.onsuccess = () => resolve(request.result?.blob ?? null);
+      request.onerror = () => reject(request.error);
+    });
+    db.close();
+    if (!blob) throw new Error("PDF source Blob fixture is missing");
+    return { type: blob.type, size: blob.size, bytes: Array.from(new Uint8Array(await blob.arrayBuffer())) };
+  });
+  await v2Page.getByLabel("سند PDF مرجع", { exact: true }).selectOption("region-pdf");
+  const pdfCanvas = v2Page.getByTestId("v2-pdf-page-canvas");
+  await pdfCanvas.waitFor({ state: "visible", timeout: 30000 });
+  await v2Page.waitForFunction(() => {
+    const canvas = document.querySelector('[data-testid="v2-pdf-page-canvas"]');
+    return canvas instanceof HTMLCanvasElement && canvas.width > 0 && canvas.height > 0;
+  }, { timeout: 30000 });
+  const firstPdfSize = await pdfCanvas.evaluate(canvas => ({ width: canvas.width, height: canvas.height }));
+  assert.ok(firstPdfSize.width > 0 && firstPdfSize.height > 0, "PDF page 1 must render into a canvas");
+  checks.push("v2-pdf-source-regions:real-pdf-first-page-renders");
+
+  await v2Page.getByLabel("صفحهٔ PDF", { exact: true }).selectOption("1");
+  await v2Page.waitForFunction(() => {
+    const canvas = document.querySelector('[data-testid="v2-pdf-page-canvas"]');
+    return canvas instanceof HTMLCanvasElement && canvas.width > 0 && canvas.height > 0;
+  }, { timeout: 30000 });
+  const secondPdfSize = await pdfCanvas.evaluate(canvas => ({ width: canvas.width, height: canvas.height }));
+  assert.ok(secondPdfSize.width > firstPdfSize.height,
+    `Rotated/cropped PDF page should use its effective viewport dimensions: ${JSON.stringify({ firstPdfSize, secondPdfSize })}`);
+  const pdfOverlay = v2Page.getByTestId("v2-pdf-region-overlay");
+  const pdfBounds = await pdfOverlay.boundingBox();
+  assert.ok(pdfBounds, "PDF source-region overlay must be measurable");
+  for (const [x, y] of [[0.12, 0.15], [0.82, 0.16], [0.78, 0.82], [0.16, 0.78]]) {
+    await v2Page.mouse.click(pdfBounds.x + pdfBounds.width * x, pdfBounds.y + pdfBounds.height * y);
+  }
+  await v2Page.getByRole("button", { name: "ذخیره ناحیه جدید" }).last().click();
+  let pdfState = await readV2Storage();
+  const pdfPageTwoRegion = pdfState.document.sourceRegions.find(region =>
+    region.assetId === "region-pdf" && region.sourceFrame.kind === "pdf-visible-page" && region.sourceFrame.pageIndex === 1);
+  assert.ok(pdfPageTwoRegion, "Page 2 region must be persisted against the zero-based second page index");
+  assert.deepEqual(pdfPageTwoRegion.sourceFrame.visibleBox, { x: 20, y: 10, width: 260, height: 180 });
+  assert.equal(pdfPageTwoRegion.sourceFrame.rotationDeg, 90);
+  assert.equal(pdfPageTwoRegion.sourceFrame.normalizedAgainst, "visible-box-after-rotation");
+  assert.equal(pdfPageTwoRegion.polygon.length, 4);
+  checks.push("v2-pdf-source-regions:rotated-cropbox-page-frame-and-region-persist");
+
+  await v2Page.getByLabel("صفحهٔ PDF", { exact: true }).selectOption("0");
+  await v2Page.waitForFunction(() => {
+    const canvas = document.querySelector('[data-testid="v2-pdf-page-canvas"]');
+    return canvas instanceof HTMLCanvasElement && canvas.width > 0 && canvas.height > 0;
+  }, { timeout: 30000 });
+  const pageOneBounds = await pdfOverlay.boundingBox();
+  assert.ok(pageOneBounds, "PDF page 1 overlay must remain available");
+  for (const [x, y] of [[0.2, 0.2], [0.7, 0.2], [0.7, 0.7], [0.2, 0.7]]) {
+    await v2Page.mouse.click(pageOneBounds.x + pageOneBounds.width * x, pageOneBounds.y + pageOneBounds.height * y);
+  }
+  await v2Page.getByRole("button", { name: "ذخیره ناحیه جدید" }).last().click();
+  pdfState = await readV2Storage();
+  assert.equal(pdfState.document.sourceRegions.filter(region =>
+    region.assetId === "region-pdf" && region.sourceFrame.kind === "pdf-visible-page").length, 2,
+  "Two page-specific PDF regions must coexist");
+  assert.ok(pdfState.document.sourceRegions.some(region =>
+    region.assetId === "region-pdf" && region.sourceFrame.kind === "pdf-visible-page" && region.sourceFrame.pageIndex === 0));
+  checks.push("v2-pdf-source-regions:multi-page-regions-remain-page-scoped");
+
+  const pdfRegionsBeforeUndo = pdfState.document.sourceRegions.filter(region => region.assetId === "region-pdf").length;
+  await v2Page.getByRole("button", { name: "واگرد", exact: true }).click();
+  await v2Page.waitForFunction(async expected => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("civil-input-workspaces", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const result = await new Promise((resolve, reject) => {
+      const transaction = db.transaction("workspaces", "readonly");
+      const request = transaction.objectStore("workspaces").get("compatibility-workspace");
+      request.onsuccess = () => resolve(request.result?.sourceRegions?.filter(region => region.assetId === "region-pdf").length);
+      request.onerror = () => reject(request.error);
+    });
+    db.close();
+    return result === expected;
+  }, pdfRegionsBeforeUndo - 1, { timeout: 15000 });
+  await v2Page.getByRole("button", { name: "ازنو", exact: true }).click();
+  await v2Page.waitForFunction(async expected => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("civil-input-workspaces", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const result = await new Promise((resolve, reject) => {
+      const transaction = db.transaction("workspaces", "readonly");
+      const request = transaction.objectStore("workspaces").get("compatibility-workspace");
+      request.onsuccess = () => resolve(request.result?.sourceRegions?.filter(region => region.assetId === "region-pdf").length);
+      request.onerror = () => reject(request.error);
+    });
+    db.close();
+    return result === expected;
+  }, pdfRegionsBeforeUndo, { timeout: 15000 });
+  await v2Page.reload({ waitUntil: "networkidle" });
+  await v2Page.getByRole("button", { name: /ورود مسئله آزاد/ }).click();
+  await v2Page.getByLabel("سند PDF مرجع", { exact: true }).selectOption("region-pdf");
+  await v2Page.getByLabel("صفحهٔ PDF", { exact: true }).selectOption("1");
+  await v2Page.getByTestId("v2-pdf-page-canvas").waitFor({ state: "visible", timeout: 30000 });
+  await v2Page.getByRole("button", { name: /ناحیه 1 · ویرایش/ }).last().waitFor({ state: "visible" });
+  const pdfBlobAfter = await v2Page.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("civil-input-workspaces", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const blob = await new Promise((resolve, reject) => {
+      const transaction = db.transaction("assets", "readonly");
+      const request = transaction.objectStore("assets").get("region-pdf");
+      request.onsuccess = () => resolve(request.result?.blob ?? null);
+      request.onerror = () => reject(request.error);
+    });
+    db.close();
+    return blob ? { type: blob.type, size: blob.size, bytes: Array.from(new Uint8Array(await blob.arrayBuffer())) } : null;
+  });
+  assert.deepEqual(pdfBlobAfter, pdfBlobBefore, "PDF source regions must never rewrite original PDF Blob bytes");
+  checks.push("v2-pdf-source-regions:undo-redo-reload-and-byte-preservation");
 
   const afterRegions = await readV2Storage();
 
