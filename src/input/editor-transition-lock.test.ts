@@ -13,6 +13,7 @@ const idle: InputWorkspaceTransitionActivity = {
   activeResize: false,
   activePinch: false,
   activePointers: 0,
+  hasPendingEditorDraft: false,
 };
 
 describe("input workspace transition lock", () => {
@@ -26,6 +27,7 @@ describe("input workspace transition lock", () => {
       { activeResize: true },
       { activePinch: true },
       { activePointers: 1 },
+      { hasPendingEditorDraft: true },
     ];
 
     for (const activity of activeCases) {
