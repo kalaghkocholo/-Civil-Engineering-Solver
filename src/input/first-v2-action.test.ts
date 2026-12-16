@@ -64,6 +64,7 @@ function harness(overrides: {
   const commitEditorState = vi.fn((next: typeof state) => { state = next; });
   const commitBlobs = vi.fn();
   const run = overrides.run ?? (async input => {
+    await input.flushPendingSave();
     const migrated = migrateInputWorkspaceV1ToV2(snapshot.document, input.migrationOptions);
     return applyInputWorkspaceV2Operation(migrated, input.operation, input.operationOptions);
   });
