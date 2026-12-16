@@ -1270,7 +1270,7 @@ Begin with a read-only audit of `InputWorkspace.tsx`, `editor-state.ts`, `editor
 **Status: IMPLEMENTED / EXACT-HEAD VERIFICATION PENDING.** The V2 history reducer sub-slice from commits `4aef8e9` and `00b7018` is verified (CI run `49727427635` and browser E2E run `49727427632`, both SUCCESS). The following live debounce-flush work is a separate, not-yet-verified slice.
 
 ### Changes committed on main
-- `52af18ecfdef79ed661e24eef58925526b9befe` — added `createInputWorkspacePendingSaveFlusher`, a testable helper that cancels the component debounce, awaits an in-flight save, reads the latest snapshot, and persists only if its revision is not the committed baseline.
+- `52af18ecfdef79ed6613ad65b9744df178c8a58e` — added `createInputWorkspacePendingSaveFlusher`, a testable helper that cancels the component debounce, awaits an in-flight save, reads the latest snapshot, and persists only if its revision is not the committed baseline.
 - `85955aacfbfa0f11242339d255cdf9df4b84a6c2` — added tests for in-flight save waiting, pending debounce save, older in-flight revision followed by a newer snapshot, and failure propagation.
 - `4ec6298d7cca654e53d7e3c115ea1df3a367a133` — wired the helper into `InputWorkspace.tsx`; tracks the actual save promise and latest document/Blob snapshot refs.
 - `166dd74bf22d0735fefe5921b03e3d5b5da77991` — back navigation from the V1 editor now awaits a flush; if saving fails or conflicts, it stays in the editor and displays the error rather than leaving with pending edits.
