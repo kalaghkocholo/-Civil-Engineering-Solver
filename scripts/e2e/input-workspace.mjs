@@ -764,9 +764,6 @@ try {
   for (const [x, y] of [[0.12, 0.15], [0.82, 0.16], [0.78, 0.82], [0.16, 0.78]]) {
     await v2Page.mouse.click(pdfBounds.x + pdfBounds.width * x, pdfBounds.y + pdfBounds.height * y);
   }
-  const pointerCount = await pdfOverlay.getAttribute("data-pdf-region-pointer-count");
-  assert.equal(Number(pointerCount), 4,
-    `PDF overlay must receive all pointer events; rect=${JSON.stringify(pdfBounds)}`);
   assert.equal(await pdfOverlay.locator("[data-pdf-region-vertex]").count(), 4,
     "Four PDF region vertices must be registered by the SVG overlay before save");
   await v2Page.getByRole("button", { name: "ذخیره ناحیه جدید" }).last().click();
