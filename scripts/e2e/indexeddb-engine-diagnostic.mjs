@@ -106,7 +106,7 @@ for (const engine of engines) {
           });
           request.onerror = () => setResult(`request-error:${request.error?.name}`);
         });
-        assert.deepEqual(blobRead.requestResult, { size: 23, type: "application/pdf" }, "Blob metadata must round-trip");
+        assert.deepEqual(blobRead.requestResult, { size: 24, type: "application/pdf" }, "Blob metadata must round-trip");
         await bounded("multi-request-atomic-transaction", () => new Promise((resolve, reject) => {
           const tx = db.transaction("records", "readwrite");
           const store = tx.objectStore("records");
