@@ -101,3 +101,37 @@ export function createInputWorkspacePersistence(
     getExpectedStoredRevisionId: () => expectedStoredRevisionId,
   };
 }
+
+export type PendingInputWorkspaceSaveSnapshot = {
+  document: InputWorkspaceDocumentAny;
+  blobs: Map<string, Blob>;
+};
+
+export type PendingInputWorkspaceSaveFlusherDependencies = {
+  cancelDebounce: () => void;
+  getLatestSnapshot: () => PendingInputWorkspaceSaveSnapshot;
+  getPendingSave: () => Promise<void> | null;
+  getExpectedStoredRevisionId: () => string | null | undefined;
+  save: (document: InputWorkspaceDocumentAny, blobs: Map<string, Blob>) => Promise<void>;
+};
+
+/**
+ * Creates an explicit barrier for a component-owned debounce timer.
+ * It cancels the timer, waits for the latest already-started save, then reads
+ * the newest editor snapshot and persists it if that revision is not committed.
+ * Save failures are deliberately propagated so first-use migration cannot run.
+ */
+export function createInputWorkspacePendingSaveFlusher(
+  dependencies: PendingInputWorkspaceSaveFlusherDependencies,
+): () => Promise<void> {
+  return async () => {
+    dependencies.cancelDebounce();
+    const pending = dependencies.getPendingSave();
+    if (pending) await pending;
+
+    const latest = dependencies.getLatestSnapshot();
+    if (dependencies.getExpectedStoredRevisionId() !== latest.document.revision.id) {
+      await dependencies.save(latest.document, latest.blobs);
+    }
+  };
+}
