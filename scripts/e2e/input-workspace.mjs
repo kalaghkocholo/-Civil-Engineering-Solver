@@ -259,6 +259,18 @@ try {
   await v1Context.close();
 
   const v2Context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  await v2Context.addInitScript(() => {
+    const originalTransaction = IDBDatabase.prototype.transaction;
+    IDBDatabase.prototype.transaction = function (...args) {
+      const transaction = originalTransaction.apply(this, args);
+      const stores = Array.isArray(args[0]) ? args[0] : [args[0]];
+      if (window.__failNextWorkspaceWrite === true && args[1] === "readwrite" && stores.includes("workspaces")) {
+        window.__failNextWorkspaceWrite = false;
+        queueMicrotask(() => { try { transaction.abort(); } catch { /* transaction already completed */ } });
+      }
+      return transaction;
+    };
+  });
   const v2Document = {
     ...compatibilityBase,
     items: [
@@ -270,10 +282,18 @@ try {
         createdAt: "2026-12-16T00:00:03.000Z",
         position: { x: 180, y: 160 },
         text: "second V2 layer"
+      },
+      {
+        id: "compatibility-text-3",
+        kind: "text",
+        sequence: 31,
+        createdAt: "2026-12-16T00:00:04.000Z",
+        position: { x: 280, y: 260 },
+        text: "third V2 layer"
       }
     ],
     schemaVersion: 2,
-    zOrder: ["compatibility-text", "compatibility-text-2"],
+    zOrder: ["compatibility-text", "compatibility-text-2", "compatibility-text-3"],
     groups: [],
     groupMemberships: [],
     sourceRegions: [],
@@ -285,7 +305,7 @@ try {
   await v2Page.goto(baseUrl, { waitUntil: "networkidle" });
   await v2Page.getByRole("button", { name: /ورود مسئله آزاد/ }).click();
   await v2Page.getByText("پروژه با ساختار نسخهٔ ۲ بازیابی شد", { exact: true }).waitFor({ state: "visible" });
-  await v2Page.getByText(/در این مرحله فقط ترتیب لایه‌ها و واگرد\/ازنو فعال است/).waitFor({ state: "visible" });
+  await v2Page.getByText(/ترتیب لایه‌ها، گروه‌بندی اجزا و واگرد\/ازنو فعال‌اند/).waitFor({ state: "visible" });
   assert.equal(await v2Page.locator("svg.input-canvas").count(), 0,
     "A V2 document must not enter the legacy V1 editing canvas");
   assert.equal(await v2Page.getByRole("button", { name: "متن", exact: true }).count(), 0,
@@ -297,6 +317,7 @@ try {
     "Redo must be disabled until a V2 operation has been undone");
   await v2Page.getByTestId("v2-layer-row-compatibility-text").waitFor({ state: "visible" });
   await v2Page.getByTestId("v2-layer-row-compatibility-text-2").waitFor({ state: "visible" });
+  await v2Page.getByTestId("v2-layer-row-compatibility-text-3").waitFor({ state: "visible" });
 
   async function readV2Storage() {
     return v2Page.evaluate(async () => {
@@ -323,7 +344,7 @@ try {
   const v2BeforeEdit = await readV2Storage();
   assert.equal(v2BeforeEdit.document.schemaVersion, 2);
   assert.equal(v2BeforeEdit.document.revision.id, "compatibility-revision-v1");
-  assert.deepEqual(v2BeforeEdit.document.zOrder, ["compatibility-text", "compatibility-text-2"]);
+  assert.deepEqual(v2BeforeEdit.document.zOrder, ["compatibility-text", "compatibility-text-2", "compatibility-text-3"]);
   assert.equal(v2BeforeEdit.assetText, "original-source-bytes");
   checks.push("storage:v2-native-load-does-not-migrate-or-rewrite-original-blob");
 
@@ -342,10 +363,10 @@ try {
       request.onerror = () => reject(request.error);
     });
     db.close();
-    return document?.zOrder?.join(",") === "compatibility-text-2,compatibility-text";
+    return document?.zOrder?.join(",") === "compatibility-text-2,compatibility-text,compatibility-text-3";
   }, null, { timeout: 15000 });
   const v2AfterEdit = await readV2Storage();
-  assert.deepEqual(v2AfterEdit.document.zOrder, ["compatibility-text-2", "compatibility-text"]);
+  assert.deepEqual(v2AfterEdit.document.zOrder, ["compatibility-text-2", "compatibility-text", "compatibility-text-3"]);
   assert.equal(v2AfterEdit.document.revision.parentRevisionId, v2BeforeEdit.document.revision.id);
   assert.equal(v2AfterEdit.document.revision.number, v2BeforeEdit.document.revision.number + 1);
   assert.equal(v2AfterEdit.assetText, "original-source-bytes");
@@ -365,7 +386,7 @@ try {
       request.onerror = () => reject(request.error);
     });
     db.close();
-    return document?.zOrder?.join(",") === "compatibility-text,compatibility-text-2";
+    return document?.zOrder?.join(",") === "compatibility-text,compatibility-text-2,compatibility-text-3";
   }, null, { timeout: 15000 });
   const v2AfterUndo = await readV2Storage();
   assert.equal(v2AfterUndo.document.revision.parentRevisionId, v2AfterEdit.document.revision.id);
@@ -387,7 +408,7 @@ try {
       request.onerror = () => reject(request.error);
     });
     db.close();
-    return document?.zOrder?.join(",") === "compatibility-text-2,compatibility-text";
+    return document?.zOrder?.join(",") === "compatibility-text-2,compatibility-text,compatibility-text-3";
   }, null, { timeout: 15000 });
   const v2AfterRedo = await readV2Storage();
   assert.equal(v2AfterRedo.document.revision.parentRevisionId, v2AfterUndo.document.revision.id);
@@ -400,20 +421,107 @@ try {
   await v2Page.getByText("پروژه با ساختار نسخهٔ ۲ بازیابی شد", { exact: true }).waitFor({ state: "visible" });
   const v2AfterReload = await readV2Storage();
   assert.equal(v2AfterReload.document.revision.id, v2AfterRedo.document.revision.id);
-  assert.deepEqual(v2AfterReload.document.zOrder, ["compatibility-text-2", "compatibility-text"]);
+  assert.deepEqual(v2AfterReload.document.zOrder, ["compatibility-text-2", "compatibility-text", "compatibility-text-3"]);
   assert.equal(v2AfterReload.assetText, "original-source-bytes");
   checks.push("v2-ui:reload-recovers-persisted-layer-order-and-history-head");
 
-  // Simulate a competing tab advancing the stored revision. The rendered
-  // component must show the conflict and must not overwrite the newer record.
-  const competingDocument = {
-    ...v2AfterReload.document,
+  // D5: create, rename, extend and remove memberships through the rendered V2 UI.
+  await v2Page.getByLabel("انتخاب compatibility-text برای گروه").check();
+  await v2Page.getByLabel("انتخاب compatibility-text-2 برای گروه").check();
+  await v2Page.getByLabel("نام گروه جدید").fill("Primary set");
+  await v2Page.getByRole("button", { name: "ایجاد گروه از انتخاب‌ها" }).click();
+  await v2Page.getByRole("button", { name: /Primary set/ }).waitFor({ state: "visible", timeout: 15000 });
+  let groupState = await readV2Storage();
+  assert.equal(groupState.document.groups.length, 1);
+  const primaryGroupId = groupState.document.groups[0].id;
+  assert.equal(groupState.document.groups[0].label, "Primary set");
+  assert.equal(groupState.document.groupMemberships.length, 2);
+  assert.equal(groupState.document.revision.parentRevisionId, v2AfterReload.document.revision.id);
+  assert.equal(groupState.assetText, "original-source-bytes");
+  checks.push("v2-groups:create-persists-group-and-memberships-as-one-revision");
+
+  await v2Page.getByLabel("نام گروه انتخاب‌شده").fill("Core geometry");
+  await v2Page.getByRole("button", { name: "تغییر نام", exact: true }).click();
+  await v2Page.getByRole("button", { name: /Core geometry/ }).waitFor({ state: "visible", timeout: 15000 });
+  groupState = await readV2Storage();
+  assert.equal(groupState.document.groups[0].label, "Core geometry");
+  checks.push("v2-groups:rename-persists-trimmed-label");
+
+  await v2Page.getByLabel("انتخاب compatibility-text-3 برای گروه").check();
+  await v2Page.getByRole("button", { name: "افزودن انتخاب‌ها به گروه" }).click();
+  await v2Page.getByText("عضویت‌های این گروه (3)", { exact: true }).waitFor({ state: "visible", timeout: 15000 });
+  groupState = await readV2Storage();
+  assert.equal(groupState.document.groupMemberships.length, 3);
+  assert.equal(groupState.document.groupMemberships.some(membership => membership.itemId === "compatibility-text-3"), true);
+  checks.push("v2-groups:add-selected-items-in-one-atomic-operation");
+
+  await v2Page.locator('[aria-label^="حذف compatibility-text-3 از گروه"]').click();
+  await v2Page.getByText("عضویت‌های این گروه (2)", { exact: true }).waitFor({ state: "visible", timeout: 15000 });
+  const groupAfterRemove = await readV2Storage();
+  assert.equal(groupAfterRemove.document.groupMemberships.length, 2);
+  assert.equal(groupAfterRemove.document.revision.parentRevisionId, groupState.document.revision.id);
+  checks.push("v2-groups:remove-membership-respects-minimum-size");
+
+  await v2Page.getByRole("button", { name: "واگرد", exact: true }).click();
+  await v2Page.getByText("عضویت‌های این گروه (3)", { exact: true }).waitFor({ state: "visible", timeout: 15000 });
+  const groupAfterUndo = await readV2Storage();
+  assert.equal(groupAfterUndo.document.revision.parentRevisionId, groupAfterRemove.document.revision.id);
+  await v2Page.getByRole("button", { name: "ازنو", exact: true }).click();
+  await v2Page.getByText("عضویت‌های این گروه (2)", { exact: true }).waitFor({ state: "visible", timeout: 15000 });
+  const groupAfterRedo = await readV2Storage();
+  assert.equal(groupAfterRedo.document.revision.parentRevisionId, groupAfterUndo.document.revision.id);
+  assert.equal(groupAfterRedo.assetText, "original-source-bytes");
+  checks.push("v2-groups:undo-redo-persist-membership-as-child-revisions");
+
+  // Create and delete a second group. Deleting a group never deletes its canvas items.
+  await v2Page.getByLabel("انتخاب compatibility-text برای گروه").check();
+  await v2Page.getByLabel("انتخاب compatibility-text-2 برای گروه").check();
+  await v2Page.getByLabel("نام گروه جدید").fill("Temporary group");
+  await v2Page.getByRole("button", { name: "ایجاد گروه از انتخاب‌ها" }).click();
+  await v2Page.getByRole("button", { name: /Temporary group/ }).waitFor({ state: "visible", timeout: 15000 });
+  const beforeGroupDelete = await readV2Storage();
+  assert.equal(beforeGroupDelete.document.groups.length, 2);
+  v2Page.once("dialog", dialog => dialog.accept());
+  await v2Page.getByRole("button", { name: "حذف گروه انتخاب‌شده" }).click();
+  await v2Page.getByTestId(`v2-group-${primaryGroupId}`).waitFor({ state: "visible", timeout: 15000 });
+  const afterGroupDelete = await readV2Storage();
+  assert.equal(afterGroupDelete.document.groups.length, 1);
+  assert.equal(afterGroupDelete.document.groups[0].id, primaryGroupId);
+  assert.equal(afterGroupDelete.document.items.length, 3);
+  assert.equal(afterGroupDelete.assetText, "original-source-bytes");
+  checks.push("v2-groups:delete-removes-only-group-and-membership-records");
+
+  await v2Page.reload({ waitUntil: "networkidle" });
+  await v2Page.getByRole("button", { name: /ورود مسئله آزاد/ }).click();
+  await v2Page.getByText("پروژه با ساختار نسخهٔ ۲ بازیابی شد", { exact: true }).waitFor({ state: "visible" });
+  await v2Page.getByRole("button", { name: /Core geometry/ }).waitFor({ state: "visible" });
+  const groupsAfterReload = await readV2Storage();
+  assert.equal(groupsAfterReload.document.groups.length, 1);
+  assert.equal(groupsAfterReload.document.groups[0].label, "Core geometry");
+  assert.equal(groupsAfterReload.document.groupMemberships.length, 2);
+  assert.equal(groupsAfterReload.assetText, "original-source-bytes");
+  checks.push("v2-groups:reload-recovers-group-memberships-and-original-blob");
+
+  // An aborted WORKSPACES transaction must not commit a group rename or editor history.
+  await v2Page.evaluate(() => { window.__failNextWorkspaceWrite = true; });
+  await v2Page.getByLabel("نام گروه انتخاب‌شده").fill("Failed rename");
+  await v2Page.getByRole("button", { name: "تغییر نام", exact: true }).click();
+  await v2Page.locator(".input-save-state.error").waitFor({ state: "visible", timeout: 15000 });
+  const afterFailedGroupWrite = await readV2Storage();
+  assert.equal(afterFailedGroupWrite.document.groups[0].label, "Core geometry");
+  assert.equal(afterFailedGroupWrite.document.revision.id, groupsAfterReload.document.revision.id);
+  assert.equal(afterFailedGroupWrite.assetText, "original-source-bytes");
+  checks.push("v2-groups:aborted-transaction-rolls-back-document-and-preserves-blob");
+
+  // A stale tab must not overwrite an external group revision.
+  const externalGroupRevision = {
+    ...afterFailedGroupWrite.document,
     revision: {
-      id: "compatibility-revision-external",
-      number: v2AfterReload.document.revision.number + 1,
-      parentRevisionId: v2AfterReload.document.revision.id
+      id: "compatibility-group-external",
+      number: afterFailedGroupWrite.document.revision.number + 1,
+      parentRevisionId: afterFailedGroupWrite.document.revision.id
     },
-    zOrder: ["compatibility-text", "compatibility-text-2"]
+    groups: afterFailedGroupWrite.document.groups.map(group => ({ ...group, label: "External group name" }))
   };
   await v2Page.evaluate(async documentV2 => {
     const db = await new Promise((resolve, reject) => {
@@ -429,16 +537,15 @@ try {
       transaction.onabort = () => reject(transaction.error);
     });
     db.close();
-  }, competingDocument);
-  await v2Page.getByRole("button", { name: "بردن compatibility-text-2 به جلو" }).click();
-  await v2Page.locator(".input-save-state.error").waitFor({ state: "visible", timeout: 15000 });
-  await v2Page.getByText(/نسخهٔ ذخیره‌شدهٔ پروژه در برگهٔ دیگری تغییر کرده است/).waitFor({ state: "visible" });
-  const v2AfterConflict = await readV2Storage();
-  assert.equal(v2AfterConflict.document.revision.id, "compatibility-revision-external",
-    "A stale V2 editor must not overwrite a newer revision from another tab");
-  assert.deepEqual(v2AfterConflict.document.zOrder, ["compatibility-text", "compatibility-text-2"]);
-  assert.equal(v2AfterConflict.assetText, "original-source-bytes");
-  checks.push("v2-ui:cross-tab-conflict-is-visible-and-does-not-overwrite-storage");
+  }, externalGroupRevision);
+  await v2Page.getByLabel("نام گروه انتخاب‌شده").fill("Local stale name");
+  await v2Page.getByRole("button", { name: "تغییر نام", exact: true }).click();
+  await v2Page.getByText(/نسخهٔ ذخیره‌شدهٔ پروژه در برگهٔ دیگری تغییر کرده است/).waitFor({ state: "visible", timeout: 15000 });
+  const afterGroupConflict = await readV2Storage();
+  assert.equal(afterGroupConflict.document.revision.id, "compatibility-group-external");
+  assert.equal(afterGroupConflict.document.groups[0].label, "External group name");
+  assert.equal(afterGroupConflict.assetText, "original-source-bytes");
+  checks.push("v2-groups:cross-tab-conflict-does-not-overwrite-group-state");
   await v2Context.close();
 
   // A just-created edit must be committed before leaving, even while the 650 ms

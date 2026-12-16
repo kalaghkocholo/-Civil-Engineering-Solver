@@ -170,3 +170,32 @@
  .input-v2-layer-list button{padding:7px 6px;font-size:9px}
  .input-v2-layer-label{font-size:10px}
 }
+
+.input-v2-section-title{margin:18px 0 7px;color:#c7e5dc;font-size:13px;font-weight:650}
+.input-v2-help,.input-v2-empty{margin:6px 0 12px;color:#9bb0b9;font-size:10px;line-height:1.8}
+.input-v2-item-select{display:flex;align-items:center;gap:5px;color:#a8c9c0;font-size:9px;white-space:nowrap}
+.input-v2-item-select input{accent-color:#77c9b8;width:15px;height:15px}
+.input-v2-layer-label small{display:block;margin-top:3px;color:#8098a2;font-size:9px}
+.input-v2-groups{margin:18px 0;padding:14px;background:#12242e;border:1px solid #3c5a5c;border-radius:8px}
+.input-v2-create-group,.input-v2-group-edit{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.input-v2-create-group input,.input-v2-group-edit input{flex:1;min-width:150px;padding:9px 10px;border:1px solid #49636b;border-radius:5px;background:#0d1b24;color:#e5edf0;font:inherit;font-size:11px}
+.input-v2-create-group button,.input-v2-group-edit button,.input-v2-members button,.input-v2-delete-group{border:1px solid #527f73;background:#21483f;color:#e0f2ec;border-radius:5px;padding:8px 10px;font:inherit;font-size:10px;cursor:pointer}
+.input-v2-groups button:disabled{opacity:.42;cursor:not-allowed}
+.input-v2-group-list{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}
+.input-v2-group-list button{display:flex;align-items:center;gap:10px;border:1px solid #425d68;background:#172d38;color:#dbe8eb;border-radius:6px;padding:8px 11px;font:inherit;font-size:10px;cursor:pointer}
+.input-v2-group-list button.selected{border-color:#79b9a7;background:#1e443d}
+.input-v2-group-list small{color:#9db7bd;font-size:9px}
+.input-v2-group-detail{margin-top:14px;padding-top:12px;border-top:1px solid #344d56}
+.input-v2-group-detail>label{display:block;color:#a8c9c0;font-size:10px}
+.input-v2-members{list-style:none;padding:0;margin:8px 0;display:flex;flex-direction:column;gap:6px}
+.input-v2-members li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid #334d58;border-radius:5px;background:#10212a;color:#dbe8eb;font-size:10px}
+.input-v2-warning{margin:8px 0;color:#e5c28a;font-size:10px;line-height:1.7}
+.input-v2-delete-group{margin-top:6px;border-color:#865b52;background:#432b2a;color:#ffd2c9}
+@media(max-width:600px){
+ .input-v2-groups{padding:10px}
+ .input-v2-create-group button,.input-v2-group-edit button{flex:1}
+ .input-v2-item-select span{display:none}
+ .input-v2-layer-list li{flex-wrap:wrap}
+ .input-v2-layer-label{flex:1 1 100px}
+ .input-v2-members li{align-items:flex-start}
+}

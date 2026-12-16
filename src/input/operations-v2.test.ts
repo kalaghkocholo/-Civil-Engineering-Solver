@@ -6,7 +6,7 @@ import {
   redoInputWorkspaceV2History,
   undoInputWorkspaceV2History,
 } from "./operations-v2";
-import { migrateInputWorkspaceV1ToV2, type InputWorkspaceDocumentV1 } from "./schema-v2";
+import { migrateInputWorkspaceV1ToV2, validateInputWorkspaceDocumentV2, type InputWorkspaceDocumentV1 } from "./schema-v2";
 
 const baseV1 = (): InputWorkspaceDocumentV1 => ({
   format: "CIVIL_INPUT_WORKSPACE",
@@ -55,24 +55,126 @@ describe("schema-v2 immutable document operations", () => {
     const source = base();
     const grouped = applyInputWorkspaceV2Operation(source, {
       type: "create-group",
-      group: { id: "group-1", label: "Group", createdAt: "2026-12-16T08:03:00.000Z" },
+      group: { id: "group-1", label: "  Group  ", createdAt: "2026-12-16T08:03:00.000Z" },
       memberships: [
         { id: "gm-1", groupId: "group-1", itemId: "item-a", createdAt: "2026-12-16T08:03:00.000Z" },
         { id: "gm-2", groupId: "group-1", itemId: "item-b", createdAt: "2026-12-16T08:03:00.000Z" },
       ],
     }, opts("ops-rev-3"));
     expect(grouped.groupMemberships.map(item => item.itemId)).toEqual(["item-a", "item-b"]);
+    expect(grouped.groups[0].label).toBe("Group");
     expect(grouped.items).toEqual(source.items);
     const deleted = applyInputWorkspaceV2Operation(grouped, { type: "delete-group", groupId: "group-1" }, opts("ops-rev-4"));
     expect(deleted.groups).toEqual([]);
     expect(deleted.groupMemberships).toEqual([]);
   });
 
+  it("renames groups with trimmed non-empty labels and preserves revision lineage", () => {
+    const source = applyInputWorkspaceV2Operation(base(), {
+      type: "create-group",
+      group: { id: "group-rename", label: "Initial", createdAt: "2026-12-16T08:03:00.000Z" },
+      memberships: [
+        { id: "gm-r1", groupId: "group-rename", itemId: "item-a", createdAt: "2026-12-16T08:03:00.000Z" },
+        { id: "gm-r2", groupId: "group-rename", itemId: "item-b", createdAt: "2026-12-16T08:03:00.000Z" },
+      ],
+    }, opts("ops-rev-3"));
+    const renamed = applyInputWorkspaceV2Operation(source, {
+      type: "rename-group", groupId: "group-rename", label: "  Main members  ",
+    }, opts("ops-rev-4"));
+    expect(renamed.groups[0].label).toBe("Main members");
+    expect(renamed.revision).toEqual({ id: "ops-rev-4", number: 4, parentRevisionId: "ops-rev-3" });
+    expect(source.groups[0].label).toBe("Initial");
+    expect(() => applyInputWorkspaceV2Operation(renamed, {
+      type: "rename-group", groupId: "group-rename", label: "   ",
+    }, opts("ops-rev-5"))).toThrow(/1 to 80/);
+    expect(() => applyInputWorkspaceV2Operation(renamed, {
+      type: "rename-group", groupId: "missing", label: "Valid",
+    }, opts("ops-rev-5"))).toThrow(/does not exist/);
+  });
+
+  it("adds multiple selected items to an existing group atomically", () => {
+    const source = applyInputWorkspaceV2Operation(base(), {
+      type: "create-group",
+      group: { id: "group-batch", label: "Batch", createdAt: "2026-12-16T08:03:00.000Z" },
+      memberships: [
+        { id: "gm-b1", groupId: "group-batch", itemId: "item-a", createdAt: "2026-12-16T08:03:00.000Z" },
+        { id: "gm-b2", groupId: "group-batch", itemId: "item-b", createdAt: "2026-12-16T08:03:00.000Z" },
+      ],
+    }, opts("ops-rev-3"));
+    const added = applyInputWorkspaceV2Operation(source, {
+      type: "add-group-memberships", groupId: "group-batch", memberships: [
+        { id: "gm-b3", groupId: "group-batch", itemId: "item-c", createdAt: "2026-12-16T08:04:00.000Z" },
+      ],
+    }, opts("ops-rev-4"));
+    expect(added.groupMemberships).toHaveLength(3);
+    expect(source.groupMemberships).toHaveLength(2);
+    expect(added.revision.parentRevisionId).toBe(source.revision.id);
+  });
+
+  it("blocks group deletion when spatial or provenance records reference it without discarding dependencies", () => {
+    const grouped = applyInputWorkspaceV2Operation(base(), {
+      type: "create-group",
+      group: { id: "group-protected", label: "Protected", createdAt: "2026-12-16T08:03:00.000Z" },
+      memberships: [
+        { id: "gm-p1", groupId: "group-protected", itemId: "item-a", createdAt: "2026-12-16T08:03:00.000Z" },
+        { id: "gm-p2", groupId: "group-protected", itemId: "item-b", createdAt: "2026-12-16T08:03:00.000Z" },
+      ],
+    }, opts("ops-rev-3"));
+    const related = applyInputWorkspaceV2Operation(grouped, {
+      type: "add-spatial-relationship",
+      relationship: {
+        id: "rel-group", type: "contains", from: { kind: "group", id: "group-protected" },
+        to: { kind: "item", id: "item-c" }, createdAt: "2026-12-16T08:04:00.000Z",
+      },
+    }, opts("ops-rev-4"));
+    expect(() => applyInputWorkspaceV2Operation(related, {
+      type: "delete-group", groupId: "group-protected",
+    }, opts("ops-rev-5"))).toThrow(/spatial relationships refer/);
+    expect(related.groups).toHaveLength(1);
+    expect(related.spatialRelationships).toHaveLength(1);
+    const withProvenance = applyInputWorkspaceV2Operation(grouped, {
+      type: "add-provenance",
+      record: {
+        id: "prov-group", entity: { kind: "item", id: "item-c" },
+        source: { kind: "group", id: "group-protected" }, activity: "derived",
+        createdAt: "2026-12-16T08:04:00.000Z",
+      },
+    }, opts("ops-rev-4"));
+    expect(() => applyInputWorkspaceV2Operation(withProvenance, {
+      type: "delete-group", groupId: "group-protected",
+    }, opts("ops-rev-5"))).toThrow(/provenance records refer/);
+  });
+
+  it("rejects empty or overlong new group labels while accepting legacy unnamed groups", () => {
+    const source = base();
+    const legacy = { ...source, groups: [{ id: "legacy-group", createdAt: "2026-12-16T08:03:00.000Z" }],
+      groupMemberships: [
+        { id: "legacy-m1", groupId: "legacy-group", itemId: "item-a", createdAt: "2026-12-16T08:03:00.000Z" },
+        { id: "legacy-m2", groupId: "legacy-group", itemId: "item-b", createdAt: "2026-12-16T08:03:00.000Z" },
+      ] };
+    expect(() => applyInputWorkspaceV2Operation(source, {
+      type: "create-group", group: { id: "blank", label: "   ", createdAt: "2026-12-16T08:03:00.000Z" },
+      memberships: [
+        { id: "blank-m1", groupId: "blank", itemId: "item-a", createdAt: "2026-12-16T08:03:00.000Z" },
+        { id: "blank-m2", groupId: "blank", itemId: "item-b", createdAt: "2026-12-16T08:03:00.000Z" },
+      ],
+    }, opts("ops-rev-3"))).toThrow(/non-empty label/);
+    expect(() => applyInputWorkspaceV2Operation(source, {
+      type: "create-group", group: { id: "long", label: "x".repeat(81), createdAt: "2026-12-16T08:03:00.000Z" },
+      memberships: [
+        { id: "long-m1", groupId: "long", itemId: "item-a", createdAt: "2026-12-16T08:03:00.000Z" },
+        { id: "long-m2", groupId: "long", itemId: "item-b", createdAt: "2026-12-16T08:03:00.000Z" },
+      ],
+    }, opts("ops-rev-3"))).toThrow(/non-empty label/);
+    expect(legacy.groups[0].label).toBeUndefined();
+    expect(validateInputWorkspaceDocumentV2(legacy).filter(issue => issue.severity === "error")).toEqual([]);
+  });
+
   it("allows overlapping group membership and rejects removal that would make a group invalid", () => {
     const source = base();
     const grouped = applyInputWorkspaceV2Operation(source, {
       type: "create-group",
-      group: { id: "group-1", createdAt: "2026-12-16T08:03:00.000Z" },
+      group: { id: "group-1", label: "Group 1", createdAt: "2026-12-16T08:03:00.000Z" },
       memberships: [
         { id: "gm-1", groupId: "group-1", itemId: "item-a", createdAt: "2026-12-16T08:03:00.000Z" },
         { id: "gm-2", groupId: "group-1", itemId: "item-b", createdAt: "2026-12-16T08:03:00.000Z" },
@@ -80,7 +182,7 @@ describe("schema-v2 immutable document operations", () => {
     }, opts("ops-rev-3"));
     const secondGroup = applyInputWorkspaceV2Operation(grouped, {
       type: "create-group",
-      group: { id: "group-2", createdAt: "2026-12-16T08:03:00.000Z" },
+      group: { id: "group-2", label: "Group 2", createdAt: "2026-12-16T08:03:00.000Z" },
       memberships: [
         { id: "gm-3", groupId: "group-2", itemId: "item-a", createdAt: "2026-12-16T08:03:00.000Z" },
         { id: "gm-4", groupId: "group-2", itemId: "item-c", createdAt: "2026-12-16T08:03:00.000Z" },

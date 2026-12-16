@@ -116,6 +116,10 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const [liveStroke, setLiveStroke] = useState<InputStrokeItem | null>(null);
   const [textAnchor, setTextAnchor] = useState<{ x: number; y: number } | null>(null);
   const [textDraft, setTextDraft] = useState("");
+  const [v2SelectedItemIds, setV2SelectedItemIds] = useState<string[]>([]);
+  const [v2NewGroupLabel, setV2NewGroupLabel] = useState("");
+  const [v2SelectedGroupId, setV2SelectedGroupId] = useState<string | null>(null);
+  const [v2GroupLabelDraft, setV2GroupLabelDraft] = useState("");
 
   const [saveState, setSaveState] = useState<"loading" | "saved" | "saving" | "error">("loading");
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -256,8 +260,8 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     }
   }, [acquireTransitionLock, flushPendingSave, loadStatus, commitEditorState, commitBlobs]);
 
-  const runV2EditorAction = useCallback(async (action: InputWorkspaceV2EditorAction): Promise<void> => {
-    if (loadStatus !== "ready") return;
+  const runV2EditorAction = useCallback(async (action: InputWorkspaceV2EditorAction): Promise<boolean> => {
+    if (loadStatus !== "ready") return false;
     try {
       await runInputWorkspaceV2EditorAction(action, {
         acquireTransitionLock,
@@ -268,9 +272,11 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       });
       setSaveState("saved");
       setError("");
+      return true;
     } catch (cause) {
       setSaveState("error");
       setError(cause instanceof Error ? cause.message : "عملیات ویرایش نسخهٔ ۲ انجام نشد.");
+      return false;
     }
   }, [acquireTransitionLock, flushPendingSave, loadStatus, commitEditorState]);
 
@@ -315,6 +321,16 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     });
     return () => { cancelled = true; };
   }, [loadAttempt]);
+
+  useEffect(() => {
+    if (editorState?.mode !== "v2") return;
+    const groups = editorState.history.present.groups;
+    const selected = groups.find(group => group.id === v2SelectedGroupId) ?? groups[0] ?? null;
+    if ((selected?.id ?? null) !== v2SelectedGroupId) {
+      setV2SelectedGroupId(selected?.id ?? null);
+      setV2GroupLabelDraft(selected?.label ?? "");
+    }
+  }, [editorState, v2SelectedGroupId]);
 
   useEffect(() => {
     const next = new Map<string, string>();
@@ -458,6 +474,120 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       operation: { type: "set-z-order", itemIds: currentOrder },
       operationOptions: { revisionId: makeId("revision"), updatedAt: new Date().toISOString() },
     });
+  }
+
+  function toggleV2ItemSelection(itemId: string, checked: boolean) {
+    setV2SelectedItemIds(current => checked
+      ? current.includes(itemId) ? current : [...current, itemId]
+      : current.filter(id => id !== itemId));
+  }
+
+  async function createV2Group() {
+    const current = editorStateRef.current;
+    if (!current || current.mode !== "v2") return;
+    const label = v2NewGroupLabel.trim();
+    const itemIds = [...new Set(v2SelectedItemIds)].filter(id => current.history.present.items.some(item => item.id === id));
+    if (!label || label.length > 80) {
+      setError("نام گروه باید بین ۱ تا ۸۰ نویسهٔ معتبر باشد.");
+      return;
+    }
+    if (itemIds.length < 2) {
+      setError("برای ساخت گروه، دست‌کم دو جزء را انتخاب کنید.");
+      return;
+    }
+    const now = new Date().toISOString();
+    const groupId = makeId("group");
+    const succeeded = await runV2EditorAction({
+      type: "operation",
+      operation: {
+        type: "create-group",
+        group: { id: groupId, label, createdAt: now },
+        memberships: itemIds.map(itemId => ({ id: makeId("membership"), groupId, itemId, createdAt: now })),
+      },
+      operationOptions: { revisionId: makeId("revision"), updatedAt: now },
+    });
+    if (succeeded) {
+      setV2SelectedGroupId(groupId);
+      setV2GroupLabelDraft(label);
+      setV2NewGroupLabel("");
+      setV2SelectedItemIds([]);
+    }
+  }
+
+  async function renameV2Group() {
+    const current = editorStateRef.current;
+    if (!current || current.mode !== "v2") return;
+    const group = current.history.present.groups.find(item => item.id === v2SelectedGroupId);
+    if (!group) return;
+    const now = new Date().toISOString();
+    const succeeded = await runV2EditorAction({
+      type: "operation",
+      operation: { type: "rename-group", groupId: group.id, label: v2GroupLabelDraft },
+      operationOptions: { revisionId: makeId("revision"), updatedAt: now },
+    });
+    if (succeeded) setV2GroupLabelDraft(v2GroupLabelDraft.trim());
+  }
+
+  async function addSelectedV2ItemsToGroup() {
+    const current = editorStateRef.current;
+    if (!current || current.mode !== "v2" || !v2SelectedGroupId) return;
+    const present = current.history.present;
+    const alreadyMember = new Set(present.groupMemberships
+      .filter(membership => membership.groupId === v2SelectedGroupId)
+      .map(membership => membership.itemId));
+    const itemIds = [...new Set(v2SelectedItemIds)].filter(id =>
+      present.items.some(item => item.id === id) && !alreadyMember.has(id));
+    if (itemIds.length === 0) {
+      setError("از میان اجزای انتخاب‌شده، عضو جدیدی برای افزودن به این گروه وجود ندارد.");
+      return;
+    }
+    const now = new Date().toISOString();
+    const succeeded = await runV2EditorAction({
+      type: "operation",
+      operation: {
+        type: "add-group-memberships",
+        groupId: v2SelectedGroupId,
+        memberships: itemIds.map(itemId => ({ id: makeId("membership"), groupId: v2SelectedGroupId!, itemId, createdAt: now })),
+      },
+      operationOptions: { revisionId: makeId("revision"), updatedAt: now },
+    });
+    if (succeeded) setV2SelectedItemIds([]);
+  }
+
+  async function removeV2GroupMember(membershipId: string) {
+    const now = new Date().toISOString();
+    await runV2EditorAction({
+      type: "operation",
+      operation: { type: "remove-group-membership", membershipId },
+      operationOptions: { revisionId: makeId("revision"), updatedAt: now },
+    });
+  }
+
+  async function deleteV2Group(groupId: string) {
+    const current = editorStateRef.current;
+    if (!current || current.mode !== "v2") return;
+    const document = current.history.present;
+    const referenced = document.spatialRelationships.some(relationship =>
+      (relationship.from.kind === "group" && relationship.from.id === groupId)
+      || (relationship.to.kind === "group" && relationship.to.id === groupId))
+      || document.provenance.some(record =>
+        (record.entity.kind === "group" && record.entity.id === groupId)
+        || (record.source.kind === "group" && record.source.id === groupId));
+    if (referenced) {
+      setError("این گروه به رابطهٔ مکانی یا سابقهٔ منشأ داده متصل است؛ تا تعیین تکلیف وابستگی‌ها حذف نمی‌شود.");
+      return;
+    }
+    if (!window.confirm("گروه حذف شود؟ اجزای اصلی صفحه حذف نمی‌شوند؛ فقط گروه و عضویت‌های آن حذف خواهند شد.")) return;
+    const now = new Date().toISOString();
+    const succeeded = await runV2EditorAction({
+      type: "operation",
+      operation: { type: "delete-group", groupId },
+      operationOptions: { revisionId: makeId("revision"), updatedAt: now },
+    });
+    if (succeeded && v2SelectedGroupId === groupId) {
+      setV2SelectedGroupId(null);
+      setV2GroupLabelDraft("");
+    }
   }
 
   function undoV2() {
@@ -920,18 +1050,39 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     const displayItems = [...v2Document.zOrder].reverse()
       .map(itemId => v2Document.items.find(item => item.id === itemId))
       .filter((item): item is InputCanvasItem => item !== undefined);
+    const activeGroup = v2Document.groups.find(group => group.id === v2SelectedGroupId) ?? v2Document.groups[0] ?? null;
+    const activeMemberships = activeGroup
+      ? v2Document.groupMemberships.filter(membership => membership.groupId === activeGroup.id)
+      : [];
+    const activeGroupHasSpatialReferences = activeGroup ? v2Document.spatialRelationships.some(relationship =>
+      (relationship.from.kind === "group" && relationship.from.id === activeGroup.id)
+      || (relationship.to.kind === "group" && relationship.to.id === activeGroup.id)) : false;
+    const activeGroupHasProvenanceReferences = activeGroup ? v2Document.provenance.some(record =>
+      (record.entity.kind === "group" && record.entity.id === activeGroup.id)
+      || (record.source.kind === "group" && record.source.id === activeGroup.id)) : false;
+    const activeGroupIsReferenced = activeGroupHasSpatialReferences || activeGroupHasProvenanceReferences;
+    const itemLabel = (itemId: string) => {
+      const item = v2Document.items.find(candidate => candidate.id === itemId);
+      if (!item) return itemId;
+      return item.kind === "text" ? item.text
+        : item.kind === "asset-placement" ? item.assetId
+        : item.kind === "stroke" ? "دست‌خط یا ترسیم"
+        : "جزء ورودی";
+    };
     return (
       <main className="input-loading input-v2-shell" aria-busy={transitionLocked}>
         <section className="input-load-error-card input-v2-card" aria-label="فضای ورودی نسخه دوم">
           <strong>پروژه با ساختار نسخهٔ ۲ بازیابی شد</strong>
           <p>{v2Document.metadata.title}</p>
-          <p>اطلاعات پروژه بدون مهاجرت یا بازنویسی بارگذاری شده‌اند. در این مرحله فقط ترتیب لایه‌ها و واگرد/ازنو فعال است؛ گروه‌ها، نواحی منبع و روابط مکانی هنوز غیرفعال‌اند.</p>
+          <p>اطلاعات پروژه بدون مهاجرت یا بازنویسی بارگذاری شده‌اند. ترتیب لایه‌ها، گروه‌بندی اجزا و واگرد/ازنو فعال‌اند؛ نواحی منبع و روابط مکانی هنوز غیرفعال‌اند.</p>
           <p>{v2Document.items.length} جزء روی صفحه · {v2Document.assets.length} فایل و تصویر پیوست</p>
           <div className="input-v2-toolbar" aria-label="ابزارهای تاریخچه نسخه دوم">
             <button type="button" onClick={undoV2} disabled={transitionLocked || editorState.history.past.length === 0}>واگرد</button>
             <button type="button" onClick={redoV2} disabled={transitionLocked || editorState.history.future.length === 0}>ازنو</button>
             <span className={`input-save-state ${saveState}`} role="status">{statusLabel}</span>
           </div>
+          <h2 className="input-v2-section-title">اجزای صفحه و انتخاب برای گروه‌بندی</h2>
+          <p className="input-v2-help">یک جزء می‌تواند هم‌زمان عضو چند گروه باشد. انتخاب اجزا فقط عضویت سازمانی ایجاد می‌کند و معنای مهندسی یا اتصال به بار و تکیه‌گاه ندارد.</p>
           <ol className="input-v2-layer-list" aria-label="ترتیب لایه‌ها">
             {displayItems.map(item => {
               const index = v2Document.zOrder.indexOf(item.id);
@@ -939,10 +1090,18 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
                 : item.kind === "asset-placement" ? item.assetId
                 : item.kind === "stroke" ? "دست‌خط یا ترسیم"
                 : "جزء ورودی";
+              const selected = v2SelectedItemIds.includes(item.id);
+              const membershipCount = v2Document.groupMemberships.filter(membership => membership.itemId === item.id).length;
               return (
                 <li key={item.id} data-testid={`v2-layer-row-${item.id}`} data-z-order-index={index}>
+                  <label className="input-v2-item-select">
+                    <input type="checkbox" aria-label={`انتخاب ${item.id} برای گروه`}
+                      checked={selected} disabled={transitionLocked}
+                      onChange={event => toggleV2ItemSelection(item.id, event.target.checked)} />
+                    <span>انتخاب</span>
+                  </label>
                   <span className="input-v2-layer-index">{index + 1}</span>
-                  <span className="input-v2-layer-label">{label}</span>
+                  <span className="input-v2-layer-label">{label}<small>{membershipCount} عضویت گروهی</small></span>
                   <button type="button" onClick={() => moveV2Layer(item.id, 1)}
                     aria-label={`بردن ${item.id} به جلو`} disabled={transitionLocked || index === v2Document.zOrder.length - 1}>جلوتر</button>
                   <button type="button" onClick={() => moveV2Layer(item.id, -1)}
@@ -951,6 +1110,60 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
               );
             })}
           </ol>
+          <section className="input-v2-groups" aria-label="مدیریت گروه‌ها">
+            <h2 className="input-v2-section-title">گروه‌بندی اجزا</h2>
+            <p className="input-v2-help">برای ساخت گروه دست‌کم دو جزء را انتخاب کنید. گروه‌ها مستقل از اجزای اصلی و فایل‌های پیوست ذخیره می‌شوند.</p>
+            <div className="input-v2-create-group">
+              <input aria-label="نام گروه جدید" maxLength={80} value={v2NewGroupLabel} disabled={transitionLocked}
+                onChange={event => setV2NewGroupLabel(event.target.value)} placeholder="مثلاً هندسه تیر یا داده‌های آزمایش" />
+              <button type="button" onClick={() => void createV2Group()}
+                disabled={transitionLocked || v2SelectedItemIds.length < 2 || !v2NewGroupLabel.trim()}>ایجاد گروه از انتخاب‌ها</button>
+            </div>
+            {v2Document.groups.length > 0 ? (
+              <div className="input-v2-group-list" aria-label="فهرست گروه‌ها">
+                {v2Document.groups.map(group => {
+                  const count = v2Document.groupMemberships.filter(membership => membership.groupId === group.id).length;
+                  const isActive = activeGroup?.id === group.id;
+                  return (
+                    <button type="button" key={group.id} data-testid={`v2-group-${group.id}`}
+                      className={isActive ? "selected" : ""} aria-pressed={isActive} disabled={transitionLocked}
+                      onClick={() => { setV2SelectedGroupId(group.id); setV2GroupLabelDraft(group.label ?? ""); }}>
+                      <span>{group.label ?? "گروه قدیمی بدون نام"}</span><small>{count} عضو</small>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : <p className="input-v2-empty">هنوز گروهی ساخته نشده است.</p>}
+            {activeGroup && (
+              <div className="input-v2-group-detail" data-testid={`v2-group-detail-${activeGroup.id}`}>
+                <label htmlFor="v2-group-label">نام گروه انتخاب‌شده</label>
+                <div className="input-v2-group-edit">
+                  <input id="v2-group-label" aria-label="نام گروه انتخاب‌شده" maxLength={80}
+                    value={v2GroupLabelDraft} disabled={transitionLocked} onChange={event => setV2GroupLabelDraft(event.target.value)} />
+                  <button type="button" onClick={() => void renameV2Group()}
+                    disabled={transitionLocked || !v2GroupLabelDraft.trim() || v2GroupLabelDraft.trim() === activeGroup.label}>تغییر نام</button>
+                  <button type="button" onClick={() => void addSelectedV2ItemsToGroup()}
+                    disabled={transitionLocked || v2SelectedItemIds.length === 0}>افزودن انتخاب‌ها به گروه</button>
+                </div>
+                <p className="input-v2-help">عضویت‌های این گروه ({activeMemberships.length})</p>
+                <ul className="input-v2-members">
+                  {activeMemberships.map(membership => (
+                    <li key={membership.id}>
+                      <span>{itemLabel(membership.itemId)}</span>
+                      <button type="button" aria-label={`حذف ${membership.itemId} از گروه ${activeGroup.id}`}
+                        onClick={() => void removeV2GroupMember(membership.id)}
+                        disabled={transitionLocked || activeMemberships.length <= 2}
+                        title={activeMemberships.length <= 2 ? "گروه باید دست‌کم دو عضو داشته باشد" : "حذف عضویت"}>حذف عضویت</button>
+                    </li>
+                  ))}
+                </ul>
+                {activeMemberships.length <= 2 && <p className="input-v2-warning">گروه باید دست‌کم دو عضو داشته باشد؛ برای حذف عضو آخر، گروه را حذف کنید.</p>}
+                {activeGroupIsReferenced && <p className="input-v2-warning">این گروه به رابطهٔ مکانی یا سابقهٔ منشأ داده متصل است و تا تعیین تکلیف وابستگی‌ها قابل حذف نیست.</p>}
+                <button type="button" className="input-v2-delete-group" onClick={() => void deleteV2Group(activeGroup.id)}
+                  disabled={transitionLocked || activeGroupIsReferenced}>حذف گروه انتخاب‌شده</button>
+              </div>
+            )}
+          </section>
           {error && <p className="input-v2-error" role="alert">{error}</p>}
           <button type="button" className="input-load-back" disabled={transitionLocked}
             onClick={() => void handleBackAfterFlush()}>بازگشت</button>

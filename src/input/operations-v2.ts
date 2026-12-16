@@ -95,7 +95,7 @@ export function applyInputWorkspaceV2Operation(
       }
       content = {
         ...document,
-        groups: [...document.groups, operation.group],
+        groups: [...document.groups, { ...operation.group, label }],
         groupMemberships: [...document.groupMemberships, ...operation.memberships],
       };
       break;

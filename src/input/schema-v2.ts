@@ -182,7 +182,7 @@ export function validateInputWorkspaceDocumentV2(value: unknown): InputWorkspace
   if (groups) {
     for (const raw of groups) {
       if (!isRecord(raw) || !isNonEmptyString(raw.id) || !isValidDate(raw.createdAt)
-        || (raw.label !== undefined && typeof raw.label !== "string")) {
+        || (raw.label !== undefined && (typeof raw.label !== "string" || raw.label.trim().length === 0 || raw.label.length > 80))) {
         issue(issues, "INVALID_GROUP", "Each group requires a unique ID and valid creation timestamp.");
         continue;
       }
