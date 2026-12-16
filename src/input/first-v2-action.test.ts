@@ -4,7 +4,10 @@ import {
   getInputWorkspaceEditorDocument,
   reduceInputWorkspaceEditorState,
 } from "./editor-state";
-import { migrateInputWorkspaceV1ToV2, type InputWorkspaceDocumentV1 } from "./schema-v2";
+import { migrateInputWorkspaceV1ToV2, type InputWorkspaceDocumentV1, type InputWorkspaceDocumentV2, type InputWorkspaceMigrationOptionsV1ToV2 } from "./schema-v2";
+import type { InputWorkspaceEditorState } from "./editor-state";
+import type { RunFirstV2ActionInput } from "./editor-persistence";
+import type { InputWorkspaceV2Operation, InputWorkspaceV2OperationOptions } from "./operations-v2";
 import { applyInputWorkspaceV2Operation } from "./operations-v2";
 import { runInputWorkspaceFirstV2Action } from "./first-v2-action";
 
@@ -32,28 +35,22 @@ const v1 = (): InputWorkspaceDocumentV1 => ({
   assets: [],
 });
 
-const migrationOptions = {
+const migrationOptions: InputWorkspaceMigrationOptionsV1ToV2 = {
   revisionId: "first-action-v2-migration",
   updatedAt: "2026-12-16T08:01:00.000Z",
 };
-const operation = { type: "set-z-order" as const, itemIds: ["text-b", "text-a"] };
-const operationOptions = {
+const operation: InputWorkspaceV2Operation = { type: "set-z-order", itemIds: ["text-b", "text-a"] };
+const operationOptions: InputWorkspaceV2OperationOptions = {
   revisionId: "first-action-v2-operation",
   updatedAt: "2026-12-16T08:02:00.000Z",
 };
 
 function harness(overrides: {
   flush?: () => Promise<void>;
-  run?: (input: {
-    workspaceId: string;
-    operation: typeof operation;
-    migrationOptions: typeof migrationOptions;
-    operationOptions: typeof operationOptions;
-    flushPendingSave: () => Promise<void>;
-  }) => Promise<ReturnType<typeof applyInputWorkspaceV2Operation>>;
+  run?: (input: RunFirstV2ActionInput) => Promise<InputWorkspaceDocumentV2>;
   snapshot?: { document: InputWorkspaceDocumentV1; blobs: Map<string, Blob> };
 } = {}) {
-  let state = createInputWorkspaceEditorStateV1(v1());
+  let state: InputWorkspaceEditorState = createInputWorkspaceEditorStateV1(v1());
   let locked = false;
   const blob = new Blob(["original binary bytes"], { type: "application/octet-stream" });
   const snapshot = overrides.snapshot ?? {
@@ -61,7 +58,7 @@ function harness(overrides: {
     blobs: new Map([["asset-original", blob]]),
   };
   const flush = overrides.flush ?? vi.fn(async () => undefined);
-  const commitEditorState = vi.fn((next: typeof state) => { state = next; });
+  const commitEditorState = vi.fn((next: InputWorkspaceEditorState) => { state = next; });
   const commitBlobs = vi.fn();
   const run = overrides.run ?? (async input => {
     await input.flushPendingSave();
