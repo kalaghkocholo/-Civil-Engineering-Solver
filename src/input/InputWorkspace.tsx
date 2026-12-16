@@ -894,6 +894,8 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     }
   }
 
+  const statusLabel = saveState === "loading" ? "در حال بارگذاری" : saveState === "saving" ? "در حال ذخیره" : saveState === "error" ? "ذخیره ناموفق" : "ذخیره‌شده روی دستگاه";
+
   if (loadStatus === "error") {
     return (
       <main className="input-loading input-load-error">
@@ -957,7 +959,6 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     );
   }
 
-  const statusLabel = saveState === "loading" ? "در حال بارگذاری" : saveState === "saving" ? "در حال ذخیره" : saveState === "error" ? "ذخیره ناموفق" : "ذخیره‌شده روی دستگاه";
   const activeStroke = liveStroke;
   const canUndo = editorState?.mode === "v1" && past.length > 0;
   const canRedo = editorState?.mode === "v1" && future.length > 0;
