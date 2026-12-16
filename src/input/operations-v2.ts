@@ -24,8 +24,10 @@ export type InputWorkspaceV2OperationOptions = {
 export type InputWorkspaceV2Operation =
   | { type: "set-z-order"; itemIds: string[] }
   | { type: "create-group"; group: InputCanvasGroupV2; memberships: InputGroupMembershipV2[] }
+  | { type: "rename-group"; groupId: string; label: string }
   | { type: "delete-group"; groupId: string }
   | { type: "add-group-membership"; membership: InputGroupMembershipV2 }
+  | { type: "add-group-memberships"; groupId: string; memberships: InputGroupMembershipV2[] }
   | { type: "remove-group-membership"; membershipId: string }
   | { type: "add-source-region"; region: InputSourceRegionV2 }
   | { type: "update-source-region"; region: InputSourceRegionV2 }
@@ -90,6 +92,10 @@ export function applyInputWorkspaceV2Operation(
       break;
 
     case "create-group": {
+      const label = operation.group.label?.trim();
+      if (!label || label.length > 80) {
+        throw new Error("A new canvas group requires a non-empty label of at most 80 characters.");
+      }
       if (operation.memberships.length < 2) {
         throw new Error("A canvas group must be created with at least two item memberships.");
       }
@@ -101,7 +107,28 @@ export function applyInputWorkspaceV2Operation(
       break;
     }
 
+    case "rename-group": {
+      const group = document.groups.find(item => item.id === operation.groupId);
+      if (!group) throw new Error("Canvas group does not exist.");
+      const label = operation.label.trim();
+      if (!label || label.length > 80) {
+        throw new Error("A group label must contain 1 to 80 non-whitespace characters.");
+      }
+      if (group.label === label) throw new Error("The group already has this label.");
+      content = { ...document, groups: document.groups.map(item => item.id === operation.groupId ? { ...item, label } : item) };
+      break;
+    }
+
     case "delete-group": {
+      if (!document.groups.some(group => group.id === operation.groupId)) {
+        throw new Error("Canvas group does not exist.");
+      }
+      const isReferencedByRelationship = document.spatialRelationships.some(relationship =>
+        endpointMatches(relationship.from, "group", operation.groupId)
+        || endpointMatches(relationship.to, "group", operation.groupId));
+      if (isReferencedByRelationship) {
+        throw new Error("Cannot delete a group while spatial relationships refer to it.");
+      }
       const isReferencedByProvenance = document.provenance.some(record =>
         endpointMatches(record.entity, "group", operation.groupId)
         || endpointMatches(record.source, "group", operation.groupId));
@@ -112,9 +139,6 @@ export function applyInputWorkspaceV2Operation(
         ...document,
         groups: document.groups.filter(group => group.id !== operation.groupId),
         groupMemberships: document.groupMemberships.filter(item => item.groupId !== operation.groupId),
-        spatialRelationships: document.spatialRelationships.filter(relationship =>
-          !endpointMatches(relationship.from, "group", operation.groupId)
-          && !endpointMatches(relationship.to, "group", operation.groupId)),
       };
       break;
     }
@@ -125,6 +149,17 @@ export function applyInputWorkspaceV2Operation(
         groupMemberships: [...document.groupMemberships, operation.membership],
       };
       break;
+
+    case "add-group-memberships": {
+      if (!document.groups.some(group => group.id === operation.groupId)) {
+        throw new Error("Canvas group does not exist.");
+      }
+      if (operation.memberships.length === 0 || operation.memberships.some(item => item.groupId !== operation.groupId)) {
+        throw new Error("Add-group-memberships requires one or more memberships for the selected group.");
+      }
+      content = { ...document, groupMemberships: [...document.groupMemberships, ...operation.memberships] };
+      break;
+    }
 
     case "remove-group-membership": {
       const membership = document.groupMemberships.find(item => item.id === operation.membershipId);

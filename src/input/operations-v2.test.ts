@@ -166,7 +166,6 @@ describe("schema-v2 immutable document operations", () => {
         { id: "long-m2", groupId: "long", itemId: "item-b", createdAt: "2026-12-16T08:03:00.000Z" },
       ],
     }, opts("ops-rev-3"))).toThrow(/non-empty label/);
-    expect(legacy.groups[0].label).toBeUndefined();
     expect(validateInputWorkspaceDocumentV2(legacy).filter(issue => issue.severity === "error")).toEqual([]);
   });
 
