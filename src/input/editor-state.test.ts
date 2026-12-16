@@ -96,6 +96,46 @@ describe("discriminated input workspace editor state", () => {
     expect(committed.history.present.schemaVersion).toBe(2);
   });
 
+
+  it("undoes and redoes V1 snapshots as new revisions", () => {
+    const first = baseV1();
+    const second: InputWorkspaceDocumentV1 = {
+      ...first,
+      metadata: { ...first.metadata, title: "Edited" },
+      revision: { id: "editor-v1-r2", number: 2, parentRevisionId: first.revision.id },
+    };
+    const committed = reduceInputWorkspaceEditorState(
+      createInputWorkspaceEditorStateV1(first),
+      { type: "commit-v1", document: second },
+    );
+    const undone = reduceInputWorkspaceEditorState(committed, {
+      type: "undo-v1",
+      revisionId: "editor-v1-undo-r3",
+      updatedAt: "2026-12-16T08:03:00.000Z",
+    });
+    expect(undone.mode).toBe("v1");
+    if (undone.mode !== "v1") throw new Error("Expected V1 state.");
+    expect(undone.document.metadata.title).toBe("Editor state");
+    expect(undone.document.revision).toEqual({
+      id: "editor-v1-undo-r3", number: 3, parentRevisionId: second.revision.id,
+    });
+    expect(undone.future).toEqual([second]);
+
+    const redone = reduceInputWorkspaceEditorState(undone, {
+      type: "redo-v1",
+      revisionId: "editor-v1-redo-r4",
+      updatedAt: "2026-12-16T08:04:00.000Z",
+    });
+    expect(redone.mode).toBe("v1");
+    if (redone.mode !== "v1") throw new Error("Expected V1 state.");
+    expect(redone.document.metadata.title).toBe("Edited");
+    expect(redone.document.revision).toEqual({
+      id: "editor-v1-redo-r4", number: 4, parentRevisionId: undone.document.revision.id,
+    });
+    expect(redone.past).toEqual([undone.document]);
+    expect(redone.future).toEqual([]);
+  });
+
   it("rejects a V2 commit in V1 mode and leaves the original state unchanged", () => {
     const state = createInputWorkspaceEditorStateV1(baseV1());
     const v2 = baseV2();
