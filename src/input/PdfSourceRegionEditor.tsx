@@ -79,29 +79,47 @@ export default function PdfSourceRegionEditor({
   useEffect(() => {
     if (!pdfDocument) return;
     let active = true;
-    let renderTask: ReturnType<typeof startPdfPageRender> | null = null;
     setLoading(true);
     setError("");
     setPrepared(null);
     void preparePdfPage(pdfDocument, pageIndex).then(result => {
-      if (!active) return;
-      setPrepared(result);
-      const canvas = canvasRef.current;
-      if (!canvas) throw new Error("سطح نمایش PDF آماده نیست.");
-      renderTask = startPdfPageRender(result, canvas);
-      return renderTask.promise;
-    }).then(() => {
-      if (active) setLoading(false);
+      if (active) setPrepared(result);
     }).catch(reason => {
-      if (!active || (reason instanceof Error && reason.name === "RenderingCancelledException")) return;
+      if (!active) return;
       setLoading(false);
-      setError(reason instanceof Error ? reason.message : "رندر صفحه PDF ناموفق بود.");
+      setError(reason instanceof Error ? reason.message : "آماده‌سازی صفحه PDF ناموفق بود.");
     });
+    return () => { active = false; };
+  }, [pdfDocument, pageIndex]);
+
+  useEffect(() => {
+    if (!prepared) return;
+    let active = true;
+    let renderTask: ReturnType<typeof startPdfPageRender> | null = null;
+    const canvas = canvasRef.current;
+    if (!canvas) {
+      setLoading(false);
+      setError("سطح نمایش PDF آماده نیست.");
+      return;
+    }
+    try {
+      renderTask = startPdfPageRender(prepared, canvas);
+      void renderTask.promise.then(() => {
+        if (active) setLoading(false);
+      }).catch(reason => {
+        if (!active || (reason instanceof Error && reason.name === "RenderingCancelledException")) return;
+        setLoading(false);
+        setError(reason instanceof Error ? reason.message : "رندر صفحه PDF ناموفق بود.");
+      });
+    } catch (reason) {
+      setLoading(false);
+      setError(reason instanceof Error ? reason.message : "شروع رندر صفحه PDF ناموفق بود.");
+    }
     return () => {
       active = false;
       try { renderTask?.cancel(); } catch { /* render task may already be settled */ }
     };
-  }, [pdfDocument, pageIndex]);
+  }, [prepared]);
 
   const pageRegions = regions.filter(region =>
     region.sourceFrame.kind === "pdf-visible-page" && region.sourceFrame.pageIndex === pageIndex);
