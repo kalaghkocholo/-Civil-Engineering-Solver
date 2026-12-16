@@ -57,11 +57,19 @@ async function addCanvasText(text, x, y = 150) {
 }
 
 async function waitForLocalSave() {
-  await page.locator(".input-save-state.saving").waitFor({ state: "visible", timeout: 10000 });
+  const status = page.locator(".input-header .input-save-state");
+  await status.waitFor({ state: "visible", timeout: 10000 });
+  await page.waitForFunction(() => {
+    const current = document.querySelector(".input-header .input-save-state");
+    return current && ["saving", "saved", "error"].some(state => current.classList.contains(state));
+  }, { timeout: 10000 });
+  if (await status.evaluate(element => element.classList.contains("saved"))) return;
   try {
+    if (await status.evaluate(element => element.classList.contains("error"))) {
+      throw new Error("Local save entered the error state");
+    }
     await page.getByText("ذخیره‌شده روی دستگاه", { exact: false }).waitFor({ state: "visible", timeout: 15000 });
   } catch (cause) {
-    const status = page.locator(".input-save-state");
     const detail = await status.getAttribute("title");
     const storageDiagnostic = await Promise.race([
       page.evaluate(async () => {
