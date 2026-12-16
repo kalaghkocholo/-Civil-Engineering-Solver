@@ -1293,3 +1293,17 @@ Begin with a read-only audit of `InputWorkspace.tsx`, `editor-state.ts`, `editor
 3. On failure, leave the editor in V1 mode and preserve the stored V1 baseline; no partial in-memory migration.
 4. Add unit and browser tests for flush failure, save failure, cross-tab conflict, successful first migration+operation, undo of the first operation, reload into native V2, and preservation of original Blob bytes.
 5. Keep V2 controls hidden until these tests pass. No multi-select/group/z-order controls yet; no solver/FEM changes, no deployment, and no new branch.
+
+
+## INPUT-02C1-C — pending-save flush assertion correction (2026-12-16)
+
+**Status: TEST EXPECTATION CORRECTED / EXACT-HEAD VERIFICATION IN PROGRESS. Do not mark the component flush barrier verified yet.**
+
+- The prior general CI run [49728630675](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49728630675) failed in exactly two assertions in `src/input/editor-persistence.test.ts`; TypeScript validation passed and 910 tests passed with 11 skipped.
+- Failure diagnosis: the flusher intentionally performs a second `cancelDebounce` + `getLatestSnapshot` observation after a successful save, to detect an edit that arrived while the save was in flight. Two tests asserted only the initial snapshot and save and omitted this final verification observation.
+- Corrected only those two expected event sequences in commit [c613757dece27963c18e6e260e19272b31125d3e](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/c613757dece27963c18e6e260e19272b31125d3e). No production code changed in this correction.
+- Exact-head CI run [49739038359](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49739038359): TypeScript validation **SUCCESS**; unit/integration tests **IN PROGRESS** at this update; Production bundle pending.
+- Exact-head Product browser E2E run [49739038285](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49739038285): **SUCCESS**. Production build, product browser checks, freeform-input browser checks, V2 IndexedDB transaction harness and evidence upload completed successfully.
+- Do not mark the flush-barrier slice verified until the general CI run also completes **SUCCESS** on the exact application code SHA `c613757dece27963c18e6e260e19272b31125d3e`.
+- The only application-file change in the correction commit is the two test expectation lines in `src/input/editor-persistence.test.ts`. No FEM numerical kernels, solver defaults/routing, EAS5 evidence, IndexedDB schema, or user data changed. No deployment claim. Work remains on `main`; no branch created.
+- After CI success, continue with the first-use V2 action orchestrator. Before any V2 control is exposed, add a component transition lock that blocks concurrent V1 edits from the start of flush through migration/action completion; compute the migrated pre-operation V2 snapshot from the exact post-flush V1 snapshot using the pure migration function; atomically persist migration+operation through the coordinator; then initialize V2 history with the migrated snapshot and commit the returned post-operation document. On any failure, retain V1 in-memory state and the last committed persistence baseline. Add tests for flush/save/migration/cross-tab failures, first-operation undo, reload into native V2, and original Blob preservation.
