@@ -27,12 +27,11 @@ export type InputSourceFrameV2 =
   | {
       kind: "pdf-visible-page";
       pageIndex: number;
-      mediaBox: { x: number; y: number; width: number; height: number };
-      /** Effective CropBox in PDF default user space, after applying PDF box fallback rules. */
-      cropBox: { x: number; y: number; width: number; height: number };
+      /** PDF.js visible page bounds [x1,y1,x2,y2] converted to x/y/width/height in default user space. */
+      visibleBox: { x: number; y: number; width: number; height: number };
       rotationDeg: 0 | 90 | 180 | 270;
       userUnit: number;
-      normalizedAgainst: "crop-box-after-rotation";
+      normalizedAgainst: "visible-box-after-rotation";
       origin: "top-left";
     };
 
@@ -285,21 +284,13 @@ export function validateInputWorkspaceDocumentV2(value: unknown): InputWorkspace
         }
       } else if (frame.kind === "pdf-visible-page") {
         if (!Number.isInteger(frame.pageIndex) || (frame.pageIndex as number) < 0
-          || !validBox(frame.mediaBox) || !validBox(frame.cropBox)
+          || !validBox(frame.visibleBox)
           || ![0, 90, 180, 270].includes(frame.rotationDeg as number)
           || !isFiniteNumber(frame.userUnit) || frame.userUnit <= 0
-          || frame.normalizedAgainst !== "crop-box-after-rotation" || frame.origin !== "top-left"
+          || frame.normalizedAgainst !== "visible-box-after-rotation" || frame.origin !== "top-left"
           || (asset && asset.mimeType !== "application/pdf")) {
-          issue(issues, "INVALID_PDF_SOURCE_FRAME", "PDF frame requires page index, MediaBox, effective CropBox, rotation, positive UserUnit and visible-page coordinate semantics.");
+          issue(issues, "INVALID_PDF_SOURCE_FRAME", "PDF frame requires page index, visible page bounds, rotation, positive UserUnit and visible-page coordinate semantics.");
         } else {
-          const media = frame.mediaBox as { x: number; y: number; width: number; height: number };
-          const crop = frame.cropBox as { x: number; y: number; width: number; height: number };
-          const epsilon = 1e-8;
-          if (crop.x < media.x - epsilon || crop.y < media.y - epsilon
-            || crop.x + crop.width > media.x + media.width + epsilon
-            || crop.y + crop.height > media.y + media.height + epsilon) {
-            issue(issues, "PDF_CROP_OUTSIDE_MEDIA_BOX", "Effective PDF CropBox must lie within the MediaBox.");
-          }
           if (asset?.pageCount !== undefined && (frame.pageIndex as number) >= asset.pageCount) {
             issue(issues, "PDF_SOURCE_PAGE_OUT_OF_RANGE", "PDF source-region page index is outside the asset page count.", { assetId: raw.assetId });
           }
