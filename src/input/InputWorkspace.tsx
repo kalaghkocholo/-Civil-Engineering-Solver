@@ -30,6 +30,8 @@ import {
   type InputWorkspaceDocumentV2,
 } from "./schema-v2";
 import { findNextAssetPlacement } from "./placement";
+import PdfSourceRegionEditor from "./PdfSourceRegionEditor";
+import type { InputSourceRegionV2 } from "./schema-v2";
 import "./input-workspace.css";
 import StorageStatusPanel from "./StorageStatusPanel";
 import { getTextDirection } from "./text-direction";
@@ -121,6 +123,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const [v2SelectedGroupId, setV2SelectedGroupId] = useState<string | null>(null);
   const [v2GroupLabelDraft, setV2GroupLabelDraft] = useState("");
   const [v2SelectedSourceAssetId, setV2SelectedSourceAssetId] = useState("");
+  const [v2SelectedPdfAssetId, setV2SelectedPdfAssetId] = useState("");
   const [v2SelectedSourceRegionId, setV2SelectedSourceRegionId] = useState<string | null>(null);
   const [v2SourceRegionDraft, setV2SourceRegionDraft] = useState<Array<{ u: number; v: number }>>([]);
 
@@ -691,6 +694,33 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     }
   }
 
+  async function saveV2PdfSourceRegion(region: InputSourceRegionV2) {
+    const current = editorStateRef.current;
+    if (!current || current.mode !== "v2") return;
+    const asset = current.history.present.assets.find(item => item.id === region.assetId);
+    if (!asset || asset.mimeType !== "application/pdf" || region.sourceFrame.kind !== "pdf-visible-page") {
+      setError("ناحیهٔ PDF باید به فایل PDF معتبر و صفحهٔ مشخص همان فایل متصل باشد.");
+      return;
+    }
+    const existing = current.history.present.sourceRegions.find(item => item.id === region.id);
+    if (existing && existing.assetId !== region.assetId) {
+      setError("ناحیهٔ انتخاب‌شده متعلق به فایل دیگری است.");
+      return;
+    }
+    const now = new Date().toISOString();
+    const succeeded = await runV2EditorAction({
+      type: "operation",
+      operation: existing
+        ? { type: "update-source-region", region }
+        : { type: "add-source-region", region },
+      operationOptions: { revisionId: makeId("revision"), updatedAt: now },
+    });
+    if (succeeded) {
+      setV2SelectedSourceRegionId(region.id);
+      setError("");
+    }
+  }
+
   async function deleteV2SourceRegion(regionId: string) {
     const current = editorStateRef.current;
     if (!current || current.mode !== "v2") return;
@@ -1190,6 +1220,8 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       || (record.source.kind === "group" && record.source.id === activeGroup.id)) : false;
     const activeGroupIsReferenced = activeGroupHasSpatialReferences || activeGroupHasProvenanceReferences;
     const sourceImageAssets = v2Document.assets.filter(asset => asset.mimeType.startsWith("image/"));
+    const sourcePdfAssets = v2Document.assets.filter(asset => asset.mimeType === "application/pdf");
+    const selectedPdfAsset = sourcePdfAssets.find(asset => asset.id === v2SelectedPdfAssetId) ?? sourcePdfAssets[0] ?? null;
     const selectedSourceAsset = sourceImageAssets.find(asset => asset.id === v2SelectedSourceAssetId)
       ?? sourceImageAssets[0] ?? null;
     const selectedSourceFrame = selectedSourceAsset?.pixelSize ?? null;
@@ -1353,6 +1385,34 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
               </>
             ) : <p className="input-v2-empty">هنوز تصویر مرجعی به این پروژه پیوست نشده است.</p>}
           </section>
+          {sourcePdfAssets.length > 0 && (
+            <section className="input-v2-source-regions" aria-label="مدیریت ناحیه‌های منبع PDF">
+              <h2 className="input-v2-section-title">ناحیه‌های منبع اسناد PDF</h2>
+              <label className="input-v2-source-label" htmlFor="v2-pdf-source-asset">سند PDF مرجع</label>
+              <select id="v2-pdf-source-asset" aria-label="سند PDF مرجع"
+                value={selectedPdfAsset?.id ?? ""} disabled={transitionLocked}
+                onChange={event => {
+                  setV2SelectedPdfAssetId(event.target.value);
+                  setV2SelectedSourceRegionId(null);
+                  setError("");
+                }}>
+                {sourcePdfAssets.map(asset => <option key={asset.id} value={asset.id}>{asset.fileName}</option>)}
+              </select>
+              {selectedPdfAsset && (
+                <PdfSourceRegionEditor
+                  key={selectedPdfAsset.id}
+                  asset={selectedPdfAsset}
+                  blob={blobs.get(selectedPdfAsset.id)}
+                  regions={v2Document.sourceRegions.filter(region => region.assetId === selectedPdfAsset.id)}
+                  selectedRegionId={v2SelectedSourceRegionId}
+                  disabled={transitionLocked}
+                  onSelectRegion={(regionId) => setV2SelectedSourceRegionId(regionId)}
+                  onSave={saveV2PdfSourceRegion}
+                  onDelete={deleteV2SourceRegion}
+                />
+              )}
+            </section>
+          )}
           <section className="input-v2-groups" aria-label="مدیریت گروه‌ها">
             <h2 className="input-v2-section-title">گروه‌بندی اجزا</h2>
             <p className="input-v2-help">برای ساخت گروه دست‌کم دو جزء را انتخاب کنید. گروه‌ها مستقل از اجزای اصلی و فایل‌های پیوست ذخیره می‌شوند.</p>
