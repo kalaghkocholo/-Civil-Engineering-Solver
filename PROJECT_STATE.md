@@ -1245,3 +1245,21 @@ No FEM solver/numerical code, EAS5 evidence, original user Blob data, or actual 
 ### Next sole ACTIVE slice — INPUT-02C1-C: V2 history/action orchestration
 
 Begin with a read-only audit of `InputWorkspace.tsx`, `editor-state.ts`, `editor-persistence.ts`, `operations-v2.ts`, and their tests. Design and test the component-level flush barrier before introducing the first V2 operation. Required ordering: cancel/drain the 650 ms debounce; await any pending save on the same FIFO persistence queue; invoke the first-use migration plus operation against the latest committed revision; only then update in-memory V2 history/state. On any flush, save, migration, or cross-tab conflict failure, keep the UI state consistent with the last committed document and do not advance the persistence baseline. Preserve V1 undo/redo behavior and V1 storage format until a V2-only operation is explicitly invoked. Keep V2 controls hidden until these tests pass. No multi-select/group/z-order UI yet, no solver/FEM changes, no deployment, and no new branch.
+
+
+## INPUT-02C1-C — V2 history reducer integration (2026-12-16)
+
+**Status: IMPLEMENTED / VERIFICATION PENDING.** Keep INPUT-02C1-C ACTIVE; do not enable V2 UI controls.
+
+- Commit `4aef8e9a7cfc9028a467e24eef58925526b9befe`: extended the discriminated editor reducer with V2 undo/redo actions that delegate to the existing immutable V2 history functions. V2 undo/redo therefore create new revision identities and preserve parent revision lineage; wrong-mode V1/V2 actions are rejected.
+- Commit `00b701898804dbad086bfae5ee218f4caeefc596`: added editor-state tests for V2 undo/redo through the discriminated reducer, including restored content, future/past transitions, revision parentage, and rejection while in V1 mode.
+- Scope check from GitHub compare: exactly two files changed relative to the preceding project-state commit — `src/input/editor-state.ts` and `src/input/editor-state.test.ts`; no UI, storage, solver or FEM files changed.
+- Exact-head CI run [49727427635](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49727427635): TypeScript validation **SUCCESS**; unit/integration tests **IN PROGRESS** at last check; Production bundle pending.
+- Exact-head Product browser E2E run [49727427632](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49727427632): production bundle, Playwright and Chromium/system dependencies **SUCCESS**; preview/browser checks and V2 IndexedDB transaction harness pending.
+- Do not mark this slice verified until both workflows finish **SUCCESS** on the exact code SHA above.
+
+### Next after verification
+1. Add and test the component-level pending-save flush barrier: cancel the 650 ms timer, await an in-flight save for the current revision or enqueue the latest local document through the same FIFO coordinator, and propagate any save/conflict error before migration.
+2. Add first-use migration + first operation state transition, retaining the migrated pre-operation V2 snapshot in V2 history so the first operation is undoable.
+3. Test failure at flush, save, migration and cross-tab conflict; assert the in-memory state and persistence baseline do not advance incorrectly.
+4. Only then consider exposing a minimal V2 operation control. Multi-select/group/z-order controls remain queued. No FEM/solver changes, no deployment, no additional branch.
