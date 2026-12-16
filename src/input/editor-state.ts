@@ -33,7 +33,9 @@ export type InputWorkspaceEditorAction =
   | { type: "load-v1"; document: InputWorkspaceDocumentV1 }
   | { type: "load-v2"; document: InputWorkspaceDocumentV2 }
   | { type: "commit-v1"; document: InputWorkspaceDocumentV1 }
-  | { type: "commit-v2"; document: InputWorkspaceDocumentV2 };
+  | { type: "commit-v2"; document: InputWorkspaceDocumentV2 }
+  | { type: "undo-v1"; revisionId: string; updatedAt: string }
+  | { type: "redo-v1"; revisionId: string; updatedAt: string };
 
 function assertV1Document(document: InputWorkspaceDocumentV1): void {
   if (document.schemaVersion !== 1) {
@@ -103,6 +105,56 @@ export function reduceInputWorkspaceEditorState(
       return {
         mode: "v2",
         history: commitInputWorkspaceV2History(state.history, action.document),
+      };
+    }
+
+    case "undo-v1": {
+      if (!state || state.mode !== "v1") {
+        throw new Error("V1 undo is only available while the editor is in V1 mode.");
+      }
+      if (!state.past.length) return state;
+      if (!action.revisionId.trim() || !Number.isFinite(Date.parse(action.updatedAt))) {
+        throw new Error("V1 undo requires a new revision ID and valid timestamp.");
+      }
+      const target = state.past[state.past.length - 1];
+      return {
+        mode: "v1",
+        document: {
+          ...target,
+          metadata: { ...target.metadata, updatedAt: action.updatedAt },
+          revision: {
+            id: action.revisionId,
+            number: state.document.revision.number + 1,
+            parentRevisionId: state.document.revision.id,
+          },
+        },
+        past: state.past.slice(0, -1),
+        future: [state.document, ...state.future],
+      };
+    }
+
+    case "redo-v1": {
+      if (!state || state.mode !== "v1") {
+        throw new Error("V1 redo is only available while the editor is in V1 mode.");
+      }
+      if (!state.future.length) return state;
+      if (!action.revisionId.trim() || !Number.isFinite(Date.parse(action.updatedAt))) {
+        throw new Error("V1 redo requires a new revision ID and valid timestamp.");
+      }
+      const target = state.future[0];
+      return {
+        mode: "v1",
+        document: {
+          ...target,
+          metadata: { ...target.metadata, updatedAt: action.updatedAt },
+          revision: {
+            id: action.revisionId,
+            number: state.document.revision.number + 1,
+            parentRevisionId: state.document.revision.id,
+          },
+        },
+        past: [...state.past, state.document].slice(-INPUT_WORKSPACE_EDITOR_HISTORY_LIMIT),
+        future: state.future.slice(1),
       };
     }
   }
