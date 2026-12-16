@@ -440,7 +440,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       const remappedItems = sourceDocument.items.map(item => item.kind === "asset-placement"
         ? { ...item, assetId: assetIdMap.get(item.assetId) ?? item.assetId }
         : item);
-      const now = new Date().toISOString();
+      const now = new Date(Math.max(Date.now(), Date.parse(document.metadata.updatedAt) + 1)).toISOString();
       const base = {
         ...sourceDocument,
         metadata: { ...sourceDocument.metadata, id: makeId("problem"), updatedAt: now },
