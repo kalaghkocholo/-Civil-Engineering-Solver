@@ -98,7 +98,7 @@ for (const engine of engines) {
       {
         name: "نقشه-سازه.png",
         mimeType: "image/png",
-        buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82])
+        buffer: Buffer.from(sequentialPngDataUrl.split(",")[1], "base64")
       },
       {
         name: "یادداشت-آزمایش.txt",
