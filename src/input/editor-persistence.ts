@@ -4,6 +4,7 @@ import {
   applyStoredInputWorkspaceV2HistoryRestore,
   createInputWorkspaceSaveQueue,
   loadLatestInputWorkspaceAny,
+  loadInputWorkspaceById,
   saveInputWorkspaceAny,
 } from "./storage";
 import type { InputWorkspaceDocumentAny, InputWorkspaceDocumentV2, InputWorkspaceMigrationOptionsV1ToV2 } from "./schema-v2";
@@ -71,7 +72,7 @@ export type RunV2OperationInput = {
 
 const defaultDependencies: InputWorkspacePersistenceDependencies = {
   load: loadLatestInputWorkspaceAny,
-  loadById: (workspaceId: string) => import("./storage").then(module => module.loadInputWorkspaceById(workspaceId)),
+  loadById: loadInputWorkspaceById,
   save: saveInputWorkspaceAny,
   applyStoredV2Action: applyStoredInputWorkspaceV2Action,
   applyStoredV2Operation: applyStoredInputWorkspaceV2Operation,
