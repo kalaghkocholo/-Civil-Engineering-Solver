@@ -291,7 +291,10 @@ try {
   assert.equal(await v2Page.getByRole("button", { name: "متن", exact: true }).count(), 0,
     "V2 documents must not expose legacy V1 editing controls");
   await v2Page.getByRole("button", { name: "واگرد", exact: true }).waitFor({ state: "visible" });
-  await v2Page.getByRole("button", { name: "واگرد", exact: true }).isDisabled();
+  assert.equal(await v2Page.getByRole("button", { name: "واگرد", exact: true }).isDisabled(), true,
+    "Undo must be disabled until a V2 operation succeeds");
+  assert.equal(await v2Page.getByRole("button", { name: "ازنو", exact: true }).isDisabled(), true,
+    "Redo must be disabled until a V2 operation has been undone");
   await v2Page.getByTestId("v2-layer-row-compatibility-text").waitFor({ state: "visible" });
   await v2Page.getByTestId("v2-layer-row-compatibility-text-2").waitFor({ state: "visible" });
 
