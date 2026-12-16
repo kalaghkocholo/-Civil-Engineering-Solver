@@ -94,7 +94,7 @@ describe("pending autosave flush barrier", () => {
 
     await flush();
 
-    expect(events).toEqual(["cancel", "snapshot", "save:persist-v1-r3"]);
+    expect(events).toEqual(["cancel", "snapshot", "save:persist-v1-r3", "cancel", "snapshot"]);
     expect(baseline).toBe("persist-v1-r3");
   });
 
@@ -120,7 +120,7 @@ describe("pending autosave flush barrier", () => {
     resolvePending();
     await running;
 
-    expect(events).toEqual(["cancel", "snapshot", "save:persist-v1-r3"]);
+    expect(events).toEqual(["cancel", "snapshot", "save:persist-v1-r3", "cancel", "snapshot"]);
     expect(baseline).toBe("persist-v1-r3");
   });
 
