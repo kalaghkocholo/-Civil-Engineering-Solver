@@ -700,6 +700,18 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
       document.assets.filter(asset => asset.id !== assetId));
   }
 
+  async function handleBackAfterFlush() {
+    try {
+      await flushPendingSave();
+      setSaveState("saved");
+      setError("");
+      onBack();
+    } catch (cause) {
+      setSaveState("error");
+      setError(cause instanceof Error ? cause.message : "ذخیرهٔ تغییرات پیش از خروج انجام نشد.");
+    }
+  }
+
   if (loadStatus === "error") {
     return (
       <main className="input-loading input-load-error">
@@ -741,7 +753,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   return (
     <main className="input-workspace">
       <header className="input-header">
-        <button className="input-back" onClick={onBack}><ArrowLeft size={17} /> بازگشت</button>
+        <button className="input-back" onClick={() => void handleBackAfterFlush()}><ArrowLeft size={17} /> بازگشت</button>
         <div className="input-heading"><strong>فضای آزاد ورود مسئله</strong><span>ترسیم، دست‌نویس، متن و فایل‌ها در یک صفحه</span></div>
         <div className={`input-save-state ${saveState}`} title={error || undefined}><span />{statusLabel}</div>
       </header>
