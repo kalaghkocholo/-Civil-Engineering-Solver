@@ -8,6 +8,7 @@ export type InputWorkspaceTransitionActivity = {
   activeResize: boolean;
   activePinch: boolean;
   activePointers: number;
+  hasPendingEditorDraft: boolean;
 };
 
 /** A transition may start only when no asynchronous import or pointer interaction can still commit V1 state. */
@@ -18,7 +19,8 @@ export function canAcquireInputWorkspaceTransition(activity: InputWorkspaceTrans
     && !activity.activeDrag
     && !activity.activeResize
     && !activity.activePinch
-    && activity.activePointers === 0;
+    && activity.activePointers === 0
+    && !activity.hasPendingEditorDraft;
 }
 
 /**
