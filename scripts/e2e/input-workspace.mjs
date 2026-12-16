@@ -738,7 +738,8 @@ try {
   await pdfCanvas.waitFor({ state: "visible", timeout: 30000 });
   await v2Page.waitForFunction(() => {
     const canvas = document.querySelector('[data-testid="v2-pdf-page-canvas"]');
-    return canvas instanceof HTMLCanvasElement && canvas.width > 0 && canvas.height > 0;
+    return canvas instanceof HTMLCanvasElement && canvas.width === 450 && canvas.height === 300
+      && canvas.getContext("2d")?.getImageData(5, 5, 1, 1).data[3] > 0;
   }, { timeout: 30000 });
   const firstPdfSize = await pdfCanvas.evaluate(canvas => ({ width: canvas.width, height: canvas.height }));
   assert.ok(firstPdfSize.width > 0 && firstPdfSize.height > 0, "PDF page 1 must render into a canvas");
@@ -747,7 +748,8 @@ try {
   await v2Page.getByLabel("صفحهٔ PDF", { exact: true }).selectOption("1");
   await v2Page.waitForFunction(() => {
     const canvas = document.querySelector('[data-testid="v2-pdf-page-canvas"]');
-    return canvas instanceof HTMLCanvasElement && canvas.width > 0 && canvas.height > 0;
+    return canvas instanceof HTMLCanvasElement && canvas.width === 270 && canvas.height === 390
+      && canvas.getContext("2d")?.getImageData(5, 5, 1, 1).data[3] > 0;
   }, { timeout: 30000 });
   const secondPdfSize = await pdfCanvas.evaluate(canvas => ({ width: canvas.width, height: canvas.height }));
   assert.ok(secondPdfSize.height > secondPdfSize.width && secondPdfSize.width < firstPdfSize.width,
@@ -758,6 +760,8 @@ try {
   for (const [x, y] of [[0.12, 0.15], [0.82, 0.16], [0.78, 0.82], [0.16, 0.78]]) {
     await v2Page.mouse.click(pdfBounds.x + pdfBounds.width * x, pdfBounds.y + pdfBounds.height * y);
   }
+  assert.equal(await pdfOverlay.locator("[data-pdf-region-vertex]").count(), 4,
+    "Four PDF region vertices must be registered by the SVG overlay before save");
   await v2Page.getByRole("button", { name: "ذخیره ناحیه جدید" }).last().click();
   let pdfState = await readV2Storage();
   const pdfPageTwoRegion = pdfState.document.sourceRegions.find(region =>
