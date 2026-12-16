@@ -1530,3 +1530,18 @@ Perform a read-only audit and design for selecting PDF pages and defining source
 - Add PDF page selection and page-specific polygon overlay in the V2 source-region UI.
 - Add real multi-page/rotated PDF fixtures and browser tests for persistence, Undo/Redo, reload, deletion guards and original Blob byte preservation.
 - Do not mark D6-B complete until exact-head CI and browser E2E pass. Do not start D7 until D6-B is verified. FEM validation remains independent and must continue in parallel.
+
+
+## D6-B implementation progress — PDF.js loader (2026-12-16)
+
+**Status: IMPLEMENTATION IN PROGRESS; PDF viewer and page-region UI are not yet implemented.**
+
+- Added `src/input/pdfjs-loader.ts` in commit `5a30effbf3b4025485aa28fefa47e21c8d95bbbd`.
+- PDF.js `6.5.438` is loaded dynamically from the pinned local dependency. Matching legacy parser and renderer worker assets are bundled locally; no CDN worker URL is used.
+- `openPdfBlob` reads a byte copy from the original Blob; the stored Blob is not modified.
+- `preparePdfPage` accepts a zero-based workspace page index, converts to PDF.js one-based page number, uses PDF.js page geometry/viewport, and caps the rendered canvas at 8,000,000 pixels by default.
+- `startPdfPageRender` returns the cancellable PDF.js render task; `destroyPdfDocument` releases document resources.
+- TypeScript validation passed on the commit. Product browser E2E run [49860017288](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49860017288) completed SUCCESS, including existing product/freeform/V2 storage checks; it does not yet test PDF rendering.
+- General CI [49860017163](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49860017163) was still running its unit/integration test step at the time of this note.
+- The current V2 source-region UI still filters to image assets only. No PDF page selector, canvas renderer, PDF-specific overlay, or PDF browser test has been added. D6-B remains open.
+- Next: complete CI; implement the PDF-specific V2 source-region editor using the new loader; add real multi-page and rotated PDF fixtures; verify page-specific regions, undo/redo, reload, deletion guards and byte-for-byte Blob preservation in Chromium/WebKit; then update this record with exact-head evidence. Manual iPhone Safari acceptance remains required.
