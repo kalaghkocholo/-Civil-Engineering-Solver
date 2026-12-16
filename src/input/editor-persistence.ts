@@ -129,9 +129,16 @@ export function createInputWorkspacePendingSaveFlusher(
     const pending = dependencies.getPendingSave();
     if (pending) await pending;
 
-    const latest = dependencies.getLatestSnapshot();
-    if (dependencies.getExpectedStoredRevisionId() !== latest.document.revision.id) {
+    // An edit can land while an earlier IndexedDB write is in flight. Drain
+    // the debounce again and continue until the newest rendered revision is
+    // the committed baseline; never leave on a stale snapshot.
+    while (true) {
+      const latest = dependencies.getLatestSnapshot();
+      if (dependencies.getExpectedStoredRevisionId() === latest.document.revision.id) return;
       await dependencies.save(latest.document, latest.blobs);
+      dependencies.cancelDebounce();
+      const current = dependencies.getLatestSnapshot();
+      if (dependencies.getExpectedStoredRevisionId() === current.document.revision.id) return;
     }
   };
 }
