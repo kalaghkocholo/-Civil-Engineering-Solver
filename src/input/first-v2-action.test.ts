@@ -48,6 +48,7 @@ const operationOptions: InputWorkspaceV2OperationOptions = {
 function harness(overrides: {
   flush?: () => Promise<void>;
   run?: (input: RunFirstV2ActionInput) => Promise<InputWorkspaceDocumentV2>;
+  acquireTransitionLock?: () => (() => void) | null;
   snapshot?: { document: InputWorkspaceDocumentV1; blobs: Map<string, Blob> };
 } = {}) {
   let state: InputWorkspaceEditorState = createInputWorkspaceEditorStateV1(v1());
@@ -66,11 +67,11 @@ function harness(overrides: {
     return applyInputWorkspaceV2Operation(migrated, input.operation, input.operationOptions);
   });
   const persistence = { runFirstV2Action: vi.fn(run) };
-  const acquireTransitionLock = vi.fn(() => {
+  const acquireTransitionLock = vi.fn(overrides.acquireTransitionLock ?? (() => {
     if (locked) return null;
     locked = true;
     return () => { locked = false; };
-  });
+  }));
   const dependencies = {
     acquireTransitionLock,
     flushPendingSave: flush,
@@ -185,4 +186,20 @@ describe("first-use V2 action orchestration", () => {
     expect(h.flush).not.toHaveBeenCalled();
     expect(h.persistence.runFirstV2Action).not.toHaveBeenCalled();
   });
+
+  it.each(["active pointer gesture", "in-flight file import"])(
+    "refuses first V2 action before flushing when blocked by %s",
+    async () => {
+      const h = harness({ acquireTransitionLock: () => null });
+
+      await expect(runInputWorkspaceFirstV2Action(
+        { operation, migrationOptions, operationOptions }, h.dependencies,
+      )).rejects.toThrow("already in progress");
+
+      expect(h.flush).not.toHaveBeenCalled();
+      expect(h.persistence.runFirstV2Action).not.toHaveBeenCalled();
+      expect(h.state().mode).toBe("v1");
+      expect(h.commitEditorState).not.toHaveBeenCalled();
+    },
+  );
 });
