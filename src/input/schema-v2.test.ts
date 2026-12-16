@@ -121,16 +121,15 @@ describe("input workspace schema v2", () => {
     expect(validateInputWorkspaceDocumentV2(document).map(entry => entry.code)).toContain("INVALID_SOURCE_POLYGON");
   });
 
-  it("requires explicit PDF page frame metadata including CropBox, rotation and UserUnit", () => {
+  it("validates PDF source frames against visible page bounds, rotation and UserUnit", () => {
     const document = migrated();
     document.sourceRegions = [{
       id: "region-pdf", assetId: "pdf-1",
       sourceFrame: {
         kind: "pdf-visible-page", pageIndex: 1,
-        mediaBox: { x: 0, y: 0, width: 612, height: 792 },
-        cropBox: { x: 18, y: 20, width: 576, height: 752 },
+        visibleBox: { x: 18, y: 20, width: 576, height: 752 },
         rotationDeg: 90, userUnit: 1,
-        normalizedAgainst: "crop-box-after-rotation", origin: "top-left",
+        normalizedAgainst: "visible-box-after-rotation", origin: "top-left",
       },
       polygon: [{ u: 0.1, v: 0.1 }, { u: 0.8, v: 0.1 }, { u: 0.8, v: 0.7 }],
       createdAt: "2026-12-15T10:03:00.000Z",
@@ -138,8 +137,11 @@ describe("input workspace schema v2", () => {
     expect(validateInputWorkspaceDocumentV2(document)).toEqual([]);
     const frame = document.sourceRegions[0].sourceFrame;
     if (frame.kind !== "pdf-visible-page") throw new Error("Expected PDF source frame.");
-    frame.cropBox = { x: 500, y: 500, width: 200, height: 200 };
-    expect(validateInputWorkspaceDocumentV2(document).map(entry => entry.code)).toContain("PDF_CROP_OUTSIDE_MEDIA_BOX");
+    frame.visibleBox = { x: 18, y: 20, width: 0, height: 752 };
+    expect(validateInputWorkspaceDocumentV2(document).map(entry => entry.code)).toContain("INVALID_PDF_SOURCE_FRAME");
+    frame.visibleBox = { x: 18, y: 20, width: 576, height: 752 };
+    frame.rotationDeg = 45 as 0;
+    expect(validateInputWorkspaceDocumentV2(document).map(entry => entry.code)).toContain("INVALID_PDF_SOURCE_FRAME");
   });
 
   it("keeps spatial relationships separate from provenance and rejects symmetric duplicates", () => {
