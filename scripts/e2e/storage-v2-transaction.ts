@@ -239,6 +239,7 @@ async function run(): Promise<Record<string, unknown>> {
     activeResize: false,
     activePinch: false,
     activePointers: 0,
+    hasPendingEditorDraft: false,
   };
   const operation = { type: "set-z-order" as const, itemIds: ["item-second", "item-first"] };
   const migrationOptions = {
@@ -254,6 +255,7 @@ async function run(): Promise<Record<string, unknown>> {
   for (const blockedActivity of [
     { ...idle, activePointers: 1 },
     { ...idle, activeFileImports: 1 },
+    { ...idle, hasPendingEditorDraft: true },
   ]) {
     let refused = false;
     try {
