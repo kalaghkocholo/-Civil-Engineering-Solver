@@ -515,6 +515,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   useEffect(() => {
     let mounted = true;
     const flush = (updateUi: boolean) => {
+      if (!latestDocumentRef.current) return;
       void flushPendingSave().then(() => {
         if (mounted && updateUi) {
           setSaveState("saved");
@@ -541,7 +542,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       mounted = false;
       // Navigation/unmount flush is opportunistic only. Autosave while active
       // remains the primary guarantee; browsers may terminate pagehide work.
-      void flushPendingSave().catch(() => undefined);
+      if (latestDocumentRef.current) void flushPendingSave().catch(() => undefined);
     };
   }, [flushPendingSave]);
 
