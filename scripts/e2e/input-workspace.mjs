@@ -342,7 +342,7 @@ try {
   await v2Page.goto(baseUrl, { waitUntil: "networkidle" });
   await v2Page.getByRole("button", { name: /ورود مسئله آزاد/ }).click();
   await v2Page.getByText("پروژه با ساختار نسخهٔ ۲ بازیابی شد", { exact: true }).waitFor({ state: "visible" });
-  await v2Page.getByText(/ترتیب لایه‌ها، گروه‌بندی اجزا و واگرد\/ازنو فعال‌اند/).waitFor({ state: "visible" });
+  await v2Page.getByText(/ترتیب لایه‌ها، گروه‌بندی اجزا، ناحیه‌های منبع تصویر و واگرد\/ازنو فعال‌اند/).waitFor({ state: "visible" });
   assert.equal(await v2Page.locator("svg.input-canvas").count(), 0,
     "A V2 document must not enter the legacy V1 editing canvas");
   assert.equal(await v2Page.getByRole("button", { name: "متن", exact: true }).count(), 0,
