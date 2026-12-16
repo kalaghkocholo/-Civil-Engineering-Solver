@@ -1133,3 +1133,28 @@ Review the revised recommendations in section 7 of `docs/input-02-research-and-r
 
 ### Safety boundary
 No FEM solver/numerical code, EAS5 evidence, original user Blob data, or actual IndexedDB user data was modified by these commits. Existing database version remains 1. No deployment claim is made.
+
+
+## INPUT-02C0 — v1/v2 storage bridge and first-use migration VERIFIED (2026-12-16)
+
+**Status: DONE / VERIFIED for the storage-compatibility and atomic-migration scope.** This entry supersedes the earlier "verification pending" status above. The editor remains v1-only; v2 editing controls are still prohibited until INPUT-02C1 completes the editor-state/history integration.
+
+### Final code and exact-head verification
+- Final implementation head: [`d72251f67ba5ee88f9fea28d08bd488eb698c110`](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/d72251f67ba5ee88f9fea28d08bd488eb698c110) — `fix(input): use FIFO queue for debounced autosaves`.
+- Preceding baseline/concurrency fix: `14d4cdc6b8a280909db6f3587d051d15d21b8e86`.
+- General CI on exact final head: [run 49682120932](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49682120932) — **SUCCESS**. TypeScript validation, unit/integration tests, and Production bundle all completed successfully.
+- Product browser E2E on exact final head: [run 49682121037](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49682121037) — **SUCCESS**. Production preview build, Playwright/Chromium setup, product browser checks, freeform-input browser checks, v2 IndexedDB transaction browser checks, and evidence upload all completed successfully.
+- Additional exact predecessor verification on `14d4cdc`: CI [49681311065](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49681311065) and Product browser E2E [49681310867](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49681310867) both succeeded. These are supplementary; the two runs above are the final-head evidence.
+
+### Final concurrency and transaction review
+- The initial direct-child revision guard incorrectly rejected legitimate debounced edits when several local revisions accumulated before one save. The editor now tracks the last successfully stored baseline revision and accepts newer local revisions only if the stored revision still equals that baseline; cross-tab writes and schema downgrades remain rejected.
+- A FIFO autosave queue now serializes writes from one editor instance. Its tail recovers after a rejected save, so one transient failure does not permanently poison later retries. Unit tests cover multiple local edits since the last successful save, cross-tab conflict rejection after multiple local edits, FIFO ordering, and queue recovery after failure.
+- The real-browser IndexedDB transaction harness injects an abort after queuing the workspace write, confirms rollback to the original V1 record and original Blob bytes, then confirms a successful first-use V2 migration/action with item order, sequence and Blob bytes preserved.
+- V2-only migration/action is committed atomically in the `workspaces` store; the migration action does not open or modify the `assets` store. Normal workspace saves use one readwrite transaction spanning the existing `workspaces` and `assets` stores.
+- The existing IndexedDB database version remains 1; no object-store/index change or eager migration on open was introduced.
+
+### Scope boundary and next work
+- INPUT-02C0 closes the storage bridge, first-use migration, rollback, and save-concurrency scope.
+- `InputWorkspace.tsx` still has V1-typed editor state/history. It must not load/edit/save V2 documents through the legacy editor, and no V2-only controls are enabled.
+- **Next and sole ACTIVE workstream: INPUT-02C1 — V2 editor state/history integration, then transient multi-selection and visible group/z-order controls.** Start with a read-only design/audit of editor state, undo/redo snapshots, V1 compatibility and save/load routing. Define a safe discriminated V1/V2 editor-state strategy and tests before adding UI controls. Keep migration first-use only; do not migrate merely by opening a workspace. Preserve original Blob bytes and asset IDs. No FEM numerical changes, no solver-default changes, and no additional branches.
+- No deployment claim is made. Work remains on `main` only.
