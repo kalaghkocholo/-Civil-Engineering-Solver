@@ -38,7 +38,13 @@ async function addCanvasText(text, x, y = 150) {
 
 async function waitForLocalSave() {
   await page.locator(".input-save-state.saving").waitFor({ state: "visible", timeout: 10000 });
-  await page.getByText("ذخیره‌شده روی دستگاه", { exact: false }).waitFor({ state: "visible", timeout: 15000 });
+  try {
+    await page.getByText("ذخیره‌شده روی دستگاه", { exact: false }).waitFor({ state: "visible", timeout: 15000 });
+  } catch (cause) {
+    const status = page.locator(".input-save-state");
+    const detail = await status.getAttribute("title");
+    throw new Error(`Local save did not complete; state=${await status.getAttribute("class")}; detail=${detail || "not provided"}; ${cause instanceof Error ? cause.message : String(cause)}`);
+  }
 }
 
 async function assertNoHorizontalOverflow(label) {
