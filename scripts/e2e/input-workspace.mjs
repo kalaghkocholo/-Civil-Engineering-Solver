@@ -755,6 +755,7 @@ try {
   assert.ok(secondPdfSize.height > secondPdfSize.width && secondPdfSize.width < firstPdfSize.width,
     `Rotated/cropped PDF page should use its effective viewport dimensions: ${JSON.stringify({ firstPdfSize, secondPdfSize })}`);
   const pdfOverlay = v2Page.getByTestId("v2-pdf-region-overlay");
+  await pdfOverlay.scrollIntoViewIfNeeded();
   const pdfBounds = await pdfOverlay.boundingBox();
   assert.ok(pdfBounds && pdfBounds.width > 0 && pdfBounds.height > 0,
     `PDF source-region overlay must have a positive screen rectangle: ${JSON.stringify(pdfBounds)}`);
@@ -784,6 +785,7 @@ try {
     const canvas = document.querySelector('[data-testid="v2-pdf-page-canvas"]');
     return canvas instanceof HTMLCanvasElement && canvas.width > 0 && canvas.height > 0;
   }, { timeout: 30000 });
+  await pdfOverlay.scrollIntoViewIfNeeded();
   const pageOneBounds = await pdfOverlay.boundingBox();
   assert.ok(pageOneBounds, "PDF page 1 overlay must remain available");
   for (const [x, y] of [[0.2, 0.2], [0.7, 0.2], [0.7, 0.7], [0.2, 0.7]]) {
