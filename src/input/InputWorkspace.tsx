@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
 import {
-  ArrowLeft, Camera, Check, FilePlus2, ImagePlus, MousePointer2, Move, PenLine,
+  ArrowLeft, Camera, Check, Download, FilePlus2, ImagePlus, MousePointer2, Move, PenLine, Upload,
   Redo2, Save, Trash2, Type, Undo2, ZoomIn, ZoomOut,
 } from "lucide-react";
 import {
@@ -13,7 +13,7 @@ import {
   type InputStrokeItem,
   type InputWorkspaceDocument,
 } from "./schema";
-import { inspectInputStorage } from "./storage";
+import { inspectInputStorage, saveInputWorkspaceAny } from "./storage";
 import { createInputWorkspacePendingSaveFlusher, createInputWorkspacePersistence } from "./editor-persistence";
 import { canAcquireInputWorkspaceTransition, createInputWorkspaceTransitionLock } from "./editor-transition-lock";
 import { runInputWorkspaceFirstV2Action, type RunFirstV2ActionOptions } from "./first-v2-action";
@@ -58,6 +58,23 @@ function makeId(prefix: string): string {
   return `${prefix}-${value}`;
 }
 
+
+const MAX_BACKUP_FILE_BYTES = 150 * 1024 * 1024;
+
+function encodeBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
+  }
+  return btoa(binary);
+}
+
+function decodeBase64(value: string): Uint8Array {
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+}
 function createBlankWorkspace(): InputWorkspaceDocument {
   const now = new Date().toISOString();
   const id = makeId("problem");
@@ -132,6 +149,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [error, setError] = useState("");
+  const [backupMessage, setBackupMessage] = useState("");
   const latestRevisionIdRef = useRef<string | null>(null);
   const latestDocumentRef = useRef<InputWorkspaceDocumentAny | null>(document);
   const latestBlobsRef = useRef(blobs);
@@ -186,6 +204,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     preserveAspect: boolean;
   } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const backupInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const sourceRegionSvgRef = useRef<SVGSVGElement>(null);
@@ -288,6 +307,158 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       return false;
     }
   }, [acquireTransitionLock, flushPendingSave, loadStatus, commitEditorState]);
+
+
+  async function exportInputWorkspaceBackup() {
+    if (!document || loadStatus !== "ready" || transitionLocked) return;
+    setBackupMessage("");
+    try {
+      const assets = await Promise.all(document.assets.map(async asset => {
+        const blob = blobs.get(asset.id);
+        if (!blob) throw new Error(`فایل «${asset.fileName}» برای تهیهٔ نسخهٔ پشتیبان در دسترس نیست.`);
+        return {
+          id: asset.id,
+          dataBase64: encodeBase64(new Uint8Array(await blob.arrayBuffer())),
+        };
+      }));
+      const payload = {
+        format: "CIVIL_INPUT_WORKSPACE_BACKUP",
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        document,
+        assets,
+      };
+      const backupBlob = new Blob([JSON.stringify(payload)], { type: "application/json" });
+      const url = URL.createObjectURL(backupBlob);
+      const anchor = window.document.createElement("a");
+      anchor.href = url;
+      anchor.download = "civil-input-workspace.civinput.json";
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      setBackupMessage("نسخهٔ پشتیبان شامل اطلاعات ترسیم و فایل‌های اصلی آماده شد؛ آن را در Files ذخیره کنید.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "تهیهٔ نسخهٔ پشتیبان انجام نشد.");
+    }
+  }
+
+  async function importInputWorkspaceBackup(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setBackupMessage("");
+    try {
+      if (file.size > MAX_BACKUP_FILE_BYTES) {
+        throw new Error("حجم نسخهٔ پشتیبان بیش از حد مجاز برای واردسازی در این دستگاه است.");
+      }
+      const raw = JSON.parse(await file.text()) as {
+        format?: unknown;
+        version?: unknown;
+        document?: InputWorkspaceDocumentAny;
+        assets?: Array<{ id?: unknown; dataBase64?: unknown }>;
+      };
+      if (raw.format !== "CIVIL_INPUT_WORKSPACE_BACKUP" || raw.version !== 1
+        || !raw.document || !Array.isArray(raw.assets)) {
+        throw new Error("ساختار فایل نسخهٔ پشتیبان معتبر نیست.");
+      }
+
+      const sourceDocument = raw.document;
+      const issues = sourceDocument.schemaVersion === 1
+        ? validateInputWorkspaceDocument(sourceDocument)
+        : sourceDocument.schemaVersion === 2
+          ? validateInputWorkspaceDocumentV2(sourceDocument)
+          : [{ severity: "error" as const, message: "نسخهٔ ساختار پشتیبان پشتیبانی نمی‌شود." }];
+      if (issues.some(issue => issue.severity === "error")) {
+        throw new Error("ساختار اطلاعات داخل نسخهٔ پشتیبان معتبر نیست.");
+      }
+
+      const assetRefs = new Map(sourceDocument.assets.map(asset => [asset.id, asset]));
+      const sourceBlobs = new Map<string, Blob>();
+      for (const entry of raw.assets) {
+        if (typeof entry.id !== "string" || typeof entry.dataBase64 !== "string" || sourceBlobs.has(entry.id)) {
+          throw new Error("فهرست فایل‌های نسخهٔ پشتیبان تکراری یا ناقص است.");
+        }
+        const reference = assetRefs.get(entry.id);
+        if (!reference || reference.sizeBytes > MAX_FILE_BYTES) {
+          throw new Error("یکی از فایل‌های نسخهٔ پشتیبان با مشخصات فضای ورودی سازگار نیست.");
+        }
+        const bytes = decodeBase64(entry.dataBase64);
+        if (bytes.byteLength !== reference.sizeBytes) {
+          throw new Error(`اندازهٔ فایل «${reference.fileName}» با اطلاعات ثبت‌شده مطابقت ندارد.`);
+        }
+        sourceBlobs.set(entry.id, new Blob([bytes], { type: reference.mimeType }));
+      }
+      if (sourceBlobs.size !== assetRefs.size) {
+        throw new Error("نسخهٔ پشتیبان همهٔ فایل‌های اصلی را در بر ندارد.");
+      }
+
+      // Restore into a new workspace and remap asset IDs to prevent collisions
+      // when the same backup is imported more than once on this device.
+      const assetIdMap = new Map<string, string>();
+      for (const oldId of assetRefs.keys()) assetIdMap.set(oldId, makeId("asset"));
+      const remappedBlobs = new Map<string, Blob>();
+      for (const [oldId, blob] of sourceBlobs) remappedBlobs.set(assetIdMap.get(oldId)!, blob);
+      const remappedAssets = sourceDocument.assets.map(asset => ({ ...asset, id: assetIdMap.get(asset.id)! }));
+      const remappedItems = sourceDocument.items.map(item => item.kind === "asset-placement"
+        ? { ...item, assetId: assetIdMap.get(item.assetId) ?? item.assetId }
+        : item);
+      const now = new Date().toISOString();
+      const base = {
+        ...sourceDocument,
+        metadata: { ...sourceDocument.metadata, id: makeId("problem"), updatedAt: now },
+        revision: { id: makeId("revision"), number: 1 },
+        items: remappedItems,
+        assets: remappedAssets,
+      };
+
+      let importedDocument: InputWorkspaceDocumentAny;
+      if (sourceDocument.schemaVersion === 1) {
+        importedDocument = { ...base, schemaVersion: 1 } as InputWorkspaceDocumentV1;
+      } else {
+        const sourceV2 = sourceDocument as InputWorkspaceDocumentV2;
+        const remapEndpoint = <T extends { kind: string; id: string },>(endpoint: T): T =>
+          endpoint.kind === "asset"
+            ? { ...endpoint, id: assetIdMap.get(endpoint.id) ?? endpoint.id } as T
+            : endpoint;
+        importedDocument = {
+          ...base,
+          schemaVersion: 2,
+          sourceRegions: sourceV2.sourceRegions.map(region => ({
+            ...region,
+            assetId: assetIdMap.get(region.assetId) ?? region.assetId,
+          })),
+          provenance: sourceV2.provenance.map(record => ({
+            ...record,
+            entity: remapEndpoint(record.entity),
+            source: remapEndpoint(record.source),
+          })),
+        } as InputWorkspaceDocumentV2;
+      }
+
+      const finalIssues = importedDocument.schemaVersion === 1
+        ? validateInputWorkspaceDocument(importedDocument)
+        : validateInputWorkspaceDocumentV2(importedDocument);
+      if (finalIssues.some(issue => issue.severity === "error")) {
+        throw new Error("نسخهٔ پشتیبان پس از آماده‌سازی برای بازیابی، اعتبارسنجی نشد.");
+      }
+
+      await saveInputWorkspaceAny(importedDocument, remappedBlobs, null);
+      const saved = await persistenceRef.current!.load();
+      if (!saved || saved.document.metadata.id !== importedDocument.metadata.id) {
+        throw new Error("نسخهٔ پشتیبان ذخیره شد، اما بارگذاری فضای بازیابی‌شده تأیید نشد. صفحه را دوباره بارگذاری کنید.");
+      }
+      latestRevisionIdRef.current = saved.document.revision.id;
+      commitEditorState(reduceInputWorkspaceEditorState(null, saved.document.schemaVersion === 1
+        ? { type: "load-v1", document: saved.document as InputWorkspaceDocumentV1 }
+        : { type: "load-v2", document: saved.document as InputWorkspaceDocumentV2 }));
+      commitBlobs(saved.blobs);
+      setSaveState("saved");
+      setLoadStatus("ready");
+      setError("");
+      setBackupMessage("نسخهٔ پشتیبان به‌عنوان یک فضای مستقل بازیابی شد؛ فضای قبلی نیز محفوظ ماند.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "بازیابی نسخهٔ پشتیبان انجام نشد.");
+    }
+  }
 
   useEffect(() => {
     onFirstV2ActionReady?.(runFirstV2Action);
@@ -1529,6 +1700,13 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       <section className="input-intro">
         <div><label>UNIFIED PROBLEM CANVAS</label><h1>صورت مسئله را آزادانه وارد کنید</h1><p>با انگشت یا قلم بنویسید و رسم کنید؛ متن، عکس و فایل را هر زمان خواستید به همین صفحه اضافه کنید.</p></div>
         <div className="input-source-actions">
+          <button type="button" onClick={() => void exportInputWorkspaceBackup()} disabled={loadStatus !== "ready" || transitionLocked}>
+            <Download size={16} /> پشتیبان‌گیری
+          </button>
+          <button type="button" onClick={() => backupInputRef.current?.click()} disabled={loadStatus !== "ready" || transitionLocked}>
+            <Upload size={16} /> بازیابی پشتیبان
+          </button>
+          <input ref={backupInputRef} type="file" accept=".civinput.json,application/json" className="input-hidden" onChange={event => void importInputWorkspaceBackup(event)} />
           <button onClick={() => fileInputRef.current?.click()}><FilePlus2 size={16} /> بارگذاری فایل</button>
           <button onClick={() => galleryInputRef.current?.click()}><ImagePlus size={16} /> انتخاب عکس</button>
           <button className="camera-action" onClick={() => cameraInputRef.current?.click()}><Camera size={16} /> گرفتن عکس</button>
@@ -1672,6 +1850,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       )}
 
       <StorageStatusPanel />
+      {backupMessage && <p className="input-storage-message" role="status">{backupMessage}</p>}
 
       <div className="input-bottom-note">
         <Save size={16} />
