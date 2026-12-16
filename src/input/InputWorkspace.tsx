@@ -125,6 +125,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const [v2SelectedSourceAssetId, setV2SelectedSourceAssetId] = useState("");
   const [v2SelectedPdfAssetId, setV2SelectedPdfAssetId] = useState("");
   const [v2SelectedSourceRegionId, setV2SelectedSourceRegionId] = useState<string | null>(null);
+  const [v2SelectedPdfSourceRegionId, setV2SelectedPdfSourceRegionId] = useState<string | null>(null);
   const [v2SourceRegionDraft, setV2SourceRegionDraft] = useState<Array<{ u: number; v: number }>>([]);
 
   const [saveState, setSaveState] = useState<"loading" | "saved" | "saving" | "error">("loading");
@@ -716,7 +717,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       operationOptions: { revisionId: makeId("revision"), updatedAt: now },
     });
     if (succeeded) {
-      setV2SelectedSourceRegionId(region.id);
+      setV2SelectedPdfSourceRegionId(region.id);
       setError("");
     }
   }
@@ -745,6 +746,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     if (succeeded && v2SelectedSourceRegionId === regionId) {
       setV2SelectedSourceRegionId(null);
       setV2SourceRegionDraft([]);
+    }
+    if (succeeded && v2SelectedPdfSourceRegionId === regionId) {
+      setV2SelectedPdfSourceRegionId(null);
     }
   }
 
@@ -1394,6 +1398,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
                 onChange={event => {
                   setV2SelectedPdfAssetId(event.target.value);
                   setV2SelectedSourceRegionId(null);
+                  setV2SelectedPdfSourceRegionId(null);
                   setError("");
                 }}>
                 {sourcePdfAssets.map(asset => <option key={asset.id} value={asset.id}>{asset.fileName}</option>)}
@@ -1404,9 +1409,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
                   asset={selectedPdfAsset}
                   blob={blobs.get(selectedPdfAsset.id)}
                   regions={v2Document.sourceRegions.filter(region => region.assetId === selectedPdfAsset.id)}
-                  selectedRegionId={v2SelectedSourceRegionId}
+                  selectedRegionId={v2SelectedPdfSourceRegionId}
                   disabled={transitionLocked}
-                  onSelectRegion={(regionId) => setV2SelectedSourceRegionId(regionId)}
+                  onSelectRegion={(regionId) => setV2SelectedPdfSourceRegionId(regionId)}
                   onSave={saveV2PdfSourceRegion}
                   onDelete={deleteV2SourceRegion}
                 />
