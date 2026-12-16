@@ -179,10 +179,30 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const transitionLockRef = useRef(createInputWorkspaceTransitionLock());
   const activeFileImportsRef = useRef(0);
   const [transitionLocked, setTransitionLocked] = useState(false);
+  const transitionDraftRef = useRef({
+    textAnchor,
+    textEditDraft,
+    strokeEditColor,
+    strokeEditWidth,
+    selectedItemId,
+  });
+  transitionDraftRef.current = {
+    textAnchor,
+    textEditDraft,
+    strokeEditColor,
+    strokeEditWidth,
+    selectedItemId,
+  };
 
   const acquireTransitionLock = useCallback((): (() => void) | null => {
-    // Do not begin migration while a pointer gesture or asynchronous file import
-    // can still commit a V1 edit based on an older snapshot.
+    // Do not begin migration while a pointer gesture, asynchronous file import,
+    // or uncommitted inspector/text-entry draft can still change V1 content.
+    const draft = transitionDraftRef.current;
+    const selected = latestDocumentRef.current?.items.find(item => item.id === draft.selectedItemId);
+    const hasPendingEditorDraft = draft.textAnchor !== null
+      || (selected?.kind === "text" && draft.textEditDraft !== selected.text)
+      || (selected?.kind === "stroke"
+        && (draft.strokeEditColor !== selected.color || Math.abs(draft.strokeEditWidth - selected.width) >= 0.01));
     if (!canAcquireInputWorkspaceTransition({
       activeFileImports: activeFileImportsRef.current,
       activeStroke: Boolean(activeStrokeRef.current),
@@ -191,6 +211,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       activeResize: Boolean(resizeRef.current),
       activePinch: Boolean(pinchRef.current),
       activePointers: pointerPositionsRef.current.size,
+      hasPendingEditorDraft,
     })) {
       return null;
     }
