@@ -1,6 +1,6 @@
 import { applyStoredInputWorkspaceV2Action } from "../../src/input/storage";
 import { createInputWorkspacePersistence } from "../../src/input/editor-persistence";
-import { createInputWorkspaceEditorStateV1, getInputWorkspaceEditorDocument, reduceInputWorkspaceEditorState } from "../../src/input/editor-state";
+import { reduceInputWorkspaceEditorState } from "../../src/input/editor-state";
 import { runInputWorkspaceFirstV2Action } from "../../src/input/first-v2-action";
 import { canAcquireInputWorkspaceTransition, createInputWorkspaceTransitionLock, type InputWorkspaceTransitionActivity } from "../../src/input/editor-transition-lock";
 import type { InputWorkspaceDocumentV1 } from "../../src/input/schema-v2";
