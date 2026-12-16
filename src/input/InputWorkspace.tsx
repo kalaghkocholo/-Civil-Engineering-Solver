@@ -421,6 +421,14 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       if (sourceBlobs.size !== assetRefs.size || expectedOffset !== file.size - dataStart) {
         throw new Error("نسخهٔ پشتیبان همهٔ فایل‌های اصلی را در بر ندارد یا بخش دادهٔ آن ناقص است.");
       }
+      const incomingBytes = sourceDocument.assets.reduce((total, asset) => total + asset.sizeBytes, 0);
+      const storageStatus = await inspectInputStorage();
+      if (storageStatus.usageBytes !== null && storageStatus.quotaBytes !== null) {
+        const estimatedAvailable = Math.max(0, storageStatus.quotaBytes - storageStatus.usageBytes);
+        if (incomingBytes > estimatedAvailable) {
+          throw new Error("فضای آزاد تخمینی دستگاه برای بازیابی این نسخهٔ پشتیبان کافی نیست. فضای دستگاه را آزاد کنید یا از دستگاه دیگری استفاده کنید؛ اطلاعات فعلی دست‌نخورده باقی ماند.");
+        }
+      }
 
       // Restore into a new workspace and remap asset IDs to prevent collisions
       // when the same backup is imported more than once on this device.
