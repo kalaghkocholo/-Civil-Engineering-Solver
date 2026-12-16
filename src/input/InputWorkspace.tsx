@@ -14,7 +14,7 @@ import {
   type InputWorkspaceDocument,
 } from "./schema";
 import { inspectInputStorage } from "./storage";
-import { createInputWorkspacePersistence } from "./editor-persistence";
+import { createInputWorkspacePendingSaveFlusher, createInputWorkspacePersistence } from "./editor-persistence";
 import {
   getInputWorkspaceEditorDocument,
   reduceInputWorkspaceEditorState,
@@ -109,9 +109,30 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [error, setError] = useState("");
   const latestRevisionIdRef = useRef<string | null>(null);
+  const latestDocumentRef = useRef<InputWorkspaceDocumentAny | null>(document);
+  const latestBlobsRef = useRef(blobs);
+  latestDocumentRef.current = document;
+  latestBlobsRef.current = blobs;
   const persistenceRef = useRef<ReturnType<typeof createInputWorkspacePersistence> | null>(null);
   if (!persistenceRef.current) persistenceRef.current = createInputWorkspacePersistence();
   const pendingSaveTimerRef = useRef<number | null>(null);
+  const pendingSavePromiseRef = useRef<Promise<void> | null>(null);
+  const flushPendingSave = useMemo(() => createInputWorkspacePendingSaveFlusher({
+    cancelDebounce: () => {
+      if (pendingSaveTimerRef.current !== null) {
+        window.clearTimeout(pendingSaveTimerRef.current);
+        pendingSaveTimerRef.current = null;
+      }
+    },
+    getPendingSave: () => pendingSavePromiseRef.current,
+    getLatestSnapshot: () => {
+      const latestDocument = latestDocumentRef.current;
+      if (!latestDocument) throw new Error("فضای ورودی هنوز آمادهٔ ذخیره نیست.");
+      return { document: latestDocument, blobs: latestBlobsRef.current };
+    },
+    getExpectedStoredRevisionId: () => persistenceRef.current!.getExpectedStoredRevisionId(),
+    save: (latestDocument, latestBlobs) => persistenceRef.current!.save(latestDocument, latestBlobs),
+  }), []);
   const svgRef = useRef<SVGSVGElement>(null);
   const contentRef = useRef<SVGGElement>(null);
   const activeStrokeRef = useRef<ActiveStroke | null>(null);
@@ -136,6 +157,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
 
   useEffect(() => () => {
     if (liveStrokeFrameRef.current !== null) cancelAnimationFrame(liveStrokeFrameRef.current);
+    if (pendingSaveTimerRef.current !== null) window.clearTimeout(pendingSaveTimerRef.current);
   }, []);
 
   useEffect(() => {
@@ -226,18 +248,21 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
     if (pendingSaveTimerRef.current !== null) window.clearTimeout(pendingSaveTimerRef.current);
     pendingSaveTimerRef.current = window.setTimeout(() => {
       pendingSaveTimerRef.current = null;
-      // The persistence coordinator serializes writes and advances its baseline
-      // only after each transaction commits successfully.
-      void persistenceRef.current!.save(document, blobs).then(() => {
+      // Keep the actual promise so a first V2 action can await an in-flight save.
+      const savePromise = persistenceRef.current!.save(document, blobs);
+      pendingSavePromiseRef.current = savePromise;
+      void savePromise.then(() => {
         if (latestRevisionIdRef.current === document.revision.id) {
           setSaveState("saved");
           setError("");
         }
-      }).catch(cause => {
+        if (pendingSavePromiseRef.current === savePromise) pendingSavePromiseRef.current = null;
+      }, cause => {
         if (latestRevisionIdRef.current === document.revision.id) {
           setSaveState("error");
           setError(cause instanceof Error ? cause.message : "ذخیره محلی انجام نشد.");
         }
+        if (pendingSavePromiseRef.current === savePromise) pendingSavePromiseRef.current = null;
       });
     }, 650);
     return () => {
