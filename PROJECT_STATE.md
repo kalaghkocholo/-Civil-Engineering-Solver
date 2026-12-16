@@ -1381,3 +1381,26 @@ Begin with a read-only audit of `InputWorkspace.tsx`, `editor-state.ts`, `editor
 - Exact-head Product browser E2E run [49790889175](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49790889175): **PENDING** at this update.
 - Scope is limited to input workspace storage/persistence and tests. No UI control, FEM numerical kernels, solver defaults/routing, EAS5 evidence, IndexedDB schema version/store definitions, original Blobs, actual user IndexedDB contents, or deployment changed. Work remains on `main`; no branch created.
 - Next closeout: wait for both exact-head workflows. Repair any failing step before marking D3 verified. Only after exact-head CI and browser E2E both succeed, begin integrating V2 operations into the live editor and add rendered-component coverage.
+
+
+## INPUT-02C1-D3 — exact-head verification closeout (2026-12-16)
+
+**Status: DONE / VERIFIED on exact application code SHA `747844652099e3a2a50952eecd90d4c96af720ca`.** This supersedes the earlier D3 entry that recorded CI and browser E2E as pending.
+
+- Exact-head general CI run [49790889101](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49790889101): **SUCCESS**. Dependency installation, TypeScript validation, unit/integration tests, and Production bundle all completed successfully.
+- Exact-head Product browser E2E run [49790889175](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49790889175): **SUCCESS**. Production build, Playwright/Chromium setup, product checks, freeform-input checks, V2 IndexedDB transaction/rollback/stale-first-use checks, subsequent V2 operation revision checks, reload, original Blob preservation, and evidence upload all completed successfully.
+- Verified behavior: subsequent V2 operations use a metadata-only atomic workspace transaction, reject stale expected revisions, serialize through the existing FIFO persistence coordinator, flush pending saves first, and advance the persistence baseline only after the storage operation succeeds.
+- No V2 UI control is exposed yet. D3 verifies persistence/coordinator and browser harness behavior; it does not claim rendered-component integration of subsequent V2 editing.
+- No FEM numerical kernels, solver defaults/routing, EAS5 evidence, IndexedDB schema version/store definitions, original Blobs, actual user IndexedDB contents, or deployment changed. Work remains on `main`; no branch created.
+
+### Next sole ACTIVE slice — INPUT-02C1-E: live V2 operation integration
+
+Perform a narrow read-only audit, then integrate the existing `runV2Operation` persistence path with the live V2 editor state/history. Required behavior:
+1. Native V2 workspaces load into V2 mode and remain unmodified on open.
+2. A V2 edit must acquire the same transition lock, flush/cancel the component debounce and await in-flight saves, then call the revision-checked FIFO persistence operation.
+3. Commit the returned persisted document to V2 history only after storage succeeds; do not optimistically advance UI history or the persistence baseline on failure/conflict.
+4. V2 Undo/Redo must also be persisted as new revision-checked operations (not merely local history changes), preserving parent revision lineage and allowing reload to recover the visible state.
+5. Keep V1 editing, undo/redo and migration semantics unchanged. Do not expose a user-facing V2 control until a rendered-component browser test proves success, failure/conflict handling, undo/redo and reload.
+6. Start with one minimal reversible operation suitable for a rendered UI test; keep groups, source-region and spatial-relationship controls hidden until each is separately tested.
+7. Preserve original Blob bytes and the assets store; no FEM/solver changes, no deployment, and no new branch.
+
