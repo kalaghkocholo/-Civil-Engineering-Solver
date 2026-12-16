@@ -86,18 +86,19 @@ for (const engine of engines) {
           request.onsuccess = () => setResult(request.result);
           request.onerror = () => setResult(`request-error:${request.error?.name}`);
         });
-        await runTransaction(db, "scalar-get-transaction", "readonly", (store, setResult) => {
+        const scalarRead = await runTransaction(db, "scalar-get-transaction", "readonly", (store, setResult) => {
           const request = store.get("scalar");
           request.onsuccess = () => setResult(request.result?.value ?? null);
           request.onerror = () => setResult(`request-error:${request.error?.name}`);
         });
+        assert.equal(scalarRead.requestResult, "indexeddb-ok", "scalar value must round-trip");
         await runTransaction(db, "blob-put-transaction", "readwrite", (store, setResult) => {
           const blob = new Blob(["civil-idb-blob-roundtrip"], { type: "application/pdf" });
           const request = store.put({ id: "blob", blob });
           request.onsuccess = () => setResult(request.result);
           request.onerror = () => setResult(`request-error:${request.error?.name}`);
         });
-        await runTransaction(db, "blob-get-transaction", "readonly", (store, setResult) => {
+        const blobRead = await runTransaction(db, "blob-get-transaction", "readonly", (store, setResult) => {
           const request = store.get("blob");
           request.onsuccess = () => setResult({
             size: request.result?.blob?.size ?? null,
@@ -105,6 +106,7 @@ for (const engine of engines) {
           });
           request.onerror = () => setResult(`request-error:${request.error?.name}`);
         });
+        assert.deepEqual(blobRead.requestResult, { size: 23, type: "application/pdf" }, "Blob metadata must round-trip");
         await bounded("multi-request-atomic-transaction", () => new Promise((resolve, reject) => {
           const tx = db.transaction("records", "readwrite");
           const store = tx.objectStore("records");
