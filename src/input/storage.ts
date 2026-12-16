@@ -122,6 +122,19 @@ function requireV1Validation() {
   return { validateInputWorkspaceDocument };
 }
 
+/**
+ * Creates a FIFO queue for autosaves. A failed operation does not poison the
+ * queue; later saves still run and can retry from the last committed baseline.
+ */
+export function createInputWorkspaceSaveQueue(): <T>(operation: () => Promise<T>) => Promise<T> {
+  let tail: Promise<void> = Promise.resolve();
+  return <T>(operation: () => Promise<T>): Promise<T> => {
+    const result = tail.then(operation);
+    tail = result.then(() => undefined, () => undefined);
+    return result;
+  };
+}
+
 /** Existing v1 save API retained for legacy callers. */
 export async function saveInputWorkspace(
   document: InputWorkspaceDocument,
