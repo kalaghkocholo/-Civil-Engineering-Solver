@@ -126,8 +126,9 @@ function requireV1Validation() {
 export async function saveInputWorkspace(
   document: InputWorkspaceDocument,
   blobs: Map<string, Blob>,
+  expectedStoredRevisionId?: string | null,
 ): Promise<void> {
-  await saveInputWorkspaceAny(document, blobs);
+  await saveInputWorkspaceAny(document, blobs, expectedStoredRevisionId);
 }
 
 /**
@@ -138,9 +139,18 @@ export async function saveInputWorkspace(
 export function assertInputWorkspaceSaveIsCurrent(
   incoming: InputWorkspaceDocumentAny,
   stored: InputWorkspaceDocumentAny,
+  expectedStoredRevisionId?: string | null,
 ): void {
   if (incoming.schemaVersion !== stored.schemaVersion) {
     throw new Error("ساختار پروژه در برگهٔ دیگری تغییر کرده است. برای جلوگیری از بازنویسی اطلاعات جدید، این برگه را دوباره بارگذاری کنید.");
+  }
+  if (expectedStoredRevisionId !== undefined) {
+    if (stored.revision.id !== expectedStoredRevisionId) {
+      throw new Error("نسخهٔ ذخیره‌شدهٔ پروژه در برگهٔ دیگری تغییر کرده است. این برگه ذخیره نشد؛ صفحه را دوباره بارگذاری کنید تا تغییرات جدید از بین نرود.");
+    }
+    if (incoming.revision.id === stored.revision.id) return;
+    if (incoming.revision.number > stored.revision.number) return;
+    throw new Error("نسخهٔ محلی پروژه جدیدتر از نسخهٔ ذخیره‌شده نیست؛ برای جلوگیری از بازنویسی اطلاعات، ذخیره انجام نشد.");
   }
   if (incoming.revision.id === stored.revision.id) return;
   if (incoming.revision.parentRevisionId === stored.revision.id) return;
@@ -151,6 +161,7 @@ export function assertInputWorkspaceSaveIsCurrent(
 export async function saveInputWorkspaceAny(
   document: InputWorkspaceDocumentAny,
   blobs: Map<string, Blob>,
+  expectedStoredRevisionId?: string | null,
 ): Promise<void> {
   validateAnyDocument(document);
   const db = await openDatabase();
@@ -167,7 +178,9 @@ export async function saveInputWorkspaceAny(
           const rawExisting = existingRequest.result as InputWorkspaceDocumentAny | undefined;
           if (rawExisting) {
             const existing = parseInputWorkspaceDocumentJson(JSON.stringify(rawExisting));
-            assertInputWorkspaceSaveIsCurrent(document, existing);
+            assertInputWorkspaceSaveIsCurrent(document, existing, expectedStoredRevisionId);
+          } else if (expectedStoredRevisionId !== undefined && expectedStoredRevisionId !== null) {
+            throw new Error("پروژهٔ ذخیره‌شده دیگر در دسترس نیست؛ برای جلوگیری از بازنویسی اطلاعات، ذخیره انجام نشد.");
           }
 
           workspaceStore.put(document);
