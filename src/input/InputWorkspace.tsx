@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
 import {
   ArrowLeft, Camera, Check, FilePlus2, ImagePlus, MousePointer2, Move, PenLine,
   Redo2, Save, Trash2, Type, Undo2, ZoomIn, ZoomOut,
@@ -16,6 +16,7 @@ import {
 import { inspectInputStorage } from "./storage";
 import { createInputWorkspacePendingSaveFlusher, createInputWorkspacePersistence } from "./editor-persistence";
 import { createInputWorkspaceTransitionLock } from "./editor-transition-lock";
+import { runInputWorkspaceFirstV2Action, type RunFirstV2ActionOptions } from "./first-v2-action";
 import {
   getInputWorkspaceEditorDocument,
   reduceInputWorkspaceEditorState,
@@ -25,6 +26,7 @@ import {
   validateInputWorkspaceDocumentV2,
   type InputWorkspaceDocumentAny,
   type InputWorkspaceDocumentV1,
+  type InputWorkspaceDocumentV2,
 } from "./schema-v2";
 import { findNextAssetPlacement } from "./placement";
 import "./input-workspace.css";
@@ -84,8 +86,17 @@ function pointerKind(pointerType: string): InputStrokeItem["pointer"] {
   return "unknown";
 }
 
-export default function InputWorkspace({ onBack }: { onBack: () => void }) {
+export type InputWorkspaceFirstV2ActionRunner = (options: RunFirstV2ActionOptions) => Promise<InputWorkspaceDocumentV2>;
+
+export type InputWorkspaceProps = {
+  onBack: () => void;
+  /** Programmatic integration seam for a future V2 control; no V2 UI is exposed here. */
+  onFirstV2ActionReady?: (runner: InputWorkspaceFirstV2ActionRunner | null) => void;
+};
+
+export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWorkspaceProps) {
   const [editorState, setEditorState] = useState<InputWorkspaceEditorState | null>(null);
+  const editorStateRef = useRef<InputWorkspaceEditorState | null>(null);
   const document = editorState ? getInputWorkspaceEditorDocument(editorState) : null;
   const past = editorState?.mode === "v1" ? editorState.past : [];
   const future = editorState?.mode === "v1" ? editorState.future : [];
@@ -114,6 +125,16 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   const latestBlobsRef = useRef(blobs);
   latestDocumentRef.current = document;
   latestBlobsRef.current = blobs;
+  const commitEditorState = useCallback((next: InputWorkspaceEditorState | null) => {
+    editorStateRef.current = next;
+    latestDocumentRef.current = next ? getInputWorkspaceEditorDocument(next) : null;
+    if (next) latestRevisionIdRef.current = getInputWorkspaceEditorDocument(next).revision.id;
+    setEditorState(next);
+  }, []);
+  const commitBlobs = useCallback((next: Map<string, Blob>) => {
+    latestBlobsRef.current = next;
+    setBlobs(next);
+  }, []);
   const persistenceRef = useRef<ReturnType<typeof createInputWorkspacePersistence> | null>(null);
   if (!persistenceRef.current) persistenceRef.current = createInputWorkspacePersistence();
   const pendingSaveTimerRef = useRef<number | null>(null);
@@ -159,7 +180,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   const activeFileImportsRef = useRef(0);
   const [transitionLocked, setTransitionLocked] = useState(false);
 
-  function acquireTransitionLock(): (() => void) | null {
+  const acquireTransitionLock = useCallback((): (() => void) | null => {
     // Do not begin migration while a pointer gesture or asynchronous file import
     // can still commit a V1 edit based on an older snapshot.
     if (activeFileImportsRef.current > 0
@@ -181,7 +202,40 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
       release();
       setTransitionLocked(false);
     };
-  }
+  }, []);
+
+  const runFirstV2Action = useCallback(async (options: RunFirstV2ActionOptions): Promise<InputWorkspaceDocumentV2> => {
+    if (loadStatus !== "ready") throw new Error("فضای ورودی هنوز آمادهٔ عملیات نیست.");
+    try {
+      const persisted = await runInputWorkspaceFirstV2Action(options, {
+        acquireTransitionLock,
+        flushPendingSave,
+        getEditorState: () => editorStateRef.current,
+        getLatestSnapshot: () => {
+          const latestDocument = latestDocumentRef.current;
+          if (!latestDocument || latestDocument.schemaVersion !== 1) {
+            throw new Error("اولین عملیات نسخهٔ ۲ فقط روی سند نسخهٔ ۱ قابل اجراست.");
+          }
+          return { document: latestDocument as InputWorkspaceDocumentV1, blobs: latestBlobsRef.current };
+        },
+        persistence: persistenceRef.current!,
+        commitEditorState,
+        commitBlobs,
+      });
+      setSaveState("saved");
+      setError("");
+      return persisted;
+    } catch (cause) {
+      setSaveState("error");
+      setError(cause instanceof Error ? cause.message : "عملیات نخست نسخهٔ ۲ انجام نشد.");
+      throw cause;
+    }
+  }, [acquireTransitionLock, flushPendingSave, loadStatus, commitEditorState, commitBlobs]);
+
+  useEffect(() => {
+    onFirstV2ActionReady?.(runFirstV2Action);
+    return () => onFirstV2ActionReady?.(null);
+  }, [onFirstV2ActionReady, runFirstV2Action]);
 
   useEffect(() => () => {
     if (liveStrokeFrameRef.current !== null) cancelAnimationFrame(liveStrokeFrameRef.current);
@@ -195,14 +249,15 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
       if (cancelled) return;
       if (saved) {
         latestRevisionIdRef.current = saved.document.revision.id;
-        setEditorState(reduceInputWorkspaceEditorState(null, saved.document.schemaVersion === 1
+        commitEditorState(reduceInputWorkspaceEditorState(null, saved.document.schemaVersion === 1
           ? { type: "load-v1", document: saved.document as InputWorkspaceDocumentV1 }
           : { type: "load-v2", document: saved.document as Extract<InputWorkspaceDocumentAny, { schemaVersion: 2 }> }));
-        setBlobs(saved.blobs);
+        commitBlobs(saved.blobs);
       } else {
         const blank = createBlankWorkspace();
         latestRevisionIdRef.current = blank.revision.id;
-        setEditorState(reduceInputWorkspaceEditorState(null, { type: "load-v1", document: blank }));
+        commitEditorState(reduceInputWorkspaceEditorState(null, { type: "load-v1", document: blank }));
+        commitBlobs(new Map());
       }
       setError("");
       setSaveState("saved");
@@ -211,7 +266,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
       if (cancelled) return;
       // Never replace an unreadable saved workspace with a blank document.
       // Keep the editor closed until the user retries a successful read.
-      setEditorState(null);
+      commitEditorState(null);
       setSaveState("error");
       setLoadStatus("error");
       setError(cause instanceof Error ? cause.message : "بازیابی فضای ورودی انجام نشد.");
@@ -312,22 +367,25 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
     return paths;
   }, [items]);
 
-  function revise(nextItems: InputCanvasItem[], nextAssets = document?.assets ?? []) {
-    if (transitionLockRef.current.isLocked() || !document || document.schemaVersion !== 1) return;
+  function revise(nextItems: InputCanvasItem[], nextAssets?: InputAssetReference[]) {
+    const currentState = editorStateRef.current;
+    if (transitionLockRef.current.isLocked() || !currentState || currentState.mode !== "v1") return;
+    const currentDocument = currentState.document;
     const now = new Date().toISOString();
     const nextDocument: InputWorkspaceDocumentV1 = {
-      ...document,
-      metadata: { ...document.metadata, updatedAt: now },
-      revision: { id: makeId("revision"), number: document.revision.number + 1, parentRevisionId: document.revision.id },
+      ...currentDocument,
+      metadata: { ...currentDocument.metadata, updatedAt: now },
+      revision: { id: makeId("revision"), number: currentDocument.revision.number + 1, parentRevisionId: currentDocument.revision.id },
       items: nextItems,
-      assets: nextAssets,
+      assets: nextAssets ?? currentDocument.assets,
     };
-    setEditorState(current => reduceInputWorkspaceEditorState(current, { type: "commit-v1", document: nextDocument }));
+    commitEditorState(reduceInputWorkspaceEditorState(currentState, { type: "commit-v1", document: nextDocument }));
   }
 
   function undo() {
-    if (transitionLockRef.current.isLocked() || !editorState || editorState.mode !== "v1" || editorState.past.length === 0) return;
-    setEditorState(current => reduceInputWorkspaceEditorState(current, {
+    const currentState = editorStateRef.current;
+    if (transitionLockRef.current.isLocked() || !currentState || currentState.mode !== "v1" || currentState.past.length === 0) return;
+    commitEditorState(reduceInputWorkspaceEditorState(currentState, {
       type: "undo-v1",
       revisionId: makeId("revision"),
       updatedAt: new Date().toISOString(),
@@ -335,8 +393,9 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   }
 
   function redo() {
-    if (transitionLockRef.current.isLocked() || !editorState || editorState.mode !== "v1" || editorState.future.length === 0) return;
-    setEditorState(current => reduceInputWorkspaceEditorState(current, {
+    const currentState = editorStateRef.current;
+    if (transitionLockRef.current.isLocked() || !currentState || currentState.mode !== "v1" || currentState.future.length === 0) return;
+    commitEditorState(reduceInputWorkspaceEditorState(currentState, {
       type: "redo-v1",
       revisionId: makeId("revision"),
       updatedAt: new Date().toISOString(),
@@ -677,9 +736,11 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
         return;
       }
     }
-    const nextAssets = [...document.assets];
-    const nextItems = [...items];
-    const nextBlobs = new Map(blobs);
+    const latestDocument = latestDocumentRef.current;
+    if (!latestDocument || latestDocument.schemaVersion !== 1) return;
+    const nextAssets = [...latestDocument.assets];
+    const nextItems = [...latestDocument.items];
+    const nextBlobs = new Map(latestBlobsRef.current);
     const fileErrors: string[] = [];
     for (const file of files) {
       if (file.size > MAX_FILE_BYTES) {
@@ -719,7 +780,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
         createdAt, assetId: id, position, size, rotationDeg: 0,
       });
     }
-    setBlobs(nextBlobs);
+    commitBlobs(nextBlobs);
     revise(nextItems, nextAssets);
     setError(fileErrors.join(" "));
     } finally {
