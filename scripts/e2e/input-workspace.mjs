@@ -158,35 +158,45 @@ try {
       }
       await new Promise((resolve, reject) => {
         const transaction = db.transaction(["workspaces", "assets"], "readwrite");
-        transaction.objectStore("workspaces").put(value);
-        transaction.objectStore("assets").put({
+        const requestErrors = [];
+        const trackRequest = request => {
+          request.addEventListener("error", () => {
+            requestErrors.push(request.error?.name ?? "unknown request error");
+          });
+        };
+        trackRequest(transaction.objectStore("workspaces").put(value));
+        trackRequest(transaction.objectStore("assets").put({
           id: "asset-original",
           workspaceId: value.metadata.id,
           fileName: "original-source.txt",
           mimeType: "text/plain",
           blob: new Blob(["original-source-bytes"], { type: "text/plain" })
-        });
+        }));
         if (regionImageBlob) {
-          transaction.objectStore("assets").put({
+          trackRequest(transaction.objectStore("assets").put({
             id: "region-photo",
             workspaceId: value.metadata.id,
             fileName: "region-source.png",
             mimeType: "image/png",
             blob: regionImageBlob
-          });
+          }));
         }
         if (regionPdfBlob) {
-          transaction.objectStore("assets").put({
+          trackRequest(transaction.objectStore("assets").put({
             id: "region-pdf",
             workspaceId: value.metadata.id,
             fileName: "source-pages.pdf",
             mimeType: "application/pdf",
             blob: regionPdfBlob
-          });
+          }));
         }
         transaction.oncomplete = resolve;
-        transaction.onerror = () => reject(transaction.error);
-        transaction.onabort = () => reject(transaction.error);
+        transaction.onerror = () => reject(new Error(
+          `IndexedDB seed transaction error: ${transaction.error?.name ?? "unknown"}; requests=${requestErrors.join(",") || "none"}`
+        ));
+        transaction.onabort = () => reject(new Error(
+          `IndexedDB seed transaction aborted: ${transaction.error?.name ?? "unknown"}; requests=${requestErrors.join(",") || "none"}`
+        ));
       });
       db.close();
     }, document);
