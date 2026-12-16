@@ -96,6 +96,8 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [error, setError] = useState("");
   const savedRevisionIdRef = useRef<string | null>(null);
+  const latestRevisionIdRef = useRef<string | null>(null);
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const svgRef = useRef<SVGSVGElement>(null);
   const contentRef = useRef<SVGGElement>(null);
   const activeStrokeRef = useRef<ActiveStroke | null>(null);
@@ -129,11 +131,14 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
       if (cancelled) return;
       if (saved) {
         savedRevisionIdRef.current = saved.document.revision.id;
+        latestRevisionIdRef.current = saved.document.revision.id;
         setDocument(saved.document);
         setBlobs(saved.blobs);
       } else {
+        const blank = createBlankWorkspace();
         savedRevisionIdRef.current = null;
-        setDocument(createBlankWorkspace());
+        latestRevisionIdRef.current = blank.revision.id;
+        setDocument(blank);
       }
       setError("");
       setSaveState("saved");
@@ -187,6 +192,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
 
   useEffect(() => {
     if (!document || loadStatus !== "ready") return;
+    latestRevisionIdRef.current = document.revision.id;
     const issues = validateInputWorkspaceDocument(document);
     const invalid = issues.some(issue => issue.severity === "error");
     if (invalid) {
@@ -196,13 +202,20 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
     }
     setSaveState("saving");
     const timeout = window.setTimeout(() => {
-      void saveInputWorkspace(document, blobs, savedRevisionIdRef.current).then(() => {
+      // Serialize autosaves: a later debounced save must read the baseline
+      // revision only after the previous transaction has committed.
+      saveQueueRef.current = saveQueueRef.current.then(async () => {
+        await saveInputWorkspace(document, blobs, savedRevisionIdRef.current);
         savedRevisionIdRef.current = document.revision.id;
-        setSaveState("saved");
-        setError("");
+        if (latestRevisionIdRef.current === document.revision.id) {
+          setSaveState("saved");
+          setError("");
+        }
       }).catch(cause => {
-        setSaveState("error");
-        setError(cause instanceof Error ? cause.message : "ذخیره محلی انجام نشد.");
+        if (latestRevisionIdRef.current === document.revision.id) {
+          setSaveState("error");
+          setError(cause instanceof Error ? cause.message : "ذخیره محلی انجام نشد.");
+        }
       });
     }, 650);
     return () => window.clearTimeout(timeout);
