@@ -1230,3 +1230,18 @@ No FEM solver/numerical code, EAS5 evidence, original user Blob data, or actual 
 - Product browser E2E run [49723528461](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49723528461): **SUCCESS**. Product checks, full freeform-input browser checks (including V2 read-only load and Blob preservation), V2 IndexedDB transaction/rollback checks, and evidence upload all completed successfully.
 - General CI run [49723528484](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49723528484): **IN PROGRESS** at last check. Unit/integration tests are running; Production bundle is pending. Do not mark the component integration verified until this run reaches SUCCESS on the exact code SHA.
 - The docs-only commit that records this pending state does not change application code and is not included in the exact code SHA above.
+
+
+## INPUT-02C1 — live editor integration verification closeout (2026-12-16)
+
+**Status: C1-B DONE / VERIFIED on exact application code SHA `dcc8a8ee88cf7ca8d7f08b8fcd82ef9a22a2473f`.** This entry supersedes the preceding C1-B live-integration section that described CI as still in progress.
+
+- General CI run [49723528484](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49723528484): **SUCCESS** on the exact application code SHA. Dependency installation, TypeScript validation, unit/integration tests, and Production bundle all completed successfully.
+- Product browser E2E run [49723528461](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49723528461): **SUCCESS** on the same exact application code SHA. Product checks, freeform-input browser checks including native V2 read-only loading and Blob preservation, V2 IndexedDB transaction/rollback checks, and evidence upload completed successfully.
+- Live component integration is therefore verified for version-dispatched V1/V2 loading, V1 editing/undo/redo revision lineage, FIFO autosave coordination, and avoiding writes when the loaded revision is already committed.
+- V2 documents remain native read-only in the live component. No V2-only UI control is enabled. First-use V1→V2 action has not yet been wired to the component's 650 ms debounce flush; it must not be exposed until the flush/save/migrate/action sequence and failure/conflict/reload cases have component-level and browser coverage.
+- Current branch: `main`; no additional branch. No FEM numerical code, solver defaults/routing, EAS5 evidence, original user Blob data, or actual IndexedDB user data changed. No deployment claim.
+
+### Next sole ACTIVE slice — INPUT-02C1-C: V2 history/action orchestration
+
+Begin with a read-only audit of `InputWorkspace.tsx`, `editor-state.ts`, `editor-persistence.ts`, `operations-v2.ts`, and their tests. Design and test the component-level flush barrier before introducing the first V2 operation. Required ordering: cancel/drain the 650 ms debounce; await any pending save on the same FIFO persistence queue; invoke the first-use migration plus operation against the latest committed revision; only then update in-memory V2 history/state. On any flush, save, migration, or cross-tab conflict failure, keep the UI state consistent with the last committed document and do not advance the persistence baseline. Preserve V1 undo/redo behavior and V1 storage format until a V2-only operation is explicitly invoked. Keep V2 controls hidden until these tests pass. No multi-select/group/z-order UI yet, no solver/FEM changes, no deployment, and no new branch.
