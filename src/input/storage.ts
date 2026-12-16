@@ -323,6 +323,7 @@ export function prepareInputWorkspaceV2Action(
  */
 export async function applyStoredInputWorkspaceV2Action(
   workspaceId: string,
+  expectedStoredRevisionId: string,
   operation: InputWorkspaceV2Operation,
   migrationOptions: InputWorkspaceMigrationOptionsV1ToV2,
   operationOptions: InputWorkspaceV2OperationOptions,
@@ -341,6 +342,9 @@ export async function applyStoredInputWorkspaceV2Action(
           if (!request.result) throw new Error("Input workspace no longer exists.");
           const current = parseInputWorkspaceDocumentJson(JSON.stringify(request.result));
           if (current.metadata.id !== workspaceId) throw new Error("Input workspace identity mismatch.");
+          if (current.revision.id !== expectedStoredRevisionId) {
+            throw new Error("نسخهٔ ذخیره‌شدهٔ پروژه در برگهٔ دیگری تغییر کرده است. عملیات جدید انجام نشد؛ ابتدا پروژه را دوباره بارگذاری کنید.");
+          }
           result = prepareInputWorkspaceV2Action(current, operation, migrationOptions, operationOptions);
           store.put(result);
         } catch (cause) {
