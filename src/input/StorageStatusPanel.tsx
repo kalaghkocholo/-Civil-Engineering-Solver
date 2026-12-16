@@ -109,6 +109,7 @@ export default function StorageStatusPanel({ activeWorkspaceId, onSelectWorkspac
       <div className="input-storage-workspaces">
         <div className="input-storage-heading">
           <div><FolderOpen size={16} /><strong>فضاهای ذخیره‌شده</strong></div>
+        <p className="input-storage-muted">حذف فضای ذخیره‌شده در برگه‌های دیگر نیز اثر می‌گذارد؛ پیش از حذف مطمئن شوید همان فضا در برگهٔ دیگری باز نیست.</p>
           <button type="button" className="input-storage-refresh" onClick={() => { void refreshWorkspaces(); }} disabled={managing}>به‌روزرسانی فهرست</button>
         </div>
         {workspaces.length === 0 ? <p className="input-storage-muted">فضای ذخیره‌شده‌ای پیدا نشد.</p> : (
