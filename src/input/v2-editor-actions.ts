@@ -61,7 +61,7 @@ export async function runInputWorkspaceV2EditorAction(
         workspaceId: currentDocument.metadata.id,
         operation: action.operation,
         operationOptions: action.operationOptions,
-        flushPendingSave: dependencies.flushPendingSave,
+        flushPendingSave: async () => undefined,
       });
       const committed = reduceInputWorkspaceEditorState(state, {
         type: "commit-v2",
@@ -90,7 +90,7 @@ export async function runInputWorkspaceV2EditorAction(
     const persisted = await dependencies.persistence.runV2HistoryRestore({
       workspaceId: currentDocument.metadata.id,
       targetDocument: candidate.history.present,
-      flushPendingSave: dependencies.flushPendingSave,
+      flushPendingSave: async () => undefined,
     });
 
     if (persisted.revision.id !== candidate.history.present.revision.id
