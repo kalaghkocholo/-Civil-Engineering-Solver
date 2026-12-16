@@ -1,4 +1,4 @@
-const CACHE_NAME = "civil-shell-v4";
+const CACHE_NAME = "civil-shell-v5";
 const APP_SHELL = ["/", "/manifest.webmanifest", "/icon.svg", "/manifest.json"];
 
 async function precacheApplication() {
