@@ -449,7 +449,63 @@ for (const engine of engines) {
           size: blob?.size ?? null,
           type: blob?.type ?? null
         }));
-        await saveCivilStyleSnapshot("civil-shaped-third-save-reuses-idb-reloaded-files", 3, reloadedAssetBlobs);
+        // Mirror the mounted editor's exact image-preview lifecycle after IDB
+        // reload: create original object URLs, decode the original image,
+        // render a downsampled WebP preview, create its URL, then revoke both
+        // URL sets before the next metadata edit triggers another save.
+        const reloadedOriginalUrls = Array.from(reloadedAssetBlobs.values(), blob => URL.createObjectURL(blob));
+        const reloadedPreviewUrls = [];
+        const previewStages = [];
+        for (const [assetId, source] of reloadedAssetBlobs) {
+          if (!source?.type?.startsWith("image/")) continue;
+          const bitmap = await bounded(`reloaded-image-preview-decode-${assetId}`, () => createImageBitmap(source));
+          try {
+            const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+            const width = Math.max(1, Math.round(bitmap.width * scale));
+            const height = Math.max(1, Math.round(bitmap.height * scale));
+            let preview = source;
+            if (width !== bitmap.width || height !== bitmap.height) {
+              if (typeof OffscreenCanvas !== "undefined") {
+                const canvas = new OffscreenCanvas(width, height);
+                const context = canvas.getContext("2d");
+                if (!context) throw new Error("Could not create diagnostic OffscreenCanvas context");
+                context.drawImage(bitmap, 0, 0, width, height);
+                preview = await canvas.convertToBlob({ type: "image/webp", quality: 0.84 });
+              } else {
+                const canvas = document.createElement("canvas");
+                canvas.width = width;
+                canvas.height = height;
+                const context = canvas.getContext("2d");
+                if (!context) throw new Error("Could not create diagnostic canvas context");
+                context.drawImage(bitmap, 0, 0, width, height);
+                preview = await new Promise((resolve, reject) => canvas.toBlob(
+                  value => value ? resolve(value) : reject(new Error("Could not encode diagnostic WebP preview")),
+                  "image/webp",
+                  0.84
+                ));
+              }
+            }
+            reloadedPreviewUrls.push(URL.createObjectURL(preview));
+            previewStages.push({
+              assetId,
+              sourceConstructor: source.constructor?.name ?? null,
+              sourceSize: source.size,
+              previewSize: preview.size,
+              width,
+              height
+            });
+          } finally {
+            bitmap.close();
+          }
+        }
+        for (const url of reloadedOriginalUrls) URL.revokeObjectURL(url);
+        for (const url of reloadedPreviewUrls) URL.revokeObjectURL(url);
+        stages.push({
+          label: "civil-shaped-reloaded-file-editor-preview-lifecycle",
+          status: "passed",
+          detail: { previewStages, revokedOriginalUrls: reloadedOriginalUrls.length, revokedPreviewUrls: reloadedPreviewUrls.length }
+        });
+        await saveCivilStyleSnapshot("civil-shaped-third-save-reuses-idb-reloaded-files-after-preview-lifecycle", 3, reloadedAssetBlobs);
         const reloadedReadback = await bounded("civil-shaped-reloaded-files-readback", () => new Promise((resolve, reject) => {
           const tx = civilDb.transaction(["workspaces", "assets"], "readonly");
           const workspaceRequest = tx.objectStore("workspaces").get(workspaceId);
