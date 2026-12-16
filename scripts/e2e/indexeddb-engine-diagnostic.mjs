@@ -30,6 +30,19 @@ for (const engine of engines) {
     const response = await page.goto(baseUrl, { waitUntil: "networkidle", timeout: 90000 });
     assert.equal(response?.status(), 200, `${engine}: preview must return HTTP 200`);
 
+    await page.locator("body").evaluate(body => {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.id = "civil-picker-file-diagnostic";
+      input.hidden = true;
+      body.append(input);
+    });
+    await page.locator("#civil-picker-file-diagnostic").setInputFiles({
+      name: "مسئله-آزمایش.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.7\\nCivil picker File roundtrip\\n%%EOF")
+    });
+
     const report = await page.evaluate(async () => {
       const prefix = `civil-idb-diagnostic-${Date.now()}-${Math.random().toString(16).slice(2)}`;
       const stages = [];
@@ -156,6 +169,57 @@ for (const engine of engines) {
             stages.push({ label: `${fixture.id}-normalized-blob-summary`, status: "failed", error: String(error) });
           });
         }
+        const pickerFile = document.querySelector("#civil-picker-file-diagnostic")?.files?.[0];
+        if (!(pickerFile instanceof File)) throw new Error("Native file-input selection did not produce a File");
+        let pickerDirectFileStored = false;
+        let pickerDirectFileError = null;
+        try {
+          await runTransaction(db, "picker-file-direct-put-transaction", "readwrite", (store, setResult) => {
+            const request = store.put({ id: "picker-file-direct", blob: pickerFile });
+            request.onsuccess = () => setResult(request.result);
+            request.onerror = () => setResult(`request-error:${request.error?.name}`);
+          });
+          pickerDirectFileStored = true;
+        } catch (error) {
+          pickerDirectFileError = String(error);
+        }
+        const pickerNormalizedBlob = new Blob([pickerFile], { type: pickerFile.type });
+        await runTransaction(db, "picker-file-normalized-blob-put-transaction", "readwrite", (store, setResult) => {
+          const request = store.put({ id: "picker-file-normalized", blob: pickerNormalizedBlob });
+          request.onsuccess = () => setResult(request.result);
+          request.onerror = () => setResult(`request-error:${request.error?.name}`);
+        });
+        const pickerNormalizedRead = await runTransaction(db, "picker-file-normalized-blob-get-transaction", "readonly", (store, setResult) => {
+          const request = store.get("picker-file-normalized");
+          request.onsuccess = () => setResult({
+            size: request.result?.blob?.size ?? null,
+            type: request.result?.blob?.type ?? null
+          });
+          request.onerror = () => setResult(`request-error:${request.error?.name}`);
+        });
+        const pickerBytes = new Uint8Array(await pickerFile.arrayBuffer());
+        const normalizedBytes = new Uint8Array(await pickerNormalizedBlob.arrayBuffer());
+        if (pickerNormalizedRead.requestResult?.size !== pickerFile.size
+          || pickerNormalizedRead.requestResult?.type !== pickerFile.type
+          || pickerBytes.length !== normalizedBytes.length
+          || pickerBytes.some((byte, index) => byte !== normalizedBytes[index])) {
+          throw new Error("Picker File normalization did not preserve original bytes, size, and MIME type");
+        }
+        stages.push({
+          label: "picker-file-normalization-preserves-bytes-and-metadata",
+          status: "passed",
+          detail: {
+            directFileStored: pickerDirectFileStored,
+            directFileError: pickerDirectFileError,
+            sourceConstructor: pickerFile.constructor?.name ?? null,
+            normalizedConstructor: pickerNormalizedBlob.constructor?.name ?? null,
+            fileName: pickerFile.name,
+            size: pickerFile.size,
+            type: pickerFile.type,
+            bytesPreserved: true
+          }
+        });
+
         await bounded("multi-request-atomic-transaction", () => new Promise((resolve, reject) => {
           const tx = db.transaction("records", "readwrite");
           const store = tx.objectStore("records");
