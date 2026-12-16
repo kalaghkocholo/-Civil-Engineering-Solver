@@ -1172,13 +1172,22 @@ No FEM solver/numerical code, EAS5 evidence, original user Blob data, or actual 
 
 ## INPUT-02C1 — V2 editor state/history integration
 
-**Status: ACTIVE — design/audit completed; implementation not started.**
+**Status: ACTIVE — C1-A DONE / VERIFIED; C1-B ACTIVE.** All work is committed directly to `main`; no additional branch.
 
-- Read-only audit confirms `InputWorkspace.tsx` still holds a V1-only `InputWorkspaceDocument` state, V1-only `past/future` arrays, calls `loadLatestInputWorkspace()`, and routes edits/undo/redo through V1-specific logic.
-- V2 schema and immutable operation/history primitives already exist in `schema-v2.ts` and `operations-v2.ts`; the gap is safe editor integration, not missing base data contracts.
-- Design and staged test plan committed as [`docs/input-02c1-editor-integration-plan-fa.md`](docs/input-02c1-editor-integration-plan-fa.md), commit `5eae900313172a780595bcba623a409a1ba77f06`.
-- Recommended architecture: one discriminated editor state (`mode: v1` with V1 document/history OR `mode: v2` with `InputWorkspaceV2History`); version-aware load/save dispatch; keep V1 edit paths impossible for V2 documents; preserve V2 history semantics and revision chains.
-- Critical race to test: a V1 edit may be waiting in the 650ms autosave debounce when the first V2-only action is requested. Before migration, drain the same editor's FIFO save queue and use the latest committed expected revision; if another tab changed the stored revision, stop and surface conflict. Never silently migrate from a stale document.
-- Selection remains transient UI state. Canvas groups and zOrder are visual organization only and must not imply FEM supports, loads, constraints or structural connections.
-- Next implementation sequence: C1-A discriminated state/dispatch and unit tests; C1-B version-aware load/save plus serialized first-use migration; C1-C V2 history/undo/redo; C1-D multi-selection and visible group/z-order controls. No controls before C1-A through C1-C and required persistence tests pass.
-- No code/UI implementation for C1 has been made yet. Work remains on `main`; no extra branch. FEM kernel, solver defaults/routing and EAS5 evidence remain out of scope.
+### C1-A — discriminated editor state and dispatch (DONE / VERIFIED)
+- Commit: [`43dbabdcac35d906fd2a16fea91fe63af582906a`](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/commit/43dbabdcac35d906fd2a16fea91fe63af582906a).
+- Added `src/input/editor-state.ts`: one discriminated state with V1 document plus V1 past/future history, or V2 `InputWorkspaceV2History`; matching load dispatch; version-guarded commits; no implicit migration; no storage or UI side effects.
+- Added `src/input/editor-state.test.ts`: tests V1 preservation, native V2 history preservation, V1/V2 dispatch, cross-version rejection, and rejecting commits before load.
+- Exact-head CI run [49684281380](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49684281380): **SUCCESS** — dependency install, TypeScript validation, unit/integration tests and Production bundle all completed successfully.
+- Exact-head Product browser E2E run [49684281407](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49684281407): **SUCCESS** — production build, Playwright/Chromium, product checks, freeform checks, v2 IndexedDB transaction/rollback/stale-first-use checks and evidence upload all completed successfully.
+- C1-A does not yet replace the component's live V1 state. No V2 UI controls are enabled.
+
+### C1-B — version-aware load/save and serialized first-use migration (ACTIVE)
+- Existing storage APIs are available: `loadLatestInputWorkspaceAny`, `saveInputWorkspaceAny`, `applyStoredInputWorkspaceV2Action`, and FIFO `createInputWorkspaceSaveQueue`. C0 has verified their IndexedDB atomicity and concurrency behavior.
+- `InputWorkspace.tsx` still calls the V1-only `loadLatestInputWorkspace()`, validates with `validateInputWorkspaceDocument`, and saves through `saveInputWorkspace()`. It must be connected to the any-version APIs without weakening the legacy guard.
+- The component currently has a 650 ms debounced autosave. A first V2-only action must cancel/flush that pending debounce, enqueue and await its save on the same FIFO queue, then use the latest committed revision ID when calling `applyStoredInputWorkspaceV2Action`. A separate tab conflict must stop the action and preserve the stored document.
+- On load, dispatch the saved document into the matching editor state. An empty workspace remains V1; opening or editing ordinary V1 content must not trigger migration. No V2 document may pass through V1 validation/edit/save paths.
+- Keep Blob references unchanged and use the existing assets map; `applyStoredInputWorkspaceV2Action` intentionally touches only the workspace metadata store for first-use migration.
+- Next implementation slice: build and unit-test a small persistence coordinator for version-aware load/save, explicit debounce flush, FIFO ordering, first-use migration and conflict handling; then connect it to `InputWorkspace.tsx` with browser tests. Do not mix in V2 undo/redo (C1-C) or UI controls (C1-D).
+- No FEM numerical code, solver defaults/routing, EAS5 evidence, original user Blob data or actual user IndexedDB contents are in scope. No deployment claim.
+
