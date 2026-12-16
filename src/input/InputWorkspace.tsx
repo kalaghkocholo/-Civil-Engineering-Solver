@@ -95,6 +95,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [error, setError] = useState("");
+  const savedRevisionIdRef = useRef<string | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const contentRef = useRef<SVGGElement>(null);
   const activeStrokeRef = useRef<ActiveStroke | null>(null);
@@ -127,9 +128,11 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
     void loadLatestInputWorkspace().then(saved => {
       if (cancelled) return;
       if (saved) {
+        savedRevisionIdRef.current = saved.document.revision.id;
         setDocument(saved.document);
         setBlobs(saved.blobs);
       } else {
+        savedRevisionIdRef.current = null;
         setDocument(createBlankWorkspace());
       }
       setError("");
@@ -193,7 +196,8 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
     }
     setSaveState("saving");
     const timeout = window.setTimeout(() => {
-      void saveInputWorkspace(document, blobs).then(() => {
+      void saveInputWorkspace(document, blobs, savedRevisionIdRef.current).then(() => {
+        savedRevisionIdRef.current = document.revision.id;
         setSaveState("saved");
         setError("");
       }).catch(cause => {
