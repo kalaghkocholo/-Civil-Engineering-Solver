@@ -73,6 +73,11 @@ jobs:
         run: node scripts/e2e/input-workspace.mjs
       - name: Install WebKit browser and system dependencies
         run: npx playwright install --with-deps webkit
+      - name: Run isolated IndexedDB diagnostics in Chromium and WebKit
+        env:
+          BASE_URL: http://127.0.0.1:4174
+          PLAYWRIGHT_BROWSER: both
+        run: node scripts/e2e/indexeddb-engine-diagnostic.mjs
       - name: Run freeform input browser checks in WebKit
         env:
           BASE_URL: http://127.0.0.1:4174
@@ -103,5 +108,6 @@ jobs:
             product-browser-e2e.png
             input-workspace-e2e*.json
             input-workspace-e2e*.png
+            indexeddb-engine-diagnostic.json
           if-no-files-found: warn
           retention-days: 30
