@@ -35,13 +35,26 @@ for (const engine of engines) {
       input.type = "file";
       input.id = "civil-picker-file-diagnostic";
       input.hidden = true;
+      input.multiple = true;
       body.append(input);
     });
-    await page.locator("#civil-picker-file-diagnostic").setInputFiles({
-      name: "مسئله-آزمایش.pdf",
-      mimeType: "application/pdf",
-      buffer: Buffer.from("%PDF-1.7\\nCivil picker File roundtrip\\n%%EOF")
-    });
+    await page.locator("#civil-picker-file-diagnostic").setInputFiles([
+      {
+        name: "مسئله-آزمایش.pdf",
+        mimeType: "application/pdf",
+        buffer: Buffer.from("%PDF-1.7\\nCivil picker File roundtrip\\n%%EOF")
+      },
+      {
+        name: "نقشه-سازه.png",
+        mimeType: "image/png",
+        buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82])
+      },
+      {
+        name: "یادداشت-آزمایش.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("Civil repeated File persistence diagnostic")
+      }
+    ]);
 
     const report = await page.evaluate(async () => {
       const prefix = `civil-idb-diagnostic-${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -219,6 +232,37 @@ for (const engine of engines) {
             bytesPreserved: true
           }
         });
+
+        const pickerFiles = Array.from(document.querySelector("#civil-picker-file-diagnostic").files ?? []);
+        const persistFileBatch = (label, keySuffix) => bounded(label, () => new Promise((resolve, reject) => {
+          const tx = db.transaction("records", "readwrite");
+          const store = tx.objectStore("records");
+          const requestErrors = [];
+          for (let index = 0; index < pickerFiles.length; index += 1) {
+            const file = pickerFiles[index];
+            const request = store.put({ id: `picker-batch-${keySuffix}-${index}`, blob: file, fileName: file.name, mimeType: file.type });
+            request.onerror = () => requestErrors.push({ name: file.name, error: request.error?.name ?? "unknown" });
+          }
+          tx.oncomplete = () => resolve({ fileCount: pickerFiles.length, requestErrors });
+          tx.onerror = () => reject(tx.error ?? new Error(JSON.stringify(requestErrors)));
+          tx.onabort = () => reject(tx.error ?? new Error(`batch aborted: ${JSON.stringify(requestErrors)}`));
+        }));
+        await persistFileBatch("picker-file-first-multi-asset-transaction", "first");
+        try {
+          const repeated = await persistFileBatch("picker-file-repeat-multi-asset-transaction", "repeat");
+          stages.push({
+            label: "picker-file-repeated-write-summary",
+            status: "passed",
+            detail: { fileCount: repeated.fileCount, requestErrors: repeated.requestErrors, sameFileObjectsReused: true }
+          });
+        } catch (error) {
+          stages.push({
+            label: "picker-file-repeated-write-summary",
+            status: "failed",
+            error: String(error),
+            detail: { fileCount: pickerFiles.length, sameFileObjectsReused: true }
+          });
+        }
 
         await bounded("multi-request-atomic-transaction", () => new Promise((resolve, reject) => {
           const tx = db.transaction("records", "readwrite");
