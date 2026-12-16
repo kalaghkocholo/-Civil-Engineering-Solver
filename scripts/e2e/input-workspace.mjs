@@ -573,12 +573,12 @@ try {
     { kind: "image-pixels", widthPx: 240, heightPx: 120, origin: "top-left" });
   assert.equal(regionState.document.sourceRegions[0].polygon.length, 4);
   assert.equal(regionState.document.revision.parentRevisionId, groupsAfterReload.document.revision.id);
-  await v2Page.getByRole("button", { name: /ناحیه ۱ · ویرایش/ }).waitFor({ state: "visible" });
+  await v2Page.getByRole("button", { name: /ناحیه 1 · ویرایش/ }).waitFor({ state: "visible" });
   checks.push("v2-source-regions:create-persists-normalized-image-polygon");
 
   const regionBeforeEdit = regionState.document.sourceRegions[0].polygon;
   const regionBeforeEditRevisionId = regionState.document.revision.id;
-  await v2Page.getByRole("button", { name: /ناحیه ۱ · ویرایش/ }).click();
+  await v2Page.getByRole("button", { name: /ناحیه 1 · ویرایش/ }).click();
   const firstVertex = sourceCanvas.locator('[data-source-region-vertex="0"]');
   const firstVertexBounds = await firstVertex.boundingBox();
   assert.ok(firstVertexBounds, "Selected region vertices must be editable");
@@ -629,7 +629,7 @@ try {
   await v2Page.reload({ waitUntil: "networkidle" });
   await v2Page.getByRole("button", { name: /ورود مسئله آزاد/ }).click();
   await v2Page.getByTestId("v2-source-region-canvas").waitFor({ state: "visible" });
-  await v2Page.getByRole("button", { name: /ناحیه ۱ · ویرایش/ }).waitFor({ state: "visible" });
+  await v2Page.getByRole("button", { name: /ناحیه 1 · ویرایش/ }).waitFor({ state: "visible" });
   regionState = await readV2Storage();
   assert.deepEqual(regionState.document.sourceRegions[0].polygon, regionAfterEdit);
   const sourceBlobAfter = await v2Page.evaluate(async () => {
@@ -651,7 +651,7 @@ try {
   assert.deepEqual(sourceBlobAfter, sourceBlobBefore, "Creating source regions must never rewrite original image Blob bytes");
   checks.push("v2-source-regions:undo-redo-reload-preserve-polygon-and-original-blob");
 
-  await v2Page.getByRole("button", { name: /ناحیه ۱ · ویرایش/ }).click();
+  await v2Page.getByRole("button", { name: /ناحیه 1 · ویرایش/ }).click();
   v2Page.once("dialog", dialog => dialog.accept());
   await v2Page.getByRole("button", { name: "حذف ناحیه", exact: true }).click();
   regionState = await readV2Storage();
