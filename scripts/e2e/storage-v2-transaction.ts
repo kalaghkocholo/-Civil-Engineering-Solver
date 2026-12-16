@@ -120,6 +120,7 @@ async function run(): Promise<Record<string, unknown>> {
   try {
     await applyStoredInputWorkspaceV2Action(
       "v2-transaction-workspace",
+      "revision-v1",
       { type: "set-z-order", itemIds: ["item-second", "item-first"] },
       { revisionId: "revision-migration-aborted", updatedAt: "2026-12-16T00:02:00.000Z" },
       { revisionId: "revision-action-aborted", updatedAt: "2026-12-16T00:03:00.000Z" },
@@ -141,6 +142,7 @@ async function run(): Promise<Record<string, unknown>> {
 
   const migrated = await applyStoredInputWorkspaceV2Action(
     "v2-transaction-workspace",
+    "revision-v1",
     { type: "set-z-order", itemIds: ["item-second", "item-first"] },
     { revisionId: "revision-migration-success", updatedAt: "2026-12-16T00:04:00.000Z" },
     { revisionId: "revision-action-success", updatedAt: "2026-12-16T00:05:00.000Z" },
@@ -156,12 +158,35 @@ async function run(): Promise<Record<string, unknown>> {
     "Migration must preserve sequence metadata without sorting it.");
   assert(afterCommit.blobText === originalBytes, "A successful metadata-only migration must leave the original Blob bytes unchanged.");
 
+  let staleFirstActionRejected = false;
+  try {
+    await applyStoredInputWorkspaceV2Action(
+      "v2-transaction-workspace",
+      "revision-v1",
+      { type: "set-z-order", itemIds: ["item-first", "item-second"] },
+      { revisionId: "revision-stale-migration", updatedAt: "2026-12-16T00:06:00.000Z" },
+      { revisionId: "revision-stale-action", updatedAt: "2026-12-16T00:07:00.000Z" },
+    );
+  } catch {
+    staleFirstActionRejected = true;
+  }
+  assert(staleFirstActionRejected, "A first-use action with a stale expected revision must be rejected.");
+  const afterStaleAttempt = await readStored();
+  assert(afterStaleAttempt.document.revision.id === "revision-action-success",
+    "A stale first-use action must not overwrite the committed v2 revision.");
+  assert(afterStaleAttempt.document.zOrder.join(",") === "item-second,item-first",
+    "A stale first-use action must not overwrite the committed z-order.");
+  assert(afterStaleAttempt.blobText === originalBytes,
+    "A stale first-use action must not modify the original Blob bytes.");
+
   return {
     rollback: "passed",
     atomicFirstUseMigration: "passed",
     itemArrayOrderPreserved: true,
     sequenceMetadataPreserved: true,
     originalBlobBytesPreserved: true,
+    staleFirstActionRejected: true,
+    staleActionPreservedCommittedV2: true,
     resultingRevision: afterCommit.document.revision,
     resultingZOrder: afterCommit.document.zOrder,
   };
