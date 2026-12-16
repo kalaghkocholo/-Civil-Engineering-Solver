@@ -571,6 +571,55 @@ export async function cleanupOrphanedOpfsAssets(): Promise<number> {
   return removed;
 }
 
+
+
+/** Loads a specific saved workspace and its original binary assets by identity. */
+export async function loadInputWorkspaceById(workspaceId: string): Promise<{
+  document: InputWorkspaceDocumentAny;
+  blobs: Map<string, Blob>;
+} | null> {
+  const db = await openDatabase();
+  try {
+    const loaded = await new Promise<{ document: InputWorkspaceDocumentAny; assets: StoredInputAsset[] } | null>((resolve, reject) => {
+      const transaction = db.transaction([WORKSPACES, ASSETS], "readonly");
+      const workspaceRequest = transaction.objectStore(WORKSPACES).get(workspaceId);
+      let document: InputWorkspaceDocumentAny | null = null;
+      let assets: StoredInputAsset[] = [];
+      workspaceRequest.onsuccess = () => {
+        try {
+          if (!workspaceRequest.result) return;
+          document = parseInputWorkspaceDocumentJson(JSON.stringify(workspaceRequest.result));
+          validateAnyDocument(document);
+          const assetRequest = transaction.objectStore(ASSETS).index("workspaceId")
+            .getAll(IDBKeyRange.only(workspaceId));
+          assetRequest.onsuccess = () => { assets = assetRequest.result as StoredInputAsset[]; };
+          assetRequest.onerror = () => reject(assetRequest.error ?? new Error("Could not load saved input files."));
+        } catch (cause) {
+          reject(cause instanceof Error ? cause : new Error("Saved input workspace is invalid."));
+        }
+      };
+      workspaceRequest.onerror = () => reject(workspaceRequest.error ?? new Error("Could not load selected input workspace."));
+      transaction.oncomplete = () => {
+        if (!document) resolve(null);
+        else resolve({ document, assets });
+      };
+      transaction.onerror = () => reject(transaction.error ?? new Error("Could not read selected input workspace."));
+      transaction.onabort = () => reject(transaction.error ?? new Error("Selected input workspace read was aborted."));
+    });
+    if (!loaded) return null;
+    const blobs = new Map<string, Blob>();
+    for (const asset of loaded.assets) {
+      const blob = asset.storage === "opfs" ? await readOpfsAsset(asset.id) : asset.blob;
+      if (!blob) throw new Error("یکی از فایل‌های فضای انتخاب‌شده فاقد دادهٔ اصلی است؛ اطلاعات ناقص نمایش داده نشد.");
+      knownAssetBlobs.set(blob, asset.id);
+      blobs.set(asset.id, blob);
+    }
+    return { document: loaded.document, blobs };
+  } finally {
+    db.close();
+  }
+}
+
 /** Loads the most recently updated workspace and dispatches validation by schema version. */
 export async function loadLatestInputWorkspaceAny(): Promise<{
   document: InputWorkspaceDocumentAny;

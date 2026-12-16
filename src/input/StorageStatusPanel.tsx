@@ -23,7 +23,7 @@ function formatBytes(bytes: number | null): string {
   return `${value.toFixed(1)} ${units[unit]}`;
 }
 
-export default function StorageStatusPanel({ activeWorkspaceId }: { activeWorkspaceId?: string | null }) {
+export default function StorageStatusPanel({ activeWorkspaceId, onSelectWorkspace }: { activeWorkspaceId?: string | null; onSelectWorkspace?: (workspaceId: string) => void | Promise<void> }) {
   const [status, setStatus] = useState<InputStorageStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [requesting, setRequesting] = useState(false);
@@ -117,6 +117,11 @@ export default function StorageStatusPanel({ activeWorkspaceId }: { activeWorksp
               <li key={item.id}>
                 <span><strong>{item.title || "مسئله بدون عنوان"}</strong><small>{new Date(item.updatedAt).toLocaleString()} · نسخه {item.schemaVersion}</small></span>
                 {item.id === activeWorkspaceId ? <small>در حال استفاده</small> : (
+                  <span className="input-storage-workspace-actions">
+                  <button type="button" className="input-storage-refresh" disabled={managing || !onSelectWorkspace}
+                    onClick={() => { if (onSelectWorkspace) void onSelectWorkspace(item.id); }}>
+                    <FolderOpen size={13} /> بازکردن
+                  </button>
                   <button type="button" className="input-storage-refresh" disabled={managing}
                     onClick={() => {
                       if (!window.confirm("این فضای ذخیره‌شده و فایل‌های پیوست آن برای همیشه از این دستگاه حذف شود؟ پیش از حذف، در صورت نیاز نسخهٔ پشتیبان بگیرید.")) return;
@@ -129,6 +134,7 @@ export default function StorageStatusPanel({ activeWorkspaceId }: { activeWorksp
                     }}>
                     <Trash2 size={13} /> حذف
                   </button>
+                  </span>
                 )}
               </li>
             ))}

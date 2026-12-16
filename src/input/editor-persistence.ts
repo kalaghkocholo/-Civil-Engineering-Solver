@@ -16,6 +16,7 @@ export type LoadedInputWorkspaceAny = {
 
 export type InputWorkspacePersistenceDependencies = {
   load: () => Promise<LoadedInputWorkspaceAny | null>;
+  loadById?: (workspaceId: string) => Promise<LoadedInputWorkspaceAny | null>;
   save: (
     document: InputWorkspaceDocumentAny,
     blobs: Map<string, Blob>,
@@ -70,6 +71,7 @@ export type RunV2OperationInput = {
 
 const defaultDependencies: InputWorkspacePersistenceDependencies = {
   load: loadLatestInputWorkspaceAny,
+  loadById: (workspaceId: string) => import("./storage").then(module => module.loadInputWorkspaceById(workspaceId)),
   save: saveInputWorkspaceAny,
   applyStoredV2Action: applyStoredInputWorkspaceV2Action,
   applyStoredV2Operation: applyStoredInputWorkspaceV2Operation,
@@ -92,6 +94,16 @@ export function createInputWorkspacePersistence(
 
   async function load(): Promise<LoadedInputWorkspaceAny | null> {
     const saved = await dependencies.load();
+    expectedStoredRevisionId = saved?.document.revision.id ?? null;
+    return saved;
+  }
+
+
+
+  async function loadById(workspaceId: string): Promise<LoadedInputWorkspaceAny | null> {
+    const loadSelected = dependencies.loadById ?? defaultDependencies.loadById;
+    if (!loadSelected) throw new Error("Loading a selected workspace is not configured.");
+    const saved = await loadSelected(workspaceId);
     expectedStoredRevisionId = saved?.document.revision.id ?? null;
     return saved;
   }
@@ -159,6 +171,7 @@ export function createInputWorkspacePersistence(
 
   return {
     load,
+    loadById,
     save,
     runFirstV2Action,
     runV2Operation,

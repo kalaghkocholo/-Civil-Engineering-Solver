@@ -305,6 +305,34 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   }, [acquireTransitionLock, flushPendingSave, loadStatus, commitEditorState]);
 
 
+
+  async function selectStoredWorkspace(workspaceId: string) {
+    if (workspaceId === latestDocumentRef.current?.metadata.id || loadStatus !== "ready") return;
+    const release = acquireTransitionLock();
+    if (!release) {
+      setError("برای جابه‌جایی فضای ورودی ابتدا رسم، ویرایش یا ورود فایل جاری را کامل کنید.");
+      return;
+    }
+    try {
+      await flushPendingSave();
+      const saved = await persistenceRef.current!.loadById(workspaceId);
+      if (!saved) throw new Error("فضای انتخاب‌شده دیگر در حافظهٔ دستگاه وجود ندارد.");
+      latestRevisionIdRef.current = saved.document.revision.id;
+      commitEditorState(reduceInputWorkspaceEditorState(null, saved.document.schemaVersion === 1
+        ? { type: "load-v1", document: saved.document as InputWorkspaceDocumentV1 }
+        : { type: "load-v2", document: saved.document as InputWorkspaceDocumentV2 }));
+      commitBlobs(saved.blobs);
+      setSaveState("saved");
+      setLoadStatus("ready");
+      setError("");
+      setBackupMessage("فضای ذخیره‌شده باز شد؛ فضای قبلی نیز در دستگاه محفوظ است.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "بازکردن فضای انتخاب‌شده انجام نشد.");
+    } finally {
+      release();
+    }
+  }
+
   async function exportInputWorkspaceBackup() {
     if (!document || loadStatus !== "ready" || transitionLocked) return;
     const release = acquireTransitionLock();
@@ -1747,7 +1775,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
               </div>
             )}
           </section>
-          <StorageStatusPanel activeWorkspaceId={document?.metadata.id ?? null} />
+          <StorageStatusPanel activeWorkspaceId={document?.metadata.id ?? null} onSelectWorkspace={selectStoredWorkspace} />
           {backupMessage && <p className="input-storage-message" role="status">{backupMessage}</p>}
           {error && <p className="input-v2-error" role="alert">{error}</p>}
           <button type="button" className="input-load-back" disabled={transitionLocked}
@@ -1921,7 +1949,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         </section>
       )}
 
-      <StorageStatusPanel activeWorkspaceId={document?.metadata.id ?? null} />
+      <StorageStatusPanel activeWorkspaceId={document?.metadata.id ?? null} onSelectWorkspace={selectStoredWorkspace} />
       {backupMessage && <p className="input-storage-message" role="status">{backupMessage}</p>}
 
       <div className="input-bottom-note">
