@@ -1,4 +1,8 @@
 import { applyStoredInputWorkspaceV2Action } from "../../src/input/storage";
+import { createInputWorkspacePersistence } from "../../src/input/editor-persistence";
+import { createInputWorkspaceEditorStateV1, getInputWorkspaceEditorDocument, reduceInputWorkspaceEditorState } from "../../src/input/editor-state";
+import { runInputWorkspaceFirstV2Action } from "../../src/input/first-v2-action";
+import { canAcquireInputWorkspaceTransition, createInputWorkspaceTransitionLock, type InputWorkspaceTransitionActivity } from "../../src/input/editor-transition-lock";
 import type { InputWorkspaceDocumentV1 } from "../../src/input/schema-v2";
 
 const DATABASE = "civil-input-workspaces";
@@ -71,6 +75,37 @@ async function seedV1(): Promise<void> {
     transaction.oncomplete = () => resolve();
     transaction.onerror = () => reject(transaction.error ?? new Error("Seed transaction failed."));
     transaction.onabort = () => reject(transaction.error ?? new Error("Seed transaction aborted."));
+  });
+  db.close();
+}
+
+async function seedOrchestratorWorkspace(): Promise<void> {
+  const db = await openDatabase();
+  const base = fixture();
+  const document: InputWorkspaceDocumentV1 = {
+    ...base,
+    metadata: {
+      ...base.metadata,
+      id: "v2-orchestrator-workspace",
+      title: "First V2 action browser test",
+      updatedAt: "2026-12-16T00:10:00.000Z",
+    },
+    revision: { id: "orchestrator-v1", number: 1 },
+    assets: [{ ...base.assets[0], id: "asset-orchestrator" }],
+  };
+  await new Promise<void>((resolve, reject) => {
+    const transaction = db.transaction([WORKSPACES, ASSETS], "readwrite");
+    transaction.objectStore(WORKSPACES).put(document);
+    transaction.objectStore(ASSETS).put({
+      id: "asset-orchestrator",
+      workspaceId: document.metadata.id,
+      fileName: "orchestrator-source.txt",
+      mimeType: "text/plain",
+      blob: new Blob([originalBytes], { type: "text/plain" }),
+    });
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error ?? new Error("Orchestrator seed transaction failed."));
+    transaction.onabort = () => reject(transaction.error ?? new Error("Orchestrator seed transaction aborted."));
   });
   db.close();
 }
@@ -179,6 +214,108 @@ async function run(): Promise<Record<string, unknown>> {
   assert(afterStaleAttempt.blobText === originalBytes,
     "A stale first-use action must not modify the original Blob bytes.");
 
+  // Exercise the full first-use orchestrator against real browser IndexedDB.
+  // This includes the UI transition gate contract, V2 history initialization,
+  // undo of the first operation, and native V2 reload with original asset bytes.
+  await seedOrchestratorWorkspace();
+  const persistence = createInputWorkspacePersistence();
+  const loaded = await persistence.load();
+  assert(loaded && loaded.document.metadata.id === "v2-orchestrator-workspace",
+    "The orchestrator fixture must be the latest stored workspace.");
+  assert(loaded.document.schemaVersion === 1,
+    "The orchestrator fixture must start as a V1 workspace.");
+  const initialDocument = loaded.document as InputWorkspaceDocumentV1;
+  let editorState = reduceInputWorkspaceEditorState(null, {
+    type: "load-v1",
+    document: initialDocument,
+  });
+  let liveBlobs = loaded.blobs;
+  const transitionLock = createInputWorkspaceTransitionLock();
+  const idle: InputWorkspaceTransitionActivity = {
+    activeFileImports: 0,
+    activeStroke: false,
+    activePan: false,
+    activeDrag: false,
+    activeResize: false,
+    activePinch: false,
+    activePointers: 0,
+  };
+  const operation = { type: "set-z-order" as const, itemIds: ["item-second", "item-first"] };
+  const migrationOptions = {
+    revisionId: "orchestrator-v2-migration",
+    updatedAt: "2026-12-16T00:11:00.000Z",
+  };
+  const operationOptions = {
+    revisionId: "orchestrator-v2-action",
+    updatedAt: "2026-12-16T00:12:00.000Z",
+  };
+  const flushPendingSave = async () => undefined;
+
+  for (const blockedActivity of [
+    { ...idle, activePointers: 1 },
+    { ...idle, activeFileImports: 1 },
+  ]) {
+    let refused = false;
+    try {
+      await runInputWorkspaceFirstV2Action(
+        { operation, migrationOptions, operationOptions },
+        {
+          acquireTransitionLock: () => canAcquireInputWorkspaceTransition(blockedActivity)
+            ? transitionLock.acquire()
+            : null,
+          flushPendingSave,
+          getEditorState: () => editorState,
+          getLatestSnapshot: () => ({ document: initialDocument, blobs: liveBlobs }),
+          persistence,
+          commitEditorState: next => { editorState = next; },
+          commitBlobs: next => { liveBlobs = next; },
+        },
+      );
+    } catch {
+      refused = true;
+    }
+    assert(refused, "First V2 action must be refused while a pointer gesture or file import is active.");
+    assert(editorState.mode === "v1", "A refused transition must leave the live editor in V1 mode.");
+  }
+
+  const persistedByOrchestrator = await runInputWorkspaceFirstV2Action(
+    { operation, migrationOptions, operationOptions },
+    {
+      acquireTransitionLock: () => canAcquireInputWorkspaceTransition(idle)
+        ? transitionLock.acquire()
+        : null,
+      flushPendingSave,
+      getEditorState: () => editorState,
+      getLatestSnapshot: () => ({ document: initialDocument, blobs: liveBlobs }),
+      persistence,
+      commitEditorState: next => { editorState = next; },
+      commitBlobs: next => { liveBlobs = next; },
+    },
+  );
+  assert(editorState.mode === "v2", "Successful first action must switch the editor to native V2 state.");
+  if (editorState.mode !== "v2") throw new Error("Expected V2 editor state after the first action.");
+  assert(editorState.history.past.length === 1,
+    "The migrated pre-operation document must be retained as the first undo snapshot.");
+  assert(editorState.history.present.zOrder.join(",") === "item-second,item-first",
+    "The first V2 operation must be reflected in the live editor state.");
+  const undone = reduceInputWorkspaceEditorState(editorState, {
+    type: "undo-v2",
+    revisionId: "orchestrator-v2-undo",
+    updatedAt: "2026-12-16T00:13:00.000Z",
+  });
+  assert(undone.mode === "v2" && undone.history.present.zOrder.join(",") === "item-first,item-second",
+    "Undo must restore the migrated pre-operation z-order.");
+  assert(persistedByOrchestrator.revision.id === "orchestrator-v2-action",
+    "The orchestrator must return the persisted first-action revision.");
+
+  const reloadedByOrchestrator = await createInputWorkspacePersistence().load();
+  assert(reloadedByOrchestrator?.document.schemaVersion === 2,
+    "Reload must dispatch the stored workspace natively as V2.");
+  assert(reloadedByOrchestrator.document.revision.id === "orchestrator-v2-action",
+    "Reload must preserve the committed first-action revision.");
+  assert(await reloadedByOrchestrator.blobs.get("asset-orchestrator")?.text() === originalBytes,
+    "The first V2 action and reload must preserve original Blob bytes.");
+
   return {
     rollback: "passed",
     atomicFirstUseMigration: "passed",
@@ -187,6 +324,12 @@ async function run(): Promise<Record<string, unknown>> {
     originalBlobBytesPreserved: true,
     staleFirstActionRejected: true,
     staleActionPreservedCommittedV2: true,
+    componentTransitionGateRefusesActivePointer: true,
+    componentTransitionGateRefusesInFlightImport: true,
+    firstV2OrchestratorAgainstIndexedDB: "passed",
+    firstOperationUndo: "passed",
+    nativeV2Reload: "passed",
+    originalOrchestratorBlobBytesPreserved: true,
     resultingRevision: afterCommit.document.revision,
     resultingZOrder: afterCommit.document.zOrder,
   };
