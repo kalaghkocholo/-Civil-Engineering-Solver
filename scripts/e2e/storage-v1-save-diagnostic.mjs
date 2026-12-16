@@ -138,12 +138,10 @@ for (const engine of engines) {
         saves.push({ revision, assetIds: ids });
       };
       await save(1, ["asset-pdf", "asset-text"], null);
-      const restoredBeforeImage = await api.loadLatestInputWorkspaceAny();
-      if (!restoredBeforeImage || restoredBeforeImage.document.metadata.id !== workspaceId) {
-        throw new Error("Could not reload the initial PDF + text batch before adding an image");
-      }
-      blobs.clear();
-      for (const [id, blob] of restoredBeforeImage.blobs) blobs.set(id, blob);
+      // Match InputWorkspace.addFiles exactly: the React-owned Blob map keeps
+      // the original File objects between autosaves. Do not reload them as Blob
+      // objects between the first and second save; that would mask the WebKit
+      // failure observed in the real UI.
       blobs.set("asset-image", files.image);
       await save(2, ["asset-pdf", "asset-text", "asset-image"], "revision-1");
       await save(3, ["asset-pdf", "asset-text", "asset-image"], "revision-2");
