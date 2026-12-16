@@ -1280,8 +1280,8 @@ Begin with a read-only audit of `InputWorkspace.tsx`, `editor-state.ts`, `editor
 
 ### Verification status
 - Exact application/code head: `eea2f22a319b101e08e173f6d100207d0edd878f`.
-- General CI run [49728630675](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49728630675): **QUEUED** at the last check; no step has run yet.
-- Product browser E2E run [49728630621](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49728630621): **QUEUED** at the last check; no step has run yet.
+- General CI run [49728630675](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49728630675): TypeScript validation **SUCCESS**; unit/integration tests **IN PROGRESS**; Production bundle pending.
+- Product browser E2E run [49728630621](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49728630621): **SUCCESS** on the exact code head. Production build, product smoke, full input-workspace browser checks (including immediate back-navigation flush and reload verification), V2 IndexedDB transaction harness, and evidence upload all completed successfully.
 - Do not mark this slice verified until both workflows are SUCCESS on this exact code head. If either fails, inspect logs and fix on `main`, then rerun.
 - Scope check: only `src/input/editor-persistence.ts`, `src/input/editor-persistence.test.ts`, `src/input/InputWorkspace.tsx`, and `scripts/e2e/input-workspace.mjs` changed in this slice. No FEM numerical kernels, solver defaults/routing, EAS5 evidence, IndexedDB schema version/store definitions, or user data were changed.
 - No V2-only operation or V2 editing control is enabled yet. The component-level flush barrier is currently used for safe back navigation; the first V1→V2 migration+operation still must call this same barrier before invoking `runFirstV2Action`.
