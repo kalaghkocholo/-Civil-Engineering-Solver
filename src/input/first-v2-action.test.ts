@@ -100,11 +100,12 @@ describe("first-use V2 action orchestration", () => {
     expect(h.flush).toHaveBeenCalledTimes(2);
     expect(h.persistence.runFirstV2Action).toHaveBeenCalledOnce();
     expect(persisted.zOrder).toEqual(["text-b", "text-a"]);
-    expect(h.state().mode).toBe("v2");
-    if (h.state().mode !== "v2") throw new Error("Expected V2 editor state.");
-    expect(h.state().history.past).toHaveLength(1);
-    expect(h.state().history.past[0].zOrder).toEqual(["text-a", "text-b"]);
-    expect(h.state().history.present).toEqual(persisted);
+    const committedState = h.state();
+    expect(committedState.mode).toBe("v2");
+    if (committedState.mode !== "v2") throw new Error("Expected V2 editor state.");
+    expect(committedState.history.past).toHaveLength(1);
+    expect(committedState.history.past[0].zOrder).toEqual(["text-a", "text-b"]);
+    expect(committedState.history.present).toEqual(persisted);
     expect(h.commitBlobs).toHaveBeenCalledWith(h.snapshot.blobs);
     expect(h.commitEditorState).toHaveBeenCalledOnce();
     expect(h.locked()).toBe(false);
