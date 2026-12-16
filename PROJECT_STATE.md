@@ -1204,3 +1204,29 @@ No FEM solver/numerical code, EAS5 evidence, original user Blob data, or actual 
 - **Not yet complete:** `InputWorkspace.tsx` still uses the legacy V1-only load/save route and V1 history. Do not claim the live editor is V2-compatible and do not enable V2-only controls yet.
 - Next implementation slice: integrate the version-aware coordinator with the live editor. Load must dispatch V1/V2 without eager migration; save must use the coordinator queue and baseline; the 650 ms pending debounce must be explicitly flushed before a first V2 action; V2 must never pass through V1 validation/save. Add component-level and real-browser tests for load/save/flush/migration/conflict/reload. Keep visible V2 controls and unrelated C1-C/C1-D work out until the safe editor state/history path is complete.
 - Main head before this documentation update: `a3e3a57fdc6b18f5d5c375dd5ef0382f8926e397`. No branch was created. No FEM numerical code, solver defaults/routing, EAS5 evidence, original user Blob data, or actual IndexedDB user data changed. No deployment claim.
+
+
+## INPUT-02C1 — live editor integration slice (2026-12-16)
+
+**Status: IMPLEMENTED / VERIFICATION PARTIAL. Keep C1-B ACTIVE until the exact-head CI run completes.**
+
+### Changes committed on main
+- `382962e5608f4d01c4722263ff4dfa9995729557` — added version-safe V1 undo/redo reducer actions that create new revisions rather than rewinding revision identity.
+- `81806b649cdcc17fad39e80e83e58418c07bc7de` — tests for V1 undo/redo revision lineage and history transitions.
+- `58192a8e85af0aa87e622fd3613809e744d661ad` — connected `InputWorkspace.tsx` to version-dispatched editor state and the version-aware FIFO persistence coordinator.
+- `776dbfa9bd535cff31dd2b55417fac0f6c322743` — updated browser regression coverage for V2 native read-only loading.
+- `dcc8a8ee88cf7ca8d7f08b8fcd82ef9a22a2473f` — skip autosave when the loaded document revision already matches the coordinator's committed baseline; opening an unchanged V1/V2 workspace no longer rewrites metadata or original asset Blobs.
+
+### Current behavior and safety boundary
+- The component now loads through `persistence.load()` and dispatches schema V1/V2 into the matching discriminated editor state. Opening a document does not migrate it.
+- V1 editing remains active. V1 edit, undo and redo transitions use the discriminated editor state and preserve revision parentage.
+- V2 documents load natively but remain read-only in the current component. No V2 document is sent through V1 validation/editing paths, and no V2 controls are exposed yet.
+- Autosaves use the persistence coordinator's FIFO queue and committed revision baseline. An unchanged loaded revision is not written again.
+- The standalone coordinator's first-V2-action API still requires the caller to flush the pending 650 ms debounce before migration. No V2-only action is exposed in the UI yet; when the first such control is introduced, it must call `runFirstV2Action` with a component flush callback before committing migration plus operation.
+- No FEM numerical code, solver defaults/routing, EAS5 evidence, original user Blob data, or actual IndexedDB user data changed. No deployment claim. No new branch.
+
+### Verification on exact code head `dcc8a8ee88cf7ca8d7f08b8fcd82ef9a22a2473f`
+- TypeScript validation: **SUCCESS**.
+- Product browser E2E run [49723528461](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49723528461): **SUCCESS**. Product checks, full freeform-input browser checks (including V2 read-only load and Blob preservation), V2 IndexedDB transaction/rollback checks, and evidence upload all completed successfully.
+- General CI run [49723528484](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49723528484): **IN PROGRESS** at last check. Unit/integration tests are running; Production bundle is pending. Do not mark the component integration verified until this run reaches SUCCESS on the exact code SHA.
+- The docs-only commit that records this pending state does not change application code and is not included in the exact code SHA above.
