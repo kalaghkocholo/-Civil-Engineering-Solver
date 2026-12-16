@@ -8,6 +8,8 @@ import type { InputWorkspaceDocumentV1, InputWorkspaceDocumentV2 } from "./schem
 import {
   commitInputWorkspaceV2History,
   createInputWorkspaceV2History,
+  redoInputWorkspaceV2History,
+  undoInputWorkspaceV2History,
   type InputWorkspaceV2History,
 } from "./operations-v2";
 
@@ -35,7 +37,9 @@ export type InputWorkspaceEditorAction =
   | { type: "commit-v1"; document: InputWorkspaceDocumentV1 }
   | { type: "commit-v2"; document: InputWorkspaceDocumentV2 }
   | { type: "undo-v1"; revisionId: string; updatedAt: string }
-  | { type: "redo-v1"; revisionId: string; updatedAt: string };
+  | { type: "redo-v1"; revisionId: string; updatedAt: string }
+  | { type: "undo-v2"; revisionId: string; updatedAt: string }
+  | { type: "redo-v2"; revisionId: string; updatedAt: string };
 
 function assertV1Document(document: InputWorkspaceDocumentV1): void {
   if (document.schemaVersion !== 1) {
@@ -155,6 +159,32 @@ export function reduceInputWorkspaceEditorState(
         },
         past: [...state.past, state.document].slice(-INPUT_WORKSPACE_EDITOR_HISTORY_LIMIT),
         future: state.future.slice(1),
+      };
+    }
+
+    case "undo-v2": {
+      if (!state || state.mode !== "v2") {
+        throw new Error("V2 undo is only available while the editor is in V2 mode.");
+      }
+      return {
+        mode: "v2",
+        history: undoInputWorkspaceV2History(state.history, {
+          revisionId: action.revisionId,
+          updatedAt: action.updatedAt,
+        }),
+      };
+    }
+
+    case "redo-v2": {
+      if (!state || state.mode !== "v2") {
+        throw new Error("V2 redo is only available while the editor is in V2 mode.");
+      }
+      return {
+        mode: "v2",
+        history: redoInputWorkspaceV2History(state.history, {
+          revisionId: action.revisionId,
+          updatedAt: action.updatedAt,
+        }),
       };
     }
   }
