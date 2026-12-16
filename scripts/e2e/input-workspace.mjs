@@ -159,19 +159,19 @@ try {
       await new Promise((resolve, reject) => {
         const transaction = db.transaction(["workspaces", "assets"], "readwrite");
         const requestErrors = [];
-        const trackRequest = request => {
+        const trackRequest = (request, label) => {
           request.addEventListener("error", () => {
-            requestErrors.push(request.error?.name ?? "unknown request error");
+            requestErrors.push(`${label}:${request.error?.name ?? "unknown"}:${request.error?.message ?? ""}`);
           });
         };
-        trackRequest(transaction.objectStore("workspaces").put(value));
+        trackRequest(transaction.objectStore("workspaces").put(value), "workspace");
         trackRequest(transaction.objectStore("assets").put({
           id: "asset-original",
           workspaceId: value.metadata.id,
           fileName: "original-source.txt",
           mimeType: "text/plain",
           blob: new Blob(["original-source-bytes"], { type: "text/plain" })
-        }));
+        }), "original-blob");
         if (regionImageBlob) {
           trackRequest(transaction.objectStore("assets").put({
             id: "region-photo",
@@ -179,7 +179,7 @@ try {
             fileName: "region-source.png",
             mimeType: "image/png",
             blob: regionImageBlob
-          }));
+          }), "region-image-blob");
         }
         if (regionPdfBlob) {
           trackRequest(transaction.objectStore("assets").put({
@@ -188,7 +188,7 @@ try {
             fileName: "source-pages.pdf",
             mimeType: "application/pdf",
             blob: regionPdfBlob
-          }));
+          }), "region-pdf-blob");
         }
         transaction.oncomplete = resolve;
         transaction.onerror = () => reject(new Error(
