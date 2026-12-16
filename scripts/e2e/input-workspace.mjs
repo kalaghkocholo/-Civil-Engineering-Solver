@@ -4,8 +4,26 @@ import { chromium, webkit } from "playwright";
 const baseUrl = process.env.BASE_URL ?? "http://127.0.0.1:4174";
 const browserName = process.env.PLAYWRIGHT_BROWSER === "webkit" ? "webkit" : "chromium";
 const browserType = browserName === "webkit" ? webkit : chromium;
-const browser = await browserType.launch({ headless: true });
-const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+const browser = browserName === "webkit" ? null : await browserType.launch({ headless: true });
+const persistentContexts = [];
+const userDataDirs = [];
+
+async function createContext(options) {
+  if (browserName !== "webkit") return browser.newContext(options);
+  const fs = await import("node:fs/promises");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const userDataDir = await fs.mkdtemp(path.join(os.tmpdir(), "civil-webkit-e2e-"));
+  userDataDirs.push(userDataDir);
+  const persistentContext = await webkit.launchPersistentContext(userDataDir, {
+    headless: true,
+    ...options
+  });
+  persistentContexts.push(persistentContext);
+  return persistentContext;
+}
+
+const context = await createContext({ viewport: { width: 1440, height: 1000 } });
 const page = await context.newPage();
 const pageErrors = [];
 const consoleErrors = [];
@@ -230,7 +248,7 @@ try {
       createdAt: "2026-12-16T00:00:02.000Z"
     }]
   };
-  const v1Context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const v1Context = await createContext({ viewport: { width: 1440, height: 1000 } });
   await seedWorkspace(v1Context, { ...compatibilityBase, schemaVersion: 1 });
   const v1Page = await v1Context.newPage();
   await v1Page.goto(baseUrl, { waitUntil: "networkidle" });
@@ -328,7 +346,7 @@ try {
   checks.push("storage:stale-v1-tab-save-is-rejected-after-cross-tab-v2-migration");
   await v1Context.close();
 
-  const v2Context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const v2Context = await createContext({ viewport: { width: 1440, height: 1000 } });
   await v2Context.addInitScript(() => {
     const originalTransaction = IDBDatabase.prototype.transaction;
     IDBDatabase.prototype.transaction = function (...args) {
@@ -1599,5 +1617,11 @@ try {
   await page.screenshot({ path: browserName === "chromium" ? "input-workspace-e2e.png" : `input-workspace-e2e-${browserName}.png`, fullPage: true })
     .then(() => { screenshot = true; }).catch(() => {});
   if (!screenshot) console.warn("Input workspace screenshot could not be captured");
-  await browser.close();
+  if (browser) {
+    await browser.close();
+  } else {
+    await Promise.all(persistentContexts.map(browserContext => browserContext.close().catch(() => {})));
+    const fs = await import("node:fs/promises");
+    await Promise.all(userDataDirs.map(userDataDir => fs.rm(userDataDir, { recursive: true, force: true })));
+  }
 }
