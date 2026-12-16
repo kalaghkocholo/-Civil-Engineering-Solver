@@ -3,6 +3,7 @@ import {
   createInputWorkspaceEditorStateV2,
   type InputWorkspaceEditorState,
 } from "./editor-state";
+import type { RunV2HistoryRestoreInput, RunV2OperationInput } from "./editor-persistence";
 import { migrateInputWorkspaceV1ToV2, type InputWorkspaceDocumentV1, type InputWorkspaceDocumentV2 } from "./schema-v2";
 import { applyInputWorkspaceV2Operation } from "./operations-v2";
 import { runInputWorkspaceV2EditorAction } from "./v2-editor-actions";
@@ -35,14 +36,17 @@ const operationOptions = { revisionId: "v2-action-edit-r3", updatedAt: "2026-12-
 
 function harness(overrides: {
   flush?: () => Promise<void>;
-  runOperation?: (input: { workspaceId: string; operation: typeof operation; operationOptions: typeof operationOptions; flushPendingSave: () => Promise<void> }) => Promise<InputWorkspaceDocumentV2>;
-  runRestore?: (input: { workspaceId: string; targetDocument: InputWorkspaceDocumentV2; flushPendingSave: () => Promise<void> }) => Promise<InputWorkspaceDocumentV2>;
+  runOperation?: (input: RunV2OperationInput) => Promise<InputWorkspaceDocumentV2>;
+  runRestore?: (input: RunV2HistoryRestoreInput) => Promise<InputWorkspaceDocumentV2>;
   acquire?: () => (() => void) | null;
 } = {}) {
-  let state: InputWorkspaceEditorState = createInputWorkspaceEditorStateV2(base());
+  let state = createInputWorkspaceEditorStateV2(base());
   let locked = false;
   const flush = overrides.flush ?? vi.fn(async () => undefined);
-  const commitEditorState = vi.fn((next: InputWorkspaceEditorState) => { state = next; });
+  const commitEditorState = vi.fn((next: InputWorkspaceEditorState) => {
+    if (next.mode !== "v2") throw new Error("Expected V2 editor state.");
+    state = next;
+  });
   const runOperation = vi.fn(overrides.runOperation ?? (async input =>
     applyInputWorkspaceV2Operation(state.mode === "v2" ? state.history.present : base(), input.operation, input.operationOptions)));
   const runRestore = vi.fn(overrides.runRestore ?? (async input => input.targetDocument));
@@ -75,11 +79,9 @@ describe("live V2 editor action orchestration", () => {
       type: "operation", operation, operationOptions,
     }, h.dependencies);
 
-    expect(h.flush).toHaveBeenCalledTimes(2);
+    expect(h.flush).toHaveBeenCalledOnce();
     expect(h.runOperation).toHaveBeenCalledOnce();
     expect(result.zOrder).toEqual(["item-b", "item-a"]);
-    expect(h.state().mode).toBe("v2");
-    if (h.state().mode !== "v2") throw new Error("Expected V2 state.");
     expect(h.state().history.past).toHaveLength(1);
     expect(h.state().history.present).toEqual(result);
     expect(h.commitEditorState).toHaveBeenCalledOnce();
@@ -109,8 +111,6 @@ describe("live V2 editor action orchestration", () => {
       id: "v2-action-redo-r5", number: undone.revision.number + 1, parentRevisionId: undone.revision.id,
     });
     expect(h.runRestore).toHaveBeenCalledTimes(2);
-    expect(h.state().mode).toBe("v2");
-    if (h.state().mode !== "v2") throw new Error("Expected V2 state.");
     expect(h.state().history.present).toEqual(redone);
     expect(h.state().history.future).toHaveLength(0);
     expect(h.locked()).toBe(false);
