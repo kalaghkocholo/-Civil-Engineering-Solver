@@ -26,6 +26,8 @@ type StoredInputAsset = {
   mimeType: string;
   /** Missing on legacy records, which are treated as IndexedDB-backed. */
   storage?: "indexeddb" | "opfs";
+  /** Optional SHA-256 digest for integrity verification of newly stored bytes. */
+  sha256?: string;
   /** Present for the IndexedDB fallback and legacy records only. */
   blob?: Blob;
 };
@@ -64,6 +66,17 @@ async function getOpfsAssetDirectory(create: boolean): Promise<OpfsDirectoryHand
   } catch (cause) {
     if (!create && cause instanceof DOMException && cause.name === "NotFoundError") return null;
     throw cause;
+  }
+}
+
+
+async function digestInputAsset(blob: Blob): Promise<string | null> {
+  if (typeof crypto === "undefined" || !crypto.subtle) return null;
+  try {
+    const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return null;
   }
 }
 
@@ -315,12 +328,14 @@ export async function saveInputWorkspaceAny(
         continue;
       }
 
+      const sha256 = await digestInputAsset(blob);
       recordsToWrite.push({
         id: asset.id,
         workspaceId: document.metadata.id,
         fileName: asset.fileName,
         mimeType: asset.mimeType,
         storage: storedInOpfs ? "opfs" : "indexeddb",
+        ...(sha256 ? { sha256 } : {}),
         ...(storedInOpfs ? {} : { blob }),
       });
       if (!storedInOpfs) knownAssetBlobs.set(blob, asset.id);
@@ -611,6 +626,12 @@ export async function loadInputWorkspaceById(workspaceId: string): Promise<{
     for (const asset of loaded.assets) {
       const blob = asset.storage === "opfs" ? await readOpfsAsset(asset.id) : asset.blob;
       if (!blob) throw new Error("یکی از فایل‌های فضای انتخاب‌شده فاقد دادهٔ اصلی است؛ اطلاعات ناقص نمایش داده نشد.");
+      if (asset.sha256) {
+        const actualDigest = await digestInputAsset(blob);
+        if (actualDigest && actualDigest !== asset.sha256) {
+          throw new Error("یک فایل از فضای انتخاب‌شده با اثر انگشت SHA-256 ثبت‌شده مطابقت ندارد؛ بارگذاری متوقف شد.");
+        }
+      }
       knownAssetBlobs.set(blob, asset.id);
       blobs.set(asset.id, blob);
     }
@@ -667,6 +688,12 @@ export async function loadLatestInputWorkspaceAny(): Promise<{
         : asset.blob;
       if (!blob) {
         throw new Error("یکی از فایل‌های پروژه فاقد دادهٔ اصلی است؛ بازیابی متوقف شد تا اطلاعات ناقص نمایش داده نشود.");
+      }
+      if (asset.sha256) {
+        const actualDigest = await digestInputAsset(blob);
+        if (actualDigest && actualDigest !== asset.sha256) {
+          throw new Error("یک فایل ذخیره‌شده با اثر انگشت SHA-256 ثبت‌شده مطابقت ندارد؛ برای جلوگیری از استفاده از دادهٔ خراب، بارگذاری متوقف شد.");
+        }
       }
       knownAssetBlobs.set(blob, asset.id);
       blobs.set(asset.id, blob);
