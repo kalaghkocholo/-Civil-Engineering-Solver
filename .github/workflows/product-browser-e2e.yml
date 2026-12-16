@@ -71,6 +71,13 @@ jobs:
         env:
           BASE_URL: http://127.0.0.1:4174
         run: node scripts/e2e/input-workspace.mjs
+      - name: Install WebKit browser and system dependencies
+        run: npx playwright install --with-deps webkit
+      - name: Run freeform input browser checks in WebKit
+        env:
+          BASE_URL: http://127.0.0.1:4174
+          PLAYWRIGHT_BROWSER: webkit
+        run: node scripts/e2e/input-workspace.mjs
       - name: Start Vite server for v2 IndexedDB transaction harness
         run: |
           npm run dev -- --host 127.0.0.1 --port 4175 --strictPort > /tmp/civil-v2-storage-test.log 2>&1 &
@@ -94,7 +101,7 @@ jobs:
           path: |
             product-browser-e2e.json
             product-browser-e2e.png
-            input-workspace-e2e.json
-            input-workspace-e2e.png
+            input-workspace-e2e*.json
+            input-workspace-e2e*.png
           if-no-files-found: warn
           retention-days: 30
