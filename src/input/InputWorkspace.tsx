@@ -59,22 +59,9 @@ function makeId(prefix: string): string {
 }
 
 
-const MAX_BACKUP_FILE_BYTES = 150 * 1024 * 1024;
-
-function encodeBase64(bytes: Uint8Array): string {
-  let binary = "";
-  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
-  }
-  return btoa(binary);
-}
-
-function decodeBase64(value: string): Uint8Array {
-  const binary = atob(value);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-  return bytes;
-}
+const MAX_BACKUP_FILE_BYTES = 1024 * 1024 * 1024;
+const MAX_BACKUP_HEADER_BYTES = 20 * 1024 * 1024;
+const BACKUP_MAGIC = "CIVINP01";
 function createBlankWorkspace(): InputWorkspaceDocument {
   const now = new Date().toISOString();
   const id = makeId("problem");
@@ -319,14 +306,16 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     setBackupMessage("");
     try {
       await flushPendingSave();
-      const assets = await Promise.all(document.assets.map(async asset => {
+      const blobParts: Blob[] = [];
+      let offset = 0;
+      const assets = document.assets.map(asset => {
         const blob = blobs.get(asset.id);
         if (!blob) throw new Error(`فایل «${asset.fileName}» برای تهیهٔ نسخهٔ پشتیبان در دسترس نیست.`);
-        return {
-          id: asset.id,
-          dataBase64: encodeBase64(new Uint8Array(await blob.arrayBuffer())),
-        };
-      }));
+        const entry = { id: asset.id, offset, size: blob.size };
+        offset += blob.size;
+        blobParts.push(blob);
+        return entry;
+      });
       const payload = {
         format: "CIVIL_INPUT_WORKSPACE_BACKUP",
         version: 1,
@@ -334,14 +323,28 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         document,
         assets,
       };
-      const backupBlob = new Blob([JSON.stringify(payload)], { type: "application/json" });
+      const headerBytes = new TextEncoder().encode(JSON.stringify(payload));
+      if (headerBytes.byteLength > MAX_BACKUP_HEADER_BYTES) {
+        throw new Error("اطلاعات ساختاری پروژه برای قالب نسخهٔ پشتیبان بیش از حد مجاز است.");
+      }
+      const prefix = new Uint8Array(12);
+      prefix.set(new TextEncoder().encode(BACKUP_MAGIC));
+      new DataView(prefix.buffer).setUint32(8, headerBytes.byteLength);
+      const backupBlob = new Blob([
+        prefix.buffer as ArrayBuffer,
+        headerBytes.buffer.slice(headerBytes.byteOffset, headerBytes.byteOffset + headerBytes.byteLength) as ArrayBuffer,
+        ...blobParts,
+      ], { type: "application/octet-stream" });
+      if (backupBlob.size > MAX_BACKUP_FILE_BYTES) {
+        throw new Error("حجم نسخهٔ پشتیبان از سقف یک گیگابایت بیشتر است.");
+      }
       const url = URL.createObjectURL(backupBlob);
       const anchor = window.document.createElement("a");
       anchor.href = url;
-      anchor.download = "civil-input-workspace.civinput.json";
+      anchor.download = "civil-input-workspace.civinput";
       anchor.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1500);
-      setBackupMessage("نسخهٔ پشتیبان شامل اطلاعات ترسیم و فایل‌های اصلی آماده شد؛ آن را در Files ذخیره کنید.");
+      setBackupMessage("نسخهٔ پشتیبان کامل آماده شد؛ فایل civinput را در Files یا فضای امن دیگری نگهداری کنید.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "تهیهٔ نسخهٔ پشتیبان انجام نشد.");
     } finally {
@@ -361,14 +364,23 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     setBackupMessage("");
     try {
       await flushPendingSave();
-      if (file.size > MAX_BACKUP_FILE_BYTES) {
-        throw new Error("حجم نسخهٔ پشتیبان بیش از حد مجاز برای واردسازی در این دستگاه است.");
+      if (file.size < 12 || file.size > MAX_BACKUP_FILE_BYTES) {
+        throw new Error("اندازهٔ فایل نسخهٔ پشتیبان معتبر نیست یا از سقف یک گیگابایت بیشتر است.");
       }
-      const raw = JSON.parse(await file.text()) as {
+      const prefixBuffer = await file.slice(0, 12).arrayBuffer();
+      const prefix = new Uint8Array(prefixBuffer);
+      if (new TextDecoder().decode(prefix.subarray(0, 8)) !== BACKUP_MAGIC) {
+        throw new Error("این فایل، نسخهٔ پشتیبان معتبر فضای ورودی Civil نیست.");
+      }
+      const headerLength = new DataView(prefixBuffer).getUint32(8);
+      if (headerLength === 0 || headerLength > MAX_BACKUP_HEADER_BYTES || 12 + headerLength > file.size) {
+        throw new Error("بخش اطلاعات ساختاری نسخهٔ پشتیبان معتبر نیست.");
+      }
+      const raw = JSON.parse(await file.slice(12, 12 + headerLength).text()) as {
         format?: unknown;
         version?: unknown;
         document?: InputWorkspaceDocumentAny;
-        assets?: Array<{ id?: unknown; dataBase64?: unknown }>;
+        assets?: Array<{ id?: unknown; offset?: unknown; size?: unknown }>;
       };
       if (raw.format !== "CIVIL_INPUT_WORKSPACE_BACKUP" || raw.version !== 1
         || !raw.document || !Array.isArray(raw.assets)) {
@@ -387,22 +399,27 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
 
       const assetRefs = new Map(sourceDocument.assets.map(asset => [asset.id, asset]));
       const sourceBlobs = new Map<string, Blob>();
+      const dataStart = 12 + headerLength;
+      let expectedOffset = 0;
       for (const entry of raw.assets) {
-        if (typeof entry.id !== "string" || typeof entry.dataBase64 !== "string" || sourceBlobs.has(entry.id)) {
+        if (typeof entry.id !== "string" || !Number.isSafeInteger(entry.offset)
+          || !Number.isSafeInteger(entry.size) || sourceBlobs.has(entry.id)) {
           throw new Error("فهرست فایل‌های نسخهٔ پشتیبان تکراری یا ناقص است.");
         }
         const reference = assetRefs.get(entry.id);
-        if (!reference || reference.sizeBytes > MAX_FILE_BYTES) {
-          throw new Error("یکی از فایل‌های نسخهٔ پشتیبان با مشخصات فضای ورودی سازگار نیست.");
+        if (!reference || reference.sizeBytes > MAX_FILE_BYTES
+          || entry.offset !== expectedOffset || entry.size !== reference.sizeBytes) {
+          throw new Error("مشخصات یا ترتیب یکی از فایل‌های نسخهٔ پشتیبان با سند مطابقت ندارد.");
         }
-        const bytes = decodeBase64(entry.dataBase64);
-        if (bytes.byteLength !== reference.sizeBytes) {
-          throw new Error(`اندازهٔ فایل «${reference.fileName}» با اطلاعات ثبت‌شده مطابقت ندارد.`);
+        const blob = file.slice(dataStart + entry.offset, dataStart + entry.offset + entry.size, reference.mimeType);
+        if (blob.size !== reference.sizeBytes) {
+          throw new Error(`دادهٔ فایل «${reference.fileName}» در نسخهٔ پشتیبان ناقص است.`);
         }
-        sourceBlobs.set(entry.id, new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], { type: reference.mimeType }));
+        sourceBlobs.set(entry.id, blob);
+        expectedOffset += entry.size;
       }
-      if (sourceBlobs.size !== assetRefs.size) {
-        throw new Error("نسخهٔ پشتیبان همهٔ فایل‌های اصلی را در بر ندارد.");
+      if (sourceBlobs.size !== assetRefs.size || expectedOffset !== file.size - dataStart) {
+        throw new Error("نسخهٔ پشتیبان همهٔ فایل‌های اصلی را در بر ندارد یا بخش دادهٔ آن ناقص است.");
       }
 
       // Restore into a new workspace and remap asset IDs to prevent collisions
