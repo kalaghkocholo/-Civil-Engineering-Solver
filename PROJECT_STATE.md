@@ -1263,3 +1263,33 @@ Begin with a read-only audit of `InputWorkspace.tsx`, `editor-state.ts`, `editor
 2. Add first-use migration + first operation state transition, retaining the migrated pre-operation V2 snapshot in V2 history so the first operation is undoable.
 3. Test failure at flush, save, migration and cross-tab conflict; assert the in-memory state and persistence baseline do not advance incorrectly.
 4. Only then consider exposing a minimal V2 operation control. Multi-select/group/z-order controls remain queued. No FEM/solver changes, no deployment, no additional branch.
+
+
+## INPUT-02C1-C — component pending-save flush barrier (2026-12-16)
+
+**Status: IMPLEMENTED / EXACT-HEAD VERIFICATION PENDING.** The V2 history reducer sub-slice from commits `4aef8e9` and `00b7018` is verified (CI run `49727427635` and browser E2E run `49727427632`, both SUCCESS). The following live debounce-flush work is a separate, not-yet-verified slice.
+
+### Changes committed on main
+- `52af18ecfdef79ed661e24eef58925526b9befe` — added `createInputWorkspacePendingSaveFlusher`, a testable helper that cancels the component debounce, awaits an in-flight save, reads the latest snapshot, and persists only if its revision is not the committed baseline.
+- `85955aacfbfa0f11242339d255cdf9df4b84a6c2` — added tests for in-flight save waiting, pending debounce save, older in-flight revision followed by a newer snapshot, and failure propagation.
+- `4ec6298d7cca654e53d7e3c115ea1df3a367a133` — wired the helper into `InputWorkspace.tsx`; tracks the actual save promise and latest document/Blob snapshot refs.
+- `166dd74bf22d0735fefe5921b03e3d5b5da77991` — back navigation from the V1 editor now awaits a flush; if saving fails or conflicts, it stays in the editor and displays the error rather than leaving with pending edits.
+- `b0d6ea1c6b04373f36b26663e93b25293e15ef36` — browser E2E regression added for immediate back-navigation followed by reopening and verifying the just-entered text is present in IndexedDB.
+- `a586bfa2e11a63c4b75c044bd254b13d70621b2d` — hardens the flusher to drain edits arriving while an earlier save is in flight, looping until the latest editor revision matches the committed baseline.
+- `eea2f22a319b101e08e173f6d100207d0edd878f` — test covers a newer edit arriving during a pending save and verifies both revisions are committed in order.
+
+### Verification status
+- Exact application/code head: `eea2f22a319b101e08e173f6d100207d0edd878f`.
+- General CI run [49728630675](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49728630675): **QUEUED** at the last check; no step has run yet.
+- Product browser E2E run [49728630621](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49728630621): **QUEUED** at the last check; no step has run yet.
+- Do not mark this slice verified until both workflows are SUCCESS on this exact code head. If either fails, inspect logs and fix on `main`, then rerun.
+- Scope check: only `src/input/editor-persistence.ts`, `src/input/editor-persistence.test.ts`, `src/input/InputWorkspace.tsx`, and `scripts/e2e/input-workspace.mjs` changed in this slice. No FEM numerical kernels, solver defaults/routing, EAS5 evidence, IndexedDB schema version/store definitions, or user data were changed.
+- No V2-only operation or V2 editing control is enabled yet. The component-level flush barrier is currently used for safe back navigation; the first V1→V2 migration+operation still must call this same barrier before invoking `runFirstV2Action`.
+- No deployment claim. All work remains on `main`; no additional branch.
+
+### Next after exact-head verification
+1. Add a dedicated component-level first-use V2 action orchestrator. It must snapshot the latest V1 document only after the flush barrier completes, generate migration and operation revision IDs, and call `persistence.runFirstV2Action` with that exact flush callback.
+2. On success, initialize V2 history with the migrated pre-operation document and commit the returned post-operation document so the first V2 operation can be undone.
+3. On failure, leave the editor in V1 mode and preserve the stored V1 baseline; no partial in-memory migration.
+4. Add unit and browser tests for flush failure, save failure, cross-tab conflict, successful first migration+operation, undo of the first operation, reload into native V2, and preservation of original Blob bytes.
+5. Keep V2 controls hidden until these tests pass. No multi-select/group/z-order controls yet; no solver/FEM changes, no deployment, and no new branch.
