@@ -1,5 +1,6 @@
 import {
   applyStoredInputWorkspaceV2Action,
+  applyStoredInputWorkspaceV2Operation,
   createInputWorkspaceSaveQueue,
   loadLatestInputWorkspaceAny,
   saveInputWorkspaceAny,
@@ -26,6 +27,12 @@ export type InputWorkspacePersistenceDependencies = {
     migrationOptions: InputWorkspaceMigrationOptionsV1ToV2,
     operationOptions: InputWorkspaceV2OperationOptions,
   ) => Promise<InputWorkspaceDocumentV2>;
+  applyStoredV2Operation: (
+    workspaceId: string,
+    expectedStoredRevisionId: string,
+    operation: InputWorkspaceV2Operation,
+    operationOptions: InputWorkspaceV2OperationOptions,
+  ) => Promise<InputWorkspaceDocumentV2>;
 };
 
 export type RunFirstV2ActionInput = {
@@ -40,10 +47,19 @@ export type RunFirstV2ActionInput = {
   flushPendingSave: () => Promise<void>;
 };
 
+export type RunV2OperationInput = {
+  workspaceId: string;
+  operation: InputWorkspaceV2Operation;
+  operationOptions: InputWorkspaceV2OperationOptions;
+  /** Flush component debounce and in-flight writes before applying the revision-checked operation. */
+  flushPendingSave: () => Promise<void>;
+};
+
 const defaultDependencies: InputWorkspacePersistenceDependencies = {
   load: loadLatestInputWorkspaceAny,
   save: saveInputWorkspaceAny,
   applyStoredV2Action: applyStoredInputWorkspaceV2Action,
+  applyStoredV2Operation: applyStoredInputWorkspaceV2Operation,
 };
 
 /**
@@ -76,6 +92,23 @@ export function createInputWorkspacePersistence(
     });
   }
 
+  async function runV2Operation(input: RunV2OperationInput): Promise<InputWorkspaceDocumentV2> {
+    await input.flushPendingSave();
+    return enqueue(async () => {
+      if (typeof expectedStoredRevisionId !== "string" || expectedStoredRevisionId.length === 0) {
+        throw new Error("The workspace must be loaded and committed before a V2 operation.");
+      }
+      const result = await dependencies.applyStoredV2Operation(
+        input.workspaceId,
+        expectedStoredRevisionId,
+        input.operation,
+        input.operationOptions,
+      );
+      expectedStoredRevisionId = result.revision.id;
+      return result;
+    });
+  }
+
   async function runFirstV2Action(input: RunFirstV2ActionInput): Promise<InputWorkspaceDocumentV2> {
     await input.flushPendingSave();
     return enqueue(async () => {
@@ -98,6 +131,7 @@ export function createInputWorkspacePersistence(
     load,
     save,
     runFirstV2Action,
+    runV2Operation,
     getExpectedStoredRevisionId: () => expectedStoredRevisionId,
   };
 }
