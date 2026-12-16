@@ -59,7 +59,6 @@ self.addEventListener("fetch", event => {
   // GET responses such as API data, user-generated documents, or dynamic endpoints.
   const isFingerprintedAsset = url.pathname.startsWith("/assets/")
     && /-[A-Za-z0-9_-]{8,}\.(?:js|css|woff2?|svg|png|jpe?g|webp|avif)$/i.test(url.pathname);
-    .test(url.pathname);
   if (!isFingerprintedAsset) return;
 
   event.respondWith((async () => {
