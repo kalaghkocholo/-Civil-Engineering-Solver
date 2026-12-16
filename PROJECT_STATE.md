@@ -1365,3 +1365,19 @@ Begin with a read-only audit of `InputWorkspace.tsx`, `editor-state.ts`, `editor
 - Exact-head Product browser E2E run [49786066647](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49786066647): **SUCCESS**. Production build, product browser checks, freeform-input browser checks, V2 IndexedDB transaction harness, and evidence upload all completed successfully.
 - Application code SHA is `11c0b88d393eda475ebd0d9541cfc003c0c283fd`; docs-only status update follows separately. No FEM numerical kernels, solver defaults/routing, EAS5 evidence, IndexedDB schema, original Blobs, actual user IndexedDB contents, or deployment were changed. All work remains on `main`; no branch created.
 - Next: add one minimal, explicitly user-triggered V2 operation control and a rendered-component browser test that proves the UI calls the adapter, refuses migration with an uncommitted draft/gesture/import, and exposes V2 undo only after the operation succeeds. Keep other V2 controls hidden until each is tested.
+
+
+## INPUT-02C1-D3 — revision-safe subsequent V2 persistence (2026-12-16)
+
+**Status: IMPLEMENTED / TYPECHECK SUCCESS / UNIT+INTEGRATION CI IN PROGRESS / PRODUCT BROWSER E2E PENDING. Not yet verified. No V2 UI control exposed.**
+
+- Application changes on `main`:
+  - `3027b24c74df72925834fc9ad038733f49031f9a` — added `applyStoredInputWorkspaceV2Operation`, a metadata-only IndexedDB read/write transaction for already-V2 documents. It rejects missing workspaces, identity mismatch, non-V2 schema, and stale expected revision; it applies the immutable operation and writes the new document in the same transaction. The assets store is not opened.
+  - `74d1b6eeb25e1ea3721b29b5d041e635e5d94b00` — added `runV2Operation` to the FIFO persistence coordinator. It awaits the caller's pending-save flush, serializes with autosaves and other operations, checks that a committed baseline exists, and advances the baseline only after the atomic storage operation succeeds.
+  - `289340394d0f751b5cf4498d304c50f92515a6b8` — added coordinator tests for successful subsequent V2 operation, flush failure, and cross-tab conflict without baseline advancement.
+  - `070a74381904f2dccd6dc65386a46fd56879ea3e` and `747844652099e3a2a50952eecd90d4c96af720ca` — extended browser IndexedDB harness to test subsequent V2 revision parentage, stale second-tab rejection, reload, and preservation of original Blob bytes.
+- Exact application code head: `747844652099e3a2a50952eecd90d4c96af720ca`.
+- Exact-head CI run [49790889101](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49790889101): dependency install **SUCCESS**; TypeScript validation **SUCCESS**; unit/integration tests **IN PROGRESS** at this update; production bundle pending.
+- Exact-head Product browser E2E run [49790889175](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49790889175): **PENDING** at this update.
+- Scope is limited to input workspace storage/persistence and tests. No UI control, FEM numerical kernels, solver defaults/routing, EAS5 evidence, IndexedDB schema version/store definitions, original Blobs, actual user IndexedDB contents, or deployment changed. Work remains on `main`; no branch created.
+- Next closeout: wait for both exact-head workflows. Repair any failing step before marking D3 verified. Only after exact-head CI and browser E2E both succeed, begin integrating V2 operations into the live editor and add rendered-component coverage.
