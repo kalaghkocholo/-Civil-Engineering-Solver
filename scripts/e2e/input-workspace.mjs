@@ -132,7 +132,7 @@ try {
       }
       let regionPdfBlob = null;
       if (value.assets.some(asset => asset.id === "region-pdf")) {
-        const stream = content => `<< /Length ${content.length} >>\\nstream\\n${content}\\nendstream`;
+        const stream = content => `<< /Length ${content.length} >>\nstream\n${content}\nendstream`;
         const objects = [
           "<< /Type /Catalog /Pages 2 0 R >>",
           "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>",
@@ -141,16 +141,16 @@ try {
           "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /CropBox [20 10 280 190] /Rotate 90 /Resources << >> /Contents 6 0 R >>",
           stream("q 0.95 0.9 0.8 rg 20 10 260 180 re f 0.2 0.3 0.5 RG 2 w 30 20 m 260 170 l S Q")
         ];
-        let pdf = "%PDF-1.7\\n";
+        let pdf = "%PDF-1.7\n";
         const offsets = [0];
         for (let index = 0; index < objects.length; index += 1) {
           offsets.push(new TextEncoder().encode(pdf).length);
-          pdf += `${index + 1} 0 obj\\n${objects[index]}\\nendobj\\n`;
+          pdf += `${index + 1} 0 obj\n${objects[index]}\nendobj\n`;
         }
         const xrefOffset = new TextEncoder().encode(pdf).length;
-        pdf += `xref\\n0 ${objects.length + 1}\\n0000000000 65535 f \\n`;
-        for (const offset of offsets.slice(1)) pdf += `${String(offset).padStart(10, "0")} 00000 n \\n`;
-        pdf += `trailer\\n<< /Size ${objects.length + 1} /Root 1 0 R >>\\nstartxref\\n${xrefOffset}\\n%%EOF`;
+        pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+        for (const offset of offsets.slice(1)) pdf += `${String(offset).padStart(10, "0")} 00000 n \n`;
+        pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
         regionPdfBlob = new Blob([pdf], { type: "application/pdf" });
       }
       await new Promise((resolve, reject) => {
