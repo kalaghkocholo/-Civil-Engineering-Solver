@@ -15,6 +15,7 @@ import {
 } from "./schema";
 import { inspectInputStorage } from "./storage";
 import { createInputWorkspacePendingSaveFlusher, createInputWorkspacePersistence } from "./editor-persistence";
+import { createInputWorkspaceTransitionLock } from "./editor-transition-lock";
 import {
   getInputWorkspaceEditorDocument,
   reduceInputWorkspaceEditorState,
@@ -154,6 +155,33 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
+  const transitionLockRef = useRef(createInputWorkspaceTransitionLock());
+  const activeFileImportsRef = useRef(0);
+  const [transitionLocked, setTransitionLocked] = useState(false);
+
+  function acquireTransitionLock(): (() => void) | null {
+    // Do not begin migration while a pointer gesture or asynchronous file import
+    // can still commit a V1 edit based on an older snapshot.
+    if (activeFileImportsRef.current > 0
+      || activeStrokeRef.current
+      || panRef.current
+      || dragRef.current
+      || resizeRef.current
+      || pinchRef.current
+      || pointerPositionsRef.current.size > 0) {
+      return null;
+    }
+    const release = transitionLockRef.current.acquire();
+    if (!release) return null;
+    setTransitionLocked(true);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      release();
+      setTransitionLocked(false);
+    };
+  }
 
   useEffect(() => () => {
     if (liveStrokeFrameRef.current !== null) cancelAnimationFrame(liveStrokeFrameRef.current);
@@ -285,7 +313,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   }, [items]);
 
   function revise(nextItems: InputCanvasItem[], nextAssets = document?.assets ?? []) {
-    if (!document || document.schemaVersion !== 1) return;
+    if (transitionLockRef.current.isLocked() || !document || document.schemaVersion !== 1) return;
     const now = new Date().toISOString();
     const nextDocument: InputWorkspaceDocumentV1 = {
       ...document,
@@ -298,7 +326,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   }
 
   function undo() {
-    if (!editorState || editorState.mode !== "v1" || editorState.past.length === 0) return;
+    if (transitionLockRef.current.isLocked() || !editorState || editorState.mode !== "v1" || editorState.past.length === 0) return;
     setEditorState(current => reduceInputWorkspaceEditorState(current, {
       type: "undo-v1",
       revisionId: makeId("revision"),
@@ -307,7 +335,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   }
 
   function redo() {
-    if (!editorState || editorState.mode !== "v1" || editorState.future.length === 0) return;
+    if (transitionLockRef.current.isLocked() || !editorState || editorState.mode !== "v1" || editorState.future.length === 0) return;
     setEditorState(current => reduceInputWorkspaceEditorState(current, {
       type: "redo-v1",
       revisionId: makeId("revision"),
@@ -377,7 +405,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   }
 
   function handlePointerDown(event: ReactPointerEvent<SVGSVGElement>) {
-    if (!document) return;
+    if (transitionLockRef.current.isLocked() || !document) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     if (event.pointerType === "touch") {
@@ -537,6 +565,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   }
 
   function finishPointer(event: ReactPointerEvent<SVGSVGElement>) {
+    if (transitionLockRef.current.isLocked()) return;
     const wasTouchPointer = pointerPositionsRef.current.has(event.pointerId);
     pointerPositionsRef.current.delete(event.pointerId);
     if (pinchRef.current?.pointerIds.includes(event.pointerId)) {
@@ -591,7 +620,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   }
 
   function addText() {
-    if (!textAnchor || !textDraft.trim()) return;
+    if (transitionLockRef.current.isLocked() || !textAnchor || !textDraft.trim()) return;
     const textItem: InputCanvasItem = {
       id: makeId("text"), kind: "text", sequence: nextInputCanvasItemSequence(items), createdAt: new Date().toISOString(),
       position: textAnchor, text: textDraft.trim(), fontSize: 28, color: "#f3d9a5",
@@ -603,14 +632,14 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   }
 
   function editSelectedText() {
-    if (!document || !selectedItem || selectedItem.kind !== "text" || !textEditDraft.trim()) return;
+    if (transitionLockRef.current.isLocked() || !document || !selectedItem || selectedItem.kind !== "text" || !textEditDraft.trim()) return;
     revise(items.map(item => item.id === selectedItem.id
       ? { ...item, text: textEditDraft.trim() }
       : item));
   }
 
   function editSelectedStroke() {
-    if (!document || !selectedItem || selectedItem.kind !== "stroke") return;
+    if (transitionLockRef.current.isLocked() || !document || !selectedItem || selectedItem.kind !== "stroke") return;
     const color = /^#[0-9a-f]{6}$/i.test(strokeEditColor) ? strokeEditColor : selectedItem.color;
     const width = Number.isFinite(strokeEditWidth) ? Math.max(0.8, Math.min(18, strokeEditWidth)) : selectedItem.width;
     if (color === selectedItem.color && Math.abs(width - selectedItem.width) < 0.01) return;
@@ -620,7 +649,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   }
 
   function deleteSelectedItem() {
-    if (!document || !selectedItem) return;
+    if (transitionLockRef.current.isLocked() || !document || !selectedItem) return;
     const nextItems = items.filter(item => item.id !== selectedItem.id);
     const nextAssets = selectedItem.kind === "asset-placement"
       ? document.assets.filter(asset => asset.id !== selectedItem.assetId)
@@ -632,6 +661,9 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   }
 
   async function addFiles(event: ChangeEvent<HTMLInputElement>, acquisition: InputAssetReference["acquisition"]) {
+    if (transitionLockRef.current.isLocked()) return;
+    activeFileImportsRef.current += 1;
+    try {
     const input = event.currentTarget;
     const files = Array.from(input.files ?? []);
     input.value = "";
@@ -690,10 +722,13 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
     setBlobs(nextBlobs);
     revise(nextItems, nextAssets);
     setError(fileErrors.join(" "));
+    } finally {
+      activeFileImportsRef.current = Math.max(0, activeFileImportsRef.current - 1);
+    }
   }
 
   function removeAsset(assetId: string) {
-    if (!document) return;
+    if (transitionLockRef.current.isLocked() || !document) return;
     // Keep the Blob in memory so Undo can restore the asset placement without data loss.
     // The IndexedDB save boundary prunes the stored binary when it is absent from the document.
     revise(items.filter(item => item.kind !== "asset-placement" || item.assetId !== assetId),
@@ -701,6 +736,7 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   }
 
   async function handleBackAfterFlush() {
+    if (transitionLockRef.current.isLocked()) return;
     try {
       await flushPendingSave();
       setSaveState("saved");
@@ -751,9 +787,9 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   const canRedo = editorState?.mode === "v1" && future.length > 0;
 
   return (
-    <main className="input-workspace">
+    <main className="input-workspace" aria-busy={transitionLocked}>
       <header className="input-header">
-        <button className="input-back" onClick={() => void handleBackAfterFlush()}><ArrowLeft size={17} /> بازگشت</button>
+        <button className="input-back" disabled={transitionLocked} onClick={() => void handleBackAfterFlush()}><ArrowLeft size={17} /> بازگشت</button>
         <div className="input-heading"><strong>فضای آزاد ورود مسئله</strong><span>ترسیم، دست‌نویس، متن و فایل‌ها در یک صفحه</span></div>
         <div className={`input-save-state ${saveState}`} title={error || undefined}><span />{statusLabel}</div>
       </header>
