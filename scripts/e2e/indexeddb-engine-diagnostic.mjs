@@ -573,8 +573,21 @@ for (const engine of engines) {
           transaction.onerror = () => {};
         }));
         await saveSequentialSnapshot("sequential-save-1-pdf-from-first-picker", 1, ["seq-pdf"]);
-        await saveSequentialSnapshot("sequential-save-2-pdf-plus-image-from-second-picker", 2, ["seq-pdf", "seq-image"]);
-        await saveSequentialSnapshot("sequential-save-3-add-text-through-first-picker", 3, ["seq-pdf", "seq-image", "seq-text"]);
+        // Mirror the editor's object-URL effect cleanup/recreation when a new
+        // image changes the Blob map. WebKit must still be able to persist the
+        // earlier PDF File after its previous object URL has been revoked.
+        const firstRevisionUrls = [sequentialFiles.pdf].map(file => URL.createObjectURL(file));
+        const appImageBitmap = await createImageBitmap(sequentialFiles.image);
+        appImageBitmap.close();
+        for (const url of firstRevisionUrls) URL.revokeObjectURL(url);
+        const secondRevisionUrls = [sequentialFiles.pdf, sequentialFiles.image]
+          .map(file => URL.createObjectURL(file));
+        await saveSequentialSnapshot("sequential-save-2-pdf-plus-image-after-object-url-revoke", 2, ["seq-pdf", "seq-image"]);
+        for (const url of secondRevisionUrls) URL.revokeObjectURL(url);
+        const thirdRevisionUrls = [sequentialFiles.pdf, sequentialFiles.image, sequentialFiles.text]
+          .map(file => URL.createObjectURL(file));
+        await saveSequentialSnapshot("sequential-save-3-add-text-through-first-picker-after-url-recreate", 3, ["seq-pdf", "seq-image", "seq-text"]);
+        for (const url of thirdRevisionUrls) URL.revokeObjectURL(url);
         await saveSequentialSnapshot("sequential-save-4-repeat-all-after-revision", 4, ["seq-pdf", "seq-image", "seq-text"]);
         stages.push({
           label: "sequential-native-picker-flow-summary",
