@@ -1404,3 +1404,25 @@ Perform a narrow read-only audit, then integrate the existing `runV2Operation` p
 6. Start with one minimal reversible operation suitable for a rendered UI test; keep groups, source-region and spatial-relationship controls hidden until each is separately tested.
 7. Preserve original Blob bytes and the assets store; no FEM/solver changes, no deployment, and no new branch.
 
+
+
+## INPUT-02C1-D4 — live V2 editor integration and verification (2026-12-16)
+
+**Status: DONE / VERIFIED on exact application code SHA `9bad73805e28572de465227da19d38564f26f601`.** This supersedes the earlier D3 “Next sole ACTIVE slice — INPUT-02C1-E” note: the live V2 editor integration is now complete for the deliberately narrow layer-ordering operation.
+
+### Implemented
+- Added revision-safe persisted V2 history restore in `src/input/storage.ts`: Undo/Redo writes a new child revision in a metadata-only atomic `WORKSPACES` transaction; it checks schema, workspace identity, expected stored revision, target validity, and parent/next-revision lineage. It does not open or modify `ASSETS`.
+- Added `runV2HistoryRestore` to the FIFO persistence coordinator. It flushes pending saves, serializes with other writes, and advances the stored-revision baseline only after the transaction succeeds.
+- Added `runInputWorkspaceV2EditorAction`: acquire the shared editor transition lock, flush pending debounce/in-flight saves, verify native V2 mode, persist the operation or history restore, and only then commit the returned state to editor history. Errors/conflicts leave editor history uncommitted; the lock is released in `finally`.
+- Connected the live `InputWorkspace.tsx` V2 branch to a deliberately small UI: reorder a layer (set-z-order), Undo and Redo. V2 workspaces still load natively without migration or write-on-open. The old V1 canvas/editing controls are not exposed for V2 documents.
+- Added rendered browser coverage for the V2 layer list, initial disabled history controls, persisted layer reorder, Undo/Redo each as a new child revision, reload recovery, cross-tab conflict visibility/non-overwrite, and preservation of original Blob bytes.
+- Groups, source-region editing, spatial-relationship editing, OCR/recognition, and solver integration remain out of scope and are not exposed by this slice.
+
+### Exact-head verification
+- General CI [49812626971](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49812626971): **SUCCESS** on exact SHA `9bad73805e28572de465227da19d38564f26f601`. Dependency install, TypeScript validation, unit/integration tests, and production bundle all passed. Vitest: **136 test files passed, 11 skipped; 933 tests passed, 11 skipped**.
+- Product browser E2E [49812627041](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/49812627041): **SUCCESS** on the same exact SHA. Production build, product smoke, freeform-input browser checks, rendered V2 editor interactions, V2 IndexedDB transaction harness, and evidence upload all passed.
+- Relevant D4 commits: `5524c06a8d2d707127ee6a1239011e3b067b2e94`, `623b5701ba252428f7a08645754f5fe1ee7d68a4`, `e1c56e4efd4af7823520c7124075ac1c2515b25d`, `1d235ac328aaacafb4e832aa3636a41271ec5db4`, `d37f722f677af1f3c7227c4f83fef485a2532f24`, `ab65a8a9466ea3601c90af2911f55e8906701079`, `c2887ae5ef2da4fdad7a673f23a2ca905fdbab96`, and `9bad73805e28572de465227da19d38564f26f601`.
+- All work remains on `main`; no branch created and no deployment performed. No FEM numerical kernels, solver defaults/routing, EAS5 evidence, IndexedDB schema/store definitions, original user Blobs, or actual user IndexedDB contents were changed.
+
+### Next
+D4 is closed. Before exposing any additional V2 features, add and verify each one separately (groups, source regions, spatial relationships). Do not infer engineering meaning from visual groups/relations, and do not connect these organization records to FEM loads, supports, constraints, or solver input without a separately specified and validated reconstruction stage.
