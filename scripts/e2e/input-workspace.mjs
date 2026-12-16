@@ -71,7 +71,8 @@ try {
   await recoveryPage.addInitScript(() => {
     let openAttempts = 0;
     Object.defineProperty(window, "__civilInputDbOpenAttempts", { get: () => openAttempts });
-    Object.defineProperty(window.indexedDB, "open", {
+    const indexedDbFactory = Object.getPrototypeOf(window.indexedDB);
+    Object.defineProperty(indexedDbFactory, "open", {
       configurable: true,
       value: () => {
         openAttempts += 1;
