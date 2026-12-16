@@ -207,6 +207,12 @@ export default function InputWorkspace({ onBack }: { onBack: () => void }) {
   useEffect(() => {
     if (!document || loadStatus !== "ready") return;
     latestRevisionIdRef.current = document.revision.id;
+    // Loading an already-committed revision is not an edit: avoid rewriting
+    // either workspace metadata or original asset Blobs merely by opening it.
+    if (persistenceRef.current!.getExpectedStoredRevisionId() === document.revision.id) {
+      setSaveState("saved");
+      return;
+    }
     const issues = document.schemaVersion === 1
       ? validateInputWorkspaceDocument(document)
       : validateInputWorkspaceDocumentV2(document);
