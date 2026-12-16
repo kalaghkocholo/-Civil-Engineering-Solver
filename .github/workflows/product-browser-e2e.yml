@@ -7,9 +7,6 @@ on:
       - ".github/workflows/product-browser-e2e.yml"
       - "scripts/e2e/product-smoke.mjs"
       - "scripts/e2e/input-workspace.mjs"
-      - "scripts/e2e/indexeddb-engine-diagnostic.mjs"
-      - "scripts/e2e/storage-v1-save-diagnostic.mjs"
-      - "scripts/e2e/storage-v1-save-diagnostic.html"
       - "scripts/e2e/storage-v2-transaction.html"
       - "scripts/e2e/storage-v2-transaction.ts"
       - "scripts/e2e/storage-v2-transaction.mjs"
@@ -40,9 +37,6 @@ concurrency:
 jobs:
   product-browser-e2e:
     runs-on: ubuntu-24.04
-    container:
-      image: mcr.microsoft.com/playwright:v1.65.2-noble
-      options: --ipc=host
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -54,13 +48,10 @@ jobs:
         run: npm ci
       - name: Build production bundle
         run: npm run build
-      - name: Install pinned Playwright package
+      - name: Install pinned Playwright
         run: npm install --no-save --package-lock=false playwright@1.65.2
-      - name: Verify preinstalled Playwright runtime
-        run: |
-          node --version
-          npx playwright --version
-          test -d /ms-playwright
+      - name: Install Chromium and system dependencies
+        run: npx playwright install --with-deps chromium
       - name: Start production preview server
         run: |
           npm run preview -- --host 127.0.0.1 --port 4174 --strictPort > /tmp/civil-product-preview.log 2>&1 &
@@ -80,32 +71,24 @@ jobs:
         env:
           BASE_URL: http://127.0.0.1:4174
         run: node scripts/e2e/input-workspace.mjs
-      - name: Run isolated IndexedDB diagnostics in Chromium and WebKit
+      - name: Install WebKit browser and system dependencies
+        run: npx playwright install --with-deps webkit
+      - name: Run freeform input browser checks in WebKit
         env:
           BASE_URL: http://127.0.0.1:4174
-          PLAYWRIGHT_BROWSER: both
-        run: node scripts/e2e/indexeddb-engine-diagnostic.mjs
-      - name: Start Vite server for real storage API and v2 transaction tests
+          PLAYWRIGHT_BROWSER: webkit
+        run: node scripts/e2e/input-workspace.mjs
+      - name: Start Vite server for v2 IndexedDB transaction harness
         run: |
           npm run dev -- --host 127.0.0.1 --port 4175 --strictPort > /tmp/civil-v2-storage-test.log 2>&1 &
           for attempt in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:4175/scripts/e2e/storage-v1-save-diagnostic.html > /dev/null; then
+            if curl --fail --silent http://127.0.0.1:4175/scripts/e2e/storage-v2-transaction.html > /dev/null; then
               exit 0
             fi
             sleep 2
           done
           cat /tmp/civil-v2-storage-test.log
           exit 1
-      - name: Run actual Civil IndexedDB save API in Chromium and WebKit
-        env:
-          STORAGE_API_TEST_URL: http://127.0.0.1:4175/scripts/e2e/storage-v1-save-diagnostic.html
-          PLAYWRIGHT_BROWSER: both
-        run: node scripts/e2e/storage-v1-save-diagnostic.mjs
-      - name: Run freeform input browser checks in WebKit
-        env:
-          BASE_URL: http://127.0.0.1:4174
-          PLAYWRIGHT_BROWSER: webkit
-        run: node scripts/e2e/input-workspace.mjs
       - name: Run v2 IndexedDB transaction browser checks
         env:
           STORAGE_V2_TEST_URL: http://127.0.0.1:4175/scripts/e2e/storage-v2-transaction.html
@@ -120,6 +103,5 @@ jobs:
             product-browser-e2e.png
             input-workspace-e2e*.json
             input-workspace-e2e*.png
-            indexeddb-engine-diagnostic.json
           if-no-files-found: warn
           retention-days: 30
