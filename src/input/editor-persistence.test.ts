@@ -124,6 +124,44 @@ describe("pending autosave flush barrier", () => {
     expect(baseline).toBe("persist-v1-r3");
   });
 
+  it("drains a newer edit that arrives while the pending save is in flight", async () => {
+    const events: string[] = [];
+    let baseline: string | null | undefined = "persist-v1-r1";
+    let latest = {
+      document: { ...v1(), revision: { id: "persist-v1-r2", number: 2, parentRevisionId: "persist-v1-r1" } },
+      blobs: new Map<string, Blob>(),
+    };
+    let resolveSave!: () => void;
+    const firstSave = new Promise<void>(resolve => { resolveSave = resolve; });
+    let saveCount = 0;
+    const flush = createInputWorkspacePendingSaveFlusher({
+      cancelDebounce: () => { events.push("cancel"); },
+      getPendingSave: () => null,
+      getLatestSnapshot: () => latest,
+      getExpectedStoredRevisionId: () => baseline,
+      save: async document => {
+        saveCount += 1;
+        events.push("save:" + document.revision.id);
+        if (saveCount === 1) {
+          await firstSave;
+        }
+        baseline = document.revision.id;
+      },
+    });
+
+    const running = flush();
+    await Promise.resolve();
+    latest = {
+      document: { ...v1(), revision: { id: "persist-v1-r3", number: 3, parentRevisionId: "persist-v1-r2" } },
+      blobs: new Map<string, Blob>(),
+    };
+    resolveSave();
+    await running;
+
+    expect(events).toEqual(["cancel", "save:persist-v1-r2", "cancel", "save:persist-v1-r3", "cancel"]);
+    expect(baseline).toBe("persist-v1-r3");
+  });
+
   it("propagates an in-flight save failure and does not start a later save", async () => {
     const save = vi.fn(async () => undefined);
     const flush = createInputWorkspacePendingSaveFlusher({
