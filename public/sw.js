@@ -57,7 +57,8 @@ self.addEventListener("fetch", event => {
   const url = new URL(request.url);
   // Cache only fingerprinted static build assets. Never cache arbitrary same-origin
   // GET responses such as API data, user-generated documents, or dynamic endpoints.
-  const isFingerprintedAsset = /^\\/assets\\/.+-[A-Za-z0-9_-]{8,}\\.(?:js|css|woff2?|svg|png|jpe?g|webp|avif)$/i
+  const isFingerprintedAsset = url.pathname.startsWith("/assets/")
+    && /-[A-Za-z0-9_-]{8,}\.(?:js|css|woff2?|svg|png|jpe?g|webp|avif)$/i.test(url.pathname);
     .test(url.pathname);
   if (!isFingerprintedAsset) return;
 

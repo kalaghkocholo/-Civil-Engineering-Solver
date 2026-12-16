@@ -317,14 +317,14 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       await flushPendingSave();
       const blobParts: Blob[] = [];
       let offset = 0;
-      const assets = document.assets.map(asset => {
+      const assets = await Promise.all(document.assets.map(async asset => {
         const blob = blobs.get(asset.id);
         if (!blob) throw new Error(`فایل «${asset.fileName}» برای تهیهٔ نسخهٔ پشتیبان در دسترس نیست.`);
         const entry = { id: asset.id, offset, size: blob.size, sha256: await sha256Hex(blob) };
         offset += blob.size;
         blobParts.push(blob);
         return entry;
-      });
+      }));
       const payload = {
         format: "CIVIL_INPUT_WORKSPACE_BACKUP",
         version: 2,
