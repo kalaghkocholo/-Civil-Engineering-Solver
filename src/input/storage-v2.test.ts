@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   assertInputWorkspaceSaveIsCurrent,
+  createInputWorkspaceSaveQueue,
   prepareInputWorkspaceV2Action,
 } from "./storage";
 import {
@@ -127,6 +128,33 @@ describe("schema-aware storage concurrency guard", () => {
     };
     expect(() => assertInputWorkspaceSaveIsCurrent(stale, stored))
       .toThrow(/نسخهٔ ذخیره‌شدهٔ پروژه در برگهٔ دیگری تغییر کرده است/);
+  });
+
+  it("serializes autosaves in FIFO order and continues after a failed save", async () => {
+    const queue = createInputWorkspaceSaveQueue();
+    const events: string[] = [];
+    let releaseFirst: (() => void) | undefined;
+    const gate = new Promise<void>(resolve => { releaseFirst = resolve; });
+
+    const first = queue(async () => {
+      events.push("first-start");
+      await gate;
+      events.push("first-end");
+    });
+    const second = queue(async () => {
+      events.push("second-start");
+      events.push("second-end");
+    });
+
+    await Promise.resolve();
+    expect(events).toEqual(["first-start"]);
+    releaseFirst?.();
+    await Promise.all([first, second]);
+    expect(events).toEqual(["first-start", "first-end", "second-start", "second-end"]);
+
+    await expect(queue(async () => { throw new Error("transient save failure"); }))
+      .rejects.toThrow("transient save failure");
+    await expect(queue(async () => "recovered")).resolves.toBe("recovered");
   });
 
   it("allows multiple local revisions since the last successful save", () => {
