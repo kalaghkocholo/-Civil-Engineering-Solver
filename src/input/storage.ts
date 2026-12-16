@@ -317,6 +317,61 @@ export function prepareInputWorkspaceV2Action(
 }
 
 /**
+ * Atomically applies a subsequent V2 operation to an already migrated workspace.
+ * This path never migrates V1 and never opens or mutates the assets store.
+ */
+export async function applyStoredInputWorkspaceV2Operation(
+  workspaceId: string,
+  expectedStoredRevisionId: string,
+  operation: InputWorkspaceV2Operation,
+  operationOptions: InputWorkspaceV2OperationOptions,
+): Promise<InputWorkspaceDocumentV2> {
+  const db = await openDatabase();
+  try {
+    return await new Promise((resolve, reject) => {
+      const transaction = db.transaction([WORKSPACES], "readwrite");
+      const store = transaction.objectStore(WORKSPACES);
+      const request = store.get(workspaceId);
+      let result: InputWorkspaceDocumentV2 | null = null;
+      let operationError: Error | null = null;
+
+      request.onsuccess = () => {
+        try {
+          if (!request.result) throw new Error("Input workspace no longer exists.");
+          const current = parseInputWorkspaceDocumentJson(JSON.stringify(request.result));
+          if (current.metadata.id !== workspaceId) throw new Error("Input workspace identity mismatch.");
+          if (current.schemaVersion !== 2) {
+            throw new Error("The workspace must complete its first V2 migration before another V2 operation.");
+          }
+          if (current.revision.id !== expectedStoredRevisionId) {
+            throw new Error("نسخهٔ ذخیره‌شدهٔ پروژه در برگهٔ دیگری تغییر کرده است. عملیات جدید انجام نشد؛ ابتدا پروژه را دوباره بارگذاری کنید.");
+          }
+          result = applyInputWorkspaceV2Operation(current, operation, operationOptions);
+          store.put(result);
+        } catch (cause) {
+          operationError = cause instanceof Error ? cause : new Error("Could not apply V2 workspace operation.");
+          transaction.abort();
+        }
+      };
+      request.onerror = () => {
+        operationError = request.error ?? new Error("Could not read input workspace for V2 operation.");
+        transaction.abort();
+      };
+      transaction.oncomplete = () => {
+        if (result) resolve(result);
+        else reject(new Error("V2 operation completed without a document."));
+      };
+      transaction.onabort = () => reject(operationError ?? inputStorageAbortError(transaction.error));
+      transaction.onerror = () => {
+        // onabort owns the final rejection to avoid reporting a transient request error.
+      };
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/**
  * Atomically performs the first v2-only action. If the stored document is v1,
  * migration and the requested operation are committed together in one metadata
  * transaction. The assets store is deliberately not opened or modified.
