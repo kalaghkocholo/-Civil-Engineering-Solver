@@ -293,6 +293,58 @@ describe("version-aware editor persistence coordinator", () => {
     expect(deps.applyStoredV2Action).not.toHaveBeenCalled();
   });
 
+  it("flushes before persisted V2 Undo/Redo and advances the revision baseline only after success", async () => {
+    const events: string[] = [];
+    const current = v2("persist-v2-action", "persist-v2-migration");
+    const target: InputWorkspaceDocumentV2 = {
+      ...v2("persist-v2-undo", "persist-v2-action"),
+      revision: { id: "persist-v2-undo", number: 4, parentRevisionId: "persist-v2-action" },
+    };
+    const deps = dependencies({
+      load: vi.fn(async () => ({ document: current, blobs: new Map<string, Blob>() })),
+      applyStoredV2HistoryRestore: vi.fn(async (_id, expected, snapshot) => {
+        events.push("restore:" + expected);
+        expect(snapshot).toEqual(target);
+        return snapshot;
+      }),
+    });
+    const persistence = createInputWorkspacePersistence(deps);
+    await persistence.load();
+
+    const result = await persistence.runV2HistoryRestore({
+      workspaceId: current.metadata.id,
+      targetDocument: target,
+      flushPendingSave: async () => { events.push("flush"); },
+    });
+
+    expect(events).toEqual(["flush", "restore:persist-v2-action"]);
+    expect(result).toEqual(target);
+    expect(persistence.getExpectedStoredRevisionId()).toBe("persist-v2-undo");
+    expect(deps.applyStoredV2HistoryRestore).toHaveBeenCalledOnce();
+  });
+
+  it("does not advance the V2 revision baseline when a persisted history restore conflicts", async () => {
+    const current = v2("persist-v2-action", "persist-v2-migration");
+    const target: InputWorkspaceDocumentV2 = {
+      ...v2("persist-v2-undo", "persist-v2-action"),
+      revision: { id: "persist-v2-undo", number: 4, parentRevisionId: "persist-v2-action" },
+    };
+    const deps = dependencies({
+      load: vi.fn(async () => ({ document: current, blobs: new Map<string, Blob>() })),
+      applyStoredV2HistoryRestore: vi.fn(async () => { throw new Error("cross-tab history conflict"); }),
+    });
+    const persistence = createInputWorkspacePersistence(deps);
+    await persistence.load();
+
+    await expect(persistence.runV2HistoryRestore({
+      workspaceId: current.metadata.id,
+      targetDocument: target,
+      flushPendingSave: async () => undefined,
+    })).rejects.toThrow("cross-tab history conflict");
+
+    expect(persistence.getExpectedStoredRevisionId()).toBe("persist-v2-action");
+  });
+
   it("does not run a V2 operation when the pending save flush fails", async () => {
     const deps = dependencies();
     const persistence = createInputWorkspacePersistence(deps);
