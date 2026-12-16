@@ -12,13 +12,19 @@ const consoleErrors = [];
 const failedRequests = [];
 const checks = [];
 
-page.on("pageerror", error => pageErrors.push(error.message));
-page.on("console", message => {
-  if (message.type() === "error") consoleErrors.push(message.text());
-});
-page.on("requestfailed", request => failedRequests.push(
-  `${request.method()} ${request.url()} :: ${request.failure()?.errorText ?? "unknown"}`
-));
+let diagnosticPage = page;
+
+function observePage(target, label) {
+  target.on("pageerror", error => pageErrors.push(label + ": " + error.message));
+  target.on("console", message => {
+    if (message.type() === "error") consoleErrors.push(label + ": " + message.text());
+  });
+  target.on("requestfailed", request => failedRequests.push(
+    label + ": " + request.method() + " " + request.url() + " :: " + (request.failure()?.errorText ?? "unknown")
+  ));
+}
+
+observePage(page, "main");
 
 async function openInputWorkspace() {
   await page.getByRole("button", { name: /ورود مسئله آزاد/ }).click();
@@ -233,6 +239,8 @@ try {
   const v1Context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   await seedWorkspace(v1Context, { ...compatibilityBase, schemaVersion: 1 });
   const v1Page = await v1Context.newPage();
+  diagnosticPage = v1Page;
+  observePage(v1Page, "v1-stale-tab");
   await v1Page.goto(baseUrl, { waitUntil: "networkidle" });
   await v1Page.getByRole("button", { name: /ورود مسئله آزاد/ }).click();
   await v1Page.getByRole("heading", { name: "صورت مسئله را آزادانه وارد کنید", exact: true })
@@ -1590,13 +1598,15 @@ try {
   console.log(JSON.stringify(evidence, null, 2));
 } catch (error) {
   console.error(error);
-  console.error("Visible page text:", (await page.locator("body").innerText().catch(() => "")).slice(-4000));
+  console.error("Diagnostic page URL:", diagnosticPage.url());
+  console.error("Diagnostic page title:", await diagnosticPage.title().catch(() => "unavailable"));
+  console.error("Visible diagnostic page text:", (await diagnosticPage.locator("body").innerText().catch(() => "")).slice(-6000));
   console.error("Browser errors:", pageErrors);
   console.error("Console errors:", consoleErrors);
   console.error("Failed requests:", failedRequests);
   process.exitCode = 1;
 } finally {
-  await page.screenshot({ path: browserName === "chromium" ? "input-workspace-e2e.png" : `input-workspace-e2e-${browserName}.png`, fullPage: true })
+  await diagnosticPage.screenshot({ path: browserName === "chromium" ? "input-workspace-e2e.png" : `input-workspace-e2e-${browserName}.png`, fullPage: true })
     .then(() => { screenshot = true; }).catch(() => {});
   if (!screenshot) console.warn("Input workspace screenshot could not be captured");
   await browser.close();
