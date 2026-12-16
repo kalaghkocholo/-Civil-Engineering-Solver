@@ -7,6 +7,7 @@ on:
       - ".github/workflows/product-browser-e2e.yml"
       - "scripts/e2e/product-smoke.mjs"
       - "scripts/e2e/input-workspace.mjs"
+      - "scripts/e2e/indexeddb-engine-diagnostic.mjs"
       - "scripts/e2e/storage-v2-transaction.html"
       - "scripts/e2e/storage-v2-transaction.ts"
       - "scripts/e2e/storage-v2-transaction.mjs"
