@@ -49,7 +49,12 @@ if (browserName === "webkit") {
       const stores = Array.from(tx.objectStoreNames);
       record({ kind: "transaction-start", id, database: this.name, mode: tx.mode, stores });
       for (const type of ["complete", "abort", "error"]) {
-        tx.addEventListener(type, () => record({ kind: "transaction-" + type, id, error: tx.error?.name ?? null }));
+        tx.addEventListener(type, () => record({
+          kind: "transaction-" + type,
+          id,
+          error: tx.error?.name ?? null,
+          message: tx.error?.message ?? null
+        }));
       }
       return tx;
     };
@@ -62,9 +67,33 @@ if (browserName === "webkit") {
         const request = original.apply(this, args);
         const tx = this.transaction;
         const requestId = Math.random().toString(36).slice(2, 8);
-        record({ kind: "request-start", requestId, method, store: this.name, mode: tx.mode });
-        request.addEventListener("success", () => record({ kind: "request-success", requestId, method, store: this.name }));
-        request.addEventListener("error", () => record({ kind: "request-error", requestId, method, store: this.name, error: request.error?.name ?? null }));
+        const value = args[0];
+        const blob = value && typeof value === "object" ? value.blob : null;
+        const valueInfo = method === "put" || method === "add"
+          ? {
+              recordId: typeof value?.id === "string" ? value.id : null,
+              fileName: typeof value?.fileName === "string" ? value.fileName : null,
+              mimeType: typeof value?.mimeType === "string" ? value.mimeType : null,
+              blob: blob && typeof blob === "object" ? {
+                tag: Object.prototype.toString.call(blob),
+                isBlob: blob instanceof Blob,
+                constructor: blob.constructor?.name ?? null,
+                size: typeof blob.size === "number" ? blob.size : null,
+                type: typeof blob.type === "string" ? blob.type : null
+              } : null
+            }
+          : undefined;
+        record({ kind: "request-start", requestId, method, store: this.name, mode: tx.mode, valueInfo });
+        request.addEventListener("success", () => record({ kind: "request-success", requestId, method, store: this.name, valueInfo }));
+        request.addEventListener("error", () => record({
+          kind: "request-error",
+          requestId,
+          method,
+          store: this.name,
+          error: request.error?.name ?? null,
+          message: request.error?.message ?? null,
+          valueInfo
+        }));
         return request;
       };
     }
