@@ -37,7 +37,46 @@ for (const engine of engines) {
       input.hidden = true;
       input.multiple = true;
       body.append(input);
+      const sequentialFirst = document.createElement("input");
+      sequentialFirst.type = "file";
+      sequentialFirst.id = "civil-sequential-first";
+      sequentialFirst.hidden = true;
+      body.append(sequentialFirst);
+      const sequentialSecond = document.createElement("input");
+      sequentialSecond.type = "file";
+      sequentialSecond.id = "civil-sequential-second";
+      sequentialSecond.hidden = true;
+      body.append(sequentialSecond);
     });
+    // Mimic Civil's two distinct file inputs and a later reuse of the first input.
+    await page.locator("#civil-sequential-first").setInputFiles({
+      name: "sequence-source.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.7\\nCivil sequential picker diagnostic\\n%%EOF")
+    });
+    await page.locator("#civil-sequential-first").evaluate(input => {
+      window.__civilSequentialFiles = { pdf: input.files[0] };
+      input.value = "";
+    });
+    await page.locator("#civil-sequential-second").setInputFiles({
+      name: "sequence-image.png",
+      mimeType: "image/png",
+      buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l2sAAAAASUVORK5CYII=", "base64")
+    });
+    await page.locator("#civil-sequential-second").evaluate(input => {
+      window.__civilSequentialFiles.image = input.files[0];
+      input.value = "";
+    });
+    await page.locator("#civil-sequential-first").setInputFiles({
+      name: "sequence-later.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("A later file selected through the first input")
+    });
+    await page.locator("#civil-sequential-first").evaluate(input => {
+      window.__civilSequentialFiles.text = input.files[0];
+      input.value = "";
+    });
+
     await page.locator("#civil-picker-file-diagnostic").setInputFiles([
       {
         name: "مسئله-آزمایش.pdf",
@@ -386,6 +425,118 @@ for (const engine of engines) {
           detail: civilReadback
         });
         civilDb.close();
+
+        // Exact staged picker sequence: PDF from input A, image from input B,
+        // then a later text file from input A; save the accumulated File objects
+        // after each stage, including createImageBitmap/close for the image.
+        const sequentialFiles = window.__civilSequentialFiles;
+        if (!(sequentialFiles?.pdf instanceof File)
+          || !(sequentialFiles?.image instanceof File)
+          || !(sequentialFiles?.text instanceof File)) {
+          throw new Error("Sequential native picker File references were not retained");
+        }
+        let imageBitmap = null;
+        try {
+          imageBitmap = await createImageBitmap(sequentialFiles.image);
+          stages.push({
+            label: "sequential-image-createImageBitmap-close",
+            status: "passed",
+            detail: { width: imageBitmap.width, height: imageBitmap.height }
+          });
+        } finally {
+          imageBitmap?.close();
+        }
+        const sequentialDb = await bounded("sequential-civil-shaped-open", () => new Promise((resolve, reject) => {
+          const request = indexedDB.open(`${prefix}-sequential-civil`, 1);
+          request.onupgradeneeded = () => {
+            const db = request.result;
+            db.createObjectStore("workspaces", { keyPath: "metadata.id" });
+            const assets = db.createObjectStore("assets", { keyPath: "id" });
+            assets.createIndex("workspaceId", "workspaceId", { unique: false });
+          };
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error ?? new Error("sequential DB open failed"));
+        }));
+        const sequentialWorkspaceId = "civil-sequential-workspace";
+        const sequentialMap = new Map([
+          ["seq-pdf", sequentialFiles.pdf],
+          ["seq-image", sequentialFiles.image],
+          ["seq-text", sequentialFiles.text]
+        ]);
+        const sequentialAssetMeta = {
+          "seq-pdf": { id: "seq-pdf", fileName: sequentialFiles.pdf.name, mimeType: sequentialFiles.pdf.type, sizeBytes: sequentialFiles.pdf.size },
+          "seq-image": { id: "seq-image", fileName: sequentialFiles.image.name, mimeType: sequentialFiles.image.type, sizeBytes: sequentialFiles.image.size },
+          "seq-text": { id: "seq-text", fileName: sequentialFiles.text.name, mimeType: sequentialFiles.text.type, sizeBytes: sequentialFiles.text.size }
+        };
+        const saveSequentialSnapshot = (label, revisionNumber, ids) => bounded(label, () => new Promise((resolve, reject) => {
+          const assets = ids.map(id => sequentialAssetMeta[id]);
+          const document = {
+            metadata: { id: sequentialWorkspaceId, updatedAt: new Date().toISOString() },
+            revision: { id: `sequential-revision-${revisionNumber}`, number: revisionNumber },
+            items: [{ id: `sequential-text-${revisionNumber}`, kind: "text", text: `revision ${revisionNumber}` }],
+            assets
+          };
+          let transaction;
+          let saveError = null;
+          try {
+            transaction = sequentialDb.transaction(["workspaces", "assets"], "readwrite");
+            const workspaceStore = transaction.objectStore("workspaces");
+            const assetStore = transaction.objectStore("assets");
+            const existingRequest = workspaceStore.get(sequentialWorkspaceId);
+            existingRequest.onsuccess = () => {
+              try {
+                workspaceStore.put(document);
+                const keep = new Set(assets.map(asset => asset.id));
+                const cursorRequest = assetStore.index("workspaceId").openCursor(IDBKeyRange.only(sequentialWorkspaceId));
+                cursorRequest.onsuccess = () => {
+                  const cursor = cursorRequest.result;
+                  if (!cursor) return;
+                  if (!keep.has(cursor.value.id)) cursor.delete();
+                  cursor.continue();
+                };
+                for (const asset of assets) {
+                  const file = sequentialMap.get(asset.id);
+                  assetStore.put({
+                    id: asset.id,
+                    workspaceId: sequentialWorkspaceId,
+                    fileName: asset.fileName,
+                    mimeType: asset.mimeType,
+                    blob: file
+                  });
+                }
+              } catch (error) {
+                saveError = error instanceof Error ? error : new Error(String(error));
+                transaction.abort();
+              }
+            };
+            existingRequest.onerror = () => {
+              saveError = existingRequest.error ?? new Error("sequential workspace get failed");
+              transaction.abort();
+            };
+          } catch (error) {
+            reject(error);
+            return;
+          }
+          transaction.oncomplete = () => resolve({ revisionNumber, assetIds: ids });
+          transaction.onabort = () => reject(saveError ?? transaction.error ?? new Error("sequential transaction aborted"));
+          transaction.onerror = () => {};
+        }));
+        await saveSequentialSnapshot("sequential-save-1-pdf-from-first-picker", 1, ["seq-pdf"]);
+        await saveSequentialSnapshot("sequential-save-2-pdf-plus-image-from-second-picker", 2, ["seq-pdf", "seq-image"]);
+        await saveSequentialSnapshot("sequential-save-3-add-text-through-first-picker", 3, ["seq-pdf", "seq-image", "seq-text"]);
+        await saveSequentialSnapshot("sequential-save-4-repeat-all-after-revision", 4, ["seq-pdf", "seq-image", "seq-text"]);
+        stages.push({
+          label: "sequential-native-picker-flow-summary",
+          status: "passed",
+          detail: {
+            distinctInputCount: 2,
+            firstInputReused: true,
+            fileConstructors: [sequentialFiles.pdf, sequentialFiles.image, sequentialFiles.text].map(file => file.constructor.name),
+            fileNames: [sequentialFiles.pdf.name, sequentialFiles.image.name, sequentialFiles.text.name],
+            saveStages: 4
+          }
+        });
+        sequentialDb.close();
 
         await bounded("multi-request-atomic-transaction", () => new Promise((resolve, reject) => {
           const tx = db.transaction("records", "readwrite");
