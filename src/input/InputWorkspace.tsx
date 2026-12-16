@@ -402,8 +402,8 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       const dataStart = 12 + headerLength;
       let expectedOffset = 0;
       for (const entry of raw.assets) {
-        if (typeof entry.id !== "string" || !Number.isSafeInteger(entry.offset)
-          || !Number.isSafeInteger(entry.size) || sourceBlobs.has(entry.id)) {
+        if (typeof entry.id !== "string" || typeof entry.offset !== "number" || !Number.isSafeInteger(entry.offset)
+          || typeof entry.size !== "number" || !Number.isSafeInteger(entry.size) || sourceBlobs.has(entry.id)) {
           throw new Error("فهرست فایل‌های نسخهٔ پشتیبان تکراری یا ناقص است.");
         }
         const reference = assetRefs.get(entry.id);
@@ -1504,7 +1504,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
             <button type="button" onClick={() => backupInputRef.current?.click()} disabled={loadStatus !== "ready" || transitionLocked}>
               <Upload size={16} /> بازیابی پشتیبان
             </button>
-            <input ref={backupInputRef} type="file" accept=".civinput.json,application/json" className="input-hidden" onChange={event => void importInputWorkspaceBackup(event)} />
+            <input ref={backupInputRef} type="file" accept=".civinput,application/octet-stream" className="input-hidden" onChange={event => void importInputWorkspaceBackup(event)} />
           </div>
           <div className="input-v2-toolbar" aria-label="ابزارهای تاریخچه نسخه دوم">
             <button type="button" onClick={undoV2} disabled={transitionLocked || editorState.history.past.length === 0}>واگرد</button>
