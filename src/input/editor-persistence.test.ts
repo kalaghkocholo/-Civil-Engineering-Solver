@@ -45,6 +45,7 @@ function dependencies(
     applyStoredV2Action: vi.fn(async () => v2("persist-v2-action", "persist-v2-migration")),
     applyStoredV2Operation: vi.fn(async (_id, _expected, _operation, options) =>
       ({ ...v2(options.revisionId, "persist-v2-action"), revision: { id: options.revisionId, number: 4, parentRevisionId: "persist-v2-action" } })),
+    applyStoredV2HistoryRestore: vi.fn(async (_id, _expected, targetDocument) => targetDocument),
     ...overrides,
   };
 }
