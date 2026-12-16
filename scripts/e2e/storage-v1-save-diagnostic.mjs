@@ -97,9 +97,11 @@ for (const engine of engines) {
       }
       const workspaceId = `storage-api-${crypto.randomUUID()}`;
       const now = new Date().toISOString();
+      // Match the failing app lifecycle: persist an initial PDF + text batch,
+      // reload through the real storage API, then add an image and rewrite all
+      // retained assets from the reloaded Blob map.
       const blobs = new Map([
         ["asset-pdf", files.pdf],
-        ["asset-image", files.image],
         ["asset-text", files.text]
       ]);
       const assetRefs = {
@@ -135,10 +137,17 @@ for (const engine of engines) {
         await api.saveInputWorkspaceAny(makeDocument(revision, ids), blobs, expected);
         saves.push({ revision, assetIds: ids });
       };
-      await save(1, ["asset-pdf"], null);
-      await save(2, ["asset-pdf", "asset-image"], "revision-1");
-      await save(3, ["asset-pdf", "asset-image", "asset-text"], "revision-2");
-      await save(4, ["asset-pdf", "asset-image", "asset-text"], "revision-3");
+      await save(1, ["asset-pdf", "asset-text"], null);
+      const restoredBeforeImage = await api.loadLatestInputWorkspaceAny();
+      if (!restoredBeforeImage || restoredBeforeImage.document.metadata.id !== workspaceId) {
+        throw new Error("Could not reload the initial PDF + text batch before adding an image");
+      }
+      blobs.clear();
+      for (const [id, blob] of restoredBeforeImage.blobs) blobs.set(id, blob);
+      blobs.set("asset-image", files.image);
+      await save(2, ["asset-pdf", "asset-text", "asset-image"], "revision-1");
+      await save(3, ["asset-pdf", "asset-text", "asset-image"], "revision-2");
+      await save(4, ["asset-pdf", "asset-text", "asset-image"], "revision-3");
       const loaded = await api.loadLatestInputWorkspaceAny();
       if (!loaded || loaded.document.metadata.id !== workspaceId) {
         throw new Error("Actual Civil storage API could not reload its saved workspace");
