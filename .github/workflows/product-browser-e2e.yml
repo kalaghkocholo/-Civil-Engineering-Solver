@@ -8,6 +8,8 @@ on:
       - "scripts/e2e/product-smoke.mjs"
       - "scripts/e2e/input-workspace.mjs"
       - "scripts/e2e/indexeddb-engine-diagnostic.mjs"
+      - "scripts/e2e/storage-v1-save-diagnostic.mjs"
+      - "scripts/e2e/storage-v1-save-diagnostic.html"
       - "scripts/e2e/storage-v2-transaction.html"
       - "scripts/e2e/storage-v2-transaction.ts"
       - "scripts/e2e/storage-v2-transaction.mjs"
@@ -83,22 +85,27 @@ jobs:
           BASE_URL: http://127.0.0.1:4174
           PLAYWRIGHT_BROWSER: both
         run: node scripts/e2e/indexeddb-engine-diagnostic.mjs
-      - name: Run freeform input browser checks in WebKit
-        env:
-          BASE_URL: http://127.0.0.1:4174
-          PLAYWRIGHT_BROWSER: webkit
-        run: node scripts/e2e/input-workspace.mjs
-      - name: Start Vite server for v2 IndexedDB transaction harness
+      - name: Start Vite server for real storage API and v2 transaction tests
         run: |
           npm run dev -- --host 127.0.0.1 --port 4175 --strictPort > /tmp/civil-v2-storage-test.log 2>&1 &
           for attempt in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:4175/scripts/e2e/storage-v2-transaction.html > /dev/null; then
+            if curl --fail --silent http://127.0.0.1:4175/scripts/e2e/storage-v1-save-diagnostic.html > /dev/null; then
               exit 0
             fi
             sleep 2
           done
           cat /tmp/civil-v2-storage-test.log
           exit 1
+      - name: Run actual Civil IndexedDB save API in Chromium and WebKit
+        env:
+          STORAGE_API_TEST_URL: http://127.0.0.1:4175/scripts/e2e/storage-v1-save-diagnostic.html
+          PLAYWRIGHT_BROWSER: both
+        run: node scripts/e2e/storage-v1-save-diagnostic.mjs
+      - name: Run freeform input browser checks in WebKit
+        env:
+          BASE_URL: http://127.0.0.1:4174
+          PLAYWRIGHT_BROWSER: webkit
+        run: node scripts/e2e/input-workspace.mjs
       - name: Run v2 IndexedDB transaction browser checks
         env:
           STORAGE_V2_TEST_URL: http://127.0.0.1:4175/scripts/e2e/storage-v2-transaction.html
