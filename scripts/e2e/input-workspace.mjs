@@ -194,7 +194,7 @@ try {
   assert.equal(v1AfterOpen.assetText, "original-source-bytes", "The original stored Blob must survive a v1 open unchanged");
   checks.push("storage:v1-open-preserves-schema-revision-item-order-and-original-blob");
 
-  // Simulate another tab completing v1→v2 migration while this legacy editor
+  // Simulate another tab completing v1→v2 migration while this V1 editor
   // remains open. Its later autosave must be rejected rather than downgrading v2.
   const concurrentlyMigrated = {
     ...v1AfterOpen.document,
@@ -273,8 +273,12 @@ try {
   const v2Page = await v2Context.newPage();
   await v2Page.goto(baseUrl, { waitUntil: "networkidle" });
   await v2Page.getByRole("button", { name: /ورود مسئله آزاد/ }).click();
-  await v2Page.getByRole("alert").getByText("بازیابی اطلاعات قبلی انجام نشد").waitFor({ state: "visible" });
-  await v2Page.getByText(/ساختار نسخهٔ ۲ ذخیره شده است/).waitFor({ state: "visible" });
+  await v2Page.getByText("پروژه با ساختار نسخهٔ ۲ بازیابی شد", { exact: true }).waitFor({ state: "visible" });
+  await v2Page.getByText(/ویرایشگر فعلی هنوز ابزارهای ویرایش نسخهٔ ۲ را فعال نکرده/).waitFor({ state: "visible" });
+  assert.equal(await v2Page.locator("svg.input-canvas").count(), 0,
+    "A V2 document must not enter the legacy V1 editing canvas");
+  assert.equal(await v2Page.getByRole("button", { name: "متن", exact: true }).count(), 0,
+    "V2 editing controls must remain unavailable until their version-safe integration is complete");
   const v2AfterRefusal = await v2Page.evaluate(async () => {
     const db = await new Promise((resolve, reject) => {
       const request = indexedDB.open("civil-input-workspaces", 1);
@@ -298,7 +302,7 @@ try {
   assert.deepEqual(v2AfterRefusal.document.zOrder, ["compatibility-text"]);
   assert.deepEqual(v2AfterRefusal.document.provenance, []);
   assert.equal(v2AfterRefusal.assetText, "original-source-bytes");
-  checks.push("storage:v2-legacy-editor-refuses-open-without-mutating-document-or-blob");
+  checks.push("storage:v2-loads-in-native-readonly-mode-without-mutating-document-or-blob");
   await v2Context.close();
 
   await openInputWorkspace();
