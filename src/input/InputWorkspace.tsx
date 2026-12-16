@@ -17,6 +17,7 @@ import { inspectInputStorage } from "./storage";
 import { createInputWorkspacePendingSaveFlusher, createInputWorkspacePersistence } from "./editor-persistence";
 import { canAcquireInputWorkspaceTransition, createInputWorkspaceTransitionLock } from "./editor-transition-lock";
 import { runInputWorkspaceFirstV2Action, type RunFirstV2ActionOptions } from "./first-v2-action";
+import { runInputWorkspaceV2EditorAction, type InputWorkspaceV2EditorAction } from "./v2-editor-actions";
 import {
   getInputWorkspaceEditorDocument,
   reduceInputWorkspaceEditorState,
@@ -255,6 +256,24 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     }
   }, [acquireTransitionLock, flushPendingSave, loadStatus, commitEditorState, commitBlobs]);
 
+  const runV2EditorAction = useCallback(async (action: InputWorkspaceV2EditorAction): Promise<void> => {
+    if (loadStatus !== "ready") return;
+    try {
+      await runInputWorkspaceV2EditorAction(action, {
+        acquireTransitionLock,
+        flushPendingSave,
+        getEditorState: () => editorStateRef.current,
+        persistence: persistenceRef.current!,
+        commitEditorState,
+      });
+      setSaveState("saved");
+      setError("");
+    } catch (cause) {
+      setSaveState("error");
+      setError(cause instanceof Error ? cause.message : "عملیات ویرایش نسخهٔ ۲ انجام نشد.");
+    }
+  }, [acquireTransitionLock, flushPendingSave, loadStatus, commitEditorState]);
+
   useEffect(() => {
     onFirstV2ActionReady?.(runFirstV2Action);
     return () => onFirstV2ActionReady?.(null);
@@ -423,6 +442,42 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       revisionId: makeId("revision"),
       updatedAt: new Date().toISOString(),
     }));
+  }
+
+
+  function moveV2Layer(itemId: string, delta: -1 | 1) {
+    const currentState = editorStateRef.current;
+    if (transitionLockRef.current.isLocked() || !currentState || currentState.mode !== "v2") return;
+    const currentOrder = [...currentState.history.present.zOrder];
+    const currentIndex = currentOrder.indexOf(itemId);
+    const targetIndex = currentIndex + delta;
+    if (currentIndex < 0 || targetIndex < 0 || targetIndex >= currentOrder.length) return;
+    [currentOrder[currentIndex], currentOrder[targetIndex]] = [currentOrder[targetIndex], currentOrder[currentIndex]];
+    void runV2EditorAction({
+      type: "operation",
+      operation: { type: "set-z-order", itemIds: currentOrder },
+      operationOptions: { revisionId: makeId("revision"), updatedAt: new Date().toISOString() },
+    });
+  }
+
+  function undoV2() {
+    const currentState = editorStateRef.current;
+    if (transitionLockRef.current.isLocked() || !currentState || currentState.mode !== "v2" || currentState.history.past.length === 0) return;
+    void runV2EditorAction({
+      type: "undo",
+      revisionId: makeId("revision"),
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
+  function redoV2() {
+    const currentState = editorStateRef.current;
+    if (transitionLockRef.current.isLocked() || !currentState || currentState.mode !== "v2" || currentState.history.future.length === 0) return;
+    void runV2EditorAction({
+      type: "redo",
+      revisionId: makeId("revision"),
+      updatedAt: new Date().toISOString(),
+    });
   }
 
   function viewportPoint(clientX: number, clientY: number): ViewportPoint {
@@ -859,14 +914,44 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   }
 
   if (editorState?.mode === "v2") {
+    const v2Document = editorState.history.present;
+    const displayItems = [...v2Document.zOrder].reverse()
+      .map(itemId => v2Document.items.find(item => item.id === itemId))
+      .filter((item): item is InputCanvasItem => item !== undefined);
     return (
-      <main className="input-loading input-load-error">
-        <section className="input-load-error-card" aria-label="فضای ورودی نسخه دوم">
+      <main className="input-loading input-v2-shell" aria-busy={transitionLocked}>
+        <section className="input-load-error-card input-v2-card" aria-label="فضای ورودی نسخه دوم">
           <strong>پروژه با ساختار نسخهٔ ۲ بازیابی شد</strong>
-          <p>{document.metadata.title}</p>
-          <p>این پروژه بدون مهاجرت یا تغییر اطلاعات بارگذاری شده است. ویرایشگر فعلی هنوز ابزارهای ویرایش نسخهٔ ۲ را فعال نکرده؛ برای جلوگیری از حذف گروه‌ها، ترتیب لایه‌ها و اطلاعات منبع، این نسخه فعلاً فقط‌خواندنی است.</p>
-          <p>{document.items.length} جزء روی صفحه · {document.assets.length} فایل و تصویر پیوست</p>
-          <button type="button" className="input-load-back" onClick={onBack}>بازگشت</button>
+          <p>{v2Document.metadata.title}</p>
+          <p>اطلاعات پروژه بدون مهاجرت یا بازنویسی بارگذاری شده‌اند. در این مرحله فقط ترتیب لایه‌ها و واگرد/ازنو فعال است؛ گروه‌ها، نواحی منبع و روابط مکانی هنوز غیرفعال‌اند.</p>
+          <p>{v2Document.items.length} جزء روی صفحه · {v2Document.assets.length} فایل و تصویر پیوست</p>
+          <div className="input-v2-toolbar" aria-label="ابزارهای تاریخچه نسخه دوم">
+            <button type="button" onClick={undoV2} disabled={transitionLocked || editorState.history.past.length === 0}>واگرد</button>
+            <button type="button" onClick={redoV2} disabled={transitionLocked || editorState.history.future.length === 0}>ازنو</button>
+            <span className={`input-save-state ${saveState}`} role="status">{statusLabel}</span>
+          </div>
+          <ol className="input-v2-layer-list" aria-label="ترتیب لایه‌ها">
+            {displayItems.map(item => {
+              const index = v2Document.zOrder.indexOf(item.id);
+              const label = item.kind === "text" ? item.text
+                : item.kind === "asset-placement" ? item.assetId
+                : item.kind === "stroke" ? "دست‌خط یا ترسیم"
+                : "جزء ورودی";
+              return (
+                <li key={item.id} data-testid={`v2-layer-row-${item.id}`} data-z-order-index={index}>
+                  <span className="input-v2-layer-index">{index + 1}</span>
+                  <span className="input-v2-layer-label">{label}</span>
+                  <button type="button" onClick={() => moveV2Layer(item.id, 1)}
+                    aria-label={`بردن ${item.id} به جلو`} disabled={transitionLocked || index === v2Document.zOrder.length - 1}>جلوتر</button>
+                  <button type="button" onClick={() => moveV2Layer(item.id, -1)}
+                    aria-label={`بردن ${item.id} به عقب`} disabled={transitionLocked || index === 0}>عقب‌تر</button>
+                </li>
+              );
+            })}
+          </ol>
+          {error && <p className="input-v2-error" role="alert">{error}</p>}
+          <button type="button" className="input-load-back" disabled={transitionLocked}
+            onClick={() => void handleBackAfterFlush()}>بازگشت</button>
         </section>
       </main>
     );
