@@ -120,6 +120,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const [v2NewGroupLabel, setV2NewGroupLabel] = useState("");
   const [v2SelectedGroupId, setV2SelectedGroupId] = useState<string | null>(null);
   const [v2GroupLabelDraft, setV2GroupLabelDraft] = useState("");
+  const [v2SelectedSourceAssetId, setV2SelectedSourceAssetId] = useState("");
+  const [v2SelectedSourceRegionId, setV2SelectedSourceRegionId] = useState<string | null>(null);
+  const [v2SourceRegionDraft, setV2SourceRegionDraft] = useState<Array<{ u: number; v: number }>>([]);
 
   const [saveState, setSaveState] = useState<"loading" | "saved" | "saving" | "error">("loading");
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -181,6 +184,8 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const fileInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
+  const sourceRegionSvgRef = useRef<SVGSVGElement>(null);
+  const sourceRegionVertexDragRef = useRef<{ pointerId: number; index: number } | null>(null);
   const transitionLockRef = useRef(createInputWorkspaceTransitionLock());
   const activeFileImportsRef = useRef(0);
   const [transitionLocked, setTransitionLocked] = useState(false);
@@ -587,6 +592,129 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     if (succeeded && v2SelectedGroupId === groupId) {
       setV2SelectedGroupId(null);
       setV2GroupLabelDraft("");
+    }
+  }
+
+  function sourceRegionPointFromClient(
+    clientX: number,
+    clientY: number,
+    widthPx: number,
+    heightPx: number,
+  ): { u: number; v: number } | null {
+    const svg = sourceRegionSvgRef.current;
+    const matrix = svg?.getScreenCTM();
+    if (!svg || !matrix) return null;
+    const point = svg.createSVGPoint();
+    point.x = clientX;
+    point.y = clientY;
+    const local = point.matrixTransform(matrix.inverse());
+    return {
+      u: Math.min(1, Math.max(0, local.x / widthPx)),
+      v: Math.min(1, Math.max(0, local.y / heightPx)),
+    };
+  }
+
+  function handleSourceRegionPointerDown(event: ReactPointerEvent<SVGSVGElement>, widthPx: number, heightPx: number) {
+    if (transitionLockRef.current.isLocked()) return;
+    const vertex = event.target instanceof Element ? event.target.closest("[data-source-region-vertex]") : null;
+    if (vertex) {
+      const index = Number(vertex.getAttribute("data-source-region-vertex"));
+      if (!Number.isInteger(index) || index < 0 || index >= v2SourceRegionDraft.length) return;
+      event.preventDefault();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      sourceRegionVertexDragRef.current = { pointerId: event.pointerId, index };
+      return;
+    }
+    const point = sourceRegionPointFromClient(event.clientX, event.clientY, widthPx, heightPx);
+    if (!point) return;
+    event.preventDefault();
+    setV2SourceRegionDraft(current => [...current, point]);
+  }
+
+  function handleSourceRegionPointerMove(event: ReactPointerEvent<SVGSVGElement>, widthPx: number, heightPx: number) {
+    const drag = sourceRegionVertexDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const point = sourceRegionPointFromClient(event.clientX, event.clientY, widthPx, heightPx);
+    if (!point) return;
+    event.preventDefault();
+    setV2SourceRegionDraft(current => current.map((vertex, index) => index === drag.index ? point : vertex));
+  }
+
+  function handleSourceRegionPointerUp(event: ReactPointerEvent<SVGSVGElement>) {
+    if (sourceRegionVertexDragRef.current?.pointerId === event.pointerId) {
+      sourceRegionVertexDragRef.current = null;
+    }
+  }
+
+  async function saveV2SourceRegion() {
+    const current = editorStateRef.current;
+    if (!current || current.mode !== "v2") return;
+    const present = current.history.present;
+    const asset = present.assets.find(item => item.id === v2SelectedSourceAssetId)
+      ?? present.assets.find(item => item.mimeType.startsWith("image/"));
+    if (!asset || !asset.mimeType.startsWith("image/") || !asset.pixelSize) {
+      setError("برای ثبت ناحیه، تصویر مرجعی با ابعاد اصلی معتبر انتخاب کنید.");
+      return;
+    }
+    if (v2SourceRegionDraft.length < 3) {
+      setError("برای ثبت ناحیه، دست‌کم سه رأس انتخاب کنید.");
+      return;
+    }
+    const existing = present.sourceRegions.find(region => region.id === v2SelectedSourceRegionId);
+    if (existing && existing.assetId !== asset.id) {
+      setError("ناحیهٔ انتخاب‌شده متعلق به تصویر دیگری است.");
+      return;
+    }
+    const now = new Date().toISOString();
+    const region = {
+      id: existing?.id ?? makeId("source-region"),
+      assetId: asset.id,
+      sourceFrame: {
+        kind: "image-pixels" as const,
+        widthPx: asset.pixelSize.width,
+        heightPx: asset.pixelSize.height,
+        origin: "top-left" as const,
+      },
+      polygon: v2SourceRegionDraft.map(point => ({ ...point })),
+      createdAt: existing?.createdAt ?? now,
+    };
+    const succeeded = await runV2EditorAction({
+      type: "operation",
+      operation: existing
+        ? { type: "update-source-region", region }
+        : { type: "add-source-region", region },
+      operationOptions: { revisionId: makeId("revision"), updatedAt: now },
+    });
+    if (succeeded) {
+      setV2SelectedSourceRegionId(region.id);
+      setError("");
+    }
+  }
+
+  async function deleteV2SourceRegion(regionId: string) {
+    const current = editorStateRef.current;
+    if (!current || current.mode !== "v2") return;
+    const present = current.history.present;
+    const referenced = present.spatialRelationships.some(relationship =>
+      (relationship.from.kind === "source-region" && relationship.from.id === regionId)
+      || (relationship.to.kind === "source-region" && relationship.to.id === regionId))
+      || present.provenance.some(record =>
+        (record.entity.kind === "source-region" && record.entity.id === regionId)
+        || (record.source.kind === "source-region" && record.source.id === regionId));
+    if (referenced) {
+      setError("این ناحیه به رابطهٔ مکانی یا سابقهٔ منشأ داده متصل است؛ ابتدا وابستگی‌ها را تعیین تکلیف کنید.");
+      return;
+    }
+    if (!window.confirm("ناحیهٔ انتخاب‌شده حذف شود؟ فایل اصلی تصویر بدون تغییر باقی می‌ماند.")) return;
+    const now = new Date().toISOString();
+    const succeeded = await runV2EditorAction({
+      type: "operation",
+      operation: { type: "remove-source-region", regionId },
+      operationOptions: { revisionId: makeId("revision"), updatedAt: now },
+    });
+    if (succeeded && v2SelectedSourceRegionId === regionId) {
+      setV2SelectedSourceRegionId(null);
+      setV2SourceRegionDraft([]);
     }
   }
 
@@ -1061,6 +1189,25 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       (record.entity.kind === "group" && record.entity.id === activeGroup.id)
       || (record.source.kind === "group" && record.source.id === activeGroup.id)) : false;
     const activeGroupIsReferenced = activeGroupHasSpatialReferences || activeGroupHasProvenanceReferences;
+    const sourceImageAssets = v2Document.assets.filter(asset => asset.mimeType.startsWith("image/"));
+    const selectedSourceAsset = sourceImageAssets.find(asset => asset.id === v2SelectedSourceAssetId)
+      ?? sourceImageAssets[0] ?? null;
+    const selectedSourceFrame = selectedSourceAsset?.pixelSize ?? null;
+    const selectedSourceImageUrl = selectedSourceAsset
+      ? assetPreviewUrls.get(selectedSourceAsset.id)?.url ?? assetUrls.get(selectedSourceAsset.id)
+      : undefined;
+    const sourceRegionsForAsset = selectedSourceAsset
+      ? v2Document.sourceRegions.filter(region => region.assetId === selectedSourceAsset.id)
+      : [];
+    const selectedSourceRegion = sourceRegionsForAsset.find(region => region.id === v2SelectedSourceRegionId) ?? null;
+    const selectedSourceRegionIsReferenced = selectedSourceRegion
+      ? v2Document.spatialRelationships.some(relationship =>
+        (relationship.from.kind === "source-region" && relationship.from.id === selectedSourceRegion.id)
+        || (relationship.to.kind === "source-region" && relationship.to.id === selectedSourceRegion.id))
+        || v2Document.provenance.some(record =>
+          (record.entity.kind === "source-region" && record.entity.id === selectedSourceRegion.id)
+          || (record.source.kind === "source-region" && record.source.id === selectedSourceRegion.id))
+      : false;
     const itemLabel = (itemId: string) => {
       const item = v2Document.items.find(candidate => candidate.id === itemId);
       if (!item) return itemId;
@@ -1074,7 +1221,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         <section className="input-load-error-card input-v2-card" aria-label="فضای ورودی نسخه دوم">
           <strong>پروژه با ساختار نسخهٔ ۲ بازیابی شد</strong>
           <p>{v2Document.metadata.title}</p>
-          <p>اطلاعات پروژه بدون مهاجرت یا بازنویسی بارگذاری شده‌اند. ترتیب لایه‌ها، گروه‌بندی اجزا و واگرد/ازنو فعال‌اند؛ نواحی منبع و روابط مکانی هنوز غیرفعال‌اند.</p>
+          <p>اطلاعات پروژه بدون مهاجرت یا بازنویسی بارگذاری شده‌اند. ترتیب لایه‌ها، گروه‌بندی اجزا، ناحیه‌های منبع تصویر و واگرد/ازنو فعال‌اند؛ روابط مکانی هنوز غیرفعال‌اند.</p>
           <p>{v2Document.items.length} جزء روی صفحه · {v2Document.assets.length} فایل و تصویر پیوست</p>
           <div className="input-v2-toolbar" aria-label="ابزارهای تاریخچه نسخه دوم">
             <button type="button" onClick={undoV2} disabled={transitionLocked || editorState.history.past.length === 0}>واگرد</button>
@@ -1110,6 +1257,102 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
               );
             })}
           </ol>
+          <section className="input-v2-source-regions" aria-label="مدیریت ناحیه‌های منبع">
+            <h2 className="input-v2-section-title">ناحیه‌های منبع تصاویر</h2>
+            <p className="input-v2-help">محدوده‌ها روی تصویر اصلی تعریف می‌شوند و مختصاتشان مستقل از اندازهٔ نمایش، بزرگ‌نمایی و پیش‌نمایش ذخیره می‌شود. این ناحیه‌ها هنوز معنای مهندسی یا اتصال به بار و تکیه‌گاه ندارند.</p>
+            {sourceImageAssets.length > 0 ? (
+              <>
+                <label className="input-v2-source-label" htmlFor="v2-source-asset">تصویر مرجع</label>
+                <select id="v2-source-asset" aria-label="تصویر مرجع"
+                  value={selectedSourceAsset?.id ?? ""}
+                  disabled={transitionLocked}
+                  onChange={event => {
+                    setV2SelectedSourceAssetId(event.target.value);
+                    setV2SelectedSourceRegionId(null);
+                    setV2SourceRegionDraft([]);
+                    sourceRegionVertexDragRef.current = null;
+                  }}>
+                  {sourceImageAssets.map(asset => <option key={asset.id} value={asset.id}>{asset.fileName}</option>)}
+                </select>
+                {selectedSourceAsset && selectedSourceFrame && selectedSourceImageUrl ? (
+                  <>
+                    <div className="input-v2-source-frame">
+                      <svg ref={sourceRegionSvgRef} data-testid="v2-source-region-canvas"
+                        viewBox={`0 0 ${selectedSourceFrame.width} ${selectedSourceFrame.height}`}
+                        role="img" aria-label="تصویر مرجع و محدوده‌های منبع"
+                        onPointerDown={event => handleSourceRegionPointerDown(event, selectedSourceFrame.width, selectedSourceFrame.height)}
+                        onPointerMove={event => handleSourceRegionPointerMove(event, selectedSourceFrame.width, selectedSourceFrame.height)}
+                        onPointerUp={handleSourceRegionPointerUp}
+                        onPointerCancel={handleSourceRegionPointerUp}>
+                        <image href={selectedSourceImageUrl} x="0" y="0"
+                          width={selectedSourceFrame.width} height={selectedSourceFrame.height}
+                          preserveAspectRatio="none" />
+                        {sourceRegionsForAsset.filter(region => region.id !== v2SelectedSourceRegionId).map(region => (
+                          <polygon key={region.id} data-testid={`v2-source-region-${region.id}`}
+                            points={region.polygon.map(point => `${point.u * selectedSourceFrame.width},${point.v * selectedSourceFrame.height}`).join(" ")}
+                            fill="#66d6b5" fillOpacity="0.16" stroke="#55c8a8"
+                            strokeWidth={Math.max(selectedSourceFrame.width, selectedSourceFrame.height) * 0.004}
+                            vectorEffect="non-scaling-stroke" />
+                        ))}
+                        {v2SourceRegionDraft.length >= 2 && (
+                          <polyline data-testid="v2-source-region-draft"
+                            points={v2SourceRegionDraft.map(point => `${point.u * selectedSourceFrame.width},${point.v * selectedSourceFrame.height}`).join(" ")}
+                            fill={v2SourceRegionDraft.length >= 3 ? "#f2c879" : "none"}
+                            fillOpacity="0.16" stroke="#f2c879" strokeWidth={Math.max(selectedSourceFrame.width, selectedSourceFrame.height) * 0.005}
+                            vectorEffect="non-scaling-stroke" />
+                        )}
+                        {v2SourceRegionDraft.map((point, index) => (
+                          <circle key={index} data-source-region-vertex={index}
+                            cx={point.u * selectedSourceFrame.width} cy={point.v * selectedSourceFrame.height}
+                            r={Math.max(selectedSourceFrame.width, selectedSourceFrame.height) * 0.012}
+                            fill="#ffe1a0" stroke="#172832" strokeWidth={Math.max(selectedSourceFrame.width, selectedSourceFrame.height) * 0.004}
+                            vectorEffect="non-scaling-stroke" />
+                        ))}
+                      </svg>
+                    </div>
+                    <p className="input-v2-help">{selectedSourceFrame.width} × {selectedSourceFrame.height} پیکسل اصلی · {sourceRegionsForAsset.length} ناحیهٔ ذخیره‌شده</p>
+                    <div className="input-v2-source-region-list" aria-label="فهرست ناحیه‌های این تصویر">
+                      {sourceRegionsForAsset.map((region, index) => (
+                        <button type="button" key={region.id}
+                          className={selectedSourceRegion?.id === region.id ? "selected" : ""}
+                          aria-pressed={selectedSourceRegion?.id === region.id}
+                          onClick={() => {
+                            setV2SelectedSourceRegionId(region.id);
+                            setV2SourceRegionDraft(region.polygon.map(point => ({ ...point })));
+                          }} disabled={transitionLocked}>
+                          ناحیه {index + 1} · ویرایش
+                        </button>
+                      ))}
+                    </div>
+                    <div className="input-v2-source-actions">
+                      <button type="button" onClick={() => {
+                        setV2SelectedSourceRegionId(null);
+                        setV2SourceRegionDraft([]);
+                        setError("");
+                      }} disabled={transitionLocked}>ناحیهٔ جدید</button>
+                      <button type="button" onClick={() => setV2SourceRegionDraft([])}
+                        disabled={transitionLocked || v2SourceRegionDraft.length === 0}>پاک‌کردن رسم</button>
+                      <button type="button" onClick={() => setV2SourceRegionDraft(current => current.slice(0, -1))}
+                        disabled={transitionLocked || v2SourceRegionDraft.length === 0}>حذف آخرین رأس</button>
+                      <button type="button" onClick={() => void saveV2SourceRegion()}
+                        disabled={transitionLocked || v2SourceRegionDraft.length < 3}>
+                        {selectedSourceRegion ? "ذخیره تغییرات ناحیه" : "ذخیره ناحیه جدید"}
+                      </button>
+                      {selectedSourceRegion && (
+                        <button type="button" className="input-v2-source-delete"
+                          onClick={() => void deleteV2SourceRegion(selectedSourceRegion.id)}
+                          disabled={transitionLocked || selectedSourceRegionIsReferenced}>حذف ناحیه</button>
+                      )}
+                    </div>
+                    {selectedSourceRegionIsReferenced && <p className="input-v2-warning">این ناحیه به رابطهٔ مکانی یا سابقهٔ منشأ داده متصل است؛ تا تعیین تکلیف وابستگی‌ها حذف نمی‌شود.</p>}
+                    <p className="input-v2-help">برای رسم، روی تصویر رأس‌ها را به‌ترتیب لمس کنید. برای ویرایش، ناحیه را انتخاب و رأس‌های آن را جابه‌جا کنید؛ سپس تغییرات را ذخیره کنید.</p>
+                  </>
+                ) : (
+                  <p className="input-v2-empty">ابعاد اصلی تصویر یا پیش‌نمایش آن در دسترس نیست؛ فایل اصلی دست‌نخورده باقی مانده است.</p>
+                )}
+              </>
+            ) : <p className="input-v2-empty">هنوز تصویر مرجعی به این پروژه پیوست نشده است.</p>}
+          </section>
           <section className="input-v2-groups" aria-label="مدیریت گروه‌ها">
             <h2 className="input-v2-section-title">گروه‌بندی اجزا</h2>
             <p className="input-v2-help">برای ساخت گروه دست‌کم دو جزء را انتخاب کنید. گروه‌ها مستقل از اجزای اصلی و فایل‌های پیوست ذخیره می‌شوند.</p>

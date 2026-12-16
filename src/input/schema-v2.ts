@@ -120,6 +120,44 @@ function polygonArea(points: Array<{ u: number; v: number }>): number {
   return Math.abs(twiceArea) / 2;
 }
 
+function orientation(a: { u: number; v: number }, b: { u: number; v: number }, c: { u: number; v: number }): number {
+  return (b.u - a.u) * (c.v - a.v) - (b.v - a.v) * (c.u - a.u);
+}
+
+function onSegment(a: { u: number; v: number }, b: { u: number; v: number }, point: { u: number; v: number }): boolean {
+  const epsilon = 1e-12;
+  return Math.abs(orientation(a, b, point)) <= epsilon
+    && point.u >= Math.min(a.u, b.u) - epsilon && point.u <= Math.max(a.u, b.u) + epsilon
+    && point.v >= Math.min(a.v, b.v) - epsilon && point.v <= Math.max(a.v, b.v) + epsilon;
+}
+
+function segmentsIntersect(
+  a: { u: number; v: number }, b: { u: number; v: number },
+  c: { u: number; v: number }, d: { u: number; v: number },
+): boolean {
+  const o1 = orientation(a, b, c);
+  const o2 = orientation(a, b, d);
+  const o3 = orientation(c, d, a);
+  const o4 = orientation(c, d, b);
+  const epsilon = 1e-12;
+  if (((o1 > epsilon && o2 < -epsilon) || (o1 < -epsilon && o2 > epsilon))
+    && ((o3 > epsilon && o4 < -epsilon) || (o3 < -epsilon && o4 > epsilon))) return true;
+  return onSegment(a, b, c) || onSegment(a, b, d) || onSegment(c, d, a) || onSegment(c, d, b);
+}
+
+function polygonHasSelfIntersection(points: Array<{ u: number; v: number }>): boolean {
+  const count = points.length;
+  for (let first = 0; first < count; first += 1) {
+    const firstNext = (first + 1) % count;
+    for (let second = first + 1; second < count; second += 1) {
+      const secondNext = (second + 1) % count;
+      if (firstNext === second || secondNext === first) continue;
+      if (segmentsIntersect(points[first], points[firstNext], points[second], points[secondNext])) return true;
+    }
+  }
+  return false;
+}
+
 function endpointKey(endpoint: InputProvenanceEndpointV2): string {
   return endpoint.kind + ":" + endpoint.id;
 }
@@ -277,6 +315,8 @@ export function validateInputWorkspaceDocumentV2(value: unknown): InputWorkspace
         issue(issues, "INVALID_SOURCE_POLYGON", "Source polygon requires at least three finite normalized vertices in [0,1].");
       } else if (polygonArea(points as Array<{ u: number; v: number }>) <= 1e-12) {
         issue(issues, "DEGENERATE_SOURCE_POLYGON", "Source polygon must have non-zero area.");
+      } else if (polygonHasSelfIntersection(points as Array<{ u: number; v: number }>)) {
+        issue(issues, "SELF_INTERSECTING_SOURCE_POLYGON", "Source polygon edges must not cross or touch non-adjacent edges.");
       }
     }
   }

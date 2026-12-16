@@ -193,7 +193,7 @@ describe("schema-v2 immutable document operations", () => {
     }, opts("ops-rev-5"))).toThrow(/fewer than two/);
   });
 
-  it("adds, updates and removes source regions while cleaning spatial references", () => {
+  it("adds and updates source regions, and blocks deletion while spatial relationships refer to them", () => {
     const source = base();
     const region = {
       id: "region-1", assetId: "ops-photo",
@@ -213,9 +213,32 @@ describe("schema-v2 immutable document operations", () => {
         to: { kind: "source-region", id: "region-1" }, createdAt: "2026-12-16T08:04:00.000Z",
       },
     }, opts("ops-rev-5"));
-    const removed = applyInputWorkspaceV2Operation(linked, { type: "remove-source-region", regionId: "region-1" }, opts("ops-rev-6"));
+    expect(() => applyInputWorkspaceV2Operation(linked, {
+      type: "remove-source-region", regionId: "region-1",
+    }, opts("ops-rev-6"))).toThrow(/spatial relationships refer/);
+    const unlinked = applyInputWorkspaceV2Operation(linked, {
+      type: "remove-spatial-relationship", relationshipId: "rel-1",
+    }, opts("ops-rev-6"));
+    const removed = applyInputWorkspaceV2Operation(unlinked, {
+      type: "remove-source-region", regionId: "region-1",
+    }, opts("ops-rev-7"));
     expect(removed.sourceRegions).toEqual([]);
     expect(removed.spatialRelationships).toEqual([]);
+  });
+
+  it("rejects self-intersecting source-region polygons", () => {
+    const source = base();
+    const region = {
+      id: "region-crossing", assetId: "ops-photo",
+      sourceFrame: { kind: "image-pixels" as const, widthPx: 100, heightPx: 80, origin: "top-left" as const },
+      polygon: [
+        { u: 0.1, v: 0.1 }, { u: 0.9, v: 0.9 },
+        { u: 0.1, v: 0.9 }, { u: 0.8, v: 0.1 },
+      ],
+      createdAt: "2026-12-16T08:03:00.000Z",
+    };
+    expect(validateInputWorkspaceDocumentV2({ ...source, sourceRegions: [region] })
+      .map(issue => issue.code)).toContain("SELF_INTERSECTING_SOURCE_POLYGON");
   });
 
   it("protects source-region and group lineage from accidental deletion", () => {

@@ -176,6 +176,17 @@
 .input-v2-item-select{display:flex;align-items:center;gap:5px;color:#a8c9c0;font-size:9px;white-space:nowrap}
 .input-v2-item-select input{accent-color:#77c9b8;width:15px;height:15px}
 .input-v2-layer-label small{display:block;margin-top:3px;color:#8098a2;font-size:9px}
+.input-v2-source-regions{margin:18px 0;padding:14px;background:#12242e;border:1px solid #3c5a5c;border-radius:8px}
+.input-v2-source-label{display:block;margin:10px 0 6px;color:#a8c9c0;font-size:10px}
+.input-v2-source-regions select{width:100%;padding:9px 10px;border:1px solid #49636b;border-radius:5px;background:#0d1b24;color:#e5edf0;font:inherit;font-size:11px}
+.input-v2-source-frame{width:100%;margin:12px 0;border:1px solid #49636b;border-radius:7px;overflow:hidden;background:#0d1b24}
+.input-v2-source-frame svg{display:block;width:100%;height:auto;max-height:70vh;touch-action:none;cursor:crosshair}
+.input-v2-source-frame image{pointer-events:none}
+.input-v2-source-region-list,.input-v2-source-actions{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}
+.input-v2-source-region-list button,.input-v2-source-actions button{border:1px solid #527f73;background:#21483f;color:#e0f2ec;border-radius:5px;padding:8px 10px;font:inherit;font-size:10px;cursor:pointer}
+.input-v2-source-region-list button.selected{border-color:#f2c879;background:#51432b;color:#fff0c9}
+.input-v2-source-actions button:disabled,.input-v2-source-region-list button:disabled{opacity:.42;cursor:not-allowed}
+.input-v2-source-actions .input-v2-source-delete{border-color:#865b52;background:#432b2a;color:#ffd2c9}
 .input-v2-groups{margin:18px 0;padding:14px;background:#12242e;border:1px solid #3c5a5c;border-radius:8px}
 .input-v2-create-group,.input-v2-group-edit{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 .input-v2-create-group input,.input-v2-group-edit input{flex:1;min-width:150px;padding:9px 10px;border:1px solid #49636b;border-radius:5px;background:#0d1b24;color:#e5edf0;font:inherit;font-size:11px}
@@ -192,8 +203,8 @@
 .input-v2-warning{margin:8px 0;color:#e5c28a;font-size:10px;line-height:1.7}
 .input-v2-delete-group{margin-top:6px;border-color:#865b52;background:#432b2a;color:#ffd2c9}
 @media(max-width:600px){
- .input-v2-groups{padding:10px}
- .input-v2-create-group button,.input-v2-group-edit button{flex:1}
+ .input-v2-groups,.input-v2-source-regions{padding:10px}
+ .input-v2-create-group button,.input-v2-group-edit button,.input-v2-source-actions button{flex:1}
  .input-v2-item-select span{display:none}
  .input-v2-layer-list li{flex-wrap:wrap}
  .input-v2-layer-label{flex:1 1 100px}

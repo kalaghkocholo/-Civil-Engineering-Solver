@@ -192,6 +192,15 @@ export function applyInputWorkspaceV2Operation(
       break;
 
     case "remove-source-region": {
+      if (!document.sourceRegions.some(region => region.id === operation.regionId)) {
+        throw new Error("Source region does not exist.");
+      }
+      const isReferencedByRelationship = document.spatialRelationships.some(relationship =>
+        endpointMatches(relationship.from, "source-region", operation.regionId)
+        || endpointMatches(relationship.to, "source-region", operation.regionId));
+      if (isReferencedByRelationship) {
+        throw new Error("Cannot delete a source region while spatial relationships refer to it.");
+      }
       const isReferencedByProvenance = document.provenance.some(record =>
         endpointMatches(record.entity, "source-region", operation.regionId)
         || endpointMatches(record.source, "source-region", operation.regionId));
@@ -201,9 +210,6 @@ export function applyInputWorkspaceV2Operation(
       content = {
         ...document,
         sourceRegions: document.sourceRegions.filter(region => region.id !== operation.regionId),
-        spatialRelationships: document.spatialRelationships.filter(relationship =>
-          !endpointMatches(relationship.from, "source-region", operation.regionId)
-          && !endpointMatches(relationship.to, "source-region", operation.regionId)),
       };
       break;
     }

@@ -124,6 +124,28 @@ try {
           mimeType: "text/plain",
           blob: new Blob(["original-source-bytes"], { type: "text/plain" })
         });
+        if (value.assets.some(asset => asset.id === "region-photo")) {
+          const canvas = document.createElement("canvas");
+          canvas.width = 240;
+          canvas.height = 120;
+          const context = canvas.getContext("2d");
+          if (!context) throw new Error("Could not create source-region PNG fixture");
+          context.fillStyle = "#d6e4ec";
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          context.fillStyle = "#234b63";
+          context.fillRect(24, 18, 192, 84);
+          context.fillStyle = "#f4c77b";
+          context.fillRect(60, 36, 120, 48);
+          const imageBlob = await new Promise((resolve, reject) => canvas.toBlob(blob =>
+            blob ? resolve(blob) : reject(new Error("Could not encode source-region PNG fixture")), "image/png"));
+          transaction.objectStore("assets").put({
+            id: "region-photo",
+            workspaceId: value.metadata.id,
+            fileName: "region-source.png",
+            mimeType: "image/png",
+            blob: imageBlob
+          });
+        }
         transaction.oncomplete = resolve;
         transaction.onerror = () => reject(transaction.error);
         transaction.onabort = () => reject(transaction.error);
@@ -293,6 +315,18 @@ try {
       }
     ],
     schemaVersion: 2,
+    assets: [
+      ...compatibilityBase.assets,
+      {
+        id: "region-photo",
+        fileName: "region-source.png",
+        mimeType: "image/png",
+        sizeBytes: 500,
+        acquisition: "file-picker",
+        createdAt: "2026-12-16T00:00:05.000Z",
+        pixelSize: { width: 240, height: 120 }
+      }
+    ],
     zOrder: ["compatibility-text", "compatibility-text-2", "compatibility-text-3"],
     groups: [],
     groupMemberships: [],
@@ -502,6 +536,143 @@ try {
   assert.equal(groupsAfterReload.assetText, "original-source-bytes");
   checks.push("v2-groups:reload-recovers-group-memberships-and-original-blob");
 
+  // D6-A: draw normalized source polygons over the original image frame.
+  const sourceBlobBefore = await v2Page.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("civil-input-workspaces", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const blob = await new Promise((resolve, reject) => {
+      const transaction = db.transaction("assets", "readonly");
+      const request = transaction.objectStore("assets").get("region-photo");
+      request.onsuccess = () => resolve(request.result?.blob ?? null);
+      request.onerror = () => reject(request.error);
+    });
+    db.close();
+    if (!blob) throw new Error("Source image Blob fixture is missing");
+    return { type: blob.type, size: blob.size, bytes: Array.from(new Uint8Array(await blob.arrayBuffer())) };
+  });
+  await v2Page.getByLabel("تصویر مرجع").selectOption("region-photo");
+  const sourceCanvas = v2Page.getByTestId("v2-source-region-canvas");
+  await sourceCanvas.locator("image").waitFor({ state: "visible" });
+  const sourceBounds = await sourceCanvas.boundingBox();
+  assert.ok(sourceBounds, "Source image editor must be measurable");
+  for (const [x, y] of [[0.12, 0.15], [0.82, 0.16], [0.78, 0.82], [0.16, 0.78]]) {
+    await v2Page.mouse.click(sourceBounds.x + sourceBounds.width * x, sourceBounds.y + sourceBounds.height * y);
+  }
+  await v2Page.getByRole("button", { name: "ذخیره ناحیه جدید" }).click();
+  let regionState = await readV2Storage();
+  assert.equal(regionState.document.sourceRegions.length, 1);
+  const sourceRegionId = regionState.document.sourceRegions[0].id;
+  assert.equal(regionState.document.sourceRegions[0].assetId, "region-photo");
+  assert.deepEqual(regionState.document.sourceRegions[0].sourceFrame,
+    { kind: "image-pixels", widthPx: 240, heightPx: 120, origin: "top-left" });
+  assert.equal(regionState.document.sourceRegions[0].polygon.length, 4);
+  assert.equal(regionState.document.revision.parentRevisionId, groupsAfterReload.document.revision.id);
+  await v2Page.getByRole("button", { name: /ناحیه ۱ · ویرایش/ }).waitFor({ state: "visible" });
+  checks.push("v2-source-regions:create-persists-normalized-image-polygon");
+
+  const regionBeforeEdit = regionState.document.sourceRegions[0].polygon;
+  const regionBeforeEditRevisionId = regionState.document.revision.id;
+  await v2Page.getByRole("button", { name: /ناحیه ۱ · ویرایش/ }).click();
+  const firstVertex = sourceCanvas.locator('[data-source-region-vertex="0"]');
+  const firstVertexBounds = await firstVertex.boundingBox();
+  assert.ok(firstVertexBounds, "Selected region vertices must be editable");
+  await v2Page.mouse.move(firstVertexBounds.x + firstVertexBounds.width / 2, firstVertexBounds.y + firstVertexBounds.height / 2);
+  await v2Page.mouse.down();
+  await v2Page.mouse.move(firstVertexBounds.x + firstVertexBounds.width / 2 + 12, firstVertexBounds.y + firstVertexBounds.height / 2 + 8, { steps: 3 });
+  await v2Page.mouse.up();
+  await v2Page.getByRole("button", { name: "ذخیره تغییرات ناحیه" }).click();
+  regionState = await readV2Storage();
+  assert.equal(regionState.document.sourceRegions[0].id, sourceRegionId);
+  assert.equal(regionState.document.sourceRegions[0].polygon.length, 4);
+  assert.equal(regionState.document.revision.parentRevisionId, regionBeforeEditRevisionId);
+  checks.push("v2-source-regions:drag-vertex-updates-same-region-id");
+
+  const regionAfterEdit = regionState.document.sourceRegions[0].polygon;
+  await v2Page.getByRole("button", { name: "واگرد", exact: true }).click();
+  await v2Page.waitForFunction(async expected => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("civil-input-workspaces", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const result = await new Promise((resolve, reject) => {
+      const transaction = db.transaction("workspaces", "readonly");
+      const request = transaction.objectStore("workspaces").get("compatibility-workspace");
+      request.onsuccess = () => resolve(request.result?.sourceRegions?.[0]?.polygon);
+      request.onerror = () => reject(request.error);
+    });
+    db.close();
+    return JSON.stringify(result) === JSON.stringify(expected);
+  }, regionBeforeEdit, { timeout: 15000 });
+  await v2Page.getByRole("button", { name: "ازنو", exact: true }).click();
+  await v2Page.waitForFunction(async expected => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("civil-input-workspaces", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const result = await new Promise((resolve, reject) => {
+      const transaction = db.transaction("workspaces", "readonly");
+      const request = transaction.objectStore("workspaces").get("compatibility-workspace");
+      request.onsuccess = () => resolve(request.result?.sourceRegions?.[0]?.polygon);
+      request.onerror = () => reject(request.error);
+    });
+    db.close();
+    return JSON.stringify(result) === JSON.stringify(expected);
+  }, regionAfterEdit, { timeout: 15000 });
+  await v2Page.reload({ waitUntil: "networkidle" });
+  await v2Page.getByRole("button", { name: /ورود مسئله آزاد/ }).click();
+  await v2Page.getByTestId("v2-source-region-canvas").waitFor({ state: "visible" });
+  await v2Page.getByRole("button", { name: /ناحیه ۱ · ویرایش/ }).waitFor({ state: "visible" });
+  regionState = await readV2Storage();
+  assert.deepEqual(regionState.document.sourceRegions[0].polygon, regionAfterEdit);
+  const sourceBlobAfter = await v2Page.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("civil-input-workspaces", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const blob = await new Promise((resolve, reject) => {
+      const transaction = db.transaction("assets", "readonly");
+      const request = transaction.objectStore("assets").get("region-photo");
+      request.onsuccess = () => resolve(request.result?.blob ?? null);
+      request.onerror = () => reject(request.error);
+    });
+    db.close();
+    if (!blob) throw new Error("Source image Blob disappeared after reload");
+    return { type: blob.type, size: blob.size, bytes: Array.from(new Uint8Array(await blob.arrayBuffer())) };
+  });
+  assert.deepEqual(sourceBlobAfter, sourceBlobBefore, "Creating source regions must never rewrite original image Blob bytes");
+  checks.push("v2-source-regions:undo-redo-reload-preserve-polygon-and-original-blob");
+
+  await v2Page.getByRole("button", { name: /ناحیه ۱ · ویرایش/ }).click();
+  v2Page.once("dialog", dialog => dialog.accept());
+  await v2Page.getByRole("button", { name: "حذف ناحیه", exact: true }).click();
+  regionState = await readV2Storage();
+  assert.equal(regionState.document.sourceRegions.length, 0);
+  const sourceBlobAfterDelete = await v2Page.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("civil-input-workspaces", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const blob = await new Promise((resolve, reject) => {
+      const transaction = db.transaction("assets", "readonly");
+      const request = transaction.objectStore("assets").get("region-photo");
+      request.onsuccess = () => resolve(request.result?.blob ?? null);
+      request.onerror = () => reject(request.error);
+    });
+    db.close();
+    return blob ? { type: blob.type, size: blob.size, bytes: Array.from(new Uint8Array(await blob.arrayBuffer())) } : null;
+  });
+  assert.deepEqual(sourceBlobAfterDelete, sourceBlobBefore);
+  checks.push("v2-source-regions:delete-removes-metadata-only-and-preserves-original-blob");
+
+  const afterRegions = await readV2Storage();
+
   // An aborted WORKSPACES transaction must not commit a group rename or editor history.
   await v2Page.evaluate(() => { window.__failNextWorkspaceWrite = true; });
   await v2Page.getByLabel("نام گروه انتخاب‌شده").fill("Failed rename");
@@ -509,7 +680,7 @@ try {
   await v2Page.locator(".input-save-state.error").waitFor({ state: "visible", timeout: 15000 });
   const afterFailedGroupWrite = await readV2Storage();
   assert.equal(afterFailedGroupWrite.document.groups[0].label, "Core geometry");
-  assert.equal(afterFailedGroupWrite.document.revision.id, groupsAfterReload.document.revision.id);
+  assert.equal(afterFailedGroupWrite.document.revision.id, afterRegions.document.revision.id);
   assert.equal(afterFailedGroupWrite.assetText, "original-source-bytes");
   checks.push("v2-groups:aborted-transaction-rolls-back-document-and-preserves-blob");
 
