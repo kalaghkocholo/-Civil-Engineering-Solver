@@ -1121,7 +1121,10 @@ try {
   await page.locator('button[title="بازنشانی نما"]').click();
   await page.waitForFunction(() => document.querySelector("svg.input-canvas image")?.getAttribute("data-image-render-mode") === "optimized-preview");
   checks.push("attachments:downsampled-preview-and-original-at-detail-zoom");
-  await page.getByText(/انتخاب فایل/).waitFor({ state: "visible" });
+  const pdfAttachment = page.locator(".input-attachment").filter({ hasText: "مسئله-آزمایش.pdf" });
+  await pdfAttachment.locator(".input-attachment-meta span").filter({ hasText: /انتخاب فایل$/ }).waitFor({ state: "visible" });
+  const imageAttachment = page.locator(".input-attachment").filter({ hasText: "نقشه-سازه.png" });
+  await imageAttachment.locator(".input-attachment-meta span").filter({ hasText: /انتخاب فایل$/ }).waitFor({ state: "visible" });
   checks.push("attachments:file-picker-image-and-persian-filename");
 
   await waitForLocalSave();
