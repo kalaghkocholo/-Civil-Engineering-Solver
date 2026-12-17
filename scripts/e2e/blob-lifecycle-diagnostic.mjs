@@ -254,6 +254,32 @@ try {
     return info;
   });
 
+  await runCase("opfs-file-blob-after-entry-removal", async () => {
+    const info = await page.evaluate(async () => {
+      if (!navigator.storage || typeof navigator.storage.getDirectory !== "function") return { supported: false };
+      const root = await navigator.storage.getDirectory();
+      const directory = await root.getDirectoryHandle("civil-blob-lifecycle-diagnostic", { create: true });
+      const name = `opfs-${crypto.randomUUID()}.bin`;
+      const handle = await directory.getFileHandle(name, { create: true });
+      const writable = await handle.createWritable();
+      await writable.write(new Blob([new Uint8Array(60062).fill(73)], { type: "application/octet-stream" }));
+      await writable.close();
+      const file = await handle.getFile();
+      const snapshot = new Blob([await file.arrayBuffer()], { type: file.type });
+      await directory.removeEntry(name);
+      const readSafely = async blob => {
+        try {
+          const bytes = await blob.arrayBuffer();
+          return { ok: true, size: blob.size, byteLength: bytes.byteLength };
+        } catch (error) {
+          return { ok: false, size: blob.size, error: `${error.name}: ${error.message}` };
+        }
+      };
+      return { fileAfterEntryRemoval: await readSafely(file), snapshotAfterEntryRemoval: await readSafely(snapshot) };
+    });
+    return info;
+  });
+
   await runCase("object-url-fetch-after-indexeddb-read", async () => {
     const info = await page.evaluate(async () => {
       const db = await new Promise((resolve, reject) => {
