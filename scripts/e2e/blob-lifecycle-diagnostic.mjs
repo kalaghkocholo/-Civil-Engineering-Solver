@@ -165,6 +165,35 @@ try {
     return info;
   });
 
+  await runCase("indexeddb-blob-read-after-database-close", async () => {
+    const info = await page.evaluate(async () => {
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open("civil-blob-lifecycle-diagnostic", 1);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const record = await new Promise((resolve, reject) => {
+        const tx = db.transaction("assets", "readonly");
+        const request = tx.objectStore("assets").get("same-page");
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const retained = record.blob;
+      const snapshot = new Blob([await retained.arrayBuffer()], { type: retained.type });
+      db.close();
+      const readSafely = async blob => {
+        try {
+          const bytes = await blob.arrayBuffer();
+          return { ok: true, size: blob.size, byteLength: bytes.byteLength };
+        } catch (error) {
+          return { ok: false, size: blob.size, error: error.name + ": " + error.message };
+        }
+      };
+      return { retainedAfterClose: await readSafely(retained), snapshotAfterClose: await readSafely(snapshot) };
+    });
+    return info;
+  });
+
   await runCase("object-url-fetch-after-indexeddb-read", async () => {
     const info = await page.evaluate(async () => {
       const db = await new Promise((resolve, reject) => {
