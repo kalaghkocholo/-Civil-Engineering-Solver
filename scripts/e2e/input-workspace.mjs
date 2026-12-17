@@ -1077,8 +1077,15 @@ try {
     mimeType: "application/pdf",
     buffer: Buffer.from("%PDF-1.4\n% input workspace browser test\n")
   };
-  await page.locator('input[type="file"]').nth(0).setInputFiles(file);
+  const filePickerInput = page.locator('input[type="file"][multiple]:not([accept])');
+  assert.equal(await filePickerInput.count(), 1, "Expected exactly one unrestricted multi-file picker");
+  await filePickerInput.setInputFiles(file);
   await page.locator(".input-attachment-meta strong").filter({ hasText: "مسئله-آزمایش.pdf" }).waitFor({ state: "visible" });
+  assert.equal(
+    await page.locator(".input-attachment-meta strong").filter({ hasText: "مسئله-آزمایش.pdf" }).count(),
+    1,
+    "The selected PDF must appear exactly once in the attachment list"
+  );
   const largeImageDataUrl = await page.evaluate(() => {
     const canvas = document.createElement("canvas");
     canvas.width = 2400;
