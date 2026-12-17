@@ -26,6 +26,7 @@ const page = await context.newPage();
 const pageErrors = [];
 const consoleErrors = [];
 const storageTraceMessages = [];
+const autosaveTraceMessages = [];
 const failedRequests = [];
 const checks = [];
 const skipped = [];
@@ -37,6 +38,7 @@ function observePage(target, label) {
   target.on("console", message => {
     const text = message.text();
     if (text.includes("[civil-input-storage-trace]")) storageTraceMessages.push(label + ": " + text);
+    if (text.includes("[civil-input-autosave-trace]")) autosaveTraceMessages.push(label + ": " + text);
     if (message.type() === "error") consoleErrors.push(label + ": " + text);
   });
   target.on("requestfailed", request => failedRequests.push(
@@ -1764,8 +1766,10 @@ try {
   await page.locator('button[title="افزودن متن"]').waitFor({ state: "visible" });
   checks.push("mobile-input:toolbar-visible");
 
-  assert.ok(storageTraceMessages.length > 0, "Storage tracing was enabled but no save-stage events were captured");
+  assert.ok(storageTraceMessages.length > 0, "Storage tracing was enabled but no storage-stage events were captured");
+  assert.ok(autosaveTraceMessages.length > 0, "Autosave tracing was enabled but no debounce/queue/import events were captured");
   checks.push("storage:stage-timing-trace-captured");
+  checks.push("autosave:debounce-queue-and-import-traces-captured");
   assert.deepEqual(pageErrors, [], "Uncaught browser exceptions were observed");
   assert.deepEqual(consoleErrors, [], "Browser console errors were observed");
   assert.deepEqual(failedRequests, [], "Failed browser requests were observed");
@@ -1777,6 +1781,7 @@ try {
     checks,
     skipped,
     storageTraceMessages,
+    autosaveTraceMessages,
     mobileViewport: { width: 390, height: 844 },
     pageErrors,
     consoleErrors,
