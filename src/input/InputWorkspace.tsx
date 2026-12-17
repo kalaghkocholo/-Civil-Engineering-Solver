@@ -51,6 +51,20 @@ const CANVAS_WIDTH = 1600;
 const CANVAS_HEIGHT = 1000;
 const MAX_FILE_BYTES = 30 * 1024 * 1024;
 
+const INPUT_AUTOSAVE_TRACE_PREFIX = "[civil-input-autosave-trace]";
+let inputAutosaveTraceSequence = 0;
+function isInputAutosaveTraceEnabled(): boolean {
+  try {
+    return typeof window !== "undefined" && new URLSearchParams(window.location.search).get("inputStorageTrace") === "1";
+  } catch { return false; }
+}
+function traceInputAutosave(stage: string, phase: "start" | "complete" | "error" | "info", details: Record<string, unknown> = {}): void {
+  if (!isInputAutosaveTraceEnabled()) return;
+  console.info(INPUT_AUTOSAVE_TRACE_PREFIX, JSON.stringify({
+    sequence: ++inputAutosaveTraceSequence, timestamp: new Date().toISOString(), stage, phase, ...details,
+  }));
+}
+
 function makeId(prefix: string): string {
   const value = typeof crypto !== "undefined" && "randomUUID" in crypto
     ? crypto.randomUUID()
@@ -154,11 +168,23 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const commitEditorState = useCallback((next: InputWorkspaceEditorState | null) => {
     editorStateRef.current = next;
     latestDocumentRef.current = next ? getInputWorkspaceEditorDocument(next) : null;
-    if (next) latestRevisionIdRef.current = getInputWorkspaceEditorDocument(next).revision.id;
+    if (next) {
+      const nextDocument = getInputWorkspaceEditorDocument(next);
+      latestRevisionIdRef.current = nextDocument.revision.id;
+      traceInputAutosave("editor.document-committed", "info", {
+        revisionId: nextDocument.revision.id, schemaVersion: nextDocument.schemaVersion,
+        itemCount: nextDocument.items.length, assetCount: nextDocument.assets.length,
+      });
+    } else traceInputAutosave("editor.document-cleared", "info");
     setEditorState(next);
   }, []);
   const commitBlobs = useCallback((next: Map<string, Blob>) => {
     latestBlobsRef.current = next;
+    const entries = Array.from(next.values());
+    traceInputAutosave("editor.blobs-committed", "info", {
+      blobCount: entries.length, totalBytes: entries.reduce((n, blob) => n + blob.size, 0),
+      mimeTypes: Array.from(new Set(entries.map(blob => blob.type || "unknown"))),
+    });
     setBlobs(next);
   }, []);
   const persistenceRef = useRef<ReturnType<typeof createInputWorkspacePersistence> | null>(null);
@@ -701,22 +727,44 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       return;
     }
     setSaveState("saving");
-    if (pendingSaveTimerRef.current !== null) window.clearTimeout(pendingSaveTimerRef.current);
+    traceInputAutosave("ui.save-state", "info", { state: "saving", revisionId: document.revision.id });
+    if (pendingSaveTimerRef.current !== null) {
+      window.clearTimeout(pendingSaveTimerRef.current);
+      traceInputAutosave("debounce.cancel-replaced", "info", { revisionId: document.revision.id });
+    }
+    traceInputAutosave("debounce.schedule", "start", {
+      revisionId: document.revision.id, schemaVersion: document.schemaVersion,
+      itemCount: document.items.length, assetCount: document.assets.length, blobCount: blobs.size,
+      totalBlobBytes: Array.from(blobs.values()).reduce((n, blob) => n + blob.size, 0), delayMs: 650,
+    });
     pendingSaveTimerRef.current = window.setTimeout(() => {
       pendingSaveTimerRef.current = null;
-      // Keep the actual promise so a first V2 action can await an in-flight save.
+      traceInputAutosave("debounce.fire", "complete", { revisionId: document.revision.id });
+      traceInputAutosave("component.save-request", "start", {
+        revisionId: document.revision.id, blobCount: blobs.size,
+        itemCount: document.items.length, assetCount: document.assets.length,
+      });
       const savePromise = persistenceRef.current!.save(document, blobs);
       pendingSavePromiseRef.current = savePromise;
       void savePromise.then(() => {
+        traceInputAutosave("component.save-request", "complete", { revisionId: document.revision.id });
         if (latestRevisionIdRef.current === document.revision.id) {
-          setSaveState("saved");
-          setError("");
-        }
+          setSaveState("saved"); setError("");
+          traceInputAutosave("ui.save-state", "info", { state: "saved", revisionId: document.revision.id });
+        } else traceInputAutosave("component.save-result-stale", "info", {
+          revisionId: document.revision.id, latestRevisionId: latestRevisionIdRef.current,
+        });
         if (pendingSavePromiseRef.current === savePromise) pendingSavePromiseRef.current = null;
       }, cause => {
+        traceInputAutosave("component.save-request", "error", {
+          revisionId: document.revision.id,
+          errorName: cause instanceof Error ? cause.name : "UnknownError",
+          errorMessage: cause instanceof Error ? cause.message : String(cause),
+        });
         if (latestRevisionIdRef.current === document.revision.id) {
           setSaveState("error");
           setError(cause instanceof Error ? cause.message : "ذخیره محلی انجام نشد.");
+          traceInputAutosave("ui.save-state", "info", { state: "error", revisionId: document.revision.id });
         }
         if (pendingSavePromiseRef.current === savePromise) pendingSavePromiseRef.current = null;
       });
@@ -725,6 +773,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       if (pendingSaveTimerRef.current !== null) {
         window.clearTimeout(pendingSaveTimerRef.current);
         pendingSaveTimerRef.current = null;
+        traceInputAutosave("debounce.cleanup-cancel", "info", { revisionId: document.revision.id });
       }
     };
   }, [document, blobs, loadStatus]);
@@ -1398,20 +1447,36 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   async function addFiles(event: ChangeEvent<HTMLInputElement>, acquisition: InputAssetReference["acquisition"]) {
     if (transitionLockRef.current.isLocked()) return;
     activeFileImportsRef.current += 1;
+    const importStartedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
     try {
     const input = event.currentTarget;
     const selectedFiles = Array.from(input.files ?? []);
+    traceInputAutosave("file-import.begin", "start", {
+      fileCount: selectedFiles.length, totalBytes: selectedFiles.reduce((n, file) => n + file.size, 0),
+      activeImports: activeFileImportsRef.current, acquisition,
+    });
     // Snapshot browser File bytes before clearing the input. Some browsers keep
     // file-picker-backed Blob handles tied to the input's temporary file entry;
     // retaining that File object can later make arrayBuffer() fail with NotFoundError
     // during IndexedDB persistence or after a reload.
     let files: Array<{ file: File; blob: Blob }> = [];
     try {
+      traceInputAutosave("file-import.snapshot-bytes", "start", {
+        fileCount: selectedFiles.length, totalBytes: selectedFiles.reduce((n, file) => n + file.size, 0),
+      });
       files = await Promise.all(selectedFiles.map(async file => ({
         file,
         blob: new Blob([await file.arrayBuffer()], { type: file.type }),
       })));
-    } catch {
+      traceInputAutosave("file-import.snapshot-bytes", "complete", {
+        fileCount: files.length, blobCount: files.length,
+        totalBytes: files.reduce((n, entry) => n + entry.blob.size, 0),
+      });
+    } catch (cause) {
+      traceInputAutosave("file-import.snapshot-bytes", "error", {
+        errorName: cause instanceof Error ? cause.name : "UnknownError",
+        errorMessage: cause instanceof Error ? cause.message : String(cause),
+      });
       input.value = "";
       setError("خواندن محتوای یکی از فایل‌های انتخاب‌شده ممکن نشد؛ فایل‌ها اضافه نشدند.");
       return;
@@ -1419,7 +1484,11 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     input.value = "";
     if (!document || files.length === 0) return;
     const incomingBytes = files.reduce((total, entry) => total + entry.file.size, 0);
+    traceInputAutosave("file-import.storage-preflight", "start", { incomingBytes, fileCount: files.length });
     const storageStatus = await inspectInputStorage();
+    traceInputAutosave("file-import.storage-preflight", "complete", {
+      incomingBytes, usageBytes: storageStatus.usageBytes, quotaBytes: storageStatus.quotaBytes, fileCount: files.length,
+    });
     if (storageStatus.usageBytes !== null && storageStatus.quotaBytes !== null) {
       const estimatedAvailable = Math.max(0, storageStatus.quotaBytes - storageStatus.usageBytes);
       if (incomingBytes > estimatedAvailable) {
@@ -1476,6 +1545,11 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     setError(fileErrors.join(" "));
     } finally {
       activeFileImportsRef.current = Math.max(0, activeFileImportsRef.current - 1);
+      traceInputAutosave("file-import.finish", "complete", {
+        durationMs: Math.round(((typeof performance !== "undefined" ? performance.now() : Date.now()) - importStartedAt) * 100) / 100,
+        activeImports: activeFileImportsRef.current, latestRevisionId: latestRevisionIdRef.current,
+        blobCount: latestBlobsRef.current.size,
+      });
     }
   }
 
