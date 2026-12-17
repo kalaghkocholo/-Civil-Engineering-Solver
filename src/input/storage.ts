@@ -52,6 +52,64 @@ type OpfsDirectoryHandleLike = {
 const OPFS_ASSET_DIRECTORY = "civil-input-assets";
 const knownAssetBlobs = new WeakMap<Blob, string>();
 
+const INPUT_STORAGE_TRACE_PREFIX = "[civil-input-storage-trace]";
+let inputStorageTraceSequence = 0;
+
+function isInputStorageTraceEnabled(): boolean {
+  try {
+    return typeof window !== "undefined"
+      && new URLSearchParams(window.location.search).get("inputStorageTrace") === "1";
+  } catch {
+    return false;
+  }
+}
+
+function inputStorageTraceNow(): number {
+  return typeof performance !== "undefined" ? performance.now() : Date.now();
+}
+
+function traceInputStorageEvent(
+  stage: string,
+  phase: "start" | "complete" | "error" | "info",
+  details: Record<string, unknown> = {},
+): void {
+  if (!isInputStorageTraceEnabled()) return;
+  const sequence = ++inputStorageTraceSequence;
+  console.info(INPUT_STORAGE_TRACE_PREFIX, JSON.stringify({
+    sequence,
+    timestamp: new Date().toISOString(),
+    stage,
+    phase,
+    ...details,
+  }));
+}
+
+async function traceInputStorageAwait<T>(
+  stage: string,
+  operation: () => Promise<T>,
+  details: Record<string, unknown> = {},
+): Promise<T> {
+  if (!isInputStorageTraceEnabled()) return operation();
+  const startedAt = inputStorageTraceNow();
+  traceInputStorageEvent(stage, "start", details);
+  try {
+    const result = await operation();
+    traceInputStorageEvent(stage, "complete", {
+      ...details,
+      durationMs: Math.round((inputStorageTraceNow() - startedAt) * 100) / 100,
+    });
+    return result;
+  } catch (cause) {
+    traceInputStorageEvent(stage, "error", {
+      ...details,
+      durationMs: Math.round((inputStorageTraceNow() - startedAt) * 100) / 100,
+      errorName: cause instanceof Error ? cause.name : "UnknownError",
+      errorMessage: cause instanceof Error ? cause.message : String(cause),
+    });
+    throw cause;
+  }
+}
+
 function opfsStorage(): { getDirectory?: () => Promise<OpfsDirectoryHandleLike> } | null {
   const storage = storageManager();
   return storage as unknown as { getDirectory?: () => Promise<OpfsDirectoryHandleLike> } | null;
@@ -60,9 +118,9 @@ function opfsStorage(): { getDirectory?: () => Promise<OpfsDirectoryHandleLike> 
 async function getOpfsAssetDirectory(create: boolean): Promise<OpfsDirectoryHandleLike | null> {
   const storage = opfsStorage();
   if (!storage || typeof storage.getDirectory !== "function") return null;
-  const root = await storage.getDirectory();
+  const root = await traceInputStorageAwait("opfs.get-root-directory", () => storage.getDirectory());
   try {
-    return await root.getDirectoryHandle(OPFS_ASSET_DIRECTORY, { create });
+    return await traceInputStorageAwait("opfs.get-asset-directory", () => root.getDirectoryHandle(OPFS_ASSET_DIRECTORY, { create }), { create });
   } catch (cause) {
     if (!create && cause instanceof DOMException && cause.name === "NotFoundError") return null;
     throw cause;
@@ -79,7 +137,7 @@ async function inspectInputAssetDigest(blob: Blob): Promise<InputAssetDigestResu
   }
   let bytes: ArrayBuffer;
   try {
-    bytes = await blob.arrayBuffer();
+    bytes = await traceInputStorageAwait("hash.blob-array-buffer", () => blob.arrayBuffer(), { bytes: blob.size });
   } catch (cause) {
     return {
       digest: null,
@@ -87,7 +145,7 @@ async function inspectInputAssetDigest(blob: Blob): Promise<InputAssetDigestResu
     };
   }
   try {
-    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    const digest = await traceInputStorageAwait("hash.sha256-digest", () => crypto.subtle.digest("SHA-256", bytes), { bytes: bytes.byteLength });
     return {
       digest: Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join(""),
       reason: "ok",
@@ -141,13 +199,16 @@ function opfsAssetName(id: string): string {
 }
 
 async function writeOpfsAsset(id: string, blob: Blob): Promise<boolean> {
-  const directory = await getOpfsAssetDirectory(true);
-  if (!directory) return false;
-  const handle = await directory.getFileHandle(opfsAssetName(id), { create: true });
-  const writable = await handle.createWritable();
+  const directory = await traceInputStorageAwait("opfs.resolve-directory", () => getOpfsAssetDirectory(true));
+  if (!directory) {
+    traceInputStorageEvent("opfs.unavailable", "info");
+    return false;
+  }
+  const handle = await traceInputStorageAwait("opfs.get-file-handle", () => directory.getFileHandle(opfsAssetName(id), { create: true }), { bytes: blob.size });
+  const writable = await traceInputStorageAwait("opfs.create-writable", () => handle.createWritable(), { bytes: blob.size });
   try {
-    await writable.write(blob);
-    await writable.close();
+    await traceInputStorageAwait("opfs.write", () => writable.write(blob), { bytes: blob.size });
+    await traceInputStorageAwait("opfs.close", () => writable.close(), { bytes: blob.size });
     knownAssetBlobs.set(blob, id);
     return true;
   } catch (cause) {
@@ -343,14 +404,20 @@ export async function saveInputWorkspaceAny(
   blobs: Map<string, Blob>,
   expectedStoredRevisionId?: string | null,
 ): Promise<void> {
+  const saveStartedAt = inputStorageTraceNow();
+  traceInputStorageEvent("save.begin", "info", {
+    schemaVersion: document.schemaVersion,
+    assetCount: document.assets.length,
+    suppliedBlobCount: blobs.size,
+  });
   validateAnyDocument(document);
-  const db = await openDatabase();
+  const db = await traceInputStorageAwait("idb.open-database", () => openDatabase());
   try {
     // Check the workspace revision before inspecting or writing assets. A stale
     // tab must report the cross-tab conflict first, rather than an unrelated
     // stable-asset-ID error. The authoritative check is repeated atomically in
     // the final readwrite transaction below to close the race after this preflight.
-    await new Promise<void>((resolve, reject) => {
+    await traceInputStorageAwait("idb.revision-preflight", () => new Promise<void>((resolve, reject) => {
       const transaction = db.transaction([WORKSPACES], "readonly");
       const request = transaction.objectStore(WORKSPACES).get(document.metadata.id);
       request.onsuccess = () => {
@@ -370,11 +437,11 @@ export async function saveInputWorkspaceAny(
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error ?? new Error("Workspace revision inspection failed."));
       transaction.onabort = () => reject(transaction.error ?? new Error("Workspace revision inspection was aborted."));
-    });
+    }));
 
     // Read existing asset metadata before touching OPFS. IndexedDB transactions
     // must not be held open while asynchronous file-system operations run.
-    const existingAssets = await new Promise<StoredInputAsset[]>((resolve, reject) => {
+    const existingAssets = await traceInputStorageAwait("idb.read-existing-assets", () => new Promise<StoredInputAsset[]>((resolve, reject) => {
       const transaction = db.transaction([ASSETS], "readonly");
       const request = transaction.objectStore(ASSETS).index("workspaceId")
         .getAll(IDBKeyRange.only(document.metadata.id));
@@ -384,7 +451,7 @@ export async function saveInputWorkspaceAny(
       transaction.oncomplete = () => resolve(records);
       transaction.onerror = () => reject(transaction.error ?? new Error("Could not inspect stored input assets."));
       transaction.onabort = () => reject(transaction.error ?? new Error("Asset inspection was aborted."));
-    });
+    }), { assetCount: document.assets.length });
     const existingById = new Map(existingAssets.map(asset => [asset.id, asset]));
     const recordsToWrite: StoredInputAsset[] = [];
     const newlyWrittenOpfsIds: string[] = [];
@@ -395,14 +462,14 @@ export async function saveInputWorkspaceAny(
 
       if (existing?.storage === "opfs") {
         if (incomingBlob && knownAssetBlobs.get(incomingBlob) !== asset.id) {
-          await assertSameInputAssetContent(incomingBlob, existing);
+          await traceInputStorageAwait("asset.verify-existing-opfs-content", () => assertSameInputAssetContent(incomingBlob, existing), { assetIndex: document.assets.indexOf(asset), bytes: incomingBlob.size });
         }
         continue;
       }
 
       const existingBlob = existing?.blob;
       if (existingBlob && incomingBlob && existingBlob !== incomingBlob) {
-        await assertSameInputAssetContent(incomingBlob, existing);
+        await traceInputStorageAwait("asset.verify-existing-idb-content", () => assertSameInputAssetContent(incomingBlob, existing), { assetIndex: document.assets.indexOf(asset), bytes: incomingBlob.size });
       }
       const blob = incomingBlob ?? existingBlob;
       if (!blob) {
@@ -414,7 +481,7 @@ export async function saveInputWorkspaceAny(
       newlyWrittenOpfsIds.push(asset.id);
       let storedInOpfs = false;
       try {
-        storedInOpfs = await writeOpfsAsset(asset.id, blob);
+        storedInOpfs = await traceInputStorageAwait("asset.write-opfs-total", () => writeOpfsAsset(asset.id, blob), { assetIndex: document.assets.indexOf(asset), assetCount: document.assets.length, bytes: blob.size });
       } catch {
         // OPFS may be unavailable or full. Fall back to IndexedDB Blob storage.
         // The fallback is still valid and preserves the original bytes.
@@ -427,7 +494,7 @@ export async function saveInputWorkspaceAny(
         continue;
       }
 
-      const sha256 = await digestInputAsset(blob);
+      const sha256 = await traceInputStorageAwait("asset.digest-total", () => digestInputAsset(blob), { assetIndex: document.assets.indexOf(asset), bytes: blob.size });
       recordsToWrite.push({
         id: asset.id,
         workspaceId: document.metadata.id,
@@ -442,7 +509,7 @@ export async function saveInputWorkspaceAny(
 
     let obsoleteOpfsIds: string[];
     try {
-      obsoleteOpfsIds = await new Promise<string[]>((resolve, reject) => {
+      obsoleteOpfsIds = await traceInputStorageAwait("idb.commit-workspace-and-assets", () => new Promise<string[]>((resolve, reject) => {
       const transaction = db.transaction([WORKSPACES, ASSETS], "readwrite");
       const workspaceStore = transaction.objectStore(WORKSPACES);
       const assetStore = transaction.objectStore(ASSETS);
@@ -489,12 +556,12 @@ export async function saveInputWorkspaceAny(
       transaction.onerror = () => {
         // onabort owns the final rejection to avoid reporting a transient request error.
       };
-      });
+      }), { recordsToWrite: recordsToWrite.length });
     } catch (cause) {
       // If the metadata commit failed after OPFS writes, remove only files that
       // are still unreferenced. A concurrent tab's committed file is preserved.
       try {
-        const committedAssets = await new Promise<StoredInputAsset[]>((resolve, reject) => {
+        const committedAssets = await traceInputStorageAwait("idb.reconcile-after-failed-commit", () => new Promise<StoredInputAsset[]>((resolve, reject) => {
           const transaction = db.transaction([ASSETS], "readonly");
           const request = transaction.objectStore(ASSETS).index("workspaceId")
             .getAll(IDBKeyRange.only(document.metadata.id));
@@ -504,10 +571,10 @@ export async function saveInputWorkspaceAny(
           transaction.oncomplete = () => resolve(records);
           transaction.onerror = () => reject(transaction.error ?? new Error("Could not reconcile OPFS assets."));
           transaction.onabort = () => reject(transaction.error ?? new Error("OPFS reconciliation was aborted."));
-        });
+        }));
         const committedOpfsIds = new Set(committedAssets.filter(asset => asset.storage === "opfs").map(asset => asset.id));
         for (const id of newlyWrittenOpfsIds) {
-          if (!committedOpfsIds.has(id)) await removeOpfsAsset(id);
+          if (!committedOpfsIds.has(id)) await traceInputStorageAwait("opfs.remove-uncommitted-asset", () => removeOpfsAsset(id));
         }
       } catch {
         // Keep any uncertain file rather than risk deleting a concurrent save.
@@ -518,7 +585,7 @@ export async function saveInputWorkspaceAny(
     try {
       // Reconcile writes against committed metadata. This also removes partial
       // OPFS files left by a failed write that safely fell back to IndexedDB.
-      const committedAssets = await new Promise<StoredInputAsset[]>((resolve, reject) => {
+      const committedAssets = await traceInputStorageAwait("idb.reconcile-committed-assets", () => new Promise<StoredInputAsset[]>((resolve, reject) => {
         const transaction = db.transaction([ASSETS], "readonly");
         const request = transaction.objectStore(ASSETS).index("workspaceId")
           .getAll(IDBKeyRange.only(document.metadata.id));
@@ -528,10 +595,10 @@ export async function saveInputWorkspaceAny(
         transaction.oncomplete = () => resolve(records);
         transaction.onerror = () => reject(transaction.error ?? new Error("Could not reconcile committed OPFS assets."));
         transaction.onabort = () => reject(transaction.error ?? new Error("OPFS reconciliation was aborted."));
-      });
+      }));
       const committedOpfsIds = new Set(committedAssets.filter(asset => asset.storage === "opfs").map(asset => asset.id));
       for (const id of newlyWrittenOpfsIds) {
-        if (!committedOpfsIds.has(id)) await removeOpfsAsset(id);
+        if (!committedOpfsIds.has(id)) await traceInputStorageAwait("opfs.remove-uncommitted-asset", () => removeOpfsAsset(id));
       }
   
   
@@ -541,9 +608,22 @@ export async function saveInputWorkspaceAny(
     }
 
     // Remove OPFS bytes only after the metadata transaction has committed.
-    for (const id of obsoleteOpfsIds) await removeOpfsAsset(id);
+    for (const id of obsoleteOpfsIds) await traceInputStorageAwait("opfs.remove-obsolete-asset", () => removeOpfsAsset(id));
+    traceInputStorageEvent("save.complete", "info", {
+      totalDurationMs: Math.round((inputStorageTraceNow() - saveStartedAt) * 100) / 100,
+      recordsWritten: recordsToWrite.length,
+      obsoleteAssetCount: obsoleteOpfsIds.length,
+    });
+  } catch (cause) {
+    traceInputStorageEvent("save.failed", "error", {
+      totalDurationMs: Math.round((inputStorageTraceNow() - saveStartedAt) * 100) / 100,
+      errorName: cause instanceof Error ? cause.name : "UnknownError",
+      errorMessage: cause instanceof Error ? cause.message : String(cause),
+    });
+    throw cause;
   } finally {
     db.close();
+    traceInputStorageEvent("idb.close-database", "info");
   }
 }
 
