@@ -1230,7 +1230,7 @@ try {
   checks.push("canvas-selection:drag-moves-text-and-persists-coordinate");
 
   await page.getByLabel("ویرایش متن انتخاب‌شده", { exact: true }).fill("تیر ویرایش‌شده با نیروی ۲۵ کیلونیوتن");
-  await page.getByRole("button", { name: "ثبت ویرایش", exact: true }).click();
+  await page.getByRole("button", { name: "اعمال متن و اندازه", exact: true }).click();
   await page.locator("svg.input-canvas text").filter({ hasText: "تیر ویرایش‌شده با نیروی ۲۵ کیلونیوتن" }).waitFor();
   await waitForLocalSave();
   checks.push("canvas-edit:updates-selected-persian-text");
