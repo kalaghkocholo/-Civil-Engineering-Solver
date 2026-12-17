@@ -1503,7 +1503,7 @@ try {
   const createdStrokeItemId = await createdStrokeCandidate.evaluate(path => path.closest("g[data-item-id]")?.getAttribute("data-item-id"));
   assert.ok(createdStrokeItemId, "Created freehand stroke should expose a stable item identity");
   const createdStrokeItem = page.locator(`svg.input-canvas g[data-item-id="${createdStrokeItemId}"]`);
-  const createdStroke = createdStrokeItem.locator("path");
+  const createdStroke = createdStrokeItem.locator("path[data-raw-point-count]");
   const createdPathData = await createdStroke.getAttribute("d");
   const renderedPointCount = (createdPathData?.match(/[ML]\s/g) ?? []).length;
   const rawPointCount = Number(await createdStroke.getAttribute("data-raw-point-count"));
@@ -1538,7 +1538,7 @@ try {
   });
   await page.getByRole("button", { name: "اعمال تغییرات", exact: true }).click();
   await page.waitForFunction(() => {
-    const path = [...document.querySelectorAll("svg.input-canvas g[data-item-id] path")].at(-1);
+    const path = [...document.querySelectorAll("svg.input-canvas g[data-item-id] path[data-raw-point-count]")].at(-1);
     return path?.getAttribute("stroke") === "#ff8844" && Number(path?.getAttribute("stroke-width")) === 6;
   });
   await waitForLocalSave();
@@ -1548,7 +1548,7 @@ try {
   await page.getByRole("button", { name: "حذف جزء", exact: true }).click();
   await createdStroke.waitFor({ state: "detached" });
   await page.getByRole("button", { name: "واگرد", exact: true }).click();
-  const restoredStroke = page.locator(`svg.input-canvas g[data-item-id="${createdStrokeItemId}"] path`);
+  const restoredStroke = page.locator(`svg.input-canvas g[data-item-id="${createdStrokeItemId}"] path[data-raw-point-count]`);
   await restoredStroke.waitFor({ state: "visible" });
   assert.equal(await restoredStroke.getAttribute("stroke"), "#ff8844");
   assert.equal(await restoredStroke.getAttribute("stroke-width"), "6");
