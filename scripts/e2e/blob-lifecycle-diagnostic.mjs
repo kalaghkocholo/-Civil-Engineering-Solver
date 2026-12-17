@@ -194,6 +194,66 @@ try {
     return info;
   });
 
+  await runCase("indexeddb-image-blob-after-createImageBitmap-preview", async () => {
+    const info = await page.evaluate(async () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 2400;
+      canvas.height = 1200;
+      const context = canvas.getContext("2d");
+      context.fillStyle = "#d6e4ec";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.fillStyle = "#234b63";
+      context.fillRect(240, 120, 1920, 960);
+      const source = await new Promise((resolve, reject) => canvas.toBlob(blob =>
+        blob ? resolve(blob) : reject(new Error("PNG fixture encode failed")), "image/png"));
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open("civil-blob-lifecycle-diagnostic", 1);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction("assets", "readwrite");
+        tx.objectStore("assets").put({ id: "image-preview", blob: source });
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+      const stored = await new Promise((resolve, reject) => {
+        const tx = db.transaction("assets", "readonly");
+        const request = tx.objectStore("assets").get("image-preview");
+        request.onsuccess = () => resolve(request.result.blob);
+        request.onerror = () => reject(request.error);
+      });
+      const originalUrl = URL.createObjectURL(stored);
+      const bitmap = await createImageBitmap(stored);
+      const previewCanvas = new OffscreenCanvas(1600, 800);
+      const previewContext = previewCanvas.getContext("2d");
+      previewContext.drawImage(bitmap, 0, 0, 1600, 800);
+      const preview = await previewCanvas.convertToBlob({ type: "image/webp", quality: 0.84 });
+      bitmap.close();
+      const previewUrl = URL.createObjectURL(preview);
+      const response = await fetch(previewUrl);
+      const previewBytes = (await response.arrayBuffer()).byteLength;
+      URL.revokeObjectURL(previewUrl);
+      const image = new Image();
+      image.src = originalUrl;
+      await image.decode();
+      URL.revokeObjectURL(originalUrl);
+      const readSafely = async blob => {
+        try {
+          const bytes = await blob.arrayBuffer();
+          return { ok: true, size: blob.size, type: blob.type, byteLength: bytes.byteLength };
+        } catch (error) {
+          return { ok: false, size: blob.size, type: blob.type, error: error.name + ": " + error.message };
+        }
+      };
+      const result = await readSafely(stored);
+      db.close();
+      return { source: await readSafely(source), storedAfterPreviewAndUrlRevoke: result, previewBytes };
+    });
+    return info;
+  });
+
   await runCase("object-url-fetch-after-indexeddb-read", async () => {
     const info = await page.evaluate(async () => {
       const db = await new Promise((resolve, reject) => {
