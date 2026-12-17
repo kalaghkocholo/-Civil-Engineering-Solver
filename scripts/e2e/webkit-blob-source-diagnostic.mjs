@@ -86,21 +86,36 @@ async function diagnoseContext(context, contextMode) {
           readback = await new Promise(resolve => {
             const tx = db.transaction("assets", "readonly");
             const request = tx.objectStore("assets").get(id);
-            request.onsuccess = () => {
+            request.onsuccess = async () => {
               const value = request.result?.data;
-              const byteLength = value instanceof Blob ? value.size
-                : value instanceof ArrayBuffer ? value.byteLength
-                : ArrayBuffer.isView(value) ? value.byteLength
-                : value?.bytes instanceof ArrayBuffer ? value.bytes.byteLength
-                : null;
+              let binary = null;
+              if (value instanceof Blob) binary = await value.arrayBuffer();
+              else if (value instanceof ArrayBuffer) binary = value;
+              else if (ArrayBuffer.isView(value)) {
+                binary = value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength);
+              } else if (value?.bytes instanceof ArrayBuffer) binary = value.bytes;
+              const byteLength = binary?.byteLength ?? null;
+              const actual = binary ? new Uint8Array(binary) : null;
+              const contentMatches = Boolean(actual)
+                && actual.length === sourceBytes.length
+                && actual.every((byte, index) => byte === sourceBytes[index]);
+              let reconstructed = value;
+              if (value?.bytes instanceof ArrayBuffer) {
+                reconstructed = new File([value.bytes], value.fileName, {
+                  type: value.mimeType,
+                  ...(typeof value.lastModified === "number" ? { lastModified: value.lastModified } : {}),
+                });
+              }
               readback = value;
               resolve({
                 found: Boolean(request.result),
                 constructor: value?.constructor?.name ?? null,
                 byteLength,
-                fileName: value?.fileName ?? value?.name ?? null,
-                mimeType: value?.mimeType ?? value?.type ?? null,
-                lastModified: value?.lastModified ?? null,
+                contentMatches,
+                reconstructedConstructor: reconstructed?.constructor?.name ?? null,
+                fileName: reconstructed?.name ?? value?.fileName ?? null,
+                mimeType: reconstructed?.type ?? value?.mimeType ?? null,
+                lastModified: reconstructed?.lastModified ?? value?.lastModified ?? null,
               });
             };
             request.onerror = () => resolve({ error: request.error?.message ?? "read failed" });
