@@ -70,14 +70,38 @@ async function getOpfsAssetDirectory(create: boolean): Promise<OpfsDirectoryHand
 }
 
 
-async function digestInputAsset(blob: Blob): Promise<string | null> {
-  if (typeof crypto === "undefined" || !crypto.subtle) return null;
-  try {
-    const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
-    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-  } catch {
-    return null;
+type InputAssetDigestResult = { digest: string | null; reason: string };
+
+async function inspectInputAssetDigest(blob: Blob): Promise<InputAssetDigestResult> {
+  if (typeof crypto === "undefined") return { digest: null, reason: "crypto-unavailable" };
+  if (!crypto.subtle || typeof crypto.subtle.digest !== "function") {
+    return { digest: null, reason: "subtle-crypto-unavailable" };
   }
+  let bytes: ArrayBuffer;
+  try {
+    bytes = await blob.arrayBuffer();
+  } catch (cause) {
+    return {
+      digest: null,
+      reason: cause instanceof Error ? `blob-arraybuffer:${cause.name}:${cause.message}` : "blob-arraybuffer:unknown-error",
+    };
+  }
+  try {
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    return {
+      digest: Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join(""),
+      reason: "ok",
+    };
+  } catch (cause) {
+    return {
+      digest: null,
+      reason: cause instanceof Error ? `subtle-digest:${cause.name}:${cause.message}` : "subtle-digest:unknown-error",
+    };
+  }
+}
+
+async function digestInputAsset(blob: Blob): Promise<string | null> {
+  return (await inspectInputAssetDigest(blob)).digest;
 }
 
 /**
@@ -89,16 +113,24 @@ async function assertSameInputAssetContent(
   incoming: Blob,
   stored: StoredInputAsset,
 ): Promise<void> {
-  const incomingDigest = await digestInputAsset(incoming);
-  const storedDigest = stored.sha256 ?? await digestInputAsset(
-    stored.storage === "opfs" ? await readOpfsAsset(stored.id) : stored.blob ?? new Blob(),
-  );
+  const incomingResult = await inspectInputAssetDigest(incoming);
+  const storedBlob = stored.storage === "opfs" ? await readOpfsAsset(stored.id) : stored.blob;
+  const storedResult = stored.sha256
+    ? { digest: stored.sha256, reason: "stored-sha256-metadata" }
+    : storedBlob
+      ? await inspectInputAssetDigest(storedBlob)
+      : { digest: null, reason: "stored-blob-missing" };
+  const incomingDigest = incomingResult.digest;
+  const storedDigest = storedResult.digest;
   if (!incomingDigest || !storedDigest || incomingDigest !== storedDigest) {
     const knownId = knownAssetBlobs.get(incoming) ?? "unknown";
     const incomingPrefix = incomingDigest?.slice(0, 12) ?? "unavailable";
     const storedPrefix = storedDigest?.slice(0, 12) ?? "unavailable";
+    const storedBlobState = storedBlob
+      ? `${storedBlob.size}B/${storedBlob.type || "unknown"}`
+      : "missing";
     throw new Error(
-      `محتوای فایل با شناسهٔ ثابت تغییر کرده است. asset=${stored.id}; storage=${stored.storage ?? "indexeddb"}; knownAssetId=${knownId}; incoming=${incoming.size}B/${incoming.type || "unknown"}/${incomingPrefix}; stored=${storedPrefix}. برای جایگزینی فایل، آن را با شناسهٔ جدید وارد کنید.`,
+      `محتوای فایل با شناسهٔ ثابت تغییر کرده است. asset=${stored.id}; storage=${stored.storage ?? "indexeddb"}; knownAssetId=${knownId}; incoming=${incoming.size}B/${incoming.type || "unknown"}/${incomingPrefix}; incomingDigestReason=${incomingResult.reason}; storedBlob=${storedBlobState}; stored=${storedPrefix}; storedDigestReason=${storedResult.reason}. برای جایگزینی فایل، آن را با شناسهٔ جدید وارد کنید.`,
     );
   }
   knownAssetBlobs.set(incoming, stored.id);
