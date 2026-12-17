@@ -117,8 +117,9 @@ function opfsStorage(): { getDirectory?: () => Promise<OpfsDirectoryHandleLike> 
 
 async function getOpfsAssetDirectory(create: boolean): Promise<OpfsDirectoryHandleLike | null> {
   const storage = opfsStorage();
-  if (!storage || typeof storage.getDirectory !== "function") return null;
-  const root = await traceInputStorageAwait("opfs.get-root-directory", () => storage.getDirectory());
+  const getDirectory = storage?.getDirectory;
+  if (!storage || typeof getDirectory !== "function") return null;
+  const root = await traceInputStorageAwait("opfs.get-root-directory", () => getDirectory.call(storage));
   try {
     return await traceInputStorageAwait("opfs.get-asset-directory", () => root.getDirectoryHandle(OPFS_ASSET_DIRECTORY, { create }), { create });
   } catch (cause) {
