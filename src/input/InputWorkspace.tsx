@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
 import {
-  ArrowLeft, Camera, Check, Download, FilePlus2, ImagePlus, MousePointer2, Move, PenLine, Upload,
+  ArrowLeft, Camera, Check, Download, Eraser, FilePlus2, ImagePlus, MousePointer2, Move, PenLine, Upload,
   Redo2, Save, Trash2, Type, Undo2, ZoomIn, ZoomOut,
 } from "lucide-react";
 import {
@@ -36,11 +36,13 @@ import "./input-workspace.css";
 import StorageStatusPanel from "./StorageStatusPanel";
 import { getTextDirection } from "./text-direction";
 import { simplifyStrokeForRendering } from "./stroke-render";
+import { eraseStrokeSegments } from "./stroke-eraser";
 import { createImagePreview } from "./image-preview";
 import { canvasCssPixelsToLogical, canvasLogicalPixelsToCss, readableCanvasFontSize, readableCanvasStrokeWidth } from "./canvas-sizing";
 import { beginPinch, clampCanvasZoom, updatePinch, zoomAtPoint, type PinchStart, type ViewportPoint } from "./viewport";
 
-type Tool = "draw" | "text" | "select" | "pan";
+type Tool = "draw" | "text" | "select" | "pan" | "erase";
+type ActiveEraser = { pointerId: number; points: Array<{ x: number; y: number }> };
 type ActiveStroke = {
   id: string;
   startedAt: number;
@@ -227,6 +229,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     return () => observer.disconnect();
   }, [loadStatus]);
   const activeStrokeRef = useRef<ActiveStroke | null>(null);
+  const activeEraserRef = useRef<ActiveEraser | null>(null);
   const liveStrokeFrameRef = useRef<number | null>(null);
   const panRef = useRef<{ pointerId: number; start: { x: number; y: number }; origin: { x: number; y: number } } | null>(null);
   const dragRef = useRef<{ pointerId: number; itemId: string; start: { x: number; y: number }; dx: number; dy: number } | null>(null);
@@ -1224,6 +1227,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           start: beginPinch({ zoom, pan }, first[1], second[1]),
         };
         activeStrokeRef.current = null;
+        activeEraserRef.current = null;
         cancelLiveStrokeFrame();
         setLiveStroke(null);
         panRef.current = null;
@@ -1233,6 +1237,11 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         setResizePreview(null);
         return;
       }
+    }
+    if (tool === "erase") {
+      const point = canvasPoint(event);
+      activeEraserRef.current = { pointerId: event.pointerId, points: [point] };
+      return;
     }
     if (tool === "select") {
       const resizeTarget = event.target instanceof Element ? event.target.closest("[data-resize-handle]") : null;
@@ -1349,6 +1358,13 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       setDragPreview({ itemId: dragging.itemId, dx: dragging.dx, dy: dragging.dy });
       return;
     }
+    const eraser = activeEraserRef.current;
+    if (eraser?.pointerId === event.pointerId) {
+      const point = canvasPoint(event);
+      const previous = eraser.points[eraser.points.length - 1];
+      if (Math.hypot(point.x - previous.x, point.y - previous.y) >= 1) eraser.points.push(point);
+      return;
+    }
     const active = activeStrokeRef.current;
     if (!active) return;
     const coalescedSamples = typeof event.nativeEvent.getCoalescedEvents === "function"
@@ -1407,6 +1423,30 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           ? moveCanvasItem(item, dragging.dx, dragging.dy)
           : item));
       }
+      return;
+    }
+    const eraser = activeEraserRef.current;
+    if (eraser?.pointerId === event.pointerId) {
+      activeEraserRef.current = null;
+      const radius = canvasCssPixelsToLogical(12, canvasWidthPx, zoom);
+      let changed = false;
+      const nextItems: InputCanvasItem[] = [];
+      for (const item of items) {
+        if (item.kind !== "stroke") { nextItems.push(item); continue; }
+        const segments = eraseStrokeSegments(item.points, eraser.points, radius);
+        if (segments.length === 1 && segments[0].length === item.points.length
+          && segments[0].every((point, index) => point.x === item.points[index].x && point.y === item.points[index].y)) {
+          nextItems.push(item);
+          continue;
+        }
+        changed = true;
+        segments.forEach((points, index) => {
+          if (points.length < 2) return;
+          nextItems.push({ ...item, id: index === 0 ? item.id : makeId("stroke"),
+            sequence: index === 0 ? item.sequence : nextInputCanvasItemSequence(nextItems), points });
+        });
+      }
+      if (changed) revise(nextItems);
       return;
     }
     const active = activeStrokeRef.current;
@@ -1943,6 +1983,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       <section className="input-toolbar" aria-label="ابزارهای صفحه ترسیم">
         <div className="input-tool-group">
           <button className={tool === "draw" ? "selected" : ""} onClick={() => setTool("draw")} title="قلم آزاد"><PenLine size={17} /><span>قلم</span></button>
+          <button className={tool === "erase" ? "selected" : ""} onClick={() => setTool("erase")} title="پاک‌کن تکه‌ای"><Eraser size={17} /><span>پاک‌کن</span></button>
           <button className={tool === "text" ? "selected" : ""} onClick={() => setTool("text")} title="افزودن متن"><Type size={17} /><span>متن</span></button>
           <button className={tool === "select" ? "selected" : ""} onClick={() => setTool("select")} title="انتخاب و جابه‌جایی جزء"><MousePointer2 size={17} /><span>انتخاب</span></button>
           <button className={tool === "pan" ? "selected" : ""} onClick={() => setTool("pan")} title="جابجایی صفحه"><Move size={17} /><span>صفحه</span></button>
@@ -2010,7 +2051,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       )}
 
       <section className="input-canvas-shell">
-        <div className={`input-canvas-hint tool-${tool}`}>{tool === "draw" ? "برای نوشتن و رسم بکشید؛ با دو انگشت بزرگ‌نمایی کنید" : tool === "text" ? "محل قرارگیری متن را روی صفحه انتخاب کنید" : tool === "select" ? "برای جابه‌جایی، یک نوشته، خط یا فایل را بکشید" : "صفحه را بکشید تا جابجا شود"}</div>
+        <div className={`input-canvas-hint tool-${tool}`}>{tool === "draw" ? "برای نوشتن و رسم بکشید؛ با دو انگشت بزرگ‌نمایی کنید" : tool === "text" ? "محل قرارگیری متن را روی صفحه انتخاب کنید" : tool === "select" ? "برای جابه‌جایی، یک نوشته، خط یا فایل را بکشید" : tool === "erase" ? "روی بخش‌هایی از خطوط بکشید تا فقط همان قسمت‌ها پاک شوند" : "صفحه را بکشید تا جابجا شود"}</div>
         <svg
           ref={svgRef}
           className="input-canvas"
