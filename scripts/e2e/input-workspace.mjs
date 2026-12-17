@@ -1800,6 +1800,27 @@ try {
   console.error("Browser errors:", pageErrors);
   console.error("Console errors:", consoleErrors);
   console.error("Failed requests:", failedRequests);
+  const failureEvidence = {
+    baseUrl,
+    checkedAt: new Date().toISOString(),
+    checks,
+    skipped,
+    failure: error instanceof Error ? { name: error.name, message: error.message, stack: error.stack } : String(error),
+    storageTraceMessages,
+    autosaveTraceMessages,
+    pageErrors,
+    consoleErrors,
+    failedRequests
+  };
+  const evidencePath = browserName === "chromium" ? "input-workspace-e2e.json" : `input-workspace-e2e-${browserName}.json`;
+  await (await import("node:fs/promises")).writeFile(evidencePath, JSON.stringify(failureEvidence, null, 2))
+    .catch(writeError => console.error("Could not write partial browser evidence:", writeError));
+  console.error("PARTIAL_AUTOSAVE_EVIDENCE", JSON.stringify({
+    autosaveTraceCount: autosaveTraceMessages.length,
+    storageTraceCount: storageTraceMessages.length,
+    autosaveTail: autosaveTraceMessages.slice(-100),
+    storageTail: storageTraceMessages.slice(-100)
+  }));
   process.exitCode = 1;
 } finally {
   await diagnosticPage.screenshot({ path: browserName === "chromium" ? "input-workspace-e2e.png" : `input-workspace-e2e-${browserName}.png`, fullPage: true })
