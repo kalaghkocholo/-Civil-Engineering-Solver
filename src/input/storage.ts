@@ -114,7 +114,7 @@ async function assertSameInputAssetContent(
   stored: StoredInputAsset,
 ): Promise<void> {
   const incomingResult = await inspectInputAssetDigest(incoming);
-  const storedBlob = stored.storage === "opfs" ? await readOpfsAsset(stored.id) : stored.blob;
+  const storedBlob = stored.storage === "opfs" ? await readOpfsAsset(stored.id, stored.mimeType) : stored.blob;
   const storedResult = stored.sha256
     ? { digest: stored.sha256, reason: "stored-sha256-metadata" }
     : storedBlob
@@ -156,13 +156,17 @@ async function writeOpfsAsset(id: string, blob: Blob): Promise<boolean> {
   }
 }
 
-async function readOpfsAsset(id: string): Promise<Blob> {
+async function readOpfsAsset(id: string, mimeType?: string): Promise<Blob> {
   const directory = await getOpfsAssetDirectory(false);
   if (!directory) throw new Error("فایل اصلی در فضای OPFS پیدا نشد؛ برای جلوگیری از نمایش پروژه ناقص، بازیابی متوقف شد.");
   try {
     const file = await (await directory.getFileHandle(opfsAssetName(id))).getFile();
-    knownAssetBlobs.set(file, id);
-    return file;
+    // OPFS File objects may become unreadable after their directory entry is
+    // removed, even while the editor still retains them for Undo. Snapshot the
+    // bytes into an independent Blob before returning it to editor state.
+    const blob = new Blob([await file.arrayBuffer()], { type: file.type || mimeType || "application/octet-stream" });
+    knownAssetBlobs.set(blob, id);
+    return blob;
   } catch {
     throw new Error("یکی از فایل‌های اصلی پروژه در فضای OPFS در دسترس نیست. داده‌های پروژه حذف یا بازنویسی نشدند؛ از نسخهٔ پشتیبان استفاده کنید.");
   }
@@ -706,7 +710,7 @@ export async function loadInputWorkspaceById(workspaceId: string): Promise<{
     if (!loaded) return null;
     const blobs = new Map<string, Blob>();
     for (const asset of loaded.assets) {
-      const blob = asset.storage === "opfs" ? await readOpfsAsset(asset.id) : asset.blob;
+      const blob = asset.storage === "opfs" ? await readOpfsAsset(asset.id, asset.mimeType) : asset.blob;
       if (!blob) throw new Error("یکی از فایل‌های فضای انتخاب‌شده فاقد دادهٔ اصلی است؛ اطلاعات ناقص نمایش داده نشد.");
       if (asset.sha256) {
         const actualDigest = await digestInputAsset(blob);
@@ -769,7 +773,7 @@ export async function loadLatestInputWorkspaceAny(): Promise<{
     const blobs = new Map<string, Blob>();
     for (const asset of loaded.assets) {
       const blob = asset.storage === "opfs"
-        ? await readOpfsAsset(asset.id)
+        ? await readOpfsAsset(asset.id, asset.mimeType)
         : asset.blob;
       if (!blob) {
         throw new Error("یکی از فایل‌های پروژه فاقد دادهٔ اصلی است؛ بازیابی متوقف شد تا اطلاعات ناقص نمایش داده نشود.");
