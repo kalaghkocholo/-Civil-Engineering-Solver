@@ -37,6 +37,7 @@ import StorageStatusPanel from "./StorageStatusPanel";
 import { getTextDirection } from "./text-direction";
 import { simplifyStrokeForRendering } from "./stroke-render";
 import { createImagePreview } from "./image-preview";
+import { canvasCssPixelsToLogical, canvasLogicalPixelsToCss, readableCanvasFontSize, readableCanvasStrokeWidth } from "./canvas-sizing";
 import { beginPinch, clampCanvasZoom, updatePinch, zoomAtPoint, type PinchStart, type ViewportPoint } from "./viewport";
 
 type Tool = "draw" | "text" | "select" | "pan";
@@ -44,6 +45,7 @@ type ActiveStroke = {
   id: string;
   startedAt: number;
   pointer: InputStrokeItem["pointer"];
+  width: number;
   points: InputStrokeItem["points"];
 };
 
@@ -138,6 +140,10 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const [textEditDraft, setTextEditDraft] = useState("");
   const [strokeEditColor, setStrokeEditColor] = useState("#e5f1f3");
   const [strokeEditWidth, setStrokeEditWidth] = useState(3.2);
+  const [textEditFontSize, setTextEditFontSize] = useState(28);
+  const [textFontSizePx, setTextFontSizePx] = useState(18);
+  const [drawWidthPx, setDrawWidthPx] = useState(2.4);
+  const [canvasWidthPx, setCanvasWidthPx] = useState(0);
   const [dragPreview, setDragPreview] = useState<{ itemId: string; dx: number; dy: number } | null>(null);
   const [resizePreview, setResizePreview] = useState<{ itemId: string; width: number; height: number } | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -209,6 +215,17 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   }), []);
   const svgRef = useRef<SVGSVGElement>(null);
   const contentRef = useRef<SVGGElement>(null);
+  useEffect(() => {
+    if (loadStatus !== "ready") return;
+    const svg = svgRef.current;
+    if (!svg) return;
+    const updateWidth = () => setCanvasWidthPx(svg.getBoundingClientRect().width);
+    updateWidth();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(svg);
+    return () => observer.disconnect();
+  }, [loadStatus]);
   const activeStrokeRef = useRef<ActiveStroke | null>(null);
   const liveStrokeFrameRef = useRef<number | null>(null);
   const panRef = useRef<{ pointerId: number; start: { x: number; y: number }; origin: { x: number; y: number } } | null>(null);
@@ -239,6 +256,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     textEditDraft,
     strokeEditColor,
     strokeEditWidth,
+    textEditFontSize,
     selectedItemId,
   });
   transitionDraftRef.current = {
@@ -246,6 +264,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     textEditDraft,
     strokeEditColor,
     strokeEditWidth,
+    textEditFontSize,
     selectedItemId,
   };
 
@@ -257,7 +276,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     const hasPendingEditorDraft = draft.textAnchor !== null
       || (selected?.kind === "text" && draft.textEditDraft !== selected.text)
       || (selected?.kind === "stroke"
-        && (draft.strokeEditColor !== selected.color || Math.abs(draft.strokeEditWidth - selected.width) >= 0.01));
+        && (draft.strokeEditColor !== selected.color || Math.abs(draft.strokeEditWidth - selected.width) >= 0.01))
+      || (selected?.kind === "text" && selected.fontSize !== undefined
+        && Math.abs(draft.textEditFontSize - selected.fontSize) >= 0.01);
     if (!canAcquireInputWorkspaceTransition({
       activeFileImports: activeFileImportsRef.current,
       activeStroke: Boolean(activeStrokeRef.current),
@@ -1244,6 +1265,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         setStrokeEditColor(selected.color);
         setStrokeEditWidth(selected.width);
       }
+      if (selected?.kind === "text") setTextEditFontSize(selected.fontSize ?? canvasCssPixelsToLogical(18, canvasWidthPx, zoom));
       if (itemId && items.some(item => item.id === itemId)) {
         dragRef.current = { pointerId: event.pointerId, itemId, start: canvasPoint(event), dx: 0, dy: 0 };
         setDragPreview({ itemId, dx: 0, dy: 0 });
@@ -1264,12 +1286,13 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       id: makeId("stroke"),
       startedAt,
       pointer: pointerKind(event.pointerType),
+      width: canvasCssPixelsToLogical(drawWidthPx, canvasWidthPx, zoom),
       points: [{ x: point.x, y: point.y, t: 0, ...(event.pressure > 0 ? { pressure: event.pressure } : {}) }],
     };
     activeStrokeRef.current = active;
     setLiveStroke({
       id: active.id, kind: "stroke", sequence: nextInputCanvasItemSequence(items), createdAt: new Date().toISOString(),
-      pointer: active.pointer, color: "#e5f1f3", width: active.pointer === "pen" ? 2.8 : 3.2, points: active.points,
+      pointer: active.pointer, color: "#e5f1f3", width: active.width, points: active.points,
     });
   }
 
@@ -1397,7 +1420,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     }
     const stroke: InputStrokeItem = {
       id: active.id, kind: "stroke", sequence: nextInputCanvasItemSequence(items), createdAt: new Date().toISOString(),
-      pointer: active.pointer, color: "#e5f1f3", width: active.pointer === "pen" ? 2.8 : 3.2,
+      pointer: active.pointer, color: "#e5f1f3", width: active.width,
       points: [...active.points],
     };
     revise([...items, stroke]);
@@ -1407,7 +1430,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     if (transitionLockRef.current.isLocked() || !textAnchor || !textDraft.trim()) return;
     const textItem: InputCanvasItem = {
       id: makeId("text"), kind: "text", sequence: nextInputCanvasItemSequence(items), createdAt: new Date().toISOString(),
-      position: textAnchor, text: textDraft.trim(), fontSize: 28, color: "#f3d9a5",
+      position: textAnchor, text: textDraft.trim(), fontSize: canvasCssPixelsToLogical(textFontSizePx, canvasWidthPx, zoom), color: "#f3d9a5",
     };
     revise([...items, textItem]);
     setTextDraft("");
@@ -1418,14 +1441,14 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   function editSelectedText() {
     if (transitionLockRef.current.isLocked() || !document || !selectedItem || selectedItem.kind !== "text" || !textEditDraft.trim()) return;
     revise(items.map(item => item.id === selectedItem.id
-      ? { ...item, text: textEditDraft.trim() }
+      ? { ...item, text: textEditDraft.trim(), fontSize: textEditFontSize }
       : item));
   }
 
   function editSelectedStroke() {
     if (transitionLockRef.current.isLocked() || !document || !selectedItem || selectedItem.kind !== "stroke") return;
     const color = /^#[0-9a-f]{6}$/i.test(strokeEditColor) ? strokeEditColor : selectedItem.color;
-    const width = Number.isFinite(strokeEditWidth) ? Math.max(0.8, Math.min(18, strokeEditWidth)) : selectedItem.width;
+    const width = Number.isFinite(strokeEditWidth) ? Math.max(0.8, Math.min(80, strokeEditWidth)) : selectedItem.width;
     if (color === selectedItem.color && Math.abs(width - selectedItem.width) < 0.01) return;
     revise(items.map(item => item.id === selectedItem.id && item.kind === "stroke"
       ? { ...item, color, width }
@@ -1933,11 +1956,23 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           <button onClick={() => changeZoomAt({ x: CANVAS_WIDTH / 2, y: CANVAS_HEIGHT / 2 }, clampCanvasZoom(zoom + 0.1))} title="بزرگ‌نمایی"><ZoomIn size={17} /></button>
           <button onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }} title="بازنشانی نما">۱:۱</button>
         </div>
+        {tool === "draw" && <label className="input-size-control toolbar-size-control">ضخامت قلم
+          <input aria-label="ضخامت قلم" type="range" min="1" max="6" step="0.2" value={drawWidthPx} onChange={event => setDrawWidthPx(Number(event.target.value))} />
+          <output>{drawWidthPx.toFixed(1)} px</output>
+        </label>}
+        {tool === "text" && <label className="input-size-control toolbar-size-control">اندازه متن جدید
+          <input aria-label="اندازه متن جدید" type="range" min="12" max="42" step="1" value={textFontSizePx} onChange={event => setTextFontSizePx(Number(event.target.value))} />
+          <output>{textFontSizePx} px</output>
+        </label>}
       </section>
 
       {textAnchor && (
         <div className="input-text-entry">
           <label htmlFor="input-canvas-text">متن یا مقدار موردنظر</label>
+          <label className="input-size-control">اندازه
+            <input aria-label="اندازه متن در حال درج" type="range" min="12" max="42" step="1" value={textFontSizePx} onChange={event => setTextFontSizePx(Number(event.target.value))} />
+            <output>{textFontSizePx} px</output>
+          </label>
           <input id="input-canvas-text" dir="auto" value={textDraft} onChange={event => setTextDraft(event.target.value)} onKeyDown={event => { if (event.key === "Enter") addText(); }} placeholder="مثلاً P = 20 kN یا توضیح مسئله" />
           <button onClick={addText} disabled={!textDraft.trim()}><Check size={15} /> درج در صفحه</button>
           <button className="text-cancel" onClick={() => { setTextAnchor(null); setTextDraft(""); }}>لغو</button>
@@ -1950,13 +1985,22 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           {selectedItem.kind === "text" && (
             <>
               <input aria-label="ویرایش متن انتخاب‌شده" dir="auto" value={textEditDraft} onChange={event => setTextEditDraft(event.target.value)} />
-              <button onClick={editSelectedText} disabled={!textEditDraft.trim()}>ثبت ویرایش</button>
+              <label className="input-size-control">اندازه متن
+                <input aria-label="اندازه متن انتخاب‌شده" type="range" min="12" max="42" step="1"
+                  value={Math.round(canvasLogicalPixelsToCss(textEditFontSize, canvasWidthPx, zoom))}
+                  onChange={event => setTextEditFontSize(canvasCssPixelsToLogical(Number(event.target.value), canvasWidthPx, zoom))} />
+                <output>{Math.round(canvasLogicalPixelsToCss(textEditFontSize, canvasWidthPx, zoom))} px</output>
+              </label>
+              <button onClick={editSelectedText} disabled={!textEditDraft.trim()}>اعمال متن و اندازه</button>
             </>
           )}
           {selectedItem.kind === "stroke" && (
             <div className="input-stroke-editor">
               <label>رنگ خط <input aria-label="رنگ دست‌خط انتخاب‌شده" type="color" value={strokeEditColor} onChange={event => setStrokeEditColor(event.target.value)} /></label>
-              <label>ضخامت <input aria-label="ضخامت دست‌خط انتخاب‌شده" type="range" min="0.8" max="18" step="0.2" value={strokeEditWidth} onChange={event => setStrokeEditWidth(Number(event.target.value))} /><output>{strokeEditWidth.toFixed(1)}</output></label>
+              <label>ضخامت <input aria-label="ضخامت دست‌خط انتخاب‌شده" type="range" min="0.8" max="8" step="0.2"
+                value={Math.max(0.8, Math.min(8, canvasLogicalPixelsToCss(strokeEditWidth, canvasWidthPx, zoom)))}
+                onChange={event => setStrokeEditWidth(canvasCssPixelsToLogical(Number(event.target.value), canvasWidthPx, zoom))} />
+                <output>{canvasLogicalPixelsToCss(strokeEditWidth, canvasWidthPx, zoom).toFixed(1)} px</output></label>
               <button onClick={editSelectedStroke}>اعمال تغییرات</button>
             </div>
           )}
@@ -1990,11 +2034,11 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
               if (item.kind === "stroke") {
                 const preview = dragPreview?.itemId === item.id ? dragPreview : null;
                 const renderPoints = renderedStrokePoints.get(item.id) ?? item.points;
-                return <g key={item.id} data-item-id={item.id} className={selectedItemId === item.id ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}><path d={strokePath(renderPoints)} data-raw-point-count={item.points.length} data-render-point-count={renderPoints.length} fill="none" stroke={item.color} strokeWidth={item.width} strokeLinecap="round" strokeLinejoin="round" /></g>;
+                return <g key={item.id} data-item-id={item.id} className={selectedItemId === item.id ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}><path d={strokePath(renderPoints)} data-raw-point-count={item.points.length} data-render-point-count={renderPoints.length} fill="none" stroke={item.color} strokeWidth={readableCanvasStrokeWidth(item.width, canvasWidthPx, zoom)} strokeLinecap="round" strokeLinejoin="round" /></g>;
               }
               if (item.kind === "text") {
                 const preview = dragPreview?.itemId === item.id ? dragPreview : null;
-                return <g key={item.id} data-item-id={item.id} className={selectedItemId === item.id ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}><text x={item.position.x} y={item.position.y} fill={item.color ?? "#f3d9a5"} fontSize={item.fontSize ?? 28} fontFamily="system-ui, sans-serif" direction={getTextDirection(item.text)} unicodeBidi="plaintext" textAnchor="start">{item.text}</text></g>;
+                return <g key={item.id} data-item-id={item.id} className={selectedItemId === item.id ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}><text x={item.position.x} y={item.position.y} fill={item.color ?? "#f3d9a5"} fontSize={readableCanvasFontSize(item.fontSize ?? canvasCssPixelsToLogical(18, canvasWidthPx), canvasWidthPx, zoom)} fontFamily="system-ui, sans-serif" direction={getTextDirection(item.text)} unicodeBidi="plaintext" textAnchor="start">{item.text}</text></g>;
               }
               const asset = assetById.get(item.assetId);
               if (!asset) return null;
@@ -2026,7 +2070,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
                 <circle data-resize-handle="true" data-item-id={selectedItem.id} cx={size.width} cy={size.height} r="15" fill="#a8e8d9" stroke="#10232c" strokeWidth="4" />
               </g>;
             })()}
-            {activeStroke && <path d={strokePath(simplifyStrokeForRendering(activeStroke.points))} fill="none" stroke={activeStroke.color} strokeWidth={activeStroke.width} strokeLinecap="round" strokeLinejoin="round" />}
+            {activeStroke && <path d={strokePath(simplifyStrokeForRendering(activeStroke.points))} fill="none" stroke={activeStroke.color} strokeWidth={readableCanvasStrokeWidth(activeStroke.width, canvasWidthPx, zoom)} strokeLinecap="round" strokeLinejoin="round" />}
             {textAnchor && <g><circle cx={textAnchor.x} cy={textAnchor.y} r="9" fill="#e5c28a" stroke="#111d27" strokeWidth="3" /><path d={`M ${textAnchor.x} ${textAnchor.y} l 0 -42`} stroke="#e5c28a" strokeDasharray="5 5" strokeWidth="2" /></g>}
           </g>
         </svg>
