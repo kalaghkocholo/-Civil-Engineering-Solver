@@ -20,7 +20,7 @@ async function runCase(name, fn) {
 }
 
 try {
-  await page.goto("about:blank");
+  await page.goto(process.env.BASE_URL ?? "http://127.0.0.1:4174", { waitUntil: "domcontentloaded" });
   await page.setContent(`<!doctype html><input id="upload" type="file"><script>
     window.openDb = () => new Promise((resolve, reject) => {
       const request = indexedDB.open("civil-blob-lifecycle-diagnostic", 1);
