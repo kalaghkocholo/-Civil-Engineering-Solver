@@ -1400,10 +1400,25 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     activeFileImportsRef.current += 1;
     try {
     const input = event.currentTarget;
-    const files = Array.from(input.files ?? []);
+    const selectedFiles = Array.from(input.files ?? []);
+    // Snapshot browser File bytes before clearing the input. Some browsers keep
+    // file-picker-backed Blob handles tied to the input's temporary file entry;
+    // retaining that File object can later make arrayBuffer() fail with NotFoundError
+    // during IndexedDB persistence or after a reload.
+    let files: Array<{ file: File; blob: Blob }> = [];
+    try {
+      files = await Promise.all(selectedFiles.map(async file => ({
+        file,
+        blob: new Blob([await file.arrayBuffer()], { type: file.type }),
+      })));
+    } catch {
+      input.value = "";
+      setError("خواندن محتوای یکی از فایل‌های انتخاب‌شده ممکن نشد؛ فایل‌ها اضافه نشدند.");
+      return;
+    }
     input.value = "";
     if (!document || files.length === 0) return;
-    const incomingBytes = files.reduce((total, file) => total + file.size, 0);
+    const incomingBytes = files.reduce((total, entry) => total + entry.file.size, 0);
     const storageStatus = await inspectInputStorage();
     if (storageStatus.usageBytes !== null && storageStatus.quotaBytes !== null) {
       const estimatedAvailable = Math.max(0, storageStatus.quotaBytes - storageStatus.usageBytes);
@@ -1418,7 +1433,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     const nextItems = [...latestDocument.items];
     const nextBlobs = new Map(latestBlobsRef.current);
     const fileErrors: string[] = [];
-    for (const file of files) {
+    for (const { file, blob } of files) {
       if (file.size > MAX_FILE_BYTES) {
         fileErrors.push(`فایل «${file.name}» بزرگ‌تر از سقف ۳۰ مگابایت است و اضافه نشد.`);
         continue;
@@ -1444,13 +1459,13 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       };
       if (isImage) {
         try {
-          const bitmap = await createImageBitmap(file);
+          const bitmap = await createImageBitmap(blob);
           asset.pixelSize = { width: bitmap.width, height: bitmap.height };
           bitmap.close();
         } catch { /* The original image remains attached even when dimensions cannot be read. */ }
       }
       nextAssets.push(asset);
-      nextBlobs.set(id, file);
+      nextBlobs.set(id, blob);
       nextItems.push({
         id: makeId("placement"), kind: "asset-placement", sequence: nextInputCanvasItemSequence(nextItems),
         createdAt, assetId: id, position, size, rotationDeg: 0,
