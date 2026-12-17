@@ -55,6 +55,36 @@ async function waitForLocalSave() {
   }
 }
 
+async function inspectImageBlobAtStage(stage) {
+  const result = await page.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("civil-input-workspaces", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const records = await new Promise((resolve, reject) => {
+      const transaction = db.transaction("assets", "readonly");
+      const request = transaction.objectStore("assets").getAll();
+      request.onsuccess = () => { /* Wait for transaction completion before closing. */ };
+      request.onerror = () => reject(request.error);
+      transaction.oncomplete = () => resolve(request.result);
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error);
+    });
+    db.close();
+    const asset = records.find(record => record.fileName === "نقشه-سازه.png");
+    if (!asset) return { found: false };
+    if (!asset.blob) return { found: true, storage: asset.storage ?? "indexeddb", blobPresent: false };
+    try {
+      const bytes = await asset.blob.arrayBuffer();
+      return { found: true, storage: asset.storage ?? "indexeddb", blobPresent: true, size: asset.blob.size, type: asset.blob.type, byteLength: bytes.byteLength };
+    } catch (error) {
+      return { found: true, storage: asset.storage ?? "indexeddb", blobPresent: true, size: asset.blob.size, type: asset.blob.type, readError: `${error?.name ?? "Error"}:${error?.message ?? String(error)}` };
+    }
+  });
+  console.log("APP_BLOB_CHECKPOINT", JSON.stringify({ stage, ...result }));
+}
+
 async function assertNoHorizontalOverflow(label) {
   const dimensions = await page.evaluate(() => ({
     viewport: document.documentElement.clientWidth,
@@ -1136,6 +1166,8 @@ try {
   await page.locator("svg.input-canvas text").filter({ hasText: "P = ۲۰ kN و نیروی قائم" }).waitFor();
   await page.locator(".input-attachment-meta strong").filter({ hasText: "مسئله-آزمایش.pdf" }).waitFor({ state: "visible" });
   await page.locator(".input-attachment-meta strong").filter({ hasText: "نقشه-سازه.png" }).waitFor({ state: "visible" });
+  await page.waitForFunction(() => document.querySelector("svg.input-canvas image")?.getAttribute("data-image-render-mode") === "optimized-preview");
+  await inspectImageBlobAtStage("after-first-reload-and-preview");
   checks.push("storage:indexeddb-restore-mixed-content-and-file");
 
   await page.getByRole("button", { name: "انتخاب", exact: true }).click();
@@ -1362,6 +1394,8 @@ try {
   await openInputWorkspace();
   await imageAttachment.waitFor({ state: "visible" });
   await page.locator("svg.input-canvas image").first().waitFor({ state: "visible" });
+  await page.waitForFunction(() => document.querySelector("svg.input-canvas image")?.getAttribute("data-image-render-mode") === "optimized-preview");
+  await inspectImageBlobAtStage("after-undo-redo-reload-and-preview");
   checks.push("storage:attachment-delete-save-undo-redo-undo-reload-restores-original");
 
   await page.getByRole("button", { name: "قلم", exact: true }).click();
