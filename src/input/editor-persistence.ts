@@ -70,6 +70,23 @@ export type RunV2OperationInput = {
   flushPendingSave: () => Promise<void>;
 };
 
+const INPUT_AUTOSAVE_TRACE_PREFIX = "[civil-input-autosave-trace]";
+let inputAutosaveTraceSequence = 0;
+function isInputAutosaveTraceEnabled(): boolean {
+  try {
+    return typeof window !== "undefined" && new URLSearchParams(window.location.search).get("inputStorageTrace") === "1";
+  } catch { return false; }
+}
+function traceInputAutosave(stage: string, phase: "start" | "complete" | "error" | "info", details: Record<string, unknown> = {}): void {
+  if (!isInputAutosaveTraceEnabled()) return;
+  console.info(INPUT_AUTOSAVE_TRACE_PREFIX, JSON.stringify({
+    sequence: ++inputAutosaveTraceSequence, timestamp: new Date().toISOString(), stage, phase, ...details,
+  }));
+}
+function autosaveTraceNow(): number {
+  return typeof performance !== "undefined" ? performance.now() : Date.now();
+}
+
 const defaultDependencies: InputWorkspacePersistenceDependencies = {
   load: loadLatestInputWorkspaceAny,
   loadById: loadInputWorkspaceById,
@@ -113,9 +130,41 @@ export function createInputWorkspacePersistence(
     document: InputWorkspaceDocumentAny,
     blobs: Map<string, Blob>,
   ): Promise<void> {
+    const queuedAt = autosaveTraceNow();
+    const snapshot = {
+      revisionId: document.revision.id, parentRevisionId: document.revision.parentRevisionId ?? null,
+      schemaVersion: document.schemaVersion, itemCount: document.items.length, assetCount: document.assets.length,
+      blobCount: blobs.size, totalBlobBytes: Array.from(blobs.values()).reduce((n, blob) => n + blob.size, 0),
+      expectedStoredRevisionId: expectedStoredRevisionId ?? null,
+    };
+    traceInputAutosave("queue.enqueue", "info", snapshot);
     return enqueue(async () => {
-      await dependencies.save(document, blobs, expectedStoredRevisionId);
-      expectedStoredRevisionId = document.revision.id;
+      const startedAt = autosaveTraceNow();
+      traceInputAutosave("queue.start", "start", {
+        ...snapshot, queueWaitMs: Math.round((startedAt - queuedAt) * 100) / 100,
+      });
+      traceInputAutosave("persistence.save", "start", snapshot);
+      try {
+        await dependencies.save(document, blobs, expectedStoredRevisionId);
+        expectedStoredRevisionId = document.revision.id;
+        traceInputAutosave("persistence.save", "complete", {
+          ...snapshot, durationMs: Math.round((autosaveTraceNow() - startedAt) * 100) / 100,
+          committedRevisionId: expectedStoredRevisionId,
+        });
+        traceInputAutosave("queue.finish", "complete", {
+          revisionId: document.revision.id, totalDurationMs: Math.round((autosaveTraceNow() - queuedAt) * 100) / 100,
+        });
+      } catch (cause) {
+        traceInputAutosave("persistence.save", "error", {
+          ...snapshot, durationMs: Math.round((autosaveTraceNow() - startedAt) * 100) / 100,
+          errorName: cause instanceof Error ? cause.name : "UnknownError",
+          errorMessage: cause instanceof Error ? cause.message : String(cause),
+        });
+        traceInputAutosave("queue.finish", "error", {
+          revisionId: document.revision.id, totalDurationMs: Math.round((autosaveTraceNow() - queuedAt) * 100) / 100,
+        });
+        throw cause;
+      }
     });
   }
 
@@ -204,20 +253,52 @@ export function createInputWorkspacePendingSaveFlusher(
   dependencies: PendingInputWorkspaceSaveFlusherDependencies,
 ): () => Promise<void> {
   return async () => {
-    dependencies.cancelDebounce();
-    const pending = dependencies.getPendingSave();
-    if (pending) await pending;
-
-    // An edit can land while an earlier IndexedDB write is in flight. Drain
-    // the debounce again and continue until the newest rendered revision is
-    // the committed baseline; never leave on a stale snapshot.
-    while (true) {
-      const latest = dependencies.getLatestSnapshot();
-      if (dependencies.getExpectedStoredRevisionId() === latest.document.revision.id) return;
-      await dependencies.save(latest.document, latest.blobs);
+    const flushStartedAt = autosaveTraceNow();
+    traceInputAutosave("flush.start", "start");
+    try {
       dependencies.cancelDebounce();
-      const current = dependencies.getLatestSnapshot();
-      if (dependencies.getExpectedStoredRevisionId() === current.document.revision.id) return;
+      const pending = dependencies.getPendingSave();
+      if (pending) {
+        traceInputAutosave("flush.wait-pending-save", "start");
+        await pending;
+        traceInputAutosave("flush.wait-pending-save", "complete", {
+          durationMs: Math.round((autosaveTraceNow() - flushStartedAt) * 100) / 100,
+        });
+      }
+      let iteration = 0;
+      while (true) {
+        iteration += 1;
+        const latest = dependencies.getLatestSnapshot();
+        const expected = dependencies.getExpectedStoredRevisionId();
+        if (expected === latest.document.revision.id) {
+          traceInputAutosave("flush.complete", "complete", {
+            iterations: iteration, revisionId: latest.document.revision.id,
+            durationMs: Math.round((autosaveTraceNow() - flushStartedAt) * 100) / 100,
+          });
+          return;
+        }
+        traceInputAutosave("flush.save-latest-snapshot", "start", {
+          iteration, revisionId: latest.document.revision.id, expectedStoredRevisionId: expected ?? null,
+          blobCount: latest.blobs.size, itemCount: latest.document.items.length, assetCount: latest.document.assets.length,
+        });
+        await dependencies.save(latest.document, latest.blobs);
+        dependencies.cancelDebounce();
+        const current = dependencies.getLatestSnapshot();
+        if (dependencies.getExpectedStoredRevisionId() === current.document.revision.id) {
+          traceInputAutosave("flush.complete", "complete", {
+            iterations: iteration, revisionId: current.document.revision.id,
+            durationMs: Math.round((autosaveTraceNow() - flushStartedAt) * 100) / 100,
+          });
+          return;
+        }
+      }
+    } catch (cause) {
+      traceInputAutosave("flush.error", "error", {
+        durationMs: Math.round((autosaveTraceNow() - flushStartedAt) * 100) / 100,
+        errorName: cause instanceof Error ? cause.name : "UnknownError",
+        errorMessage: cause instanceof Error ? cause.message : String(cause),
+      });
+      throw cause;
     }
   };
 }
