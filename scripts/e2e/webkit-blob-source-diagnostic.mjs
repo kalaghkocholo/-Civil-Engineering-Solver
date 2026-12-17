@@ -2,67 +2,61 @@ import { webkit } from "playwright";
 
 const browser = await webkit.launch({ headless: true });
 const page = await browser.newPage();
-const results = [];
+const baseUrl = process.env.BASE_URL ?? "http://127.0.0.1:4174";
 
 try {
-  const baseUrl = process.env.BASE_URL ?? "http://127.0.0.1:4174";
   await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
-  await page.evaluate(() => {
-    const input = document.createElement("input");
-    input.id = "upload";
-    input.type = "file";
-    document.body.append(input);
-  });
-  await page.locator("#upload").setInputFiles({
-    name: "fixture.pdf",
-    mimeType: "application/pdf",
-    buffer: Buffer.from("%PDF-1.4\n% input workspace browser test\n"),
-  });
-
-  const cases = await page.evaluate(async () => {
-    const file = document.querySelector("#upload").files[0];
-    const bytes = await file.arrayBuffer();
+  const results = await page.evaluate(async () => {
+    const sourceBytes = new TextEncoder().encode("%PDF-1.4\\n% input workspace browser test\\n");
+    const file = new File([sourceBytes], "fixture.pdf", { type: "application/pdf" });
+    const blob = new Blob([sourceBytes], { type: "application/pdf" });
     const cases = [
-      ["picker-file", file],
-      ["blob-from-arraybuffer", new Blob([bytes], { type: file.type })],
-      ["blob-from-uint8array-copy", new Blob([new Uint8Array(bytes).slice()], { type: file.type })],
-      ["blob-from-string", new Blob(["%PDF-1.4\\n% input workspace browser test\\n"], { type: file.type })],
+      { name: "picker-file", data: file, expectedBytes: sourceBytes.byteLength },
+      { name: "blob", data: blob, expectedBytes: sourceBytes.byteLength },
+      { name: "arraybuffer", data: sourceBytes.buffer.slice(0), expectedBytes: sourceBytes.byteLength },
+      { name: "uint8array", data: sourceBytes.slice(), expectedBytes: sourceBytes.byteLength },
     ];
-    const canvas = document.createElement("canvas");
-    canvas.width = 2;
-    canvas.height = 2;
-    const canvasBlob = await new Promise((resolve, reject) =>
-      canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("canvas.toBlob returned null")), "image/png"));
-    cases.push(["canvas-to-blob", canvasBlob]);
-
     const db = await new Promise((resolve, reject) => {
       const request = indexedDB.open("civil-webkit-blob-source-diagnostic", 1);
       request.onupgradeneeded = () => request.result.createObjectStore("assets", { keyPath: "id" });
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
-
     const results = [];
-    for (const [name, blob] of cases) {
-      const result = await new Promise(resolve => {
+    for (const testCase of cases) {
+      const writeResult = await new Promise(resolve => {
         const tx = db.transaction("assets", "readwrite");
         const request = tx.objectStore("assets").put({
-          id: name, blob, size: blob.size, type: blob.type,
+          id: testCase.name, data: testCase.data, expectedBytes: testCase.expectedBytes,
         });
-        request.onsuccess = () => results.push({ name, phase: "request-success", size: blob.size, type: blob.type, constructor: blob.constructor?.name });
-        request.onerror = () => results.push({ name, phase: "request-error", errorName: request.error?.name, errorMessage: request.error?.message, size: blob.size, type: blob.type, constructor: blob.constructor?.name });
-        tx.oncomplete = () => resolve("transaction-complete");
-        tx.onabort = () => resolve("transaction-abort");
-        tx.onerror = () => resolve("transaction-error");
+        let requestError = null;
+        request.onerror = () => { requestError = { name: request.error?.name, message: request.error?.message }; };
+        tx.oncomplete = () => resolve({ transaction: "complete", requestError });
+        tx.onabort = () => resolve({ transaction: "abort", requestError: requestError ?? { name: tx.error?.name, message: tx.error?.message } });
+        tx.onerror = () => {};
       });
-      const entry = results[results.length - 1];
-      if (entry) entry.transaction = result;
+      let readback = null;
+      if (writeResult.transaction === "complete") {
+        readback = await new Promise(resolve => {
+          const tx = db.transaction("assets", "readonly");
+          const request = tx.objectStore("assets").get(testCase.name);
+          request.onsuccess = () => {
+            const value = request.result?.data;
+            const byteLength = value instanceof Blob ? value.size
+              : value instanceof ArrayBuffer ? value.byteLength
+              : ArrayBuffer.isView(value) ? value.byteLength
+              : null;
+            resolve({ found: Boolean(request.result), constructor: value?.constructor?.name ?? null, byteLength });
+          };
+          request.onerror = () => resolve({ error: request.error?.message ?? "read failed" });
+        });
+      }
+      results.push({ name: testCase.name, inputConstructor: testCase.data.constructor?.name, expectedBytes: testCase.expectedBytes, ...writeResult, readback });
     }
     db.close();
     return results;
   });
-  results.push(...cases);
-  console.log("WEBKIT_BLOB_SOURCE_DIAGNOSTIC " + JSON.stringify(cases));
+  console.log("WEBKIT_BLOB_SOURCE_DIAGNOSTIC " + JSON.stringify(results));
 } catch (error) {
   console.log("WEBKIT_BLOB_SOURCE_DIAGNOSTIC_ERROR " + JSON.stringify({
     name: error?.name ?? "Error", message: error?.message ?? String(error),
