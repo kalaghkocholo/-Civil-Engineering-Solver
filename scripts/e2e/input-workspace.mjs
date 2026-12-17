@@ -621,12 +621,22 @@ try {
   await v2Page.getByLabel("تصویر مرجع", { exact: true }).selectOption("region-photo");
   const sourceCanvas = v2Page.getByTestId("v2-source-region-canvas");
   await sourceCanvas.locator("image").waitFor({ state: "visible" });
+  // boundingBox() does not scroll an off-screen element into the viewport.
+  // Scroll first so the coordinate-based pointer clicks reach the SVG canvas.
+  await sourceCanvas.scrollIntoViewIfNeeded();
   const sourceBounds = await sourceCanvas.boundingBox();
   assert.ok(sourceBounds, "Source image editor must be measurable");
   for (const [x, y] of [[0.12, 0.15], [0.82, 0.16], [0.78, 0.82], [0.16, 0.78]]) {
     await v2Page.mouse.click(sourceBounds.x + sourceBounds.width * x, sourceBounds.y + sourceBounds.height * y);
   }
-  await v2Page.getByRole("button", { name: "ذخیره ناحیه جدید" }).click();
+  const sourceRegionSaveButton = v2Page.getByRole("button", { name: "ذخیره ناحیه جدید" });
+  assert.equal(
+    await sourceCanvas.locator("[data-source-region-vertex]").count(),
+    4,
+    "Four pointer clicks must create four source-region vertices before saving",
+  );
+  assert.equal(await sourceRegionSaveButton.isEnabled(), true, "Source-region save must be enabled after three or more vertices");
+  await sourceRegionSaveButton.click();
   let regionState = await readV2Storage();
   assert.equal(regionState.document.sourceRegions.length, 1);
   const sourceRegionId = regionState.document.sourceRegions[0].id;
