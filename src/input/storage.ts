@@ -80,6 +80,25 @@ async function digestInputAsset(blob: Blob): Promise<string | null> {
   }
 }
 
+/**
+ * Blob object identity is not a durable asset identity: browsers may return a
+ * different Blob/File wrapper for the same stored bytes. When an asset ID is
+ * already committed, compare content before accepting a different wrapper.
+ */
+async function assertSameInputAssetContent(
+  incoming: Blob,
+  stored: StoredInputAsset,
+): Promise<void> {
+  const incomingDigest = await digestInputAsset(incoming);
+  const storedDigest = stored.sha256 ?? await digestInputAsset(
+    stored.storage === "opfs" ? await readOpfsAsset(stored.id) : stored.blob ?? new Blob(),
+  );
+  if (!incomingDigest || !storedDigest || incomingDigest !== storedDigest) {
+    throw new Error("محتوای فایل با شناسهٔ ثابت تغییر کرده است. برای جایگزینی فایل، آن را با شناسهٔ جدید وارد کنید.");
+  }
+  knownAssetBlobs.set(incoming, stored.id);
+}
+
 function opfsAssetName(id: string): string {
   return encodeURIComponent(id);
 }
@@ -322,14 +341,14 @@ export async function saveInputWorkspaceAny(
 
       if (existing?.storage === "opfs") {
         if (incomingBlob && knownAssetBlobs.get(incomingBlob) !== asset.id) {
-          throw new Error("محتوای فایل با شناسهٔ ثابت تغییر کرده است. برای جایگزینی فایل، آن را به‌عنوان فایل جدید وارد کنید تا نسخهٔ قبلی محفوظ بماند.");
+          await assertSameInputAssetContent(incomingBlob, existing);
         }
         continue;
       }
 
       const existingBlob = existing?.blob;
       if (existingBlob && incomingBlob && existingBlob !== incomingBlob) {
-        throw new Error("محتوای فایل با شناسهٔ ثابت تغییر کرده است. برای جایگزینی فایل، آن را با شناسهٔ جدید وارد کنید.");
+        await assertSameInputAssetContent(incomingBlob, existing);
       }
       const blob = incomingBlob ?? existingBlob;
       if (!blob) {
