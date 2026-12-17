@@ -1340,9 +1340,9 @@ try {
   checks.push("canvas-resize:image-aspect-ratio-and-indexeddb-persistence");
 
   // Exercise the full attachment lifecycle after each state reaches IndexedDB.
-  const imageAttachment = page.locator(".input-attachment").filter({ hasText: "نقشه-سازه.png" });
-  await imageAttachment.locator('button[title="حذف فایل"]').click();
-  await imageAttachment.waitFor({ state: "detached" });
+  const imageAttachmentForRemoval = page.locator(".input-attachment").filter({ hasText: "نقشه-سازه.png" });
+  await imageAttachmentForRemoval.locator('button[title="حذف فایل"]').click();
+  await imageAttachmentForRemoval.waitFor({ state: "detached" });
   await waitForLocalSave();
 
   await page.getByRole("button", { name: "واگرد", exact: true }).click();
