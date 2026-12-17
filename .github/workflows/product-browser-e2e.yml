@@ -7,6 +7,7 @@ on:
       - ".github/workflows/product-browser-e2e.yml"
       - "scripts/e2e/product-smoke.mjs"
       - "scripts/e2e/input-workspace.mjs"
+      - "scripts/e2e/blob-lifecycle-diagnostic.mjs"
       - "scripts/e2e/storage-v2-transaction.html"
       - "scripts/e2e/storage-v2-transaction.ts"
       - "scripts/e2e/storage-v2-transaction.mjs"
@@ -81,6 +82,10 @@ jobs:
         env:
           BASE_URL: http://127.0.0.1:4174
         run: node scripts/e2e/product-smoke.mjs
+      - name: Diagnose browser File and IndexedDB Blob lifecycle
+        env:
+          BASE_URL: http://127.0.0.1:4174
+        run: node scripts/e2e/blob-lifecycle-diagnostic.mjs
       - name: Run freeform input browser end-to-end checks
         env:
           BASE_URL: http://127.0.0.1:4174
