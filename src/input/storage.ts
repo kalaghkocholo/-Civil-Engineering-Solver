@@ -28,7 +28,11 @@ type StoredInputAsset = {
   storage?: "indexeddb" | "opfs";
   /** Optional SHA-256 digest for integrity verification of newly stored bytes. */
   sha256?: string;
-  /** Present for the IndexedDB fallback and legacy records only. */
+  /** New IndexedDB fallback payload; legacy records may still contain Blob/File. */
+  bytes?: ArrayBuffer;
+  /** Original File metadata, when the incoming asset was a File. */
+  lastModified?: number;
+  /** Legacy IndexedDB records only; retained for backward compatibility. */
   blob?: Blob;
 };
 
@@ -173,7 +177,7 @@ async function assertSameInputAssetContent(
   stored: StoredInputAsset,
 ): Promise<void> {
   const incomingResult = await inspectInputAssetDigest(incoming);
-  const storedBlob = stored.storage === "opfs" ? await readOpfsAsset(stored.id, stored.mimeType) : stored.blob;
+  const storedBlob = await readStoredInputAssetBlob(stored);
   const storedResult = stored.sha256
     ? { digest: stored.sha256, reason: "stored-sha256-metadata" }
     : storedBlob
@@ -232,6 +236,25 @@ async function readOpfsAsset(id: string, mimeType?: string): Promise<Blob> {
   } catch {
     throw new Error("یکی از فایل‌های اصلی پروژه در فضای OPFS در دسترس نیست. داده‌های پروژه حذف یا بازنویسی نشدند؛ از نسخهٔ پشتیبان استفاده کنید.");
   }
+}
+
+async function readStoredInputAssetBlob(asset: StoredInputAsset): Promise<Blob> {
+  if (asset.storage === "opfs") return readOpfsAsset(asset.id, asset.mimeType);
+
+  if (asset.bytes instanceof ArrayBuffer) {
+    const options = { type: asset.mimeType || "application/octet-stream" };
+    if (typeof File !== "undefined" && typeof asset.lastModified === "number") {
+      return new File([asset.bytes], asset.fileName, {
+        ...options,
+        lastModified: asset.lastModified,
+      });
+    }
+    return new Blob([asset.bytes], options);
+  }
+
+  // Read pre-migration records without rewriting or discarding their Blob/File.
+  if (asset.blob instanceof Blob) return asset.blob;
+  throw new Error("Stored input asset has no readable binary payload.");
 }
 
 async function removeOpfsAsset(id: string): Promise<void> {
@@ -468,7 +491,7 @@ export async function saveInputWorkspaceAny(
         continue;
       }
 
-      const existingBlob = existing?.blob;
+      const existingBlob = existing ? await readStoredInputAssetBlob(existing) : undefined;
       if (existingBlob && incomingBlob && existingBlob !== incomingBlob) {
         await traceInputStorageAwait("asset.verify-existing-idb-content", () => assertSameInputAssetContent(incomingBlob, existing), { assetIndex: document.assets.indexOf(asset), bytes: incomingBlob.size });
       }
@@ -495,7 +518,19 @@ export async function saveInputWorkspaceAny(
         continue;
       }
 
+      // Materialize the binary payload before opening the IndexedDB write
+      // transaction. Awaiting Blob.arrayBuffer() inside that transaction would
+      // allow the browser to auto-close it before the put request is queued.
+      const bytes = storedInOpfs
+        ? undefined
+        : await traceInputStorageAwait("asset.indexeddb-array-buffer", () => blob.arrayBuffer(), {
+          assetIndex: document.assets.indexOf(asset),
+          bytes: blob.size,
+        });
       const sha256 = await traceInputStorageAwait("asset.digest-total", () => digestInputAsset(blob), { assetIndex: document.assets.indexOf(asset), bytes: blob.size });
+      const lastModified = typeof File !== "undefined" && blob instanceof File
+        ? blob.lastModified
+        : undefined;
       recordsToWrite.push({
         id: asset.id,
         workspaceId: document.metadata.id,
@@ -503,7 +538,8 @@ export async function saveInputWorkspaceAny(
         mimeType: asset.mimeType,
         storage: storedInOpfs ? "opfs" : "indexeddb",
         ...(sha256 ? { sha256 } : {}),
-        ...(storedInOpfs ? {} : { blob }),
+        ...(storedInOpfs ? {} : { bytes }),
+        ...(lastModified !== undefined ? { lastModified } : {}),
       });
       if (!storedInOpfs) knownAssetBlobs.set(blob, asset.id);
     }
@@ -829,7 +865,7 @@ export async function loadInputWorkspaceById(workspaceId: string): Promise<{
     if (!loaded) return null;
     const blobs = new Map<string, Blob>();
     for (const asset of loaded.assets) {
-      const blob = asset.storage === "opfs" ? await readOpfsAsset(asset.id, asset.mimeType) : asset.blob;
+      const blob = await readStoredInputAssetBlob(asset);
       if (!blob) throw new Error("یکی از فایل‌های فضای انتخاب‌شده فاقد دادهٔ اصلی است؛ اطلاعات ناقص نمایش داده نشد.");
       if (asset.sha256) {
         const actualDigest = await digestInputAsset(blob);
@@ -891,9 +927,7 @@ export async function loadLatestInputWorkspaceAny(): Promise<{
     if (!loaded) return null;
     const blobs = new Map<string, Blob>();
     for (const asset of loaded.assets) {
-      const blob = asset.storage === "opfs"
-        ? await readOpfsAsset(asset.id, asset.mimeType)
-        : asset.blob;
+      const blob = await readStoredInputAssetBlob(asset);
       if (!blob) {
         throw new Error("یکی از فایل‌های پروژه فاقد دادهٔ اصلی است؛ بازیابی متوقف شد تا اطلاعات ناقص نمایش داده نشود.");
       }
