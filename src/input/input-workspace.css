@@ -234,3 +234,19 @@
 .input-size-control output{min-width:42px;color:#d4e5e2;font-size:10px;font-variant-numeric:tabular-nums}
 .toolbar-size-control{padding:7px 10px;border:1px solid #354d58;border-radius:5px;background:#14232d}
 @media(max-width:600px){.input-size-control{width:100%;justify-content:space-between}.input-size-control input[type="range"]{flex:1;min-width:90px;max-width:180px}.toolbar-size-control{margin:0 12px}}
+
+/* Persian workspace layout and accessible touch selection targets. */
+.input-workspace{direction:rtl;text-align:right}
+.input-workspace .input-header,
+.input-workspace .input-intro,
+.input-workspace .input-toolbar,
+.input-workspace .input-selection-panel,
+.input-workspace .input-text-entry,
+.input-workspace .input-attachments-heading,
+.input-workspace .input-attachment,
+.input-workspace .input-bottom-note{direction:rtl;text-align:right}
+.input-workspace .input-save-state{margin-left:0;margin-right:auto}
+.input-workspace .input-selection-panel>span{margin-right:0;margin-left:auto}
+.input-canvas [data-item-id].canvas-item-selected{filter:drop-shadow(0 0 5px #7ed7c6)}
+.input-canvas [data-item-id].canvas-item-selected>path:first-child{stroke:#8fe0ce}
+.input-workspace:has(.tool-select) .input-canvas [data-item-id]{cursor:grab}
