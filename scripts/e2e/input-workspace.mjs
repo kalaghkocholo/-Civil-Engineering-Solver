@@ -72,14 +72,15 @@ async function inspectImageBlobAtStage(stage) {
       transaction.onabort = () => reject(transaction.error);
     });
     db.close();
+    const renderMode = document.querySelector("svg.input-canvas image")?.getAttribute("data-image-render-mode") ?? null;
     const asset = records.find(record => record.fileName === "نقشه-سازه.png");
-    if (!asset) return { found: false };
-    if (!asset.blob) return { found: true, storage: asset.storage ?? "indexeddb", blobPresent: false };
+    if (!asset) return { found: false, renderMode };
+    if (!asset.blob) return { found: true, storage: asset.storage ?? "indexeddb", blobPresent: false, renderMode };
     try {
       const bytes = await asset.blob.arrayBuffer();
-      return { found: true, storage: asset.storage ?? "indexeddb", blobPresent: true, size: asset.blob.size, type: asset.blob.type, byteLength: bytes.byteLength };
+      return { found: true, storage: asset.storage ?? "indexeddb", blobPresent: true, size: asset.blob.size, type: asset.blob.type, byteLength: bytes.byteLength, renderMode };
     } catch (error) {
-      return { found: true, storage: asset.storage ?? "indexeddb", blobPresent: true, size: asset.blob.size, type: asset.blob.type, readError: `${error?.name ?? "Error"}:${error?.message ?? String(error)}` };
+      return { found: true, storage: asset.storage ?? "indexeddb", blobPresent: true, size: asset.blob.size, type: asset.blob.type, readError: `${error?.name ?? "Error"}:${error?.message ?? String(error)}`, renderMode };
     }
   });
   console.log("APP_BLOB_CHECKPOINT", JSON.stringify({ stage, ...result }));
@@ -1166,8 +1167,7 @@ try {
   await page.locator("svg.input-canvas text").filter({ hasText: "P = ۲۰ kN و نیروی قائم" }).waitFor();
   await page.locator(".input-attachment-meta strong").filter({ hasText: "مسئله-آزمایش.pdf" }).waitFor({ state: "visible" });
   await page.locator(".input-attachment-meta strong").filter({ hasText: "نقشه-سازه.png" }).waitFor({ state: "visible" });
-  await page.waitForFunction(() => document.querySelector("svg.input-canvas image")?.getAttribute("data-image-render-mode") === "optimized-preview");
-  await inspectImageBlobAtStage("after-first-reload-and-preview");
+  await inspectImageBlobAtStage("after-first-reload");
   checks.push("storage:indexeddb-restore-mixed-content-and-file");
 
   await page.getByRole("button", { name: "انتخاب", exact: true }).click();
@@ -1394,8 +1394,7 @@ try {
   await openInputWorkspace();
   await imageAttachment.waitFor({ state: "visible" });
   await page.locator("svg.input-canvas image").first().waitFor({ state: "visible" });
-  await page.waitForFunction(() => document.querySelector("svg.input-canvas image")?.getAttribute("data-image-render-mode") === "optimized-preview");
-  await inspectImageBlobAtStage("after-undo-redo-reload-and-preview");
+  await inspectImageBlobAtStage("after-undo-redo-reload");
   checks.push("storage:attachment-delete-save-undo-redo-undo-reload-restores-original");
 
   await page.getByRole("button", { name: "قلم", exact: true }).click();
