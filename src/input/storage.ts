@@ -273,6 +273,32 @@ export async function saveInputWorkspaceAny(
   validateAnyDocument(document);
   const db = await openDatabase();
   try {
+    // Check the workspace revision before inspecting or writing assets. A stale
+    // tab must report the cross-tab conflict first, rather than an unrelated
+    // stable-asset-ID error. The authoritative check is repeated atomically in
+    // the final readwrite transaction below to close the race after this preflight.
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction([WORKSPACES], "readonly");
+      const request = transaction.objectStore(WORKSPACES).get(document.metadata.id);
+      request.onsuccess = () => {
+        try {
+          const rawExisting = request.result as InputWorkspaceDocumentAny | undefined;
+          if (rawExisting) {
+            const storedDocument = parseInputWorkspaceDocumentJson(JSON.stringify(rawExisting));
+            assertInputWorkspaceSaveIsCurrent(document, storedDocument, expectedStoredRevisionId);
+          } else if (expectedStoredRevisionId !== undefined && expectedStoredRevisionId !== null) {
+            throw new Error("پروژهٔ ذخیره‌شده دیگر در دسترس نیست؛ برای جلوگیری از بازنویسی اطلاعات، ذخیره انجام نشد.");
+          }
+        } catch (cause) {
+          reject(cause instanceof Error ? cause : new Error("Could not verify the current workspace revision."));
+        }
+      };
+      request.onerror = () => reject(request.error ?? new Error("Could not inspect the current workspace revision."));
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error ?? new Error("Workspace revision inspection failed."));
+      transaction.onabort = () => reject(transaction.error ?? new Error("Workspace revision inspection was aborted."));
+    });
+
     // Read existing asset metadata before touching OPFS. IndexedDB transactions
     // must not be held open while asynchronous file-system operations run.
     const existingAssets = await new Promise<StoredInputAsset[]>((resolve, reject) => {
