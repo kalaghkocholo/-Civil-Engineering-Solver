@@ -2034,7 +2034,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
               if (item.kind === "stroke") {
                 const preview = dragPreview?.itemId === item.id ? dragPreview : null;
                 const renderPoints = renderedStrokePoints.get(item.id) ?? item.points;
-                return <g key={item.id} data-item-id={item.id} className={selectedItemId === item.id ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}><path d={strokePath(renderPoints)} data-raw-point-count={item.points.length} data-render-point-count={renderPoints.length} fill="none" stroke={item.color} strokeWidth={readableCanvasStrokeWidth(item.width, canvasWidthPx, zoom)} strokeLinecap="round" strokeLinejoin="round" /></g>;
+                return <g key={item.id} data-item-id={item.id} className={selectedItemId === item.id ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}><path d={strokePath(renderPoints)} data-raw-point-count={item.points.length} data-render-point-count={renderPoints.length} fill="none" stroke={item.color} strokeWidth={readableCanvasStrokeWidth(item.width, canvasWidthPx, zoom)} strokeLinecap="round" strokeLinejoin="round" /><path d={strokePath(renderPoints)} fill="none" stroke="transparent" strokeWidth={Math.max(18, readableCanvasStrokeWidth(item.width, canvasWidthPx, zoom) + 14)} strokeLinecap="round" strokeLinejoin="round" pointerEvents="stroke" aria-label="ناحیه انتخاب خط" /></g>;
               }
               if (item.kind === "text") {
                 const preview = dragPreview?.itemId === item.id ? dragPreview : null;
