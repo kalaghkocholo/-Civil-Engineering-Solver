@@ -1395,7 +1395,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       pinchRef.current = null;
       return;
     }
-    if (wasTouchPointer && activeStrokeRef.current === null && !panRef.current && !dragRef.current && !resizeRef.current) {
+    if (wasTouchPointer && activeStrokeRef.current === null && !activeEraserRef.current && !panRef.current && !dragRef.current && !resizeRef.current) {
       return;
     }
     if (panRef.current?.pointerId === event.pointerId) {
