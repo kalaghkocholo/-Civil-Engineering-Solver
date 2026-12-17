@@ -5,6 +5,10 @@ const baseUrl = process.env.BASE_URL ?? "http://127.0.0.1:4174";
 const browserName = process.env.PLAYWRIGHT_BROWSER === "webkit" ? "webkit" : "chromium";
 const browserType = browserName === "webkit" ? webkit : chromium;
 const browser = await browserType.launch({ headless: true });
+const suiteWatchdog = setTimeout(() => {
+  console.error("INPUT_E2E_WATCHDOG: suite exceeded 7 minutes; force-exiting to prevent a hung CI job.");
+  process.exit(124);
+}, 7 * 60 * 1000);
 async function createTestContext(options) {
   const testContext = await browser.newContext(options);
   // Apply the same finite timeout to every isolated browser context. The
@@ -1432,6 +1436,7 @@ try {
   const persistedHeight = Number(await restoredOutline.getAttribute("height"));
   assert.ok(Math.abs(persistedWidth - resizedWidth) < 0.1 && Math.abs(persistedHeight - resizedHeight) < 0.1, "Resized image dimensions must persist in IndexedDB");
   checks.push("canvas-resize:image-aspect-ratio-and-indexeddb-persistence");
+  console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: "after-image-resize-persistence" }));
 
   // Exercise the full attachment lifecycle after each state reaches IndexedDB.
   const imageAttachmentForRemoval = page.locator(".input-attachment").filter({ hasText: "نقشه-سازه.png" });
@@ -1483,6 +1488,7 @@ try {
   assert.equal(renderedPointCount, declaredRenderPointCount, "The rendered path count must match its render-only metadata");
   await waitForLocalSave();
   checks.push("canvas-stroke:raw-samples-preserved-and-render-path-simplified");
+  console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: "after-freehand-stroke-save", rawPointCount, renderedPointCount }));
 
   await page.getByRole("button", { name: "انتخاب", exact: true }).click();
   const strokePoint = await createdStroke.evaluate(path => {
@@ -1511,6 +1517,7 @@ try {
   });
   await waitForLocalSave();
   checks.push("canvas-stroke:edit-color-and-width");
+  console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: "after-freehand-style-edit" }));
 
   await page.getByRole("button", { name: "حذف جزء", exact: true }).click();
   await createdStroke.waitFor({ state: "detached" });
@@ -1521,6 +1528,7 @@ try {
   assert.equal(await restoredStroke.getAttribute("stroke-width"), "6");
   await waitForLocalSave();
   checks.push("canvas-stroke:delete-and-undo-restores-style");
+  console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: "after-freehand-undo" }));
 
   await page.setViewportSize({ width: 390, height: 844 });
 
@@ -1541,14 +1549,31 @@ try {
   const touchZoomBefore = await zoomLabel.innerText();
   const strokeCountBeforePinch = await page.locator("svg.input-canvas g[data-item-id] path").count();
   const cdp = await context.newCDPSession(page);
-  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: touchStart });
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: touchExpanded });
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  const sendTouch = async (label, method, params) => {
+    console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: `before-${label}` }));
+    let timer;
+    try {
+      await Promise.race([
+        cdp.send(method, params),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error(`Timed out during ${label}`)), 5000);
+        })
+      ]);
+      console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: `after-${label}` }));
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: "before-mobile-pinch", touchZoomBefore }));
+  await sendTouch("enable-touch-emulation", "Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
+  await sendTouch("touch-start", "Input.dispatchTouchEvent", { type: "touchStart", touchPoints: touchStart });
+  await sendTouch("touch-move", "Input.dispatchTouchEvent", { type: "touchMove", touchPoints: touchExpanded });
+  await sendTouch("touch-end", "Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await page.waitForFunction(previous => document.querySelector(".input-zoom")?.textContent?.trim() !== previous, touchZoomBefore);
   const strokeCountAfterPinch = await page.locator("svg.input-canvas g[data-item-id] path").count();
   assert.equal(strokeCountAfterPinch, strokeCountBeforePinch, "Pinch gesture must not create an accidental freehand stroke");
   checks.push("mobile-viewport:two-finger-pinch-zooms-without-drawing");
+  console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: "after-mobile-pinch" }));
   await cdp.detach();
 
   // Force a tiny reported quota and verify upload preflight rejects new data without removing existing attachments.
@@ -1725,4 +1750,5 @@ try {
     .then(() => { screenshot = true; }).catch(() => {});
   if (!screenshot) console.warn("Input workspace screenshot could not be captured");
   await browser.close();
+  clearTimeout(suiteWatchdog);
 }

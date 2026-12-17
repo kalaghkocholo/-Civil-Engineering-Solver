@@ -7,6 +7,7 @@ import type { S235SpatialCalibrationResult } from "./fem/datasets/s235-calibrati
 import { createS235PilotBoundary } from "./fem/datasets/s235-pilot";
 import { createS235Q8Model, importS235DICDataset, type S235DICImport } from "./fem/datasets/s235-dic";
 import EngineeringReport from "./EngineeringReport";
+import SolverCapabilityGate from "./SolverCapabilityGate";
 import type { S235RawDICMetrics } from "./fem/datasets/s235-raw-validation";
 import { s235Run45Reference } from "./fem/datasets/s235-run45-reference";
 
@@ -31,6 +32,7 @@ export default function S235Workspace({ onBack }: { onBack: () => void }) {
   const [rawMetrics, setRawMetrics] = useState<S235RawDICMetrics | null>(null);
   const [calibrationResult, setCalibrationResult] = useState<S235SpatialCalibrationResult | null>(null);
   const [busy, setBusy] = useState(false);
+  const [allowExperimental, setAllowExperimental] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -61,7 +63,7 @@ export default function S235Workspace({ onBack }: { onBack: () => void }) {
   async function chooseFile(key: keyof CsvFiles, event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0] ?? null;
     setFiles(current => ({ ...current, [key]: file }));
-    setData(null); setModel(null); setResult(null); setRawMetrics(null); setCalibrationResult(null); setError(""); setNotice("");
+    setData(null); setModel(null); setResult(null); setRawMetrics(null); setCalibrationResult(null); setAllowExperimental(false); setError(""); setNotice("");
   }
 
   async function loadDataset() {
@@ -107,7 +109,8 @@ export default function S235Workspace({ onBack }: { onBack: () => void }) {
     setBusy(true); setError(""); setNotice(""); setResult(null);
     try {
       const solved = await solveQ8WithContractInWorker(model, formulation, {
-        maxDof: 3000, ordering: "rcm", integrationOrder: 3, boundaryIntegrationOrder: 3
+        maxDof: 3000, ordering: "rcm", integrationOrder: 3, boundaryIntegrationOrder: 3,
+        allowExperimental
       });
       const raw = await compareS235RawDICInWorker(
         data, solved.displacement, { id: "s235-dataset-material", ...MATERIAL }, formulation
@@ -191,7 +194,7 @@ export default function S235Workspace({ onBack }: { onBack: () => void }) {
           {fileLabels.map(item => <label key={item.key}>{item.label}<input type="file" accept=".csv,text/csv" onChange={event => void chooseFile(item.key, event)}/><small>{files[item.key]?.name ?? item.filename}</small></label>)}
         </div>
         <div className="analysis-controls"><button className="header-button" onClick={() => void loadDataset()} disabled={busy}><Upload size={14}/> اعتبارسنجی و ساخت مدل</button>
-          <label>فرمول‌بندی<select value={formulation} onChange={event => { setFormulation(event.target.value as CSTFormulation); setResult(null); }}><option value="plane-stress">Plane stress (فرض مدل)</option><option value="plane-strain">Plane strain (تحلیل حساسیت)</option></select></label>
+          <label>فرمول‌بندی<select disabled={busy} value={formulation} onChange={event => { setFormulation(event.target.value as CSTFormulation); setAllowExperimental(false); setResult(null); }}><option value="plane-stress">Plane stress (فرض مدل)</option><option value="plane-strain">Plane strain (تحلیل حساسیت)</option></select></label>
         </div>
         {notice && <p className="notice" role="status">{notice}</p>}{error && <p className="error" role="alert">{error}</p>}
       </section>
@@ -203,7 +206,16 @@ export default function S235Workspace({ onBack }: { onBack: () => void }) {
           <div><label>گره‌های گیردار</label><strong>{model.supports.length}</strong></div><div><label>یال‌های کششی</label><strong>{model.edgeTractions?.length ?? 0}</strong></div>
         </div>
         <p className="hint">ماده: E = 185.8636149 GPa و ν = 0.26097727 (میانگین پسین MCMC، نه گواهی مستقل ماده)؛ ضخامت 3.05 mm؛ کشش 106.26 MPa. Plane stress/plane strain انتخابی، فرض مدل‌سازی است.</p>
-        <div className="analysis-controls"><button className="solve-button" onClick={() => void solve()} disabled={busy}><Play size={14}/>{busy ? "در حال حل…" : "اجرای تحلیل Q8"}</button><span className="hint">Sparse Cholesky · RCM · 3×3 Gauss · Worker</span></div>
+        <SolverCapabilityGate
+          analysis={{ type: "linear-static", elementFamily: "q8-2d", formulation, integrationOrder: 3, boundaryIntegrationOrder: 3 }}
+          engineId="typescript-fem-continuum"
+          engineLabel="TypeScript continuum Q8 route"
+          engineExperimental
+          allowExperimental={allowExperimental}
+          onAllowExperimentalChange={setAllowExperimental}
+          disabled={busy}
+        />
+        <div className="analysis-controls"><button className="solve-button" onClick={() => void solve()} disabled={busy || !allowExperimental}><Play size={14}/>{busy ? "در حال حل…" : "اجرای تحلیل Q8"}</button><span className="hint">Sparse Cholesky · RCM · 3×3 Gauss · Worker</span></div>
       </section>}
       {data && model && <section className="panel">
         <div className="panel-title"><div><label>03 / TRAINING-ONLY CALIBRATION</label><h2>کالیبراسیون مستقل از مقادیر MCMC</h2></div><small>PLANE STRESS · RAW DIC</small></div>

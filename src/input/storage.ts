@@ -226,8 +226,14 @@ export async function requestInputStoragePersistence(): Promise<boolean | null> 
 
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
+    let settled = false;
+    const fail = (error: Error) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    };
     if (typeof indexedDB === "undefined") {
-      reject(new Error("Local storage is unavailable in this browser."));
+      fail(new Error("Local storage is unavailable in this browser."));
       return;
     }
     const request = indexedDB.open(DATABASE, VERSION);
@@ -244,10 +250,17 @@ function openDatabase(): Promise<IDBDatabase> {
     request.onsuccess = () => {
       const db = request.result;
       db.onversionchange = () => db.close();
+      // A blocked request may still complete after its Promise has rejected.
+      // Close that late connection so it cannot block a later schema upgrade.
+      if (settled) {
+        db.close();
+        return;
+      }
+      settled = true;
       resolve(db);
     };
-    request.onerror = () => reject(request.error ?? new Error("Could not open input workspace storage."));
-    request.onblocked = () => reject(new Error("Input storage is busy in another tab. Close or refresh the other tab and retry."));
+    request.onerror = () => fail(request.error ?? new Error("Could not open input workspace storage."));
+    request.onblocked = () => fail(new Error("Input storage is busy in another tab. Close or refresh the other tab and retry."));
   });
 }
 

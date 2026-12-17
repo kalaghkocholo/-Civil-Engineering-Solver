@@ -67,22 +67,37 @@ type WorkerTask =
 type WorkerRequest = WorkerTask & { id: number };
 type WorkerResponse = { id: number; ok: true; data: unknown } | { id: number; ok: false; error: string };
 
+export const DEFAULT_SOLVER_WORKER_TIMEOUT_MS = 120_000;
+
 let worker: Worker | null = null;
 let nextRequestId = 1;
-const pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
+type PendingWorkerRequest = {
+  resolve: (value: unknown) => void;
+  reject: (error: Error) => void;
+  timeout: ReturnType<typeof setTimeout>;
+};
+const pending = new Map<number, PendingWorkerRequest>();
 
 function rejectPending(error: Error): void {
-  for (const request of pending.values()) request.reject(error);
+  const requests = [...pending.values()];
   pending.clear();
+  for (const request of requests) {
+    clearTimeout(request.timeout);
+    request.reject(error);
+  }
+}
+
+function terminateWorkerAndRejectPending(error: Error): void {
+  const activeWorker = worker;
+  worker = null;
+  activeWorker?.terminate();
+  rejectPending(error);
 }
 
 /** Terminate the shared worker and reject every in-flight request. Worker termination is the only reliable way to interrupt synchronous FEM kernels. */
 export function cancelActiveSolverWorkerRequests(reason = "FEM operation cancelled by user."): void {
-  const activeWorker = worker;
-  if (!activeWorker) return;
-  worker = null;
-  activeWorker.terminate();
-  rejectPending(new Error(reason));
+  if (!worker && pending.size === 0) return;
+  terminateWorkerAndRejectPending(new Error(reason));
 }
 
 function getWorker(): Worker {
@@ -93,27 +108,40 @@ function getWorker(): Worker {
     const request = pending.get(response.id);
     if (!request) return;
     pending.delete(response.id);
+    clearTimeout(request.timeout);
     if (response.ok) request.resolve(response.data);
     else request.reject(new Error(response.error));
   };
   instance.onerror = () => {
-    rejectPending(new Error("FEM Web Worker stopped unexpectedly. Retry the analysis."));
-    instance.terminate();
     if (worker === instance) worker = null;
+    instance.terminate();
+    rejectPending(new Error("FEM Web Worker stopped unexpectedly. Retry the analysis."));
   };
   worker = instance;
   return instance;
 }
 
-function requestWorker<T>(task: WorkerTask): Promise<T> {
+function requestWorker<T>(task: WorkerTask, timeoutMs = DEFAULT_SOLVER_WORKER_TIMEOUT_MS): Promise<T> {
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) {
+    return Promise.reject(new Error("FEM worker timeout must be a positive safe integer."));
+  }
   const instance = getWorker();
   const id = nextRequestId++;
   return new Promise<T>((resolve, reject) => {
-    pending.set(id, { resolve: value => resolve(value as T), reject });
+    const timeout = setTimeout(() => {
+      if (!pending.has(id)) return;
+      const error = new Error(
+        `FEM operation timed out after ${Math.ceil(timeoutMs / 1000)} seconds. `
+        + "The shared worker was terminated and all active calculations were cancelled; retry with a smaller model."
+      );
+      terminateWorkerAndRejectPending(error);
+    }, timeoutMs);
+    pending.set(id, { resolve: value => resolve(value as T), reject, timeout });
     const request = { ...task, id } as WorkerRequest;
     try {
       instance.postMessage(request);
     } catch (cause) {
+      clearTimeout(timeout);
       pending.delete(id);
       reject(cause instanceof Error ? cause : new Error("Unable to send the FEM model to the worker."));
     }

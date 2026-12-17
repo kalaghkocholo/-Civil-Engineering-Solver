@@ -87,6 +87,7 @@ jobs:
           BASE_URL: http://127.0.0.1:4174
         run: node scripts/e2e/blob-lifecycle-diagnostic.mjs
       - name: Run freeform input browser end-to-end checks
+        timeout-minutes: 8
         env:
           BASE_URL: http://127.0.0.1:4174
         run: node scripts/e2e/input-workspace.mjs
