@@ -516,9 +516,12 @@ export async function saveInputWorkspaceAny(
       const assetStore = transaction.objectStore(ASSETS);
       let saveError: Error | null = null;
       const obsolete: string[] = [];
+      let cursorRows = 0;
       const existingRequest = workspaceStore.get(document.metadata.id);
+      traceInputStorageEvent("idb.commit.get-workspace", "start");
 
       existingRequest.onsuccess = () => {
+        traceInputStorageEvent("idb.commit.get-workspace", "complete", { found: Boolean(existingRequest.result) });
         try {
           const rawExisting = existingRequest.result as InputWorkspaceDocumentAny | undefined;
           if (rawExisting) {
@@ -528,14 +531,27 @@ export async function saveInputWorkspaceAny(
             throw new Error("پروژهٔ ذخیره‌شده دیگر در دسترس نیست؛ برای جلوگیری از بازنویسی اطلاعات، ذخیره انجام نشد.");
           }
 
-          workspaceStore.put(document);
-          for (const record of recordsToWrite) assetStore.put(record);
+          const workspacePut = workspaceStore.put(document);
+          traceInputStorageEvent("idb.commit.put-workspace", "start");
+          workspacePut.onsuccess = () => traceInputStorageEvent("idb.commit.put-workspace", "complete");
+          workspacePut.onerror = () => traceInputStorageEvent("idb.commit.put-workspace", "error", { errorName: workspacePut.error?.name ?? "UnknownError", errorMessage: workspacePut.error?.message ?? "" });
+          for (const [assetIndex, record] of recordsToWrite.entries()) {
+            const assetPut = assetStore.put(record);
+            traceInputStorageEvent("idb.commit.put-asset", "start", { assetIndex, bytes: record.blob?.size ?? null, storage: record.storage, hasBlob: Boolean(record.blob) });
+            assetPut.onsuccess = () => traceInputStorageEvent("idb.commit.put-asset", "complete", { assetIndex });
+            assetPut.onerror = () => traceInputStorageEvent("idb.commit.put-asset", "error", { assetIndex, errorName: assetPut.error?.name ?? "UnknownError", errorMessage: assetPut.error?.message ?? "" });
+          }
 
           const keep = new Set(document.assets.map(asset => asset.id));
           const cursorRequest = assetStore.index("workspaceId").openCursor(IDBKeyRange.only(document.metadata.id));
+          traceInputStorageEvent("idb.commit.open-asset-cursor", "start");
           cursorRequest.onsuccess = () => {
             const cursor = cursorRequest.result;
-            if (!cursor) return;
+            if (!cursor) {
+              traceInputStorageEvent("idb.commit.asset-cursor-exhausted", "complete", { cursorRows });
+              return;
+            }
+            cursorRows += 1;
             const stored = cursor.value as StoredInputAsset;
             if (!keep.has(stored.id)) {
               if (stored.storage === "opfs") obsolete.push(stored.id);
@@ -543,19 +559,28 @@ export async function saveInputWorkspaceAny(
             }
             cursor.continue();
           };
+          cursorRequest.onerror = () => traceInputStorageEvent("idb.commit.open-asset-cursor", "error", { errorName: cursorRequest.error?.name ?? "UnknownError", errorMessage: cursorRequest.error?.message ?? "" });
         } catch (cause) {
           saveError = cause instanceof Error ? cause : new Error("Could not save input workspace.");
+          traceInputStorageEvent("idb.commit.callback-error", "error", { errorName: saveError.name, errorMessage: saveError.message });
           transaction.abort();
         }
       };
       existingRequest.onerror = () => {
         saveError = existingRequest.error ?? new Error("Could not check the current workspace revision.");
+        traceInputStorageEvent("idb.commit.get-workspace", "error", { errorName: saveError.name, errorMessage: saveError.message });
         transaction.abort();
       };
-      transaction.oncomplete = () => resolve(obsolete);
-      transaction.onabort = () => reject(saveError ?? inputStorageAbortError(transaction.error));
+      transaction.oncomplete = () => {
+        traceInputStorageEvent("idb.commit.transaction", "complete", { cursorRows, obsoleteCount: obsolete.length });
+        resolve(obsolete);
+      };
+      transaction.onabort = () => {
+        traceInputStorageEvent("idb.commit.transaction", "error", { phase: "abort", cursorRows, errorName: transaction.error?.name ?? "UnknownError", errorMessage: transaction.error?.message ?? "" });
+        reject(saveError ?? inputStorageAbortError(transaction.error));
+      };
       transaction.onerror = () => {
-        // onabort owns the final rejection to avoid reporting a transient request error.
+        traceInputStorageEvent("idb.commit.transaction", "error", { phase: "error", cursorRows, errorName: transaction.error?.name ?? "UnknownError", errorMessage: transaction.error?.message ?? "" });
       };
       }), { recordsToWrite: recordsToWrite.length });
     } catch (cause) {
