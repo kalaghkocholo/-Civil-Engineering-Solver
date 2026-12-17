@@ -94,7 +94,12 @@ async function assertSameInputAssetContent(
     stored.storage === "opfs" ? await readOpfsAsset(stored.id) : stored.blob ?? new Blob(),
   );
   if (!incomingDigest || !storedDigest || incomingDigest !== storedDigest) {
-    throw new Error("محتوای فایل با شناسهٔ ثابت تغییر کرده است. برای جایگزینی فایل، آن را با شناسهٔ جدید وارد کنید.");
+    const knownId = knownAssetBlobs.get(incoming) ?? "unknown";
+    const incomingPrefix = incomingDigest?.slice(0, 12) ?? "unavailable";
+    const storedPrefix = storedDigest?.slice(0, 12) ?? "unavailable";
+    throw new Error(
+      `محتوای فایل با شناسهٔ ثابت تغییر کرده است. asset=${stored.id}; storage=${stored.storage ?? "indexeddb"}; knownAssetId=${knownId}; incoming=${incoming.size}B/${incoming.type || "unknown"}/${incomingPrefix}; stored=${storedPrefix}. برای جایگزینی فایل، آن را با شناسهٔ جدید وارد کنید.`,
+    );
   }
   knownAssetBlobs.set(incoming, stored.id);
 }
