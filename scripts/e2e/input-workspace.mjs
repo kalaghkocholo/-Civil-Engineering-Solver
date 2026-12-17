@@ -1654,6 +1654,8 @@ try {
             if (asset.storage === "opfs") {
               if (!opfsDirectory) throw new Error(`OPFS directory unavailable for ${asset.fileName}`);
               source = await (await opfsDirectory.getFileHandle(encodeURIComponent(asset.id))).getFile();
+            } else if (asset.bytes instanceof ArrayBuffer) {
+              source = new Blob([asset.bytes], { type: asset.mimeType || "application/octet-stream" });
             }
             if (!(source instanceof Blob)) throw new Error(`Stored bytes missing for ${asset.fileName}`);
             return {
@@ -1677,7 +1679,7 @@ try {
   });
   const committedBeforeAbort = await readCommittedStorage();
   assert.ok(committedBeforeAbort.documents.length > 0, "A previously committed workspace must exist before fault injection");
-  assert.ok(committedBeforeAbort.assets.length >= 2, "Original PDF and image Blobs must be committed before fault injection");
+  assert.ok(committedBeforeAbort.assets.length >= 2, "Original PDF and image bytes must be committed before fault injection");
 
   // Abort the next workspace write after its first request is queued; IndexedDB must roll back the whole transaction.
   await page.getByRole("button", { name: "متن", exact: true }).click();
