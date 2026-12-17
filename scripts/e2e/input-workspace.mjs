@@ -5,11 +5,17 @@ const baseUrl = process.env.BASE_URL ?? "http://127.0.0.1:4174";
 const browserName = process.env.PLAYWRIGHT_BROWSER === "webkit" ? "webkit" : "chromium";
 const browserType = browserName === "webkit" ? webkit : chromium;
 const browser = await browserType.launch({ headless: true });
-const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
-// Bound locator/action waits so a missing UI response produces a useful failure
-// instead of occupying the entire GitHub Actions job indefinitely.
-context.setDefaultTimeout(15000);
-context.setDefaultNavigationTimeout(90000);
+async function createTestContext(options) {
+  const testContext = await browser.newContext(options);
+  // Apply the same finite timeout to every isolated browser context. The
+  // workspace suite creates several contexts for stale-tab, v2, and
+  // page-hide/return scenarios; leaving any one unbounded can stall CI.
+  testContext.setDefaultTimeout(15000);
+  testContext.setDefaultNavigationTimeout(90000);
+  return testContext;
+}
+
+const context = await createTestContext({ viewport: { width: 1440, height: 1000 } });
 const page = await context.newPage();
 const pageErrors = [];
 const consoleErrors = [];
@@ -271,7 +277,7 @@ try {
       createdAt: "2026-12-16T00:00:02.000Z"
     }]
   };
-  const v1Context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const v1Context = await createTestContext({ viewport: { width: 1440, height: 1000 } });
   await seedWorkspace(v1Context, { ...compatibilityBase, schemaVersion: 1 });
   const v1Page = await v1Context.newPage();
   diagnosticPage = v1Page;
@@ -371,7 +377,7 @@ try {
   checks.push("storage:stale-v1-tab-save-is-rejected-after-cross-tab-v2-migration");
   await v1Context.close();
 
-  const v2Context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const v2Context = await createTestContext({ viewport: { width: 1440, height: 1000 } });
   await v2Context.addInitScript(() => {
     const originalTransaction = IDBDatabase.prototype.transaction;
     IDBDatabase.prototype.transaction = function (...args) {
@@ -1027,7 +1033,7 @@ try {
 
   // A just-created edit must be committed before leaving, even while the 650 ms
   // autosave debounce is still pending. Reopen in the same isolated profile.
-  const backFlushContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const backFlushContext = await createTestContext({ viewport: { width: 390, height: 844 } });
   const backFlushPage = await backFlushContext.newPage();
   await backFlushPage.goto(baseUrl, { waitUntil: "networkidle" });
   await backFlushPage.getByRole("button", { name: /ورود مسئله آزاد/ }).click();
