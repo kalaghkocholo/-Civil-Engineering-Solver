@@ -1,0 +1,150 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+
+const browser = await chromium.launch({ headless: true });
+const context = await browser.newContext();
+const page = await context.newPage();
+const results = [];
+
+async function runCase(name, fn) {
+  try {
+    const detail = await fn();
+    results.push({ name, status: "passed", detail });
+  } catch (error) {
+    results.push({
+      name,
+      status: "failed",
+      error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+    });
+  }
+}
+
+try {
+  await page.goto("about:blank");
+  await page.setContent(`<!doctype html><input id="upload" type="file"><script>
+    window.openDb = () => new Promise((resolve, reject) => {
+      const request = indexedDB.open("civil-blob-lifecycle-diagnostic", 1);
+      request.onupgradeneeded = () => request.result.createObjectStore("assets", { keyPath: "id" });
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    window.readBlob = async blob => ({
+      size: blob.size,
+      type: blob.type,
+      byteLength: (await blob.arrayBuffer()).byteLength
+    });
+  </script>`);
+
+  const fileInput = page.locator("#upload");
+  await fileInput.setInputFiles({
+    name: "fixture.bin",
+    mimeType: "",
+    buffer: Buffer.alloc(60062, 37),
+  });
+
+  await runCase("picker-file-readable-before-clear", async () => {
+    const info = await page.locator("#upload").evaluate(async input => {
+      const file = input.files[0];
+      return { size: file.size, ...(await window.readBlob(file)) };
+    });
+    assert.equal(info.byteLength, 60062);
+    return info;
+  });
+
+  await runCase("fresh-blob-survives-input-clear", async () => {
+    const info = await page.locator("#upload").evaluate(async input => {
+      const file = input.files[0];
+      const snapshot = new Blob([await file.arrayBuffer()], { type: file.type });
+      input.value = "";
+      return window.readBlob(snapshot);
+    });
+    assert.equal(info.byteLength, 60062);
+    return info;
+  });
+
+  await runCase("indexeddb-blob-roundtrip-same-document", async () => {
+    const info = await page.evaluate(async () => {
+      const db = await window.openDb();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction("assets", "readwrite");
+        tx.objectStore("assets").put({ id: "same-page", blob: new Blob([new Uint8Array(60062).fill(37)]) });
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+      const record = await new Promise((resolve, reject) => {
+        const tx = db.transaction("assets", "readonly");
+        const request = tx.objectStore("assets").get("same-page");
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const result = await window.readBlob(record.blob);
+      db.close();
+      return result;
+    });
+    assert.equal(info.byteLength, 60062);
+    return info;
+  });
+
+  await runCase("indexeddb-blob-roundtrip-after-reload", async () => {
+    await page.evaluate(() => new Promise((resolve, reject) => {
+      const request = indexedDB.open("civil-blob-lifecycle-diagnostic", 1);
+      request.onsuccess = () => { request.result.close(); resolve(); };
+      request.onerror = () => reject(request.error);
+    }));
+    await page.reload();
+    await page.setContent(`<!doctype html><script>
+      window.readPersisted = async () => {
+        const db = await new Promise((resolve, reject) => {
+          const request = indexedDB.open("civil-blob-lifecycle-diagnostic", 1);
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+        const record = await new Promise((resolve, reject) => {
+          const tx = db.transaction("assets", "readonly");
+          const request = tx.objectStore("assets").get("same-page");
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+        const blob = record.blob;
+        const result = { size: blob.size, type: blob.type, byteLength: (await blob.arrayBuffer()).byteLength };
+        db.close();
+        return result;
+      };
+    </script>`);
+    const info = await page.evaluate(() => window.readPersisted());
+    assert.equal(info.byteLength, 60062);
+    return info;
+  });
+
+  await runCase("object-url-fetch-after-indexeddb-read", async () => {
+    const info = await page.evaluate(async () => {
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open("civil-blob-lifecycle-diagnostic", 1);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const record = await new Promise((resolve, reject) => {
+        const tx = db.transaction("assets", "readonly");
+        const request = tx.objectStore("assets").get("same-page");
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const url = URL.createObjectURL(record.blob);
+      const response = await fetch(url);
+      const bytes = await response.arrayBuffer();
+      URL.revokeObjectURL(url);
+      db.close();
+      return { status: response.status, byteLength: bytes.byteLength };
+    });
+    assert.equal(info.byteLength, 60062);
+    return info;
+  });
+} finally {
+  console.log("BLOB_LIFECYCLE_DIAGNOSTIC " + JSON.stringify(results));
+  await browser.close();
+}
+
+if (results.some(result => result.status === "failed")) {
+  process.exitCode = 0; // Diagnostic only: preserve downstream product test execution.
+}
