@@ -51,12 +51,12 @@ jobs:
       - name: Build production bundle
         run: npm run build
       - name: Install pinned Playwright
-        run: npm install --no-save --package-lock=false playwright@1.65.2
+        run: npm install --no-save --package-lock=false playwright@1.66.0
       - name: Cache Playwright browsers
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-1.65.2
+          key: ${{ runner.os }}-playwright-1.66.0
           restore-keys: |
             ${{ runner.os }}-playwright-
       - name: Disable unavailable Microsoft apt feed
