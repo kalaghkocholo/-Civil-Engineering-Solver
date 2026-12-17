@@ -68,6 +68,7 @@ jobs:
       - name: Install Chromium browser
         run: npx playwright install chromium
       - name: Start production preview server
+        id: preview
         run: |
           npm run preview -- --host 127.0.0.1 --port 4174 --strictPort > /tmp/civil-product-preview.log 2>&1 &
           for attempt in $(seq 1 30); do
@@ -92,15 +93,23 @@ jobs:
           BASE_URL: http://127.0.0.1:4174
         run: node scripts/e2e/input-workspace.mjs
       - name: Install WebKit system dependencies
+        if: always() && steps.preview.outcome == 'success'
+        id: webkit_deps
         run: npx playwright install-deps webkit
       - name: Install WebKit browser
+        if: always() && steps.preview.outcome == 'success' && steps.webkit_deps.outcome == 'success'
+        id: webkit_browser
         run: npx playwright install webkit
       - name: Run freeform input browser checks in WebKit
+        if: always() && steps.preview.outcome == 'success' && steps.webkit_browser.outcome == 'success'
+        timeout-minutes: 8
         env:
           BASE_URL: http://127.0.0.1:4174
           PLAYWRIGHT_BROWSER: webkit
         run: node scripts/e2e/input-workspace.mjs
       - name: Start Vite server for v2 IndexedDB transaction harness
+        if: always() && steps.preview.outcome == 'success'
+        id: v2_server
         run: |
           npm run dev -- --host 127.0.0.1 --port 4175 --strictPort > /tmp/civil-v2-storage-test.log 2>&1 &
           for attempt in $(seq 1 30); do
@@ -112,6 +121,8 @@ jobs:
           cat /tmp/civil-v2-storage-test.log
           exit 1
       - name: Run v2 IndexedDB transaction browser checks
+        if: always() && steps.v2_server.outcome == 'success'
+        timeout-minutes: 5
         env:
           STORAGE_V2_TEST_URL: http://127.0.0.1:4175/scripts/e2e/storage-v2-transaction.html
         run: node scripts/e2e/storage-v2-transaction.mjs

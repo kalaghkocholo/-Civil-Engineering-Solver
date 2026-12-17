@@ -1546,35 +1546,42 @@ try {
     { x: touchCenter - 95, y: touchY - 8, id: 11, radiusX: 2, radiusY: 2, force: 1 },
     { x: touchCenter + 95, y: touchY + 8, id: 12, radiusX: 2, radiusY: 2, force: 1 }
   ];
-  const touchZoomBefore = await zoomLabel.innerText();
-  const strokeCountBeforePinch = await page.locator("svg.input-canvas g[data-item-id] path").count();
-  const cdp = await context.newCDPSession(page);
-  const sendTouch = async (label, method, params) => {
-    console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: `before-${label}` }));
-    let timer;
-    try {
-      await Promise.race([
-        cdp.send(method, params),
-        new Promise((_, reject) => {
-          timer = setTimeout(() => reject(new Error(`Timed out during ${label}`)), 5000);
-        })
-      ]);
-      console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: `after-${label}` }));
-    } finally {
-      clearTimeout(timer);
-    }
-  };
-  console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: "before-mobile-pinch", touchZoomBefore }));
-  await sendTouch("enable-touch-emulation", "Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
-  await sendTouch("touch-start", "Input.dispatchTouchEvent", { type: "touchStart", touchPoints: touchStart });
-  await sendTouch("touch-move", "Input.dispatchTouchEvent", { type: "touchMove", touchPoints: touchExpanded });
-  await sendTouch("touch-end", "Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await page.waitForFunction(previous => document.querySelector(".input-zoom")?.textContent?.trim() !== previous, touchZoomBefore);
-  const strokeCountAfterPinch = await page.locator("svg.input-canvas g[data-item-id] path").count();
-  assert.equal(strokeCountAfterPinch, strokeCountBeforePinch, "Pinch gesture must not create an accidental freehand stroke");
-  checks.push("mobile-viewport:two-finger-pinch-zooms-without-drawing");
-  console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: "after-mobile-pinch" }));
-  await cdp.detach();
+  if (browserName === "chromium") {
+    const touchZoomBefore = await zoomLabel.innerText();
+    const strokeCountBeforePinch = await page.locator("svg.input-canvas g[data-item-id] path").count();
+    const cdp = await context.newCDPSession(page);
+    const sendTouch = async (label, method, params) => {
+      console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: `before-${label}` }));
+      let timer;
+      try {
+        await Promise.race([
+          cdp.send(method, params),
+          new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error(`Timed out during ${label}`)), 5000);
+          })
+        ]);
+        console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: `after-${label}` }));
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: "before-mobile-pinch", touchZoomBefore }));
+    await sendTouch("enable-touch-emulation", "Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
+    await sendTouch("touch-start", "Input.dispatchTouchEvent", { type: "touchStart", touchPoints: touchStart });
+    await sendTouch("touch-move", "Input.dispatchTouchEvent", { type: "touchMove", touchPoints: touchExpanded });
+    await sendTouch("touch-end", "Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForFunction(previous => document.querySelector(".input-zoom")?.textContent?.trim() !== previous, touchZoomBefore);
+    const strokeCountAfterPinch = await page.locator("svg.input-canvas g[data-item-id] path").count();
+    assert.equal(strokeCountAfterPinch, strokeCountBeforePinch, "Pinch gesture must not create an accidental freehand stroke");
+    checks.push("mobile-viewport:two-finger-pinch-zooms-without-drawing");
+    console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: "after-mobile-pinch" }));
+    await cdp.detach();
+  } else {
+    // Playwright CDP touch injection is Chromium-only. WebKit still validates
+    // the same mobile viewport, editor layout, attachments and persistence.
+    console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: "webkit-mobile-layout-checked; cdp-pinch-not-supported" }));
+    checks.push("mobile-viewport:webkit-responsive-layout-checked");
+  }
 
   // Force a tiny reported quota and verify upload preflight rejects new data without removing existing attachments.
   const attachmentCountBeforeQuotaCheck = await page.locator(".input-attachment").count();
@@ -1605,22 +1612,38 @@ try {
       const transaction = db.transaction(["workspaces", "assets"], "readonly");
       const workspacesRequest = transaction.objectStore("workspaces").getAll();
       const assetsRequest = transaction.objectStore("assets").getAll();
-      transaction.oncomplete = () => {
+      transaction.oncomplete = async () => {
         const documents = workspacesRequest.result.map(document => ({
           metadata: document.metadata,
           revision: document.revision,
           items: document.items,
           assetIds: document.assets.map(asset => asset.id).sort()
         }));
-        const assets = assetsRequest.result.map(asset => ({
-          id: asset.id,
-          fileName: asset.fileName,
-          mimeType: asset.mimeType,
-          size: asset.blob.size,
-          type: asset.blob.type
-        })).sort((a, b) => a.id.localeCompare(b.id));
-        db.close();
-        resolve({ documents, assets });
+        try {
+          const opfsDirectory = assetsRequest.result.some(asset => asset.storage === "opfs")
+            ? await (await navigator.storage.getDirectory()).getDirectoryHandle("civil-input-assets")
+            : null;
+          const assets = await Promise.all(assetsRequest.result.map(async asset => {
+            let source = asset.blob;
+            if (asset.storage === "opfs") {
+              if (!opfsDirectory) throw new Error(`OPFS directory unavailable for ${asset.fileName}`);
+              source = await (await opfsDirectory.getFileHandle(encodeURIComponent(asset.id))).getFile();
+            }
+            if (!(source instanceof Blob)) throw new Error(`Stored bytes missing for ${asset.fileName}`);
+            return {
+              id: asset.id,
+              fileName: asset.fileName,
+              mimeType: asset.mimeType,
+              size: source.size,
+              type: source.type
+            };
+          }));
+          db.close();
+          resolve({ documents, assets: assets.sort((a, b) => a.id.localeCompare(b.id)) });
+        } catch (error) {
+          db.close();
+          reject(error);
+        }
       };
       transaction.onerror = () => { db.close(); reject(transaction.error); };
       transaction.onabort = () => { db.close(); reject(transaction.error); };
