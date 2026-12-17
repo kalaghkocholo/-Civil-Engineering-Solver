@@ -492,7 +492,7 @@ export async function saveInputWorkspaceAny(
       }
 
       const existingBlob = existing ? await readStoredInputAssetBlob(existing) : undefined;
-      if (existingBlob && incomingBlob && existingBlob !== incomingBlob) {
+      if (existing && existingBlob && incomingBlob && existingBlob !== incomingBlob) {
         await traceInputStorageAwait("asset.verify-existing-idb-content", () => assertSameInputAssetContent(incomingBlob, existing), { assetIndex: document.assets.indexOf(asset), bytes: incomingBlob.size });
       }
       const blob = incomingBlob ?? existingBlob;
