@@ -45,6 +45,7 @@ export function eraseStrokeSegments(
   const stepLength = Math.max(1, Math.min(4, radius * 0.35));
   const runs: InputStrokePoint[][] = [];
   let current: InputStrokePoint[] = [];
+  let touched = false;
 
   const append = (point: InputStrokePoint) => {
     const previous = current[current.length - 1];
@@ -63,10 +64,10 @@ export function eraseStrokeSegments(
     for (let sample = 0; sample <= steps; sample += 1) {
       if (index > 1 && sample === 0) continue;
       const point = interpolatePoint(start, end, sample / steps);
-      if (distancePointToPath(point, eraserPath) <= radius) finishRun();
+      if (distancePointToPath(point, eraserPath) <= radius) { touched = true; finishRun(); }
       else append(point);
     }
   }
   finishRun();
-  return runs;
+  return touched ? runs : [points.map(point => ({ ...point }))];
 }
