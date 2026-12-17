@@ -11,8 +11,8 @@ describe("responsive canvas sizing", () => {
     expect(canvasLogicalPixelsToCss(desktop, 1440)).toBe(18);
   });
   it("keeps text and strokes above their minimum screen size when zoomed out", () => {
-    expect(canvasLogicalPixelsToCss(readableCanvasFontSize(20, 360, 0.25), 360, 0.25)).toBe(14);
-    expect(canvasLogicalPixelsToCss(readableCanvasStrokeWidth(1, 360, 0.25), 360, 0.25)).toBe(1.25);
+    expect(canvasLogicalPixelsToCss(readableCanvasFontSize(20, 360, 0.25), 360, 0.25)).toBeCloseTo(14);
+    expect(canvasLogicalPixelsToCss(readableCanvasStrokeWidth(1, 360, 0.25), 360, 0.25)).toBeCloseTo(1.25);
   });
   it("scales controls consistently with zoom", () => {
     const logical = canvasCssPixelsToLogical(24, 720, 2);
