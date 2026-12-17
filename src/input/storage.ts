@@ -507,8 +507,8 @@ export async function saveInputWorkspaceAny(
       try {
         storedInOpfs = await traceInputStorageAwait("asset.write-opfs-total", () => writeOpfsAsset(asset.id, blob), { assetIndex: document.assets.indexOf(asset), assetCount: document.assets.length, bytes: blob.size });
       } catch {
-        // OPFS may be unavailable or full. Fall back to IndexedDB Blob storage.
-        // The fallback is still valid and preserves the original bytes.
+        // OPFS may be unavailable or full. Fall back to an IndexedDB ArrayBuffer
+        // payload, which avoids WebKit's Blob/File structured-clone failure.
         storedInOpfs = false;
       }
       // Keep an unchanged legacy/IndexedDB asset in place when OPFS is
@@ -573,7 +573,7 @@ export async function saveInputWorkspaceAny(
           workspacePut.onerror = () => traceInputStorageEvent("idb.commit.put-workspace", "error", { errorName: workspacePut.error?.name ?? "UnknownError", errorMessage: workspacePut.error?.message ?? "" });
           for (const [assetIndex, record] of recordsToWrite.entries()) {
             const assetPut = assetStore.put(record);
-            traceInputStorageEvent("idb.commit.put-asset", "start", { assetIndex, bytes: record.blob?.size ?? null, storage: record.storage, hasBlob: Boolean(record.blob) });
+            traceInputStorageEvent("idb.commit.put-asset", "start", { assetIndex, bytes: record.bytes?.byteLength ?? record.blob?.size ?? null, storage: record.storage, hasBlob: Boolean(record.blob), hasBytes: Boolean(record.bytes) });
             assetPut.onsuccess = () => traceInputStorageEvent("idb.commit.put-asset", "complete", { assetIndex });
             assetPut.onerror = () => traceInputStorageEvent("idb.commit.put-asset", "error", { assetIndex, errorName: assetPut.error?.name ?? "UnknownError", errorMessage: assetPut.error?.message ?? "" });
           }
