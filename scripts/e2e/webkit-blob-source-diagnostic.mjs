@@ -1,66 +1,162 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { webkit } from "playwright";
 
-const browser = await webkit.launch({ headless: true });
-const page = await browser.newPage();
 const baseUrl = process.env.BASE_URL ?? "http://127.0.0.1:4174";
+const browser = await webkit.launch({ headless: true });
+const persistentProfile = await mkdtemp(join(tmpdir(), "civil-webkit-persistent-"));
+const allResults = [];
 
-try {
-  await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
-  const results = await page.evaluate(async () => {
-    const sourceBytes = new TextEncoder().encode("%PDF-1.4\\n% input workspace browser test\\n");
-    const file = new File([sourceBytes], "fixture.pdf", { type: "application/pdf" });
-    const blob = new Blob([sourceBytes], { type: "application/pdf" });
-    const cases = [
-      { name: "picker-file", data: file, expectedBytes: sourceBytes.byteLength },
-      { name: "blob", data: blob, expectedBytes: sourceBytes.byteLength },
-      { name: "arraybuffer", data: sourceBytes.buffer.slice(0), expectedBytes: sourceBytes.byteLength },
-      { name: "uint8array", data: sourceBytes.slice(), expectedBytes: sourceBytes.byteLength },
-    ];
-    const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open("civil-webkit-blob-source-diagnostic", 1);
-      request.onupgradeneeded = () => request.result.createObjectStore("assets", { keyPath: "id" });
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    const results = [];
-    for (const testCase of cases) {
-      const writeResult = await new Promise(resolve => {
-        const tx = db.transaction("assets", "readwrite");
-        const request = tx.objectStore("assets").put({
-          id: testCase.name, data: testCase.data, expectedBytes: testCase.expectedBytes,
-        });
-        let requestError = null;
-        request.onerror = () => { requestError = { name: request.error?.name, message: request.error?.message }; };
-        tx.oncomplete = () => resolve({ transaction: "complete", requestError });
-        tx.onabort = () => resolve({ transaction: "abort", requestError: requestError ?? { name: tx.error?.name, message: tx.error?.message } });
-        tx.onerror = () => {};
+async function diagnoseContext(context, contextMode) {
+  const page = await context.newPage();
+  try {
+    await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
+    const results = await page.evaluate(async () => {
+      const sourceBytes = new TextEncoder().encode("%PDF-1.4\\n% input workspace browser test\\n");
+      const file = new File([sourceBytes], "fixture.pdf", {
+        type: "application/pdf",
+        lastModified: 1_765_900_000_000,
       });
-      let readback = null;
-      if (writeResult.transaction === "complete") {
-        readback = await new Promise(resolve => {
-          const tx = db.transaction("assets", "readonly");
-          const request = tx.objectStore("assets").get(testCase.name);
-          request.onsuccess = () => {
-            const value = request.result?.data;
-            const byteLength = value instanceof Blob ? value.size
-              : value instanceof ArrayBuffer ? value.byteLength
-              : ArrayBuffer.isView(value) ? value.byteLength
-              : null;
-            resolve({ found: Boolean(request.result), constructor: value?.constructor?.name ?? null, byteLength });
+      const blob = new Blob([sourceBytes], { type: "application/pdf" });
+      let opfsStatus;
+      try {
+        const root = await navigator.storage.getDirectory();
+        const probeName = "civil-opfs-session-probe";
+        const probe = await root.getDirectoryHandle(probeName, { create: true });
+        await probe.getFileHandle("probe.bin", { create: true });
+        await root.removeEntry(probeName, { recursive: true });
+        opfsStatus = "available";
+      } catch (error) {
+        opfsStatus = {
+          errorName: error?.name ?? "Error",
+          errorMessage: error?.message ?? String(error),
+        };
+      }
+
+      let persistenceStatus = null;
+      try {
+        persistenceStatus = typeof navigator.storage.persisted === "function"
+          ? await navigator.storage.persisted()
+          : "unsupported";
+      } catch (error) {
+        persistenceStatus = { errorName: error?.name ?? "Error", message: error?.message ?? String(error) };
+      }
+
+      const cases = [
+        { name: "legacy-file", data: file, expectedBytes: sourceBytes.byteLength },
+        { name: "legacy-blob", data: blob, expectedBytes: sourceBytes.byteLength },
+        { name: "arraybuffer", data: sourceBytes.buffer.slice(0), expectedBytes: sourceBytes.byteLength },
+        { name: "uint8array", data: sourceBytes.slice(), expectedBytes: sourceBytes.byteLength },
+      ];
+      // Match the application fallback: all asynchronous conversion happens
+      // before opening the IndexedDB transaction.
+      const bytes = await file.arrayBuffer();
+      const envelope = {
+        id: "arraybuffer-envelope",
+        bytes,
+        fileName: file.name,
+        mimeType: file.type,
+        lastModified: file.lastModified,
+      };
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open("civil-webkit-blob-source-diagnostic", 1);
+        request.onupgradeneeded = () => request.result.createObjectStore("assets", { keyPath: "id" });
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+
+      async function writeAndRead(id, data) {
+        const writeResult = await new Promise(resolve => {
+          const tx = db.transaction("assets", "readwrite");
+          const request = tx.objectStore("assets").put({ id, data });
+          let requestError = null;
+          request.onerror = () => {
+            requestError = { name: request.error?.name, message: request.error?.message };
           };
-          request.onerror = () => resolve({ error: request.error?.message ?? "read failed" });
+          tx.oncomplete = () => resolve({ transaction: "complete", requestError });
+          tx.onabort = () => resolve({
+            transaction: "abort",
+            requestError: requestError ?? { name: tx.error?.name, message: tx.error?.message },
+          });
+          tx.onerror = () => {};
+        });
+        let readback = null;
+        if (writeResult.transaction === "complete") {
+          readback = await new Promise(resolve => {
+            const tx = db.transaction("assets", "readonly");
+            const request = tx.objectStore("assets").get(id);
+            request.onsuccess = () => {
+              const value = request.result?.data;
+              const byteLength = value instanceof Blob ? value.size
+                : value instanceof ArrayBuffer ? value.byteLength
+                : ArrayBuffer.isView(value) ? value.byteLength
+                : value?.bytes instanceof ArrayBuffer ? value.bytes.byteLength
+                : null;
+              readback = value;
+              resolve({
+                found: Boolean(request.result),
+                constructor: value?.constructor?.name ?? null,
+                byteLength,
+                fileName: value?.fileName ?? value?.name ?? null,
+                mimeType: value?.mimeType ?? value?.type ?? null,
+                lastModified: value?.lastModified ?? null,
+              });
+            };
+            request.onerror = () => resolve({ error: request.error?.message ?? "read failed" });
+          });
+        }
+        return { ...writeResult, readback };
+      }
+
+      const results = [];
+      for (const testCase of cases) {
+        const result = await writeAndRead(testCase.name, testCase.data);
+        results.push({
+          name: testCase.name,
+          inputConstructor: testCase.data.constructor?.name,
+          expectedBytes: testCase.expectedBytes,
+          ...result,
         });
       }
-      results.push({ name: testCase.name, inputConstructor: testCase.data.constructor?.name, expectedBytes: testCase.expectedBytes, ...writeResult, readback });
-    }
-    db.close();
-    return results;
-  });
-  console.log("WEBKIT_BLOB_SOURCE_DIAGNOSTIC " + JSON.stringify(results));
+      const envelopeResult = await writeAndRead("arraybuffer-envelope", envelope);
+      results.push({
+        name: "arraybuffer-envelope",
+        inputConstructor: "File -> ArrayBuffer record",
+        expectedBytes: sourceBytes.byteLength,
+        ...envelopeResult,
+      });
+      db.close();
+      return { opfsStatus, persistenceStatus, results };
+    });
+    allResults.push({ contextMode, ...results });
+  } finally {
+    await page.close();
+  }
+}
+
+try {
+  const ephemeralContext = await browser.newContext();
+  try {
+    await diagnoseContext(ephemeralContext, "isolated-browser-context");
+  } finally {
+    await ephemeralContext.close();
+  }
+
+  const persistentContext = await webkit.launchPersistentContext(persistentProfile, { headless: true });
+  try {
+    await diagnoseContext(persistentContext, "persistent-profile-context");
+  } finally {
+    await persistentContext.close();
+  }
+  console.log("WEBKIT_BLOB_SOURCE_DIAGNOSTIC " + JSON.stringify(allResults));
 } catch (error) {
   console.log("WEBKIT_BLOB_SOURCE_DIAGNOSTIC_ERROR " + JSON.stringify({
-    name: error?.name ?? "Error", message: error?.message ?? String(error),
+    name: error?.name ?? "Error",
+    message: error?.message ?? String(error),
   }));
+  process.exitCode = 1;
 } finally {
   await browser.close();
+  await rm(persistentProfile, { recursive: true, force: true });
 }
