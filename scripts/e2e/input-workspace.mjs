@@ -6,6 +6,10 @@ const browserName = process.env.PLAYWRIGHT_BROWSER === "webkit" ? "webkit" : "ch
 const browserType = browserName === "webkit" ? webkit : chromium;
 const browser = await browserType.launch({ headless: true });
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+// Bound locator/action waits so a missing UI response produces a useful failure
+// instead of occupying the entire GitHub Actions job indefinitely.
+context.setDefaultTimeout(15000);
+context.setDefaultNavigationTimeout(90000);
 const page = await context.newPage();
 const pageErrors = [];
 const consoleErrors = [];
@@ -1332,10 +1336,18 @@ try {
     browserGeometry
   }));
   // Use the real pointer path; do not bypass Playwright's hit-target checks.
-  await imagePreview.click();
+  console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: "before-image-pointer-click", imageItemId: await imageGroup.getAttribute("data-item-id") }));
+  await imagePreview.click({ timeout: 10000 });
   const selectedImageId = await imageGroup.getAttribute("data-item-id");
   const resizeHandle = page.locator("svg.input-canvas [data-resize-handle]");
-  await resizeHandle.waitFor({ state: "visible" });
+  console.log("INPUT_E2E_STAGE", JSON.stringify({
+    stage: "after-image-pointer-click",
+    selectedImageId,
+    resizeHandleCount: await resizeHandle.count(),
+    selectedClass: await imageGroup.getAttribute("class")
+  }));
+  await resizeHandle.waitFor({ state: "visible", timeout: 10000 });
+  console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: "resize-handle-visible", itemId: await resizeHandle.getAttribute("data-item-id") }));
   const outline = page.locator("svg.input-canvas [data-resize-outline]");
   assert.equal(await resizeHandle.getAttribute("data-item-id"), selectedImageId, "Resize handle must belong to the requested image, not an overlapping attachment");
   const originalWidth = Number(await outline.getAttribute("width"));
