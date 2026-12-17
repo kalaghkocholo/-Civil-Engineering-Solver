@@ -117,6 +117,54 @@ try {
     return info;
   });
 
+  await runCase("indexeddb-delete-reinsert-retained-vs-snapshotted-blob", async () => {
+    const info = await page.evaluate(async () => {
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open("civil-blob-lifecycle-diagnostic", 1);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const transaction = (mode, action) => new Promise((resolve, reject) => {
+        const tx = db.transaction("assets", mode);
+        action(tx.objectStore("assets"));
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+      const readRecord = key => new Promise((resolve, reject) => {
+        const tx = db.transaction("assets", "readonly");
+        const request = tx.objectStore("assets").get(key);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const source = new Blob([new Uint8Array(60062).fill(91)]);
+      await transaction("readwrite", store => store.put({ id: "retained-source", blob: source }));
+      const loaded = (await readRecord("retained-source")).blob;
+      const snapshot = new Blob([await loaded.arrayBuffer()], { type: loaded.type });
+      await transaction("readwrite", store => store.delete("retained-source"));
+      const readSafely = async blob => {
+        try {
+          const bytes = await blob.arrayBuffer();
+          return { ok: true, size: blob.size, byteLength: bytes.byteLength };
+        } catch (error) {
+          return { ok: false, size: blob.size, error: error.name + ": " + error.message };
+        }
+      };
+      const retainedAfterDelete = await readSafely(loaded);
+      await transaction("readwrite", store => {
+        store.put({ id: "reinsert-retained", blob: loaded });
+        store.put({ id: "reinsert-snapshot", blob: snapshot });
+      });
+      const retainedRecord = (await readRecord("reinsert-retained")).blob;
+      const snapshotRecord = (await readRecord("reinsert-snapshot")).blob;
+      const reinsertedRetained = await readSafely(retainedRecord);
+      const reinsertedSnapshot = await readSafely(snapshotRecord);
+      db.close();
+      return { retainedAfterDelete, reinsertedRetained, reinsertedSnapshot };
+    });
+    return info;
+  });
+
   await runCase("object-url-fetch-after-indexeddb-read", async () => {
     const info = await page.evaluate(async () => {
       const db = await new Promise((resolve, reject) => {
