@@ -1105,7 +1105,7 @@ try {
     mimeType: "image/png",
     buffer: Buffer.from(largeImageDataUrl.split(",")[1], "base64")
   };
-  await page.locator('input[type="file"]').nth(1).setInputFiles(image);
+  await page.locator('input[type="file"][multiple]:not([accept])').setInputFiles(image);
   await page.locator(".input-attachment-meta strong").filter({ hasText: "نقشه-سازه.png" }).waitFor({ state: "visible" });
   const canvasImage = page.locator("svg.input-canvas image").first();
   await page.waitForFunction(() => {
@@ -1207,7 +1207,7 @@ try {
   await page.locator("svg.input-canvas g[data-item-id] path").last().waitFor({ state: "visible" });
   await waitForLocalSave();
 
-  await page.locator('input[type="file"]').nth(0).setInputFiles({
+  await page.locator('input[type="file"][multiple]:not([accept])').setInputFiles({
     name: "پس-از-حذف.txt",
     mimeType: "text/plain",
     buffer: Buffer.from("new source after deleting a middle canvas item")
@@ -1464,7 +1464,7 @@ try {
       value: async () => ({ usage: 1024, quota: 1024 })
     });
   });
-  await page.locator('input[type="file"]').nth(0).setInputFiles({
+  await page.locator('input[type="file"][multiple]:not([accept])').setInputFiles({
     name: "oversized-by-quota.txt",
     mimeType: "text/plain",
     buffer: Buffer.from("must not be attached")
