@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
 
-const baseUrl = process.env.BASE_URL ?? "http://127.0.0.1:4174";
+const baseUrlValue = new URL(process.env.BASE_URL ?? "http://127.0.0.1:4174");
+baseUrlValue.searchParams.set("inputStorageTrace", "1");
+const baseUrl = baseUrlValue.toString();
 const browserName = process.env.PLAYWRIGHT_BROWSER === "webkit" ? "webkit" : "chromium";
 const browserType = browserName === "webkit" ? webkit : chromium;
 const browser = await browserType.launch({ headless: true });
@@ -23,6 +25,7 @@ const context = await createTestContext({ viewport: { width: 1440, height: 1000 
 const page = await context.newPage();
 const pageErrors = [];
 const consoleErrors = [];
+const storageTraceMessages = [];
 const failedRequests = [];
 const checks = [];
 const skipped = [];
@@ -32,7 +35,9 @@ let diagnosticPage = page;
 function observePage(target, label) {
   target.on("pageerror", error => pageErrors.push(label + ": " + error.message));
   target.on("console", message => {
-    if (message.type() === "error") consoleErrors.push(label + ": " + message.text());
+    const text = message.text();
+    if (text.includes("[civil-input-storage-trace]")) storageTraceMessages.push(label + ": " + text);
+    if (message.type() === "error") consoleErrors.push(label + ": " + text);
   });
   target.on("requestfailed", request => failedRequests.push(
     label + ": " + request.method() + " " + request.url() + " :: " + (request.failure()?.errorText ?? "unknown")
@@ -1759,6 +1764,8 @@ try {
   await page.locator('button[title="افزودن متن"]').waitFor({ state: "visible" });
   checks.push("mobile-input:toolbar-visible");
 
+  assert.ok(storageTraceMessages.length > 0, "Storage tracing was enabled but no save-stage events were captured");
+  checks.push("storage:stage-timing-trace-captured");
   assert.deepEqual(pageErrors, [], "Uncaught browser exceptions were observed");
   assert.deepEqual(consoleErrors, [], "Browser console errors were observed");
   assert.deepEqual(failedRequests, [], "Failed browser requests were observed");
@@ -1769,6 +1776,7 @@ try {
     httpStatus: response?.status(),
     checks,
     skipped,
+    storageTraceMessages,
     mobileViewport: { width: 390, height: 844 },
     pageErrors,
     consoleErrors,
