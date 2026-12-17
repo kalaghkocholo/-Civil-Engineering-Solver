@@ -5,7 +5,14 @@ const page = await browser.newPage();
 const results = [];
 
 try {
-  await page.setContent('<!doctype html><input id="upload" type="file">');
+  const baseUrl = process.env.BASE_URL ?? "http://127.0.0.1:4174";
+  await page.goto(baseUrl, { waitUntil: "domcontentloaded" });
+  await page.evaluate(() => {
+    const input = document.createElement("input");
+    input.id = "upload";
+    input.type = "file";
+    document.body.append(input);
+  });
   await page.locator("#upload").setInputFiles({
     name: "fixture.pdf",
     mimeType: "application/pdf",
