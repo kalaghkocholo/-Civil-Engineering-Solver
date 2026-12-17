@@ -25,7 +25,8 @@ async function diagnoseContext(context, contextMode) {
         const probeName = "civil-opfs-session-probe";
         const probe = await root.getDirectoryHandle(probeName, { create: true });
         await probe.getFileHandle("probe.bin", { create: true });
-        await root.removeEntry(probeName, { recursive: true });
+        await probe.removeEntry("probe.bin");
+        await root.removeEntry(probeName);
         opfsStatus = "available";
       } catch (error) {
         opfsStatus = {
