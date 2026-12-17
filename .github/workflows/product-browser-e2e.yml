@@ -8,6 +8,7 @@ on:
       - "scripts/e2e/product-smoke.mjs"
       - "scripts/e2e/input-workspace.mjs"
       - "scripts/e2e/blob-lifecycle-diagnostic.mjs"
+      - "scripts/e2e/webkit-blob-source-diagnostic.mjs"
       - "scripts/e2e/storage-v2-transaction.html"
       - "scripts/e2e/storage-v2-transaction.ts"
       - "scripts/e2e/storage-v2-transaction.mjs"
@@ -100,6 +101,11 @@ jobs:
         if: always() && steps.preview.outcome == 'success' && steps.webkit_deps.outcome == 'success'
         id: webkit_browser
         run: npx playwright install webkit
+      - name: Diagnose WebKit IndexedDB Blob source types
+        if: always() && steps.webkit_browser.outcome == 'success'
+        env:
+          BASE_URL: http://127.0.0.1:4174
+        run: node scripts/e2e/webkit-blob-source-diagnostic.mjs
       - name: Run freeform input browser checks in WebKit
         if: always() && steps.preview.outcome == 'success' && steps.webkit_browser.outcome == 'success'
         timeout-minutes: 8
