@@ -1341,18 +1341,60 @@ try {
     imageItemId: await imageGroup.getAttribute("data-item-id"),
     browserGeometry
   }));
-  // Use the real pointer path; do not bypass Playwright's hit-target checks.
-  console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: "before-image-pointer-click", imageItemId: await imageGroup.getAttribute("data-item-id") }));
-  await imagePreview.click({ timeout: 10000 });
-  const selectedImageId = await imageGroup.getAttribute("data-item-id");
+  // Preserve the real browser pointer path, but split it into bounded actions.
+  // This identifies whether the renderer stalls on move, pointerdown, pointerup,
+  // or React's selection/resize-handle render.
+  await page.evaluate(() => {
+    const svg = document.querySelector("svg.input-canvas");
+    window.__civilImagePointerTrace = [];
+    for (const type of ["pointermove", "pointerdown", "gotpointercapture", "pointerup", "lostpointercapture", "click"]) {
+      svg?.addEventListener(type, event => {
+        const target = event.target instanceof Element ? event.target : null;
+        window.__civilImagePointerTrace.push({
+          type,
+          target: target?.tagName.toLowerCase() ?? null,
+          itemId: target?.closest("[data-item-id]")?.getAttribute("data-item-id") ?? null,
+          pointerId: "pointerId" in event ? event.pointerId : null,
+          isPrimary: "isPrimary" in event ? event.isPrimary : null
+        });
+      }, true);
+    }
+  });
+  const bounded = async (label, operation, timeoutMs = 8000) => {
+    let timer;
+    try {
+      return await Promise.race([
+        operation,
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error(`Timed out after ${timeoutMs}ms at ${label}`)), timeoutMs);
+        })
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: "before-image-pointer-move", imageItemId: await imageGroup.getAttribute("data-item-id"), intendedClickPoint }));
+  await bounded("image-pointer-move", page.mouse.move(intendedClickPoint.x, intendedClickPoint.y));
+  console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: "before-image-pointer-down" }));
+  await bounded("image-pointer-down", page.mouse.down());
+  console.log("INPUT_E2E_STAGE", JSON.stringify({
+    stage: "after-image-pointer-down",
+    pointerTrace: await bounded("read-pointer-trace-after-down", page.evaluate(() => window.__civilImagePointerTrace), 3000)
+  }));
+  await bounded("image-pointer-up", page.mouse.up());
+  console.log("INPUT_E2E_STAGE", JSON.stringify({
+    stage: "after-image-pointer-up",
+    pointerTrace: await bounded("read-pointer-trace-after-up", page.evaluate(() => window.__civilImagePointerTrace), 3000)
+  }));
+  const selectedImageId = await bounded("read-selected-image-id", imageGroup.getAttribute("data-item-id"));
   const resizeHandle = page.locator("svg.input-canvas [data-resize-handle]");
   console.log("INPUT_E2E_STAGE", JSON.stringify({
-    stage: "after-image-pointer-click",
+    stage: "after-image-pointer-sequence",
     selectedImageId,
-    resizeHandleCount: await resizeHandle.count(),
-    selectedClass: await imageGroup.getAttribute("class")
+    resizeHandleCount: await bounded("count-resize-handles", resizeHandle.count()),
+    selectedClass: await bounded("read-selected-image-class", imageGroup.getAttribute("class"))
   }));
-  await resizeHandle.waitFor({ state: "visible", timeout: 10000 });
+  await bounded("wait-for-image-resize-handle", resizeHandle.waitFor({ state: "visible", timeout: 10000 }), 12000);
   console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: "resize-handle-visible", itemId: await resizeHandle.getAttribute("data-item-id") }));
   const outline = page.locator("svg.input-canvas [data-resize-outline]");
   assert.equal(await resizeHandle.getAttribute("data-item-id"), selectedImageId, "Resize handle must belong to the requested image, not an overlapping attachment");
