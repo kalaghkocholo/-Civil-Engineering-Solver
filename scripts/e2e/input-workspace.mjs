@@ -629,7 +629,9 @@ try {
   for (const [x, y] of [[0.12, 0.15], [0.82, 0.16], [0.78, 0.82], [0.16, 0.78]]) {
     await v2Page.mouse.click(sourceBounds.x + sourceBounds.width * x, sourceBounds.y + sourceBounds.height * y);
   }
-  const sourceRegionSaveButton = v2Page.getByRole("button", { name: "ذخیره ناحیه جدید" });
+  const sourceRegionSaveButton = v2Page
+    .getByRole("region", { name: "مدیریت ناحیه‌های منبع", exact: true })
+    .getByRole("button", { name: "ذخیره ناحیه جدید", exact: true });
   assert.equal(
     await sourceCanvas.locator("[data-source-region-vertex]").count(),
     4,
