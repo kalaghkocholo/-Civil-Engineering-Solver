@@ -21,6 +21,45 @@ type EraserPathIndex = {
 
 const eraserPathIndexCache = new WeakMap<readonly Point[], Map<number, EraserPathIndex>>();
 
+type PointBounds = { minX: number; minY: number; maxX: number; maxY: number };
+const strokeBoundsCache = new WeakMap<readonly InputStrokePoint[], PointBounds>();
+const eraserBoundsCache = new WeakMap<readonly Point[], PointBounds>();
+
+function boundsOfPoints(points: readonly Point[]): PointBounds {
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  for (const point of points) {
+    minX = Math.min(minX, point.x); minY = Math.min(minY, point.y);
+    maxX = Math.max(maxX, point.x); maxY = Math.max(maxY, point.y);
+  }
+  return { minX, minY, maxX, maxY };
+}
+
+function getStrokeBounds(points: readonly InputStrokePoint[]): PointBounds {
+  let bounds = strokeBoundsCache.get(points);
+  if (!bounds) {
+    bounds = boundsOfPoints(points);
+    strokeBoundsCache.set(points, bounds);
+  }
+  return bounds;
+}
+
+function getEraserBounds(points: readonly Point[]): PointBounds {
+  let bounds = eraserBoundsCache.get(points);
+  if (!bounds) {
+    bounds = boundsOfPoints(points);
+    eraserBoundsCache.set(points, bounds);
+  }
+  return bounds;
+}
+
+function boundsOverlapWithRadius(stroke: PointBounds, eraser: PointBounds, radius: number): boolean {
+  return stroke.minX <= eraser.maxX + radius && stroke.maxX >= eraser.minX - radius
+    && stroke.minY <= eraser.maxY + radius && stroke.maxY >= eraser.minY - radius;
+}
+
 function buildEraserPathIndex(path: readonly Point[], radius: number): EraserPathIndex {
   const cellSize = Math.max(8, radius * 2);
   const buckets = new Map<number, Map<number, EraserSegment[]>>();
@@ -95,6 +134,11 @@ export function eraseStrokeSegments(
 ): InputStrokePoint[][] {
   if (points.length < 2 || eraserPath.length === 0 || !Number.isFinite(radius) || radius <= 0) {
     return [points.map(point => ({ ...point }))];
+  }
+  // Most strokes are far from the active eraser. Cached bounds let the live
+  // preview skip their point sampling entirely; unchanged immutable points are reused.
+  if (!boundsOverlapWithRadius(getStrokeBounds(points), getEraserBounds(eraserPath), radius)) {
+    return [points as InputStrokePoint[]];
   }
 
   const stepLength = Math.max(1, Math.min(4, radius * 0.35));
