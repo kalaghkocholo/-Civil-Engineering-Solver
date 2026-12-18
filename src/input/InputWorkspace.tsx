@@ -2073,7 +2073,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           <button className={tool === "draw" ? "selected" : ""} onClick={() => setTool("draw")} title="قلم آزاد"><PenLine size={17} /><span>قلم</span></button>
           <button className={tool === "erase" ? "selected" : ""} onClick={() => setTool("erase")} title="پاک‌کن تکه‌ای"><Eraser size={17} /><span>پاک‌کن</span></button>
           <button className={tool === "text" ? "selected" : ""} onClick={() => setTool("text")} title="افزودن متن"><Type size={17} /><span>متن</span></button>
-          <button data-testid="input-tool-select" aria-pressed={tool === "select"} className={tool === "select" ? "selected" : ""} onClick={() => setTool("select")} title="انتخاب، ویرایش و جابه‌جایی جزء"><MousePointer2 size={17} /><span>انتخابگر</span></button>
+          <button data-testid="input-tool-select" aria-pressed={tool === "select"} className={tool === "select" ? "selected" : ""} onClick={() => setTool("select")} title="انتخاب، ویرایش و جابه‌جایی جزء"><MousePointer2 size={17} /><span>انتخاب</span></button>
           <button className={tool === "pan" ? "selected" : ""} onClick={() => setTool("pan")} title="جابجایی صفحه"><Move size={17} /><span>صفحه</span></button>
         </div>
         <div className="input-tool-group">
