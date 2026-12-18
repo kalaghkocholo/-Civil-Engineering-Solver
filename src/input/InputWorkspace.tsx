@@ -1661,7 +1661,6 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       setLiveEraserPath([]);
       const radius = canvasCssPixelsToLogical(12, canvasWidthPx, zoom);
       let changed = false;
-      let nextSequence = nextInputCanvasItemSequence(items);
       const nextItems: InputCanvasItem[] = [];
       for (const item of items) {
         if (item.kind !== "stroke") { nextItems.push(item); continue; }
@@ -1675,14 +1674,15 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         segments.forEach((points, index) => {
           if (points.length < 2) return;
           nextItems.push({ ...item, id: index === 0 ? item.id : makeId("stroke"),
-            sequence: index === 0 ? item.sequence : nextSequence++, points });
+            sequence: item.sequence, points });
         });
       }
       if (changed) {
         // Re-sequence every surviving item after erasing. New fragments can otherwise
         // collide with sequence values belonging to items processed later in the loop.
+        let nextSequence = nextInputCanvasItemSequence(items);
         nextItems.forEach((item, index) => {
-          nextItems[index] = { ...item, sequence: nextSequence + index };
+          nextItems[index] = { ...item, sequence: nextSequence++ };
         });
         revise(nextItems);
       }
