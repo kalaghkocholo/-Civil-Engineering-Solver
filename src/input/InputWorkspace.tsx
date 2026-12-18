@@ -2596,8 +2596,10 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
 
   if (editorState?.mode === "v2") {
     const v2Document = editorState.history.present;
+    const v2ItemById = new Map(v2Document.items.map(item => [item.id, item]));
+    const v2AssetById = new Map(v2Document.assets.map(asset => [asset.id, asset]));
     const displayItems = [...v2Document.zOrder].reverse()
-      .map(itemId => v2Document.items.find(item => item.id === itemId))
+      .map(itemId => v2ItemById.get(itemId))
       .filter((item): item is InputCanvasItem => item !== undefined);
     const activeGroup = v2Document.groups.find(group => group.id === v2SelectedGroupId) ?? v2Document.groups[0] ?? null;
     const activeMemberships = activeGroup
@@ -2676,7 +2678,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
                 </pattern>
               </defs>
               <rect x="0" y="0" width="1600" height="1000" fill="url(#input-v2-grid)" />
-              {v2Document.zOrder.map(itemId => v2Document.items.find(item => item.id === itemId)).filter((item): item is InputCanvasItem => item !== undefined).map(item => {
+              {v2Document.zOrder.map(itemId => v2ItemById.get(itemId)).filter((item): item is InputCanvasItem => item !== undefined).map(item => {
                 if (item.kind === "stroke") {
                   return <path key={item.id} data-v2-canvas-item={item.id} d={strokePath(item.points)} fill="none" stroke={item.color}
                     strokeWidth={item.width} strokeLinecap="round" strokeLinejoin="round" />;
@@ -2704,7 +2706,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
                     {geometry.circles.map((circle, index) => <circle key={index} {...circle} fill="none" stroke={item.color ?? "#e5c28a"} strokeWidth="3" />)}
                   </g>;
                 }
-                const asset = v2Document.assets.find(candidate => candidate.id === item.assetId);
+                const asset = v2AssetById.get(item.assetId);
                 const imageUrl = asset ? assetPreviewUrls.get(asset.id)?.url ?? assetUrls.get(asset.id) : undefined;
                 if (asset && (asset.mimeType.startsWith("image/") || asset.mimeType === "application/pdf") && imageUrl && !failedImagePreviewIds.has(asset.id)) {
                   return <g key={item.id} data-v2-canvas-item={item.id} transform={`translate(${item.position.x + item.size.width / 2} ${item.position.y + item.size.height / 2}) rotate(${item.rotationDeg}) translate(${-item.size.width / 2} ${-item.size.height / 2})`}>
