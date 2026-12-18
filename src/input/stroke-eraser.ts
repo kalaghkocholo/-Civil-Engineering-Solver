@@ -62,6 +62,7 @@ function boundsOverlapWithRadius(stroke: PointBounds, eraser: PointBounds, radiu
 
 function buildEraserPathIndex(path: readonly Point[], radius: number): EraserPathIndex {
   const cellSize = Math.max(8, radius * 2);
+  const radiusCells = Math.max(1, Math.ceil(radius / cellSize));
   const buckets = new Map<number, Map<number, EraserSegment[]>>();
   const addSegment = (cellX: number, cellY: number, segment: EraserSegment) => {
     let row = buckets.get(cellX);
@@ -70,16 +71,65 @@ function buildEraserPathIndex(path: readonly Point[], radius: number): EraserPat
     if (cell) cell.push(segment);
     else row.set(cellY, [segment]);
   };
+  const addExpandedCell = (
+    cellX: number,
+    cellY: number,
+    segment: EraserSegment,
+    visited: Set<string>,
+  ) => {
+    for (let offsetX = -radiusCells; offsetX <= radiusCells; offsetX += 1) {
+      for (let offsetY = -radiusCells; offsetY <= radiusCells; offsetY += 1) {
+        const targetX = cellX + offsetX;
+        const targetY = cellY + offsetY;
+        const key = `${targetX},${targetY}`;
+        if (visited.has(key)) continue;
+        visited.add(key);
+        addSegment(targetX, targetY, segment);
+      }
+    }
+  };
+
   for (let index = 1; index < path.length; index += 1) {
     const start = path[index - 1];
     const end = path[index];
     const segment = { start, end };
-    const minCellX = Math.floor((Math.min(start.x, end.x) - radius) / cellSize);
-    const maxCellX = Math.floor((Math.max(start.x, end.x) + radius) / cellSize);
-    const minCellY = Math.floor((Math.min(start.y, end.y) - radius) / cellSize);
-    const maxCellY = Math.floor((Math.max(start.y, end.y) + radius) / cellSize);
-    for (let cellX = minCellX; cellX <= maxCellX; cellX += 1) {
-      for (let cellY = minCellY; cellY <= maxCellY; cellY += 1) addSegment(cellX, cellY, segment);
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const stepX = Math.sign(dx);
+    const stepY = Math.sign(dy);
+    const deltaX = stepX === 0 ? Number.POSITIVE_INFINITY : cellSize / Math.abs(dx);
+    const deltaY = stepY === 0 ? Number.POSITIVE_INFINITY : cellSize / Math.abs(dy);
+    let cellX = Math.floor(start.x / cellSize);
+    let cellY = Math.floor(start.y / cellSize);
+    const endCellX = Math.floor(end.x / cellSize);
+    const endCellY = Math.floor(end.y / cellSize);
+    let maxX = stepX > 0
+      ? ((cellX + 1) * cellSize - start.x) / dx
+      : stepX < 0 ? (start.x - cellX * cellSize) / -dx : Number.POSITIVE_INFINITY;
+    let maxY = stepY > 0
+      ? ((cellY + 1) * cellSize - start.y) / dy
+      : stepY < 0 ? (start.y - cellY * cellSize) / -dy : Number.POSITIVE_INFINITY;
+    const visited = new Set<string>();
+
+    // Traverse only grid cells crossed by the segment, then include nearby
+    // cells touched by the eraser radius. This avoids filling the whole
+    // axis-aligned bounding rectangle for long diagonal paths.
+    addExpandedCell(cellX, cellY, segment, visited);
+    while (cellX !== endCellX || cellY !== endCellY) {
+      if (maxX < maxY) {
+        cellX += stepX;
+        maxX += deltaX;
+      } else if (maxY < maxX) {
+        cellY += stepY;
+        maxY += deltaY;
+      } else {
+        // At a grid corner, the radius expansion also covers both side cells.
+        cellX += stepX;
+        cellY += stepY;
+        maxX += deltaX;
+        maxY += deltaY;
+      }
+      addExpandedCell(cellX, cellY, segment, visited);
     }
   }
   return { radius, cellSize, singlePoint: path.length === 1 ? path[0] : undefined, buckets };
