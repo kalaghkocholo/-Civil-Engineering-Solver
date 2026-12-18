@@ -116,6 +116,31 @@ function moveCanvasItem(item: InputCanvasItem, dx: number, dy: number): InputCan
   return { ...item, position: { x: item.position.x + dx, y: item.position.y + dy } };
 }
 
+function getSelectionBounds(item: InputCanvasItem): { x: number; y: number; width: number; height: number } {
+  if (item.kind === "stroke") {
+    const xs = item.points.map(point => point.x);
+    const ys = item.points.map(point => point.y);
+    const padding = Math.max(7, item.width / 2 + 4);
+    const minX = Math.min(...xs);
+    const minY = Math.min(...ys);
+    const maxX = Math.max(...xs);
+    const maxY = Math.max(...ys);
+    return { x: minX - padding, y: minY - padding, width: Math.max(1, maxX - minX) + padding * 2, height: Math.max(1, maxY - minY) + padding * 2 };
+  }
+  if (item.kind === "text") {
+    const fontSize = item.fontSize ?? 28;
+    const width = Math.max(fontSize * 0.62 * Array.from(item.text).length, fontSize * 0.8);
+    const rtl = getTextDirection(item.text) === "rtl";
+    return {
+      x: item.position.x + (rtl ? -width - 7 : -7),
+      y: item.position.y - fontSize * 1.18,
+      width: width + 14,
+      height: fontSize * 1.55,
+    };
+  }
+  return { x: item.position.x, y: item.position.y, width: item.size.width, height: item.size.height };
+}
+
 function pointerKind(pointerType: string): InputStrokeItem["pointer"] {
   if (pointerType === "touch" || pointerType === "pen" || pointerType === "mouse") return pointerType;
   return "unknown";
@@ -152,6 +177,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [liveStroke, setLiveStroke] = useState<InputStrokeItem | null>(null);
+  const [liveEraserPath, setLiveEraserPath] = useState<Array<{ x: number; y: number }>>([]);
   const [textAnchor, setTextAnchor] = useState<{ x: number; y: number } | null>(null);
   const [textDraft, setTextDraft] = useState("");
   const [v2SelectedItemIds, setV2SelectedItemIds] = useState<string[]>([]);
@@ -232,6 +258,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const activeStrokeRef = useRef<ActiveStroke | null>(null);
   const activeEraserRef = useRef<ActiveEraser | null>(null);
   const liveStrokeFrameRef = useRef<number | null>(null);
+  const liveEraserFrameRef = useRef<number | null>(null);
   const panRef = useRef<{ pointerId: number; start: { x: number; y: number }; origin: { x: number; y: number } } | null>(null);
   const dragRef = useRef<{ pointerId: number; itemId: string; start: { x: number; y: number }; dx: number; dy: number } | null>(null);
   const pointerPositionsRef = useRef<Map<number, ViewportPoint>>(new Map());
@@ -618,6 +645,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
 
   useEffect(() => () => {
     if (liveStrokeFrameRef.current !== null) cancelAnimationFrame(liveStrokeFrameRef.current);
+    if (liveEraserFrameRef.current !== null) cancelAnimationFrame(liveEraserFrameRef.current);
     // The storage lifecycle effect below performs a final best-effort flush.
     // Do not discard the debounce timer here before that flush can inspect refs.
   }, []);
@@ -1193,6 +1221,18 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     });
   }
 
+  function scheduleLiveEraserRender() {
+    if (liveEraserFrameRef.current !== null) return;
+    const pointerId = activeEraserRef.current?.pointerId;
+    if (pointerId === undefined) return;
+    liveEraserFrameRef.current = requestAnimationFrame(() => {
+      liveEraserFrameRef.current = null;
+      const active = activeEraserRef.current;
+      if (!active || active.pointerId !== pointerId) return;
+      setLiveEraserPath([...active.points]);
+    });
+  }
+
   function handleCanvasWheel(event: ReactWheelEvent<SVGSVGElement>) {
     const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
     changeZoomAt(viewportPoint(event.clientX, event.clientY), zoom * factor);
@@ -1241,6 +1281,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         };
         activeStrokeRef.current = null;
         activeEraserRef.current = null;
+        if (liveEraserFrameRef.current !== null) cancelAnimationFrame(liveEraserFrameRef.current);
+        liveEraserFrameRef.current = null;
+        setLiveEraserPath([]);
         cancelLiveStrokeFrame();
         setLiveStroke(null);
         panRef.current = null;
@@ -1252,8 +1295,10 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       }
     }
     if (tool === "erase") {
-      const point = canvasPoint(event);
+      const point = tryCanvasPointFromClient(event.clientX, event.clientY);
+      if (!point) return;
       activeEraserRef.current = { pointerId: event.pointerId, points: [point] };
+      setLiveEraserPath([point]);
       return;
     }
     if (tool === "select") {
@@ -1382,9 +1427,13 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     }
     const eraser = activeEraserRef.current;
     if (eraser?.pointerId === event.pointerId) {
-      const point = canvasPoint(event);
+      const point = tryCanvasPointFromClient(event.clientX, event.clientY);
+      if (!point) return;
       const previous = eraser.points[eraser.points.length - 1];
-      if (Math.hypot(point.x - previous.x, point.y - previous.y) >= 1) eraser.points.push(point);
+      if (Math.hypot(point.x - previous.x, point.y - previous.y) >= 1) {
+        eraser.points.push(point);
+        scheduleLiveEraserRender();
+      }
       return;
     }
     const active = activeStrokeRef.current;
@@ -1454,7 +1503,15 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     }
     const eraser = activeEraserRef.current;
     if (eraser?.pointerId === event.pointerId) {
+      const finalPoint = tryCanvasPointFromClient(event.clientX, event.clientY);
+      const previousPoint = eraser.points[eraser.points.length - 1];
+      if (finalPoint && Math.hypot(finalPoint.x - previousPoint.x, finalPoint.y - previousPoint.y) >= 1) {
+        eraser.points.push(finalPoint);
+      }
       activeEraserRef.current = null;
+      if (liveEraserFrameRef.current !== null) cancelAnimationFrame(liveEraserFrameRef.current);
+      liveEraserFrameRef.current = null;
+      setLiveEraserPath([]);
       const radius = canvasCssPixelsToLogical(12, canvasWidthPx, zoom);
       let changed = false;
       const nextItems: InputCanvasItem[] = [];
@@ -2096,17 +2153,45 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
             <pattern id="input-grid-large" width="160" height="160" patternUnits="userSpaceOnUse"><rect width="160" height="160" fill="url(#input-grid-small)" /><path d="M 160 0 L 0 0 0 160" fill="none" stroke="#405663" strokeWidth="1.4" opacity=".5" /></pattern>
           </defs>
           <rect x="0" y="0" width={CANVAS_WIDTH} height={CANVAS_HEIGHT} fill="#111d27" />
-          <rect x="0" y="0" width={CANVAS_WIDTH} height={CANVAS_HEIGHT} fill="url(#input-grid-large)" />
           <g ref={contentRef} transform={`translate(${pan.x} ${pan.y}) scale(${zoom})`}>
+            <rect x="0" y="0" width={CANVAS_WIDTH} height={CANVAS_HEIGHT} fill="url(#input-grid-large)" />
             {items.map(item => {
               if (item.kind === "stroke") {
                 const preview = dragPreview?.itemId === item.id ? dragPreview : null;
                 const renderPoints = renderedStrokePoints.get(item.id) ?? item.points;
-                return <g key={item.id} data-item-id={item.id} className={selectedItemId === item.id ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}><path d={strokePath(renderPoints)} data-raw-point-count={item.points.length} data-render-point-count={renderPoints.length} fill="none" stroke={item.color} strokeWidth={readableCanvasStrokeWidth(item.width, canvasWidthPx, zoom)} strokeLinecap="round" strokeLinejoin="round" /><path d={strokePath(renderPoints)} fill="none" stroke="transparent" strokeWidth={Math.max(18, readableCanvasStrokeWidth(item.width, canvasWidthPx, zoom) + 14)} strokeLinecap="round" strokeLinejoin="round" pointerEvents="stroke" aria-label="ناحیه انتخاب خط" /></g>;
+                const eraserRadius = canvasCssPixelsToLogical(12, canvasWidthPx, zoom);
+                const visibleSegments = liveEraserPath.length > 0
+                  ? eraseStrokeSegments(item.points, liveEraserPath, eraserRadius)
+                  : [renderPoints];
+                const bounds = getSelectionBounds(item);
+                return (
+                  <g key={item.id} data-item-id={item.id} className={selectedItemId === item.id ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}>
+                    {visibleSegments.map((segment, segmentIndex) => {
+                      const visiblePoints = liveEraserPath.length > 0 ? simplifyStrokeForRendering(segment) : renderPoints;
+                      return (
+                        <g key={segmentIndex}>
+                          <path d={strokePath(visiblePoints)} data-raw-point-count={segment.length} data-render-point-count={visiblePoints.length}
+                            fill="none" stroke={item.color} strokeWidth={readableCanvasStrokeWidth(item.width, canvasWidthPx, zoom)}
+                            strokeLinecap="round" strokeLinejoin="round" />
+                          <path d={strokePath(visiblePoints)} fill="none" stroke="transparent"
+                            strokeWidth={Math.max(18, readableCanvasStrokeWidth(item.width, canvasWidthPx, zoom) + 14)}
+                            strokeLinecap="round" strokeLinejoin="round" pointerEvents="stroke" aria-label="ناحیه انتخاب خط" />
+                        </g>
+                      );
+                    })}
+                    {selectedItemId === item.id && <rect x={bounds.x} y={bounds.y} width={bounds.width} height={bounds.height}
+                      fill="none" stroke="#8fe0ce" strokeWidth={2 / zoom} strokeDasharray="9 6" pointerEvents="none" />}
+                  </g>
+                );
               }
               if (item.kind === "text") {
                 const preview = dragPreview?.itemId === item.id ? dragPreview : null;
-                return <g key={item.id} data-item-id={item.id} className={selectedItemId === item.id ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}><text x={item.position.x} y={item.position.y} fill={item.color ?? "#f3d9a5"} fontSize={readableCanvasFontSize(item.fontSize ?? canvasCssPixelsToLogical(18, canvasWidthPx), canvasWidthPx, zoom)} fontFamily="system-ui, sans-serif" direction={getTextDirection(item.text)} unicodeBidi="plaintext" textAnchor="start">{item.text}</text></g>;
+                const bounds = getSelectionBounds(item);
+                return <g key={item.id} data-item-id={item.id} className={selectedItemId === item.id ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}>
+                  <text x={item.position.x} y={item.position.y} fill={item.color ?? "#f3d9a5"} fontSize={readableCanvasFontSize(item.fontSize ?? canvasCssPixelsToLogical(18, canvasWidthPx), canvasWidthPx, zoom)} fontFamily="system-ui, sans-serif" direction={getTextDirection(item.text)} unicodeBidi="plaintext" textAnchor="start">{item.text}</text>
+                  {selectedItemId === item.id && <rect x={bounds.x} y={bounds.y} width={bounds.width} height={bounds.height}
+                    fill="none" stroke="#8fe0ce" strokeWidth={2 / zoom} strokeDasharray="9 6" pointerEvents="none" />}
+                </g>;
               }
               const asset = assetById.get(item.assetId);
               if (!asset) return null;
@@ -2139,6 +2224,14 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
               </g>;
             })()}
             {activeStroke && <path d={strokePath(simplifyStrokeForRendering(activeStroke.points))} fill="none" stroke={activeStroke.color} strokeWidth={readableCanvasStrokeWidth(activeStroke.width, canvasWidthPx, zoom)} strokeLinecap="round" strokeLinejoin="round" />}
+            {liveEraserPath.length > 0 && (() => {
+              const radius = canvasCssPixelsToLogical(12, canvasWidthPx, zoom);
+              const path = liveEraserPath.map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`).join(" ");
+              return <g pointerEvents="none">
+                <path d={path} fill="none" stroke="#e5c28a" strokeOpacity=".24" strokeWidth={radius * 2} strokeLinecap="round" strokeLinejoin="round" />
+                <path d={path} fill="none" stroke="#f1d8aa" strokeOpacity=".9" strokeWidth={1.5 / zoom} strokeDasharray="5 4" strokeLinecap="round" strokeLinejoin="round" />
+              </g>;
+            })()}
             {textAnchor && <g><circle cx={textAnchor.x} cy={textAnchor.y} r="9" fill="#e5c28a" stroke="#111d27" strokeWidth="3" /><path d={`M ${textAnchor.x} ${textAnchor.y} l 0 -42`} stroke="#e5c28a" strokeDasharray="5 5" strokeWidth="2" /></g>}
           </g>
         </svg>
