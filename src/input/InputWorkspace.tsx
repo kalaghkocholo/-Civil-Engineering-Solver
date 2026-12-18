@@ -2554,7 +2554,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
                   : [renderPoints];
                 const bounds = getSelectionBounds(item);
                 return (
-                  <g key={item.id} data-item-id={item.id} className={selectedItemId === item.id ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}>
+                  <g key={item.id} data-item-id={item.id} className={selectedItemIds.includes(item.id) ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}>
                     {visibleSegments.map((segment, segmentIndex) => {
                       const visiblePoints = liveEraserPath.length > 0 ? simplifyStrokeForRendering(segment) : renderPoints;
                       return (
@@ -2568,17 +2568,17 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
                         </g>
                       );
                     })}
-                    {selectedItemId === item.id && <rect x={bounds.x} y={bounds.y} width={bounds.width} height={bounds.height}
+                    {selectedItemIds.includes(item.id) && <rect x={bounds.x} y={bounds.y} width={bounds.width} height={bounds.height}
                       fill="none" stroke="#8fe0ce" strokeWidth={2 / zoom} strokeDasharray="9 6" pointerEvents="none" />}
                   </g>
                 );
               }
               if (item.kind === "text") {
-                const preview = dragPreview?.itemId === item.id ? dragPreview : null;
+                const preview = dragPreview?.itemId === item.id ? dragPreview : groupDragPreview?.itemIds.includes(item.id) ? groupDragPreview : null;
                 const bounds = getSelectionBounds(item);
-                return <g key={item.id} data-item-id={item.id} className={selectedItemId === item.id ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}>
+                return <g key={item.id} data-item-id={item.id} className={selectedItemIds.includes(item.id) ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}>
                   <text x={item.position.x} y={item.position.y} fill={item.color ?? "#f3d9a5"} fontSize={readableCanvasFontSize(item.fontSize ?? canvasCssPixelsToLogical(18, canvasWidthPx), canvasWidthPx, zoom)} fontFamily="system-ui, sans-serif" direction={getTextDirection(item.text)} unicodeBidi="plaintext" textAnchor="start">{item.text}</text>
-                  {selectedItemId === item.id && <rect x={bounds.x} y={bounds.y} width={bounds.width} height={bounds.height}
+                  {selectedItemIds.includes(item.id) && <rect x={bounds.x} y={bounds.y} width={bounds.width} height={bounds.height}
                     fill="none" stroke="#8fe0ce" strokeWidth={2 / zoom} strokeDasharray="9 6" pointerEvents="none" />}
                 </g>;
               }
@@ -2590,15 +2590,15 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
               const renderUrl = useOriginalForDetail ? url : previewAsset?.url ?? url;
               const displaySize = resizePreview?.itemId === item.id ? resizePreview : item.size;
               if (asset.mimeType.startsWith("image/") && renderUrl) {
-                const preview = dragPreview?.itemId === item.id ? dragPreview : null;
-                return <g key={item.id} data-item-id={item.id} className={selectedItemId === item.id ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}><g transform={`translate(${item.position.x} ${item.position.y}) rotate(${item.rotationDeg})`}>
+                const preview = dragPreview?.itemId === item.id ? dragPreview : groupDragPreview?.itemIds.includes(item.id) ? groupDragPreview : null;
+                return <g key={item.id} data-item-id={item.id} className={selectedItemIds.includes(item.id) ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}><g transform={`translate(${item.position.x} ${item.position.y}) rotate(${item.rotationDeg})`}>
                   <rect width={displaySize.width} height={displaySize.height} rx="8" fill="#192a36" stroke="#56716f" strokeWidth="2" />
                   <image href={renderUrl} data-image-render-mode={useOriginalForDetail ? "original" : previewAsset ? "optimized-preview" : "original-fallback"} data-preview-width={previewAsset?.width ?? ""} data-preview-height={previewAsset?.height ?? ""} x="5" y="5" width={displaySize.width - 10} height={displaySize.height - 10} preserveAspectRatio="xMidYMid meet" />
                   <text x="8" y={displaySize.height + 22} fill="#9bb0bd" fontSize="16" direction={getTextDirection(asset.fileName)} unicodeBidi="plaintext" textAnchor="start">{asset.fileName}</text>
                 </g></g>;
               }
-              const preview = dragPreview?.itemId === item.id ? dragPreview : null;
-              return <g key={item.id} data-item-id={item.id} className={selectedItemId === item.id ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}><g transform={`translate(${item.position.x} ${item.position.y}) rotate(${item.rotationDeg})`}>
+              const preview = dragPreview?.itemId === item.id ? dragPreview : groupDragPreview?.itemIds.includes(item.id) ? groupDragPreview : null;
+              return <g key={item.id} data-item-id={item.id} className={selectedItemIds.includes(item.id) ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}><g transform={`translate(${item.position.x} ${item.position.y}) rotate(${item.rotationDeg})`}>
                 <rect width={displaySize.width} height={displaySize.height} rx="8" fill="#1b2b37" stroke="#55716e" strokeWidth="2" />
                 <text x="18" y="38" fill="#a5d6ca" fontSize="22">{asset.mimeType === "application/pdf" ? "PDF DOCUMENT" : "ATTACHED FILE"}</text>
                 <text x="18" y="78" fill="#d5e0e5" fontSize="19" direction={getTextDirection(asset.fileName)} unicodeBidi="plaintext" textAnchor="start">{asset.fileName.slice(0, 30)}</text>
