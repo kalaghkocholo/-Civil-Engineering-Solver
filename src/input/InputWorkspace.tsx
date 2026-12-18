@@ -1756,18 +1756,19 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         setResizePreview({ itemId: resizeItem.id, width: resizeItem.size.width, height: resizeItem.size.height });
         return;
       }
+      const currentSelection = [...new Set([...selectedItemIds, ...(selectedItemId ? [selectedItemId] : [])])];
       const target = event.target instanceof Element ? event.target.closest("[data-item-id]") : null;
       const itemId = target?.getAttribute("data-item-id") ?? null;
       if (!itemId) {
         const point = canvasPoint(event);
-        marqueeRef.current = { pointerId: event.pointerId, start: point, current: point, additive: event.shiftKey, baseSelection: selectedItemIds };
+        marqueeRef.current = { pointerId: event.pointerId, start: point, current: point, additive: event.shiftKey, baseSelection: currentSelection };
         setMarqueePreview({ x: point.x, y: point.y, width: 0, height: 0 });
         if (!event.shiftKey) { setSelectedItemId(null); setSelectedItemIds([]); }
         return;
       }
-      const alreadySelected = selectedItemIds.includes(itemId);
+      const alreadySelected = currentSelection.includes(itemId);
       if (event.shiftKey) {
-        const nextSelection = alreadySelected ? selectedItemIds.filter(id => id !== itemId) : [...selectedItemIds, itemId];
+        const nextSelection = alreadySelected ? currentSelection.filter(id => id !== itemId) : [...currentSelection, itemId];
         setSelectedItemIds(nextSelection);
         setSelectedItemId(nextSelection[nextSelection.length - 1] ?? null);
         if (alreadySelected) return;
@@ -1775,6 +1776,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         setSelectedItemIds([itemId]);
         setSelectedItemId(itemId);
       } else {
+        setSelectedItemIds(currentSelection);
         setSelectedItemId(itemId);
       }
       const selected = items.find(item => item.id === itemId);
@@ -1789,7 +1791,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         setTextEditColor(selected.color ?? "#f3d9a5");
       }
       if (itemId && items.some(item => item.id === itemId)) {
-        const itemIds = event.shiftKey || alreadySelected ? selectedItemIds.includes(itemId) ? selectedItemIds : [...selectedItemIds, itemId] : [itemId];
+        const itemIds = event.shiftKey || alreadySelected
+          ? currentSelection.includes(itemId) ? currentSelection : [...currentSelection, itemId]
+          : [itemId];
         dragRef.current = { pointerId: event.pointerId, itemId, itemIds, start: canvasPoint(event), dx: 0, dy: 0 };
         setDragPreview({ itemId, dx: 0, dy: 0 });
         setGroupDragPreview(itemIds.length > 1 ? { itemIds, dx: 0, dy: 0 } : null);
