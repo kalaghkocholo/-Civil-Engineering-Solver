@@ -89,10 +89,28 @@
 - `2a393e9fef755a863bda89845fee1a351ad5a0e9` — قرارداد اولیه Provider
 - `e9b055a4c0271989c6c5edcfa7cae1ee62290317` — نگاشت وظایف به ورودی لازم
 - `490c62aa5cbaebfc4b382e89dd42cc7766fddd46` — الزام اعلام modality ورودی توسط Provider
-- `cf368f7d2764133ca4310d9f905bdac000dbbd41` — تست‌های قرارداد
+- `ae1e272152c8584bd973d6afbc40a920115b9e8e` — تفکیک ارزیابی زبان چاپی و دست‌خط
+- `ec2974f7a1e2d6d8fe076b7be0d7a18c2ebdc2e7` و `097a9e4abacb1be9bf1aa34a3ee44c218e668dc8` — اصلاح fixtureها و آزمون رد زبان پشتیبانی‌نشده
+- `cf368f7d2764133ca4310d9f905bdac000dbbd41` — تست‌های اولیه قرارداد
+- `529cce50fc68447622b3d97872cff4e151a56ded` — تطبیق دقیق modality Provider و request
+- `65a2b3a56443f8a875fea3610e567d64e91b800c` — envelope و interface اجرای Provider
+- `f8bb172b90a12537e1e74eb3342439395c162868` — تست‌های envelope اجرا
 
 **گام بعدی:** ممیزی دقیق Asset Storage موجود و طراحی resolver فقط‌خواندنی برای Blob/File بر اساس assetId، pageIndex و sourceRegion. تا پیش از آن، اتصال OCR تصویری نباید فعال شود.
 
+
+
+
+### تکمیل قرارداد اجرای Provider
+
+در `recognition-provider-contract.ts` علاوه بر capability manifest، envelope اجرای نسخه‌دار و type-level interface آداپتور اضافه شد:
+- `RecognitionProviderRunRequestV1` با runId، timestamp، taskها، زبان‌ها و request مقید به revision؛
+- `RecognitionProviderRunOutcomeV1` با خروجی استاندارد RecognitionResultSet یا خطای ساختاریافته؛
+- کدهای خطای لغو، قطع شبکه، timeout، quota، زبان پشتیبانی‌نشده، payload نامعتبر و خطای Provider؛
+- `RecognitionProviderAdapterV1` به‌عنوان مرز نوعی؛ هنوز هیچ Provider concrete ندارد.
+- ساخت envelope، task تکراری/خالی و language hint خالی/تکراری را رد می‌کند.
+
+بررسی زبان چاپی و دست‌خط مستقل است. اگر هر دو task درخواست شوند، هر دو سطح پشتیبانی جداگانه ارزیابی می‌شوند. سازگاری ورودی فقط زمانی پذیرفته می‌شود که modality هم در manifest Provider و هم در request واقعی مشترک باشد.
 
 ### INPUT-03B — مسیر خواندن انتخابی Asset
 
@@ -101,9 +119,11 @@
 فایل‌های جدید:
 - `src/input/recognition-asset-payload.ts`
 - `src/input/recognition-asset-payload.test.ts`
+- commits: `8bf4f9a4b3d85b89fc58c24e3afc4f199910f985`, `22f4a2c14bce47ccb34700ec90cecb3a53665972`
 
 فایل موجود اصلاح‌شده:
 - `src/input/storage.ts` — تابع جدید `loadInputWorkspaceAssetById(workspaceId, assetId)`
+- commit: `bd5512b2cc0b080892d08dc07f76f8b1ee2e6df9`
 
 رفتار افزوده‌شده:
 - به‌جای بارگذاری تمام Blobهای یک پروژه، فقط asset انتخاب‌شده خوانده می‌شود.
