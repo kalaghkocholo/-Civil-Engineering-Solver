@@ -301,7 +301,6 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const [symbolType, setSymbolType] = useState<InputSymbolItem["symbolType"]>("support-pinned");
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
-  const [clipboardItems, setClipboardItems] = useState<InputCanvasItem[]>([]);
   const [copiedItemCount, setCopiedItemCount] = useState(0);
   const [marqueePreview, setMarqueePreview] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const [groupDragPreview, setGroupDragPreview] = useState<{ itemIds: string[]; dx: number; dy: number } | null>(null);
@@ -2199,31 +2198,6 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       : item));
   }
 
-  function copySelectedItems() {
-    const ids = selectedItemIds.length > 0 ? selectedItemIds : selectedItemId ? [selectedItemId] : [];
-    const selected = items.filter(item => ids.includes(item.id));
-    if (selected.length === 0) return;
-    setClipboardItems(selected.map(item => ({ ...item })));
-    setError("");
-  }
-
-  function pasteCopiedItems() {
-    if (transitionLockRef.current.isLocked() || !document || clipboardItems.length === 0) return;
-    const available = clipboardItems.filter(item => item.kind !== "asset-placement" || document.assets.some(asset => asset.id === item.assetId));
-    if (available.length === 0) { setError("فایل‌های مرجع نسخهٔ کپی‌شده دیگر در این پروژه موجود نیستند."); return; }
-    let sequence = nextInputCanvasItemSequence(items);
-    const pasted = available.map(item => {
-      const moved = moveCanvasItem(item, 32, 32);
-      return { ...moved, id: makeId(item.kind), sequence: sequence++, createdAt: new Date().toISOString() } as InputCanvasItem;
-    });
-    revise([...items, ...pasted]);
-    const ids = pasted.map(item => item.id);
-    setSelectedItemIds(ids);
-    setSelectedItemId(ids[ids.length - 1] ?? null);
-    setTool("select");
-    setError("");
-  }
-
   function rotateSelectedItems(degrees: 90 | -90) {
     if (transitionLockRef.current.isLocked() || !document) return;
     const ids = selectedItemIds.length > 0 ? selectedItemIds : selectedItemId ? [selectedItemId] : [];
@@ -2283,30 +2257,6 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     setSelectedItemIds(ids);
     setSelectedItemId(ids[ids.length - 1]);
   }
-
-  function rotateCanvasItem(item: InputCanvasItem, degrees: number): InputCanvasItem {
-    if (item.kind === "stroke") {
-      const bounds = getSelectionBounds(item);
-      const center = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
-      const radians = degrees * Math.PI / 180;
-      const cosine = Math.cos(radians);
-      const sine = Math.sin(radians);
-      return { ...item, points: item.points.map(point => {
-        const dx = point.x - center.x;
-        const dy = point.y - center.y;
-        return { ...point, x: center.x + dx * cosine - dy * sine, y: center.y + dx * sine + dy * cosine };
-      }) };
-    }
-    return { ...item, rotationDeg: (item.rotationDeg ?? 0) + degrees };
-  }
-
-  function rotateSelectedItems(degrees: number) {
-    if (transitionLockRef.current.isLocked()) return;
-    const ids = selectedItemIds.length > 0 ? new Set(selectedItemIds) : selectedItemId ? new Set([selectedItemId]) : new Set<string>();
-    if (ids.size === 0) return;
-    revise(items.map(item => ids.has(item.id) ? rotateCanvasItem(item, degrees) : item));
-  }
-
 
   async function addFiles(event: ChangeEvent<HTMLInputElement>, acquisition: InputAssetReference["acquisition"]) {
     if (transitionLockRef.current.isLocked()) return;
@@ -2915,7 +2865,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           <button onClick={() => changeZoomAt({ x: CANVAS_WIDTH / 2, y: canvasLogicalHeight / 2 }, clampCanvasZoom(zoom + 0.1))} title="بزرگ‌نمایی"><ZoomIn size={17} /></button>
           <button onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }} title="بازنشانی نما">۱:۱</button>
           <button onClick={copySelectedItems} disabled={selectedItemIds.length === 0 && !selectedItemId} title="کپی اجزای انتخاب‌شده"><Copy size={16} /><span>کپی</span></button>
-          <button onClick={pasteCopiedItems} disabled={clipboardItems.length === 0 || transitionLocked} title="چسباندن نسخه کپی‌شده"><ClipboardPaste size={16} /><span>چسباندن</span></button>
+          <button onClick={pasteCopiedItems} disabled={copiedItemCount === 0 || transitionLocked} title="چسباندن نسخه کپی‌شده"><ClipboardPaste size={16} /><span>چسباندن</span></button>
           <button onClick={() => rotateSelectedItems(-90)} disabled={selectedItemIds.length === 0 && !selectedItemId} title="چرخش ۹۰ درجه پادساعت‌گرد"><RotateCcw size={16} /></button>
           <button onClick={() => rotateSelectedItems(90)} disabled={selectedItemIds.length === 0 && !selectedItemId} title="چرخش ۹۰ درجه ساعت‌گرد"><RotateCw size={16} /></button>
           <button aria-pressed={snapToGrid} className={snapToGrid ? "selected" : ""} onClick={() => setSnapToGrid(value => !value)} title="چسباندن نقاط رسم به شبکه ۳۲ واحدی"><Grid3X3 size={16} /><span>شبکه</span></button>
