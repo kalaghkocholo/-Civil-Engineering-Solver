@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
 import {
-  ArrowLeft, Camera, Check, Download, Eraser, FilePlus2, ImagePlus, MousePointer2, Move, PenLine, Upload,
+  ArrowLeft, ArrowUpRight, Camera, Check, Download, Eraser, FilePlus2, ImagePlus, Minus, MousePointer2, Move, PenLine, Upload,
   Redo2, Save, Trash2, Type, Undo2, ZoomIn, ZoomOut,
 } from "lucide-react";
 import {
@@ -42,7 +42,7 @@ import { createImagePreview } from "./image-preview";
 import { canvasContentCssWidth, canvasCssPixelsToLogical, canvasLogicalPixelsToCss, readableCanvasFontSize, readableCanvasStrokeWidth } from "./canvas-sizing";
 import { beginPinch, clampCanvasZoom, updatePinch, zoomAtPoint, type PinchStart, type ViewportPoint } from "./viewport";
 
-type Tool = "draw" | "text" | "select" | "pan" | "erase";
+type Tool = "draw" | "line" | "text" | "select" | "pan" | "erase";
 type ActiveEraser = { pointerId: number; points: Array<{ x: number; y: number }> };
 type ActiveStroke = {
   pointerId: number;
@@ -51,6 +51,8 @@ type ActiveStroke = {
   pointer: InputStrokeItem["pointer"];
   width: number;
   color: string;
+  shape?: "line";
+  startPoint?: InputStrokeItem["points"][number];
   points: InputStrokeItem["points"];
 };
 
@@ -1426,6 +1428,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       pointer: pointerKind(event.pointerType),
       width: canvasCssPixelsToLogical(drawWidthPx, canvasWidthPx, zoom),
       color: drawColor,
+      ...(tool === "line" ? { shape: "line" as const, startPoint: firstPoint } : {}),
       points: [firstPoint],
     };
     activeStrokeRef.current = active;
@@ -1502,6 +1505,19 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     }
     const active = activeStrokeRef.current;
     if (!active || active.pointerId !== event.pointerId) return;
+    if (active.shape === "line" && active.startPoint) {
+      const point = tryCanvasPointFromClient(event.clientX, event.clientY);
+      if (!point) return;
+      const previous = active.points[active.points.length - 1];
+      const endPoint = createSafeStrokePoint({
+        x: point.x, y: point.y, timeStamp: event.nativeEvent.timeStamp,
+        pressure: event.pointerType === "mouse" ? undefined : event.pressure,
+      }, active.startedAt, previous?.t ?? active.startPoint.t);
+      if (!endPoint) return;
+      active.points = [active.startPoint, endPoint];
+      scheduleLiveStrokeRender();
+      return;
+    }
     const coalescedSamples = typeof event.nativeEvent.getCoalescedEvents === "function"
       ? event.nativeEvent.getCoalescedEvents()
       : [];
@@ -1627,6 +1643,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     cancelLiveStrokeFrame();
     activeStrokeRef.current = null;
     setLiveStroke(null);
+    if (active.shape === "line" && active.points.length < 2) return;
     if (active.points.length < 2) {
       const point = active.points[0];
       active.points.push({ ...point, x: point.x + 0.5, t: point.t + 1 });
@@ -2176,6 +2193,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       <section className="input-toolbar" aria-label="ابزارهای صفحه ترسیم">
         <div className="input-tool-group">
           <button className={tool === "draw" ? "selected" : ""} onClick={() => setTool("draw")} title="قلم آزاد"><PenLine size={17} /><span>قلم</span></button>
+          <button className={tool === "line" ? "selected" : ""} onClick={() => setTool("line")} title="رسم خط مستقیم"><Minus size={17} /><span>خط</span></button>
           <button className={tool === "erase" ? "selected" : ""} onClick={() => setTool("erase")} title="پاک‌کن تکه‌ای"><Eraser size={17} /><span>پاک‌کن</span></button>
           <button className={tool === "text" ? "selected" : ""} onClick={() => setTool("text")} title="افزودن متن"><Type size={17} /><span>متن</span></button>
           <button data-testid="input-tool-select" aria-pressed={tool === "select"} className={tool === "select" ? "selected" : ""} onClick={() => setTool("select")} title="انتخاب، ویرایش و جابه‌جایی جزء"><MousePointer2 size={17} /><span>انتخاب</span></button>
@@ -2190,10 +2208,10 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           <button onClick={() => changeZoomAt({ x: CANVAS_WIDTH / 2, y: CANVAS_HEIGHT / 2 }, clampCanvasZoom(zoom + 0.1))} title="بزرگ‌نمایی"><ZoomIn size={17} /></button>
           <button onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }} title="بازنشانی نما">۱:۱</button>
         </div>
-        {tool === "draw" && <label className="input-size-control toolbar-size-control">رنگ قلم
+        {(tool === "draw" || tool === "line") && <label className="input-size-control toolbar-size-control">رنگ قلم
           <input aria-label="رنگ قلم جدید" type="color" value={drawColor} onChange={event => setDrawColor(event.target.value)} />
         </label>}
-        {tool === "draw" && <label className="input-size-control toolbar-size-control">ضخامت قلم
+        {(tool === "draw" || tool === "line") && <label className="input-size-control toolbar-size-control">ضخامت قلم
           <input aria-label="ضخامت قلم" type="range" min="1" max="6" step="0.2" value={drawWidthPx} onChange={event => setDrawWidthPx(Number(event.target.value))} />
           <output>{drawWidthPx.toFixed(1)} px</output>
         </label>}
@@ -2256,7 +2274,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       )}
 
       <section className="input-canvas-shell">
-        <div className={`input-canvas-hint tool-${tool}`}>{tool === "draw" ? "برای نوشتن و رسم بکشید؛ با دو انگشت بزرگ‌نمایی کنید" : tool === "text" ? "محل قرارگیری متن را روی صفحه انتخاب کنید" : tool === "select" ? "برای انتخاب، روی خط، نوشته یا فایل ضربه بزنید؛ برای جابه‌جایی آن را بکشید" : tool === "erase" ? "بخش‌های خط هنگام حرکت پاک‌کن، همان لحظه محو می‌شوند" : "صفحه را بکشید تا جابجا شود"}</div>
+        <div className={`input-canvas-hint tool-${tool}`}>{tool === "draw" ? "برای نوشتن و رسم آزاد بکشید؛ با دو انگشت بزرگ‌نمایی کنید" : tool === "line" ? "نقطه شروع و پایان خط مستقیم را مشخص کنید" : tool === "text" ? "محل قرارگیری متن را روی صفحه انتخاب کنید" : tool === "select" ? "برای انتخاب، روی خط، نوشته یا فایل ضربه بزنید؛ برای جابه‌جایی آن را بکشید" : tool === "erase" ? "بخش‌های خط هنگام حرکت پاک‌کن، همان لحظه محو می‌شوند" : "صفحه را بکشید تا جابجا شود"}</div>
         <svg
           ref={svgRef}
           className="input-canvas"
