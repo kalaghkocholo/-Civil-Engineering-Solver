@@ -8,7 +8,7 @@
 
 export const INPUT_WORKSPACE_FORMAT = "CIVIL_INPUT_WORKSPACE" as const;
 export const INPUT_WORKSPACE_SCHEMA_VERSION = 1 as const;
-export const MAX_INPUT_WORKSPACE_JSON_BYTES = 20 * 1024 * 1024;
+export const MAX_INPUT_WORKSPACE_JSON_BYTES = 40 * 1024 * 1024;
 
 export type CanvasPoint = { x: number; y: number };
 
@@ -32,8 +32,8 @@ export type InputCanvasCoordinateSpace = {
 };
 
 export type InputStrokePoint = CanvasPoint & {
-  /** Monotonic time from the beginning of this stroke, in milliseconds. */
-  t: number;
+  /** Optional elapsed time, stored only for time-dependent stroke analysis. */
+  t?: number;
   pressure?: number;
   tiltX?: number;
   tiltY?: number;
@@ -265,7 +265,7 @@ export function validateInputWorkspaceDocument(value: unknown): InputWorkspaceVa
       let previousTime = -Infinity;
       for (const point of raw.points) {
         if (!isRecord(point) || !isFiniteNumber(point.x) || !isFiniteNumber(point.y)
-          || !isFiniteNumber(point.t) || point.t < previousTime
+          || (point.t !== undefined && (!isFiniteNumber(point.t) || point.t < previousTime))
           || (point.pressure !== undefined && (!isFiniteNumber(point.pressure) || point.pressure < 0 || point.pressure > 1))
           || (point.tiltX !== undefined && !isFiniteNumber(point.tiltX))
           || (point.tiltY !== undefined && !isFiniteNumber(point.tiltY))) {
@@ -274,7 +274,7 @@ export function validateInputWorkspaceDocument(value: unknown): InputWorkspaceVa
           });
           break;
         }
-        previousTime = point.t;
+        if (point.t !== undefined) previousTime = point.t;
       }
     } else if (raw.kind === "text") {
       if (!isPoint(raw.position) || !isNonEmptyString(raw.text)
@@ -310,7 +310,7 @@ export function validateInputWorkspaceDocument(value: unknown): InputWorkspaceVa
 
 export function parseInputWorkspaceJson(source: string): InputWorkspaceDocument {
   if (new TextEncoder().encode(source).byteLength > MAX_INPUT_WORKSPACE_JSON_BYTES) {
-    throw new Error("Input workspace JSON exceeds the 20 MB limit; store binary assets separately.");
+    throw new Error("Input workspace JSON exceeds the 40 MB limit; store binary assets separately.");
   }
   let value: unknown;
   try {
