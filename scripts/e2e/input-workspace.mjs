@@ -58,7 +58,7 @@ async function openInputWorkspace() {
 async function addCanvasText(text, x, y = 150) {
   await page.getByRole("button", { name: "متن", exact: true }).click();
   await page.locator("svg.input-canvas").click({ position: { x, y } });
-  const input = page.getByLabel("متن یا مقدار موردنظر", { exact: true });
+  const input = page.getByLabel("متن، مقدار یا فرمول موردنظر", { exact: true });
   await input.fill(text);
   await page.getByRole("button", { name: /درج در صفحه/ }).click();
   const rendered = page.locator("svg.input-canvas text").filter({ hasText: text }).last();
@@ -376,7 +376,7 @@ try {
   }, concurrentlyMigrated);
   await v1Page.getByRole("button", { name: "متن", exact: true }).click();
   await v1Page.locator("svg.input-canvas").click({ position: { x: 180, y: 180 } });
-  await v1Page.getByLabel("متن یا مقدار موردنظر", { exact: true }).fill("stale tab write must be rejected");
+  await v1Page.getByLabel("متن، مقدار یا فرمول موردنظر", { exact: true }).fill("stale tab write must be rejected");
   await v1Page.getByRole("button", { name: /درج در صفحه/ }).click();
   await v1Page.locator(".input-save-state.error").waitFor({ state: "visible", timeout: 15000 });
   await v1Page.getByText(/ساختار پروژه در برگهٔ دیگری تغییر کرده است/).waitFor({ state: "visible" });
@@ -1071,7 +1071,7 @@ try {
     .waitFor({ state: "visible", timeout: 20000 });
   await backFlushPage.getByRole("button", { name: "متن", exact: true }).click();
   await backFlushPage.locator("svg.input-canvas").click({ position: { x: 180, y: 180 } });
-  await backFlushPage.getByLabel("متن یا مقدار موردنظر", { exact: true }).fill("saved before leaving");
+  await backFlushPage.getByLabel("متن، مقدار یا فرمول موردنظر", { exact: true }).fill("saved before leaving");
   await backFlushPage.getByRole("button", { name: /درج در صفحه/ }).click();
   await backFlushPage.locator("svg.input-canvas text").filter({ hasText: "saved before leaving" }).waitFor({ state: "visible" });
   await backFlushPage.locator(".input-back").click();
@@ -1738,7 +1738,7 @@ try {
   // Abort the next workspace write after its first request is queued; IndexedDB must roll back the whole transaction.
   await page.getByRole("button", { name: "متن", exact: true }).click();
   await page.locator("svg.input-canvas").click({ position: { x: 145, y: 150 } });
-  await page.getByLabel("متن یا مقدار موردنظر", { exact: true }).fill("متن آزمایشی که نباید ذخیره شود");
+  await page.getByLabel("متن، مقدار یا فرمول موردنظر", { exact: true }).fill("متن آزمایشی که نباید ذخیره شود");
   await page.evaluate(() => {
     const prototype = IDBObjectStore.prototype;
     const originalPut = prototype.put;
@@ -1775,7 +1775,7 @@ try {
   const committedBeforeQuota = await readCommittedStorage();
   await page.getByRole("button", { name: "متن", exact: true }).click();
   await page.locator("svg.input-canvas").click({ position: { x: 235, y: 150 } });
-  await page.getByLabel("متن یا مقدار موردنظر", { exact: true }).fill("متن آزمایشی خطای کمبود فضا");
+  await page.getByLabel("متن، مقدار یا فرمول موردنظر", { exact: true }).fill("متن آزمایشی خطای کمبود فضا");
   await page.evaluate(() => {
     const prototype = IDBObjectStore.prototype;
     const originalPut = prototype.put;
