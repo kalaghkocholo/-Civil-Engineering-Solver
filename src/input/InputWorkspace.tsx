@@ -1641,15 +1641,41 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     // file-picker-backed Blob handles tied to the input's temporary file entry;
     // retaining that File object can later make arrayBuffer() fail with NotFoundError
     // during IndexedDB persistence or after a reload.
+    const fileErrors: string[] = [];
+    const acceptedFiles = selectedFiles.filter(file => {
+      if (file.size > MAX_FILE_BYTES) {
+        fileErrors.push(`فایل «${file.name}» بزرگ‌تر از سقف ۳۰ مگابایت است و اضافه نشد.`);
+        return false;
+      }
+      return true;
+    });
+    if (acceptedFiles.length === 0) {
+      input.value = "";
+      setError(fileErrors.join(" "));
+      return;
+    }
+    const incomingBytes = acceptedFiles.reduce((total, file) => total + file.size, 0);
+    traceInputAutosave("file-import.storage-preflight", "start", { incomingBytes, fileCount: acceptedFiles.length });
+    const storageStatus = await inspectInputStorage();
+    traceInputAutosave("file-import.storage-preflight", "complete", {
+      incomingBytes, usageBytes: storageStatus.usageBytes, quotaBytes: storageStatus.quotaBytes, fileCount: acceptedFiles.length,
+    });
+    if (storageStatus.usageBytes !== null && storageStatus.quotaBytes !== null) {
+      const estimatedAvailable = Math.max(0, storageStatus.quotaBytes - storageStatus.usageBytes);
+      if (incomingBytes > estimatedAvailable) {
+        input.value = "";
+        setError(`حجم فایل‌های انتخاب‌شده از فضای باقی‌مانده تخمینی بیشتر است. فایل‌ها اضافه نشدند؛ ابتدا نسخه پشتیبان تهیه کنید یا فضای دستگاه را آزاد کنید. هیچ داده‌ای حذف نشده است.`);
+        return;
+      }
+    }
     let files: Array<{ file: File; blob: Blob }> = [];
     try {
-      traceInputAutosave("file-import.snapshot-bytes", "start", {
-        fileCount: selectedFiles.length, totalBytes: selectedFiles.reduce((n, file) => n + file.size, 0),
-      });
-      files = await Promise.all(selectedFiles.map(async file => ({
-        file,
-        blob: new Blob([await file.arrayBuffer()], { type: file.type }),
-      })));
+      traceInputAutosave("file-import.snapshot-bytes", "start", { fileCount: acceptedFiles.length, totalBytes: incomingBytes });
+      // Read one file at a time to avoid concurrent ArrayBuffer allocations on mobile.
+      for (const file of acceptedFiles) {
+        const bytes = await file.arrayBuffer();
+        files.push({ file, blob: new Blob([bytes], { type: file.type }) });
+      }
       traceInputAutosave("file-import.snapshot-bytes", "complete", {
         fileCount: files.length, blobCount: files.length,
         totalBytes: files.reduce((n, entry) => n + entry.blob.size, 0),
@@ -1660,35 +1686,17 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         errorMessage: cause instanceof Error ? cause.message : String(cause),
       });
       input.value = "";
-      setError("خواندن محتوای یکی از فایل‌های انتخاب‌شده ممکن نشد؛ فایل‌ها اضافه نشدند.");
+      setError([...fileErrors, "خواندن محتوای یکی از فایل‌های انتخاب‌شده ممکن نشد؛ فایل‌ها اضافه نشدند."].join(" "));
       return;
     }
     input.value = "";
     if (!document || files.length === 0) return;
-    const incomingBytes = files.reduce((total, entry) => total + entry.file.size, 0);
-    traceInputAutosave("file-import.storage-preflight", "start", { incomingBytes, fileCount: files.length });
-    const storageStatus = await inspectInputStorage();
-    traceInputAutosave("file-import.storage-preflight", "complete", {
-      incomingBytes, usageBytes: storageStatus.usageBytes, quotaBytes: storageStatus.quotaBytes, fileCount: files.length,
-    });
-    if (storageStatus.usageBytes !== null && storageStatus.quotaBytes !== null) {
-      const estimatedAvailable = Math.max(0, storageStatus.quotaBytes - storageStatus.usageBytes);
-      if (incomingBytes > estimatedAvailable) {
-        setError(`حجم فایل‌های انتخاب‌شده از فضای باقی‌مانده تخمینی بیشتر است. فایل‌ها اضافه نشدند؛ ابتدا نسخه پشتیبان تهیه کنید یا فضای دستگاه را آزاد کنید. هیچ داده‌ای حذف نشده است.`);
-        return;
-      }
-    }
     const latestDocument = latestDocumentRef.current;
     if (!latestDocument || latestDocument.schemaVersion !== 1) return;
     const nextAssets = [...latestDocument.assets];
     const nextItems = [...latestDocument.items];
     const nextBlobs = new Map(latestBlobsRef.current);
-    const fileErrors: string[] = [];
     for (const { file, blob } of files) {
-      if (file.size > MAX_FILE_BYTES) {
-        fileErrors.push(`فایل «${file.name}» بزرگ‌تر از سقف ۳۰ مگابایت است و اضافه نشد.`);
-        continue;
-      }
       const isImage = file.type.startsWith("image/");
       const size = isImage ? { width: 430, height: 300 } : { width: 310, height: 390 };
       const occupiedPlacements = nextItems.filter((item): item is Extract<InputCanvasItem, { kind: "asset-placement" }> =>
