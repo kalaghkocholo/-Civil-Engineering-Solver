@@ -1,4 +1,4 @@
-import type { InputWorkspaceDocument } from "./schema";
+import { assertInputWorkspaceJsonWithinLimit, validateInputWorkspaceDocument, type InputWorkspaceDocument } from "./schema";
 import {
   applyInputWorkspaceV2Operation,
   type InputWorkspaceV2Operation,
@@ -357,6 +357,7 @@ export function inputStorageAbortError(cause: DOMException | null): Error {
 }
 
 function validateAnyDocument(document: InputWorkspaceDocumentAny): void {
+  assertInputWorkspaceJsonWithinLimit(document);
   if (document.schemaVersion === 1) {
     // The v1 validator remains the authoritative legacy contract.
     const { validateInputWorkspaceDocument } = requireV1Validation();
@@ -1041,6 +1042,7 @@ export async function applyStoredInputWorkspaceV2Operation(
             throw new Error("نسخهٔ ذخیره‌شدهٔ پروژه در برگهٔ دیگری تغییر کرده است. عملیات جدید انجام نشد؛ ابتدا پروژه را دوباره بارگذاری کنید.");
           }
           result = applyInputWorkspaceV2Operation(current, operation, operationOptions);
+          validateAnyDocument(result);
           store.put(result);
         } catch (cause) {
           operationError = cause instanceof Error ? cause : new Error("Could not apply V2 workspace operation.");
@@ -1103,11 +1105,7 @@ export async function applyStoredInputWorkspaceV2HistoryRestore(
             || !targetDocument.revision.id.trim()) {
             throw new Error("V2 history restore must be the next revision of the stored workspace.");
           }
-          const errors = validateInputWorkspaceDocumentV2(targetDocument)
-            .filter(issue => issue.severity === "error");
-          if (errors.length > 0) {
-            throw new Error("V2 history restore rejected: " + errors.map(issue => issue.code).join(", ") + ".");
-          }
+          validateAnyDocument(targetDocument);
           result = targetDocument;
           store.put(result);
         } catch (cause) {
@@ -1163,6 +1161,7 @@ export async function applyStoredInputWorkspaceV2Action(
             throw new Error("نسخهٔ ذخیره‌شدهٔ پروژه در برگهٔ دیگری تغییر کرده است. عملیات جدید انجام نشد؛ ابتدا پروژه را دوباره بارگذاری کنید.");
           }
           result = prepareInputWorkspaceV2Action(current, operation, migrationOptions, operationOptions);
+          validateAnyDocument(result);
           store.put(result);
         } catch (cause) {
           operationError = cause instanceof Error ? cause : new Error("Could not migrate input workspace.");
