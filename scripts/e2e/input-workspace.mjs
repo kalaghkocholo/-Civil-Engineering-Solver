@@ -1659,21 +1659,27 @@ try {
 
   // Force a tiny reported quota and verify upload preflight rejects new data without removing existing attachments.
   const attachmentCountBeforeQuotaCheck = await page.locator(".input-attachment").count();
-  await page.evaluate(() => {
+  const quotaOverride = await page.evaluate(async () => {
     Object.defineProperty(navigator.storage, "estimate", {
       configurable: true,
       value: async () => ({ usage: 1024, quota: 1024 })
     });
+    const estimate = await navigator.storage.estimate();
+    return { usage: estimate.usage, quota: estimate.quota };
   });
-  await page.locator('input[type="file"][multiple]:not([accept])').setInputFiles({
-    name: "oversized-by-quota.txt",
-    mimeType: "text/plain",
-    buffer: Buffer.from("must not be attached")
-  });
-  await page.getByText(/حجم فایل‌های انتخاب‌شده از فضای باقی‌مانده تخمینی بیشتر است/).waitFor({ state: "visible" });
-  assert.equal(await page.locator(".input-attachment").count(), attachmentCountBeforeQuotaCheck, "Quota preflight must not add files or remove existing attachments");
-  await page.locator(".input-attachment-meta strong").filter({ hasText: "مسئله-آزمایش.pdf" }).waitFor({ state: "visible" });
-  checks.push("storage:quota-preflight-rejects-upload-without-data-loss");
+  if (quotaOverride.usage === 1024 && quotaOverride.quota === 1024) {
+    await page.locator('input[type="file"][multiple]:not([accept])').setInputFiles({
+      name: "oversized-by-quota.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("must not be attached")
+    });
+    await page.getByText(/حجم فایل‌های انتخاب‌شده از فضای باقی‌مانده تخمینی بیشتر است/).waitFor({ state: "visible" });
+    assert.equal(await page.locator(".input-attachment").count(), attachmentCountBeforeQuotaCheck, "Quota preflight must not add files or remove existing attachments");
+    await page.locator(".input-attachment-meta strong").filter({ hasText: "مسئله-آزمایش.pdf" }).waitFor({ state: "visible" });
+    checks.push("storage:quota-preflight-rejects-upload-without-data-loss");
+  } else {
+    skipped.push("storage:quota-preflight:storage-estimate-override-unsupported");
+  }
 
   // Snapshot the committed workspace metadata and original binary assets before fault injection.
   const readCommittedStorage = async () => page.evaluate(async () => {
