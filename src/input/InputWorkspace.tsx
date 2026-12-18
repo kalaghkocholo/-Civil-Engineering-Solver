@@ -2652,6 +2652,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         <div className="input-tool-group">
           <button disabled={!canUndo} onClick={undo} title="واگرد"><Undo2 size={17} /></button>
           <button disabled={!canRedo} onClick={redo} title="ازنو"><Redo2 size={17} /></button>
+          <span className="input-history-hint" title="تاریخچه واگرد و ازنو حداکثر ۴۰ مرحله است و فقط تا زمان بازبودن همین صفحه در حافظه می‌ماند.">تاریخچه موقت · ۴۰ مرحله</span>
           <button disabled={selectedItemIds.length === 0 && !selectedItemId} onClick={copySelectedItems} title="کپی انتخاب‌ها"><Copy size={17} /></button>
           <button disabled={copiedItemCount === 0} onClick={pasteCopiedItems} title="چسباندن نسخه"><ClipboardPaste size={17} /></button>
           <button disabled={selectedItemIds.length === 0 && !selectedItemId} onClick={() => rotateSelectedItems(90)} title="چرخش ۹۰ درجه"><RotateCw size={17} /></button>
