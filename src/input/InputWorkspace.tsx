@@ -160,6 +160,7 @@ function engineeringSymbolGeometry(type: InputSymbolItem["symbolType"], width: n
 
 let inputTextMeasureContext: CanvasRenderingContext2D | null | undefined;
 const measuredTextBounds = new WeakMap<object, { fontSize: number; width: number; height: number }>();
+const strokeSelectionBoundsCache = new WeakMap<InputStrokeItem, { x: number; y: number; width: number; height: number }>();
 
 function measureInputTextBounds(item: Extract<InputCanvasItem, { kind: "text" }>, fontSize: number) {
   const cached = measuredTextBounds.get(item);
@@ -196,6 +197,8 @@ function moveCanvasItem(item: InputCanvasItem, dx: number, dy: number): InputCan
 
 function getSelectionBounds(item: InputCanvasItem): { x: number; y: number; width: number; height: number } {
   if (item.kind === "stroke") {
+    const cached = strokeSelectionBoundsCache.get(item);
+    if (cached) return cached;
     let minX = Number.POSITIVE_INFINITY;
     let minY = Number.POSITIVE_INFINITY;
     let maxX = Number.NEGATIVE_INFINITY;
@@ -207,7 +210,9 @@ function getSelectionBounds(item: InputCanvasItem): { x: number; y: number; widt
       maxY = Math.max(maxY, point.y);
     }
     const padding = Math.max(7, item.width / 2 + 4);
-    return { x: minX - padding, y: minY - padding, width: Math.max(1, maxX - minX) + padding * 2, height: Math.max(1, maxY - minY) + padding * 2 };
+    const bounds = { x: minX - padding, y: minY - padding, width: Math.max(1, maxX - minX) + padding * 2, height: Math.max(1, maxY - minY) + padding * 2 };
+    strokeSelectionBoundsCache.set(item, bounds);
+    return bounds;
   }
   if (item.kind === "text") {
     const fontSize = item.fontSize ?? 28;
