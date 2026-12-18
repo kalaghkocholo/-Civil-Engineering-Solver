@@ -9,6 +9,7 @@ import {
   MAX_INPUT_WORKSPACE_JSON_BYTES,
   nextInputCanvasItemSequence,
   validateInputWorkspaceDocument,
+  type CanvasPoint,
   type InputAssetReference,
   type InputCanvasItem,
   type InputStrokeItem,
@@ -2183,7 +2184,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
 
   function editSelectedText() {
     if (transitionLockRef.current.isLocked() || !document || !selectedItem || selectedItem.kind !== "text" || !textEditDraft.trim()) return;
-    revise(items.map(item => item.id === selectedItem.id
+    revise(items.map(item => item.id === selectedItem.id && item.kind === "text"
       ? { ...item, text: textEditDraft.trim(), fontSize: textEditFontSize, color: /^#[0-9a-f]{6}$/i.test(textEditColor) ? textEditColor : item.color }
       : item));
   }
