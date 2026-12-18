@@ -30,6 +30,7 @@ const capabilities = (): RecognitionProviderCapabilitiesV1 => ({
     sourceTransmission: "selected-source-only",
     retention: "documented-retention",
     processingRegion: "EU",
+    disclosureUrl: "https://provider.example/privacy",
   },
 });
 
