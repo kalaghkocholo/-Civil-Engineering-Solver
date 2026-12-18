@@ -1,8 +1,8 @@
 export type ViewportPoint = { x: number; y: number };
 export type ViewportTransform = { zoom: number; pan: ViewportPoint };
 
-export const MIN_CANVAS_ZOOM = 0.5;
-export const MAX_CANVAS_ZOOM = 2.5;
+export const MIN_CANVAS_ZOOM = 0.1;
+export const MAX_CANVAS_ZOOM = 8;
 
 export function clampCanvasZoom(value: number): number {
   return Math.max(MIN_CANVAS_ZOOM, Math.min(MAX_CANVAS_ZOOM, value));
