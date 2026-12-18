@@ -219,13 +219,21 @@ export function validateRecognitionResultSet(
 
   const ids = new Set<string>();
   const hypotheses = value.hypotheses.filter(isRecord);
+  if (hypotheses.length !== value.hypotheses.length) {
+    add("INVALID_HYPOTHESIS_ENTRY", "Every hypotheses entry must be an object.");
+  }
   for (const hypothesis of hypotheses) {
     const id = nonEmpty(hypothesis.id) ? hypothesis.id : undefined;
     if (!id) add("INVALID_HYPOTHESIS_ID", "Every hypothesis requires a non-empty ID.");
     else if (ids.has(id)) add("DUPLICATE_HYPOTHESIS_ID", "Hypothesis IDs must be unique.", id);
     else ids.add(id);
-    if (!recognitionKinds.has(hypothesis.kind as RecognitionKind) || !validateValue(hypothesis.value)) {
-      add("INVALID_HYPOTHESIS_VALUE", "Hypothesis kind or proposed value is invalid.", id);
+    const kindMatchesValue = isRecord(hypothesis.value) && (
+      hypothesis.kind === hypothesis.value.kind
+      || (hypothesis.kind === "diagram" && ["line", "shape", "symbol", "unknown"].includes(String(hypothesis.value.kind)))
+      || (hypothesis.kind === "unknown" && hypothesis.value.kind === "unknown")
+    );
+    if (!recognitionKinds.has(hypothesis.kind as RecognitionKind) || !validateValue(hypothesis.value) || !kindMatchesValue) {
+      add("INVALID_HYPOTHESIS_VALUE", "Hypothesis kind must match its valid proposed value.", id);
     }
     if (!finite(hypothesis.confidence) || hypothesis.confidence < 0 || hypothesis.confidence > 1) {
       add("INVALID_CONFIDENCE", "Confidence must be a finite number in [0,1].", id);
