@@ -37,7 +37,7 @@
 .input-canvas-hint{position:absolute;z-index:2;top:10px;left:12px;padding:7px 10px;border:1px solid #354d59;background:#14232edb;border-radius:4px;color:#a4b7c1;font-size:9px;pointer-events:none}
 .input-canvas-hint.tool-draw{border-color:#426b64;color:#9fd9ca}
 .input-canvas-hint.tool-text{border-color:#796647;color:#e5c998}
-.input-canvas{display:block;width:100%;height:min(68vh,720px);min-height:420px;touch-action:none;overscroll-behavior:contain;cursor:crosshair;user-select:none}
+.input-canvas{display:block;width:100%;height:min(68vh,720px);min-height:420px;touch-action:none;overscroll-behavior:contain;cursor:crosshair;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .input-canvas:has(+ .input-canvas-footer){cursor:crosshair}
 .input-workspace:has(.tool-pan) .input-canvas{cursor:grab}
 .input-workspace:has(.tool-text) .input-canvas{cursor:text}
