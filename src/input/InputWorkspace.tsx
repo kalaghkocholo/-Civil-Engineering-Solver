@@ -2299,9 +2299,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           <button disabled={!canUndo} onClick={undo} title="واگرد"><Undo2 size={17} /></button>
           <button disabled={!canRedo} onClick={redo} title="ازنو"><Redo2 size={17} /></button>
           <span className="input-tool-separator" />
-          <button onClick={() => changeZoomAt({ x: CANVAS_WIDTH / 2, y: CANVAS_HEIGHT / 2 }, clampCanvasZoom(zoom - 0.1))} title="کوچک‌نمایی"><ZoomOut size={17} /></button>
+          <button onClick={() => changeZoomAt({ x: CANVAS_WIDTH / 2, y: canvasLogicalHeight / 2 }, clampCanvasZoom(zoom - 0.1))} title="کوچک‌نمایی"><ZoomOut size={17} /></button>
           <span className="input-zoom">{Math.round(zoom * 100)}٪</span>
-          <button onClick={() => changeZoomAt({ x: CANVAS_WIDTH / 2, y: CANVAS_HEIGHT / 2 }, clampCanvasZoom(zoom + 0.1))} title="بزرگ‌نمایی"><ZoomIn size={17} /></button>
+          <button onClick={() => changeZoomAt({ x: CANVAS_WIDTH / 2, y: canvasLogicalHeight / 2 }, clampCanvasZoom(zoom + 0.1))} title="بزرگ‌نمایی"><ZoomIn size={17} /></button>
           <button onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }} title="بازنشانی نما">۱:۱</button>
         </div>
         {(tool === "draw" || tool === "line" || tool === "ellipse" || tool === "arrow") && <label className="input-size-control toolbar-size-control">رنگ قلم
