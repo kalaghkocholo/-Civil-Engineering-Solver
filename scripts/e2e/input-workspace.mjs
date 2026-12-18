@@ -1558,10 +1558,10 @@ try {
     element.dispatchEvent(new Event("change", { bubbles: true }));
   });
   await page.getByRole("button", { name: "اعمال تغییرات", exact: true }).click();
-  await page.waitForFunction(() => {
-    const path = [...document.querySelectorAll("svg.input-canvas g[data-item-id] path[data-raw-point-count]")].at(-1);
+  await page.waitForFunction(itemId => {
+    const path = document.querySelector(`svg.input-canvas g[data-item-id="${itemId}"] path[data-raw-point-count]`);
     return path?.getAttribute("stroke") === "#ff8844" && Number(path?.getAttribute("stroke-width")) === 6;
-  });
+  }, createdStrokeItemId);
   await waitForLocalSave();
   checks.push("canvas-stroke:edit-color-and-width");
   console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: "after-freehand-style-edit" }));
