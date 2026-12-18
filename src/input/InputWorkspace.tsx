@@ -2683,12 +2683,12 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
                 const asset = v2Document.assets.find(candidate => candidate.id === item.assetId);
                 const imageUrl = asset ? assetPreviewUrls.get(asset.id)?.url ?? assetUrls.get(asset.id) : undefined;
                 if (asset && (asset.mimeType.startsWith("image/") || asset.mimeType === "application/pdf") && imageUrl && !failedImagePreviewIds.has(asset.id)) {
-                  return <g key={item.id} data-v2-canvas-item={item.id} transform={`translate(${item.position.x} ${item.position.y}) rotate(${item.rotationDeg})`}>
+                  return <g key={item.id} data-v2-canvas-item={item.id} transform={`translate(${item.position.x + item.size.width / 2} ${item.position.y + item.size.height / 2}) rotate(${item.rotationDeg}) translate(${-item.size.width / 2} ${-item.size.height / 2})`}>
                     <rect width={item.size.width} height={item.size.height} fill="#172832" stroke="#5b7a78" strokeWidth="2" />
                     <image href={imageUrl} x="0" y="0" width={item.size.width} height={item.size.height} preserveAspectRatio="xMidYMid meet" />
                   </g>;
                 }
-                return <g key={item.id} data-v2-canvas-item={item.id} transform={`translate(${item.position.x} ${item.position.y}) rotate(${item.rotationDeg})`}>
+                return <g key={item.id} data-v2-canvas-item={item.id} transform={`translate(${item.position.x + item.size.width / 2} ${item.position.y + item.size.height / 2}) rotate(${item.rotationDeg}) translate(${-item.size.width / 2} ${-item.size.height / 2})`}>
                   <rect width={item.size.width} height={item.size.height} rx="8" fill="#1b2b37" stroke="#55716e" strokeWidth="2" />
                   <text x="12" y="28" fill="#a5d6ca" fontSize="18">{asset?.mimeType === "application/pdf" ? "PDF" : "ATTACHMENT"}</text>
                   <text x="12" y="56" fill="#d5e0e5" fontSize="14">{asset?.fileName ?? "فایل پیوست"}</text>
