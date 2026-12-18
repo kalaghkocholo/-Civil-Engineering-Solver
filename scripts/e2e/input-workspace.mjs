@@ -1578,6 +1578,7 @@ try {
   console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: "after-freehand-undo" }));
 
   // The eraser must update the visible stroke segments before the pointer is released.
+  const strokePathCountBeforeEraser = await page.locator("svg.input-canvas g[data-item-id] path[data-raw-point-count]").count();
   const eraserCenter = await restoredStroke.evaluate(path => {
     const local = path.getPointAtLength(path.getTotalLength() / 2);
     const screen = local.matrixTransform(path.getScreenCTM());
@@ -1594,8 +1595,9 @@ try {
   assert.ok(liveErasedSegmentCount >= 2, "The erased gap must be visible while the pointer is still down");
   await page.mouse.up();
   await waitForLocalSave();
-  const committedErasedSegmentCount = await createdStrokeItem.locator("path[data-raw-point-count]").count();
-  assert.ok(committedErasedSegmentCount >= 2, "The live eraser preview must commit as separate remaining stroke segments");
+  const committedErasedSegmentCount = await page.locator("svg.input-canvas g[data-item-id] path[data-raw-point-count]").count();
+  assert.ok(committedErasedSegmentCount > strokePathCountBeforeEraser,
+    "The live eraser preview must commit as separate remaining stroke items");
   checks.push("canvas-eraser:live-preview-visible-before-pointer-up-and-committed");
   console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: "after-live-eraser", liveErasedSegmentCount, committedErasedSegmentCount }));
 
