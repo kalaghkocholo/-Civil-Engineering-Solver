@@ -53,12 +53,12 @@ export function renderInputLatex(source: string): string {
 /** Conservative logical-canvas bounds for selection and SVG foreignObject clipping. */
 export function estimateInputLatexBounds(source: string, fontSize: number): { width: number; height: number } {
   const expression = unwrapMathDelimiters(source);
-    const rows = Math.min(100, Math.max(1, expression.split(/\\\\|\\r?\\n/).length));
+  const rows = Math.min(100, Math.max(1, expression.split(/\\\\|\\r?\\n/).length));
   const normalized = expression
     .replace(/\\[a-zA-Z]+/g, "xx")
     .replace(/[{}]/g, "")
     .replace(/\\[,;! ]/g, " ");
-    const longestLine = Math.max(1, ...normalized.split(/\\\\|\\r?\\n/).map(line => Array.from(line).length));
+  const longestLine = Math.max(1, ...normalized.split(/\\\\|\\r?\\n/).map(line => Array.from(line).length));
   const width = Math.min(1480, Math.max(fontSize * 3.2, longestLine * fontSize * 0.78 + fontSize * 2));
   const height = Math.min(2400, Math.max(fontSize * 2.8, rows * fontSize * 2.05));
   return { width, height };
