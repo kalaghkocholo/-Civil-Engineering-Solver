@@ -61,6 +61,7 @@ type ActiveStroke = {
   startPoint?: InputStrokeItem["points"][number];
   points: InputStrokeItem["points"];
 };
+type LiveStroke = InputStrokeItem & { shape?: ActiveStroke["shape"]; symbolType?: InputSymbolItem["symbolType"] };
 
 const CANVAS_WIDTH = 1600;
 const MIN_CANVAS_HEIGHT = 1000;
@@ -321,7 +322,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const [resizePreview, setResizePreview] = useState<{ itemId: string; width: number; height: number } | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
-  const [liveStroke, setLiveStroke] = useState<InputStrokeItem | null>(null);
+  const [liveStroke, setLiveStroke] = useState<LiveStroke | null>(null);
   const [liveEraserPath, setLiveEraserPath] = useState<Array<{ x: number; y: number }>>([]);
   const [textAnchor, setTextAnchor] = useState<{ x: number; y: number } | null>(null);
   const [textDraft, setTextDraft] = useState("");
@@ -1775,13 +1776,15 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       ...(tool === "line" ? { shape: "line" as const, startPoint: firstPoint } : {}),
       ...(tool === "ellipse" ? { shape: "ellipse" as const, constrainAspect: event.shiftKey, startPoint: firstPoint } : {}),
       ...(tool === "arrow" ? { shape: "arrow" as const, startPoint: firstPoint } : {}),
-      ...(tool === "support" ? { shape: "support" as const, startPoint: firstPoint } : {}),
+      ...(tool === "support" ? { shape: "support" as const, symbolType, startPoint: firstPoint } : {}),
       points: [firstPoint],
     };
     activeStrokeRef.current = active;
     setLiveStroke({
       id: active.id, kind: "stroke", sequence: nextInputCanvasItemSequence(items), createdAt: new Date().toISOString(),
       pointer: active.pointer, color: active.color, width: active.width, points: active.points,
+      ...(active.shape ? { shape: active.shape } : {}),
+      ...(active.symbolType ? { symbolType: active.symbolType } : {}),
     });
   }
 
@@ -2094,6 +2097,23 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     activeStrokeRef.current = null;
     setLiveStroke(null);
     if ((active.shape === "line" || active.shape === "ellipse" || active.shape === "arrow" || active.shape === "support") && active.points.length < 2) return;
+    if (active.shape === "support") {
+      const xs = active.points.map(point => point.x);
+      const ys = active.points.map(point => point.y);
+      const symbol: InputSymbolItem = {
+        id: makeId("symbol"),
+        kind: "symbol",
+        sequence: nextInputCanvasItemSequence(items),
+        createdAt: new Date().toISOString(),
+        symbolType: active.symbolType ?? "support-pinned",
+        position: { x: Math.min(...xs), y: Math.min(...ys) },
+        size: { width: Math.max(24, Math.max(...xs) - Math.min(...xs)), height: Math.max(24, Math.max(...ys) - Math.min(...ys)) },
+        rotationDeg: 0,
+        color: active.color,
+      };
+      revise([...items, symbol]);
+      return;
+    }
     if (active.points.length < 2) {
       const point = active.points[0];
       active.points.push({ ...point, x: point.x + 0.5, t: (point.t ?? 0) + 1 });
@@ -2824,7 +2844,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           <button className={tool === "line" ? "selected" : ""} onClick={() => setTool("line")} title="رسم خط مستقیم"><Minus size={17} /><span>خط</span></button>
           <button className={tool === "ellipse" ? "selected" : ""} onClick={() => setTool("ellipse")} title="رسم دایره یا بیضی؛ با Shift دایره"><Circle size={17} /><span>بیضی</span></button>
           <button className={tool === "arrow" ? "selected" : ""} onClick={() => setTool("arrow")} title="رسم فلش"><ArrowUpRight size={17} /><span>فلش</span></button>
-          <button className={tool === "support" ? "selected" : ""} onClick={() => setTool("support")} title="رسم تکیه‌گاه مفصلی"><Triangle size={17} /><span>تکیه‌گاه</span></button>
+          <button className={tool === "support" ? "selected" : ""} onClick={() => setTool("support")} title="رسم نماد تکیه‌گاه یا بار"><Triangle size={17} /><span>نماد</span></button>
           <button className={tool === "erase" ? "selected" : ""} onClick={() => setTool("erase")} title="پاک‌کن تکه‌ای"><Eraser size={17} /><span>پاک‌کن</span></button>
           <button className={tool === "text" ? "selected" : ""} onClick={() => setTool("text")} title="افزودن متن"><Type size={17} /><span>متن</span></button>
           <button data-testid="input-tool-select" aria-pressed={tool === "select"} className={tool === "select" ? "selected" : ""} onClick={() => setTool("select")} title="انتخاب، ویرایش و جابه‌جایی جزء"><MousePointer2 size={17} /><span>انتخاب</span></button>
@@ -2849,6 +2869,15 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           <button aria-pressed={snapToGrid} className={snapToGrid ? "selected" : ""} onClick={() => setSnapToGrid(value => !value)} title="چسباندن نقاط رسم به شبکه ۳۲ واحدی"><Grid3X3 size={16} /><span>شبکه</span></button>
           <button aria-pressed={showRulers} className={showRulers ? "selected" : ""} onClick={() => setShowRulers(value => !value)} title="نمایش خط‌کش با واحد منطقی بوم"><Ruler size={16} /><span>خط‌کش</span></button>
         </div>
+        {tool === "support" && <label className="input-size-control toolbar-size-control">نوع نماد
+          <select aria-label="نوع نماد مهندسی" value={symbolType} onChange={event => setSymbolType(event.target.value as InputSymbolItem["symbolType"])}>
+            <option value="support-pinned">تکیه‌گاه مفصلی</option>
+            <option value="support-fixed">تکیه‌گاه گیردار</option>
+            <option value="support-roller">تکیه‌گاه غلتکی</option>
+            <option value="load-force">نیروی متمرکز</option>
+            <option value="load-moment">گشتاور</option>
+          </select>
+        </label>}
         {(tool === "draw" || tool === "line" || tool === "ellipse" || tool === "arrow" || tool === "support") && <label className="input-size-control toolbar-size-control">رنگ قلم
           <input aria-label="رنگ قلم جدید" type="color" value={drawColor} onChange={event => setDrawColor(event.target.value)} />
         </label>}
@@ -2917,7 +2946,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       )}
 
       <section className="input-canvas-shell">
-        <div className={`input-canvas-hint tool-${tool}`}>{tool === "draw" ? "برای نوشتن و رسم آزاد بکشید؛ با دو انگشت بزرگ‌نمایی کنید" : tool === "line" ? "نقطه شروع و پایان خط مستقیم را مشخص کنید" : tool === "ellipse" ? "از یک گوشه تا گوشه مقابل بکشید؛ با Shift دایره رسم می‌شود" : tool === "arrow" ? "نقطه شروع و نوک فلش را مشخص کنید" : tool === "support" ? "از رأس تا قاعده بکشید؛ نماد تکیه‌گاه مفصلی رسم می‌شود" : tool === "text" ? "محل قرارگیری متن را روی صفحه انتخاب کنید" : tool === "select" ? "برای انتخاب، روی خط، نوشته یا فایل ضربه بزنید؛ برای جابه‌جایی آن را بکشید" : tool === "erase" ? "بخش‌های خط هنگام حرکت پاک‌کن، همان لحظه محو می‌شوند" : "صفحه را بکشید تا جابجا شود"}</div>
+        <div className={`input-canvas-hint tool-${tool}`}>{tool === "draw" ? "برای نوشتن و رسم آزاد بکشید؛ با دو انگشت بزرگ‌نمایی کنید" : tool === "line" ? "نقطه شروع و پایان خط مستقیم را مشخص کنید" : tool === "ellipse" ? "از یک گوشه تا گوشه مقابل بکشید؛ با Shift دایره رسم می‌شود" : tool === "arrow" ? "نقطه شروع و نوک فلش را مشخص کنید" : tool === "support" ? "از رأس تا قاعده بکشید؛ نماد انتخاب‌شده با اندازه متناسب درج می‌شود" : tool === "text" ? "محل قرارگیری متن را روی صفحه انتخاب کنید" : tool === "select" ? "برای انتخاب، روی خط، نوشته یا فایل ضربه بزنید؛ برای جابه‌جایی آن را بکشید" : tool === "erase" ? "بخش‌های خط هنگام حرکت پاک‌کن، همان لحظه محو می‌شوند" : "صفحه را بکشید تا جابجا شود"}</div>
         <svg
           ref={svgRef}
           className="input-canvas"
