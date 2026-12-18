@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent } from "react";
 import {
-  ArrowLeft, ArrowUpRight, Camera, Check, Circle, Download, Eraser, FilePlus2, ImagePlus, Minus, MousePointer2, Move, PenLine, Triangle, Upload,
+  ArrowLeft, ArrowUpRight, Camera, Check, Circle, ClipboardPaste, Copy, Download, Eraser, FilePlus2, ImagePlus, Minus, MousePointer2, Move, PenLine, RotateCw, Triangle, Upload,
   Redo2, Save, Trash2, Type, Undo2, ZoomIn, ZoomOut,
 } from "lucide-react";
 import {
@@ -317,6 +317,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const panRef = useRef<{ pointerId: number; start: { x: number; y: number }; origin: { x: number; y: number } } | null>(null);
   const dragRef = useRef<{ pointerId: number; itemId: string; itemIds: string[]; start: { x: number; y: number }; dx: number; dy: number } | null>(null);
   const marqueeRef = useRef<{ pointerId: number; start: CanvasPoint; current: CanvasPoint; additive: boolean; baseSelection: string[] } | null>(null);
+  const copiedItemsRef = useRef<InputCanvasItem[]>([]);
   const pointerPositionsRef = useRef<Map<number, ViewportPoint>>(new Map());
   const pinchRef = useRef<{ pointerIds: [number, number]; start: PinchStart } | null>(null);
   const resizeRef = useRef<{
@@ -1897,6 +1898,51 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     setSelectedItemIds(current => current.filter(id => id !== selectedItem.id));
     setTextEditDraft("");
   }
+  function copySelectedItems() {
+    const ids = selectedItemIds.length > 0 ? new Set(selectedItemIds) : selectedItemId ? new Set([selectedItemId]) : new Set<string>();
+    copiedItemsRef.current = items.filter(item => ids.has(item.id));
+  }
+
+  function pasteCopiedItems() {
+    if (transitionLockRef.current.isLocked() || copiedItemsRef.current.length === 0) return;
+    const nextItems: InputCanvasItem[] = [];
+    let sequence = nextInputCanvasItemSequence(items);
+    const createdAt = new Date().toISOString();
+    for (const source of copiedItemsRef.current) {
+      if (source.kind === "asset-placement" && !document?.assets.some(asset => asset.id === source.assetId)) continue;
+      const moved = moveCanvasItem(source, 24, 24);
+      nextItems.push({ ...moved, id: makeId("item"), sequence: sequence++, createdAt } as InputCanvasItem);
+    }
+    if (nextItems.length === 0) return;
+    revise([...items, ...nextItems]);
+    const ids = nextItems.map(item => item.id);
+    setSelectedItemIds(ids);
+    setSelectedItemId(ids[ids.length - 1]);
+  }
+
+  function rotateCanvasItem(item: InputCanvasItem, degrees: number): InputCanvasItem {
+    if (item.kind === "stroke") {
+      const bounds = getSelectionBounds(item);
+      const center = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+      const radians = degrees * Math.PI / 180;
+      const cosine = Math.cos(radians);
+      const sine = Math.sin(radians);
+      return { ...item, points: item.points.map(point => {
+        const dx = point.x - center.x;
+        const dy = point.y - center.y;
+        return { ...point, x: center.x + dx * cosine - dy * sine, y: center.y + dx * sine + dy * cosine };
+      }) };
+    }
+    return { ...item, rotationDeg: (item.rotationDeg ?? 0) + degrees };
+  }
+
+  function rotateSelectedItems(degrees: number) {
+    if (transitionLockRef.current.isLocked()) return;
+    const ids = selectedItemIds.length > 0 ? new Set(selectedItemIds) : selectedItemId ? new Set([selectedItemId]) : new Set<string>();
+    if (ids.size === 0) return;
+    revise(items.map(item => ids.has(item.id) ? rotateCanvasItem(item, degrees) : item));
+  }
+
 
   async function addFiles(event: ChangeEvent<HTMLInputElement>, acquisition: InputAssetReference["acquisition"]) {
     if (transitionLockRef.current.isLocked()) return;
@@ -2437,6 +2483,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         <div className="input-tool-group">
           <button disabled={!canUndo} onClick={undo} title="واگرد"><Undo2 size={17} /></button>
           <button disabled={!canRedo} onClick={redo} title="ازنو"><Redo2 size={17} /></button>
+          <button disabled={selectedItemIds.length === 0 && !selectedItemId} onClick={copySelectedItems} title="کپی انتخاب‌ها"><Copy size={17} /></button>
+          <button disabled={copiedItemsRef.current.length === 0} onClick={pasteCopiedItems} title="چسباندن نسخه"><ClipboardPaste size={17} /></button>
+          <button disabled={selectedItemIds.length === 0 && !selectedItemId} onClick={() => rotateSelectedItems(90)} title="چرخش ۹۰ درجه"><RotateCw size={17} /></button>
           <span className="input-tool-separator" />
           <button onClick={() => changeZoomAt({ x: CANVAS_WIDTH / 2, y: canvasLogicalHeight / 2 }, clampCanvasZoom(zoom - 0.1))} title="کوچک‌نمایی"><ZoomOut size={17} /></button>
           <span className="input-zoom">{Math.round(zoom * 100)}٪</span>
@@ -2584,9 +2633,11 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
                 const preview = dragPreview?.itemId === item.id ? dragPreview : groupDragPreview?.itemIds.includes(item.id) ? groupDragPreview : null;
                 const bounds = getSelectionBounds(item);
                 return <g key={item.id} data-item-id={item.id} className={selectedItemIds.includes(item.id) ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}>
-                  <text x={item.position.x} y={item.position.y} fill={item.color ?? "#f3d9a5"} fontSize={readableCanvasFontSize(item.fontSize ?? canvasCssPixelsToLogical(18, canvasWidthPx), canvasWidthPx, zoom)} fontFamily="system-ui, sans-serif" direction={getTextDirection(item.text)} unicodeBidi="plaintext" textAnchor="start">{item.text}</text>
-                  {selectedItemIds.includes(item.id) && <rect x={bounds.x} y={bounds.y} width={bounds.width} height={bounds.height}
-                    fill="none" stroke="#8fe0ce" strokeWidth={2 / zoom} strokeDasharray="9 6" pointerEvents="none" />}
+                  <g transform={`rotate(${item.rotationDeg ?? 0} ${item.position.x} ${item.position.y})`}>
+                    <text x={item.position.x} y={item.position.y} fill={item.color ?? "#f3d9a5"} fontSize={readableCanvasFontSize(item.fontSize ?? canvasCssPixelsToLogical(18, canvasWidthPx), canvasWidthPx, zoom)} fontFamily="system-ui, sans-serif" direction={getTextDirection(item.text)} unicodeBidi="plaintext" textAnchor="start">{item.text}</text>
+                    {selectedItemIds.includes(item.id) && <rect x={bounds.x} y={bounds.y} width={bounds.width} height={bounds.height}
+                      fill="none" stroke="#8fe0ce" strokeWidth={2 / zoom} strokeDasharray="9 6" pointerEvents="none" />}
+                  </g>
                 </g>;
               }
               const asset = assetById.get(item.assetId);
