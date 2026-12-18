@@ -151,6 +151,35 @@ function getSelectionBounds(item: InputCanvasItem): { x: number; y: number; widt
   return { x: item.position.x, y: item.position.y, width: item.size.width, height: item.size.height };
 }
 
+function eraserPathTouchesBounds(
+  path: readonly CanvasPoint[],
+  bounds: { x: number; y: number; width: number; height: number },
+  radius: number,
+): boolean {
+  if (path.length === 0) return false;
+  const left = bounds.x;
+  const top = bounds.y;
+  const right = bounds.x + bounds.width;
+  const bottom = bounds.y + bounds.height;
+  const touchesAt = (point: CanvasPoint) => {
+    const nearestX = Math.max(left, Math.min(right, point.x));
+    const nearestY = Math.max(top, Math.min(bottom, point.y));
+    return Math.hypot(point.x - nearestX, point.y - nearestY) <= radius;
+  };
+  if (path.length === 1) return touchesAt(path[0]);
+  for (let index = 1; index < path.length; index += 1) {
+    const start = path[index - 1];
+    const end = path[index];
+    const length = Math.hypot(end.x - start.x, end.y - start.y);
+    const steps = Math.max(1, Math.ceil(length / Math.max(1, radius * 0.5)));
+    for (let sample = 0; sample <= steps; sample += 1) {
+      const ratio = sample / steps;
+      if (touchesAt({ x: start.x + (end.x - start.x) * ratio, y: start.y + (end.y - start.y) * ratio })) return true;
+    }
+  }
+  return false;
+}
+
 function pointerKind(pointerType: string): InputStrokeItem["pointer"] {
   if (pointerType === "touch" || pointerType === "pen" || pointerType === "mouse") return pointerType;
   return "unknown";
@@ -1688,7 +1717,12 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       let changed = false;
       const nextItems: InputCanvasItem[] = [];
       for (const item of items) {
-        if (item.kind !== "stroke") { nextItems.push(item); continue; }
+        if (item.kind !== "stroke") {
+          const radius = canvasCssPixelsToLogical(12, canvasWidthPx, zoom);
+          if (eraserPathTouchesBounds(eraser.points, getSelectionBounds(item), radius)) changed = true;
+          else nextItems.push(item);
+          continue;
+        }
         const radius = eraserRadiusForStroke(item);
         const segments = eraseStrokeSegments(item.points, eraser.points, radius);
         if (segments.length === 1 && segments[0].length === item.points.length
