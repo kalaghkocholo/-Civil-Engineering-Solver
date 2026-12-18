@@ -120,6 +120,21 @@ describe("recognition provider contract", () => {
     expect(issues).toEqual([]);
   });
 
+  it("requires the provider and request to share the same input modality", () => {
+    const manifest = {
+      ...capabilities(),
+      inputKinds: ["typed-text"] as const,
+    };
+    const issues = inspectRecognitionProviderCompatibility(
+      manifest,
+      request(["stroke"]),
+      ["semantic-interpretation"],
+    );
+    expect(issues.some(issue =>
+      issue.code === "INPUT_NOT_AVAILABLE" && issue.task === "semantic-interpretation",
+    )).toBe(true);
+  });
+
   it("warns when handwriting support for a requested language is unverified", () => {
     const issues = inspectRecognitionProviderCompatibility(
       capabilities(),
