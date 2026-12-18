@@ -2383,8 +2383,8 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     const itemLabel = (itemId: string) => {
       const item = v2Document.items.find(candidate => candidate.id === itemId);
       if (!item) return itemId;
-      return item.kind === "text" ? item.text
-        : item.kind === "asset-placement" ? item.assetId
+      return item.kind === "text" ? item.text.slice(0, 48)
+        : item.kind === "asset-placement" ? v2Document.assets.find(asset => asset.id === item.assetId)?.fileName ?? "فایل پیوست"
         : item.kind === "stroke" ? "دست‌خط یا ترسیم"
         : "جزء ورودی";
     };
@@ -2409,21 +2409,58 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
             <button type="button" onClick={redoV2} disabled={transitionLocked || editorState.history.future.length === 0}>ازنو</button>
             <span className={`input-save-state ${saveState}`} role="status">{statusLabel}</span>
           </div>
+          <section className="input-v2-canvas-section" aria-label="نمای بوم نسخه دوم">
+            <h2 className="input-v2-section-title">نمای بوم و ترتیب لایه‌ها</h2>
+            <p className="input-v2-help">این نمایش از داده‌های ذخیره‌شده V2 و ترتیب z-order استفاده می‌کند. در این مرحله نمایش بوم فقط‌خواندنی است؛ داده‌ها یا مختصات با بازکردن پروژه تغییر نمی‌کنند.</p>
+            <svg className="input-v2-canvas" viewBox="0 0 1600 1000" role="img" aria-label="نمایش اجزای بوم نسخه دوم">
+              <rect x="0" y="0" width="1600" height="1000" fill="#111d27" />
+              <defs>
+                <pattern id="input-v2-grid" width="32" height="32" patternUnits="userSpaceOnUse">
+                  <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#30414d" strokeWidth="1" opacity=".45" />
+                </pattern>
+              </defs>
+              <rect x="0" y="0" width="1600" height="1000" fill="url(#input-v2-grid)" />
+              {v2Document.zOrder.map(itemId => v2Document.items.find(item => item.id === itemId)).filter((item): item is InputCanvasItem => item !== undefined).map(item => {
+                if (item.kind === "stroke") {
+                  return <path key={item.id} data-v2-canvas-item={item.id} d={strokePath(item.points)} fill="none" stroke={item.color}
+                    strokeWidth={item.width} strokeLinecap="round" strokeLinejoin="round" />;
+                }
+                if (item.kind === "text") {
+                  const fontSize = item.fontSize ?? 28;
+                  return <text key={item.id} data-v2-canvas-item={item.id} x={item.position.x} y={item.position.y}
+                    fill={item.color ?? "#f3d9a5"} fontSize={fontSize} direction={getTextDirection(item.text)} unicodeBidi="plaintext"
+                    transform={`rotate(${item.rotationDeg ?? 0} ${item.position.x} ${item.position.y})`}>
+                    {item.text.split(/\r?\n/).map((line, index) => <tspan key={index} x={item.position.x} dy={index === 0 ? 0 : fontSize * 1.2}>{line || " "}</tspan>)}
+                  </text>;
+                }
+                const asset = v2Document.assets.find(candidate => candidate.id === item.assetId);
+                const imageUrl = asset ? assetPreviewUrls.get(asset.id)?.url ?? assetUrls.get(asset.id) : undefined;
+                if (asset?.mimeType.startsWith("image/") && imageUrl) {
+                  return <g key={item.id} data-v2-canvas-item={item.id} transform={`translate(${item.position.x} ${item.position.y}) rotate(${item.rotationDeg})`}>
+                    <rect width={item.size.width} height={item.size.height} fill="#172832" stroke="#5b7a78" strokeWidth="2" />
+                    <image href={imageUrl} x="0" y="0" width={item.size.width} height={item.size.height} preserveAspectRatio="xMidYMid meet" />
+                  </g>;
+                }
+                return <g key={item.id} data-v2-canvas-item={item.id} transform={`translate(${item.position.x} ${item.position.y}) rotate(${item.rotationDeg})`}>
+                  <rect width={item.size.width} height={item.size.height} rx="8" fill="#1b2b37" stroke="#55716e" strokeWidth="2" />
+                  <text x="12" y="28" fill="#a5d6ca" fontSize="18">{asset?.mimeType === "application/pdf" ? "PDF" : "ATTACHMENT"}</text>
+                  <text x="12" y="56" fill="#d5e0e5" fontSize="14">{asset?.fileName ?? "فایل پیوست"}</text>
+                </g>;
+              })}
+            </svg>
+          </section>
           <h2 className="input-v2-section-title">اجزای صفحه و انتخاب برای گروه‌بندی</h2>
           <p className="input-v2-help">یک جزء می‌تواند هم‌زمان عضو چند گروه باشد. انتخاب اجزا فقط عضویت سازمانی ایجاد می‌کند و معنای مهندسی یا اتصال به بار و تکیه‌گاه ندارد.</p>
           <ol className="input-v2-layer-list" aria-label="ترتیب لایه‌ها">
             {displayItems.map(item => {
               const index = v2Document.zOrder.indexOf(item.id);
-              const label = item.kind === "text" ? item.text
-                : item.kind === "asset-placement" ? item.assetId
-                : item.kind === "stroke" ? "دست‌خط یا ترسیم"
-                : "جزء ورودی";
+              const label = itemLabel(item.id);
               const selected = v2SelectedItemIds.includes(item.id);
               const membershipCount = v2Document.groupMemberships.filter(membership => membership.itemId === item.id).length;
               return (
                 <li key={item.id} data-testid={`v2-layer-row-${item.id}`} data-z-order-index={index}>
                   <label className="input-v2-item-select">
-                    <input type="checkbox" aria-label={`انتخاب ${item.id} برای گروه`}
+                    <input type="checkbox" aria-label={`انتخاب ${itemLabel(item.id)} برای گروه`}
                       checked={selected} disabled={transitionLocked}
                       onChange={event => toggleV2ItemSelection(item.id, event.target.checked)} />
                     <span>انتخاب</span>
@@ -2431,9 +2468,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
                   <span className="input-v2-layer-index">{index + 1}</span>
                   <span className="input-v2-layer-label">{label}<small>{membershipCount} عضویت گروهی</small></span>
                   <button type="button" onClick={() => moveV2Layer(item.id, 1)}
-                    aria-label={`بردن ${item.id} به جلو`} disabled={transitionLocked || index === v2Document.zOrder.length - 1}>جلوتر</button>
+                    aria-label={`بردن ${itemLabel(item.id)} به جلو`} disabled={transitionLocked || index === v2Document.zOrder.length - 1}>جلوتر</button>
                   <button type="button" onClick={() => moveV2Layer(item.id, -1)}
-                    aria-label={`بردن ${item.id} به عقب`} disabled={transitionLocked || index === 0}>عقب‌تر</button>
+                    aria-label={`بردن ${itemLabel(item.id)} به عقب`} disabled={transitionLocked || index === 0}>عقب‌تر</button>
                 </li>
               );
             })}
