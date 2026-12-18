@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
 import {
-  ArrowLeft, ArrowUpRight, Camera, Check, Download, Eraser, FilePlus2, ImagePlus, Minus, MousePointer2, Move, PenLine, Upload,
+  ArrowLeft, Camera, Check, Download, Eraser, FilePlus2, ImagePlus, Minus, MousePointer2, Move, PenLine, Upload,
   Redo2, Save, Trash2, Type, Undo2, ZoomIn, ZoomOut,
 } from "lucide-react";
 import {
