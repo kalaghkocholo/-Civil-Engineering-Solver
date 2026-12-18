@@ -254,6 +254,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const [assetUrls, setAssetUrls] = useState<Map<string, string>>(new Map());
   const [assetPreviewUrls, setAssetPreviewUrls] = useState<Map<string, { url: string; width: number; height: number }>>(new Map());
   const [pdfPreviewAssetId, setPdfPreviewAssetId] = useState<string | null>(null);
+  const [failedImagePreviewIds, setFailedImagePreviewIds] = useState<Set<string>>(new Set());
   const [tool, setTool] = useState<Tool>("draw");
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
@@ -2216,7 +2217,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       const asset: InputAssetReference = {
         id,
         fileName: file.name || "untitled",
-        mimeType: file.type || "application/octet-stream",
+        mimeType: file.type || (/\.(heic|heif)$/i.test(file.name) ? "image/heic" : "application/octet-stream"),
         sizeBytes: file.size,
         acquisition,
         createdAt,
@@ -2856,11 +2857,11 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
               const useOriginalForDetail = zoom >= 1.5;
               const renderUrl = useOriginalForDetail ? url : previewAsset?.url ?? url;
               const displaySize = resizePreview?.itemId === item.id ? resizePreview : item.size;
-              if (asset.mimeType.startsWith("image/") && renderUrl) {
+              if (asset.mimeType.startsWith("image/") && renderUrl && !failedImagePreviewIds.has(item.assetId)) {
                 const preview = dragPreview?.itemId === item.id ? dragPreview : groupDragPreview?.itemIds.includes(item.id) ? groupDragPreview : null;
                 return <g key={item.id} data-item-id={item.id} className={selectedItemIds.includes(item.id) ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}><g transform={`translate(${item.position.x + displaySize.width / 2} ${item.position.y + displaySize.height / 2}) rotate(${item.rotationDeg}) translate(${-displaySize.width / 2} ${-displaySize.height / 2})`}>
                   <rect width={displaySize.width} height={displaySize.height} rx="8" fill="#192a36" stroke="#56716f" strokeWidth="2" />
-                  <image href={renderUrl} data-image-render-mode={useOriginalForDetail ? "original" : previewAsset ? "optimized-preview" : "original-fallback"} data-preview-width={previewAsset?.width ?? ""} data-preview-height={previewAsset?.height ?? ""} x="5" y="5" width={displaySize.width - 10} height={displaySize.height - 10} preserveAspectRatio="xMidYMid meet" />
+                  <image href={renderUrl} onError={() => setFailedImagePreviewIds(current => new Set(current).add(item.assetId))} data-image-render-mode={useOriginalForDetail ? "original" : previewAsset ? "optimized-preview" : "original-fallback"} data-preview-width={previewAsset?.width ?? ""} data-preview-height={previewAsset?.height ?? ""} x="5" y="5" width={displaySize.width - 10} height={displaySize.height - 10} preserveAspectRatio="xMidYMid meet" />
                   <text x="8" y={displaySize.height + 22} fill="#9bb0bd" fontSize="16" direction={getTextDirection(asset.fileName)} unicodeBidi="plaintext" textAnchor="start">{asset.fileName}</text>
                 </g></g>;
               }
@@ -2902,9 +2903,11 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           <div className="input-attachment-list">
             {document.assets.map(asset => (
               <article className="input-attachment" key={asset.id}>
-                {asset.mimeType.startsWith("image/") && (assetPreviewUrls.get(asset.id)?.url ?? assetUrls.get(asset.id))
-                  ? <img src={assetPreviewUrls.get(asset.id)?.url ?? assetUrls.get(asset.id)} alt={asset.fileName} loading="lazy" decoding="async" />
-                  : <div className="input-file-icon"><FilePlus2 size={23} /><span>{asset.mimeType === "application/pdf" ? "PDF" : "FILE"}</span></div>}
+                {asset.mimeType.startsWith("image/") && (assetPreviewUrls.get(asset.id)?.url ?? assetUrls.get(asset.id)) && !failedImagePreviewIds.has(asset.id)
+                  ? <img src={assetPreviewUrls.get(asset.id)?.url ?? assetUrls.get(asset.id)} alt={asset.fileName} loading="lazy" decoding="async"
+                      onError={() => setFailedImagePreviewIds(current => new Set(current).add(asset.id))} />
+                  : <div className="input-file-icon"><FilePlus2 size={23} /><span>{asset.mimeType === "application/pdf" ? "PDF" : /image\/(heic|heif)/i.test(asset.mimeType) ? "HEIC" : "FILE"}</span>
+                      {failedImagePreviewIds.has(asset.id) && <small>پیش‌نمایش تصویر در این مرورگر در دسترس نیست؛ فایل اصلی حفظ شده است.</small>}</div>}
                 <div className="input-attachment-meta"><strong>{asset.fileName}</strong><span>{(asset.sizeBytes / 1024).toFixed(0)} KB · {asset.acquisition === "camera" ? "دوربین" : asset.acquisition === "photo-library" ? "گالری عکس" : "انتخاب فایل"}</span></div>
                 {asset.mimeType === "application/pdf" && (
                   <button type="button" className="input-storage-refresh" onClick={() => setPdfPreviewAssetId(current => current === asset.id ? null : asset.id)}>
