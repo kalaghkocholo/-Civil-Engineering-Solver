@@ -10,20 +10,20 @@ This file is the shared handoff point between ChatGPT and Claude. It is not a li
 
 ## 1. Roles and authority
 
-### ChatGPT — lead engineer
-- Owns the project roadmap, task selection, architecture coordination, implementation, and final integration.
-- Writes task briefs in **Current assignment**.
-- Reviews Claude's findings or delegated changes before accepting them.
-- Makes the final technical recommendation; the user makes the final project decision.
-- Keeps project work on `main`; does not create branches unless the user explicitly changes this rule.
+### ChatGPT — lead engineer and sole default implementer
+- Owns the roadmap, task selection, architecture coordination, source-code decisions, implementation, review, and final integration.
+- Writes task briefs in **Current assignment** and independently checks repository state.
+- Evaluates Claude's findings and proposed code before any change enters the project.
+- Normally implements accepted changes itself on `main`.
+- May explicitly delegate a narrowly scoped implementation to Claude only after reviewing and approving its proposed approach; such delegation must be a separate assignment that says **MODE: IMPLEMENT** and names exact allowed files and actions.
+- Makes the technical recommendation; the user remains the final project decision-maker.
 
-### Claude — technical advisor / delegated specialist
-- Independently inspects the current repository state and provides evidence-based technical advice.
-- May identify defects, risks, design alternatives, and targeted improvements.
-- May implement a task only when the current assignment explicitly says **MODE: IMPLEMENT** and lists the exact allowed files and scope.
-- Must not expand the task, refactor unrelated code, change project architecture, or alter solver mathematics outside the written scope.
-- Must report exactly what it inspected and changed, including paths, relevant line references, commit SHA (if a commit was created), and any uncertainty.
-- If the GitHub connection is read-only, provide a precise patch/diff or implementation instructions instead of claiming changes were made.
+### Claude — technical auditor and proposal author (read-only by default)
+- Inspects one explicitly assigned project area at a time and reports evidence-based findings, risks, and recommendations.
+- Proposes the design and supplies complete, focused code patches/diffs for suggested corrections; it must not edit repository files or commit by default.
+- If information is missing, asks ChatGPT specific technical questions and states exactly what source/context is needed. It must not guess.
+- Must explain the cause of each issue, why the proposed correction is safe, affected files/functions, possible side effects, and unresolved uncertainty.
+- May implement only after ChatGPT has reviewed the proposal and issued a separate explicit **MODE: IMPLEMENT** assignment. Silence or a general review request is never implementation permission.
 
 ### User — project owner
 - Approves material scope changes, risky operations, and final decisions.
@@ -31,20 +31,20 @@ This file is the shared handoff point between ChatGPT and Claude. It is not a li
 
 ## 2. Shared workflow
 
-1. ChatGPT records a specific assignment below, including the base commit SHA, objective, mode, allowed files, forbidden actions, and expected deliverable.
-2. Claude opens/syncs this file and verifies that the assignment still targets the current `main` state. If the base SHA is stale, Claude stops and reports the mismatch.
-3. Claude performs only the requested review or implementation.
-4. Claude writes its findings in **Claude response** below, or returns them to the user if it cannot edit this file.
-5. ChatGPT independently reviews the response and any diff against the current source before deciding whether to integrate it.
-6. ChatGPT records the decision in **ChatGPT decision**. No suggestion or delegated patch is accepted automatically.
+1. ChatGPT records one bounded **MODE: REVIEW** assignment, including the base `main` SHA, objective, files/functions to inspect, constraints, and expected report.
+2. Claude opens/syncs this file, checks the current `main` HEAD, and inspects the actual source. If the base SHA is stale, it reports the difference and does not propose a patch against outdated code.
+3. Claude returns findings, reasoning, questions, and a complete proposed patch/diff. It does not write to the repository.
+4. ChatGPT checks the proposal against the current source, project architecture, and governing repair instructions. ChatGPT may ask Claude follow-up questions through this shared file or via the user.
+5. If accepted, ChatGPT normally implements the correction itself on `main`, in a bounded change. If there is a specific reason to delegate implementation, ChatGPT creates a separate **MODE: IMPLEMENT** assignment with explicit approval and exact file scope.
+6. ChatGPT records the decision and implementation status in **ChatGPT decision**. A Claude recommendation is never merged or accepted automatically.
 
-**One writer at a time:** ChatGPT and Claude must not edit the same file concurrently. Before any delegated implementation, ChatGPT pauses its own edits to the affected files. After Claude finishes, ChatGPT fetches the latest `main` and reviews the exact resulting diff.
+**One writer at a time:** Claude is read-only by default. ChatGPT is the only default code writer. A delegated implementation is an exception requiring a separate explicit assignment; no concurrent edits to the same files are allowed.
 
 ## 3. Safety and repository rules
 
 - Work only in `kalaghkocholo/-Civil-Engineering-Solver` and on `main`, unless the user explicitly authorizes otherwise.
 - Never run destructive Git operations (reset, clean, force-push, or overwrite unrelated work).
-- Never commit, push, merge, or modify files unless the current assignment explicitly authorizes that action.
+- Claude must not commit, push, merge, or modify repository files under a REVIEW assignment. ChatGPT also makes changes only within the task scope and follows the user's authorization.
 - Do not modify `docs/SANAD_ESLAH_JAVAD.md`; it is the governing repair document and must remain unchanged unless the user explicitly instructs otherwise.
 - Do not run tests, builds, typechecks, lint, or benchmarks while the user's current instruction to put tests aside remains in force. Re-check the user's latest instruction before each task.
 - Do not change FEM formulations, solver algorithms, units, calibration rules, or engineering assumptions unless the assignment explicitly covers them and gives the required rationale.
@@ -71,64 +71,60 @@ Do not use **tested**, **validated**, or **verified** unless the corresponding a
 
 ## 5. Current assignment — ChatGPT writes here
 
-**Assignment ID:** INPUT-FREEHAND-POINTER-02  
+**Assignment ID:** INPUT-FREEHAND-POINTER-REVIEW-03  
 **Status:** READY FOR DELEGATION  
-**Mode:** IMPLEMENT  
+**Mode:** REVIEW  
 **Base branch:** `main`  
-**Base commit SHA:** `be3c16e23d462f24edd11f806e076d7f433d5055`  
-**Objective:** Correct and implement the pointer-arbitration / freehand-drawing improvements for the input workspace, based on the previously proposed Claude diff and the review findings below. The purpose is reliable freehand drawing and predictable pointer/touch/stylus handling in the data-input canvas.  
-**Context:** The proposed files `src/input/pointer-policy.ts` and `src/input/pointer-policy.test.ts` are NOT present on current `main`. The current `src/input/InputWorkspace.tsx` exists. Do not assume the proposed diff has already been applied. Re-read the current complete source on `main`, compare it with the proposed design, and implement against the actual current code.
+**Base commit SHA:** `5878da34c1d50dbfac1a65d779c3f74ad5f065ec`  
+**Objective:** Perform a careful, source-grounded review of the input-data workspace, especially freehand drawing and pointer handling. Identify concrete defects and propose safe, minimal corrections. This is an analysis-and-proposal task only; do not modify repository files.  
+**Supersedes:** The earlier assignment `INPUT-FREEHAND-POINTER-02` is paused and superseded. Its implementation authorization is revoked. Do not execute it.
 
-### Review findings Claude must address
+### Review scope
 
-1. **Pinch pointer cancellation / stale pointer state:** The proposed `cancelPointer` logic clears `pinchRef.current` and returns when one pinch pointer is cancelled, but may leave the other pointer in `pointerPositionsRef` (and related pointer-kind state). Define an explicit policy for the remaining finger and clean up all related maps/refs consistently. Avoid leaving a stale pointer that can corrupt the next gesture.
-2. **Incomplete gesture cleanup:** The proposed `discardActiveGestures` clears active gesture refs/previews but does not clearly synchronize `pointerPositionsRef`, `pointerKindsRef`, and `pinchRef`. Separate a full interaction reset from a transition that intentionally preserves active pinch pointers. Ensure every cancellation/transition path has a deliberate cleanup policy.
-3. **Primary selection omitted during multi-delete:** The proposed ID construction chooses `selectedItemIds` when nonempty and otherwise `selectedItemId`. If the primary `selectedItemId` is absent from the array, it is not deleted. Use the union of both sources, deduplicated, while preserving existing selection semantics.
-4. **Pointer-cancel / lost-capture finalization:** The proposed wiring of `onLostPointerCapture={cancelPointer}` and the `pointercancel` path may call `finishPointer` for an active pen/mouse stroke. Inspect the complete `finishPointer` and `handlePointerMove` implementations. Prevent duplicate commits, accidental extra endpoints, or committing an incomplete stroke unless that is the explicitly intended policy. Make pointer-up, pointer-cancel, and lost-capture behavior distinct and idempotent.
-5. **Keyboard shortcuts and browser behavior:** Review Backspace/Delete and other shortcuts in the context of focus and editable controls. Prevent unintended browser navigation when the canvas owns the relevant keyboard interaction, but do not hijack Backspace in text inputs, textareas, contenteditable elements, or unrelated controls. Ensure all hooks remain at the top level and are not placed after conditional returns.
-6. **Stylus / palm / eraser compatibility:** Review stylus palm rejection, touch-to-stylus arbitration, and eraser detection against actual Pointer Events semantics. Do not assume a single `button`/`buttons` value works across all browsers/devices; make the behavior conservative and document any remaining browser-specific uncertainty.
-7. **Freehand drawing integrity:** Preserve valid pen/mouse freehand strokes, avoid accidental touch marks while using a stylus, and ensure cancellation does not leave ghost previews or stuck pointer state. Do not silently change canvas coordinate calibration or convert logical canvas coordinates to physical units.
+Inspect the current complete versions of:
+- `src/input/InputWorkspace.tsx`
+- Any directly related input/pointer helper files that already exist on current `main` (read-only only).
 
-### Allowed files and actions
+Focus on:
+1. Pointer down/move/up/cancel/lostpointercapture lifecycle and idempotent cleanup.
+2. Pinch cancellation and consistency of pointer maps, pointer-kind state, and gesture refs.
+3. Separation of full interaction reset from transitions that intentionally preserve active pointers.
+4. Freehand stroke commit/discard behavior; prevent duplicate commits, ghost previews, and spurious endpoints.
+5. Stylus, touch, palm rejection, and eraser behavior using browser Pointer Events semantics without assuming device-specific button values.
+6. Keyboard shortcuts and deletion behavior, including safe handling of text inputs, textareas, contenteditable elements, and unrelated controls.
+7. Multi-selection deletion, including whether the primary selected ID can be omitted from the selected-ID collection.
+8. Preservation of the existing input data model and logical canvas coordinate system. Do not introduce physical-unit calibration or coordinate conversion.
 
-- **Allowed file 1:** `src/input/InputWorkspace.tsx` — edit the relevant pointer handlers, gesture state cleanup, keyboard handling, and multi-selection deletion.
-- **Allowed file 2:** `src/input/pointer-policy.ts` — create this pure helper only if it materially improves clarity and can be integrated without broad refactoring.
-- Do not create or edit `pointer-policy.test.ts` in this assignment; tests are paused by the user's current instruction.
-- If a genuinely necessary additional source file is required, STOP and explain why before editing it.
-- You are authorized to implement this bounded task directly on `main` and create one focused commit, provided the GitHub connection actually grants write access. If write access is unavailable, do not claim completion; return a complete patch/diff and exact instructions.
-- Re-check the current `main` HEAD before editing. If it differs from the base SHA above, inspect the intervening commit and rebase the task mentally onto the current source; do not overwrite newer work.
+### Required review method
 
-### Forbidden actions
+- First inspect the actual current `main` HEAD and report its exact SHA.
+- Read the complete relevant source files and trace the relevant handlers/helpers; do not infer behavior from snippets or prior summaries.
+- For every finding, cite the file and function (and line range if available), explain the actual failure path, its user-visible consequence, and severity.
+- Separate confirmed defects from possible browser/device risks and from optional design improvements.
+- If a finding depends on missing code or an unclear intended behavior, ask ChatGPT a precise question and identify the exact additional context needed. Do not invent assumptions.
+- For each confirmed defect, propose a minimal correction and provide a complete focused diff or replacement code for the affected function(s). Explain why the change preserves existing behavior.
+- Review your own proposed patch for hook-order issues, stale refs, pointer lifecycle edge cases, accidental scope expansion, and compatibility concerns before returning it.
+- Do not silently reconcile or replace the project's governing instructions in `docs/SANAD_ESLAH_JAVAD.md`; follow them if relevant and report any conflict for ChatGPT to resolve.
 
-- No branch creation, force-push, reset, clean, merge, or unrelated refactor.
-- Do not modify `docs/SANAD_ESLAH_JAVAD.md`, solver/FEM code, storage schemas, recognition workflow, or unrelated input features.
-- Do not run tests, builds, typechecks, lint, benchmarks, or CI; the user has asked to put tests aside for now.
-- Do not modify any file outside the allowed list without stopping for approval.
-- Do not claim that behavior is tested or validated.
+### Permissions and restrictions
 
-### Acceptance criteria
-
-- Every pointer lifecycle path (down/move/up/cancel/lost capture) leaves pointer maps and gesture refs in a consistent state.
-- Cancelling one pointer in a pinch has a deterministic, documented outcome for the remaining pointer and cannot poison the next gesture.
-- Full interaction reset and intentional gesture transition are separate operations.
-- Multi-delete includes the primary selected item plus all selected IDs, without duplicates.
-- Pen/mouse strokes are not committed twice or given unintended points on cancel/lost capture.
-- Keyboard shortcuts work only in the intended canvas context and do not break text editing or browser navigation elsewhere.
-- Freehand drawing remains stable for mouse, touch, and stylus as far as the browser APIs permit.
-- The implementation remains narrowly scoped and preserves the existing input data model and logical coordinate system.
+- READ ONLY. No repository edits, no commits, no pushes, no branch creation.
+- Do not execute the old `INPUT-FREEHAND-POINTER-02` implementation assignment.
+- Do not create tests or run tests, builds, typechecks, lint, benchmarks, or CI; the user's current instruction is to keep tests aside.
+- Do not modify solver/FEM code, storage schemas, recognition workflow, or unrelated input features.
+- Do not change canvas coordinate calibration or convert logical coordinates to physical units.
+- If you believe a wider change is necessary, stop and explain the dependency; do not implement it.
 
 ### Required deliverable
 
-In **Claude response**, report:
-- exact `main` HEAD SHA inspected before work;
-- files and relevant functions inspected;
-- concise explanation of each fix and why it resolves the review finding;
-- exact files changed;
-- commit SHA and URL if a commit was created;
-- whether any tests/builds were run (expected: none);
-- unresolved device/browser risks.
-
-**Do not begin until the current assignment and base SHA have been checked.**
+Return:
+- exact current `main` HEAD SHA and whether it matches the base SHA;
+- exact files and functions inspected;
+- findings grouped as confirmed defects / risks / optional improvements;
+- for each confirmed defect: evidence, failure scenario, impact, severity, proposed correction;
+- focused patch/diff or complete replacement code for each recommended correction;
+- questions for ChatGPT, if any, with the missing context stated precisely;
+- explicit statement that no repository files were changed and no tests/builds were run.
 
 ---
 
@@ -155,8 +151,8 @@ Claude must replace this section only for the matching active assignment. If it 
 **Status:** Pending independent review  
 **Review of Claude response:** Not yet received  
 **Decision:** Pending  
-**Reason / evidence:** ChatGPT will inspect the resulting source diff and current `main` after Claude reports completion.  
-**Next action:** Independently review implementation; do not assume completion means acceptance.
+**Reason / evidence:** ChatGPT will independently assess the review evidence and proposed patch; no source changes are authorized by this review assignment.  
+**Next action:** Review Claude's report, ask follow-up questions if needed, then decide whether ChatGPT should implement an accepted correction.
 
 ---
 
@@ -171,9 +167,9 @@ Use this template in **Current assignment**:
 - **Objective:** one specific outcome
 - **Context:** relevant files, behavior, and constraints
 - **Allowed files:** exact paths
-- **Allowed actions:** inspect / propose patch / edit listed files / commit (only if explicitly authorized)
+- **Allowed actions:** inspect and propose patch by default; edit/commit only under a separate explicit IMPLEMENT assignment
 - **Forbidden actions:** all out-of-scope changes and operations
 - **Acceptance criteria:** observable conditions for a satisfactory result
 - **Deliverable:** findings, diff, or changed-file list with evidence
 
-**Default rule:** If any instruction is ambiguous, the base SHA does not match, or the task would require changing an unlisted file, Claude must stop and ask instead of guessing.
+**Default rule:** REVIEW is read-only. If any instruction is ambiguous, the base SHA does not match, or the task would require information/files outside scope, Claude must stop and ask instead of guessing. IMPLEMENT permission is never implied.
