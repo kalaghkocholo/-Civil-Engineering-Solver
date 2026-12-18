@@ -2210,7 +2210,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     if (!document || files.length === 0) return;
     const preparedAssets: Array<{ asset: InputAssetReference; blob: Blob; size: { width: number; height: number } }> = [];
     for (const { file, blob } of files) {
-      const isImage = file.type.startsWith("image/");
+      const isImage = file.type.startsWith("image/") || /\.(heic|heif)$/i.test(file.name);
       let size = isImage ? { width: 430, height: 300 } : { width: 310, height: 390 };
       const id = makeId("asset");
       const createdAt = new Date().toISOString();
@@ -2226,7 +2226,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         try {
           const bitmap = await createImageBitmap(blob);
           asset.pixelSize = { width: bitmap.width, height: bitmap.height };
-          const scale = Math.min(430 / bitmap.width, 300 / bitmap.height);
+          const scale = Math.min(1, 430 / bitmap.width, 300 / bitmap.height);
           size = { width: Math.max(1, bitmap.width * scale), height: Math.max(1, bitmap.height * scale) };
           bitmap.close();
         } catch { /* The original image remains attached even when dimensions cannot be read. */ }
