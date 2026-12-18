@@ -254,6 +254,10 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const [blobs, setBlobs] = useState<Map<string, Blob>>(new Map());
   const [assetUrls, setAssetUrls] = useState<Map<string, string>>(new Map());
   const [assetPreviewUrls, setAssetPreviewUrls] = useState<Map<string, { url: string; width: number; height: number }>>(new Map());
+  const assetUrlCacheRef = useRef<Map<string, { blob: Blob; url: string }>>(new Map());
+  const assetPreviewCacheRef = useRef<Map<string, { blob: Blob; url: string; width: number; height: number }>>(new Map());
+  const assetPreviewTasksRef = useRef<Map<string, { blob: Blob; promise: Promise<void> }>>(new Map());
+  const mountedRef = useRef(true);
   const [pdfPreviewAssetId, setPdfPreviewAssetId] = useState<string | null>(null);
   const [failedImagePreviewIds, setFailedImagePreviewIds] = useState<Set<string>>(new Set());
   const [tool, setTool] = useState<Tool>("draw");
@@ -886,40 +890,80 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   }, [editorState, v2SelectedGroupId]);
 
   useEffect(() => {
+    const cache = assetUrlCacheRef.current;
     const next = new Map<string, string>();
-    for (const [id, blob] of blobs) next.set(id, URL.createObjectURL(blob));
+    for (const [id, blob] of blobs) {
+      const cached = cache.get(id);
+      if (cached?.blob === blob) {
+        next.set(id, cached.url);
+      } else {
+        if (cached) URL.revokeObjectURL(cached.url);
+        const url = URL.createObjectURL(blob);
+        cache.set(id, { blob, url });
+        next.set(id, url);
+      }
+    }
+    for (const [id, cached] of cache) {
+      if (blobs.get(id) !== cached.blob) {
+        URL.revokeObjectURL(cached.url);
+        cache.delete(id);
+      }
+    }
     setAssetUrls(next);
-    return () => { for (const url of next.values()) URL.revokeObjectURL(url); };
   }, [blobs]);
 
   useEffect(() => {
-    let cancelled = false;
-    const createdUrls: string[] = [];
-    setAssetPreviewUrls(new Map());
-    void Promise.all(Array.from(blobs.entries()).map(async ([id, blob]) => {
-      const isPdf = blob.type === "application/pdf";
-      if (!blob.type.startsWith("image/") && !isPdf) return null;
-      try {
-        const preview = isPdf ? await createPdfThumbnail(blob) : await createImagePreview(blob);
-        const url = URL.createObjectURL(preview.blob);
-        createdUrls.push(url);
-        return [id, { url, width: preview.width, height: preview.height }] as const;
-      } catch {
-        // Keep the original asset usable when preview decoding/encoding is unavailable.
-        return null;
+    const cache = assetPreviewCacheRef.current;
+    for (const [id, cached] of cache) {
+      if (blobs.get(id) !== cached.blob) {
+        URL.revokeObjectURL(cached.url);
+        cache.delete(id);
       }
-    })).then(entries => {
-      if (cancelled) {
-        for (const url of createdUrls) URL.revokeObjectURL(url);
-        return;
+    }
+    setAssetPreviewUrls(new Map(Array.from(cache, ([id, value]) => [id, {
+      url: value.url, width: value.width, height: value.height,
+    }])));
+    void (async () => {
+      // Decode only new/changed image or PDF Blobs, one at a time on mobile.
+      for (const [id, blob] of blobs) {
+        const isPdf = blob.type === "application/pdf";
+        if (!blob.type.startsWith("image/") && !isPdf) continue;
+        if (cache.get(id)?.blob === blob) continue;
+        const pending = assetPreviewTasksRef.current.get(id);
+        if (pending?.blob === blob) {
+          await pending.promise;
+          continue;
+        }
+        const promise = (async () => {
+          try {
+            const preview = isPdf ? await createPdfThumbnail(blob) : await createImagePreview(blob);
+            if (!mountedRef.current || latestBlobsRef.current.get(id) !== blob) return;
+            const url = URL.createObjectURL(preview.blob);
+            cache.set(id, { blob, url, width: preview.width, height: preview.height });
+            setAssetPreviewUrls(new Map(Array.from(cache, ([key, value]) => [key, {
+              url: value.url, width: value.width, height: value.height,
+            }])));
+          } catch {
+            // Keep the original asset usable when preview decoding/encoding is unavailable.
+          }
+        })();
+        assetPreviewTasksRef.current.set(id, { blob, promise });
+        try { await promise; }
+        finally {
+          if (assetPreviewTasksRef.current.get(id)?.promise === promise) assetPreviewTasksRef.current.delete(id);
+        }
       }
-      setAssetPreviewUrls(new Map(entries.filter((entry): entry is NonNullable<typeof entry> => entry !== null)));
-    });
-    return () => {
-      cancelled = true;
-      for (const url of createdUrls) URL.revokeObjectURL(url);
-    };
+    })();
   }, [blobs]);
+
+  useEffect(() => () => {
+    mountedRef.current = false;
+    for (const cached of assetUrlCacheRef.current.values()) URL.revokeObjectURL(cached.url);
+    for (const cached of assetPreviewCacheRef.current.values()) URL.revokeObjectURL(cached.url);
+    assetUrlCacheRef.current.clear();
+    assetPreviewCacheRef.current.clear();
+    assetPreviewTasksRef.current.clear();
+  }, []);
 
   useEffect(() => {
     if (!document || loadStatus !== "ready") return;
