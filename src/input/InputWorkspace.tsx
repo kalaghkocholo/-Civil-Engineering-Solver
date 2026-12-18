@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent } from "react";
 import {
   ArrowLeft, ArrowUpRight, Camera, Check, Circle, Download, Eraser, FilePlus2, ImagePlus, Minus, MousePointer2, Move, PenLine, Upload,
   Redo2, Save, Trash2, Type, Undo2, ZoomIn, ZoomOut,
@@ -1278,7 +1278,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     });
   }
 
-  function handleCanvasWheel(event: ReactWheelEvent<SVGSVGElement>) {
+  function handleCanvasWheel(event: WheelEvent) {
     if (event.cancelable) event.preventDefault();
     const delta = event.deltaMode === 1
       ? event.deltaY * 16
@@ -1287,6 +1287,14 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     const factor = Math.exp(-boundedDelta * 0.0008);
     changeZoomAt(viewportPoint(event.clientX, event.clientY), zoom * factor);
   }
+
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const onWheel = (event: WheelEvent) => handleCanvasWheel(event);
+    svg.addEventListener("wheel", onWheel, { passive: false });
+    return () => svg.removeEventListener("wheel", onWheel);
+  }, [zoom, pan]);
 
   function tryCanvasPointFromClient(clientX: number, clientY: number): { x: number; y: number } | null {
     const svg = svgRef.current;
@@ -2381,7 +2389,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           onPointerMove={handlePointerMove}
           onPointerUp={finishPointer}
           onPointerCancel={finishPointer}
-          onWheel={handleCanvasWheel}
+          onContextMenu={event => event.preventDefault()}
         >
           <defs>
             <pattern id="input-grid-small" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M 32 0 L 0 0 0 32" fill="none" stroke="#30414d" strokeWidth="1" opacity=".45" /></pattern>
