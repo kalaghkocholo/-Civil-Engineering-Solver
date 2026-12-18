@@ -2092,7 +2092,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       return;
     }
     if (endedPinch) return;
-    if (wasTouchPointer && activeStrokeRef.current === null && !activeEraserRef.current && !panRef.current && !dragRef.current && !resizeRef.current) {
+    if (wasTouchPointer && activeStrokeRef.current === null && !activeEraserRef.current && !panRef.current && !dragRef.current && !marqueeRef.current && !resizeRef.current) {
       return;
     }
     if (panRef.current?.pointerId === event.pointerId) {
