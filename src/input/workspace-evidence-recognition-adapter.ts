@@ -23,16 +23,24 @@ type DeepReadonly<T> = T extends readonly (infer Item)[]
     ? { readonly [Key in keyof T]: DeepReadonly<T[Key]> }
     : T;
 
-export type RecognitionProviderRequestItemV1 = {
-  readonly kind: "text" | "stroke";
+type RecognitionProviderRequestItemBaseV1 = {
   readonly sourceRef: {
     readonly kind: "canvas-item";
     readonly itemId: string;
   };
   readonly sourceOrder: number;
   readonly paintOrder: number;
-  readonly sourceItem: WorkspaceEvidenceItemV1["sourceItem"];
 };
+
+export type RecognitionProviderRequestItemV1 =
+  | (RecognitionProviderRequestItemBaseV1 & {
+      readonly kind: "text";
+      readonly sourceItem: Extract<WorkspaceEvidenceItemV1, { kind: "text" }>["sourceItem"];
+    })
+  | (RecognitionProviderRequestItemBaseV1 & {
+      readonly kind: "stroke";
+      readonly sourceItem: Extract<WorkspaceEvidenceItemV1, { kind: "stroke" }>["sourceItem"];
+    });
 
 export type RecognitionProviderExcludedItemV1 = {
   readonly kind: "stroke";
@@ -63,25 +71,27 @@ export type RecognitionProviderRequestV1 = {
   readonly v2Context?: DeepReadonly<WorkspaceEvidenceV2ContextV1>;
 };
 
-function cloneSourceItem(
-  item: WorkspaceEvidenceItemV1,
-): WorkspaceEvidenceItemV1["sourceItem"] {
-  if (item.kind === "text") {
-    const source = item.sourceItem;
-    return {
-      id: source.id,
-      kind: "text",
-      sequence: source.sequence,
-      createdAt: source.createdAt,
-      position: { ...source.position },
-      text: source.text,
-      ...(source.mathMode !== undefined ? { mathMode: source.mathMode } : {}),
-      ...(source.fontSize !== undefined ? { fontSize: source.fontSize } : {}),
-      ...(source.color !== undefined ? { color: source.color } : {}),
-      ...(source.rotationDeg !== undefined ? { rotationDeg: source.rotationDeg } : {}),
-    };
-  }
+function cloneTextSourceItem(
+  item: Extract<WorkspaceEvidenceItemV1, { kind: "text" }>,
+): Extract<WorkspaceEvidenceItemV1, { kind: "text" }>["sourceItem"] {
+  const source = item.sourceItem;
+  return {
+    id: source.id,
+    kind: "text",
+    sequence: source.sequence,
+    createdAt: source.createdAt,
+    position: { ...source.position },
+    text: source.text,
+    ...(source.mathMode !== undefined ? { mathMode: source.mathMode } : {}),
+    ...(source.fontSize !== undefined ? { fontSize: source.fontSize } : {}),
+    ...(source.color !== undefined ? { color: source.color } : {}),
+    ...(source.rotationDeg !== undefined ? { rotationDeg: source.rotationDeg } : {}),
+  };
+}
 
+function cloneStrokeSourceItem(
+  item: Extract<WorkspaceEvidenceItemV1, { kind: "stroke" }>,
+): Extract<WorkspaceEvidenceItemV1, { kind: "stroke" }>["sourceItem"] {
   const source = item.sourceItem;
   return {
     id: source.id,
@@ -118,7 +128,18 @@ export function createRecognitionProviderRequest(
   const excludedItems: RecognitionProviderExcludedItemV1[] = [];
 
   for (const item of snapshot.items) {
-    if (item.kind === "stroke" && item.sourceItem.erased === true) {
+    if (item.kind === "text") {
+      items.push({
+        kind: "text",
+        sourceRef: { kind: "canvas-item", itemId: item.sourceItem.id },
+        sourceOrder: item.sourceOrder,
+        paintOrder: item.paintOrder,
+        sourceItem: cloneTextSourceItem(item),
+      });
+      continue;
+    }
+
+    if (item.sourceItem.erased === true) {
       excludedItems.push({
         kind: "stroke",
         itemId: item.sourceItem.id,
@@ -130,14 +151,11 @@ export function createRecognitionProviderRequest(
     }
 
     items.push({
-      kind: item.kind,
-      sourceRef: {
-        kind: "canvas-item",
-        itemId: item.sourceItem.id,
-      },
+      kind: "stroke",
+      sourceRef: { kind: "canvas-item", itemId: item.sourceItem.id },
       sourceOrder: item.sourceOrder,
       paintOrder: item.paintOrder,
-      sourceItem: cloneSourceItem(item),
+      sourceItem: cloneStrokeSourceItem(item),
     });
   }
 
