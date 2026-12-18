@@ -203,8 +203,6 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const latestRevisionIdRef = useRef<string | null>(null);
   const latestDocumentRef = useRef<InputWorkspaceDocumentAny | null>(document);
   const latestBlobsRef = useRef(blobs);
-  latestDocumentRef.current = document;
-  latestBlobsRef.current = blobs;
   const commitEditorState = useCallback((next: InputWorkspaceEditorState | null) => {
     editorStateRef.current = next;
     latestDocumentRef.current = next ? getInputWorkspaceEditorDocument(next) : null;
