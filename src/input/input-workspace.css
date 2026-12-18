@@ -255,3 +255,5 @@
 /* Compact, touch-friendly color controls for engineering annotations. */
 .input-size-control input[type="color"]{width:34px;height:28px;flex:0 0 34px;padding:2px;border:1px solid #48645f;border-radius:4px;background:#101c26;cursor:pointer}
 @media(max-width:600px){.input-size-control input[type="color"]{width:38px;height:32px;flex-basis:38px}}
+
+.input-document-size-warning{margin:8px 14px;padding:9px 12px;border:1px solid #a96d3c;border-radius:10px;background:rgba(169,109,60,.12);color:#e9c18f;font-size:11px;line-height:1.7}
