@@ -1368,7 +1368,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       ? event.nativeEvent.timeStamp
       : performance.now();
     const firstPoint = createSafeStrokePoint({
-      x: point.x, y: point.y, timeStamp: startedAt, pressure: event.pressure,
+      x: point.x, y: point.y, timeStamp: startedAt, pressure: event.pointerType === "mouse" ? undefined : event.pressure,
     }, startedAt, 0);
     if (!firstPoint) return;
     const active: ActiveStroke = {
@@ -1467,7 +1467,8 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       if (!point) continue;
       const previous = active.points[active.points.length - 1];
       const nextPoint = createSafeStrokePoint({
-        x: point.x, y: point.y, timeStamp: sample.timeStamp, pressure: sample.pressure,
+        x: point.x, y: point.y, timeStamp: sample.timeStamp,
+        pressure: sample.pointerType === "mouse" ? undefined : sample.pressure,
       }, active.startedAt, previous.t);
       if (!nextPoint) continue;
       if (Math.hypot(nextPoint.x - previous.x, nextPoint.y - previous.y) < 0.8) continue;
