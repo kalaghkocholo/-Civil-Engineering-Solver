@@ -238,6 +238,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   if (!persistenceRef.current) persistenceRef.current = createInputWorkspacePersistence();
   const pendingSaveTimerRef = useRef<number | null>(null);
   const pendingSavePromiseRef = useRef<Promise<void> | null>(null);
+  const skipUnmountFlushRef = useRef(false);
   const flushPendingSave = useMemo(() => createInputWorkspacePendingSaveFlusher({
     cancelDebounce: () => {
       if (pendingSaveTimerRef.current !== null) {
@@ -688,7 +689,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   useEffect(() => {
     let mounted = true;
     const flush = (updateUi: boolean) => {
-      if (!latestDocumentRef.current) return;
+      if (skipUnmountFlushRef.current || !latestDocumentRef.current) return;
       void flushPendingSave().then(() => {
         if (mounted && updateUi) {
           setSaveState("saved");
@@ -715,7 +716,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       mounted = false;
       // Navigation/unmount flush is opportunistic only. Autosave while active
       // remains the primary guarantee; browsers may terminate pagehide work.
-      if (latestDocumentRef.current) void flushPendingSave().catch(() => undefined);
+      if (!skipUnmountFlushRef.current && latestDocumentRef.current) {
+        void flushPendingSave().catch(() => undefined);
+      }
     };
   }, [flushPendingSave]);
 
@@ -1914,6 +1917,22 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     }
   }
 
+  function handleBackWithoutSave() {
+    if (!window.confirm("تغییراتی که هنوز ذخیره نشده‌اند از بین می‌روند. بدون تلاش برای ذخیره از این صفحه خارج شوید؟")) return;
+    const releaseTransition = acquireTransitionLock();
+    if (!releaseTransition) {
+      setError("یک عملیات ویرایش یا ورود فایل هنوز در حال انجام است؛ پس از پایان آن دوباره تلاش کنید.");
+      return;
+    }
+    skipUnmountFlushRef.current = true;
+    if (pendingSaveTimerRef.current !== null) {
+      window.clearTimeout(pendingSaveTimerRef.current);
+      pendingSaveTimerRef.current = null;
+    }
+    releaseTransition();
+    onBack();
+  }
+
   const statusLabel = saveState === "loading" ? "در حال بارگذاری" : saveState === "saving" ? "در حال ذخیره" : saveState === "error" ? "ذخیره ناموفق" : "ذخیره‌شده روی دستگاه";
 
   if (loadStatus === "error") {
@@ -2212,6 +2231,10 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           <StorageStatusPanel activeWorkspaceId={document?.metadata.id ?? null} onSelectWorkspace={selectStoredWorkspace} />
           {backupMessage && <p className="input-storage-message" role="status">{backupMessage}</p>}
           {error && <p className="input-v2-error" role="alert">{error}</p>}
+          {saveState === "error" && (
+            <button type="button" className="input-load-back" disabled={transitionLocked}
+              onClick={handleBackWithoutSave}>خروج بدون ذخیره</button>
+          )}
           <button type="button" className="input-load-back" disabled={transitionLocked}
             onClick={() => void handleBackAfterFlush()}>بازگشت</button>
         </section>
