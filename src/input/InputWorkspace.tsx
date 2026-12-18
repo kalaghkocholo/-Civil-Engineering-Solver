@@ -2105,12 +2105,31 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     }
     const resizing = resizeRef.current;
     if (resizing?.pointerId === event.pointerId) {
+      const point = canvasPoint(event);
+      const dx = point.x - resizing.start.x;
+      const dy = point.y - resizing.start.y;
+      const radians = resizing.rotationDeg * Math.PI / 180;
+      const localDx = dx * Math.cos(radians) + dy * Math.sin(radians);
+      const localDy = -dx * Math.sin(radians) + dy * Math.cos(radians);
+      let width = resizing.width + localDx;
+      let height = resizing.height + localDy;
+      if (resizing.preserveAspect) {
+        const scale = 1 + (localDx + localDy) / (resizing.width + resizing.height);
+        const minScale = Math.max(100 / resizing.width, 80 / resizing.height);
+        const maxScale = Math.min(1400 / resizing.width, 1000 / resizing.height);
+        const boundedScale = Math.max(minScale, Math.min(maxScale, scale));
+        width = resizing.width * boundedScale;
+        height = resizing.height * boundedScale;
+      } else {
+        width = Math.max(100, Math.min(1400, width));
+        height = Math.max(80, Math.min(1000, height));
+      }
+      const preview = { width, height };
       resizeRef.current = null;
-      const preview = resizing.preview ?? resizePreview;
       setResizePreview(null);
-      if (preview && (Math.abs(preview.width - resizing.width) > 0.5 || Math.abs(preview.height - resizing.height) > 0.5)) {
+      if (Math.abs(preview.width - resizing.width) > 0.5 || Math.abs(preview.height - resizing.height) > 0.5) {
         revise(items.map(item => item.id === resizing.itemId && item.kind === "asset-placement"
-          ? { ...item, size: { width: preview.width, height: preview.height } }
+          ? { ...item, size: preview }
           : item));
       }
       return;
