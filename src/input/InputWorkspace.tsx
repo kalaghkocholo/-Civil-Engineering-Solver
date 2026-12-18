@@ -2211,7 +2211,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     const preparedAssets: Array<{ asset: InputAssetReference; blob: Blob; size: { width: number; height: number } }> = [];
     for (const { file, blob } of files) {
       const isImage = file.type.startsWith("image/");
-      const size = isImage ? { width: 430, height: 300 } : { width: 310, height: 390 };
+      let size = isImage ? { width: 430, height: 300 } : { width: 310, height: 390 };
       const id = makeId("asset");
       const createdAt = new Date().toISOString();
       const asset: InputAssetReference = {
@@ -2226,6 +2226,8 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         try {
           const bitmap = await createImageBitmap(blob);
           asset.pixelSize = { width: bitmap.width, height: bitmap.height };
+          const scale = Math.min(430 / bitmap.width, 300 / bitmap.height);
+          size = { width: Math.max(1, bitmap.width * scale), height: Math.max(1, bitmap.height * scale) };
           bitmap.close();
         } catch { /* The original image remains attached even when dimensions cannot be read. */ }
       }
@@ -2663,7 +2665,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           <button onClick={() => fileInputRef.current?.click()}><FilePlus2 size={16} /> بارگذاری فایل</button>
           <button onClick={() => galleryInputRef.current?.click()}><ImagePlus size={16} /> انتخاب عکس</button>
           <button className="camera-action" onClick={() => cameraInputRef.current?.click()}><Camera size={16} /> گرفتن عکس</button>
-          <input ref={fileInputRef} type="file" multiple accept="image/*,.pdf,application/pdf,.txt,text/plain,.csv,text/csv,.doc,.docx,.xls,.xlsx" className="input-hidden" onChange={event => void addFiles(event, "file-picker")} />
+          <input ref={fileInputRef} type="file" multiple accept="image/*,application/pdf,.pdf,image/heic,image/heif,.heic,.heif,.txt,text/plain,.csv,text/csv,.rtf,.doc,.docx,.xls,.xlsx,.ppt,.pptx" className="input-hidden" onChange={event => void addFiles(event, "file-picker")} />
           <input ref={galleryInputRef} type="file" accept="image/*" multiple className="input-hidden" onChange={event => void addFiles(event, "photo-library")} />
           <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="input-hidden" onChange={event => void addFiles(event, "camera")} />
         </div>
