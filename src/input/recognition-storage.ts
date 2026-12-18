@@ -28,8 +28,14 @@ type StoredRecognitionSession = {
 
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
+    let settled = false;
+    const fail = (error: Error) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    };
     if (typeof indexedDB === "undefined") {
-      reject(new Error("ذخیره‌سازی محلی نتایج تشخیص در این مرورگر در دسترس نیست."));
+      fail(new Error("ذخیره‌سازی محلی نتایج تشخیص در این مرورگر در دسترس نیست."));
       return;
     }
     const request = indexedDB.open(DATABASE, DATABASE_VERSION);
@@ -42,10 +48,15 @@ function openDatabase(): Promise<IDBDatabase> {
     request.onsuccess = () => {
       const db = request.result;
       db.onversionchange = () => db.close();
+      if (settled) {
+        db.close();
+        return;
+      }
+      settled = true;
       resolve(db);
     };
-    request.onerror = () => reject(request.error ?? new Error("بازکردن فضای ذخیره‌سازی نتایج تشخیص ناموفق بود."));
-    request.onblocked = () => reject(new Error("ذخیره‌سازی نتایج تشخیص در برگهٔ دیگری مشغول است؛ آن برگه را ببندید و دوباره تلاش کنید."));
+    request.onerror = () => fail(request.error ?? new Error("بازکردن فضای ذخیره‌سازی نتایج تشخیص ناموفق بود."));
+    request.onblocked = () => fail(new Error("ذخیره‌سازی نتایج تشخیص در برگهٔ دیگری مشغول است؛ آن برگه را ببندید و دوباره تلاش کنید."));
   });
 }
 
