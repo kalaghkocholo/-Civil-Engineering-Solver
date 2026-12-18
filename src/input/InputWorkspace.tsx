@@ -2775,7 +2775,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
                   {activeMemberships.map(membership => (
                     <li key={membership.id}>
                       <span>{itemLabel(membership.itemId)}</span>
-                      <button type="button" aria-label={`حذف ${membership.itemId} از گروه ${activeGroup.id}`}
+                      <button type="button" aria-label={`حذف ${itemLabel(membership.itemId)} از گروه ${activeGroup.label ?? "بدون نام"}`}
                         onClick={() => void removeV2GroupMember(membership.id)}
                         disabled={transitionLocked || activeMemberships.length <= 2}
                         title={activeMemberships.length <= 2 ? "گروه باید دست‌کم دو عضو داشته باشد" : "حذف عضویت"}>حذف عضویت</button>
