@@ -3059,7 +3059,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
                       ? <InputLatexSvgText source={item.text} x={item.position.x}
                         y={item.position.y - readableCanvasFontSize(item.fontSize ?? canvasCssPixelsToLogical(18, canvasWidthPx), canvasWidthPx, zoom) * 1.2}
                         fontSize={readableCanvasFontSize(item.fontSize ?? canvasCssPixelsToLogical(18, canvasWidthPx), canvasWidthPx, zoom)}
-                        color={item.color ?? "#f3d9a5"} />
+                        color={item.color ?? "#f3d9a5"} interactive />
                       : <text x={item.position.x} y={item.position.y} fill={item.color ?? "#f3d9a5"} fontSize={readableCanvasFontSize(item.fontSize ?? canvasCssPixelsToLogical(18, canvasWidthPx), canvasWidthPx, zoom)} fontFamily="system-ui, sans-serif" direction={getTextDirection(item.text)} unicodeBidi="plaintext" textAnchor="start">
                         {item.text.split(/\r?\n/).map((line, index) => <tspan key={index} x={item.position.x} dy={index === 0 ? 0 : (item.fontSize ?? canvasCssPixelsToLogical(18, canvasWidthPx)) * 1.2}>{line || " "}</tspan>)}
                       </text>}
