@@ -6,6 +6,7 @@ import {
 import {
   INPUT_WORKSPACE_FORMAT,
   INPUT_WORKSPACE_SCHEMA_VERSION,
+  MAX_INPUT_WORKSPACE_JSON_BYTES,
   nextInputCanvasItemSequence,
   validateInputWorkspaceDocument,
   type InputAssetReference,
@@ -84,7 +85,7 @@ function makeId(prefix: string): string {
 
 
 const MAX_BACKUP_FILE_BYTES = 1024 * 1024 * 1024;
-const MAX_BACKUP_HEADER_BYTES = 20 * 1024 * 1024;
+const MAX_BACKUP_HEADER_BYTES = 40 * 1024 * 1024;
 const BACKUP_MAGIC = "CIVINP01";
 
 async function sha256Hex(blob: Blob): Promise<string> {
@@ -203,6 +204,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const [v2SourceRegionDraft, setV2SourceRegionDraft] = useState<Array<{ u: number; v: number }>>([]);
 
   const [saveState, setSaveState] = useState<"loading" | "saved" | "saving" | "error">("loading");
+  const [documentJsonBytes, setDocumentJsonBytes] = useState<number | null>(null);
   const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [error, setError] = useState("");
@@ -797,6 +799,8 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   useEffect(() => {
     if (!document || loadStatus !== "ready") return;
     latestRevisionIdRef.current = document.revision.id;
+    const serializedDocumentBytes = new TextEncoder().encode(JSON.stringify(document)).byteLength;
+    setDocumentJsonBytes(serializedDocumentBytes);
     // Loading an already-committed revision is not an edit: avoid rewriting
     // either workspace metadata or original asset Blobs merely by opening it.
     if (persistenceRef.current!.getExpectedStoredRevisionId() === document.revision.id) {
@@ -1515,7 +1519,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       const endPoint = createSafeStrokePoint({
         x: point.x, y: point.y, timeStamp: event.nativeEvent.timeStamp,
         pressure: event.pointerType === "mouse" ? undefined : event.pressure,
-      }, active.startedAt, previous?.t ?? active.startPoint.t);
+      }, active.startedAt, previous?.t ?? active.startPoint.t ?? 0);
       if (!endPoint) return;
       if (active.shape === "line") {
         active.points = [active.startPoint, endPoint];
@@ -1578,7 +1582,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       const nextPoint = createSafeStrokePoint({
         x: point.x, y: point.y, timeStamp: sample.timeStamp,
         pressure: sample.pointerType === "mouse" ? undefined : sample.pressure,
-      }, active.startedAt, previous.t);
+      }, active.startedAt, previous.t ?? 0);
       if (!nextPoint) continue;
       if (Math.hypot(nextPoint.x - previous.x, nextPoint.y - previous.y) < 0.8) continue;
       active.points.push(nextPoint);
@@ -1696,12 +1700,18 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     if ((active.shape === "line" || active.shape === "ellipse" || active.shape === "arrow") && active.points.length < 2) return;
     if (active.points.length < 2) {
       const point = active.points[0];
-      active.points.push({ ...point, x: point.x + 0.5, t: point.t + 1 });
+      active.points.push({ ...point, x: point.x + 0.5, t: (point.t ?? 0) + 1 });
     }
     const stroke: InputStrokeItem = {
       id: active.id, kind: "stroke", sequence: nextInputCanvasItemSequence(items), createdAt: new Date().toISOString(),
       pointer: active.pointer, color: active.color, width: active.width,
-      points: [...active.points],
+      // Elapsed time is used transiently to validate pointer samples; static canvas
+      // geometry does not need it persisted in every point.
+      points: active.points.map(point => {
+        const storedPoint = { ...point };
+        delete storedPoint.t;
+        return storedPoint;
+      }),
     };
     revise([...items, stroke]);
   }
@@ -2220,6 +2230,11 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         <div className="input-heading"><strong>فضای آزاد ورود مسئله</strong><span>ترسیم، دست‌نویس، متن و فایل‌ها در یک صفحه</span></div>
         <div className={`input-save-state ${saveState}`} title={error || undefined}><span />{statusLabel}</div>
       </header>
+      {documentJsonBytes !== null && documentJsonBytes >= MAX_INPUT_WORKSPACE_JSON_BYTES * 0.8 && (
+        <p className="input-document-size-warning" role="status">
+          حجم داده‌های این مسئله {(documentJsonBytes / (1024 * 1024)).toFixed(1)} مگابایت است؛ به سقف ۴۰ مگابایت نزدیک شده‌اید. اکنون از مسئله پشتیبان بگیرید.
+        </p>
+      )}
 
       <section className="input-intro">
         <div><label>UNIFIED PROBLEM CANVAS</label><h1>صورت مسئله را آزادانه وارد کنید</h1><p>با انگشت یا قلم بنویسید و رسم کنید؛ متن، عکس و فایل را هر زمان خواستید به همین صفحه اضافه کنید.</p></div>
