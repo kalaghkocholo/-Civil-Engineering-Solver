@@ -1628,6 +1628,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
 
   async function addFiles(event: ChangeEvent<HTMLInputElement>, acquisition: InputAssetReference["acquisition"]) {
     if (transitionLockRef.current.isLocked()) return;
+    const importWorkspaceId = latestDocumentRef.current?.metadata.id ?? null;
     activeFileImportsRef.current += 1;
     const importStartedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
     try {
@@ -1691,7 +1692,6 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     }
     input.value = "";
     if (!document || files.length === 0) return;
-    const importWorkspaceId = latestDocumentRef.current?.metadata.id ?? null;
     const preparedAssets: Array<{ asset: InputAssetReference; blob: Blob; size: { width: number; height: number } }> = [];
     for (const { file, blob } of files) {
       const isImage = file.type.startsWith("image/");
