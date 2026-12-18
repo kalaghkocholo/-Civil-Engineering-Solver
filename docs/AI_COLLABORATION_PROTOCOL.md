@@ -71,62 +71,131 @@ Do not use **tested**, **validated**, or **verified** unless the corresponding a
 
 ## 5. Current assignment — ChatGPT writes here
 
-**Assignment ID:** INPUT-FREEHAND-POINTER-REVIEW-03  
-**Status:** COMPLETED — REVIEW RECEIVED; IMPLEMENTATION RECORDED IN SECTION 9  
+**Assignment ID:** INPUT-UX-DATAFLOW-REVIEW-01  
+**Status:** READY FOR DELEGATION  
 **Mode:** REVIEW  
 **Base branch:** `main`  
-**Base commit SHA:** `5878da34c1d50dbfac1a65d779c3f74ad5f065ec`  
-**Objective:** Perform a careful, source-grounded review of the input-data workspace, especially freehand drawing and pointer handling. Identify concrete defects and propose safe, minimal corrections. This is an analysis-and-proposal task only; do not modify repository files.  
-**Supersedes:** The earlier assignment `INPUT-FREEHAND-POINTER-02` is paused and superseded. Its implementation authorization is revoked. Do not execute it.
+**Base commit SHA:** `d20df88961187cd83ee59cf0b736fb41fe4ef45b`  
+**Objective:** Perform a comprehensive, source-grounded review of the complete user experience for entering, drawing, reviewing, and correcting engineering input data. Identify confirmed bugs, usability friction, missing or confusing interactions, and the highest-value improvements that would make the input and drawing workspace smoother, clearer, more practical, and reliable on phones. Provide prioritized, actionable recommendations and focused proposed patches where a concrete defect warrants one. This is a read-only analysis-and-proposal task.
+
+### Product intent and user journey
+
+Review the complete path by which a user creates an engineering model, including all currently supported input methods:
+- structured forms and numeric/text fields;
+- natural-language/freeform input, where implemented;
+- sketching/drawing geometry and adding supports, restraints, loads, and other model entities;
+- switching between input methods, if supported;
+- reviewing the generated/interpreted engineering model, correcting it, and confirming that the entered data is what the application will use.
+
+Do not assume a capability exists merely because it is a product goal. First establish what is actually implemented on current `main`, what is partial, and what is absent. Distinguish existing functionality, defects, design weaknesses, and future product opportunities.
 
 ### Review scope
 
-Inspect the current complete versions of:
-- `src/input/InputWorkspace.tsx`
-- Any directly related input/pointer helper files that already exist on current `main` (read-only only).
+Start from the actual input workspace entry points and trace their imports, child components, hooks, state, validation, and data flow. Inspect the complete relevant source files, including directly connected components and helpers needed to understand behavior. The likely starting point is `src/input/`, including `src/input/InputWorkspace.tsx`, but do not limit the review to that file if the real user flow depends on other existing files.
 
-Focus on:
-1. Pointer down/move/up/cancel/lostpointercapture lifecycle and idempotent cleanup.
-2. Pinch cancellation and consistency of pointer maps, pointer-kind state, and gesture refs.
-3. Separation of full interaction reset from transitions that intentionally preserve active pointers.
-4. Freehand stroke commit/discard behavior; prevent duplicate commits, ghost previews, and spurious endpoints.
-5. Stylus, touch, palm rejection, and eraser behavior using browser Pointer Events semantics without assuming device-specific button values.
-6. Keyboard shortcuts and deletion behavior, including safe handling of text inputs, textareas, contenteditable elements, and unrelated controls.
-7. Multi-selection deletion, including whether the primary selected ID can be omitted from the selected-ID collection.
-8. Preservation of the existing input data model and logical canvas coordinate system. Do not introduce physical-unit calibration or coordinate conversion.
+Focus on these areas:
+
+1. **User journey and information architecture**
+   - Is it obvious where to start, what information is required, and what the next step is?
+   - Are the available input methods discoverable and understandable?
+   - Are labels, terminology, units, defaults, placeholders, tooltips, and instructions clear to a civil-engineering student?
+   - Are required, optional, incomplete, invalid, and inferred values clearly distinguished?
+   - Can a user understand what has been entered and what remains to be done?
+
+2. **Structured data entry**
+   - Field types, keyboard/input modes on phones, focus order, validation timing, error messages, numeric formats, decimal separators, negative values, and empty values.
+   - Prevention of accidental data loss, confusing resets, stale values, and inconsistent state between fields and the model preview.
+   - Sensible defaults and efficient entry of repeated or related data, without silently inventing engineering values.
+
+3. **Drawing canvas and touch interaction**
+   - Discoverability and usability of drawing tools, selection, editing, deletion, undo/redo if present, zoom/pan, snapping, gestures, and contextual actions.
+   - Touch target sizes, accidental gestures, precision on small screens, visual feedback, selection clarity, and recovery from mistakes.
+   - Pointer/stylus/touch behavior and compatibility with iPhone Safari and Android browsers.
+   - Whether the canvas communicates the meaning and state of nodes, members, supports, restraints, and loads clearly.
+   - Preserve logical canvas coordinates. Do not propose physical-unit calibration or coordinate conversion unless the current product explicitly requires it.
+
+4. **Natural-language and mixed-mode input**
+   - If implemented, inspect how user text is parsed, how ambiguity or missing values is communicated, and how the user reviews and corrects interpreted data.
+   - Check whether switching between text, forms, and drawing causes loss, duplication, or contradictory values.
+   - If a mode is not implemented, report that fact as a product gap, not as a current bug.
+
+5. **Engineering model preview and correction**
+   - Can users inspect the model that will actually be analyzed?
+   - Are geometry, connectivity, supports, loads, material/section properties, and units (where present) represented consistently?
+   - Can users trace a preview item back to its source input and correct it?
+   - Are warnings and unresolved ambiguities visible before proceeding?
+   - Do not assess or alter FEM formulations or solver correctness in this assignment.
+
+6. **Feedback, errors, and recovery**
+   - Loading, empty, success, warning, error, and disabled states.
+   - Clear actionable error messages and prevention/recovery from invalid input.
+   - Undo/recovery and protection against losing a partially completed model.
+   - Accessibility basics: readable contrast, labels, keyboard access where relevant, and screen-reader semantics.
+
+7. **Mobile-first quality**
+   - Evaluate the actual layout and interaction for iPhone Safari/PWA-style web use and installable Android PWA use.
+   - Check responsive behavior, viewport/keyboard overlap, scrolling, touch ergonomics, mobile performance risks, offline/lifecycle constraints where they directly affect input, and small-screen workflows.
+   - Do not assume the user has a Mac, Xcode, or desktop development environment.
+   - For browser APIs or dependencies, state compatibility evidence and limitations; do not make unsupported compatibility claims.
+
+8. **Consistency and maintainability of the interaction flow**
+   - Identify duplicated or conflicting state, unclear ownership of input data, fragile transitions, and inconsistent interaction patterns.
+   - Recommend improvements only when grounded in observed source behavior and user impact.
+   - Keep proposals incremental; do not recommend a broad rewrite merely for stylistic preference.
 
 ### Required review method
 
-- First inspect the actual current `main` HEAD and report its exact SHA.
-- Read the complete relevant source files and trace the relevant handlers/helpers; do not infer behavior from snippets or prior summaries.
-- For every finding, cite the file and function (and line range if available), explain the actual failure path, its user-visible consequence, and severity.
-- Separate confirmed defects from possible browser/device risks and from optional design improvements.
-- If a finding depends on missing code or an unclear intended behavior, ask ChatGPT a precise question and identify the exact additional context needed. Do not invent assumptions.
-- For each confirmed defect, propose a minimal correction and provide a complete focused diff or replacement code for the affected function(s). Explain why the change preserves existing behavior.
-- Review your own proposed patch for hook-order issues, stale refs, pointer lifecycle edge cases, accidental scope expansion, and compatibility concerns before returning it.
-- Do not silently reconcile or replace the project's governing instructions in `docs/SANAD_ESLAH_JAVAD.md`; follow them if relevant and report any conflict for ChatGPT to resolve.
+- First inspect the actual current `main` HEAD. Confirm whether it exactly matches the base SHA above. If it does not, report the actual SHA and stop before detailed review or patch proposal until the assignment is re-based.
+- Read the complete relevant files and trace the real user path. Do not rely on filenames, comments, previous reports, or assumptions instead of source.
+- Map the user journey as it exists today, from first input action through model review/correction. Mark each step as implemented, partial, missing, or unclear.
+- For every confirmed bug, cite exact file, component/function, and line range where available. Describe reproducible user action/conditions, actual cause, user-visible consequence, severity, and a minimal safe correction.
+- Separate findings into:
+  1. confirmed functional defects;
+  2. usability/friction issues grounded in current implementation;
+  3. mobile/browser compatibility risks;
+  4. missing capabilities or product opportunities;
+  5. optional visual/polish suggestions.
+- For each recommendation, explain the user benefit, why it is better than the current behavior, implementation outline, affected files, dependencies/risks, and relative priority (P0/P1/P2/P3). Estimate effort as small/medium/large; do not fabricate numerical performance gains.
+- Give special attention to the **highest-value 5–10 improvements** that most improve clarity, speed, error prevention, and practical use of the drawing/data-entry page. Rank them and explain the ranking.
+- Where a confirmed defect has a focused correction, provide a complete minimal proposed diff or replacement code. Do not produce speculative large patches for broad UX ideas.
+- Review proposed changes for data-loss risk, inconsistent model state, accessibility, mobile compatibility, and accidental changes to engineering meaning.
+- If an intended behavior cannot be determined from source, ask a precise question rather than guessing.
 
 ### Permissions and restrictions
 
-- READ ONLY. No repository edits, no commits, no pushes, no branch creation.
-- Do not execute the old `INPUT-FREEHAND-POINTER-02` implementation assignment.
-- Do not create tests or run tests, builds, typechecks, lint, benchmarks, or CI; the user's current instruction is to keep tests aside.
-- Do not modify solver/FEM code, storage schemas, recognition workflow, or unrelated input features.
-- Do not change canvas coordinate calibration or convert logical coordinates to physical units.
-- If you believe a wider change is necessary, stop and explain the dependency; do not implement it.
+- **READ ONLY.** No repository edits, commits, pushes, merges, branch creation, or file creation.
+- Do not run tests, builds, typechecks, lint, benchmarks, or CI; the user's instruction to keep tests aside remains in force.
+- Do not modify `docs/SANAD_ESLAH_JAVAD.md` or this collaboration protocol.
+- Do not modify solver/FEM algorithms, engineering formulations, physical units, calibration, numerical assumptions, or analysis behavior.
+- Do not change data schemas, persistence formats, or migration behavior. You may identify risks and recommend a separate future task.
+- Do not add dependencies or assume a dependency should be installed. If one is suggested, justify the need and identify mobile support/alternatives.
+- Do not expand into unrelated screens or product areas except where a directly connected dependency is necessary to understand the input journey.
+- Do not treat a general UX recommendation as permission to implement it. A separate explicit `MODE: IMPLEMENT` assignment is required for any code change.
+
+### Acceptance criteria
+
+A satisfactory review must:
+- be based on the exact current source at the stated SHA;
+- explain the current end-to-end input journey accurately;
+- identify concrete defects separately from preferences and future features;
+- prioritize the most valuable improvements for a smooth, practical phone-first experience;
+- preserve existing engineering semantics and the logical drawing coordinate system;
+- provide actionable, scoped recommendations rather than generic design advice;
+- leave the repository unchanged and perform no tests/builds.
 
 ### Required deliverable
 
-Return:
-- exact current `main` HEAD SHA and whether it matches the base SHA;
-- exact files and functions inspected;
-- findings grouped as confirmed defects / risks / optional improvements;
-- for each confirmed defect: evidence, failure scenario, impact, severity, proposed correction;
-- focused patch/diff or complete replacement code for each recommended correction;
-- questions for ChatGPT, if any, with the missing context stated precisely;
-- explicit statement that no repository files were changed and no tests/builds were run.
-
----
+Return a structured report containing:
+1. exact `main` HEAD SHA and base-SHA match result;
+2. files/components/functions inspected;
+3. a concise current-state map of the complete input journey (implemented / partial / missing / unclear);
+4. confirmed bugs with evidence, reproduction path, impact, severity, and proposed fix;
+5. usability, mobile, and accessibility issues with grounded recommendations;
+6. missing capabilities/product opportunities, clearly separated from bugs;
+7. ranked top 5–10 improvements, each with user benefit, implementation outline, affected files, priority, effort, and risks;
+8. focused diffs only for concrete confirmed defects;
+9. unresolved questions or dependencies;
+10. explicit confirmation that no repository files were changed and no tests/builds/typechecks/lint/benchmarks/CI were run.
 
 ## 6. Claude response — Claude writes here (if GitHub permissions allow)
 
