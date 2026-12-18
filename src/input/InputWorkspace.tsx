@@ -41,7 +41,7 @@ import { getTextDirection } from "./text-direction";
 import { getRenderedStrokePoints, simplifyStrokeForRendering } from "./stroke-render";
 import { createSafeStrokePoint, isValidCoalescedStrokeSamples } from "./stroke-points";
 import { eraseStrokeSegments } from "./stroke-eraser";
-import { createImageBitmapWithHeicFallback, createImagePreview } from "./image-preview";
+import { decodeImageDimensionsWithHeicFallback, createImagePreview } from "./image-preview";
 import { createPdfThumbnail } from "./pdfjs-loader";
 import { canvasContentCssWidth, canvasCssPixelsToLogical, canvasLogicalPixelsToCss, readableCanvasFontSize, readableCanvasStrokeWidth } from "./canvas-sizing";
 import { beginPinch, clampCanvasZoom, updatePinch, zoomAtPoint, type PinchStart, type ViewportPoint } from "./viewport";
@@ -2343,11 +2343,11 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       };
       if (isImage) {
         try {
-          const bitmap = await createImageBitmapWithHeicFallback(blob);
-          asset.pixelSize = { width: bitmap.width, height: bitmap.height };
-          const scale = Math.min(1, 430 / bitmap.width, 300 / bitmap.height);
-          size = { width: Math.max(1, bitmap.width * scale), height: Math.max(1, bitmap.height * scale) };
-          bitmap.close();
+          const decoded = await decodeImageDimensionsWithHeicFallback(blob);
+          asset.pixelSize = { width: decoded.width, height: decoded.height };
+          const scale = Math.min(1, 430 / decoded.width, 300 / decoded.height);
+          size = { width: Math.max(1, decoded.width * scale), height: Math.max(1, decoded.height * scale) };
+          decoded.close();
         } catch { /* The original image remains attached even when dimensions cannot be read. */ }
       }
       preparedAssets.push({ asset, blob, size });
