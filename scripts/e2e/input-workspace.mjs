@@ -1132,6 +1132,15 @@ try {
   }, focalClient);
   const zoomLabel = page.locator(".input-zoom");
   const zoomBefore = await zoomLabel.innerText();
+  const gridBeforeZoom = await zoomCanvas.evaluate(svg => {
+    const group = svg.querySelector("g[transform^='translate']");
+    const grid = group?.querySelector('rect[fill="url(#input-grid-large)"]');
+    const matrix = grid?.getScreenCTM();
+    return { insideViewportGroup: Boolean(group && grid?.parentElement === group),
+      scale: matrix ? Math.hypot(matrix.a, matrix.b) : 0 };
+  });
+  assert.equal(gridBeforeZoom.insideViewportGroup, true, "The background grid must share the transformed content group");
+  assert.ok(gridBeforeZoom.scale > 0, "The grid must have a measurable viewport transform");
   await page.mouse.move(focalClient.x, focalClient.y);
   await page.mouse.wheel(0, -420);
   await page.waitForFunction(previous => document.querySelector(".input-zoom")?.textContent?.trim() !== previous, zoomBefore);
@@ -1142,8 +1151,16 @@ try {
   }, focalClient);
   assert.ok(Math.abs(contentPointAfterZoom.x - contentPointBeforeZoom.x) < 1.5);
   assert.ok(Math.abs(contentPointAfterZoom.y - contentPointBeforeZoom.y) < 1.5);
+  const gridAfterZoom = await zoomCanvas.evaluate(svg => {
+    const group = svg.querySelector("g[transform^='translate']");
+    const grid = group?.querySelector('rect[fill="url(#input-grid-large)"]');
+    const matrix = grid?.getScreenCTM();
+    return matrix ? Math.hypot(matrix.a, matrix.b) : 0;
+  });
+  assert.ok(gridAfterZoom > gridBeforeZoom.scale, "The grid spacing and size must scale with canvas zoom");
   await page.locator('button[title="بازنشانی نما"]').click();
   checks.push("canvas-viewport:wheel-zoom-keeps-pointer-focal-point");
+  checks.push("canvas-viewport:grid-scales-with-content-zoom");
 
   const file = {
     name: "مسئله-آزمایش.pdf",
@@ -1517,6 +1534,8 @@ try {
   console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: "after-freehand-stroke-save", rawPointCount, renderedPointCount }));
 
   await page.getByRole("button", { name: "انتخاب", exact: true }).click();
+  assert.equal(await page.getByTestId("input-tool-select").getAttribute("aria-pressed"), "true",
+    "The object selector must expose its active state accessibly");
   const strokePoint = await createdStroke.evaluate(path => {
     const match = path.getAttribute("d")?.match(/^M\s*([-+\d.]+)[,\s]+([-+\d.]+)/);
     if (!match) return null;
@@ -1526,6 +1545,8 @@ try {
   assert.ok(strokePoint, "Created freehand stroke should expose a selectable point");
   await page.mouse.click(strokePoint.x, strokePoint.y);
   await page.getByLabel("رنگ دست‌خط انتخاب‌شده", { exact: true }).waitFor({ state: "visible" });
+  await createdStrokeItem.locator("rect").waitFor({ state: "visible" });
+  checks.push("canvas-selection:tap-selects-item-and-shows-selection-bounds");
   await page.getByLabel("رنگ دست‌خط انتخاب‌شده", { exact: true }).evaluate(element => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(element, "#ff8844");
     element.dispatchEvent(new Event("input", { bubbles: true }));
@@ -1555,6 +1576,28 @@ try {
   await waitForLocalSave();
   checks.push("canvas-stroke:delete-and-undo-restores-style");
   console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: "after-freehand-undo" }));
+
+  // The eraser must update the visible stroke segments before the pointer is released.
+  const eraserCenter = await restoredStroke.evaluate(path => {
+    const local = path.getPointAtLength(path.getTotalLength() / 2);
+    const screen = local.matrixTransform(path.getScreenCTM());
+    return { x: screen.x, y: screen.y };
+  });
+  await page.getByRole("button", { name: "پاک‌کن", exact: true }).click();
+  await page.mouse.move(eraserCenter.x, eraserCenter.y - 42);
+  await page.mouse.down();
+  await page.mouse.move(eraserCenter.x, eraserCenter.y + 42, { steps: 10 });
+  await page.waitForFunction(itemId =>
+    document.querySelectorAll(`svg.input-canvas g[data-item-id="${itemId}"] path[data-raw-point-count]`).length >= 2,
+    createdStrokeItemId);
+  const liveErasedSegmentCount = await createdStrokeItem.locator("path[data-raw-point-count]").count();
+  assert.ok(liveErasedSegmentCount >= 2, "The erased gap must be visible while the pointer is still down");
+  await page.mouse.up();
+  await waitForLocalSave();
+  const committedErasedSegmentCount = await createdStrokeItem.locator("path[data-raw-point-count]").count();
+  assert.ok(committedErasedSegmentCount >= 2, "The live eraser preview must commit as separate remaining stroke segments");
+  checks.push("canvas-eraser:live-preview-visible-before-pointer-up-and-committed");
+  console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: "after-live-eraser", liveErasedSegmentCount, committedErasedSegmentCount }));
 
   await page.setViewportSize({ width: 390, height: 844 });
 
