@@ -2470,7 +2470,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
             {textAnchor && <g><circle cx={textAnchor.x} cy={textAnchor.y} r="9" fill="#e5c28a" stroke="#111d27" strokeWidth="3" /><path d={`M ${textAnchor.x} ${textAnchor.y} l 0 -42`} stroke="#e5c28a" strokeDasharray="5 5" strokeWidth="2" /></g>}
           </g>
         </svg>
-        <div className="input-canvas-footer"><span>{items.length} جزء روی صفحه</span><span>{document.assets.length} فایل و تصویر پیوست</span><span>مختصات بوم مستقل از اندازه نمایشگر</span></div>
+        <div className="input-canvas-footer"><span>{items.length} جزء روی صفحه</span><span>{document.assets.length} فایل و تصویر پیوست</span><span>ارتفاع بوم با فضای نمایش سازگار می‌شود؛ مختصات منطقی حفظ می‌شوند</span></div>
       </section>
 
       {document.assets.length > 0 && (
