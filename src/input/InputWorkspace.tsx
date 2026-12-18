@@ -963,6 +963,69 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     };
     commitEditorState(reduceInputWorkspaceEditorState(currentState, { type: "commit-v1", document: nextDocument }));
   }
+  async function createNewWorkspace() {
+    const releaseTransition = acquireTransitionLock();
+    if (!releaseTransition) {
+      setError("یک عملیات ویرایش یا ورود فایل هنوز در حال انجام است؛ پس از پایان آن دوباره تلاش کنید.");
+      return;
+    }
+    try {
+      await flushPendingSave();
+      const blank = createBlankWorkspace();
+      await persistenceRef.current!.loadById(blank.metadata.id);
+      await persistenceRef.current!.save(blank, new Map());
+      latestRevisionIdRef.current = blank.revision.id;
+      commitEditorState(reduceInputWorkspaceEditorState(null, { type: "load-v1", document: blank }));
+      commitBlobs(new Map());
+      setSelectedItemId(null);
+      setSelectedItemIds([]);
+      setMarqueePreview(null);
+      setGroupDragPreview(null);
+      setTextEditDraft("");
+      setV2SelectedItemIds([]);
+      setV2SelectedGroupId(null);
+      setZoom(1);
+      setPan({ x: 0, y: 0 });
+      setError("");
+      setSaveState("saved");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "ایجاد مسئله جدید انجام نشد.");
+      setSaveState("error");
+    } finally {
+      releaseTransition();
+    }
+  }
+
+  function renameWorkspace() {
+    const currentState = editorStateRef.current;
+    if (!currentState || currentState.mode !== "v1" || transitionLockRef.current.isLocked()) return;
+    const title = window.prompt("نام جدید مسئله را وارد کنید:", currentState.document.metadata.title);
+    if (title === null) return;
+    const normalizedTitle = title.trim();
+    if (!normalizedTitle) {
+      setError("عنوان مسئله نمی‌تواند خالی باشد.");
+      return;
+    }
+    if (normalizedTitle === currentState.document.metadata.title) return;
+    const now = new Date().toISOString();
+    const nextDocument: InputWorkspaceDocumentV1 = {
+      ...currentState.document,
+      metadata: { ...currentState.document.metadata, title: normalizedTitle, updatedAt: now },
+      revision: { id: makeId("revision"), number: currentState.document.revision.number + 1, parentRevisionId: currentState.document.revision.id },
+    };
+    commitEditorState(reduceInputWorkspaceEditorState(currentState, { type: "commit-v1", document: nextDocument }));
+    setError("");
+  }
+
+  function clearCanvas() {
+    if (transitionLockRef.current.isLocked() || !document || document.schemaVersion !== 1) return;
+    if (!window.confirm("همه نوشته‌ها، ترسیم‌ها و جای‌گذاری فایل‌ها از بوم حذف شوند؟ فایل‌های پیوست‌شده در فهرست فایل‌ها باقی می‌مانند.")) return;
+    revise([], document.assets);
+    setSelectedItemId(null);
+    setSelectedItemIds([]);
+    setTextEditDraft("");
+  }
+
 
   function undo() {
     const currentState = editorStateRef.current;
@@ -2533,6 +2596,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
             <Upload size={16} /> بازیابی پشتیبان
           </button>
           <input ref={backupInputRef} type="file" accept=".civinput,application/octet-stream" className="input-hidden" onChange={event => void importInputWorkspaceBackup(event)} />
+          <button type="button" onClick={() => void createNewWorkspace()} disabled={transitionLocked}><FilePlus2 size={16} /> مسئله جدید</button>
+          <button type="button" onClick={renameWorkspace} disabled={transitionLocked || document?.schemaVersion !== 1}>تغییر نام</button>
+          <button type="button" onClick={clearCanvas} disabled={transitionLocked || !document || document.schemaVersion !== 1}>پاک‌کردن بوم</button>
           <button onClick={() => fileInputRef.current?.click()}><FilePlus2 size={16} /> بارگذاری فایل</button>
           <button onClick={() => galleryInputRef.current?.click()}><ImagePlus size={16} /> انتخاب عکس</button>
           <button className="camera-action" onClick={() => cameraInputRef.current?.click()}><Camera size={16} /> گرفتن عکس</button>
