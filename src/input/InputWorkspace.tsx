@@ -1160,32 +1160,70 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
 
   function renameWorkspace() {
     const currentState = editorStateRef.current;
-    if (!currentState || currentState.mode !== "v1" || transitionLockRef.current.isLocked()) return;
-    const title = window.prompt("نام جدید مسئله را وارد کنید:", currentState.document.metadata.title);
+    if (!currentState || transitionLockRef.current.isLocked()) return;
+    const currentDocument = getInputWorkspaceEditorDocument(currentState);
+    const title = window.prompt("نام جدید مسئله را وارد کنید:", currentDocument.metadata.title);
     if (title === null) return;
     const normalizedTitle = title.trim();
     if (!normalizedTitle) {
       setError("عنوان مسئله نمی‌تواند خالی باشد.");
       return;
     }
-    if (normalizedTitle === currentState.document.metadata.title) return;
+    if (normalizedTitle === currentDocument.metadata.title) return;
     const now = new Date().toISOString();
-    const nextDocument: InputWorkspaceDocumentV1 = {
-      ...currentState.document,
-      metadata: { ...currentState.document.metadata, title: normalizedTitle, updatedAt: now },
-      revision: { id: makeId("revision"), number: currentState.document.revision.number + 1, parentRevisionId: currentState.document.revision.id },
-    };
-    commitEditorState(reduceInputWorkspaceEditorState(currentState, { type: "commit-v1", document: nextDocument }));
+    if (currentState.mode === "v1") {
+      const nextDocument: InputWorkspaceDocumentV1 = {
+        ...currentState.document,
+        metadata: { ...currentState.document.metadata, title: normalizedTitle, updatedAt: now },
+        revision: { id: makeId("revision"), number: currentState.document.revision.number + 1, parentRevisionId: currentState.document.revision.id },
+      };
+      commitEditorState(reduceInputWorkspaceEditorState(currentState, { type: "commit-v1", document: nextDocument }));
+    } else {
+      const present = currentState.history.present;
+      const nextDocument: InputWorkspaceDocumentV2 = {
+        ...present,
+        metadata: { ...present.metadata, title: normalizedTitle, updatedAt: now },
+        revision: { id: makeId("revision"), number: present.revision.number + 1, parentRevisionId: present.revision.id },
+      };
+      commitEditorState(reduceInputWorkspaceEditorState(currentState, { type: "commit-v2", document: nextDocument }));
+    }
     setError("");
   }
 
   function clearCanvas() {
-    if (transitionLockRef.current.isLocked() || !document || document.schemaVersion !== 1) return;
-    if (!window.confirm("همه نوشته‌ها، ترسیم‌ها و جای‌گذاری فایل‌ها از بوم حذف شوند؟ فایل‌های پیوست‌شده در فهرست فایل‌ها باقی می‌مانند.")) return;
-    revise([], document.assets);
+    const currentState = editorStateRef.current;
+    if (transitionLockRef.current.isLocked() || !currentState) return;
+    if (!window.confirm("همه نوشته‌ها، ترسیم‌ها، نمادها و جای‌گذاری فایل‌ها از بوم حذف شوند؟ فایل‌های پیوست و ناحیه‌های منبع باقی می‌مانند.")) return;
+    if (currentState.mode === "v1") {
+      revise([], currentState.document.assets);
+    } else {
+      const present = currentState.history.present;
+      const sourceRegionIds = new Set(present.sourceRegions.map(region => region.id));
+      const assetIds = new Set(present.assets.map(asset => asset.id));
+      const endpointRemains = (endpoint: { kind: string; id: string }) =>
+        endpoint.kind === "asset" ? assetIds.has(endpoint.id)
+          : endpoint.kind === "source-region" ? sourceRegionIds.has(endpoint.id)
+          : false;
+      const nextDocument: InputWorkspaceDocumentV2 = {
+        ...present,
+        metadata: { ...present.metadata, updatedAt: new Date().toISOString() },
+        revision: { id: makeId("revision"), number: present.revision.number + 1, parentRevisionId: present.revision.id },
+        items: [],
+        zOrder: [],
+        groups: [],
+        groupMemberships: [],
+        spatialRelationships: present.spatialRelationships.filter(relationship =>
+          endpointRemains(relationship.from) && endpointRemains(relationship.to)),
+        provenance: present.provenance.filter(record =>
+          endpointRemains(record.entity) && endpointRemains(record.source)),
+      };
+      commitEditorState(reduceInputWorkspaceEditorState(currentState, { type: "commit-v2", document: nextDocument }));
+    }
     setSelectedItemId(null);
     setSelectedItemIds([]);
     setTextEditDraft("");
+    setV2SelectedItemIds([]);
+    setV2SelectedGroupId(null);
   }
 
 
@@ -2523,6 +2561,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           <p>اطلاعات پروژه بدون مهاجرت یا بازنویسی بارگذاری شده‌اند. ترتیب لایه‌ها، گروه‌بندی اجزا، ناحیه‌های منبع تصویر و واگرد/ازنو فعال‌اند؛ روابط مکانی هنوز غیرفعال‌اند.</p>
           <p>{v2Document.items.length} جزء روی صفحه · {v2Document.assets.length} فایل و تصویر پیوست</p>
           <div className="input-source-actions">
+            <button type="button" onClick={() => void createNewWorkspace()} disabled={transitionLocked}><FilePlus2 size={16} /> مسئله جدید</button>
+            <button type="button" onClick={renameWorkspace} disabled={transitionLocked}>تغییر نام</button>
+            <button type="button" onClick={clearCanvas} disabled={transitionLocked}>پاک‌کردن بوم</button>
             <button type="button" onClick={() => void exportInputWorkspaceBackup()} disabled={loadStatus !== "ready" || transitionLocked}>
               <Download size={16} /> پشتیبان‌گیری
             </button>
