@@ -1534,7 +1534,11 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
             sequence: index === 0 ? item.sequence : nextInputCanvasItemSequence(nextItems), points });
         });
       }
-      if (changed) revise(nextItems);
+      if (changed) {
+        // Erasing can split one stroke into multiple items. Re-number the final
+        // ordered list so split fragments cannot collide with untouched items.
+        revise(nextItems.map((item, sequence) => ({ ...item, sequence })));
+      }
       return;
     }
     const active = activeStrokeRef.current;
