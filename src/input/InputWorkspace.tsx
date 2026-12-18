@@ -36,6 +36,7 @@ import "./input-workspace.css";
 import StorageStatusPanel from "./StorageStatusPanel";
 import { getTextDirection } from "./text-direction";
 import { simplifyStrokeForRendering } from "./stroke-render";
+import { createSafeStrokePoint, isValidCoalescedStrokeSamples } from "./stroke-points";
 import { eraseStrokeSegments } from "./stroke-eraser";
 import { createImagePreview } from "./image-preview";
 import { canvasCssPixelsToLogical, canvasLogicalPixelsToCss, readableCanvasFontSize, readableCanvasStrokeWidth } from "./canvas-sizing";
@@ -1197,15 +1198,27 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     changeZoomAt(viewportPoint(event.clientX, event.clientY), zoom * factor);
   }
 
-  function canvasPointFromClient(clientX: number, clientY: number) {
+  function tryCanvasPointFromClient(clientX: number, clientY: number): { x: number; y: number } | null {
     const svg = svgRef.current;
     const group = contentRef.current;
-    if (!svg || !group) return { x: 0, y: 0 };
-    const point = svg.createSVGPoint();
-    point.x = clientX;
-    point.y = clientY;
-    const matrix = group.getScreenCTM();
-    return matrix ? point.matrixTransform(matrix.inverse()) : { x: 0, y: 0 };
+    if (!svg || !group || !Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
+    try {
+      const point = svg.createSVGPoint();
+      point.x = clientX;
+      point.y = clientY;
+      const matrix = group.getScreenCTM();
+      if (!matrix) return null;
+      const transformed = point.matrixTransform(matrix.inverse());
+      return Number.isFinite(transformed.x) && Number.isFinite(transformed.y)
+        ? { x: transformed.x, y: transformed.y }
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function canvasPointFromClient(clientX: number, clientY: number) {
+    return tryCanvasPointFromClient(clientX, clientY) ?? { x: 0, y: 0 };
   }
 
   function canvasPoint(event: ReactPointerEvent<SVGSVGElement>) {
@@ -1285,18 +1298,27 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       panRef.current = { pointerId: event.pointerId, start: rootPoint(event), origin: pan };
       return;
     }
-    const point = canvasPoint(event);
+    const point = tryCanvasPointFromClient(event.clientX, event.clientY);
+    if (!point) return;
     if (tool === "text") {
       setTextAnchor({ x: point.x, y: point.y });
       return;
     }
-    const startedAt = performance.now();
+    // Use PointerEvent.timeStamp for both the start and subsequent samples.
+    // Mixing it with performance.now() can create invalid elapsed times in some browsers.
+    const startedAt = Number.isFinite(event.nativeEvent.timeStamp)
+      ? event.nativeEvent.timeStamp
+      : performance.now();
+    const firstPoint = createSafeStrokePoint({
+      x: point.x, y: point.y, timeStamp: startedAt, pressure: event.pressure,
+    }, startedAt, 0);
+    if (!firstPoint) return;
     const active: ActiveStroke = {
       id: makeId("stroke"),
       startedAt,
       pointer: pointerKind(event.pointerType),
       width: canvasCssPixelsToLogical(drawWidthPx, canvasWidthPx, zoom),
-      points: [{ x: point.x, y: point.y, t: 0, ...(event.pressure > 0 ? { pressure: event.pressure } : {}) }],
+      points: [firstPoint],
     };
     activeStrokeRef.current = active;
     setLiveStroke({
@@ -1370,18 +1392,23 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     const coalescedSamples = typeof event.nativeEvent.getCoalescedEvents === "function"
       ? event.nativeEvent.getCoalescedEvents()
       : [];
-    const samples = coalescedSamples.length > 0 ? coalescedSamples : [event.nativeEvent];
+    const lastPoint = active.points[active.points.length - 1];
+    // WebKit may expose coalesced samples with unusable timestamps. In that case,
+    // use the parent pointer event rather than persisting a non-monotonic sequence.
+    const samples = isValidCoalescedStrokeSamples(coalescedSamples, active.startedAt, lastPoint.t)
+      ? coalescedSamples
+      : [event.nativeEvent];
     let appended = false;
     for (const sample of samples) {
-      const point = canvasPointFromClient(sample.clientX, sample.clientY);
+      const point = tryCanvasPointFromClient(sample.clientX, sample.clientY);
+      if (!point) continue;
       const previous = active.points[active.points.length - 1];
-      if (Math.hypot(point.x - previous.x, point.y - previous.y) < 0.8) continue;
-      active.points.push({
-        x: point.x,
-        y: point.y,
-        t: Math.max(0, sample.timeStamp - active.startedAt),
-        ...(sample.pressure > 0 ? { pressure: sample.pressure } : {}),
-      });
+      const nextPoint = createSafeStrokePoint({
+        x: point.x, y: point.y, timeStamp: sample.timeStamp, pressure: sample.pressure,
+      }, active.startedAt, previous.t);
+      if (!nextPoint) continue;
+      if (Math.hypot(nextPoint.x - previous.x, nextPoint.y - previous.y) < 0.8) continue;
+      active.points.push(nextPoint);
       appended = true;
     }
     if (appended) scheduleLiveStrokeRender();
