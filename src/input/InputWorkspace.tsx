@@ -1528,6 +1528,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       setLiveEraserPath([]);
       const radius = canvasCssPixelsToLogical(12, canvasWidthPx, zoom);
       let changed = false;
+      let nextSequence = nextInputCanvasItemSequence(items);
       const nextItems: InputCanvasItem[] = [];
       for (const item of items) {
         if (item.kind !== "stroke") { nextItems.push(item); continue; }
@@ -1541,14 +1542,10 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         segments.forEach((points, index) => {
           if (points.length < 2) return;
           nextItems.push({ ...item, id: index === 0 ? item.id : makeId("stroke"),
-            sequence: index === 0 ? item.sequence : nextInputCanvasItemSequence(nextItems), points });
+            sequence: index === 0 ? item.sequence : nextSequence++, points });
         });
       }
-      if (changed) {
-        // Erasing can split one stroke into multiple items. Re-number the final
-        // ordered list so split fragments cannot collide with untouched items.
-        revise(nextItems.map((item, sequence) => ({ ...item, sequence })));
-      }
+      if (changed) revise(nextItems);
       return;
     }
     const active = activeStrokeRef.current;
