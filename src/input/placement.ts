@@ -20,14 +20,18 @@ function boundsOf(item: AssetPlacementBounds) {
   const radians = item.rotationDeg * Math.PI / 180;
   const cosine = Math.cos(radians);
   const sine = Math.sin(radians);
+  const centerX = item.position.x + item.size.width / 2;
+  const centerY = item.position.y + item.size.height / 2;
+  const halfWidth = item.size.width / 2;
+  const halfHeight = item.size.height / 2;
   const corners = [
-    { x: 0, y: 0 },
-    { x: item.size.width, y: 0 },
-    { x: 0, y: item.size.height },
-    { x: item.size.width, y: item.size.height },
+    { x: -halfWidth, y: -halfHeight },
+    { x: halfWidth, y: -halfHeight },
+    { x: -halfWidth, y: halfHeight },
+    { x: halfWidth, y: halfHeight },
   ].map(point => ({
-    x: item.position.x + point.x * cosine - point.y * sine,
-    y: item.position.y + point.x * sine + point.y * cosine,
+    x: centerX + point.x * cosine - point.y * sine,
+    y: centerY + point.x * sine + point.y * cosine,
   }));
   return {
     left: Math.min(...corners.map(point => point.x)),
