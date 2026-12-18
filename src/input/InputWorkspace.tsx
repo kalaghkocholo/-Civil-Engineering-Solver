@@ -14,6 +14,7 @@ import {
   type InputCanvasItem,
   type InputStrokeItem,
   type InputSymbolItem,
+  type InputTextMathMode,
   type InputWorkspaceDocument,
 } from "./schema";
 import { inspectInputStorage, saveInputWorkspaceAny } from "./storage";
@@ -39,6 +40,7 @@ import type { InputSourceRegionV2 } from "./schema-v2";
 import "./input-workspace.css";
 import StorageStatusPanel from "./StorageStatusPanel";
 import { getTextDirection } from "./text-direction";
+import { estimateInputLatexBounds, InputLatexPreview, InputLatexSvgText } from "./latex-render";
 import { getRenderedStrokePoints, simplifyStrokeForRendering } from "./stroke-render";
 import { createSafeStrokePoint, isValidCoalescedStrokeSamples } from "./stroke-points";
 import { eraseStrokeSegments } from "./stroke-eraser";
@@ -208,11 +210,11 @@ function getSelectionBounds(item: InputCanvasItem): { x: number; y: number; widt
   }
   if (item.kind === "text") {
     const fontSize = item.fontSize ?? 28;
-    const measured = measureInputTextBounds(item, fontSize);
-    const rtl = getTextDirection(item.text) === "rtl";
+    const measured = item.mathMode === "latex" ? estimateInputLatexBounds(item.text, fontSize) : measureInputTextBounds(item, fontSize);
+    const rtl = item.mathMode !== "latex" && getTextDirection(item.text) === "rtl";
     const base = {
       x: item.position.x + (rtl ? -measured.width - 7 : -7),
-      y: item.position.y - fontSize * 1.18,
+      y: item.position.y - fontSize * (item.mathMode === "latex" ? 1.2 : 1.18),
       width: measured.width + 14,
       height: measured.height,
     };
@@ -308,6 +310,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const [snapToGrid, setSnapToGrid] = useState(false);
   const [showRulers, setShowRulers] = useState(true);
   const [textEditDraft, setTextEditDraft] = useState("");
+  const [textEditMathMode, setTextEditMathMode] = useState<InputTextMathMode>("plain");
   const [strokeEditColor, setStrokeEditColor] = useState("#e5f1f3");
   const [drawColor, setDrawColor] = useState("#e5f1f3");
   const [textColor, setTextColor] = useState("#f3d9a5");
@@ -326,6 +329,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const [liveEraserPath, setLiveEraserPath] = useState<Array<{ x: number; y: number }>>([]);
   const [textAnchor, setTextAnchor] = useState<{ x: number; y: number } | null>(null);
   const [textDraft, setTextDraft] = useState("");
+  const [textMathMode, setTextMathMode] = useState<InputTextMathMode>("plain");
   const [v2SelectedItemIds, setV2SelectedItemIds] = useState<string[]>([]);
   const [v2NewGroupLabel, setV2NewGroupLabel] = useState("");
   const [v2SelectedGroupId, setV2SelectedGroupId] = useState<string | null>(null);
@@ -441,6 +445,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const transitionDraftRef = useRef({
     textAnchor,
     textEditDraft,
+    textEditMathMode,
     strokeEditColor,
     strokeEditWidth,
     textEditFontSize,
@@ -449,6 +454,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   transitionDraftRef.current = {
     textAnchor,
     textEditDraft,
+    textEditMathMode,
     strokeEditColor,
     strokeEditWidth,
     textEditFontSize,
@@ -461,7 +467,8 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     const draft = transitionDraftRef.current;
     const selected = latestDocumentRef.current?.items.find(item => item.id === draft.selectedItemId);
     const hasPendingEditorDraft = draft.textAnchor !== null
-      || (selected?.kind === "text" && draft.textEditDraft !== selected.text)
+      || (selected?.kind === "text" && (draft.textEditDraft !== selected.text
+        || draft.textEditMathMode !== (selected.mathMode ?? "plain")))
       || (selected?.kind === "stroke"
         && (draft.strokeEditColor !== selected.color || Math.abs(draft.strokeEditWidth - selected.width) >= 0.01))
       || (selected?.kind === "text" && selected.fontSize !== undefined
@@ -1768,6 +1775,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       }
       const selected = items.find(item => item.id === itemId);
       setTextEditDraft(selected?.kind === "text" ? selected.text : "");
+      setTextEditMathMode(selected?.kind === "text" ? selected.mathMode ?? "plain" : "plain");
       if (selected?.kind === "stroke") {
         setStrokeEditColor(selected.color);
         setStrokeEditWidth(selected.width);
@@ -2174,7 +2182,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     if (transitionLockRef.current.isLocked() || !textAnchor || !textDraft.trim()) return;
     const textItem: InputCanvasItem = {
       id: makeId("text"), kind: "text", sequence: nextInputCanvasItemSequence(items), createdAt: new Date().toISOString(),
-      position: textAnchor, text: textDraft.trim(), fontSize: canvasCssPixelsToLogical(textFontSizePx, canvasWidthPx, zoom), color: textColor,
+      position: textAnchor, text: textDraft.trim(),
+      ...(textMathMode === "latex" ? { mathMode: "latex" as const } : {}),
+      fontSize: canvasCssPixelsToLogical(textFontSizePx, canvasWidthPx, zoom), color: textColor,
     };
     revise([...items, textItem]);
     setTextDraft("");
@@ -2185,7 +2195,8 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   function editSelectedText() {
     if (transitionLockRef.current.isLocked() || !document || !selectedItem || selectedItem.kind !== "text" || !textEditDraft.trim()) return;
     revise(items.map(item => item.id === selectedItem.id && item.kind === "text"
-      ? { ...item, text: textEditDraft.trim(), fontSize: textEditFontSize, color: /^#[0-9a-f]{6}$/i.test(textEditColor) ? textEditColor : item.color }
+      ? { ...item, text: textEditDraft.trim(), mathMode: textEditMathMode === "latex" ? "latex" as const : undefined,
+        fontSize: textEditFontSize, color: /^#[0-9a-f]{6}$/i.test(textEditColor) ? textEditColor : item.color }
       : item));
   }
 
@@ -2548,6 +2559,13 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
                 }
                 if (item.kind === "text") {
                   const fontSize = item.fontSize ?? 28;
+                  if (item.mathMode === "latex") {
+                    return <g key={item.id} data-v2-canvas-item={item.id}
+                      transform={`rotate(${item.rotationDeg ?? 0} ${item.position.x} ${item.position.y})`}>
+                      <InputLatexSvgText source={item.text} x={item.position.x} y={item.position.y - fontSize * 1.2}
+                        fontSize={fontSize} color={item.color ?? "#f3d9a5"} />
+                    </g>;
+                  }
                   return <text key={item.id} data-v2-canvas-item={item.id} x={item.position.x} y={item.position.y}
                     fill={item.color ?? "#f3d9a5"} fontSize={fontSize} direction={getTextDirection(item.text)} unicodeBidi="plaintext"
                     transform={`rotate(${item.rotationDeg ?? 0} ${item.position.x} ${item.position.y})`}>
@@ -2899,7 +2917,13 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
 
       {textAnchor && (
         <div className="input-text-entry">
-          <label htmlFor="input-canvas-text">متن یا مقدار موردنظر</label>
+          <label htmlFor="input-canvas-text">متن، مقدار یا فرمول موردنظر</label>
+          <label className="input-size-control">نوع ورودی
+            <select aria-label="نوع متن جدید" value={textMathMode} onChange={event => setTextMathMode(event.target.value as InputTextMathMode)}>
+              <option value="plain">متن عادی و نمادهای یونیکد</option>
+              <option value="latex">فرمول LaTeX</option>
+            </select>
+          </label>
           <label className="input-size-control">رنگ
             <input aria-label="رنگ متن در حال درج" type="color" value={textColor} onChange={event => setTextColor(event.target.value)} />
           </label>
@@ -2909,7 +2933,8 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           </label>
           <textarea id="input-canvas-text" dir="auto" rows={3} value={textDraft} onChange={event => setTextDraft(event.target.value)}
             onKeyDown={event => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); addText(); } }}
-            placeholder={"مثلاً P = 20 kN\nσ₁ = 120 MPa\nتوضیح مسئله یا رابطه مهندسی"} />
+            placeholder={textMathMode === "latex" ? "\\frac{d}{dx}\\left(\\frac{1}{2}kx^2\\right)=kx" : "مثلاً P = 20 kN\nσ₁ = 120 MPa\nتوضیح مسئله یا رابطه مهندسی"} />
+          {textMathMode === "latex" && textDraft.trim() && <InputLatexPreview source={textDraft} />}
           <button onClick={addText} disabled={!textDraft.trim()}><Check size={15} /> درج در صفحه</button>
           <button className="text-cancel" onClick={() => { setTextAnchor(null); setTextDraft(""); }}>لغو</button>
         </div>
@@ -2920,7 +2945,14 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           <span>{selectedItem.kind === "text" ? "متن انتخاب‌شده" : selectedItem.kind === "stroke" ? "دست‌خط یا ترسیم انتخاب‌شده" : selectedItem.kind === "symbol" ? "نماد مهندسی انتخاب‌شده" : "فایل انتخاب‌شده"}</span>
           {selectedItem.kind === "text" && (
             <>
+              <label className="input-size-control">نوع ورودی
+                <select aria-label="نوع متن انتخاب‌شده" value={textEditMathMode} onChange={event => setTextEditMathMode(event.target.value as InputTextMathMode)}>
+                  <option value="plain">متن عادی و نمادهای یونیکد</option>
+                  <option value="latex">فرمول LaTeX</option>
+                </select>
+              </label>
               <textarea aria-label="ویرایش متن انتخاب‌شده" dir="auto" rows={3} value={textEditDraft} onChange={event => setTextEditDraft(event.target.value)} />
+              {textEditMathMode === "latex" && textEditDraft.trim() && <InputLatexPreview source={textEditDraft} />}
               <label className="input-size-control">رنگ متن
                 <input aria-label="رنگ متن انتخاب‌شده" type="color" value={textEditColor} onChange={event => setTextEditColor(event.target.value)} />
               </label>
@@ -3023,9 +3055,14 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
                 const bounds = getSelectionBounds(item);
                 return <g key={item.id} data-item-id={item.id} className={selectedItemIds.includes(item.id) ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}>
                   <g transform={`rotate(${item.rotationDeg ?? 0} ${item.position.x} ${item.position.y})`}>
-                    <text x={item.position.x} y={item.position.y} fill={item.color ?? "#f3d9a5"} fontSize={readableCanvasFontSize(item.fontSize ?? canvasCssPixelsToLogical(18, canvasWidthPx), canvasWidthPx, zoom)} fontFamily="system-ui, sans-serif" direction={getTextDirection(item.text)} unicodeBidi="plaintext" textAnchor="start">
-                      {item.text.split(/\r?\n/).map((line, index) => <tspan key={index} x={item.position.x} dy={index === 0 ? 0 : (item.fontSize ?? canvasCssPixelsToLogical(18, canvasWidthPx)) * 1.2}>{line || " "}</tspan>)}
-                    </text>
+                    {item.mathMode === "latex"
+                      ? <InputLatexSvgText source={item.text} x={item.position.x}
+                        y={item.position.y - readableCanvasFontSize(item.fontSize ?? canvasCssPixelsToLogical(18, canvasWidthPx), canvasWidthPx, zoom) * 1.2}
+                        fontSize={readableCanvasFontSize(item.fontSize ?? canvasCssPixelsToLogical(18, canvasWidthPx), canvasWidthPx, zoom)}
+                        color={item.color ?? "#f3d9a5"} />
+                      : <text x={item.position.x} y={item.position.y} fill={item.color ?? "#f3d9a5"} fontSize={readableCanvasFontSize(item.fontSize ?? canvasCssPixelsToLogical(18, canvasWidthPx), canvasWidthPx, zoom)} fontFamily="system-ui, sans-serif" direction={getTextDirection(item.text)} unicodeBidi="plaintext" textAnchor="start">
+                        {item.text.split(/\r?\n/).map((line, index) => <tspan key={index} x={item.position.x} dy={index === 0 ? 0 : (item.fontSize ?? canvasCssPixelsToLogical(18, canvasWidthPx)) * 1.2}>{line || " "}</tspan>)}
+                      </text>}
                     {selectedItemIds.includes(item.id) && <rect x={bounds.x} y={bounds.y} width={bounds.width} height={bounds.height}
                       fill="none" stroke="#8fe0ce" strokeWidth={2 / zoom} strokeDasharray="9 6" pointerEvents="none" />}
                   </g>
