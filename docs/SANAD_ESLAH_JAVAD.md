@@ -910,3 +910,43 @@
   - `310a340c1e73a75f888a4656638c176f74a386fc` — مرتب‌سازی نهایی renderer
 
 **وضعیت J-11.5:** پیاده‌سازی محدود انجام شد؛ نیازمند آزمون موبایل و بازبینی بصری است. تا آن زمان «اصلاح‌شده؛ نیازمند آزمون» محسوب می‌شود، نه «تأییدشده نهایی».
+
+
+
+## ممیزی تکمیلی منبع متناظر و بازتولیدپذیری HEIC — J-11.7 — 2026-12-18
+
+**دامنه بررسی:** فقط ممیزی ایستای provenance و مسیر ساخت وابستگی موجود؛ هیچ وابستگی یا کد برنامه تغییر نکرد.
+
+### یافته‌های تأییدشده در منبع دقیق upstream
+
+- مخزن `hoppergee/heic-to` در tag دقیق `v1.6.7`، فایل `package.json` را با نسخه `1.6.7` و مجوز `LGPL-3.0` معرفی می‌کند.
+- فایل `src/lib/libheif-without-unsafe-eval.js` در همان tag سربرگ صریح دارد: ساخت از `libheif 1.23.7` با `USE_UNSAFE_EVAL=0` و `LIBDE265_VERSION=1.0.16`.
+- فایل `src/worker.js` decoder را در worker اجرا می‌کند. `esbuild.mjs` نسخه CSP را با جایگزینی مسیر import به `src/lib/libheif-without-unsafe-eval` می‌سازد و worker را همراه wrapper در `dist/csp/heic-to.js` bundle می‌کند.
+- README همان tag برای بازتولید decoder دستور `USE_WASM=0` را ارائه می‌کند و برای نسخه CSP متغیر `USE_UNSAFE_EVAL=0` را نیز اضافه می‌کند.
+- اسکریپت upstream `libheif` در tag `v1.23.7` وجود دارد و نسخه پیش‌فرض `LIBDE265_VERSION` آن `1.0.15` است؛ بنابراین برای بازتولید خروجی heic-to باید مقدار `1.0.16` صریحاً override شود.
+- README در همان tag یک اصلاح محلی برای مسیر `llvm-nm` در `build-emscripten.sh` نشان می‌دهد: مسیر عمومی `$EMSDK/upstream/bin/llvm-nm` با مسیر محلی Homebrew جایگزین شده است. این patch به‌صورت فایل patch مستقل در tag ثبت نشده است.
+- `esbuild.mjs` از `esbuild` با بازه نسخه `^0.25.4` استفاده می‌کند. lockfile upstream نسخه نصب‌شده را محدود می‌کند، اما مقدار نسخه ریشه آن با `package.json` ناسازگار است: package.json برابر 1.6.7 و فیلد version در ریشه package-lock برابر 1.3.0 ثبت شده است. برای provenance نسخه باید به tag و package.json تکیه کرد، نه آن فیلد ناسازگار lockfile.
+
+### فایل‌ها و شناسه‌های upstream بررسی‌شده
+
+- `hoppergee/heic-to@v1.6.7/package.json` — `8a571cb4b872c50914fff35bc17a826cf19cc4df`
+- `hoppergee/heic-to@v1.6.7/package-lock.json` — `a4fd88dc1e1413df33ac2f032d4d5d5458e2df70`
+- `hoppergee/heic-to@v1.6.7/esbuild.mjs` — `9672526c45f7ad08775bcba1666e9a95c3440e77`
+- `hoppergee/heic-to@v1.6.7/src/worker.js` — `a10eacd363fc76426f4d2d74722d2bd4c0bdf485`
+- `hoppergee/heic-to@v1.6.7/src/index.js` — `d44cc13c340972ec183e28c78f04e4707825c133`
+- `hoppergee/heic-to@v1.6.7/src/lib/libheif-without-unsafe-eval.js` — `cc80e41fe85043e179c3f5ee8444fe9f8d4ee0c8`
+- `strukturag/libheif@v1.23.7/build-emscripten.sh` — `a1da417b7330ca63c87b8c0f02b8a2dfe760d78f`
+- `strukturag/libheif@v1.23.7/CMakeLists.txt` — `9001038924f892337118c19530c31b1320775486`
+- `strukturag/libde265@v1.0.16/CMakeLists.txt` — `4da99216d9fb39a3cffb1ac6a0996e8164eef750`
+
+### نتیجه و مواردی که هنوز تعیین تکلیف نشده‌اند
+
+1. لینک‌های tag دقیق، نسخه‌های decoder و build scriptهای بالادستی را قابل شناسایی می‌کنند؛ اما به‌تنهایی یک بسته متناظرِ آماده، کامل و بازتولیدپذیر برای نسخه‌ای که در Civil توزیع خواهد شد ایجاد نمی‌کنند.
+2. برای بازتولید قابل ممیزی باید دست‌کم snapshot دقیق sourceهای `libheif` و `libde265`، scriptهای build، patch محلی `llvm-nm`، نسخه/هش toolchain Emscripten و وابستگی‌های ساخت، نسخه `esbuild`، دستورهای دقیق build و هش خروجی تولیدشده کنار هم ثبت شوند. این مجموعه هنوز به‌عنوان یک source-offer bundle تهیه نشده است.
+3. حتی با آماده‌شدن source bundle، مسئله مستقل LGPL §4(d) برای Combined Work باقی می‌ماند: باید روشن باشد کاربران تحت چه مجوزی می‌توانند Application Code متناظر را با نسخه اصلاح‌شده decoder دوباره ترکیب کنند، یا اینکه سازوکار shared-library واقعاً شروط §4(d)(1) را برآورده می‌کند. صرف dynamic import و جدا بودن chunk پاسخ قطعی این پرسش نیست.
+4. عمومی بودن مخزن Civil، مجوزی برای تغییر یا relink کد برنامه ایجاد نمی‌کند. هیچ LICENSE عمومی یا مجوز محدود جدیدی اضافه نشد؛ این تصمیم به اجازه صریح کاربر نیاز دارد.
+5. طبق تصمیم قبلی کاربر، هیچ صفحه، لینک یا اعلان حقوقی به رابط کاربری برنامه افزوده نمی‌شود. این ممیزی فقط سند فنی داخلی پروژه را به‌روزرسانی می‌کند.
+
+**نتیجه J-11.7:** provenance نسخه‌های decoder تا سطح tag و فایل‌های upstream شناسایی شد؛ source-offer bundle بازتولیدپذیر و مسیر LGPL §4(d) هنوز باز هستند. این نتیجه گواهی انطباق حقوقی نیست.
+
+**آزمون‌ها و build:** هیچ تست، build، typecheck، lint، benchmark یا CI اجرا نشد.
