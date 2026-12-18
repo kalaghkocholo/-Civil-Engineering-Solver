@@ -2242,6 +2242,11 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
               </div>
             )}
           </section>
+          {documentJsonBytes !== null && documentJsonBytes >= MAX_INPUT_WORKSPACE_JSON_BYTES * 0.8 && (
+            <p className="input-document-size-warning" role="status">
+              حجم داده‌های این مسئله {(documentJsonBytes / (1024 * 1024)).toFixed(1)} مگابایت است؛ به سقف ۴۰ مگابایت نزدیک شده‌اید. اکنون از مسئله پشتیبان بگیرید.
+            </p>
+          )}
           <StorageStatusPanel activeWorkspaceId={document?.metadata.id ?? null} onSelectWorkspace={selectStoredWorkspace} />
           {backupMessage && <p className="input-storage-message" role="status">{backupMessage}</p>}
           {error && <p className="input-v2-error" role="alert">{error}</p>}
@@ -2506,6 +2511,10 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         <p>محتوای این صفحه به‌صورت خودکار و محلی روی دستگاه ذخیره می‌شود. فایل‌های اصلی جدا از اطلاعات ترسیم نگهداری می‌شوند.</p>
       </div>
       {error && <div className="input-error" role="status">{error}</div>}
+      {saveState === "error" && (
+        <button type="button" className="input-load-back" disabled={transitionLocked}
+          onClick={handleBackWithoutSave}>خروج بدون ذخیره</button>
+      )}
       <div className="input-next-phase"><strong>مرحله بعد:</strong> تفسیر یکپارچه دست‌نویس، نمودارها، متن و فایل‌ها؛ سپس نمایش مدل مهندسی برای بازبینی و تأیید شما. تا پیش از تأیید مدل، حل عددی اجرا نمی‌شود.</div>
     </main>
   );
