@@ -205,6 +205,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const [tool, setTool] = useState<Tool>("draw");
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
+  const [clipboardItems, setClipboardItems] = useState<InputCanvasItem[]>([]);
   const [copiedItemCount, setCopiedItemCount] = useState(0);
   const [marqueePreview, setMarqueePreview] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const [groupDragPreview, setGroupDragPreview] = useState<{ itemIds: string[]; dx: number; dy: number } | null>(null);
@@ -1887,6 +1888,56 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       : item));
   }
 
+  function copySelectedItems() {
+    const ids = selectedItemIds.length > 0 ? selectedItemIds : selectedItemId ? [selectedItemId] : [];
+    const selected = items.filter(item => ids.includes(item.id));
+    if (selected.length === 0) return;
+    setClipboardItems(selected.map(item => ({ ...item })));
+    setError("");
+  }
+
+  function pasteCopiedItems() {
+    if (transitionLockRef.current.isLocked() || !document || clipboardItems.length === 0) return;
+    const available = clipboardItems.filter(item => item.kind !== "asset-placement" || document.assets.some(asset => asset.id === item.assetId));
+    if (available.length === 0) { setError("فایل‌های مرجع نسخهٔ کپی‌شده دیگر در این پروژه موجود نیستند."); return; }
+    let sequence = nextInputCanvasItemSequence(items);
+    const pasted = available.map(item => {
+      const moved = moveCanvasItem(item, 32, 32);
+      return { ...moved, id: makeId(item.kind), sequence: sequence++, createdAt: new Date().toISOString() } as InputCanvasItem;
+    });
+    revise([...items, ...pasted]);
+    const ids = pasted.map(item => item.id);
+    setSelectedItemIds(ids);
+    setSelectedItemId(ids[ids.length - 1] ?? null);
+    setTool("select");
+    setError("");
+  }
+
+  function rotateSelectedItems(degrees: 90 | -90) {
+    if (transitionLockRef.current.isLocked() || !document) return;
+    const ids = selectedItemIds.length > 0 ? selectedItemIds : selectedItemId ? [selectedItemId] : [];
+    const chosen = items.filter(item => ids.includes(item.id));
+    if (chosen.length === 0) return;
+    const bounds = chosen.map(getSelectionBounds);
+    const center = {
+      x: (Math.min(...bounds.map(box => box.x)) + Math.max(...bounds.map(box => box.x + box.width))) / 2,
+      y: (Math.min(...bounds.map(box => box.y)) + Math.max(...bounds.map(box => box.y + box.height))) / 2,
+    };
+    const radians = degrees * Math.PI / 180;
+    const rotatePoint = (point: CanvasPoint): CanvasPoint => {
+      const dx = point.x - center.x; const dy = point.y - center.y;
+      return { x: center.x + dx * Math.cos(radians) - dy * Math.sin(radians), y: center.y + dx * Math.sin(radians) + dy * Math.cos(radians) };
+    };
+    const selected = new Set(ids);
+    revise(items.map(item => {
+      if (!selected.has(item.id)) return item;
+      if (item.kind === "stroke") return { ...item, points: item.points.map(point => ({ ...point, ...rotatePoint(point) })) };
+      if (item.kind === "text") return { ...item, position: rotatePoint(item.position), rotationDeg: ((item.rotationDeg ?? 0) + degrees + 360) % 360 };
+      const itemCenter = { x: item.position.x + item.size.width / 2, y: item.position.y + item.size.height / 2 };
+      const rotatedCenter = rotatePoint(itemCenter);
+      return { ...item, position: { x: rotatedCenter.x - item.size.width / 2, y: rotatedCenter.y - item.size.height / 2 }, rotationDeg: (item.rotationDeg + degrees + 360) % 360 };
+    }));
+  }
   function deleteSelectedItem() {
     if (transitionLockRef.current.isLocked() || !document || !selectedItem) return;
     const nextItems = items.filter(item => item.id !== selectedItem.id);
