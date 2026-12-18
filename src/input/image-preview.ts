@@ -15,18 +15,38 @@ export function getImagePreviewDimensions(
   };
 }
 
+async function decodeImageWithHeicFallback(source: Blob): Promise<{ bitmap: ImageBitmap; displayBlob: Blob }> {
+  if (typeof createImageBitmap !== "function") {
+    throw new Error("Image preview decoding is not supported in this browser.");
+  }
+  try {
+    return { bitmap: await createImageBitmap(source), displayBlob: source };
+  } catch (nativeError) {
+    const mimeType = source.type.toLowerCase();
+    const isHeic = mimeType.startsWith("image/heic") || mimeType.startsWith("image/heif");
+    if (!isHeic) throw nativeError;
+
+    // Keep the decoder out of the initial bundle; load it only after native HEIC decoding fails.
+    const { heicTo } = await import("heic-to/csp");
+    const convertedBlob = await heicTo({ blob: source, type: "image/jpeg", quality: 0.9 });
+    return { bitmap: await createImageBitmap(convertedBlob), displayBlob: convertedBlob };
+  }
+}
+
+export async function createImageBitmapWithHeicFallback(source: Blob): Promise<ImageBitmap> {
+  const decoded = await decodeImageWithHeicFallback(source);
+  return decoded.bitmap;
+}
+
 export async function createImagePreview(
   source: Blob,
   maxEdge = 1600,
 ): Promise<{ blob: Blob; width: number; height: number }> {
-  if (typeof createImageBitmap !== "function") {
-    throw new Error("Image preview decoding is not supported in this browser.");
-  }
-  const bitmap = await createImageBitmap(source);
+  const { bitmap, displayBlob } = await decodeImageWithHeicFallback(source);
   try {
     const dimensions = getImagePreviewDimensions(bitmap.width, bitmap.height, maxEdge);
     if (dimensions.width === bitmap.width && dimensions.height === bitmap.height) {
-      return { blob: source, ...dimensions };
+      return { blob: displayBlob, ...dimensions };
     }
 
     let preview: Blob;

@@ -41,7 +41,7 @@ import { getTextDirection } from "./text-direction";
 import { getRenderedStrokePoints, simplifyStrokeForRendering } from "./stroke-render";
 import { createSafeStrokePoint, isValidCoalescedStrokeSamples } from "./stroke-points";
 import { eraseStrokeSegments } from "./stroke-eraser";
-import { createImagePreview } from "./image-preview";
+import { createImageBitmapWithHeicFallback, createImagePreview } from "./image-preview";
 import { createPdfThumbnail } from "./pdfjs-loader";
 import { canvasContentCssWidth, canvasCssPixelsToLogical, canvasLogicalPixelsToCss, readableCanvasFontSize, readableCanvasStrokeWidth } from "./canvas-sizing";
 import { beginPinch, clampCanvasZoom, updatePinch, zoomAtPoint, type PinchStart, type ViewportPoint } from "./viewport";
@@ -2357,8 +2357,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       // Read one file at a time to avoid concurrent ArrayBuffer allocations on mobile.
       for (const file of acceptedFiles) {
         const bytes = await file.arrayBuffer();
-        const inferredType = file.type
-          || (/\.pdf$/i.test(file.name) ? "application/pdf" : /\.hei[cf]$/i.test(file.name) ? "image/heic" : "application/octet-stream");
+        const isHeicFile = /\.(heic|heif)$/i.test(file.name);
+        const inferredType = isHeicFile ? "image/heic" : file.type
+          || (/\.pdf$/i.test(file.name) ? "application/pdf" : "application/octet-stream");
         files.push({ file, blob: new Blob([bytes], { type: inferredType }) });
       }
       traceInputAutosave("file-import.snapshot-bytes", "complete", {
@@ -2385,14 +2386,14 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       const asset: InputAssetReference = {
         id,
         fileName: file.name || "untitled",
-        mimeType: file.type || (/\.pdf$/i.test(file.name) ? "application/pdf" : /\.(heic|heif)$/i.test(file.name) ? "image/heic" : "application/octet-stream"),
+        mimeType: /\.(heic|heif)$/i.test(file.name) ? "image/heic" : file.type || (/\.pdf$/i.test(file.name) ? "application/pdf" : "application/octet-stream"),
         sizeBytes: file.size,
         acquisition,
         createdAt,
       };
       if (isImage) {
         try {
-          const bitmap = await createImageBitmap(blob);
+          const bitmap = await createImageBitmapWithHeicFallback(blob);
           asset.pixelSize = { width: bitmap.width, height: bitmap.height };
           const scale = Math.min(1, 430 / bitmap.width, 300 / bitmap.height);
           size = { width: Math.max(1, bitmap.width * scale), height: Math.max(1, bitmap.height * scale) };
