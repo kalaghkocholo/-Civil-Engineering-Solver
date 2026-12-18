@@ -1325,7 +1325,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     const left = Math.max(0, Math.min(topLeft.x, bottomRight.x));
     const top = Math.max(0, Math.min(topLeft.y, bottomRight.y));
     const right = Math.min(CANVAS_WIDTH, Math.max(topLeft.x, bottomRight.x));
-    const bottom = Math.min(CANVAS_HEIGHT, Math.max(topLeft.y, bottomRight.y));
+    const bottom = Math.min(canvasLogicalHeight, Math.max(topLeft.y, bottomRight.y));
     return right > left && bottom > top ? { left, top, right, bottom } : undefined;
   }
 
