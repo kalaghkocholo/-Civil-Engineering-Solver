@@ -890,6 +890,28 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   }, [editorState, v2SelectedGroupId]);
 
   useEffect(() => {
+    if (!editorState) return;
+    const retainedAssetIds = new Set<string>();
+    const retainDocumentAssets = (snapshot: InputWorkspaceDocumentAny) => {
+      for (const asset of snapshot.assets) retainedAssetIds.add(asset.id);
+    };
+    if (editorState.mode === "v1") {
+      retainDocumentAssets(editorState.document);
+      editorState.past.forEach(retainDocumentAssets);
+      editorState.future.forEach(retainDocumentAssets);
+    } else {
+      retainDocumentAssets(editorState.history.present);
+      editorState.history.past.forEach(retainDocumentAssets);
+      editorState.history.future.forEach(retainDocumentAssets);
+    }
+    const currentBlobs = latestBlobsRef.current;
+    if (Array.from(currentBlobs.keys()).some(id => !retainedAssetIds.has(id))) {
+      const retainedBlobs = new Map(Array.from(currentBlobs).filter(([id]) => retainedAssetIds.has(id)));
+      commitBlobs(retainedBlobs);
+    }
+  }, [editorState, commitBlobs]);
+
+  useEffect(() => {
     const cache = assetUrlCacheRef.current;
     const next = new Map<string, string>();
     for (const [id, blob] of blobs) {
