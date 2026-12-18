@@ -92,3 +92,36 @@
 - `cf368f7d2764133ca4310d9f905bdac000dbbd41` — تست‌های قرارداد
 
 **گام بعدی:** ممیزی دقیق Asset Storage موجود و طراحی resolver فقط‌خواندنی برای Blob/File بر اساس assetId، pageIndex و sourceRegion. تا پیش از آن، اتصال OCR تصویری نباید فعال شود.
+
+
+### INPUT-03B — مسیر خواندن انتخابی Asset
+
+**وضعیت: پیاده‌سازی منبع و تست‌های resolver ثبت شده؛ اجرا/تأیید runtime انجام نشده است.**
+
+فایل‌های جدید:
+- `src/input/recognition-asset-payload.ts`
+- `src/input/recognition-asset-payload.test.ts`
+
+فایل موجود اصلاح‌شده:
+- `src/input/storage.ts` — تابع جدید `loadInputWorkspaceAssetById(workspaceId, assetId)`
+
+رفتار افزوده‌شده:
+- به‌جای بارگذاری تمام Blobهای یک پروژه، فقط asset انتخاب‌شده خوانده می‌شود.
+- پیش از خواندن بایت‌ها، وجود asset در سند همان workspace و تطابق مالکیت رکورد IndexedDB بررسی می‌شود.
+- OPFS و رکوردهای قدیمی IndexedDB از مسیر خواندن موجود استفاده می‌کنند.
+- اندازه فایل و در صورت وجود SHA-256 بررسی می‌شود؛ داده ناسازگار fail-closed می‌شود.
+- resolver مستقل، Blob را با شناسه workspace/revision و نوع رسانه image/PDF همراه می‌کند.
+- ناحیه منبع V2، چندضلعی نرمال‌شده و دستگاه مختصات اصلی حفظ می‌شود.
+- برای PDF، pageIndex ناحیه منبع مرجع است؛ pageIndex ناسازگار یا خارج از pageCount رد می‌شود.
+- فایل‌های غیرتصویری و غیر PDF در این مسیر تشخیص پذیرفته نمی‌شوند.
+
+### محدودیت‌ها و مرزهای فعلی
+- resolver فقط Blob اصلی را برمی‌گرداند؛ crop، rasterization، preprocessing یا تبدیل مختصات انجام نمی‌دهد.
+- PDF به صفحه تبدیل نشده و تصویر نیز برش نخورده است.
+- Blob به هیچ Provider یا سرور بیرونی ارسال نمی‌شود.
+- resolver هنوز به Recognition UI یا اجرای Provider متصل نشده است.
+- هیچ تغییری در Workspace/Recognition schema، UI یا Solver داده نشده است.
+- تست‌های قرارداد و resolver فقط نوشته شده‌اند؛ اجرا نشده‌اند.
+- build، typecheck، lint، benchmark و CI اجرا نشده‌اند.
+
+**گام بعدی:** تعریف بسته ورودی رسانه‌ای محدود و مستقل برای Provider Adapter: انتخاب دقیق asset/page/region، سقف اندازه و نوع MIME، و سیاست آماده‌سازی PDF page یا image crop؛ پیش از هر ارسال بیرونی باید سیاست حریم داده و endpoint امن مشخص باشد.
