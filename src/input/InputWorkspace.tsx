@@ -2193,7 +2193,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       // Read one file at a time to avoid concurrent ArrayBuffer allocations on mobile.
       for (const file of acceptedFiles) {
         const bytes = await file.arrayBuffer();
-        files.push({ file, blob: new Blob([bytes], { type: file.type }) });
+        const inferredType = file.type
+          || (/\.pdf$/i.test(file.name) ? "application/pdf" : /\.hei[cf]$/i.test(file.name) ? "image/heic" : "application/octet-stream");
+        files.push({ file, blob: new Blob([bytes], { type: inferredType }) });
       }
       traceInputAutosave("file-import.snapshot-bytes", "complete", {
         fileCount: files.length, blobCount: files.length,
@@ -2219,7 +2221,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       const asset: InputAssetReference = {
         id,
         fileName: file.name || "untitled",
-        mimeType: file.type || (/\.(heic|heif)$/i.test(file.name) ? "image/heic" : "application/octet-stream"),
+        mimeType: file.type || (/\.pdf$/i.test(file.name) ? "application/pdf" : /\.(heic|heif)$/i.test(file.name) ? "image/heic" : "application/octet-stream"),
         sizeBytes: file.size,
         acquisition,
         createdAt,
