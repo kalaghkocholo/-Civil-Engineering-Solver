@@ -1678,7 +1678,14 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
             sequence: index === 0 ? item.sequence : nextSequence++, points });
         });
       }
-      if (changed) revise(nextItems);
+      if (changed) {
+        // Re-sequence every surviving item after erasing. New fragments can otherwise
+        // collide with sequence values belonging to items processed later in the loop.
+        nextItems.forEach((item, index) => {
+          nextItems[index] = { ...item, sequence: nextSequence + index };
+        });
+        revise(nextItems);
+      }
       return;
     }
     const active = activeStrokeRef.current;
