@@ -181,10 +181,17 @@ export function validateInputWorkspaceDocumentV2(value: unknown): InputWorkspace
   if (value.format !== INPUT_WORKSPACE_FORMAT) issue(issues, "INVALID_FORMAT", "Unsupported input workspace format.");
   if (value.schemaVersion !== 2) issue(issues, "UNSUPPORTED_SCHEMA_VERSION", "Expected input workspace schema version 2.");
 
-  const items = Array.isArray(value.items) ? value.items as InputCanvasItem[] : [];
-  const assets = Array.isArray(value.assets) ? value.assets as InputAssetReference[] : [];
-  const itemIds = new Set(items.map(item => item.id));
-  const assetById = new Map(assets.map(asset => [asset.id, asset]));
+  const items = Array.isArray(value.items)
+    ? value.items.filter((item): item is Record<string, unknown> => isRecord(item))
+    : [];
+  const assets = Array.isArray(value.assets)
+    ? value.assets.filter((asset): asset is Record<string, unknown> => isRecord(asset))
+    : [];
+  const itemIds = new Set(items.filter(item => isNonEmptyString(item.id)).map(item => item.id as string));
+  const assetById = new Map<string, Record<string, unknown>>();
+  for (const asset of assets) {
+    if (isNonEmptyString(asset.id)) assetById.set(asset.id, asset);
+  }
   const allIds = new Set<string>([...itemIds, ...assetById.keys()]);
 
   if (!Array.isArray(value.zOrder)) {
@@ -276,10 +283,12 @@ export function validateInputWorkspaceDocumentV2(value: unknown): InputWorkspace
       } else if (frame.kind === "image-pixels") {
         if (!isFiniteNumber(frame.widthPx) || frame.widthPx <= 0 || !Number.isInteger(frame.widthPx)
           || !isFiniteNumber(frame.heightPx) || frame.heightPx <= 0 || !Number.isInteger(frame.heightPx)
-          || frame.origin !== "top-left" || (asset && !asset.mimeType.startsWith("image/"))) {
+          || frame.origin !== "top-left"
+          || (asset && (!isNonEmptyString(asset.mimeType) || !asset.mimeType.startsWith("image/")))) {
           issue(issues, "INVALID_IMAGE_SOURCE_FRAME", "Image frame requires positive pixel dimensions, top-left origin and an image asset.");
         }
-        if (asset?.pixelSize && (asset.pixelSize.width !== frame.widthPx || asset.pixelSize.height !== frame.heightPx)) {
+        if (isRecord(asset?.pixelSize)
+          && (asset.pixelSize.width !== frame.widthPx || asset.pixelSize.height !== frame.heightPx)) {
           issue(issues, "SOURCE_FRAME_DIMENSION_MISMATCH", "Image source-frame dimensions must match the original asset metadata.");
         }
       } else if (frame.kind === "pdf-visible-page") {
@@ -291,7 +300,8 @@ export function validateInputWorkspaceDocumentV2(value: unknown): InputWorkspace
           || (asset && asset.mimeType !== "application/pdf")) {
           issue(issues, "INVALID_PDF_SOURCE_FRAME", "PDF frame requires page index, visible page bounds, rotation, positive UserUnit and visible-page coordinate semantics.");
         } else {
-          if (asset?.pageCount !== undefined && (frame.pageIndex as number) >= asset.pageCount) {
+          if (asset?.pageCount !== undefined && isFiniteNumber(asset.pageCount)
+            && (frame.pageIndex as number) >= asset.pageCount) {
             issue(issues, "PDF_SOURCE_PAGE_OUT_OF_RANGE", "PDF source-region page index is outside the asset page count.", { assetId: raw.assetId });
           }
         }
