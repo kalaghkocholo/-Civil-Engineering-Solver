@@ -73,10 +73,21 @@ export type InputAssetPlacementItem = InputCanvasItemBase & {
   rotationDeg: number;
 };
 
+/** A selectable engineering annotation symbol; it has no solver semantics by itself. */
+export type InputSymbolItem = InputCanvasItemBase & {
+  kind: "symbol";
+  symbolType: "support-pinned" | "support-fixed" | "support-roller" | "load-force" | "load-moment";
+  position: CanvasPoint;
+  size: { width: number; height: number };
+  rotationDeg: number;
+  color?: string;
+};
+
 export type InputCanvasItem =
   | InputStrokeItem
   | InputTextItem
-  | InputAssetPlacementItem;
+  | InputAssetPlacementItem
+  | InputSymbolItem;
 
 /** Allocates a stable unique ordering value even when earlier items were deleted. */
 export function nextInputCanvasItemSequence(items: readonly Pick<InputCanvasItem, "sequence">[]): number {
@@ -136,6 +147,9 @@ const isPoint = (value: unknown): value is CanvasPoint =>
   isRecord(value) && isFiniteNumber(value.x) && isFiniteNumber(value.y);
 const isPointer = (value: unknown): value is InputStrokeItem["pointer"] =>
   value === "touch" || value === "pen" || value === "mouse" || value === "unknown";
+const isSymbolType = (value: unknown): value is InputSymbolItem["symbolType"] =>
+  value === "support-pinned" || value === "support-fixed" || value === "support-roller"
+  || value === "load-force" || value === "load-moment";
 const isAcquisition = (value: unknown): value is InputAssetAcquisition =>
   value === "file-picker" || value === "photo-library" || value === "camera"
   || value === "clipboard" || value === "import";
@@ -296,6 +310,16 @@ export function validateInputWorkspaceDocument(value: unknown): InputWorkspaceVa
         addIssue(issues, "MISSING_ASSET_REFERENCE", `Canvas item ${id} references missing asset ${raw.assetId}.`, {
           itemId: isNonEmptyString(id) ? id : undefined,
           assetId: raw.assetId,
+        });
+      }
+    } else if (raw.kind === "symbol") {
+      if (!isSymbolType(raw.symbolType) || !isPoint(raw.position)
+        || !isRecord(raw.size) || !isFiniteNumber(raw.size.width) || raw.size.width <= 0
+        || !isFiniteNumber(raw.size.height) || raw.size.height <= 0
+        || !isFiniteNumber(raw.rotationDeg)
+        || (raw.color !== undefined && !isNonEmptyString(raw.color))) {
+        addIssue(issues, "INVALID_SYMBOL_ITEM", "Engineering symbols require a supported symbol type, position, positive size and finite rotation.", {
+          itemId: isNonEmptyString(id) ? id : undefined,
         });
       }
     } else {
