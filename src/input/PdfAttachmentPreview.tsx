@@ -26,8 +26,13 @@ export default function PdfAttachmentPreview({ blob, fileName }: { blob: Blob | 
     }
     void (async () => {
       try {
-        document = await openPdfBlob(blob);
-        const prepared = await preparePdfPage(document, 0, {
+        const opened = await openPdfBlob(blob);
+        document = opened;
+        if (!active) {
+          await destroyPdfDocument(opened);
+          return;
+        }
+        const prepared = await preparePdfPage(opened, 0, {
           requestedScale: 1.1,
           maxCanvasPixels: 1_500_000,
         });
