@@ -2374,7 +2374,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         <svg
           ref={svgRef}
           className="input-canvas"
-          viewBox={`0 0 ${CANVAS_WIDTH} ${CANVAS_HEIGHT}`}
+          viewBox={`0 0 ${CANVAS_WIDTH} ${canvasLogicalHeight}`}
           role="img"
           aria-label="بوم آزاد ورود صورت مسئله مهندسی"
           onPointerDown={handlePointerDown}
@@ -2387,9 +2387,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
             <pattern id="input-grid-small" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M 32 0 L 0 0 0 32" fill="none" stroke="#30414d" strokeWidth="1" opacity=".45" /></pattern>
             <pattern id="input-grid-large" width="160" height="160" patternUnits="userSpaceOnUse"><rect width="160" height="160" fill="url(#input-grid-small)" /><path d="M 160 0 L 0 0 0 160" fill="none" stroke="#405663" strokeWidth="1.4" opacity=".5" /></pattern>
           </defs>
-          <rect x="0" y="0" width={CANVAS_WIDTH} height={CANVAS_HEIGHT} fill="#111d27" />
+          <rect x="0" y="0" width={CANVAS_WIDTH} height={canvasLogicalHeight} fill="#111d27" />
           <g ref={contentRef} transform={`translate(${pan.x} ${pan.y}) scale(${zoom})`}>
-            <rect x="0" y="0" width={CANVAS_WIDTH} height={CANVAS_HEIGHT} fill="url(#input-grid-large)" />
+            <rect x="0" y="0" width={CANVAS_WIDTH} height={canvasLogicalHeight} fill="url(#input-grid-large)" />
             {items.map(item => {
               if (item.kind === "stroke") {
                 const preview = dragPreview?.itemId === item.id ? dragPreview : null;
