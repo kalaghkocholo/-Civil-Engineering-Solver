@@ -339,6 +339,14 @@ export function validateInputWorkspaceDocument(value: unknown): InputWorkspaceVa
   return issues;
 }
 
+/** Rejects an oversized serialized workspace before any persistence write. Binary assets are stored separately. */
+export function assertInputWorkspaceJsonWithinLimit(document: unknown): void {
+  const source = JSON.stringify(document);
+  if (typeof source !== "string" || new TextEncoder().encode(source).byteLength > MAX_INPUT_WORKSPACE_JSON_BYTES) {
+    throw new Error("Input workspace JSON exceeds the 40 MB limit; store binary assets separately.");
+  }
+}
+
 export function parseInputWorkspaceJson(source: string): InputWorkspaceDocument {
   if (new TextEncoder().encode(source).byteLength > MAX_INPUT_WORKSPACE_JSON_BYTES) {
     throw new Error("Input workspace JSON exceeds the 40 MB limit; store binary assets separately.");
