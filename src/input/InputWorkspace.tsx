@@ -46,6 +46,7 @@ import { createSafeStrokePoint, isValidCoalescedStrokeSamples } from "./stroke-p
 import { eraseStrokeSegments } from "./stroke-eraser";
 import { decodeImageDimensionsWithHeicFallback, createImagePreview } from "./image-preview";
 import { createPdfThumbnail } from "./pdfjs-loader";
+import RecognitionReviewPanel from "./RecognitionReviewPanel";
 import { canvasContentCssWidth, canvasCssPixelsToLogical, canvasLogicalPixelsToCss, readableCanvasFontSize, readableCanvasStrokeWidth } from "./canvas-sizing";
 import { beginPinch, clampCanvasZoom, updatePinch, zoomAtPoint, type PinchStart, type ViewportPoint } from "./viewport";
 
@@ -2858,6 +2859,10 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="input-hidden" onChange={event => void addFiles(event, "camera")} />
         </div>
       </section>
+
+      {document && loadStatus === "ready" && (
+        <RecognitionReviewPanel key={document.metadata.id + ":" + document.revision.id} source={document} />
+      )}
 
       <section className="input-toolbar" aria-label="ابزارهای صفحه ترسیم">
         <div className="input-tool-group">
