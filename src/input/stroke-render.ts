@@ -1,4 +1,4 @@
-import type { InputStrokePoint } from "./schema";
+import type { InputStrokeItem, InputStrokePoint } from "./schema";
 
 const DEFAULT_RENDER_TOLERANCE = 0.7;
 const CORNER_ANGLE_RADIANS = 28 * Math.PI / 180;
@@ -67,6 +67,17 @@ function hasPressureTransition(
  * Produces a lighter path for SVG rendering without changing or replacing raw stroke data.
  * Endpoints, sharp corners and meaningful pressure transitions are retained.
  */
+const simplifiedStrokeItemCache = new WeakMap<InputStrokeItem, InputStrokePoint[]>();
+
+/** Cache by immutable Stroke item identity, as well as by its points array. */
+export function getRenderedStrokePoints(item: InputStrokeItem): InputStrokePoint[] {
+  const cached = simplifiedStrokeItemCache.get(item);
+  if (cached) return cached;
+  const rendered = simplifyStrokeForRendering(item.points);
+  simplifiedStrokeItemCache.set(item, rendered);
+  return rendered;
+}
+
 export function simplifyStrokeForRendering(
   points: readonly InputStrokePoint[],
   tolerance = DEFAULT_RENDER_TOLERANCE,
