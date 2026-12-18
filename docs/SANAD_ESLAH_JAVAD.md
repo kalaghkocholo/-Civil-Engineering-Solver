@@ -823,3 +823,47 @@
 - MathJax SVG output: https://docs.mathjax.org/en/latest/output/svg.html
 
 **آزمون‌ها:** هیچ تست، build، typecheck یا lint اجرا نشد.
+
+
+
+## ارزیابی گزینه‌های J-11.5 — مقایسه MathML-only و MathJax SVG — 2026-12-18
+
+**مبنای ارزیابی:** نسخه فعلی `main` در commit `30bc5a1b7436d17be03612a7403ce0840b635ed4`؛ مستندات رسمی KaTeX، WebKit، NIST و MathJax و گزارش‌های فنی WebKit.
+
+### نتیجه فنی
+
+1. **گزینه ترجیحی برای نمونه آزمایشی: KaTeX با `output: "mathml"` و استخراج عنصر `<math>` از خروجی.**
+   - KaTeX 0.19.1 در API رسمی، خروجی `mathml` را پشتیبانی می‌کند.
+   - خروجی MathML-only همچنان یک wrapper HTML دارد؛ برای مسیر SVG باید عنصر `<math>` استخراج شود تا محتوای فرمول به یک درخت MathML بومی محدود بماند. یک پیاده‌سازی مستقل که دقیقاً مشکل KaTeX در Safari و SVG را بررسی کرده، همین روش را پیشنهاد می‌کند.
+   - WebKit در توضیح باگ 332821 مشخص کرده که عناصر HTML داخل `foreignObject` در صورت ایجاد rendering layer (از جمله position، opacity، transform یا filter) ممکن است transform والد SVG را درست دریافت نکنند. حذف شاخه HTML/CSS پیچیده KaTeX، ریسک مرتبط با این نوع لایه‌ها را کاهش می‌دهد؛ اما وجود `foreignObject` همچنان باقی است و رفع قطعی باگ را تضمین نمی‌کند.
+   - MathML بومی در Safari/WebKit و Chrome/Chromium امروزی پشتیبانی می‌شود. MathML امکان انتخاب و کپی متن ریاضی و دسترسی معنایی بهتر را نیز حفظ می‌کند.
+
+2. **MathJax SVG — گزینه پشتیبان، نه انتخاب اول.**
+   - خروجی SVG از نظر نمایش مستقل‌تر از CSS و فونت‌های HTML است و برای zoom/rotation در SVG مناسب به نظر می‌رسد.
+   - اما موتور رندر جدیدی به برنامه اضافه می‌کند و نمادهای ریاضی به SVG path تبدیل می‌شوند؛ طبق مستندات MathJax این خروجی مستقیماً مانند متن قابل copy/paste نیست.
+   - وزن نهایی chunk و هزینه بارگذاری آن در پروژه Civil اندازه‌گیری نشده است؛ بدون build نمی‌توان عدد مقایسه‌ای معتبر ارائه کرد.
+
+3. **اثر بر حجم و سرعت KaTeX.**
+   - خروجی MathML-only به‌خودی‌خود به معنی حذف renderer HTML از فایل JavaScript KaTeX نیست. درخواست مستقل برای ساخت بسته سبک MathML-only در مخزن KaTeX ثبت شده است؛ بنابراین نباید کاهش قطعی حجم JS را ادعا کرد.
+   - در صورت مهاجرت کامل این مسیر به MathML، import کردن `katex.min.css` و فونت‌های مخصوص HTML KaTeX احتمالاً دیگر لازم نخواهد بود؛ اما اندازه واقعی CSS، فونت‌ها و chunk تولیدی فقط پس از build قابل اندازه‌گیری است.
+   - سرعت رندر بومی MathML می‌تواند از layout پیچیده HTML/CSS سبک‌تر باشد، ولی در این پروژه هنوز اندازه‌گیری نشده است.
+
+### تصمیم پیشنهادی و محدودیت اجرا
+
+- مسیر پیشنهادی برای نمونه بعدی، حفظ KaTeX 0.19.1 و بررسی MathML-only همراه با استخراج دقیق عنصر `<math>` است؛ MathJax SVG فعلاً جایگزین نشود.
+- این انتخاب **تصمیم نهایی انتشار یا اثبات رفع باگ نیست**. تفاوت فونت، فاصله‌گذاری، تراز چپ، اندازه فرمول، کسر، رادیکال، توان/زیرنویس و فرمول چندخطی باید در Safari واقعی iPhone و Chrome Android بررسی شود؛ چرخش، zoom و pan نیز باید روی بوم آزمایش شوند.
+- به‌دلیل توقف آزمون و build به دستور کاربر، در این مرحله هیچ کد یا وابستگی تغییر نکرد و هیچ تست، build، typecheck، lint یا benchmark اجرا نشد. J-11.5 همچنان «نیازمند آزمون موبایل» باقی می‌ماند؛ این ثبت فقط گزینه کم‌ریسک‌تر را برای مرحله بعد مشخص می‌کند.
+
+### مراجع
+
+- KaTeX output options: https://katex.org/docs/options.html
+- KaTeX issue درباره نبود بسته سبک MathML-only: https://github.com/KaTeX/KaTeX/issues/4296
+- WebKit bug 23113: https://bugs.webkit.org/show_bug.cgi?id=23113
+- WebKit reproduction و توضیح لایه‌های HTML در Safari 27/iOS 27: https://bugs.webkit.org/show_bug.cgi?id=332821
+- WebKit MathML support: https://trac.webkit.org/wiki/MathML
+- NIST، مرور پشتیبانی MathML در مرورگرها: https://dlmf.nist.gov/help/mathml
+- Igalia، قابلیت‌های بومی MathML از جمله copy/paste: https://mathml.igalia.com/
+- MathJax SVG output و محدودیت copy/paste: https://docs.mathjax.org/en/latest/output/svg.html
+- نمونه فنی استخراج عنصر `<math>` برای اجتناب از خطای KaTeX HTML در Safari/SVG: https://pele.run/api
+
+**وضعیت:** بررسی فنی و مقایسه گزینه‌ها انجام شد؛ تغییر کد عمداً انجام نشد و تأیید اجرایی همچنان معلق است.
