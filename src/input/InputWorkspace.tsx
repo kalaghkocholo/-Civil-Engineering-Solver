@@ -1292,6 +1292,20 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     return canvasPointFromClient(event.clientX, event.clientY);
   }
 
+  function getVisibleCanvasBounds() {
+    const svg = svgRef.current;
+    if (!svg) return undefined;
+    const rect = svg.getBoundingClientRect();
+    const topLeft = tryCanvasPointFromClient(rect.left, rect.top);
+    const bottomRight = tryCanvasPointFromClient(rect.right, rect.bottom);
+    if (!topLeft || !bottomRight) return undefined;
+    const left = Math.max(0, Math.min(topLeft.x, bottomRight.x));
+    const top = Math.max(0, Math.min(topLeft.y, bottomRight.y));
+    const right = Math.min(CANVAS_WIDTH, Math.max(topLeft.x, bottomRight.x));
+    const bottom = Math.min(CANVAS_HEIGHT, Math.max(topLeft.y, bottomRight.y));
+    return right > left && bottom > top ? { left, top, right, bottom } : undefined;
+  }
+
   function handlePointerDown(event: ReactPointerEvent<SVGSVGElement>) {
     if (transitionLockRef.current.isLocked() || !document) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
@@ -1729,10 +1743,11 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     const nextAssets = [...latestDocument.assets];
     const nextItems = [...latestDocument.items];
     const nextBlobs = new Map(latestBlobsRef.current);
+    const visibleBounds = getVisibleCanvasBounds();
     for (const { asset, blob, size } of preparedAssets) {
       const occupiedPlacements = nextItems.filter((item): item is Extract<InputCanvasItem, { kind: "asset-placement" }> =>
         item.kind === "asset-placement");
-      const position = findNextAssetPlacement(occupiedPlacements, size);
+      const position = findNextAssetPlacement(occupiedPlacements, size, visibleBounds);
       if (!position) {
         fileErrors.push(`برای فایل «${asset.fileName}» فضای خالی کافی روی بوم نیست؛ فایل اضافه نشد. جابه‌جا یا حذف‌کردن یک پیوست، فضای لازم را آزاد می‌کند.`);
         continue;
