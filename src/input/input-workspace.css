@@ -250,3 +250,8 @@
 .input-canvas [data-item-id].canvas-item-selected{filter:drop-shadow(0 0 5px #7ed7c6)}
 .input-canvas [data-item-id].canvas-item-selected>path:first-child{stroke:#8fe0ce}
 .input-workspace:has(.tool-select) .input-canvas [data-item-id]{cursor:grab}
+
+
+/* Compact, touch-friendly color controls for engineering annotations. */
+.input-size-control input[type="color"]{width:34px;height:28px;flex:0 0 34px;padding:2px;border:1px solid #48645f;border-radius:4px;background:#101c26;cursor:pointer}
+@media(max-width:600px){.input-size-control input[type="color"]{width:38px;height:32px;flex-basis:38px}}
