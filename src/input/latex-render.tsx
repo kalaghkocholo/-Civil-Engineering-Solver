@@ -14,7 +14,7 @@ const mathmlCache = new Map<string, string>();
 
 function unwrapMathDelimiters(source: string): string {
   const value = source.trim();
-  if (value.startsWith("\\\\[") && value.endsWith("\\\\]")) return value.slice(2, -2).trim();
+  if (value.startsWith("\\[") && value.endsWith("\\]")) return value.slice(2, -2).trim();
   if (value.startsWith("$$") && value.endsWith("$$")) return value.slice(2, -2).trim();
   if (value.startsWith("$") && value.endsWith("$")) return value.slice(1, -1).trim();
   return value;
