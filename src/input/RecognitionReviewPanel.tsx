@@ -1,10 +1,15 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { InputWorkspaceDocumentAny } from "./schema-v2";
 import {
   parseRecognitionResultSetJson,
   type RecognitionResultSet,
   type RecognitionReviewState,
 } from "./recognition-schema";
+import { assertRecognitionResultSetCurrent } from "./recognition-session";
+import {
+  loadRecognitionResultSetForSource,
+  saveRecognitionResultSetForSource,
+} from "./recognition-storage";
 
 type Props = { source: InputWorkspaceDocumentAny };
 
@@ -30,13 +35,60 @@ export default function RecognitionReviewPanel({ source }: Props) {
   const [result, setResult] = useState<RecognitionResultSet | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [hydrated, setHydrated] = useState(false);
+  const [persistenceStatus, setPersistenceStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  useEffect(() => {
+    let active = true;
+    setHydrated(false);
+    setResult(null);
+    setMessage("");
+    setError("");
+    setPersistenceStatus("idle");
+
+    void loadRecognitionResultSetForSource(source).then(saved => {
+      if (!active) return;
+      if (saved) {
+        setResult(saved);
+        setMessage(`${saved.hypotheses.length} فرضیه و وضعیت بازبینی قبلی برای همین نسخهٔ بوم بازیابی شد.`);
+      }
+    }).catch(cause => {
+      if (!active) return;
+      setError(cause instanceof Error ? cause.message : "بازیابی نتایج تشخیص ناموفق بود.");
+    }).finally(() => {
+      if (active) setHydrated(true);
+    });
+
+    return () => { active = false; };
+  }, [source]);
+
+  useEffect(() => {
+    if (!hydrated || !result) return;
+    let active = true;
+    setPersistenceStatus("saving");
+    const snapshot = result;
+    const queuedSave = saveQueueRef.current.catch(() => undefined).then(() =>
+      saveRecognitionResultSetForSource(snapshot, source));
+    saveQueueRef.current = queuedSave;
+    void queuedSave.then(() => {
+      if (active) setPersistenceStatus("saved");
+    }).catch(cause => {
+      if (active) {
+        setPersistenceStatus("error");
+        setError(cause instanceof Error ? cause.message : "ذخیرهٔ وضعیت بازبینی ناموفق بود.");
+      }
+    });
+    return () => { active = false; };
+  }, [hydrated, result, source]);
 
   function importResults() {
     try {
       const parsed = parseRecognitionResultSetJson(json, source);
+      assertRecognitionResultSetCurrent(parsed, source);
       setResult(parsed);
       setError("");
-      setMessage(`${parsed.hypotheses.length} فرضیه به نسخه فعلی بوم متصل شد. هیچ مدل مهندسی یا داده Solver ساخته نشده است.`);
+      setMessage(`${parsed.hypotheses.length} فرضیه به نسخهٔ فعلی بوم متصل شد. هیچ مدل مهندسی یا دادهٔ Solver ساخته نشده است.`);
     } catch (cause) {
       setResult(null);
       setMessage("");
@@ -45,17 +97,32 @@ export default function RecognitionReviewPanel({ source }: Props) {
   }
 
   function updateReview(hypothesisId: string, reviewState: RecognitionReviewState) {
-    setResult(current => current ? {
-      ...current,
-      hypotheses: current.hypotheses.map(hypothesis =>
-        hypothesis.id === hypothesisId ? { ...hypothesis, reviewState } : hypothesis),
-    } : current);
+    if (!result) return;
+    try {
+      assertRecognitionResultSetCurrent(result, source);
+      setResult({
+        ...result,
+        hypotheses: result.hypotheses.map(hypothesis =>
+          hypothesis.id === hypothesisId ? { ...hypothesis, reviewState } : hypothesis),
+      });
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "نسخهٔ نتایج تشخیص دیگر معتبر نیست.");
+    }
   }
+
+  const persistenceLabel = persistenceStatus === "saving"
+    ? "در حال ذخیرهٔ بازبینی‌ها"
+    : persistenceStatus === "saved"
+      ? "بازبینی‌ها روی دستگاه ذخیره شد"
+      : persistenceStatus === "error"
+        ? "ذخیرهٔ بازبینی ناموفق بود"
+        : "";
 
   return (
     <details className="input-recognition-panel">
       <summary>بازبینی فرضیه‌های تشخیص · آزمایشی و مستقل از Solver</summary>
-      <p>خروجی JSON یک موتور OCR یا بینایی ماشین را وارد کنید. نتیجه فقط برای همین شناسه و نسخه بوم پذیرفته می‌شود؛ با تغییر نسخه، این پنل از نو آغاز خواهد شد.</p>
+      <p>خروجی JSON یک موتور OCR یا بینایی ماشین را وارد کنید. نتیجه فقط برای همین شناسه و نسخهٔ بوم پذیرفته می‌شود. نتیجه و تصمیم‌های بازبینی کاربر جدا از سند بوم، روی همین دستگاه ذخیره می‌شوند؛ با تغییر نسخه، نتیجهٔ نسخهٔ قبلی فعال نخواهد بود.</p>
       <label className="input-recognition-json-label" htmlFor="input-recognition-json">نتایج تشخیص (JSON)</label>
       <textarea
         id="input-recognition-json"
@@ -66,14 +133,16 @@ export default function RecognitionReviewPanel({ source }: Props) {
         onChange={event => setJson(event.target.value)}
         placeholder='{"format":"CIVIL_RECOGNITION_RESULTS", ...}'
       />
-      <button type="button" onClick={importResults} disabled={!json.trim()}>اعتبارسنجی و بارگذاری فرضیه‌ها</button>
+      <button type="button" onClick={importResults} disabled={!json.trim() || !hydrated}>اعتبارسنجی و بارگذاری فرضیه‌ها</button>
+      {!hydrated && <p role="status" className="input-recognition-status">در حال بازیابی بازبینی‌های همین نسخه…</p>}
       {error && <p role="alert" className="input-recognition-error">{error}</p>}
       {message && <p role="status" className="input-recognition-status">{message}</p>}
+      {persistenceLabel && <p role="status" className="input-recognition-status">{persistenceLabel}</p>}
       {result && (
         <div className="input-recognition-results">
           <div className="input-recognition-meta">
             <strong>موتور: {result.engine.provider} / {result.engine.model}</strong>
-            <span>نسخه بوم: {result.inputRevisionId}</span>
+            <span>نسخهٔ بوم: {result.inputRevisionId}</span>
             <span>امتیاز اطمینان کالیبره‌نشده است و به‌معنای صحت مهندسی نیست.</span>
           </div>
           {result.hypotheses.length === 0 && <p>این مجموعه فرضیه‌ای ندارد.</p>}
@@ -86,9 +155,9 @@ export default function RecognitionReviewPanel({ source }: Props) {
               <pre dir="auto">{JSON.stringify(hypothesis.value, null, 2)}</pre>
               <ul>{hypothesis.evidence.map((reference, index) => <li key={index}>{evidenceLabel(reference)}</li>)}</ul>
               <div className="input-recognition-review-actions" aria-label="وضعیت بازبینی فرضیه">
-                <button type="button" onClick={() => updateReview(hypothesis.id, "needs_review")}>نیازمند بررسی</button>
-                <button type="button" onClick={() => updateReview(hypothesis.id, "confirmed")}>تأیید فرضیه</button>
-                <button type="button" onClick={() => updateReview(hypothesis.id, "rejected")}>رد فرضیه</button>
+                <button type="button" disabled={!hydrated} onClick={() => updateReview(hypothesis.id, "needs_review")}>نیازمند بررسی</button>
+                <button type="button" disabled={!hydrated} onClick={() => updateReview(hypothesis.id, "confirmed")}>تأیید فرضیه</button>
+                <button type="button" disabled={!hydrated} onClick={() => updateReview(hypothesis.id, "rejected")}>رد فرضیه</button>
               </div>
             </article>
           ))}
