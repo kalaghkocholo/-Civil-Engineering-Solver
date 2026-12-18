@@ -142,17 +142,18 @@ export async function createPdfThumbnail(
       requestedScale: 1.2,
       maxCanvasPixels: maxEdge * maxEdge,
     });
-    canvas = window.document.createElement("canvas");
-    const renderTask = startPdfPageRender(prepared, canvas);
+    const renderCanvas = window.document.createElement("canvas");
+    canvas = renderCanvas;
+    const renderTask = startPdfPageRender(prepared, renderCanvas);
     await renderTask.promise;
     const preview = await new Promise<Blob>((resolve, reject) => {
-      canvas?.toBlob(
+      renderCanvas.toBlob(
         result => result ? resolve(result) : reject(new Error("Could not encode the PDF preview.")),
         "image/webp",
         0.88,
       );
     });
-    return { blob: preview, width: canvas.width, height: canvas.height };
+    return { blob: preview, width: renderCanvas.width, height: renderCanvas.height };
   } finally {
     if (canvas) {
       canvas.width = 0;
