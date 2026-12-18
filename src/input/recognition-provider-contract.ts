@@ -220,9 +220,16 @@ export function validateRecognitionProviderCapabilities(
   return issues;
 }
 
-function taskRequiresImagePayload(task: RecognitionProviderTaskV1): boolean {
-  return task !== "semantic-interpretation";
-}
+const requiredInputsByTask: Record<RecognitionProviderTaskV1, readonly RecognitionProviderInputKindV1[]> = {
+  "printed-text-ocr": ["raster-image", "pdf-page"],
+  "handwriting-ocr": ["raster-image", "pdf-page", "freehand-strokes"],
+  "math-recognition": ["raster-image", "pdf-page", "typed-text"],
+  "table-extraction": ["raster-image", "pdf-page"],
+  "diagram-symbol-detection": ["raster-image", "pdf-page", "freehand-strokes"],
+  "geometry-extraction": ["raster-image", "pdf-page", "freehand-strokes"],
+  "connectivity-inference": ["raster-image", "pdf-page", "freehand-strokes"],
+  "semantic-interpretation": ["typed-text", "freehand-strokes"],
+};
 
 /**
  * Check declared support against the actual request contents.
@@ -258,28 +265,16 @@ export function inspectRecognitionProviderCompatibility(
       continue;
     }
 
-    if (taskRequiresImagePayload(task)
-      && !availableInputs.has("raster-image")
-      && !availableInputs.has("pdf-page")
-      && !availableInputs.has("typed-text")
-      && !availableInputs.has("freehand-strokes")) {
+    const requiredInputs = requiredInputsByTask[task];
+    if (!requiredInputs.some(input => availableInputs.has(input))) {
+      const needsAssetBytes = requiredInputs.includes("raster-image") || requiredInputs.includes("pdf-page");
       issues.push({
         code: "INPUT_NOT_AVAILABLE",
         severity: "error",
         task,
-        message: `No usable source input is available for task: ${task}.`,
-      });
-    }
-
-    if (task !== "semantic-interpretation"
-      && (task === "printed-text-ocr" || task === "handwriting-ocr" || task === "math-recognition" || task === "table-extraction")
-      && !availableInputs.has("raster-image")
-      && !availableInputs.has("pdf-page")) {
-      issues.push({
-        code: "INPUT_NOT_AVAILABLE",
-        severity: "error",
-        task,
-        message: `Task ${task} requires image or PDF payload bytes; this request contains asset metadata only.`,
+        message: needsAssetBytes
+          ? `Task ${task} requires an image/PDF payload or another explicitly supported source; this request currently contains asset metadata only.`
+          : `No usable source input is available for task: ${task}.`,
       });
     }
   }
