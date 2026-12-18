@@ -2544,6 +2544,10 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           <span className="input-zoom">{Math.round(zoom * 100)}٪</span>
           <button onClick={() => changeZoomAt({ x: CANVAS_WIDTH / 2, y: canvasLogicalHeight / 2 }, clampCanvasZoom(zoom + 0.1))} title="بزرگ‌نمایی"><ZoomIn size={17} /></button>
           <button onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }} title="بازنشانی نما">۱:۱</button>
+          <button onClick={copySelectedItems} disabled={selectedItemIds.length === 0 && !selectedItemId} title="کپی اجزای انتخاب‌شده"><Copy size={16} /><span>کپی</span></button>
+          <button onClick={pasteCopiedItems} disabled={clipboardItems.length === 0 || transitionLocked} title="چسباندن نسخه کپی‌شده"><ClipboardPaste size={16} /><span>چسباندن</span></button>
+          <button onClick={() => rotateSelectedItems(-90)} disabled={selectedItemIds.length === 0 && !selectedItemId} title="چرخش ۹۰ درجه پادساعت‌گرد"><RotateCcw size={16} /></button>
+          <button onClick={() => rotateSelectedItems(90)} disabled={selectedItemIds.length === 0 && !selectedItemId} title="چرخش ۹۰ درجه ساعت‌گرد"><RotateCw size={16} /></button>
           <button aria-pressed={snapToGrid} className={snapToGrid ? "selected" : ""} onClick={() => setSnapToGrid(value => !value)} title="چسباندن نقاط رسم به شبکه ۳۲ واحدی"><Grid3X3 size={16} /><span>شبکه</span></button>
           <button aria-pressed={showRulers} className={showRulers ? "selected" : ""} onClick={() => setShowRulers(value => !value)} title="نمایش خط‌کش با واحد منطقی بوم"><Ruler size={16} /><span>خط‌کش</span></button>
         </div>
