@@ -2174,7 +2174,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
                       const visiblePoints = liveEraserPath.length > 0 ? simplifyStrokeForRendering(segment) : renderPoints;
                       return (
                         <g key={segmentIndex}>
-                          <path d={strokePath(visiblePoints)} data-raw-point-count={segment.length} data-render-point-count={visiblePoints.length}
+                          <path d={strokePath(visiblePoints)} data-raw-point-count={liveEraserPath.length > 0 ? segment.length : item.points.length} data-render-point-count={visiblePoints.length}
                             fill="none" stroke={item.color} strokeWidth={readableCanvasStrokeWidth(item.width, canvasWidthPx, zoom)}
                             strokeLinecap="round" strokeLinejoin="round" />
                           <path d={strokePath(visiblePoints)} fill="none" stroke="transparent"
