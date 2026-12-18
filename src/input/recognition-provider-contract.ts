@@ -266,7 +266,8 @@ export function inspectRecognitionProviderCompatibility(
     }
 
     const requiredInputs = requiredInputsByTask[task];
-    if (!requiredInputs.some(input => capabilities.inputKinds.includes(input))) {
+    const providerInputs = requiredInputs.filter(input => capabilities.inputKinds.includes(input));
+    if (providerInputs.length === 0) {
       issues.push({
         code: "TASK_NOT_SUPPORTED",
         severity: "error",
@@ -275,15 +276,15 @@ export function inspectRecognitionProviderCompatibility(
       });
       continue;
     }
-    if (!requiredInputs.some(input => availableInputs.has(input))) {
-      const needsAssetBytes = requiredInputs.includes("raster-image") || requiredInputs.includes("pdf-page");
+    if (!providerInputs.some(input => availableInputs.has(input))) {
+      const needsAssetBytes = providerInputs.includes("raster-image") || providerInputs.includes("pdf-page");
       issues.push({
         code: "INPUT_NOT_AVAILABLE",
         severity: "error",
         task,
         message: needsAssetBytes
-          ? `Task ${task} requires an image/PDF payload or another explicitly supported source; this request currently contains asset metadata only.`
-          : `No usable source input is available for task: ${task}.`,
+          ? `Task ${task} requires a compatible image/PDF payload or another declared source; this request currently contains asset metadata only.`
+          : `The request does not contain a source modality accepted by the provider for task: ${task}.`,
       });
     }
   }
