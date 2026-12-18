@@ -204,6 +204,8 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const [assetPreviewUrls, setAssetPreviewUrls] = useState<Map<string, { url: string; width: number; height: number }>>(new Map());
   const [tool, setTool] = useState<Tool>("draw");
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [snapToGrid, setSnapToGrid] = useState(false);
+  const [showRulers, setShowRulers] = useState(true);
   const [textEditDraft, setTextEditDraft] = useState("");
   const [strokeEditColor, setStrokeEditColor] = useState("#e5f1f3");
   const [drawColor, setDrawColor] = useState("#e5f1f3");
@@ -1352,6 +1354,15 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     return canvasPointFromClient(event.clientX, event.clientY);
   }
 
+  function snapCanvasPoint(point: CanvasPoint): CanvasPoint {
+    if (!snapToGrid) return point;
+    const gridSize = 32;
+    return {
+      x: Math.round(point.x / gridSize) * gridSize,
+      y: Math.round(point.y / gridSize) * gridSize,
+    };
+  }
+
   function eraserRadiusForStroke(stroke: InputStrokeItem): number {
     const strokeWidthCss = canvasLogicalPixelsToCss(stroke.width, canvasWidthPx, zoom);
     const radiusCss = Math.max(12, strokeWidthCss / 2 + 4);
@@ -1462,8 +1473,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       panRef.current = { pointerId: event.pointerId, start: rootPoint(event), origin: pan };
       return;
     }
-    const point = tryCanvasPointFromClient(event.clientX, event.clientY);
-    if (!point) return;
+    const rawPoint = tryCanvasPointFromClient(event.clientX, event.clientY);
+    if (!rawPoint) return;
+    const point = snapCanvasPoint(rawPoint);
     if (tool === "text") {
       setTextAnchor({ x: point.x, y: point.y });
       return;
@@ -1565,8 +1577,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     const active = activeStrokeRef.current;
     if (!active || active.pointerId !== event.pointerId) return;
     if ((active.shape === "line" || active.shape === "ellipse" || active.shape === "arrow" || active.shape === "support") && active.startPoint) {
-      const point = tryCanvasPointFromClient(event.clientX, event.clientY);
-      if (!point) return;
+      const rawPoint = tryCanvasPointFromClient(event.clientX, event.clientY);
+      if (!rawPoint) return;
+      const point = snapCanvasPoint(rawPoint);
       const previous = active.points[active.points.length - 1];
       const endPoint = createSafeStrokePoint({
         x: point.x, y: point.y, timeStamp: event.nativeEvent.timeStamp,
@@ -1637,8 +1650,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       : [event.nativeEvent];
     let appended = false;
     for (const sample of samples) {
-      const point = tryCanvasPointFromClient(sample.clientX, sample.clientY);
-      if (!point) continue;
+      const rawPoint = tryCanvasPointFromClient(sample.clientX, sample.clientY);
+      if (!rawPoint) continue;
+      const point = snapCanvasPoint(rawPoint);
       const previous = active.points[active.points.length - 1];
       const nextPoint = createSafeStrokePoint({
         x: point.x, y: point.y, timeStamp: sample.timeStamp,
@@ -2367,6 +2381,8 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           <span className="input-zoom">{Math.round(zoom * 100)}٪</span>
           <button onClick={() => changeZoomAt({ x: CANVAS_WIDTH / 2, y: canvasLogicalHeight / 2 }, clampCanvasZoom(zoom + 0.1))} title="بزرگ‌نمایی"><ZoomIn size={17} /></button>
           <button onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }} title="بازنشانی نما">۱:۱</button>
+          <button aria-pressed={snapToGrid} className={snapToGrid ? "selected" : ""} onClick={() => setSnapToGrid(value => !value)} title="چسباندن نقاط رسم به شبکه ۳۲ واحدی"><Grid3X3 size={16} /><span>شبکه</span></button>
+          <button aria-pressed={showRulers} className={showRulers ? "selected" : ""} onClick={() => setShowRulers(value => !value)} title="نمایش خط‌کش با واحد منطقی بوم"><Ruler size={16} /><span>خط‌کش</span></button>
         </div>
         {(tool === "draw" || tool === "line" || tool === "ellipse" || tool === "arrow" || tool === "support") && <label className="input-size-control toolbar-size-control">رنگ قلم
           <input aria-label="رنگ قلم جدید" type="color" value={drawColor} onChange={event => setDrawColor(event.target.value)} />
@@ -2454,6 +2470,26 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           <rect x="0" y="0" width={CANVAS_WIDTH} height={canvasLogicalHeight} fill="#111d27" />
           <g ref={contentRef} transform={`translate(${pan.x} ${pan.y}) scale(${zoom})`}>
             <rect x="0" y="0" width={CANVAS_WIDTH} height={canvasLogicalHeight} fill="url(#input-grid-large)" />
+            {showRulers && (
+              <g className="input-canvas-rulers" pointerEvents="none">
+                <rect x="0" y="0" width={CANVAS_WIDTH} height={28} fill="#172733" fillOpacity=".94" />
+                <rect x="0" y="0" width={28} height={canvasLogicalHeight} fill="#172733" fillOpacity=".94" />
+                {Array.from({ length: Math.floor(CANVAS_WIDTH / 160) + 1 }, (_, index) => {
+                  const x = index * 160;
+                  return <g key={`ruler-x-${x}`}>
+                    <line x1={x} y1="0" x2={x} y2="28" stroke="#718a98" strokeWidth={1 / zoom} />
+                    <text x={x + 4 / zoom} y={18 / zoom} fill="#b3c5ce" fontSize={13 / zoom}>{x}</text>
+                  </g>;
+                })}
+                {Array.from({ length: Math.floor(canvasLogicalHeight / 160) + 1 }, (_, index) => {
+                  const y = index * 160;
+                  return <g key={`ruler-y-${y}`}>
+                    <line x1="0" y1={y} x2="28" y2={y} stroke="#718a98" strokeWidth={1 / zoom} />
+                    <text x={4 / zoom} y={y + 17 / zoom} fill="#b3c5ce" fontSize={13 / zoom}>{y}</text>
+                  </g>;
+                })}
+              </g>
+            )}
             {items.map(item => {
               if (item.kind === "stroke") {
                 const preview = dragPreview?.itemId === item.id ? dragPreview : null;
