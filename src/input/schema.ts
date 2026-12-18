@@ -56,10 +56,14 @@ export type InputStrokeItem = InputCanvasItemBase & {
 };
 
 /** Text explicitly typed by the user; handwriting remains preserved as strokes. */
+export type InputTextMathMode = "plain" | "latex";
+
 export type InputTextItem = InputCanvasItemBase & {
   kind: "text";
   position: CanvasPoint;
   text: string;
+  /** Optional renderer; omitted legacy values remain ordinary Unicode text. */
+  mathMode?: InputTextMathMode;
   fontSize?: number;
   color?: string;
   rotationDeg?: number;
@@ -294,6 +298,7 @@ export function validateInputWorkspaceDocument(value: unknown): InputWorkspaceVa
     } else if (raw.kind === "text") {
       if (!isPoint(raw.position) || !isNonEmptyString(raw.text)
         || (raw.fontSize !== undefined && (!isFiniteNumber(raw.fontSize) || raw.fontSize <= 0))
+        || (raw.mathMode !== undefined && raw.mathMode !== "plain" && raw.mathMode !== "latex")
         || (raw.color !== undefined && !isNonEmptyString(raw.color))
         || (raw.rotationDeg !== undefined && !isFiniteNumber(raw.rotationDeg))) {
         addIssue(issues, "INVALID_TEXT_ITEM", "Typed text requires a position and non-empty text; optional font size must be positive.", {
