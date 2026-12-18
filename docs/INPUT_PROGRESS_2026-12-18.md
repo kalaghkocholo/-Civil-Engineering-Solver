@@ -81,7 +81,8 @@
 - هیچ API key یا وابستگی جدیدی اضافه نشده است.
 - فایل/Blob تصویر و PDF خوانده یا ارسال نشده است.
 - Recognition Result v1 و Workspace V1/V2 تغییر نکرده‌اند.
-- UI، asset storage، Engineering Model و Solver تغییر نکرده‌اند.
+- در مرحله قرارداد Provider، UI و asset storage تغییر نکردند؛ تغییر محدود بعدی در INPUT-03B فقط افزودن تابع خواندن انتخابی asset به `storage.ts` بود.
+- Engineering Model و Solver تغییر نکرده‌اند.
 - تست‌ها فقط نوشته شده‌اند؛ اجرا نشده‌اند.
 - build، typecheck، lint، benchmark و CI اجرا نشده‌اند.
 
@@ -96,7 +97,7 @@
 - `65a2b3a56443f8a875fea3610e567d64e91b800c` — envelope و interface اجرای Provider
 - `f8bb172b90a12537e1e74eb3342439395c162868` — تست‌های envelope اجرا
 
-**گام بعدی:** ممیزی دقیق Asset Storage موجود و طراحی resolver فقط‌خواندنی برای Blob/File بر اساس assetId، pageIndex و sourceRegion. تا پیش از آن، اتصال OCR تصویری نباید فعال شود.
+**وضعیت این گام:** ممیزی Asset Storage انجام شد و مسیر خواندن انتخابی و resolver در بخش INPUT-03B ثبت شده است. اتصال OCR تصویری هنوز فعال نیست.
 
 
 
@@ -144,4 +145,4 @@
 - تست‌های قرارداد و resolver فقط نوشته شده‌اند؛ اجرا نشده‌اند.
 - build، typecheck، lint، benchmark و CI اجرا نشده‌اند.
 
-**گام بعدی:** تعریف بسته ورودی رسانه‌ای محدود و مستقل برای Provider Adapter: انتخاب دقیق asset/page/region، سقف اندازه و نوع MIME، و سیاست آماده‌سازی PDF page یا image crop؛ پیش از هر ارسال بیرونی باید سیاست حریم داده و endpoint امن مشخص باشد.
+**گام بعدی:** طراحی بسته ورودی رسانه‌ای محدود برای Provider Adapter: سقف اندازه، نوع MIME، آماده‌سازی PDF page و image crop با حفظ source frame. این مرحله هنوز ارسال بیرونی یا انتخاب Provider را مجاز نمی‌کند. پیش از هر ارسال بیرونی، سیاست حریم داده و endpoint امن باید جداگانه تثبیت شوند.
