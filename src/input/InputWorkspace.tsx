@@ -139,13 +139,15 @@ function getSelectionBounds(item: InputCanvasItem): { x: number; y: number; widt
   }
   if (item.kind === "text") {
     const fontSize = item.fontSize ?? 28;
-    const width = Math.max(fontSize * 0.62 * Array.from(item.text).length, fontSize * 0.8);
+    const textLines = item.text.split(/\r?\n/);
+    const longestLineLength = Math.max(1, ...textLines.map(line => Array.from(line).length));
+    const width = Math.max(fontSize * 0.62 * longestLineLength, fontSize * 0.8);
     const rtl = getTextDirection(item.text) === "rtl";
     const base = {
       x: item.position.x + (rtl ? -width - 7 : -7),
       y: item.position.y - fontSize * 1.18,
       width: width + 14,
-      height: fontSize * 1.55,
+      height: fontSize * 1.55 * textLines.length,
     };
     const angle = (item.rotationDeg ?? 0) * Math.PI / 180;
     if (angle === 0) return base;
@@ -2694,7 +2696,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
             <input aria-label="اندازه متن در حال درج" type="range" min="12" max="42" step="1" value={textFontSizePx} onChange={event => setTextFontSizePx(Number(event.target.value))} />
             <output>{textFontSizePx} px</output>
           </label>
-          <input id="input-canvas-text" dir="auto" value={textDraft} onChange={event => setTextDraft(event.target.value)} onKeyDown={event => { if (event.key === "Enter") addText(); }} placeholder="مثلاً P = 20 kN یا توضیح مسئله" />
+          <textarea id="input-canvas-text" dir="auto" rows={3} value={textDraft} onChange={event => setTextDraft(event.target.value)}
+            onKeyDown={event => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); addText(); } }}
+            placeholder={"مثلاً P = 20 kN\nσ₁ = 120 MPa\nتوضیح مسئله یا رابطه مهندسی"} />
           <button onClick={addText} disabled={!textDraft.trim()}><Check size={15} /> درج در صفحه</button>
           <button className="text-cancel" onClick={() => { setTextAnchor(null); setTextDraft(""); }}>لغو</button>
         </div>
@@ -2705,7 +2709,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           <span>{selectedItem.kind === "text" ? "متن انتخاب‌شده" : selectedItem.kind === "stroke" ? "دست‌خط یا ترسیم انتخاب‌شده" : "فایل انتخاب‌شده"}</span>
           {selectedItem.kind === "text" && (
             <>
-              <input aria-label="ویرایش متن انتخاب‌شده" dir="auto" value={textEditDraft} onChange={event => setTextEditDraft(event.target.value)} />
+              <textarea aria-label="ویرایش متن انتخاب‌شده" dir="auto" rows={3} value={textEditDraft} onChange={event => setTextEditDraft(event.target.value)} />
               <label className="input-size-control">رنگ متن
                 <input aria-label="رنگ متن انتخاب‌شده" type="color" value={textEditColor} onChange={event => setTextEditColor(event.target.value)} />
               </label>
@@ -2809,7 +2813,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
                 return <g key={item.id} data-item-id={item.id} className={selectedItemIds.includes(item.id) ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}>
                   <g transform={`rotate(${item.rotationDeg ?? 0} ${item.position.x} ${item.position.y})`}>
                     <g transform={item.rotationDeg ? `rotate(${item.rotationDeg} ${item.position.x} ${item.position.y})` : undefined}>
-                    <text x={item.position.x} y={item.position.y} fill={item.color ?? "#f3d9a5"} fontSize={readableCanvasFontSize(item.fontSize ?? canvasCssPixelsToLogical(18, canvasWidthPx), canvasWidthPx, zoom)} fontFamily="system-ui, sans-serif" direction={getTextDirection(item.text)} unicodeBidi="plaintext" textAnchor="start">{item.text}</text>
+                    <text x={item.position.x} y={item.position.y} fill={item.color ?? "#f3d9a5"} fontSize={readableCanvasFontSize(item.fontSize ?? canvasCssPixelsToLogical(18, canvasWidthPx), canvasWidthPx, zoom)} fontFamily="system-ui, sans-serif" direction={getTextDirection(item.text)} unicodeBidi="plaintext" textAnchor="start">
+                      {item.text.split(/\r?\n/).map((line, index) => <tspan key={index} x={item.position.x} dy={index === 0 ? 0 : (item.fontSize ?? canvasCssPixelsToLogical(18, canvasWidthPx)) * 1.2}>{line || " "}</tspan>)}
+                    </text>
                   </g>
                     {selectedItemIds.includes(item.id) && <rect x={bounds.x} y={bounds.y} width={bounds.width} height={bounds.height}
                       fill="none" stroke="#8fe0ce" strokeWidth={2 / zoom} strokeDasharray="9 6" pointerEvents="none" />}
