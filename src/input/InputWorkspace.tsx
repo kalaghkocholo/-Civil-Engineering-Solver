@@ -2268,8 +2268,8 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
 
   function rotateSelectedItems(degrees: 90 | -90) {
     if (transitionLockRef.current.isLocked() || !document) return;
-    const ids = selectedItemIds.length > 0 ? selectedItemIds : selectedItemId ? [selectedItemId] : [];
-    const chosen = items.filter(item => ids.includes(item.id));
+    const ids = new Set([...selectedItemIds, ...(selectedItemId ? [selectedItemId] : [])]);
+    const chosen = items.filter(item => ids.has(item.id));
     if (chosen.length === 0) return;
     const bounds = chosen.map(getSelectionBounds);
     const center = {
@@ -2319,7 +2319,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     setTextEditDraft("");
   }
   function copySelectedItems() {
-    const ids = selectedItemIds.length > 0 ? new Set(selectedItemIds) : selectedItemId ? new Set([selectedItemId]) : new Set<string>();
+    const ids = new Set([...selectedItemIds, ...(selectedItemId ? [selectedItemId] : [])]);
     copiedItemsRef.current = items.filter(item => ids.has(item.id));
     setCopiedItemCount(copiedItemsRef.current.length);
   }
