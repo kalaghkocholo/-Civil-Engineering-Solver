@@ -63,7 +63,6 @@ export function InputLatexSvgText({ source, x, y, fontSize, color, interactive =
     <>
     <foreignObject x={x} y={y} width={bounds.width} height={bounds.height} pointerEvents="none">
       <div
-        xmlns="http://www.w3.org/1999/xhtml"
         className="input-latex-svg-content"
         style={{ fontSize: `${fontSize}px`, color }}
         role="img"
