@@ -2712,7 +2712,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
                 const bounds = getSelectionBounds(item);
                 return <g key={item.id} data-item-id={item.id} className={selectedItemIds.includes(item.id) ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}>
                   <g transform={`rotate(${item.rotationDeg ?? 0} ${item.position.x} ${item.position.y})`}>
+                    <g transform={item.rotationDeg ? `rotate(${item.rotationDeg} ${item.position.x} ${item.position.y})` : undefined}>
                     <text x={item.position.x} y={item.position.y} fill={item.color ?? "#f3d9a5"} fontSize={readableCanvasFontSize(item.fontSize ?? canvasCssPixelsToLogical(18, canvasWidthPx), canvasWidthPx, zoom)} fontFamily="system-ui, sans-serif" direction={getTextDirection(item.text)} unicodeBidi="plaintext" textAnchor="start">{item.text}</text>
+                  </g>
                     {selectedItemIds.includes(item.id) && <rect x={bounds.x} y={bounds.y} width={bounds.width} height={bounds.height}
                       fill="none" stroke="#8fe0ce" strokeWidth={2 / zoom} strokeDasharray="9 6" pointerEvents="none" />}
                   </g>
