@@ -205,6 +205,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const [tool, setTool] = useState<Tool>("draw");
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
+  const [copiedItemCount, setCopiedItemCount] = useState(0);
   const [marqueePreview, setMarqueePreview] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const [groupDragPreview, setGroupDragPreview] = useState<{ itemIds: string[]; dx: number; dy: number } | null>(null);
   const [snapToGrid, setSnapToGrid] = useState(false);
@@ -1901,6 +1902,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   function copySelectedItems() {
     const ids = selectedItemIds.length > 0 ? new Set(selectedItemIds) : selectedItemId ? new Set([selectedItemId]) : new Set<string>();
     copiedItemsRef.current = items.filter(item => ids.has(item.id));
+    setCopiedItemCount(copiedItemsRef.current.length);
   }
 
   function pasteCopiedItems() {
@@ -2484,7 +2486,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           <button disabled={!canUndo} onClick={undo} title="واگرد"><Undo2 size={17} /></button>
           <button disabled={!canRedo} onClick={redo} title="ازنو"><Redo2 size={17} /></button>
           <button disabled={selectedItemIds.length === 0 && !selectedItemId} onClick={copySelectedItems} title="کپی انتخاب‌ها"><Copy size={17} /></button>
-          <button disabled={copiedItemsRef.current.length === 0} onClick={pasteCopiedItems} title="چسباندن نسخه"><ClipboardPaste size={17} /></button>
+          <button disabled={copiedItemCount === 0} onClick={pasteCopiedItems} title="چسباندن نسخه"><ClipboardPaste size={17} /></button>
           <button disabled={selectedItemIds.length === 0 && !selectedItemId} onClick={() => rotateSelectedItems(90)} title="چرخش ۹۰ درجه"><RotateCw size={17} /></button>
           <span className="input-tool-separator" />
           <button onClick={() => changeZoomAt({ x: CANVAS_WIDTH / 2, y: canvasLogicalHeight / 2 }, clampCanvasZoom(zoom - 0.1))} title="کوچک‌نمایی"><ZoomOut size={17} /></button>
