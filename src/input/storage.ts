@@ -401,11 +401,30 @@ export async function saveInputWorkspace(
  * the stored schema version and either re-saves the same revision or is a
  * direct child of the currently stored revision.
  */
-export function assertInputWorkspaceSaveIsCurrent(
+type StoredWorkspaceRevisionMetadata = {
+  schemaVersion: number;
+  revision: { id: string; number: number };
+};
+
+function readStoredWorkspaceRevisionMetadata(value: unknown): StoredWorkspaceRevisionMetadata {
+  if (!isRecord(value) || !isFiniteNumber(value.schemaVersion) || !isRecord(value.revision)
+    || typeof value.revision.id !== "string" || value.revision.id.trim().length === 0
+    || !isFiniteNumber(value.revision.number)) {
+    throw new Error("اطلاعات نسخهٔ ذخیره‌شده برای کنترل هم‌زمانی معتبر نیست؛ دادهٔ اصلی دست‌نخورده باقی ماند.");
+  }
+  return {
+    schemaVersion: value.schemaVersion,
+    revision: { id: value.revision.id, number: value.revision.number },
+  };
+}
+
+/** Compare only the small version envelope; never serialize/parse the full stored document for a revision check. */
+export function assertInputWorkspaceRevisionIsCurrent(
   incoming: InputWorkspaceDocumentAny,
-  stored: InputWorkspaceDocumentAny,
+  storedValue: unknown,
   expectedStoredRevisionId?: string | null,
 ): void {
+  const stored = readStoredWorkspaceRevisionMetadata(storedValue);
   if (incoming.schemaVersion !== stored.schemaVersion) {
     throw new Error("ساختار پروژه در برگهٔ دیگری تغییر کرده است. برای جلوگیری از بازنویسی اطلاعات جدید، این برگه را دوباره بارگذاری کنید.");
   }
@@ -420,6 +439,14 @@ export function assertInputWorkspaceSaveIsCurrent(
   if (incoming.revision.id === stored.revision.id) return;
   if (incoming.revision.parentRevisionId === stored.revision.id) return;
   throw new Error("نسخهٔ ذخیره‌شدهٔ پروژه در برگهٔ دیگری تغییر کرده است. این برگه ذخیره نشد؛ صفحه را دوباره بارگذاری کنید تا تغییرات جدید از بین نرود.");
+}
+
+export function assertInputWorkspaceSaveIsCurrent(
+  incoming: InputWorkspaceDocumentAny,
+  stored: InputWorkspaceDocumentAny,
+  expectedStoredRevisionId?: string | null,
+): void {
+  assertInputWorkspaceRevisionIsCurrent(incoming, stored, expectedStoredRevisionId);
 }
 
 /** Saves either schema version using the existing stores and atomic transaction. */
@@ -448,8 +475,7 @@ export async function saveInputWorkspaceAny(
         try {
           const rawExisting = request.result as InputWorkspaceDocumentAny | undefined;
           if (rawExisting) {
-            const storedDocument = parseInputWorkspaceDocumentJson(JSON.stringify(rawExisting));
-            assertInputWorkspaceSaveIsCurrent(document, storedDocument, expectedStoredRevisionId);
+            assertInputWorkspaceRevisionIsCurrent(document, rawExisting, expectedStoredRevisionId);
           } else if (expectedStoredRevisionId !== undefined && expectedStoredRevisionId !== null) {
             throw new Error("پروژهٔ ذخیره‌شده دیگر در دسترس نیست؛ برای جلوگیری از بازنویسی اطلاعات، ذخیره انجام نشد.");
           }
@@ -561,8 +587,7 @@ export async function saveInputWorkspaceAny(
         try {
           const rawExisting = existingRequest.result as InputWorkspaceDocumentAny | undefined;
           if (rawExisting) {
-            const storedDocument = parseInputWorkspaceDocumentJson(JSON.stringify(rawExisting));
-            assertInputWorkspaceSaveIsCurrent(document, storedDocument, expectedStoredRevisionId);
+            assertInputWorkspaceRevisionIsCurrent(document, rawExisting, expectedStoredRevisionId);
           } else if (expectedStoredRevisionId !== undefined && expectedStoredRevisionId !== null) {
             throw new Error("پروژهٔ ذخیره‌شده دیگر در دسترس نیست؛ برای جلوگیری از بازنویسی اطلاعات، ذخیره انجام نشد.");
           }
