@@ -46,20 +46,21 @@ export function renderInputLatex(source: string): string {
 /** Conservative logical-canvas bounds for selection and SVG foreignObject clipping. */
 export function estimateInputLatexBounds(source: string, fontSize: number): { width: number; height: number } {
   const expression = unwrapMathDelimiters(source);
-  const rows = Math.max(1, (expression.match(/\\\\/g)?.length ?? 0) + 1);
+  const rows = Math.min(100, Math.max(1, expression.split(/\\\\|\r?\n/).length));
   const normalized = expression
     .replace(/\\[a-zA-Z]+/g, "xx")
     .replace(/[{}]/g, "")
     .replace(/\\[,;! ]/g, " ");
   const longestLine = Math.max(1, ...normalized.split(/\\\\|\r?\n/).map(line => Array.from(line).length));
   const width = Math.min(1480, Math.max(fontSize * 3.2, longestLine * fontSize * 0.78 + fontSize * 2));
-  const height = Math.max(fontSize * 2.8, rows * fontSize * 2.05);
+  const height = Math.min(2400, Math.max(fontSize * 2.8, rows * fontSize * 2.05));
   return { width, height };
 }
 
 export function InputLatexSvgText({ source, x, y, fontSize, color, interactive = false }: InputLatexSvgTextProps) {
   const bounds = estimateInputLatexBounds(source, fontSize);
   return (
+    <>
     <foreignObject x={x} y={y} width={bounds.width} height={bounds.height} pointerEvents="none">
       <div
         xmlns="http://www.w3.org/1999/xhtml"
@@ -71,6 +72,7 @@ export function InputLatexSvgText({ source, x, y, fontSize, color, interactive =
       />
     </foreignObject>
     {interactive && <rect x={x} y={y} width={bounds.width} height={bounds.height} fill="transparent" pointerEvents="all" />}
+    </>
   );
 }
 
