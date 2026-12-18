@@ -32,6 +32,7 @@ import {
 } from "./schema-v2";
 import { findNextAssetPlacement } from "./placement";
 import PdfSourceRegionEditor from "./PdfSourceRegionEditor";
+import PdfAttachmentPreview from "./PdfAttachmentPreview";
 import type { InputSourceRegionV2 } from "./schema-v2";
 import "./input-workspace.css";
 import StorageStatusPanel from "./StorageStatusPanel";
@@ -252,6 +253,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const [blobs, setBlobs] = useState<Map<string, Blob>>(new Map());
   const [assetUrls, setAssetUrls] = useState<Map<string, string>>(new Map());
   const [assetPreviewUrls, setAssetPreviewUrls] = useState<Map<string, { url: string; width: number; height: number }>>(new Map());
+  const [pdfPreviewAssetId, setPdfPreviewAssetId] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>("draw");
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
@@ -2660,7 +2662,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           <button onClick={() => fileInputRef.current?.click()}><FilePlus2 size={16} /> بارگذاری فایل</button>
           <button onClick={() => galleryInputRef.current?.click()}><ImagePlus size={16} /> انتخاب عکس</button>
           <button className="camera-action" onClick={() => cameraInputRef.current?.click()}><Camera size={16} /> گرفتن عکس</button>
-          <input ref={fileInputRef} type="file" multiple className="input-hidden" onChange={event => void addFiles(event, "file-picker")} />
+          <input ref={fileInputRef} type="file" multiple accept="image/*,.pdf,application/pdf,.txt,text/plain,.csv,text/csv,.doc,.docx,.xls,.xlsx" className="input-hidden" onChange={event => void addFiles(event, "file-picker")} />
           <input ref={galleryInputRef} type="file" accept="image/*" multiple className="input-hidden" onChange={event => void addFiles(event, "photo-library")} />
           <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="input-hidden" onChange={event => void addFiles(event, "camera")} />
         </div>
@@ -2904,7 +2906,15 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
                   ? <img src={assetPreviewUrls.get(asset.id)?.url ?? assetUrls.get(asset.id)} alt={asset.fileName} loading="lazy" decoding="async" />
                   : <div className="input-file-icon"><FilePlus2 size={23} /><span>{asset.mimeType === "application/pdf" ? "PDF" : "FILE"}</span></div>}
                 <div className="input-attachment-meta"><strong>{asset.fileName}</strong><span>{(asset.sizeBytes / 1024).toFixed(0)} KB · {asset.acquisition === "camera" ? "دوربین" : asset.acquisition === "photo-library" ? "گالری عکس" : "انتخاب فایل"}</span></div>
+                {asset.mimeType === "application/pdf" && (
+                  <button type="button" className="input-storage-refresh" onClick={() => setPdfPreviewAssetId(current => current === asset.id ? null : asset.id)}>
+                    {pdfPreviewAssetId === asset.id ? "بستن پیش‌نمایش" : "پیش‌نمایش PDF"}
+                  </button>
+                )}
                 <button onClick={() => removeAsset(asset.id)} title="حذف فایل"><Trash2 size={15} /></button>
+                {pdfPreviewAssetId === asset.id && asset.mimeType === "application/pdf" && (
+                  <PdfAttachmentPreview blob={blobs.get(asset.id)} fileName={asset.fileName} />
+                )}
               </article>
             ))}
           </div>
