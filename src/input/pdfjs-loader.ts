@@ -130,3 +130,35 @@ export async function destroyPdfDocument(document: PdfJsDocument | null): Promis
   if (!document) return;
   await document.destroy();
 }
+/** Creates a bounded first-page thumbnail for the canvas attachment card. */
+export async function createPdfThumbnail(
+  blob: Blob,
+  maxEdge = 1200,
+): Promise<{ blob: Blob; width: number; height: number }> {
+  const document = await openPdfBlob(blob);
+  let canvas: HTMLCanvasElement | null = null;
+  try {
+    const prepared = await preparePdfPage(document, 0, {
+      requestedScale: 1.2,
+      maxCanvasPixels: maxEdge * maxEdge,
+    });
+    canvas = window.document.createElement("canvas");
+    const renderTask = startPdfPageRender(prepared, canvas);
+    await renderTask.promise;
+    const preview = await new Promise<Blob>((resolve, reject) => {
+      canvas?.toBlob(
+        result => result ? resolve(result) : reject(new Error("Could not encode the PDF preview.")),
+        "image/webp",
+        0.88,
+      );
+    });
+    return { blob: preview, width: canvas.width, height: canvas.height };
+  } finally {
+    if (canvas) {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+    await destroyPdfDocument(document);
+  }
+}
+
