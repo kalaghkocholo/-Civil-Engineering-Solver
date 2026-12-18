@@ -369,8 +369,6 @@ function validateAnyDocument(document: InputWorkspaceDocumentAny): void {
   if (errors.length) throw new Error("Invalid input workspace v2: " + errors.map(issue => issue.code).join(", ") + ".");
 }
 
-// Static import indirection keeps the v1 validator explicit without changing its implementation.
-import { validateInputWorkspaceDocument } from "./schema";
 function requireV1Validation() {
   return { validateInputWorkspaceDocument };
 }
