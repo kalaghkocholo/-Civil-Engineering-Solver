@@ -788,3 +788,38 @@
 - `src/input/InputWorkspace.tsx` — `3f88150a9aeee26060d69ffd0297fcf553eb3ce7`
 
 **محدودیت تأیید:** هیچ تست، build، typecheck، lint یا benchmark اجرا نشد. در نتیجه صحت مرزهای سلولی و حفظ دقیق رفتار پاک‌کن باید در مرحله نهایی با تست هندسی و آزمون کارایی تأیید شود؛ این commit صرفاً اصلاح ایستای الگوریتم است.
+
+
+---
+
+## ثبت ریسک سازگاری موبایل در J-11.5 — LaTeX روی بوم SVG — 2026-12-18
+
+**فایل‌های بررسی‌شده:**
+- `src/input/latex-render.tsx` — `c8cf265e4bbd5bd88f942906205986bdb8456612`
+- `src/input/latex-render.css` — `c2d57cc5b9e2111930ff939cbafb94fe244cc73b`
+- `src/input/InputWorkspace.tsx` — `3f88150a9aeee26060d69ffd0297fcf553eb3ce7`
+- `package.json` — `a30e519e395b27043a67c39720ea7dcc2a6987bb`
+
+**یافته:**
+- پیش‌نمایش HTML فرمول با KaTeX در یک `foreignObject` داخل SVG قرار می‌گیرد.
+- در بوم V1، گروه والد فرمول با `transform="rotate(...)"` چرخانده می‌شود؛ بوم همچنین از viewBox برای zoom/pan استفاده می‌کند.
+- CSS رسمی KaTeX برای چیدمان بعضی اجزای فرمول از position-relative/absolute استفاده می‌کند.
+- WebKit bug 23113 رفتار نادرست محتوای HTML دارای RenderLayer درون SVG foreignObject را هنگام وجود transform در اجداد SVG ثبت کرده است. گزارش‌های WebKit شامل Safari 18 و iOS Safari نیز هستند؛ گزارش جدیدتر 2026-11-23 همین مشکل را در Safari 27 و iOS 27 نشان می‌دهد. بنابراین «پشتیبانی کلی foreignObject» به‌تنهایی تضمین‌کننده رندر درست فرمول KaTeX در بوم چرخان Civil نیست.
+- این یک ریسک سازگاری مشخص است؛ بدون اجرای واقعی روی Safari/iOS هنوز نمی‌توان گفت در همه فرمول‌ها حتماً رخ می‌دهد یا دقیقاً کدام ساختار KaTeX آن را فعال می‌کند.
+
+**گزینه‌های فنی برای ارزیابی، نه تصمیم اجرایی:**
+1. بررسی خروجی MathML-only در KaTeX؛ گزینه خروجی MathML در API رسمی KaTeX وجود دارد، اما باید رندر بومی MathML در foreignObject و transform روی Safari/iOS آزمایش شود.
+2. بررسی renderer تولیدکننده SVG واقعی (برای نمونه MathJax SVG) تا خروجی فرمول به عناصر SVG بومی تبدیل شود و به HTML foreignObject وابسته نباشد؛ وزن chunk، سرعت و امکان انتخاب/کپی باید سنجیده شود.
+3. بررسی overlay HTML خارج از SVG؛ این مسیر از foreignObject اجتناب می‌کند اما نگاشت مختصات، zoom/pan، چرخش، انتخاب و هم‌ترازی را پیچیده‌تر می‌کند.
+
+**تصمیم فعلی:** هیچ جایگزینی برای KaTeX و هیچ تغییر معماری در J-11.5 اعمال نشد. ابتدا باید یک نمونه حداقلی با فرمول‌های کسر، رادیکال، توان/زیرنویس و فرمول چندخطی در Safari واقعی و Android مقایسه شود. طبق دستور کاربر، آزمون و build در مرحله تعمیر اجرا نمی‌شود؛ بنابراین سازگاری موبایل همچنان «نیازمند آزمون» است.
+
+**مراجع فنی:**
+- WebKit bug 23113: https://bugs.webkit.org/show_bug.cgi?id=23113
+- گزارش Safari/iOS 18: https://bugs.webkit.org/show_bug.cgi?id=291539
+- گزارش Safari/iOS 27: https://bugs.webkit.org/show_bug.cgi?id=332821
+- MDN foreignObject: https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Element/foreignObject
+- KaTeX output options: https://katex.org/docs/options.html
+- MathJax SVG output: https://docs.mathjax.org/en/latest/output/svg.html
+
+**آزمون‌ها:** هیچ تست، build، typecheck یا lint اجرا نشد.
