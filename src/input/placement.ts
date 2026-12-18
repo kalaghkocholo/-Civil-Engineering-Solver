@@ -6,6 +6,7 @@ export type AssetPlacementBounds = {
 
 export type AssetPlacementSize = { width: number; height: number };
 export type AssetPlacementPoint = { x: number; y: number };
+export type AssetPlacementViewportBounds = { left: number; top: number; right: number; bottom: number };
 
 const CANVAS_WIDTH = 1600;
 const CANVAS_HEIGHT = 1000;
@@ -43,6 +44,7 @@ function boundsOf(item: AssetPlacementBounds) {
 export function findNextAssetPlacement(
   occupied: readonly AssetPlacementBounds[],
   size: AssetPlacementSize,
+  visibleBounds?: AssetPlacementViewportBounds,
 ): AssetPlacementPoint | null {
   if (!Number.isFinite(size.width) || !Number.isFinite(size.height) || size.width <= 0 || size.height <= 0) {
     return null;
@@ -52,10 +54,18 @@ export function findNextAssetPlacement(
   }
 
   const occupiedBounds = occupied.map(boundsOf);
-  const maxX = CANVAS_WIDTH - size.width - EDGE_MARGIN;
-  const maxY = CANVAS_HEIGHT - size.height - EDGE_MARGIN;
-  for (let y = TOP_MARGIN; y <= maxY; y += SEARCH_STEP) {
-    for (let x = LEFT_MARGIN; x <= maxX; x += SEARCH_STEP) {
+  const startX = visibleBounds
+    ? Math.max(LEFT_MARGIN, (visibleBounds.left + visibleBounds.right - size.width) / 2)
+    : LEFT_MARGIN;
+  const startY = visibleBounds
+    ? Math.max(TOP_MARGIN, (visibleBounds.top + visibleBounds.bottom - size.height) / 2)
+    : TOP_MARGIN;
+  const maxX = Math.min(CANVAS_WIDTH - size.width - EDGE_MARGIN,
+    visibleBounds ? visibleBounds.right - size.width - EDGE_MARGIN : CANVAS_WIDTH - size.width - EDGE_MARGIN);
+  const maxY = Math.min(CANVAS_HEIGHT - size.height - EDGE_MARGIN,
+    visibleBounds ? visibleBounds.bottom - size.height - EDGE_MARGIN : CANVAS_HEIGHT - size.height - EDGE_MARGIN);
+  for (let y = startY; y <= maxY; y += SEARCH_STEP) {
+    for (let x = startX; x <= maxX; x += SEARCH_STEP) {
       const candidate = { left: x, top: y, right: x + size.width, bottom: y + size.height };
       const overlaps = occupiedBounds.some(bounds =>
         candidate.left < bounds.right + PLACEMENT_GAP
