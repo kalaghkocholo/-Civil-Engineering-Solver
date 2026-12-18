@@ -730,6 +730,21 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         ? { type: "load-v1", document: saved.document as InputWorkspaceDocumentV1 }
         : { type: "load-v2", document: saved.document as InputWorkspaceDocumentV2 }));
       commitBlobs(saved.blobs);
+      setSelectedItemId(null);
+      setSelectedItemIds([]);
+      setMarqueePreview(null);
+      setGroupDragPreview(null);
+      setTextEditDraft("");
+      setV2SelectedItemIds([]);
+      setV2SelectedGroupId(null);
+      setV2GroupLabelDraft("");
+      setV2SelectedSourceAssetId("");
+      setV2SelectedPdfAssetId("");
+      setV2SelectedSourceRegionId(null);
+      setV2SelectedPdfSourceRegionId(null);
+      setV2SourceRegionDraft([]);
+      setZoom(1);
+      setPan({ x: 0, y: 0 });
       setSaveState("saved");
       setLoadStatus("ready");
       setError("");
