@@ -2577,7 +2577,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     <main className="input-workspace" aria-busy={transitionLocked}>
       <header className="input-header">
         <button className="input-back" disabled={transitionLocked} onClick={() => void handleBackAfterFlush()}><ArrowLeft size={17} /> بازگشت</button>
-        <div className="input-heading"><strong>فضای آزاد ورود مسئله</strong><span>ترسیم، دست‌نویس، متن و فایل‌ها در یک صفحه</span></div>
+        <div className="input-heading"><strong>{document?.metadata.title || "مسئله جدید"}</strong><span>ترسیم، دست‌نویس، متن و فایل‌ها در یک صفحه</span></div>
         <div className={`input-save-state ${saveState}`} title={error || undefined}><span />{statusLabel}</div>
       </header>
       {documentJsonBytes !== null && documentJsonBytes >= MAX_INPUT_WORKSPACE_JSON_BYTES * 0.8 && (
