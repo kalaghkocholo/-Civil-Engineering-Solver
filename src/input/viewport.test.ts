@@ -13,8 +13,9 @@ describe("freeform canvas viewport transforms", () => {
   });
 
   it("clamps zoom to the supported range", () => {
-    expect(clampCanvasZoom(0.1)).toBe(0.5);
-    expect(clampCanvasZoom(9)).toBe(2.5);
+    expect(clampCanvasZoom(0)).toBe(0.1);
+    expect(clampCanvasZoom(9)).toBe(8);
+    expect(clampCanvasZoom(1)).toBe(1);
   });
 
   it("pinches in and pans while keeping the original midpoint content anchored", () => {
