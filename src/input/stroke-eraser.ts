@@ -25,7 +25,9 @@ function interpolatePoint(start: InputStrokePoint, end: InputStrokePoint, ratio:
   return {
     x: start.x + (end.x - start.x) * ratio,
     y: start.y + (end.y - start.y) * ratio,
-    t: start.t + (end.t - start.t) * ratio,
+    ...(start.t !== undefined && end.t !== undefined
+      ? { t: start.t + (end.t - start.t) * ratio }
+      : {}),
     ...(start.pressure !== undefined && end.pressure !== undefined
       ? { pressure: start.pressure + (end.pressure - start.pressure) * ratio }
       : {}),
