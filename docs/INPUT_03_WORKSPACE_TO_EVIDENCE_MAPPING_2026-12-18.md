@@ -466,3 +466,196 @@ Issueها با الگوی فعلی مخزن `code`، `severity` و `message` د�
 - قرارداد Evidence نهایی همچنان به RecognitionResultSet واقعی و revision دقیق آن وابسته می‌ماند.
 - هیچ schema موجود، کد محصول، solver، دادهٔ کاربر یا فایل binary تغییر نکرده است.
 - هیچ تست، build، typecheck، lint، benchmark یا CI اجرا نشده است.
+
+## 18. قرارداد دقیق پیشنهادی WorkspaceEvidenceSnapshot v1
+
+این بخش قرارداد اجرایی snapshot را با typeهای واقعی مخزن منطبق می‌کند. هنوز پیشنهاد طراحی است و نباید بدون اجازه به فایل source منتقل شود.
+
+### 18.1 مسئولیت و مرز
+
+تابع پیشنهادی `createWorkspaceEvidenceSnapshot(value: unknown)` فقط یک نمای موقت و فقط‌خواندنی از سند معتبر Workspace می‌سازد. این تابع:
+- V1/V2 را بدون migration و با validator رسمی همان نسخه می‌پذیرد.
+- فقط text و stroke را به‌عنوان source itemهای برش اول وارد `items` می‌کند.
+- برای symbol و asset-placement رکورد omission صریح تولید می‌کند تا حذف از این برش پنهان نماند.
+- هیچ OCR، tokenization، parsing عدد/واحد، تشخیص هندسه، تولید Recognition hypothesis یا solver mapping انجام نمی‌دهد.
+- هیچ فایل binary را نمی‌خواند و هیچ IndexedDB/OPFS یا storage دیگری را لمس نمی‌کند.
+- سند Workspace، revision، history، آرایه‌ها یا pointها را mutate نمی‌کند.
+- در هر اجرا خروجی هم‌ارز و قطعی برای همان ورودی می‌دهد؛ ID تصادفی یا timestamp تازه تولید نمی‌کند.
+
+### 18.2 نوع خروجی مفهومی
+
+```ts
+type WorkspaceEvidenceSnapshot = {
+  format: "CIVIL_WORKSPACE_EVIDENCE_SNAPSHOT";
+  snapshotVersion: 1;
+  source: {
+    workspaceId: string;
+    inputRevisionId: string;
+    workspaceSchemaVersion: 1 | 2;
+  };
+  coordinateSpace: {
+    kind: "logical-canvas";
+    unit: "logical-unit";
+    origin: "top-left";
+  };
+  sourceAssets: readonly InputAssetReference[];
+  items: readonly WorkspaceSourceSnapshotItem[];
+  omittedItems: readonly {
+    itemId: string;
+    sourceKind: "symbol" | "asset-placement";
+    sourceOrder: number;
+    paintOrder: number;
+    reason: "not-in-first-slice";
+  }[];
+  v2Context?: {
+    zOrder: readonly string[];
+    groups: readonly InputCanvasGroupV2[];
+    groupMemberships: readonly InputGroupMembershipV2[];
+    sourceRegions: readonly InputSourceRegionV2[];
+    spatialRelationships: readonly InputSpatialRelationshipV2[];
+    provenance: readonly InputProvenanceRecordV2[];
+  };
+};
+
+type WorkspaceSourceSnapshotBase = {
+  sourceRef: { kind: "canvas-item"; itemId: string };
+  sourceOrder: number;
+  paintOrder: number;
+  sequence: number;
+  createdAt: string;
+};
+
+type WorkspaceTextSourceSnapshot = WorkspaceSourceSnapshotBase & {
+  kind: "text-source";
+  payload: {
+    text: string;
+    mathMode?: "plain" | "latex";
+    position: { x: number; y: number };
+    fontSize?: number;
+    color?: string;
+    rotationDeg?: number;
+  };
+};
+
+type WorkspaceStrokeSourceSnapshot = WorkspaceSourceSnapshotBase & {
+  kind: "stroke-source";
+  payload: {
+    points: readonly InputStrokePoint[];
+    pointer: "touch" | "pen" | "mouse" | "unknown";
+    color: string;
+    width: number;
+    erased?: boolean;
+  };
+};
+
+type WorkspaceSourceSnapshotItem =
+  | WorkspaceTextSourceSnapshot
+  | WorkspaceStrokeSourceSnapshot;
+
+type WorkspaceEvidenceSnapshotResult =
+  | {
+      ok: true;
+      snapshot: WorkspaceEvidenceSnapshot;
+      issues: readonly InputWorkspaceValidationIssue[];
+    }
+  | {
+      ok: false;
+      issues: readonly InputWorkspaceValidationIssue[];
+    };
+```
+
+این قطعه قرارداد مفهومی است: importها و نام دقیق typeها باید هنگام پیاده‌سازی با exportهای واقعی فایل‌های `schema.ts` و `schema-v2.ts` تطبیق داده شوند. `InputWorkspaceValidationIssue` در V1/V2 هم‌اکنون تعریف شده و استفاده از همان issue shape ترجیح دارد.
+
+### 18.3 اعتبارسنجی و dispatch نسخه
+
+ترتیب اجرای تابع باید دقیقاً چنین باشد:
+
+1. اگر ورودی object نیست، خروجی `ok: false` با issue کد `INVALID_DOCUMENT`.
+2. اگر `schemaVersion === 1`، فقط `validateInputWorkspaceDocument(value)` اجرا شود.
+3. اگر `schemaVersion === 2`، فقط `validateInputWorkspaceDocumentV2(value)` اجرا شود.
+4. برای هر نسخهٔ ناشناخته، issue با کد `UNSUPPORTED_SCHEMA_VERSION` برگردد.
+5. اگر هر issue با severity برابر `error` وجود داشت، snapshot ساخته نشود.
+6. اگر خطای اعتبارسنجی وجود نداشت، تبدیل انجام شود و warningهای احتمالی در `issues` نتیجه حفظ شوند.
+
+نباید برای dispatch ابتدا V1 را روی V2 اجرا کرد، نباید `schemaVersion` ورودی را موقتاً بازنویسی کرد، و نباید V1 را برای ساخت snapshot به V2 مهاجرت داد. validator خود V2 از قبل invariants پایه V1 را بدون mutate کردن سند بازاستفاده می‌کند.
+
+### 18.4 ترتیب منبع و ترتیب نمایش
+
+برای هر آیتم دو index مستقل نگهداری شود:
+
+- `sourceOrder`: index آیتم در آرایهٔ اصلی `document.items`. این ترتیب برای بازتولید ترتیب منبع و خروجی قطعی حفظ می‌شود.
+- `paintOrder`: ترتیب بصری واقعی آیتم در بوم.
+
+قانون `paintOrder`:
+- V1: برابر `sourceOrder`، چون ترتیب آرایهٔ آیتم‌ها ترتیب رندر موجود است.
+- V2: index آیتم در `document.zOrder`؛ این آرایه ترتیب paint از پایین به بالا را تعیین می‌کند.
+
+آرایهٔ snapshot همچنان به ترتیب `sourceOrder` باقی می‌ماند؛ مصرف‌کننده برای نمایش یا تحلیل هم‌پوشانی می‌تواند از `paintOrder` استفاده کند. مرتب‌سازی بر اساس `sequence` مجاز نیست؛ sequence metadata ایجاد آیتم است، نه جایگزین ترتیب سند یا paint order.
+
+### 18.5 حفظ زمینهٔ V2
+
+اگر ورودی V2 باشد، `v2Context` باید تمام داده‌های زمینه‌ای V2 را با copy مستقل حفظ کند:
+- zOrder؛
+- groups و groupMemberships؛
+- sourceRegions و sourceFrameهای تصویر/PDF؛
+- spatialRelationships؛
+- provenance.
+
+این داده‌ها در نخستین برش به معنای اتصال مهندسی یا topology solver تفسیر نمی‌شوند. حفظ آن‌ها برای جلوگیری از نابودی زمینه‌ای است که در مرحله‌های بعدی تشخیص و بازبینی ممکن است اهمیت داشته باشد. هیچ بایت asset به snapshot اضافه نمی‌شود؛ فقط metadata و ارجاع‌های موجود حفظ می‌شوند.
+
+### 18.6 سیاست copy و عدم mutation
+
+- آرایهٔ `items` خروجی باید تازه باشد.
+- هر object خروجی تازه ساخته شود؛ از نگهداری reference مستقیم به item اصلی خودداری شود.
+- `position` متن و هر نقطهٔ stroke با object تازه کپی شوند.
+- آرایهٔ points نیز تازه باشد و ترتیب/تعداد نقاط ثابت بماند.
+- optional field فقط در صورت وجود در منبع کپی شود؛ مقدار پیش‌فرضی که در منبع وجود ندارد ساخته نشود.
+- رشتهٔ متن، از جمله Unicode و LaTeX، عیناً منتقل شود.
+- از JSON stringify/parse به‌عنوان deep clone استفاده نشود؛ copy صریح type-aware قابل وارسی‌تر است.
+- typeهای خروجی تا حد ممکن `readonly` باشند؛ freeze عمیق runtime در این برش الزام نیست.
+
+در حال حاضر validator پایه اجازهٔ فیلدهای اضافی ناشناخته را رد نمی‌کند؛ adapter باید فقط فیلدهای شناخته‌شدهٔ قرارداد همان نسخه را کپی کند و نباید وجود فیلد ناشناخته را به معنای تفسیر یا پشتیبانی آن فرض کند.
+
+### 18.7 omission صریح و asset metadata
+
+- برای هر symbol و asset-placement، یک `omittedItems` با شناسه، kind، sourceOrder، paintOrder و دلیل ثابت ساخته شود.
+- تعداد omittedها باید با تعداد آیتم‌های خارج از برش اول برابر باشد.
+- `sourceAssets` فقط metadata نوع `InputAssetReference` را نگه می‌دارد؛ فایل/Blob یا URL موقت تصویر/PDF وارد snapshot نمی‌شود.
+- asset-placement در این مرحله استخراج محتوا نمی‌شود؛ source region و metadata V2 صرفاً در `v2Context` باقی می‌مانند.
+
+### 18.8 شناسه، قطعی‌بودن و چرخهٔ عمر
+
+در snapshot شناسهٔ مستقل تازه برای text/stroke ساخته نمی‌شود؛ شناسهٔ اصلی آیتم در `sourceRef.itemId` کلید منبع است. کلید کامل منبع از زوج `workspaceId + inputRevisionId` و `itemId` تشکیل می‌شود. در نتیجه:
+- دو workspace می‌توانند itemId یکسان داشته باشند، بدون برخورد معنایی.
+- revision جدید، منبع snapshot جدید محسوب می‌شود؛ itemId به‌تنهایی مجوز انتقال Evidence به revision دیگر نیست.
+- برای deduplication یا persistence آینده می‌توان یک natural key نسخه‌دار تعریف کرد؛ اما در snapshot موقت نیازی به تولید hash یا UUID نیست.
+
+### 18.9 خطا و قرارداد مصرف‌کننده
+
+تابع نباید در ورودی نامعتبر بخشی از snapshot را برگرداند. نتیجه یا snapshot کاملِ معتبر است یا issueهای خطا؛ partial success در برش نخست ممنوع است. مصرف‌کننده باید:
+- فقط وقتی `ok === true` است snapshot را مصرف کند؛
+- `workspaceId` و `inputRevisionId` را به Recognition/session بعدی منتقل کند؛
+- قبل از ذخیره/مصرف نتیجهٔ Recognition، تطابق دقیق همان دو شناسه را بررسی کند؛
+- هیچ source item را صرفاً به دلیل قرار گرفتن در snapshot، تأییدشده یا دارای معنای مهندسی تلقی نکند.
+
+### 18.10 موارد خارج از قرارداد v1
+
+این snapshot نسخهٔ نخست عمداً شامل موارد زیر نیست:
+- OCR یا دست‌خط‌خوانی؛
+- symbol به‌عنوان فرضیهٔ تشخیص یا شرط مرزی؛
+- استخراج تصویر/PDF؛
+- segmentation یا تشخیص line/shape از stroke؛
+- semantic parsing متن و فرمول؛
+- ساخت Engineering Model Graph؛
+- ذخیرهٔ پایدار، export/import یا solver handoff.
+
+افزودن هر یک از این قابلیت‌ها باید در قرارداد نسخه‌دار و مرحلهٔ جداگانه انجام شود.
+
+## 19. وضعیت طراحی پس از تثبیت قرارداد Snapshot
+
+- نوع‌های منبع به قراردادهای واقعی `InputTextItem`، `InputStrokeItem` و `InputWorkspaceDocumentAny` متصل شده‌اند.
+- dispatch نسخه از validator رسمی V1/V2 استفاده می‌کند و migration ضمنی ندارد.
+- ترتیب سند و ترتیب paint از هم جدا شده‌اند.
+- زمینهٔ V2، metadata فایل‌ها و omission آیتم‌های خارج از برش حفظ/ثبت می‌شوند.
+- خروجی موقت، فقط‌خواندنی، deterministic و بدون persistence تعریف شده است.
+- هنوز هیچ فایل source یا solver تغییر نکرده و هیچ تست/build/typecheck/lint/benchmark/CI اجرا نشده است.
