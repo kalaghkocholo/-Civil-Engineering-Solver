@@ -298,6 +298,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const assetUrlCacheRef = useRef<Map<string, { blob: Blob; url: string }>>(new Map());
   const assetPreviewCacheRef = useRef<Map<string, { blob: Blob; url: string; width: number; height: number }>>(new Map());
   const assetPreviewTasksRef = useRef<Map<string, { blob: Blob; promise: Promise<void> }>>(new Map());
+  const assetPreviewQueueRef = useRef<Promise<void>>(Promise.resolve());
   const mountedRef = useRef(true);
   const [pdfPreviewAssetId, setPdfPreviewAssetId] = useState<string | null>(null);
   const [failedImagePreviewIds, setFailedImagePreviewIds] = useState<Set<string>>(new Set());
@@ -1002,7 +1003,10 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           await pending.promise;
           continue;
         }
-        const promise = (async () => {
+        const promise = assetPreviewQueueRef.current.then(async () => {
+          // Effects can overlap when the asset list changes. Serialize all preview
+          // work across effects, and skip queued assets that are no longer current.
+          if (!mountedRef.current || latestBlobsRef.current.get(id) !== blob || cache.get(id)?.blob === blob) return;
           try {
             const preview = isPdf ? await createPdfThumbnail(blob) : await createImagePreview(blob);
             if (!mountedRef.current || latestBlobsRef.current.get(id) !== blob) return;
@@ -1014,7 +1018,8 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           } catch {
             // Keep the original asset usable when preview decoding/encoding is unavailable.
           }
-        })();
+        });
+        assetPreviewQueueRef.current = promise.catch(() => undefined);
         assetPreviewTasksRef.current.set(id, { blob, promise });
         try { await promise; }
         finally {
