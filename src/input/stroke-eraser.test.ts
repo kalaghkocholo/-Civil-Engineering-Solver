@@ -13,6 +13,13 @@ describe("swept partial-stroke eraser", () => {
     expect(segments[1][segments[1].length - 1].x).toBe(100);
   });
 
+  it("updates the visible remainder as the live eraser path advances", () => {
+    const firstFrame = eraseStrokeSegments(line, [{ x: 50, y: -20 }], 5);
+    const laterFrame = eraseStrokeSegments(line, [{ x: 50, y: -20 }, { x: 50, y: 20 }], 5);
+    expect(firstFrame).toHaveLength(1);
+    expect(laterFrame).toHaveLength(2);
+  });
+
   it("preserves a stroke when the eraser does not touch it", () => {
     expect(eraseStrokeSegments(line, [{ x: 50, y: 30 }], 5)).toEqual([line]);
   });
