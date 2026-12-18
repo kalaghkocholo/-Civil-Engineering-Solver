@@ -995,3 +995,20 @@
 - ادامه کار فنی از بازبینی محدود تعاملات موبایل در `src/input/InputWorkspace.tsx` پس از اصلاح copy/rotate انجام می‌شود؛ ابتدا کد جاری main بازخوانی می‌شود، سپس فقط یک ایراد قطعی و کم‌دامنه اصلاح خواهد شد.
 
 **قواعد ثابت:** main فقط؛ بدون شاخه؛ بدون تست/build/typecheck/lint/benchmark/CI تا دستور تازه کاربر؛ بدون commit/push خارج از اصلاح محدود مجاز؛ گزارش دقیق تفکیک بازبینی ایستا از آزمون اجرایی.
+
+
+## اصلاح پاک‌سازی کادر انتخاب هنگام تبدیل لمس به pinch — 2026-12-18
+
+**محل در نقشه:** J-09 (چرخه pointer/zoom)؛ مرتبط با پایداری چنداشاره‌گری J-02.
+
+**یافته در بازبینی ایستای کد جاری:** در `handlePointerDown`، با ورود اشاره‌گر لمسی دوم، gesture جاری به pinch تبدیل می‌شود. مسیر تبدیل، Stroke، پاک‌کن، pan، drag و resize را پاک‌سازی می‌کرد، اما `marqueeRef` و `marqueePreview` را پاک نمی‌کرد. بنابراین اگر لمس اول در حالت select روی فضای خالی آغاز شده و کادر انتخاب در حال ترسیم بود، شروع pinch می‌توانست preview کادر انتخاب را به‌صورت stale باقی بگذارد.
+
+**اصلاح محدود روی main:** هنگام تبدیل gesture به pinch، `marqueeRef.current` نیز null می‌شود و stateهای `groupDragPreview` و `marqueePreview` همراه previewهای drag/resize پاک می‌شوند. منطق محاسبه pinch، zoom/pan، انتخاب آیتم‌ها، هندسه بوم و داده سند تغییر نکرده است.
+
+**فایل:** `src/input/InputWorkspace.tsx`  
+**Commit:** `fe68d556a962cd72dc5ca2af9b74dc1b7451531b`  
+**Blob SHA:** `c17caefac5ee2f755578e22fa349b307a2dc25ab`
+
+**تأیید ایستا:** فایل پس از commit دوباره از `main` خوانده شد؛ Blob SHA با خروجی commit برابر است و cleanup جدید در بلوک شروع pinch دیده می‌شود. هیچ تست، build، typecheck، lint، benchmark یا CI اجرا نشد.
+
+**آزمون نهایی پیشنهادی:** در iPhone Safari و Android Chrome، در ابزار select لمس اول را روی فضای خالی نگه دارید و با لمس دوم pinch را آغاز کنید؛ پس از زوم باید کادر انتخاب موقت ناپدید شود و هیچ انتخاب/جابه‌جایی ناخواسته‌ای commit نشود. سپس pinch عادی روی بوم و pinch پس از شروع drag آیتم جداگانه بررسی شوند.
