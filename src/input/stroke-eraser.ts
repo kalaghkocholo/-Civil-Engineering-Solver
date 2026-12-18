@@ -11,12 +11,65 @@ function distancePointToSegment(point: Point, start: Point, end: Point): number 
   return Math.hypot(point.x - (start.x + projection * dx), point.y - (start.y + projection * dy));
 }
 
-function distancePointToPath(point: Point, path: readonly Point[]): number {
-  if (path.length === 0) return Number.POSITIVE_INFINITY;
-  if (path.length === 1) return Math.hypot(point.x - path[0].x, point.y - path[0].y);
-  let nearest = Number.POSITIVE_INFINITY;
+type EraserSegment = { start: Point; end: Point };
+type EraserPathIndex = {
+  radius: number;
+  cellSize: number;
+  singlePoint?: Point;
+  buckets: Map<number, Map<number, EraserSegment[]>>;
+};
+
+const eraserPathIndexCache = new WeakMap<readonly Point[], Map<number, EraserPathIndex>>();
+
+function buildEraserPathIndex(path: readonly Point[], radius: number): EraserPathIndex {
+  const cellSize = Math.max(8, radius * 2);
+  const buckets = new Map<number, Map<number, EraserSegment[]>>();
+  const addSegment = (cellX: number, cellY: number, segment: EraserSegment) => {
+    let row = buckets.get(cellX);
+    if (!row) { row = new Map<number, EraserSegment[]>(); buckets.set(cellX, row); }
+    const cell = row.get(cellY);
+    if (cell) cell.push(segment);
+    else row.set(cellY, [segment]);
+  };
   for (let index = 1; index < path.length; index += 1) {
-    nearest = Math.min(nearest, distancePointToSegment(point, path[index - 1], path[index]));
+    const start = path[index - 1];
+    const end = path[index];
+    const segment = { start, end };
+    const minCellX = Math.floor((Math.min(start.x, end.x) - radius) / cellSize);
+    const maxCellX = Math.floor((Math.max(start.x, end.x) + radius) / cellSize);
+    const minCellY = Math.floor((Math.min(start.y, end.y) - radius) / cellSize);
+    const maxCellY = Math.floor((Math.max(start.y, end.y) + radius) / cellSize);
+    for (let cellX = minCellX; cellX <= maxCellX; cellX += 1) {
+      for (let cellY = minCellY; cellY <= maxCellY; cellY += 1) addSegment(cellX, cellY, segment);
+    }
+  }
+  return { radius, cellSize, singlePoint: path.length === 1 ? path[0] : undefined, buckets };
+}
+
+function getEraserPathIndex(path: readonly Point[], radius: number): EraserPathIndex {
+  let byRadius = eraserPathIndexCache.get(path);
+  if (!byRadius) {
+    byRadius = new Map<number, EraserPathIndex>();
+    eraserPathIndexCache.set(path, byRadius);
+  }
+  let index = byRadius.get(radius);
+  if (!index) {
+    index = buildEraserPathIndex(path, radius);
+    byRadius.set(radius, index);
+  }
+  return index;
+}
+
+function distancePointToIndexedPath(point: Point, index: EraserPathIndex): number {
+  if (index.singlePoint) return Math.hypot(point.x - index.singlePoint.x, point.y - index.singlePoint.y);
+  const cellX = Math.floor(point.x / index.cellSize);
+  const cellY = Math.floor(point.y / index.cellSize);
+  const candidates = index.buckets.get(cellX)?.get(cellY);
+  if (!candidates) return Number.POSITIVE_INFINITY;
+  let nearest = Number.POSITIVE_INFINITY;
+  for (const segment of candidates) {
+    nearest = Math.min(nearest, distancePointToSegment(point, segment.start, segment.end));
+    if (nearest <= index.radius) return nearest;
   }
   return nearest;
 }
@@ -45,6 +98,7 @@ export function eraseStrokeSegments(
   }
 
   const stepLength = Math.max(1, Math.min(4, radius * 0.35));
+  const eraserIndex = getEraserPathIndex(eraserPath, radius);
   const runs: InputStrokePoint[][] = [];
   let current: InputStrokePoint[] = [];
   let touched = false;
@@ -66,7 +120,7 @@ export function eraseStrokeSegments(
     for (let sample = 0; sample <= steps; sample += 1) {
       if (index > 1 && sample === 0) continue;
       const point = interpolatePoint(start, end, sample / steps);
-      if (distancePointToPath(point, eraserPath) <= radius) { touched = true; finishRun(); }
+      if (distancePointToIndexedPath(point, eraserIndex) <= radius) { touched = true; finishRun(); }
       else append(point);
     }
   }
