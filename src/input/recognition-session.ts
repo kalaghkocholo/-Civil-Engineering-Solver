@@ -122,3 +122,25 @@ export function isRecognitionSourceIdentityCurrent(
   return identity.workspaceId === source.metadata.id
     && identity.inputRevisionId === source.revision.id;
 }
+
+/** Reject a late OCR/vision response if the source changed while it was running. */
+export function assertRecognitionJobStillCurrent(
+  identity: RecognitionResultSetIdentity,
+  source: InputWorkspaceDocumentAny,
+): void {
+  if (!isRecognitionSourceIdentityCurrent(identity, source)) {
+    throw new Error("نسخهٔ بوم هنگام اجرای تشخیص تغییر کرده است؛ خروجی دیررس پذیرفته نشد.");
+  }
+}
+
+/** Ensure a completed job returns results for the same source identity it received. */
+export function assertRecognitionResultSetMatchesJob(
+  candidate: unknown,
+  identity: RecognitionResultSetIdentity,
+): asserts candidate is RecognitionResultSet {
+  if (!isRecord(candidate)
+    || candidate.workspaceId !== identity.workspaceId
+    || candidate.inputRevisionId !== identity.inputRevisionId) {
+    throw new Error("خروجی تشخیص با نسخهٔ ورودی همان درخواست مطابقت ندارد.");
+  }
+}
