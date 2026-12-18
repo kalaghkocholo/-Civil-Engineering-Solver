@@ -1323,6 +1323,12 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     return canvasPointFromClient(event.clientX, event.clientY);
   }
 
+  function eraserRadiusForStroke(stroke: InputStrokeItem): number {
+    const strokeWidthCss = canvasLogicalPixelsToCss(stroke.width, canvasWidthPx, zoom);
+    const radiusCss = Math.max(12, strokeWidthCss / 2 + 4);
+    return canvasCssPixelsToLogical(radiusCss, canvasWidthPx, zoom);
+  }
+
   function getVisibleCanvasBounds() {
     const svg = svgRef.current;
     if (!svg) return undefined;
@@ -1679,11 +1685,11 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       if (liveEraserFrameRef.current !== null) cancelAnimationFrame(liveEraserFrameRef.current);
       liveEraserFrameRef.current = null;
       setLiveEraserPath([]);
-      const radius = canvasCssPixelsToLogical(12, canvasWidthPx, zoom);
       let changed = false;
       const nextItems: InputCanvasItem[] = [];
       for (const item of items) {
         if (item.kind !== "stroke") { nextItems.push(item); continue; }
+        const radius = eraserRadiusForStroke(item);
         const segments = eraseStrokeSegments(item.points, eraser.points, radius);
         if (segments.length === 1 && segments[0].length === item.points.length
           && segments[0].every((point, index) => point.x === item.points[index].x && point.y === item.points[index].y)) {
@@ -2407,7 +2413,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
               if (item.kind === "stroke") {
                 const preview = dragPreview?.itemId === item.id ? dragPreview : null;
                 const renderPoints = renderedStrokePoints.get(item.id) ?? item.points;
-                const eraserRadius = canvasCssPixelsToLogical(12, canvasWidthPx, zoom);
+                const eraserRadius = eraserRadiusForStroke(item);
                 const visibleSegments = liveEraserPath.length > 0
                   ? eraseStrokeSegments(item.points, liveEraserPath, eraserRadius)
                   : [renderPoints];
