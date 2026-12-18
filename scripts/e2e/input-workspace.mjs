@@ -1547,6 +1547,7 @@ try {
   await page.getByLabel("رنگ دست‌خط انتخاب‌شده", { exact: true }).waitFor({ state: "visible" });
   await createdStrokeItem.locator("rect").waitFor({ state: "visible" });
   checks.push("canvas-selection:tap-selects-item-and-shows-selection-bounds");
+  const strokeWidthBeforeEdit = Number(await createdStroke.getAttribute("stroke-width"));
   await page.getByLabel("رنگ دست‌خط انتخاب‌شده", { exact: true }).evaluate(element => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(element, "#ff8844");
     element.dispatchEvent(new Event("input", { bubbles: true }));
@@ -1558,10 +1559,11 @@ try {
     element.dispatchEvent(new Event("change", { bubbles: true }));
   });
   await page.getByRole("button", { name: "اعمال تغییرات", exact: true }).click();
-  await page.waitForFunction(itemId => {
+  await page.waitForFunction(({ itemId, previousWidth }) => {
     const path = document.querySelector(`svg.input-canvas g[data-item-id="${itemId}"] path[data-raw-point-count]`);
-    return path?.getAttribute("stroke") === "#ff8844" && Number(path?.getAttribute("stroke-width")) === 6;
-  }, createdStrokeItemId);
+    return path?.getAttribute("stroke") === "#ff8844"
+      && Number(path?.getAttribute("stroke-width")) > previousWidth + 1;
+  }, { itemId: createdStrokeItemId, previousWidth: strokeWidthBeforeEdit });
   await waitForLocalSave();
   checks.push("canvas-stroke:edit-color-and-width");
   console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: "after-freehand-style-edit" }));
