@@ -62,6 +62,7 @@ export type InputTextItem = InputCanvasItemBase & {
   text: string;
   fontSize?: number;
   color?: string;
+  rotationDeg?: number;
 };
 
 /** Places an imported or captured asset on the same canvas as freehand content. */
@@ -293,7 +294,8 @@ export function validateInputWorkspaceDocument(value: unknown): InputWorkspaceVa
     } else if (raw.kind === "text") {
       if (!isPoint(raw.position) || !isNonEmptyString(raw.text)
         || (raw.fontSize !== undefined && (!isFiniteNumber(raw.fontSize) || raw.fontSize <= 0))
-        || (raw.color !== undefined && !isNonEmptyString(raw.color))) {
+        || (raw.color !== undefined && !isNonEmptyString(raw.color))
+        || (raw.rotationDeg !== undefined && !isFiniteNumber(raw.rotationDeg))) {
         addIssue(issues, "INVALID_TEXT_ITEM", "Typed text requires a position and non-empty text; optional font size must be positive.", {
           itemId: isNonEmptyString(id) ? id : undefined,
         });
