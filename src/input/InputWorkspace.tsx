@@ -2512,6 +2512,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       return item.kind === "text" ? item.text.slice(0, 48)
         : item.kind === "asset-placement" ? v2Document.assets.find(asset => asset.id === item.assetId)?.fileName ?? "فایل پیوست"
         : item.kind === "stroke" ? "دست‌خط یا ترسیم"
+        : item.kind === "symbol" ? ({ "support-pinned": "تکیه‌گاه مفصلی", "support-fixed": "تکیه‌گاه گیردار", "support-roller": "تکیه‌گاه غلتکی", "load-force": "نیروی متمرکز", "load-moment": "گشتاور" }[item.symbolType])
         : "جزء ورودی";
     };
     return (
@@ -2558,6 +2559,14 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
                     transform={`rotate(${item.rotationDeg ?? 0} ${item.position.x} ${item.position.y})`}>
                     {item.text.split(/\r?\n/).map((line, index) => <tspan key={index} x={item.position.x} dy={index === 0 ? 0 : fontSize * 1.2}>{line || " "}</tspan>)}
                   </text>;
+                }
+                if (item.kind === "symbol") {
+                  const geometry = engineeringSymbolGeometry(item.symbolType, item.size.width, item.size.height);
+                  return <g key={item.id} data-v2-canvas-item={item.id}
+                    transform={`translate(${item.position.x + item.size.width / 2} ${item.position.y + item.size.height / 2}) rotate(${item.rotationDeg}) translate(${-item.size.width / 2} ${-item.size.height / 2})`}>
+                    {geometry.paths.map((path, index) => <path key={index} d={path} fill="none" stroke={item.color ?? "#e5c28a"} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />)}
+                    {geometry.circles.map((circle, index) => <circle key={index} {...circle} fill="none" stroke={item.color ?? "#e5c28a"} strokeWidth="3" />)}
+                  </g>;
                 }
                 const asset = v2Document.assets.find(candidate => candidate.id === item.assetId);
                 const imageUrl = asset ? assetPreviewUrls.get(asset.id)?.url ?? assetUrls.get(asset.id) : undefined;
@@ -2914,7 +2923,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
 
       {tool === "select" && selectedItem && (
         <section className="input-selection-panel" aria-label="ویرایش جزء انتخاب‌شده">
-          <span>{selectedItem.kind === "text" ? "متن انتخاب‌شده" : selectedItem.kind === "stroke" ? "دست‌خط یا ترسیم انتخاب‌شده" : "فایل انتخاب‌شده"}</span>
+          <span>{selectedItem.kind === "text" ? "متن انتخاب‌شده" : selectedItem.kind === "stroke" ? "دست‌خط یا ترسیم انتخاب‌شده" : selectedItem.kind === "symbol" ? "نماد مهندسی انتخاب‌شده" : "فایل انتخاب‌شده"}</span>
           {selectedItem.kind === "text" && (
             <>
               <textarea aria-label="ویرایش متن انتخاب‌شده" dir="auto" rows={3} value={textEditDraft} onChange={event => setTextEditDraft(event.target.value)} />
@@ -3028,6 +3037,21 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
                   </g>
                 </g>;
               }
+              if (item.kind === "symbol") {
+                const geometry = engineeringSymbolGeometry(item.symbolType, item.size.width, item.size.height);
+                const bounds = getSelectionBounds(item);
+                const preview = dragPreview?.itemId === item.id ? dragPreview : groupDragPreview?.itemIds.includes(item.id) ? groupDragPreview : null;
+                return <g key={item.id} data-item-id={item.id} className={selectedItemIds.includes(item.id) ? "canvas-item-selected" : ""}
+                  transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}>
+                  <g transform={`translate(${item.position.x + item.size.width / 2} ${item.position.y + item.size.height / 2}) rotate(${item.rotationDeg}) translate(${-item.size.width / 2} ${-item.size.height / 2})`}>
+                    {geometry.paths.map((path, index) => <path key={index} d={path} fill="none" stroke={item.color ?? "#e5c28a"}
+                      strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />)}
+                    {geometry.circles.map((circle, index) => <circle key={index} {...circle} fill="none" stroke={item.color ?? "#e5c28a"} strokeWidth={3} />)}
+                  </g>
+                  {selectedItemIds.includes(item.id) && <rect x={bounds.x} y={bounds.y} width={bounds.width} height={bounds.height}
+                    fill="none" stroke="#8fe0ce" strokeWidth={2 / zoom} strokeDasharray="9 6" pointerEvents="none" />}
+                </g>;
+              }
               const asset = assetById.get(item.assetId);
               if (!asset) return null;
               const url = assetUrls.get(item.assetId);
@@ -3061,7 +3085,22 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
                 <circle data-resize-handle="true" data-item-id={selectedItem.id} cx={size.width} cy={size.height} r="15" fill="#a8e8d9" stroke="#10232c" strokeWidth="4" />
               </g>;
             })()}
-            {activeStroke && <path d={strokePath(simplifyStrokeForRendering(activeStroke.points))} fill="none" stroke={activeStroke.color} strokeWidth={readableCanvasStrokeWidth(activeStroke.width, canvasWidthPx, zoom)} strokeLinecap="round" strokeLinejoin="round" />}
+            {activeStroke?.shape === "support" && (() => {
+              const xs = activeStroke.points.map(point => point.x);
+              const ys = activeStroke.points.map(point => point.y);
+              const x = Math.min(...xs);
+              const y = Math.min(...ys);
+              const width = Math.max(24, Math.max(...xs) - x);
+              const height = Math.max(24, Math.max(...ys) - y);
+              const geometry = engineeringSymbolGeometry(activeStroke.symbolType ?? "support-pinned", width, height);
+              return <g transform={`translate(${x} ${y})`} pointerEvents="none">
+                {geometry.paths.map((path, index) => <path key={index} d={path} fill="none" stroke={activeStroke.color}
+                  strokeWidth={readableCanvasStrokeWidth(activeStroke.width, canvasWidthPx, zoom)} strokeLinecap="round" strokeLinejoin="round" />)}
+                {geometry.circles.map((circle, index) => <circle key={index} {...circle} fill="none" stroke={activeStroke.color}
+                  strokeWidth={readableCanvasStrokeWidth(activeStroke.width, canvasWidthPx, zoom)} />)}
+              </g>;
+            })()}
+            {activeStroke && activeStroke.shape !== "support" && <path d={strokePath(simplifyStrokeForRendering(activeStroke.points))} fill="none" stroke={activeStroke.color} strokeWidth={readableCanvasStrokeWidth(activeStroke.width, canvasWidthPx, zoom)} strokeLinecap="round" strokeLinejoin="round" />}
             {liveEraserPath.length > 0 && (() => {
               const radius = canvasCssPixelsToLogical(12, canvasWidthPx, zoom);
               const path = liveEraserPath.map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`).join(" ");
