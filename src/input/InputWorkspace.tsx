@@ -2000,11 +2000,69 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     if (appended) scheduleLiveStrokeRender();
   }
 
+  function clearPinchPointerTracking(pointerId: number) {
+    const pinch = pinchRef.current;
+    if (!pinch || !pinch.pointerIds.includes(pointerId)) return false;
+    for (const id of pinch.pointerIds) pointerPositionsRef.current.delete(id);
+    pinchRef.current = null;
+    return true;
+  }
+
+  function discardPointerGesture(event: ReactPointerEvent<SVGSVGElement>) {
+    clearPinchPointerTracking(event.pointerId);
+    pointerPositionsRef.current.delete(event.pointerId);
+
+    if (activeStrokeRef.current?.pointerId === event.pointerId) {
+      activeStrokeRef.current = null;
+      cancelLiveStrokeFrame();
+      setLiveStroke(null);
+    }
+    if (activeEraserRef.current?.pointerId === event.pointerId) {
+      activeEraserRef.current = null;
+      if (liveEraserFrameRef.current !== null) cancelAnimationFrame(liveEraserFrameRef.current);
+      liveEraserFrameRef.current = null;
+      setLiveEraserPath([]);
+    }
+    if (panRef.current?.pointerId === event.pointerId) panRef.current = null;
+    if (dragRef.current?.pointerId === event.pointerId) {
+      dragRef.current = null;
+      setDragPreview(null);
+      setGroupDragPreview(null);
+    }
+    if (marqueeRef.current?.pointerId === event.pointerId) {
+      marqueeRef.current = null;
+      setMarqueePreview(null);
+    }
+    if (resizeRef.current?.pointerId === event.pointerId) {
+      resizeRef.current = null;
+      setResizePreview(null);
+    }
+  }
+
+  function cancelPointer(event: ReactPointerEvent<SVGSVGElement>) {
+    const active = activeStrokeRef.current;
+    if (!transitionLockRef.current.isLocked()
+      && active?.pointerId === event.pointerId
+      && active.points.length >= 2) {
+      // Preserve a meaningful partial stroke, but never synthesize an endpoint
+      // for a cancelled one-point gesture.
+      finishPointer(event);
+      return;
+    }
+    discardPointerGesture(event);
+  }
+
+  function handleLostPointerCapture(event: ReactPointerEvent<SVGSVGElement>) {
+    // Capture loss is not a successful pointer-up. Discard previews and stale
+    // pointer tracking instead of committing an in-progress gesture.
+    discardPointerGesture(event);
+  }
+
   function finishPointer(event: ReactPointerEvent<SVGSVGElement>) {
     const wasTouchPointer = pointerPositionsRef.current.has(event.pointerId);
     pointerPositionsRef.current.delete(event.pointerId);
+    const endedPinch = clearPinchPointerTracking(event.pointerId);
     if (transitionLockRef.current.isLocked()) {
-      if (pinchRef.current?.pointerIds.includes(event.pointerId)) pinchRef.current = null;
       if (activeStrokeRef.current?.pointerId === event.pointerId) {
         activeStrokeRef.current = null;
         cancelLiveStrokeFrame();
@@ -2030,10 +2088,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       }
       return;
     }
-    if (pinchRef.current?.pointerIds.includes(event.pointerId)) {
-      pinchRef.current = null;
-      return;
-    }
+    if (endedPinch) return;
     if (wasTouchPointer && activeStrokeRef.current === null && !activeEraserRef.current && !panRef.current && !dragRef.current && !resizeRef.current) {
       return;
     }
@@ -2237,15 +2292,30 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     }));
   }
   function deleteSelectedItem() {
-    if (transitionLockRef.current.isLocked() || !document || !selectedItem) return;
-    const nextItems = items.filter(item => item.id !== selectedItem.id);
-    const nextAssets = selectedItem.kind === "asset-placement"
-      ? document.assets.filter(asset => asset.id !== selectedItem.assetId)
-      : document.assets;
-    // Keep binary Blobs in memory so Undo can restore a deleted attachment.
+    if (transitionLockRef.current.isLocked() || !document) return;
+    // Include the primary selection even if it is temporarily absent from the
+    // multi-selection array.
+    const selectedIds = new Set([
+      ...selectedItemIds,
+      ...(selectedItemId ? [selectedItemId] : []),
+    ]);
+    if (selectedIds.size === 0) return;
+
+    const removedItems = items.filter(item => selectedIds.has(item.id));
+    if (removedItems.length === 0) return;
+    const nextItems = items.filter(item => !selectedIds.has(item.id));
+    const removedAssetIds = new Set(
+      removedItems.flatMap(item => item.kind === "asset-placement" ? [item.assetId] : []),
+    );
+    const nextAssets = document.assets.filter(asset =>
+      !removedAssetIds.has(asset.id)
+      || nextItems.some(item => item.kind === "asset-placement" && item.assetId === asset.id),
+    );
+
+    // Keep binary Blobs in memory so Undo can restore deleted attachments.
     revise(nextItems, nextAssets);
     setSelectedItemId(null);
-    setSelectedItemIds(current => current.filter(id => id !== selectedItem.id));
+    setSelectedItemIds([]);
     setTextEditDraft("");
   }
   function copySelectedItems() {
@@ -2649,7 +2719,8 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
                         onPointerDown={event => handleSourceRegionPointerDown(event, selectedSourceFrame.width, selectedSourceFrame.height)}
                         onPointerMove={event => handleSourceRegionPointerMove(event, selectedSourceFrame.width, selectedSourceFrame.height)}
                         onPointerUp={handleSourceRegionPointerUp}
-                        onPointerCancel={handleSourceRegionPointerUp}>
+                        onPointerCancel={handleSourceRegionPointerUp}
+                        onLostPointerCapture={handleSourceRegionPointerUp}>
                         <image href={selectedSourceImageUrl} x="0" y="0"
                           width={selectedSourceFrame.width} height={selectedSourceFrame.height}
                           preserveAspectRatio="none" />
@@ -2996,7 +3067,8 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={finishPointer}
-          onPointerCancel={finishPointer}
+          onPointerCancel={cancelPointer}
+          onLostPointerCapture={handleLostPointerCapture}
           onContextMenu={event => event.preventDefault()}
         >
           <defs>
