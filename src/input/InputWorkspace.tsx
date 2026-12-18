@@ -50,6 +50,7 @@ type ActiveStroke = {
   startedAt: number;
   pointer: InputStrokeItem["pointer"];
   width: number;
+  color: string;
   points: InputStrokeItem["points"];
 };
 
@@ -172,6 +173,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [textEditDraft, setTextEditDraft] = useState("");
   const [strokeEditColor, setStrokeEditColor] = useState("#e5f1f3");
+  const [drawColor, setDrawColor] = useState("#e5f1f3");
+  const [textColor, setTextColor] = useState("#f3d9a5");
+  const [textEditColor, setTextEditColor] = useState("#f3d9a5");
   const [strokeEditWidth, setStrokeEditWidth] = useState(3.2);
   const [textEditFontSize, setTextEditFontSize] = useState(28);
   const [textFontSizePx, setTextFontSizePx] = useState(18);
@@ -1386,7 +1390,10 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         setStrokeEditColor(selected.color);
         setStrokeEditWidth(selected.width);
       }
-      if (selected?.kind === "text") setTextEditFontSize(selected.fontSize ?? canvasCssPixelsToLogical(18, canvasWidthPx, zoom));
+      if (selected?.kind === "text") {
+        setTextEditFontSize(selected.fontSize ?? canvasCssPixelsToLogical(18, canvasWidthPx, zoom));
+        setTextEditColor(selected.color ?? "#f3d9a5");
+      }
       if (itemId && items.some(item => item.id === itemId)) {
         dragRef.current = { pointerId: event.pointerId, itemId, start: canvasPoint(event), dx: 0, dy: 0 };
         setDragPreview({ itemId, dx: 0, dy: 0 });
@@ -1418,12 +1425,13 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       startedAt,
       pointer: pointerKind(event.pointerType),
       width: canvasCssPixelsToLogical(drawWidthPx, canvasWidthPx, zoom),
+      color: drawColor,
       points: [firstPoint],
     };
     activeStrokeRef.current = active;
     setLiveStroke({
       id: active.id, kind: "stroke", sequence: nextInputCanvasItemSequence(items), createdAt: new Date().toISOString(),
-      pointer: active.pointer, color: "#e5f1f3", width: active.width, points: active.points,
+      pointer: active.pointer, color: active.color, width: active.width, points: active.points,
     });
   }
 
@@ -1625,7 +1633,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     }
     const stroke: InputStrokeItem = {
       id: active.id, kind: "stroke", sequence: nextInputCanvasItemSequence(items), createdAt: new Date().toISOString(),
-      pointer: active.pointer, color: "#e5f1f3", width: active.width,
+      pointer: active.pointer, color: active.color, width: active.width,
       points: [...active.points],
     };
     revise([...items, stroke]);
@@ -1635,7 +1643,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     if (transitionLockRef.current.isLocked() || !textAnchor || !textDraft.trim()) return;
     const textItem: InputCanvasItem = {
       id: makeId("text"), kind: "text", sequence: nextInputCanvasItemSequence(items), createdAt: new Date().toISOString(),
-      position: textAnchor, text: textDraft.trim(), fontSize: canvasCssPixelsToLogical(textFontSizePx, canvasWidthPx, zoom), color: "#f3d9a5",
+      position: textAnchor, text: textDraft.trim(), fontSize: canvasCssPixelsToLogical(textFontSizePx, canvasWidthPx, zoom), color: textColor,
     };
     revise([...items, textItem]);
     setTextDraft("");
@@ -1646,7 +1654,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   function editSelectedText() {
     if (transitionLockRef.current.isLocked() || !document || !selectedItem || selectedItem.kind !== "text" || !textEditDraft.trim()) return;
     revise(items.map(item => item.id === selectedItem.id
-      ? { ...item, text: textEditDraft.trim(), fontSize: textEditFontSize }
+      ? { ...item, text: textEditDraft.trim(), fontSize: textEditFontSize, color: /^#[0-9a-f]{6}$/i.test(textEditColor) ? textEditColor : item.color }
       : item));
   }
 
@@ -2182,9 +2190,15 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           <button onClick={() => changeZoomAt({ x: CANVAS_WIDTH / 2, y: CANVAS_HEIGHT / 2 }, clampCanvasZoom(zoom + 0.1))} title="بزرگ‌نمایی"><ZoomIn size={17} /></button>
           <button onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }} title="بازنشانی نما">۱:۱</button>
         </div>
+        {tool === "draw" && <label className="input-size-control toolbar-size-control">رنگ قلم
+          <input aria-label="رنگ قلم جدید" type="color" value={drawColor} onChange={event => setDrawColor(event.target.value)} />
+        </label>}
         {tool === "draw" && <label className="input-size-control toolbar-size-control">ضخامت قلم
           <input aria-label="ضخامت قلم" type="range" min="1" max="6" step="0.2" value={drawWidthPx} onChange={event => setDrawWidthPx(Number(event.target.value))} />
           <output>{drawWidthPx.toFixed(1)} px</output>
+        </label>}
+        {tool === "text" && <label className="input-size-control toolbar-size-control">رنگ متن
+          <input aria-label="رنگ متن جدید" type="color" value={textColor} onChange={event => setTextColor(event.target.value)} />
         </label>}
         {tool === "text" && <label className="input-size-control toolbar-size-control">اندازه متن جدید
           <input aria-label="اندازه متن جدید" type="range" min="12" max="42" step="1" value={textFontSizePx} onChange={event => setTextFontSizePx(Number(event.target.value))} />
@@ -2195,6 +2209,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       {textAnchor && (
         <div className="input-text-entry">
           <label htmlFor="input-canvas-text">متن یا مقدار موردنظر</label>
+          <label className="input-size-control">رنگ
+            <input aria-label="رنگ متن در حال درج" type="color" value={textColor} onChange={event => setTextColor(event.target.value)} />
+          </label>
           <label className="input-size-control">اندازه
             <input aria-label="اندازه متن در حال درج" type="range" min="12" max="42" step="1" value={textFontSizePx} onChange={event => setTextFontSizePx(Number(event.target.value))} />
             <output>{textFontSizePx} px</output>
@@ -2211,6 +2228,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           {selectedItem.kind === "text" && (
             <>
               <input aria-label="ویرایش متن انتخاب‌شده" dir="auto" value={textEditDraft} onChange={event => setTextEditDraft(event.target.value)} />
+              <label className="input-size-control">رنگ متن
+                <input aria-label="رنگ متن انتخاب‌شده" type="color" value={textEditColor} onChange={event => setTextEditColor(event.target.value)} />
+              </label>
               <label className="input-size-control">اندازه متن
                 <input aria-label="اندازه متن انتخاب‌شده" type="range" min="12" max="42" step="1"
                   value={Math.round(canvasLogicalPixelsToCss(textEditFontSize, canvasWidthPx, zoom))}
