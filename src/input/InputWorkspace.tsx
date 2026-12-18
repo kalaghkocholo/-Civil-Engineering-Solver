@@ -41,6 +41,7 @@ import { simplifyStrokeForRendering } from "./stroke-render";
 import { createSafeStrokePoint, isValidCoalescedStrokeSamples } from "./stroke-points";
 import { eraseStrokeSegments } from "./stroke-eraser";
 import { createImagePreview } from "./image-preview";
+import { createPdfThumbnail } from "./pdfjs-loader";
 import { canvasContentCssWidth, canvasCssPixelsToLogical, canvasLogicalPixelsToCss, readableCanvasFontSize, readableCanvasStrokeWidth } from "./canvas-sizing";
 import { beginPinch, clampCanvasZoom, updatePinch, zoomAtPoint, type PinchStart, type ViewportPoint } from "./viewport";
 
@@ -896,9 +897,10 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     const createdUrls: string[] = [];
     setAssetPreviewUrls(new Map());
     void Promise.all(Array.from(blobs.entries()).map(async ([id, blob]) => {
-      if (!blob.type.startsWith("image/")) return null;
+      const isPdf = blob.type === "application/pdf";
+      if (!blob.type.startsWith("image/") && !isPdf) return null;
       try {
-        const preview = await createImagePreview(blob);
+        const preview = isPdf ? await createPdfThumbnail(blob) : await createImagePreview(blob);
         const url = URL.createObjectURL(preview.blob);
         createdUrls.push(url);
         return [id, { url, width: preview.width, height: preview.height }] as const;
@@ -2856,21 +2858,24 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
               if (!asset) return null;
               const url = assetUrls.get(item.assetId);
               const previewAsset = assetPreviewUrls.get(item.assetId);
+              const isPdf = asset.mimeType === "application/pdf" || /\.pdf$/i.test(asset.fileName);
               const useOriginalForDetail = zoom >= 1.5;
-              const renderUrl = useOriginalForDetail ? url : previewAsset?.url ?? url;
+              const renderUrl = isPdf ? previewAsset?.url : useOriginalForDetail ? url : previewAsset?.url ?? url;
               const displaySize = resizePreview?.itemId === item.id ? resizePreview : item.size;
-              if (asset.mimeType.startsWith("image/") && renderUrl && !failedImagePreviewIds.has(item.assetId)) {
+              const canRenderImage = asset.mimeType.startsWith("image/") && renderUrl && !failedImagePreviewIds.has(item.assetId);
+              if (canRenderImage || (isPdf && renderUrl)) {
                 const preview = dragPreview?.itemId === item.id ? dragPreview : groupDragPreview?.itemIds.includes(item.id) ? groupDragPreview : null;
                 return <g key={item.id} data-item-id={item.id} className={selectedItemIds.includes(item.id) ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}><g transform={`translate(${item.position.x + displaySize.width / 2} ${item.position.y + displaySize.height / 2}) rotate(${item.rotationDeg}) translate(${-displaySize.width / 2} ${-displaySize.height / 2})`}>
                   <rect width={displaySize.width} height={displaySize.height} rx="8" fill="#192a36" stroke="#56716f" strokeWidth="2" />
                   <image href={renderUrl} onError={() => setFailedImagePreviewIds(current => new Set(current).add(item.assetId))} data-image-render-mode={useOriginalForDetail ? "original" : previewAsset ? "optimized-preview" : "original-fallback"} data-preview-width={previewAsset?.width ?? ""} data-preview-height={previewAsset?.height ?? ""} x="5" y="5" width={displaySize.width - 10} height={displaySize.height - 10} preserveAspectRatio="xMidYMid meet" />
+                  {isPdf && <text x={displaySize.width - 12} y="24" fill="#e5c28a" fontSize="15" textAnchor="end">PDF · صفحهٔ اول</text>}
                   <text x="8" y={displaySize.height + 22} fill="#9bb0bd" fontSize="16" direction={getTextDirection(asset.fileName)} unicodeBidi="plaintext" textAnchor="start">{asset.fileName}</text>
                 </g></g>;
               }
               const preview = dragPreview?.itemId === item.id ? dragPreview : groupDragPreview?.itemIds.includes(item.id) ? groupDragPreview : null;
               return <g key={item.id} data-item-id={item.id} className={selectedItemIds.includes(item.id) ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}><g transform={`translate(${item.position.x + displaySize.width / 2} ${item.position.y + displaySize.height / 2}) rotate(${item.rotationDeg}) translate(${-displaySize.width / 2} ${-displaySize.height / 2})`}>
                 <rect width={displaySize.width} height={displaySize.height} rx="8" fill="#1b2b37" stroke="#55716e" strokeWidth="2" />
-                <text x="18" y="38" fill="#a5d6ca" fontSize="22">{asset.mimeType === "application/pdf" ? "PDF DOCUMENT" : "ATTACHED FILE"}</text>
+                <text x="18" y="38" fill="#a5d6ca" fontSize="22">{isPdf ? "PDF PREVIEW UNAVAILABLE" : "ATTACHED FILE"}</text>
                 <text x="18" y="78" fill="#d5e0e5" fontSize="19" direction={getTextDirection(asset.fileName)} unicodeBidi="plaintext" textAnchor="start">{asset.fileName.slice(0, 30)}</text>
                 <text x="18" y="112" fill="#8299a7" fontSize="15" direction="rtl" unicodeBidi="plaintext" textAnchor="start">{(asset.sizeBytes / 1024).toFixed(0)} KB · ضمیمه‌شده</text>
               </g></g>;
