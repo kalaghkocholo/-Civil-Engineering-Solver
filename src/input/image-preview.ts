@@ -58,13 +58,18 @@ async function decodeWithImageElement(source: Blob): Promise<DecodedImage> {
 
 async function decodeWithAvailableBrowserApi(source: Blob): Promise<DecodedImage> {
   if (typeof createImageBitmap === "function") {
-    const bitmap = await createImageBitmap(source);
-    return {
-      image: bitmap,
-      width: bitmap.width,
-      height: bitmap.height,
-      close: () => bitmap.close(),
-    };
+    try {
+      const bitmap = await createImageBitmap(source);
+      return {
+        image: bitmap,
+        width: bitmap.width,
+        height: bitmap.height,
+        close: () => bitmap.close(),
+      };
+    } catch {
+      // Some browser decoders reject formats that the HTMLImageElement path can still display.
+      // Try the native image element before loading the larger HEIC conversion fallback.
+    }
   }
   return decodeWithImageElement(source);
 }
