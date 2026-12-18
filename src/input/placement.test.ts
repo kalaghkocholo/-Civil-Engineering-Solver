@@ -21,6 +21,19 @@ describe("freeform attachment placement", () => {
     expect(next).toEqual({ x: 710, y: 80 });
   });
 
+  it("searches free space left and above the viewport center", () => {
+    const centerOccupied = {
+      position: { x: 350, y: 200 },
+      size: { width: 300, height: 300 },
+      rotationDeg: 0,
+    };
+    expect(findNextAssetPlacement(
+      [centerOccupied],
+      { width: 200, height: 150 },
+      { left: 0, top: 0, right: 1000, bottom: 700 },
+    )).toEqual({ x: 70, y: 80 });
+  });
+
   it("returns null rather than overlapping when no canvas space remains", () => {
     const fullCanvas = { position: { x: 0, y: 0 }, size: { width: 1600, height: 1000 }, rotationDeg: 0 };
     expect(findNextAssetPlacement([fullCanvas], { width: 430, height: 300 })).toBeNull();
