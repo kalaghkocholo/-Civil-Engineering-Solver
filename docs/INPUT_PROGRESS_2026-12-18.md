@@ -1,6 +1,6 @@
 # وضعیت پیشرفت برنامه ورودی Civil
 
-تاریخ ثبت: 2026-12-18
+تاریخ ثبت: 2026-12-19
 مخزن: `kalaghkocholo/-Civil-Engineering-Solver`
 شاخه: `main`
 
@@ -53,3 +53,42 @@
 - هر بخش مستقل، قرارداد ورودی/خروجی و تست خودش را داشته باشد.
 - موفقیت تست محلی، CI و آمادگی Production سه ادعای جدا هستند و نباید با هم اشتباه شوند.
 - کاربر عمدتاً از iPhone و GitHub Codespaces/Codex کار می‌کند؛ راهنمایی‌ها باید کوتاه و مرحله‌به‌مرحله باشند.
+
+
+## ثبت پیشرفت INPUT-03 — 2026-12-19
+
+### INPUT-03 Provider capability contract
+
+**وضعیت: پیاده‌سازی منبع و تست‌ها ثبت شده؛ اجرا/تأیید runtime انجام نشده است.**
+
+فایل‌های جدید:
+- `src/input/recognition-provider-contract.ts`
+- `src/input/recognition-provider-contract.test.ts`
+
+قرارداد نسخه‌دار مستقل `CIVIL_RECOGNITION_PROVIDER_CONTRACT` نسخه 1 اضافه شد. این قرارداد شامل موارد زیر است:
+- شناسه و نسخه Provider و Adapter؛
+- حالت اجرا: local / remote / hybrid؛
+- انواع ورودی و وظایف تشخیص؛
+- سطح پشتیبانی زبان برای متن چاپی و دست‌خط به‌صورت جدا؛
+- ویژگی‌های خروجی مانند polygon، confidence، alternatives، table cells و connectivity؛
+- سیاست انتقال داده، نگهداری و منطقه پردازش؛
+- اعتبارسنجی manifest و بررسی سازگاری وظیفه با ورودی واقعی.
+
+بررسی سازگاری از ادعای قابلیت Provider فراتر نمی‌رود و کیفیت یا دقت مدل را تأیید نمی‌کند. اگر ورودی تصویر/PDF فقط metadata داشته باشد و بایت payload در request نباشد، وظایف OCR تصویری و استخراج جدول باید با `INPUT_NOT_AVAILABLE` متوقف شوند. سطح پشتیبانی زبانی `unverified` یا `experimental` هشدار می‌دهد؛ پشتیبانی `unsupported` خطا می‌دهد.
+
+### مرزهای حفظ‌شده
+- هیچ Provider واقعی یا API ابری متصل نشده است.
+- هیچ API key یا وابستگی جدیدی اضافه نشده است.
+- فایل/Blob تصویر و PDF خوانده یا ارسال نشده است.
+- Recognition Result v1 و Workspace V1/V2 تغییر نکرده‌اند.
+- UI، asset storage، Engineering Model و Solver تغییر نکرده‌اند.
+- تست‌ها فقط نوشته شده‌اند؛ اجرا نشده‌اند.
+- build، typecheck، lint، benchmark و CI اجرا نشده‌اند.
+
+### زنجیره commitهای این گام
+- `2a393e9fef755a863bda89845fee1a351ad5a0e9` — قرارداد اولیه Provider
+- `e9b055a4c0271989c6c5edcfa7cae1ee62290317` — نگاشت وظایف به ورودی لازم
+- `490c62aa5cbaebfc4b382e89dd42cc7766fddd46` — الزام اعلام modality ورودی توسط Provider
+- `cf368f7d2764133ca4310d9f905bdac000dbbd41` — تست‌های قرارداد
+
+**گام بعدی:** ممیزی دقیق Asset Storage موجود و طراحی resolver فقط‌خواندنی برای Blob/File بر اساس assetId، pageIndex و sourceRegion. تا پیش از آن، اتصال OCR تصویری نباید فعال شود.
