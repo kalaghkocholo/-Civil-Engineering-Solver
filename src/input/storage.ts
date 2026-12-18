@@ -401,6 +401,11 @@ export async function saveInputWorkspace(
  * the stored schema version and either re-saves the same revision or is a
  * direct child of the currently stored revision.
  */
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const isFiniteNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value);
+
 type StoredWorkspaceRevisionMetadata = {
   schemaVersion: number;
   revision: { id: string; number: number };
