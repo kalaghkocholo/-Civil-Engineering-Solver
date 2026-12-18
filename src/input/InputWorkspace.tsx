@@ -1691,21 +1691,11 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     }
     input.value = "";
     if (!document || files.length === 0) return;
-    const latestDocument = latestDocumentRef.current;
-    if (!latestDocument || latestDocument.schemaVersion !== 1) return;
-    const nextAssets = [...latestDocument.assets];
-    const nextItems = [...latestDocument.items];
-    const nextBlobs = new Map(latestBlobsRef.current);
+    const importWorkspaceId = latestDocumentRef.current?.metadata.id ?? null;
+    const preparedAssets: Array<{ asset: InputAssetReference; blob: Blob; size: { width: number; height: number } }> = [];
     for (const { file, blob } of files) {
       const isImage = file.type.startsWith("image/");
       const size = isImage ? { width: 430, height: 300 } : { width: 310, height: 390 };
-      const occupiedPlacements = nextItems.filter((item): item is Extract<InputCanvasItem, { kind: "asset-placement" }> =>
-        item.kind === "asset-placement");
-      const position = findNextAssetPlacement(occupiedPlacements, size);
-      if (!position) {
-        fileErrors.push(`برای فایل «${file.name}» فضای خالی کافی روی بوم نیست؛ فایل اضافه نشد. جابه‌جا یا حذف‌کردن یک پیوست، فضای لازم را آزاد می‌کند.`);
-        continue;
-      }
       const id = makeId("asset");
       const createdAt = new Date().toISOString();
       const asset: InputAssetReference = {
@@ -1723,11 +1713,32 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           bitmap.close();
         } catch { /* The original image remains attached even when dimensions cannot be read. */ }
       }
+      preparedAssets.push({ asset, blob, size });
+    }
+    // Read the latest editor snapshot after every asynchronous decode. Drawing
+    // performed while createImageBitmap is pending must remain in the document.
+    const latestDocument = latestDocumentRef.current;
+    if (!latestDocument || latestDocument.schemaVersion !== 1) return;
+    if (latestDocument.metadata.id !== importWorkspaceId) {
+      setError("فضای ورودی هنگام افزودن فایل تغییر کرد؛ فایل‌ها به فضای دیگری منتقل نشدند.");
+      return;
+    }
+    const nextAssets = [...latestDocument.assets];
+    const nextItems = [...latestDocument.items];
+    const nextBlobs = new Map(latestBlobsRef.current);
+    for (const { asset, blob, size } of preparedAssets) {
+      const occupiedPlacements = nextItems.filter((item): item is Extract<InputCanvasItem, { kind: "asset-placement" }> =>
+        item.kind === "asset-placement");
+      const position = findNextAssetPlacement(occupiedPlacements, size);
+      if (!position) {
+        fileErrors.push(`برای فایل «${asset.fileName}» فضای خالی کافی روی بوم نیست؛ فایل اضافه نشد. جابه‌جا یا حذف‌کردن یک پیوست، فضای لازم را آزاد می‌کند.`);
+        continue;
+      }
       nextAssets.push(asset);
-      nextBlobs.set(id, blob);
+      nextBlobs.set(asset.id, blob);
       nextItems.push({
         id: makeId("placement"), kind: "asset-placement", sequence: nextInputCanvasItemSequence(nextItems),
-        createdAt, assetId: id, position, size, rotationDeg: 0,
+        createdAt: asset.createdAt, assetId: asset.id, position, size, rotationDeg: 0,
       });
     }
     commitBlobs(nextBlobs);
