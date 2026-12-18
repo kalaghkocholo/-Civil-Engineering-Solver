@@ -407,3 +407,62 @@ Issueها با الگوی فعلی مخزن `code`، `severity` و `message` د�
 3. rangeهای stroke موجود احتمالاً end-inclusive هستند؛ باید در مستندات خود schema شفاف شوند، ولی در این مرحله schema تغییر نمی‌کند.
 4. adapter باید برای V1 و V2 با type مشترک کار کند؛ نباید migration ضمنی ایجاد کند.
 5. این مشخصات هنوز design-only است؛ هیچ فایل source تغییر نکرده است.
+
+
+## 15. اصلاح مرز معماری: Source Snapshot با Evidence استخراج‌شده یکی نیست
+
+بازبینی هم‌زمان قرارداد پیشنهادی Evidence و Recognition یک ناسازگاری مهم را آشکار کرد که باید پیش از پیاده‌سازی رفع شود:
+
+- قرارداد پیشنهادی `EvidenceDocument` در سند `INPUT_EVIDENCE_AND_ENGINEERING_GRAPH_SCHEMA_PROPOSAL_2026-12-18.md` فیلد اجباری `recognitionResultSetId` دارد.
+- اما نخستین adapter موردنظر فقط داده‌های خام متن و stroke را از Workspace می‌خواند؛ این مرحله OCR، تشخیص دست‌خط یا استخراج معنایی انجام نمی‌دهد و به‌تنهایی RecognitionResultSet تولید نمی‌کند.
+- بنابراین نامیدن خروجی نخستین adapter به‌عنوان `EvidenceDocument` نهایی، یا پرکردن ساختگی `recognitionResultSetId`، از نظر معنایی نادرست است.
+
+### 15.1 تفکیک پیشنهادی دو مرحله
+
+**مرحله A — Workspace Evidence Snapshot (موقت و فقط‌خواندنی)**
+
+یک ساختار داخلی و غیرماندگار، متصل به `workspaceId + inputRevisionId`، برای دسترسی کنترل‌شده به محتوای خام ایجاد شود. این snapshot:
+- برای هر text item محتوای عیناً ذخیره‌شده و metadata منبع را ارائه می‌کند.
+- برای هر stroke item تمام نقاط و metadata خام را ارائه می‌کند.
+- source referenceهای قابل حل به Workspace اصلی را نگه می‌دارد.
+- وضعیت اختیاری `erased` را حفظ می‌کند؛ آن را نه حذف می‌کند و نه فعال/قابل‌مصرف فرض می‌کند.
+- هیچ OCR، tokenization، تفسیر عدد/واحد، تشخیص شکل یا معنای سازه‌ای انجام نمی‌دهد.
+- در برش نخست در حافظه می‌ماند و پایگاه داده یا فرمت export جدید نمی‌سازد.
+
+این snapshot «Evidence استخراج‌شده» نیست؛ صرفاً نمایی تایپ‌شده و امن از منبع خام برای مصرف‌کنندهٔ بعدی است. اگر Recognition schema بتواند مستقیماً با ارجاع‌های `canvas-item`، `text-range` و `stroke-range` به Workspace متصل شود، نباید payload خام را بی‌دلیل دوباره کپی کرد.
+
+**مرحله B — Extracted Evidence Document (پس از Recognition)**
+
+فقط وقتی یک RecognitionResultSet معتبر و مقید به همان workspace/revision موجود باشد، مرحلهٔ استخراج می‌تواند EvidenceDocument پیشنهادی را بسازد و `recognitionResultSetId` واقعی را ثبت کند. هر متن OCR، token، خط، نقطه، نماد یا جدول باید به منبع دقیق و عملیات استخراج پیوند داشته باشد.
+
+اگر در آینده لازم شد Evidence مستقل از Recognition نیز ذخیره شود، باید یک قرارداد جداگانه با هویت و چرخهٔ عمر روشن طراحی شود؛ نباید فیلد اجباری Recognition را با شناسهٔ ساختگی دور زد یا آن را بدون تصمیم versioning اختیاری کرد.
+
+### 15.2 اثر بر نخستین vertical slice
+
+ترتیب اصلاح‌شده:
+1. اعتبارسنجی سند Workspace V1/V2 و ساخت snapshot فقط‌خواندنی در حافظه.
+2. نگاشت text/stroke به رکوردهای source snapshot با ارجاع مستقیم به آیتم اصلی.
+3. امکان مصرف snapshot توسط recognition provider یا مسیر ورود دستی RecognitionResultSet.
+4. اعتبارسنجی RecognitionResultSet نسبت به همان revision.
+5. ساخت EvidenceDocument مشتق‌شده فقط در مرحله‌ای که RecognitionResultSet واقعی در دسترس است.
+
+در نتیجه، «یک رکورد برای هر text/stroke» در بخش 13.8 به رکوردهای **source snapshot** اشاره دارد، نه به فرضیهٔ تشخیص یا Evidence استخراج‌شده. این اصلاح مانع از آن می‌شود که کپی دادهٔ خام به‌اشتباه به‌عنوان OCR یا semantic extraction گزارش شود.
+
+## 16. نتایج بازرسی تکمیلی رفتار Stroke و rangeها
+
+بازبینی مسیر پاک‌کن و validatorها، تصمیم‌های بخش‌های 13 و 14 را دقیق‌تر می‌کند:
+
+- نوع `InputStrokeItem` فیلد اختیاری `erased?: boolean` دارد؛ اما مسیر فعلی پاک‌کن در `InputWorkspace.tsx` عمدتاً با `eraseStrokeSegments` نقاط را حذف/قطعه‌قطعه می‌کند و strokeهای کاملاً پاک‌شده را از آرایهٔ آیتم‌ها کنار می‌گذارد. پس وجود فیلد `erased` به‌تنهایی به معنای آن نیست که UI فعلی همهٔ strokeهای پاک‌شده را به شکل tombstone نگه می‌دارد.
+- اگر آیتمی با `erased: true` از دادهٔ ورودی دیده شد، snapshot باید همان مقدار را حفظ کند و تفسیر فعال/غیرفعال را به مصرف‌کننده واگذار کند. adapter نباید فیلد را حذف یا مقدار آن را تغییر دهد.
+- validator فعلی `text-range` شرط `endChar <= text.length` و `endChar > startChar` دارد؛ پس بازه نیمه‌باز `[startChar, endChar)` است.
+- validator فعلی `stroke-range` شرط `endPointIndex < points.length` و `endPointIndex > startPointIndex` دارد؛ پس اندیس انتهایی یک نقطهٔ معتبر و شامل‌شده است. ارجاع به کل `canvas-item` همچنان انتخاب ساده‌تر و کم‌خطاتر برای برش نخست است.
+
+این موارد از بازرسی ایستای کد به دست آمده‌اند؛ هیچ آزمون یا اجرای UI برای تأیید runtime انجام نشده است.
+
+## 17. وضعیت پس از این بازبینی
+
+- مرز بین دادهٔ خام Workspace، Recognition hypothesis و Extracted Evidence روشن‌تر شد.
+- نخستین adapter به‌عنوان snapshot موقت و فقط‌خواندنی تعریف می‌شود، نه تولیدکنندهٔ Recognition یا OCR.
+- قرارداد Evidence نهایی همچنان به RecognitionResultSet واقعی و revision دقیق آن وابسته می‌ماند.
+- هیچ schema موجود، کد محصول، solver، دادهٔ کاربر یا فایل binary تغییر نکرده است.
+- هیچ تست، build، typecheck، lint، benchmark یا CI اجرا نشده است.
