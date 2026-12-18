@@ -956,13 +956,16 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     })();
   }, [blobs]);
 
-  useEffect(() => () => {
-    mountedRef.current = false;
-    for (const cached of assetUrlCacheRef.current.values()) URL.revokeObjectURL(cached.url);
-    for (const cached of assetPreviewCacheRef.current.values()) URL.revokeObjectURL(cached.url);
-    assetUrlCacheRef.current.clear();
-    assetPreviewCacheRef.current.clear();
-    assetPreviewTasksRef.current.clear();
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      for (const cached of assetUrlCacheRef.current.values()) URL.revokeObjectURL(cached.url);
+      for (const cached of assetPreviewCacheRef.current.values()) URL.revokeObjectURL(cached.url);
+      assetUrlCacheRef.current.clear();
+      assetPreviewCacheRef.current.clear();
+      assetPreviewTasksRef.current.clear();
+    };
   }, []);
 
   useEffect(() => {
