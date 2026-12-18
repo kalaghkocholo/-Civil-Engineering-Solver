@@ -266,6 +266,15 @@ export function inspectRecognitionProviderCompatibility(
     }
 
     const requiredInputs = requiredInputsByTask[task];
+    if (!requiredInputs.some(input => capabilities.inputKinds.includes(input))) {
+      issues.push({
+        code: "TASK_NOT_SUPPORTED",
+        severity: "error",
+        task,
+        message: `Provider does not declare an input modality required for task: ${task}.`,
+      });
+      continue;
+    }
     if (!requiredInputs.some(input => availableInputs.has(input))) {
       const needsAssetBytes = requiredInputs.includes("raster-image") || requiredInputs.includes("pdf-page");
       issues.push({
