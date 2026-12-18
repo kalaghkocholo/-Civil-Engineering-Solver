@@ -118,13 +118,17 @@ function moveCanvasItem(item: InputCanvasItem, dx: number, dy: number): InputCan
 
 function getSelectionBounds(item: InputCanvasItem): { x: number; y: number; width: number; height: number } {
   if (item.kind === "stroke") {
-    const xs = item.points.map(point => point.x);
-    const ys = item.points.map(point => point.y);
+    let minX = Number.POSITIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    for (const point of item.points) {
+      minX = Math.min(minX, point.x);
+      minY = Math.min(minY, point.y);
+      maxX = Math.max(maxX, point.x);
+      maxY = Math.max(maxY, point.y);
+    }
     const padding = Math.max(7, item.width / 2 + 4);
-    const minX = Math.min(...xs);
-    const minY = Math.min(...ys);
-    const maxX = Math.max(...xs);
-    const maxY = Math.max(...ys);
     return { x: minX - padding, y: minY - padding, width: Math.max(1, maxX - minX) + padding * 2, height: Math.max(1, maxY - minY) + padding * 2 };
   }
   if (item.kind === "text") {
@@ -2069,7 +2073,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           <button className={tool === "draw" ? "selected" : ""} onClick={() => setTool("draw")} title="قلم آزاد"><PenLine size={17} /><span>قلم</span></button>
           <button className={tool === "erase" ? "selected" : ""} onClick={() => setTool("erase")} title="پاک‌کن تکه‌ای"><Eraser size={17} /><span>پاک‌کن</span></button>
           <button className={tool === "text" ? "selected" : ""} onClick={() => setTool("text")} title="افزودن متن"><Type size={17} /><span>متن</span></button>
-          <button className={tool === "select" ? "selected" : ""} onClick={() => setTool("select")} title="انتخاب و جابه‌جایی جزء"><MousePointer2 size={17} /><span>انتخاب</span></button>
+          <button data-testid="input-tool-select" aria-pressed={tool === "select"} className={tool === "select" ? "selected" : ""} onClick={() => setTool("select")} title="انتخاب، ویرایش و جابه‌جایی جزء"><MousePointer2 size={17} /><span>انتخابگر</span></button>
           <button className={tool === "pan" ? "selected" : ""} onClick={() => setTool("pan")} title="جابجایی صفحه"><Move size={17} /><span>صفحه</span></button>
         </div>
         <div className="input-tool-group">
@@ -2135,7 +2139,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       )}
 
       <section className="input-canvas-shell">
-        <div className={`input-canvas-hint tool-${tool}`}>{tool === "draw" ? "برای نوشتن و رسم بکشید؛ با دو انگشت بزرگ‌نمایی کنید" : tool === "text" ? "محل قرارگیری متن را روی صفحه انتخاب کنید" : tool === "select" ? "برای جابه‌جایی، یک نوشته، خط یا فایل را بکشید" : tool === "erase" ? "روی بخش‌هایی از خطوط بکشید تا فقط همان قسمت‌ها پاک شوند" : "صفحه را بکشید تا جابجا شود"}</div>
+        <div className={`input-canvas-hint tool-${tool}`}>{tool === "draw" ? "برای نوشتن و رسم بکشید؛ با دو انگشت بزرگ‌نمایی کنید" : tool === "text" ? "محل قرارگیری متن را روی صفحه انتخاب کنید" : tool === "select" ? "برای انتخاب، روی خط، نوشته یا فایل ضربه بزنید؛ برای جابه‌جایی آن را بکشید" : tool === "erase" ? "بخش‌های خط هنگام حرکت پاک‌کن، همان لحظه محو می‌شوند" : "صفحه را بکشید تا جابجا شود"}</div>
         <svg
           ref={svgRef}
           className="input-canvas"
