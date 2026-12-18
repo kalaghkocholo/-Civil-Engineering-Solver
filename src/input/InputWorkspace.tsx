@@ -45,6 +45,7 @@ import { beginPinch, clampCanvasZoom, updatePinch, zoomAtPoint, type PinchStart,
 type Tool = "draw" | "text" | "select" | "pan" | "erase";
 type ActiveEraser = { pointerId: number; points: Array<{ x: number; y: number }> };
 type ActiveStroke = {
+  pointerId: number;
   id: string;
   startedAt: number;
   pointer: InputStrokeItem["pointer"];
@@ -1271,6 +1272,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
 
   function handlePointerDown(event: ReactPointerEvent<SVGSVGElement>) {
     if (transitionLockRef.current.isLocked() || !document) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    // Ignore touch/palm input while a pen stroke is active; it must not replace the pen.
+    if (event.pointerType === "touch" && activeStrokeRef.current?.pointer === "pen") return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     if (event.pointerType === "touch") {
@@ -1363,6 +1367,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     }, startedAt, 0);
     if (!firstPoint) return;
     const active: ActiveStroke = {
+      pointerId: event.pointerId,
       id: makeId("stroke"),
       startedAt,
       pointer: pointerKind(event.pointerType),
@@ -1441,7 +1446,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       return;
     }
     const active = activeStrokeRef.current;
-    if (!active) return;
+    if (!active || active.pointerId !== event.pointerId) return;
     const coalescedSamples = typeof event.nativeEvent.getCoalescedEvents === "function"
       ? event.nativeEvent.getCoalescedEvents()
       : [];
@@ -1542,7 +1547,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       return;
     }
     const active = activeStrokeRef.current;
-    if (!active) return;
+    if (!active || active.pointerId !== event.pointerId) return;
     cancelLiveStrokeFrame();
     activeStrokeRef.current = null;
     setLiveStroke(null);
