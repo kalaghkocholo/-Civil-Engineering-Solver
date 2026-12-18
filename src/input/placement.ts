@@ -59,11 +59,13 @@ export function findNextAssetPlacement(
   }
 
   const occupiedBounds = occupied.map(boundsOf);
+  // Search from the first position inside the visible area rather than
+  // from its center, so free space above or left of the center is considered.
   const startX = visibleBounds
-    ? Math.max(LEFT_MARGIN, (visibleBounds.left + visibleBounds.right - size.width) / 2)
+    ? Math.max(LEFT_MARGIN, visibleBounds.left + EDGE_MARGIN)
     : LEFT_MARGIN;
   const startY = visibleBounds
-    ? Math.max(TOP_MARGIN, (visibleBounds.top + visibleBounds.bottom - size.height) / 2)
+    ? Math.max(TOP_MARGIN, visibleBounds.top + EDGE_MARGIN)
     : TOP_MARGIN;
   const maxX = Math.min(CANVAS_WIDTH - size.width - EDGE_MARGIN,
     visibleBounds ? visibleBounds.right - size.width - EDGE_MARGIN : CANVAS_WIDTH - size.width - EDGE_MARGIN);
