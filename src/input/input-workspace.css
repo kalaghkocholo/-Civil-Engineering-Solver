@@ -267,3 +267,25 @@
 
 .input-v2-canvas-section{margin:12px 0;padding:14px;background:#172832;border:1px solid #354d59;border-radius:8px}
 .input-v2-canvas{display:block;width:100%;height:auto;max-height:70vh;background:#111d27;border:1px solid #3b505c;border-radius:6px;touch-action:pan-y}
+
+
+/* Revision-scoped recognition hypotheses: review only, never solver approval. */
+.input-recognition-panel{margin:12px 14px;padding:12px 14px;border:1px solid #3b5961;border-radius:9px;background:#142630;color:#dce9ec}
+.input-recognition-panel>summary{cursor:pointer;color:#a8d7cb;font-size:12px;font-weight:650}
+.input-recognition-panel>p{color:#a9bdc5;font-size:10px;line-height:1.8}
+.input-recognition-json-label{display:block;margin:10px 0 5px;color:#b8d2d2;font-size:10px}
+.input-recognition-panel textarea{display:block;width:100%;box-sizing:border-box;min-height:110px;padding:10px;border:1px solid #425d68;border-radius:6px;background:#0d1b24;color:#e3edf0;font:11px/1.6 ui-monospace,monospace;resize:vertical}
+.input-recognition-panel>button,.input-recognition-review-actions button{margin:8px 0;padding:8px 11px;border:1px solid #527f73;border-radius:6px;background:#21483f;color:#e0f2ec;font:inherit;font-size:10px;cursor:pointer}
+.input-recognition-panel button:disabled{opacity:.45;cursor:not-allowed}
+.input-recognition-error{color:#ffb7a9!important}
+.input-recognition-status{color:#a9ddc9!important}
+.input-recognition-meta{display:flex;flex-direction:column;gap:4px;padding:10px 0;border-bottom:1px solid #354d58;color:#a9bdc5;font-size:10px}
+.input-recognition-meta strong{color:#dce9ec}
+.input-recognition-hypothesis{margin:10px 0;padding:11px;border:1px solid #354d58;border-radius:7px;background:#10212a}
+.input-recognition-hypothesis>div:first-child{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;color:#dce9ec;font-size:10px}
+.input-recognition-hypothesis>div:first-child span{color:#a9bdc5}
+.input-recognition-hypothesis pre{max-height:180px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:8px;border-radius:5px;background:#0b1820;color:#d5e5e9;font:10px/1.6 ui-monospace,monospace}
+.input-recognition-hypothesis ul{padding-right:18px;color:#9eb8c1;font-size:9px;line-height:1.8}
+.input-recognition-review-actions{display:flex;flex-wrap:wrap;gap:7px}
+.input-recognition-review-actions button{margin:2px 0}
+@media(max-width:600px){.input-recognition-panel{margin:10px;padding:10px}.input-recognition-review-actions button{flex:1}}
