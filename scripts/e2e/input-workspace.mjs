@@ -517,7 +517,7 @@ try {
   assert.equal(v2BeforeEdit.assetText, "original-source-bytes");
   checks.push("storage:v2-native-load-does-not-migrate-or-rewrite-original-blob");
 
-  await v2Page.getByRole("button", { name: "بردن compatibility-text به جلو" }).click();
+  await v2Page.getByRole("button", { name: "بردن legacy item remains readable به جلو" }).click();
   await v2Page.locator(".input-save-state.saved").waitFor({ state: "visible", timeout: 15000 });
   await v2Page.waitForFunction(async () => {
     const db = await new Promise((resolve, reject) => {
