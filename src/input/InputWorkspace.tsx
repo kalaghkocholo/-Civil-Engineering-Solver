@@ -1716,8 +1716,11 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         setLiveStroke(null);
         panRef.current = null;
         dragRef.current = null;
+        marqueeRef.current = null;
         resizeRef.current = null;
         setDragPreview(null);
+        setGroupDragPreview(null);
+        setMarqueePreview(null);
         setResizePreview(null);
         return;
       }
