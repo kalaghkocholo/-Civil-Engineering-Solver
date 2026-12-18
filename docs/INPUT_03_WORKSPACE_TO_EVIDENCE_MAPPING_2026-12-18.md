@@ -659,3 +659,68 @@ type WorkspaceEvidenceSnapshotResult =
 - زمینهٔ V2، metadata فایل‌ها و omission آیتم‌های خارج از برش حفظ/ثبت می‌شوند.
 - خروجی موقت، فقط‌خواندنی، deterministic و بدون persistence تعریف شده است.
 - هنوز هیچ فایل source یا solver تغییر نکرده و هیچ تست/build/typecheck/lint/benchmark/CI اجرا نشده است.
+
+## 20. مرز اتصال Snapshot به Recognition فعلی
+
+بازبینی مستقیم `recognition-session.ts`، `recognition-storage.ts` و `RecognitionReviewPanel.tsx` نشان می‌دهد که پروژه از قبل ابزارهای لازم برای کنترل هویت revision را دارد؛ اما هنوز provider زنده‌ای که Snapshot را مصرف کند در این مسیر دیده نمی‌شود.
+
+### 20.1 قابلیت‌های موجود که باید بازاستفاده شوند
+
+- `getRecognitionSourceIdentity(source)`: زوج دقیق `workspaceId + inputRevisionId` را می‌سازد.
+- `isRecognitionSourceIdentityCurrent(identity, source)`: بررسی می‌کند کار async هنوز به همان سند/نسخه تعلق دارد.
+- `assertRecognitionJobStillCurrent(identity, source)`: خروجی دیررس را پس از تغییر Workspace رد می‌کند.
+- `assertRecognitionResultSetMatchesJob(candidate, identity)`: اطمینان می‌دهد خروجی موتور با هویت درخواست منطبق است.
+- `inspectRecognitionResultSetForSource(candidate, source)` و `validateRecognitionResultSet`: ساختار و evidence referenceها را نسبت به سند واقعی بررسی می‌کنند.
+- `saveRecognitionResultSetForSource`: فقط RecognitionResultSet معتبر همان revision را در sidecar مستقل ذخیره می‌کند.
+
+### 20.2 جریان اتصال آینده
+
+وقتی در مرحله‌ای جداگانه provider تشخیص مجاز و پیاده‌سازی شد، جریان باید چنین باشد:
+
+1. از Workspace فعلی یک `WorkspaceEvidenceSnapshot` معتبر بساز.
+2. با `getRecognitionSourceIdentity(source)` هویت درخواست را ثبت کن.
+3. فقط snapshot و تنظیمات مجاز همان provider را ارسال کن؛ نه سند mutable یا Blobهای Workspace.
+4. پس از پایان پاسخ async، با `assertRecognitionJobStillCurrent(identity, currentSource)` مطمئن شو سند عوض نشده است.
+5. با `assertRecognitionResultSetMatchesJob(rawResult, identity)` انطباق خروجی با درخواست را بررسی کن.
+6. خروجی را با `validateRecognitionResultSet(rawResult, currentSource)` اعتبارسنجی کن؛ هیچ error نباید باقی بماند.
+7. فرضیه‌ها را برای بازبینی کاربر نمایش بده؛ هیچ فرضیه‌ای صرفاً به‌خاطر confidence یا پاسخ provider خودکار confirmed نشود.
+8. ذخیرهٔ Recognition فقط پس از انطباق و اعتبارسنجی، با مسیر ذخیرهٔ فعلی و به‌عنوان sidecar مستقل انجام شود.
+
+اگر Workspace حین کار عوض شد، نتیجه باید رد شود؛ نه اینکه به revision جدید rebind شود. این کنترل حتی اگر provider درخواست cancellation پشتیبانی کند باز هم الزامی است، چون cancellation به‌تنهایی تضمین نمی‌کند هیچ پاسخ دیررسی تحویل نشود.
+
+### 20.3 قرارداد evidence reference
+
+RecognitionResultSet باید همچنان به آیتم اصلی Workspace ارجاع دهد، نه به شناسهٔ موقتی Snapshot:
+- متن تایپ‌شده: `canvas-item` یا `text-range` با همان item ID اصلی.
+- stroke خام: `canvas-item` یا `stroke-range` با همان item ID اصلی.
+- source itemهای خارج از برش اول: provider حق ندارد برای آن‌ها evidence ساختگی بسازد؛ ارجاع asset فقط وقتی معتبر است که خود asset در Workspace وجود داشته باشد و واقعاً در ورودی provider بوده باشد.
+
+Snapshot منبع انتقال داده به provider است؛ Recognition reference همچنان باید در سند اصلی قابل حل باشد. schema فعلی Recognition همین قاعده را با `evidenceExists` اعمال می‌کند و نباید تغییر کند.
+
+### 20.4 وضعیت فعلی UI و persistence
+
+- `RecognitionReviewPanel` فعلی JSON تولیدشده توسط یک موتور خارجی را وارد می‌کند؛ provider یا OCR زنده را اجرا نمی‌کند.
+- پنل نتیجه را فقط پس از parse/validation نسبت به `source` می‌پذیرد.
+- بازبینی‌ها در sidecar IndexedDB با کلید مرکب workspace/revision ذخیره می‌شوند.
+- Snapshot پیشنهادی هیچ persistence یا database version جدیدی لازم ندارد.
+- افزودن provider به UI، اجرای خودکار recognition یا ذخیرهٔ Evidence، کارهای جداگانه‌اند و از این قرارداد مجوز ضمنی نمی‌گیرند.
+
+### 20.5 عدم اختلاط سه وضعیت
+
+این سه سطح باید مستقل بمانند:
+1. `RecognitionReviewState.confirmed`: کاربر یک فرضیهٔ تشخیص را تأیید کرده است.
+2. `EngineeringModelDocument.status`: وضعیت بازبینی/اعتبارسنجی مدل مهندسی.
+3. مجوز اجرای Solver: دروازهٔ مستقل و آینده که باید به revision دقیق مدل مهندسی تأییدشده متصل باشد.
+
+هیچ مسیر مستقیمی از confirmed فرضیه به solver مجاز نیست.
+
+## 21. جمع‌بندی اتصال
+
+قرارداد Snapshot اکنون با lifecycle واقعی Recognition هماهنگ شده است:
+- هویت درخواست از helperهای موجود گرفته می‌شود.
+- خروجی async با هویت اولیه و سند جاری دوباره تطبیق داده می‌شود.
+- evidence به item ID اصلی Workspace ارجاع می‌دهد.
+- Recognition sidecar فعلی حفظ می‌شود و schema/storage آن برای Snapshot تغییر نمی‌کند.
+- تا زمان افزودن provider واقعی، پنل فعلی همچنان ورود دستی JSON باقی می‌ماند.
+
+این بخش صرفاً نتیجهٔ بازرسی ایستا و طرح اتصال است؛ provider یا UI تغییر نکرده و هیچ تست یا اجرای runtime انجام نشده است.
