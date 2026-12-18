@@ -12,6 +12,7 @@ import {
   type InputAssetReference,
   type InputCanvasItem,
   type InputStrokeItem,
+  type InputSymbolItem,
   type InputWorkspaceDocument,
 } from "./schema";
 import { inspectInputStorage, saveInputWorkspaceAny } from "./storage";
@@ -49,6 +50,7 @@ type Tool = "draw" | "line" | "ellipse" | "arrow" | "support" | "text" | "select
 type ActiveEraser = { pointerId: number; points: Array<{ x: number; y: number }> };
 type ActiveStroke = {
   pointerId: number;
+  symbolType?: InputSymbolItem["symbolType"];
   id: string;
   startedAt: number;
   pointer: InputStrokeItem["pointer"];
@@ -115,6 +117,40 @@ function createBlankWorkspace(): InputWorkspaceDocument {
 
 function strokePath(points: InputStrokeItem["points"]): string {
   return points.map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`).join(" ");
+}
+
+function engineeringSymbolGeometry(type: InputSymbolItem["symbolType"], width: number, height: number) {
+  const paths: string[] = [];
+  const circles: Array<{ cx: number; cy: number; r: number }> = [];
+  const mid = width / 2;
+  const base = height * 0.72;
+  if (type === "support-pinned" || type === "support-roller") {
+    paths.push(`M ${mid} 0 L 0 ${base} L ${width} ${base} Z`, `M 0 ${base} H ${width}`);
+    if (type === "support-roller") {
+      circles.push({ cx: width * 0.32, cy: base + height * 0.12, r: height * 0.09 },
+        { cx: width * 0.68, cy: base + height * 0.12, r: height * 0.09 });
+    }
+    const hatchY = type === "support-roller" ? base + height * 0.24 : base + height * 0.16;
+    const hatchStart = type === "support-roller" ? base + height * 0.2 : base;
+    paths.push(`M 0 ${hatchStart} L ${width * 0.14} ${hatchY}`,
+      `M ${width * 0.2} ${hatchStart} L ${width * 0.34} ${hatchY}`,
+      `M ${width * 0.4} ${hatchStart} L ${width * 0.54} ${hatchY}`,
+      `M ${width * 0.6} ${hatchStart} L ${width * 0.74} ${hatchY}`,
+      `M ${width * 0.8} ${hatchStart} L ${width} ${hatchY}`);
+  } else if (type === "support-fixed") {
+    paths.push(`M ${width * 0.28} 0 V ${height}`);
+    for (let index = 0; index < 6; index += 1) {
+      const y = index * height / 5;
+      paths.push(`M ${width * 0.28} ${y} L 0 ${y + height * 0.12}`);
+    }
+  } else if (type === "load-force") {
+    paths.push(`M ${mid} 0 V ${height * 0.72}`,
+      `M ${mid - width * 0.18} ${height * 0.5} L ${mid} ${height * 0.72} L ${mid + width * 0.18} ${height * 0.5}`);
+  } else {
+    paths.push(`M ${width * 0.22} ${height * 0.68} A ${width * 0.3} ${height * 0.3} 0 1 1 ${width * 0.72} ${height * 0.3}`,
+      `M ${width * 0.56} ${height * 0.18} L ${width * 0.76} ${height * 0.28} L ${width * 0.58} ${height * 0.4}`);
+  }
+  return { paths, circles };
 }
 
 let inputTextMeasureContext: CanvasRenderingContext2D | null | undefined;
@@ -261,6 +297,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const [pdfPreviewAssetId, setPdfPreviewAssetId] = useState<string | null>(null);
   const [failedImagePreviewIds, setFailedImagePreviewIds] = useState<Set<string>>(new Set());
   const [tool, setTool] = useState<Tool>("draw");
+  const [symbolType, setSymbolType] = useState<InputSymbolItem["symbolType"]>("support-pinned");
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
   const [clipboardItems, setClipboardItems] = useState<InputCanvasItem[]>([]);
