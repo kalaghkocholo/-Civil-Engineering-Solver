@@ -436,13 +436,29 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       return;
     }
     setBackupMessage("");
+    let backupDocument = latestDocumentRef.current ?? document;
+    let backupBlobs = latestBlobsRef.current;
+    let usedInMemoryFallback = false;
     try {
-      await flushPendingSave();
+      try {
+        await flushPendingSave();
+      } catch (saveCause) {
+        // A failed IndexedDB save must not prevent the user from exporting the
+        // latest in-memory document and its already-acquired binary assets.
+        const latestDocument = latestDocumentRef.current;
+        if (!latestDocument) throw saveCause;
+        backupDocument = latestDocument;
+        backupBlobs = latestBlobsRef.current;
+        usedInMemoryFallback = true;
+      }
+      // Refresh the snapshot after the flush in case it committed a newer revision.
+      backupDocument = latestDocumentRef.current ?? backupDocument;
+      backupBlobs = latestBlobsRef.current;
       const blobParts: Blob[] = [];
       let offset = 0;
       const assets: Array<{ id: string; offset: number; size: number; sha256: string }> = [];
-      for (const asset of document.assets) {
-        const blob = blobs.get(asset.id);
+      for (const asset of backupDocument.assets) {
+        const blob = backupBlobs.get(asset.id);
         if (!blob) throw new Error(`فایل «${asset.fileName}» برای تهیهٔ نسخهٔ پشتیبان در دسترس نیست.`);
         const sha256 = await sha256Hex(blob);
         assets.push({ id: asset.id, offset, size: blob.size, sha256 });
@@ -453,7 +469,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         format: "CIVIL_INPUT_WORKSPACE_BACKUP",
         version: 2,
         exportedAt: new Date().toISOString(),
-        document,
+        document: backupDocument,
         assets,
       };
       const headerBytes = new TextEncoder().encode(JSON.stringify(payload));
@@ -477,7 +493,10 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       anchor.download = "civil-input-workspace.civinput";
       anchor.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1500);
-      setBackupMessage("نسخهٔ پشتیبان کامل آماده شد؛ فایل civinput را در Files یا فضای امن دیگری نگهداری کنید.");
+      setError("");
+      setBackupMessage(usedInMemoryFallback
+        ? "نسخهٔ پشتیبان از آخرین داده‌های حافظهٔ جاری ساخته شد؛ ذخیرهٔ پایدار دستگاه ناموفق بود، بنابراین این فایل را در Files یا فضای امن دیگری نگهداری کنید."
+        : "نسخهٔ پشتیبان کامل آماده شد؛ فایل civinput را در Files یا فضای امن دیگری نگهداری کنید.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "تهیهٔ نسخهٔ پشتیبان انجام نشد.");
     } finally {
