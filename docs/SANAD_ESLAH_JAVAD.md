@@ -496,7 +496,7 @@
 ### PERF-05 — اعتبارسنجی مقاوم V2
 **پیشنهاد عین گزارش:** «schema-v2.ts: validateInputWorkspaceDocumentV2 بعد از validateBaseV1 روی items.map(item => item.id) و asset.mimeType.startsWith بدون بررسی نوع کار می‌کند. سند خراب (آیتم null) به‌جای فهرست خطا، استثنا می‌دهد.»
 
-**وضعیت کارایی:** PERF-01 تا PERF-04 اصلاح شدند؛ PERF-05 در کد جاری main با type guard موجود است و پس از آزمون نهایی تأیید می‌شود. هیچ تستی در مرحله تعمیر اجرا نمی‌شود و آزمون‌ها در انتهای مجموعه انجام می‌شوند.
+**وضعیت کارایی پس از بازبینی ایستای مجدد:** PERF-01، PERF-02 و PERF-04 در کد جاری تأیید شدند؛ برای PERF-03 اصلاح تکمیلی traversal شاخص مکانی روی main ثبت شد، اما آزمون هندسی/کارایی آن باقی است و شاخص هنوز برای هر آرایه جدید مسیر پیش‌نمایش دوباره ساخته می‌شود؛ PERF-05 با type guard در کد جاری پوشش داده شده است و آزمون malformed/null به مرحله نهایی موکول است. هیچ تستی در مرحله تعمیر اجرا نمی‌شود.
 
 ## اصلاح سیاست وضعیت‌ها و تقدم این الحاقیه بر متن قبلی
 
@@ -754,3 +754,37 @@
 **فایل تغییرکرده:** `public/sw.js`  
 **Commit:** `9683c8161be7000f44f53921c10e54ec5abf81d3`  
 **Blob SHA:** `16d9035ac6213f68b085ab65cb4ba28ee3e9bec5`
+
+
+---
+
+## ثبت بازبینی ایستای PERF-01 تا PERF-05 و اصلاح تکمیلی PERF-03 — 2026-12-18
+
+**مبنای بازبینی:** شاخه `main` پس از commit `9f5a21029b921804cc7968d7c68a4419243bff86`. فایل‌های اصلی مرتبط از GitHub دوباره دریافت و با محتوای جاری مقایسه شدند.
+
+### نتیجه موارد
+
+- **PERF-01 — Autosave:** در `src/input/storage.ts` تابع `assertInputWorkspaceRevisionIsCurrent` فقط envelope کوچک نسخه (schemaVersion و revision.id/number) را می‌خواند و برای preflight از stringify/parse کل سند استفاده نمی‌کند. سند ورودی در مسیر save یک بار با validator نسخه مربوط بررسی می‌شود؛ کنترل اتمیک revision در تراکنش نهایی نیز حفظ شده است. این مسیر با پیشنهاد مقایسه revision به‌جای serialize/parse کامل منطبق است. حذف کنترل اتمیک یا اعتبارسنجی ورودی برای صرفه‌جویی بیشتر مجاز نیست.
+- **PERF-02 — ساده‌سازی Stroke:** `src/input/stroke-render.ts` هم cache مبتنی بر آرایه points و هم `WeakMap` مبتنی بر هویت خود `InputStrokeItem` دارد. `InputWorkspace.tsx` از `getRenderedStrokePoints(item)` استفاده می‌کند؛ تغییر آیتم‌های دیگر باعث ساده‌سازی دوباره Strokeهای immutable نمی‌شود.
+- **PERF-03 — پاک‌کن زنده:** broad-phase مبتنی بر bounds و شاخص مکانی مسیر پاک‌کن از قبل وجود داشت؛ اما ساخت شاخص، همه خانه‌های مستطیل bounding box هر قطعه را پر می‌کرد. برای قطعه مورب بلند این کار تعداد زیادی خانه خارج از خود مسیر را نیز می‌ساخت. این قسمت با traversal سلول‌های قطع‌شده توسط قطعه (grid traversal) و گسترش محدود به خانه‌های مجاور متناسب با شعاع جایگزین شد. خروجی هندسی، نقاط خام Stroke و منطق split تغییر داده نشد. شاخص برای هر آرایه مسیر/شعاع cache می‌شود و در یک frame بین Strokeها مشترک است؛ چون preview در هر frame آرایه تازه‌ای می‌سازد، ساخت شاخص در frame بعدی تکرار می‌شود و این یک بهینه‌سازی احتمالی آینده است، نه ادعای رفع کامل تمام هزینه‌ها.
+- **PERF-04 — URL و decode تصویر:** `InputWorkspace.tsx` object URL را به ازای هر asset/blob نگه می‌دارد؛ blobهای تغییرنکرده URL خود را حفظ می‌کنند، پیش‌نمایش فقط برای blob جدید/تغییریافته ساخته می‌شود و decodeها ترتیبی‌اند، نه `Promise.all` موازی. URLهای حذف/تعویض‌شده revoke می‌شوند و URLهای باقی‌مانده هنگام unmount آزاد می‌شوند. منطق نگهداری Blob در history جدا از URL preview است و نباید با آزادسازی URL باعث از دست‌رفتن داده Undo شود.
+- **PERF-05 — اعتبارسنجی V2:** `schema-v2.ts` آیتم‌ها و assetها را با `isRecord` فیلتر می‌کند؛ دسترسی به `mimeType.startsWith` با `isNonEmptyString` محافظت شده است. بررسی‌های pixelSize/pageCount نیز پس از بررسی نوع انجام می‌شوند. اصلاح کد جدیدی لازم تشخیص داده نشد؛ آزمون ورودی null/malformed همچنان برای مرحله پایانی باقی است.
+
+### اصلاح کد PERF-03
+
+**فایل:** `src/input/stroke-eraser.ts`  
+**تغییر:** به‌جای پیمایش کل مستطیل محاط‌کننده هر قطعه، سلول‌های عبوری قطعه با traversal گام‌به‌گام شبکه پیمایش می‌شوند و سپس همسایگی محدود لازم برای شعاع پاک‌کن اضافه می‌شود.  
+**Commit:** `850b1cacf4d367d50f0fa0a611e71cb0f931970c`  
+**Blob SHA:** `91f6f7606ee7bc092f8d490cde6d6e39b745053e`
+
+### فایل‌های بازبینی‌شده و Blob SHA جاری در زمان ثبت
+
+- `src/input/storage.ts` — `09d1e7d99412b3f11299460a2073b7611526e0ee`
+- `src/input/editor-persistence.ts` — `ef90630dc0bef1ddc99e9749af0b7a4149d4eceb`
+- `src/input/stroke-render.ts` — `aa1b304591fe3190269e5fb9c41a8d35fc5fb4b3`
+- `src/input/stroke-eraser.ts` پس از اصلاح — `91f6f7606ee7bc092f8d490cde6d6e39b745053e`
+- `src/input/image-preview.ts` — `b73e8b807349446019b04e91aa57207b7081ad36`
+- `src/input/schema-v2.ts` — `fbb897909a3f77a62a6fce6c3f1707487fc7a0d6`
+- `src/input/InputWorkspace.tsx` — `3f88150a9aeee26060d69ffd0297fcf553eb3ce7`
+
+**محدودیت تأیید:** هیچ تست، build، typecheck، lint یا benchmark اجرا نشد. در نتیجه صحت مرزهای سلولی و حفظ دقیق رفتار پاک‌کن باید در مرحله نهایی با تست هندسی و آزمون کارایی تأیید شود؛ این commit صرفاً اصلاح ایستای الگوریتم است.
