@@ -2634,10 +2634,10 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           || (record.source.kind === "source-region" && record.source.id === selectedSourceRegion.id))
       : false;
     const itemLabel = (itemId: string) => {
-      const item = v2Document.items.find(candidate => candidate.id === itemId);
+      const item = v2ItemById.get(itemId);
       if (!item) return itemId;
       return item.kind === "text" ? item.text.slice(0, 48)
-        : item.kind === "asset-placement" ? v2Document.assets.find(asset => asset.id === item.assetId)?.fileName ?? "فایل پیوست"
+        : item.kind === "asset-placement" ? v2AssetById.get(item.assetId)?.fileName ?? "فایل پیوست"
         : item.kind === "stroke" ? "دست‌خط یا ترسیم"
         : item.kind === "symbol" ? ({ "support-pinned": "تکیه‌گاه مفصلی", "support-fixed": "تکیه‌گاه گیردار", "support-roller": "تکیه‌گاه غلتکی", "load-force": "نیروی متمرکز", "load-moment": "گشتاور" }[item.symbolType])
         : "جزء ورودی";
