@@ -8,6 +8,7 @@ type InputLatexSvgTextProps = {
   y: number;
   fontSize: number;
   color: string;
+  interactive?: boolean;
 };
 
 const htmlCache = new Map<string, string>();
@@ -23,6 +24,9 @@ function unwrapMathDelimiters(source: string): string {
 /** Render user-authored TeX with KaTeX's HTML-only, non-trusting renderer. */
 export function renderInputLatex(source: string): string {
   const expression = unwrapMathDelimiters(source);
+  if (expression.length > 10000) {
+    return '<span class="katex-error">فرمول بیش از حد طولانی است (حداکثر ۱۰٬۰۰۰ نویسه).</span>';
+  }
   const cached = htmlCache.get(expression);
   if (cached) return cached;
 
@@ -53,7 +57,7 @@ export function estimateInputLatexBounds(source: string, fontSize: number): { wi
   return { width, height };
 }
 
-export function InputLatexSvgText({ source, x, y, fontSize, color }: InputLatexSvgTextProps) {
+export function InputLatexSvgText({ source, x, y, fontSize, color, interactive = false }: InputLatexSvgTextProps) {
   const bounds = estimateInputLatexBounds(source, fontSize);
   return (
     <foreignObject x={x} y={y} width={bounds.width} height={bounds.height} pointerEvents="none">
@@ -66,6 +70,7 @@ export function InputLatexSvgText({ source, x, y, fontSize, color }: InputLatexS
         dangerouslySetInnerHTML={{ __html: renderInputLatex(source) }}
       />
     </foreignObject>
+    {interactive && <rect x={x} y={y} width={bounds.width} height={bounds.height} fill="transparent" pointerEvents="all" />}
   );
 }
 
