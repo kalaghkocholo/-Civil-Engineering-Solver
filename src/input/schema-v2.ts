@@ -371,7 +371,7 @@ export function parseInputWorkspaceV1Json(source: string): InputWorkspaceDocumen
 
 export function parseInputWorkspaceV2Json(source: string): InputWorkspaceDocumentV2 {
   if (new TextEncoder().encode(source).byteLength > MAX_INPUT_WORKSPACE_JSON_BYTES) {
-    throw new Error("Input workspace JSON exceeds the 20 MB limit; store binary assets separately.");
+    throw new Error("Input workspace JSON exceeds the 40 MB limit; store binary assets separately.");
   }
   let value: unknown;
   try { value = JSON.parse(source); } catch { throw new Error("Input workspace is not valid JSON."); }
@@ -383,7 +383,7 @@ export function parseInputWorkspaceV2Json(source: string): InputWorkspaceDocumen
 /** Version-dispatching parser; existing v1 parser remains unchanged for legacy callers. */
 export function parseInputWorkspaceDocumentJson(source: string): InputWorkspaceDocumentAny {
   if (new TextEncoder().encode(source).byteLength > MAX_INPUT_WORKSPACE_JSON_BYTES) {
-    throw new Error("Input workspace JSON exceeds the 20 MB limit; store binary assets separately.");
+    throw new Error("Input workspace JSON exceeds the 40 MB limit; store binary assets separately.");
   }
   let value: unknown;
   try { value = JSON.parse(source); } catch { throw new Error("Input workspace is not valid JSON."); }
