@@ -6,6 +6,7 @@
  * It does not call a provider, transmit data, read asset bytes, or create
  * RecognitionResultSets.
  */
+import type { RecognitionResultSet } from "./recognition-schema";
 import type { RecognitionProviderRequestV1 } from "./workspace-evidence-recognition-adapter";
 
 export const RECOGNITION_PROVIDER_CONTRACT_FORMAT =
@@ -85,6 +86,91 @@ export type RecognitionProviderCapabilitiesV1 = {
   readonly outputFeatures: readonly RecognitionProviderOutputFeatureV1[];
   readonly dataPolicy: RecognitionProviderDataPolicyV1;
 };
+
+export const RECOGNITION_PROVIDER_RUN_FORMAT =
+  "CIVIL_RECOGNITION_PROVIDER_RUN" as const;
+export const RECOGNITION_PROVIDER_RUN_VERSION = 1 as const;
+
+export type RecognitionProviderRunRequestV1 = {
+  readonly format: typeof RECOGNITION_PROVIDER_RUN_FORMAT;
+  readonly runVersion: typeof RECOGNITION_PROVIDER_RUN_VERSION;
+  readonly runId: string;
+  readonly createdAt: string;
+  readonly requestedTasks: readonly RecognitionProviderTaskV1[];
+  readonly languageHints: readonly string[];
+  readonly request: RecognitionProviderRequestV1;
+};
+
+export type RecognitionProviderExecutionErrorCodeV1 =
+  | "CANCELLED"
+  | "NETWORK_UNAVAILABLE"
+  | "TIMEOUT"
+  | "QUOTA_EXCEEDED"
+  | "UNSUPPORTED_LANGUAGE"
+  | "INVALID_PAYLOAD"
+  | "PROVIDER_FAILURE";
+
+export type RecognitionProviderExecutionErrorV1 = {
+  readonly code: RecognitionProviderExecutionErrorCodeV1;
+  readonly message: string;
+  readonly retryable: boolean;
+};
+
+export type RecognitionProviderRunOutcomeV1 =
+  | {
+      readonly status: "succeeded";
+      readonly resultSet: RecognitionResultSet;
+    }
+  | {
+      readonly status: "failed";
+      readonly error: RecognitionProviderExecutionErrorV1;
+    };
+
+/**
+ * Type-level adapter boundary only. No concrete provider is implemented here.
+ * Callers must preflight capabilities and then validate returned result sets
+ * against the exact workspace revision using recognition-session.ts.
+ */
+export type RecognitionProviderAdapterV1 = {
+  readonly capabilities: RecognitionProviderCapabilitiesV1;
+  recognize(
+    request: RecognitionProviderRunRequestV1,
+    signal?: AbortSignal,
+  ): Promise<RecognitionProviderRunOutcomeV1>;
+};
+
+export function createRecognitionProviderRunRequest(
+  request: RecognitionProviderRequestV1,
+  options: {
+    readonly runId: string;
+    readonly createdAt: string;
+    readonly requestedTasks: readonly RecognitionProviderTaskV1[];
+    readonly languageHints?: readonly string[];
+  },
+): RecognitionProviderRunRequestV1 {
+  if (!nonEmpty(options.runId) || !Number.isFinite(Date.parse(options.createdAt))) {
+    throw new Error("Recognition provider run requires a non-empty ID and valid timestamp.");
+  }
+  if (options.requestedTasks.length === 0
+    || options.requestedTasks.some(task => !tasks.has(task))
+    || new Set(options.requestedTasks).size !== options.requestedTasks.length) {
+    throw new Error("Recognition provider run requires unique, supported task identifiers.");
+  }
+  const languageHints = options.languageHints ?? [];
+  if (languageHints.some(language => !nonEmpty(language))
+    || new Set(languageHints.map(language => language.toLowerCase())).size !== languageHints.length) {
+    throw new Error("Recognition provider language hints must be non-empty and unique.");
+  }
+  return {
+    format: RECOGNITION_PROVIDER_RUN_FORMAT,
+    runVersion: RECOGNITION_PROVIDER_RUN_VERSION,
+    runId: options.runId,
+    createdAt: options.createdAt,
+    requestedTasks: [...options.requestedTasks],
+    languageHints: [...languageHints],
+    request,
+  };
+}
 
 export type RecognitionProviderCompatibilityIssueV1 = {
   readonly code:
