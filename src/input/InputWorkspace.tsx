@@ -458,6 +458,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         : { type: "load-v2", document: saved.document as InputWorkspaceDocumentV2 }));
       commitBlobs(saved.blobs);
       setSelectedItemId(null);
+      setSelectedItemIds([]);
+      setMarqueePreview(null);
+      setGroupDragPreview(null);
       setTextEditDraft("");
       setV2SelectedItemIds([]);
       setV2SelectedGroupId(null);
@@ -1888,6 +1891,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     // Keep binary Blobs in memory so Undo can restore a deleted attachment.
     revise(nextItems, nextAssets);
     setSelectedItemId(null);
+    setSelectedItemIds(current => current.filter(id => id !== selectedItem.id));
     setTextEditDraft("");
   }
 
@@ -2499,7 +2503,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
             </div>
           )}
           <button className="selection-delete" onClick={deleteSelectedItem} title="حذف جزء انتخاب‌شده"><Trash2 size={15} /> حذف جزء</button>
-          <button className="selection-clear" onClick={() => { setSelectedItemId(null); setTextEditDraft(""); }}>لغو انتخاب</button>
+          <button className="selection-clear" onClick={() => { setSelectedItemId(null); setSelectedItemIds([]); setTextEditDraft(""); }}>لغو انتخاب</button>
         </section>
       )}
 
@@ -2622,6 +2626,8 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
               </g>;
             })()}
             {textAnchor && <g><circle cx={textAnchor.x} cy={textAnchor.y} r="9" fill="#e5c28a" stroke="#111d27" strokeWidth="3" /><path d={`M ${textAnchor.x} ${textAnchor.y} l 0 -42`} stroke="#e5c28a" strokeDasharray="5 5" strokeWidth="2" /></g>}
+            {marqueePreview && <rect x={marqueePreview.x} y={marqueePreview.y} width={marqueePreview.width} height={marqueePreview.height}
+              fill="#83d8c5" fillOpacity=".12" stroke="#83d8c5" strokeWidth={2 / zoom} strokeDasharray={`${8 / zoom} ${5 / zoom}`} pointerEvents="none" />}
           </g>
         </svg>
         <div className="input-canvas-footer"><span>{items.length} جزء روی صفحه</span><span>{document.assets.length} فایل و تصویر پیوست</span><span>ارتفاع بوم با فضای نمایش سازگار می‌شود؛ مختصات منطقی حفظ می‌شوند</span></div>
