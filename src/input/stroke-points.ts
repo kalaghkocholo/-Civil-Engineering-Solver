@@ -42,16 +42,23 @@ export function createSafeStrokePoint(
   }
 
   const elapsed = sample.timeStamp - startedAt;
-  const t = Number.isFinite(elapsed)
+  const rawTime = Number.isFinite(elapsed)
     ? Math.max(previousTime, Math.max(0, elapsed))
     : previousTime;
+  // Canvas interaction already filters sub-unit movement; hundredth-unit
+  // coordinates preserve more precision than the input canvas can use while
+  // keeping long freehand documents materially smaller.
+  const x = Math.round(sample.x * 100) / 100;
+  const y = Math.round(sample.y * 100) / 100;
+  const t = Math.max(previousTime, Math.round(rawTime * 10) / 10);
   const pressure = sample.pressure;
+  const normalizedPressure = typeof pressure === "number" && Number.isFinite(pressure) && pressure > 0
+    ? Math.round(Math.max(0, Math.min(1, pressure)) * 100) / 100
+    : 0;
   return {
-    x: sample.x,
-    y: sample.y,
+    x,
+    y,
     t,
-    ...(typeof pressure === "number" && Number.isFinite(pressure) && pressure > 0
-      ? { pressure: Math.max(0, Math.min(1, pressure)) }
-      : {}),
+    ...(normalizedPressure > 0 ? { pressure: normalizedPressure } : {}),
   };
 }
