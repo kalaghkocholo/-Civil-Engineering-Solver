@@ -37,7 +37,7 @@ import type { InputSourceRegionV2 } from "./schema-v2";
 import "./input-workspace.css";
 import StorageStatusPanel from "./StorageStatusPanel";
 import { getTextDirection } from "./text-direction";
-import { simplifyStrokeForRendering } from "./stroke-render";
+import { getRenderedStrokePoints, simplifyStrokeForRendering } from "./stroke-render";
 import { createSafeStrokePoint, isValidCoalescedStrokeSamples } from "./stroke-points";
 import { eraseStrokeSegments } from "./stroke-eraser";
 import { createImagePreview } from "./image-preview";
@@ -1065,18 +1065,10 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const items = document?.items ?? [];
   const selectedItem = items.find(item => item.id === selectedItemId) ?? null;
   const assetById = useMemo(() => new Map((document?.assets ?? []).map(asset => [asset.id, asset])), [document]);
-  const renderedStrokeCacheRef = useRef(new WeakMap<InputStrokeItem, InputStrokeItem["points"]>());
   const renderedStrokePoints = useMemo(() => {
     const paths = new Map<string, InputStrokeItem["points"]>();
-    const cache = renderedStrokeCacheRef.current;
     for (const item of items) {
-      if (item.kind !== "stroke") continue;
-      let rendered = cache.get(item);
-      if (!rendered) {
-        rendered = simplifyStrokeForRendering(item.points);
-        cache.set(item, rendered);
-      }
-      paths.set(item.id, rendered);
+      if (item.kind === "stroke") paths.set(item.id, getRenderedStrokePoints(item));
     }
     return paths;
   }, [items]);
