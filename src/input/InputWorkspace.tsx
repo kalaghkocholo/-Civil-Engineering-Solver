@@ -280,6 +280,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     rotationDeg: number;
     aspectRatio: number;
     preserveAspect: boolean;
+    preview: { width: number; height: number };
   } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const backupInputRef = useRef<HTMLInputElement>(null);
@@ -1367,6 +1368,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           rotationDeg: resizeItem.rotationDeg,
           aspectRatio: resizeItem.size.width / resizeItem.size.height,
           preserveAspect,
+          preview: { width: resizeItem.size.width, height: resizeItem.size.height },
         };
         setSelectedItemId(resizeItem.id);
         setResizePreview({ itemId: resizeItem.id, width: resizeItem.size.width, height: resizeItem.size.height });
@@ -1464,6 +1466,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         width = Math.max(100, Math.min(1400, width));
         height = Math.max(80, Math.min(1000, height));
       }
+      resizing.preview = { width, height };
       setResizePreview({ itemId: resizing.itemId, width, height });
       return;
     }
@@ -1515,9 +1518,32 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   }
 
   function finishPointer(event: ReactPointerEvent<SVGSVGElement>) {
-    if (transitionLockRef.current.isLocked()) return;
     const wasTouchPointer = pointerPositionsRef.current.has(event.pointerId);
     pointerPositionsRef.current.delete(event.pointerId);
+    if (transitionLockRef.current.isLocked()) {
+      if (pinchRef.current?.pointerIds.includes(event.pointerId)) pinchRef.current = null;
+      if (activeStrokeRef.current?.pointerId === event.pointerId) {
+        activeStrokeRef.current = null;
+        cancelLiveStrokeFrame();
+        setLiveStroke(null);
+      }
+      if (activeEraserRef.current?.pointerId === event.pointerId) {
+        activeEraserRef.current = null;
+        if (liveEraserFrameRef.current !== null) cancelAnimationFrame(liveEraserFrameRef.current);
+        liveEraserFrameRef.current = null;
+        setLiveEraserPath([]);
+      }
+      if (panRef.current?.pointerId === event.pointerId) panRef.current = null;
+      if (dragRef.current?.pointerId === event.pointerId) {
+        dragRef.current = null;
+        setDragPreview(null);
+      }
+      if (resizeRef.current?.pointerId === event.pointerId) {
+        resizeRef.current = null;
+        setResizePreview(null);
+      }
+      return;
+    }
     if (pinchRef.current?.pointerIds.includes(event.pointerId)) {
       pinchRef.current = null;
       return;
@@ -1532,7 +1558,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     const resizing = resizeRef.current;
     if (resizing?.pointerId === event.pointerId) {
       resizeRef.current = null;
-      const preview = resizePreview;
+      const preview = resizing.preview ?? resizePreview;
       setResizePreview(null);
       if (preview && (Math.abs(preview.width - resizing.width) > 0.5 || Math.abs(preview.height - resizing.height) > 0.5)) {
         revise(items.map(item => item.id === resizing.itemId && item.kind === "asset-placement"
