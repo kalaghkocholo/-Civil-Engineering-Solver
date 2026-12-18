@@ -1,18 +1,44 @@
-const CACHE_NAME = "civil-shell-v5";
+const CACHE_NAME = "civil-shell-v6";
 const APP_SHELL = ["/", "/manifest.webmanifest", "/icon.svg", "/manifest.json"];
+
+// Precache only entry chunks and their static dependency graph.
+// Dynamic imports (for example the optional HEIC decoder) are fetched on demand
+// and are cached by the fetch handler after the user actually needs them.
+function addStaticChunk(manifest, key, assets, visited) {
+  if (visited.has(key)) return;
+  const entry = manifest[key];
+  if (!entry || typeof entry !== "object") return;
+
+  visited.add(key);
+  if (typeof entry.file === "string") assets.add("/" + entry.file);
+
+  for (const file of [...(entry.css || []), ...(entry.assets || [])]) {
+    if (typeof file === "string") assets.add("/" + file);
+  }
+
+  for (const importedKey of entry.imports || []) {
+    if (typeof importedKey === "string") {
+      addStaticChunk(manifest, importedKey, assets, visited);
+    }
+  }
+}
 
 async function precacheApplication() {
   const response = await fetch("/manifest.json", { cache: "no-cache" });
   if (!response.ok) throw new Error("The Vite asset manifest could not be fetched.");
   const manifest = await response.json();
   const assets = new Set(APP_SHELL);
-  for (const entry of Object.values(manifest)) {
-    if (!entry || typeof entry !== "object") continue;
-    if (typeof entry.file === "string") assets.add("/" + entry.file);
-    for (const file of [...(entry.css || []), ...(entry.assets || [])]) {
-      if (typeof file === "string") assets.add("/" + file);
-    }
+  const visited = new Set();
+  const entryKeys = Object.keys(manifest).filter(key => manifest[key]?.isEntry === true);
+
+  if (entryKeys.length === 0) {
+    throw new Error("The Vite asset manifest does not contain an application entry.");
   }
+
+  for (const key of entryKeys) {
+    addStaticChunk(manifest, key, assets, visited);
+  }
+
   const cache = await caches.open(CACHE_NAME);
   await cache.addAll([...assets]);
 }
