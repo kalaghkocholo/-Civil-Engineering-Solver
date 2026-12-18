@@ -1851,7 +1851,8 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     }
     // Read the latest editor snapshot after every asynchronous decode. Drawing
     // performed while createImageBitmap is pending must remain in the document.
-    const latestDocument = latestDocumentRef.current;
+    const latestEditorState = editorStateRef.current;
+    const latestDocument = latestEditorState ? getInputWorkspaceEditorDocument(latestEditorState) : null;
     if (!latestDocument || latestDocument.schemaVersion !== 1) return;
     if (latestDocument.metadata.id !== importWorkspaceId) {
       setError("فضای ورودی هنگام افزودن فایل تغییر کرد؛ فایل‌ها به فضای دیگری منتقل نشدند.");
