@@ -1887,11 +1887,14 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       setLiveEraserPath([]);
       let changed = false;
       const nextItems: InputCanvasItem[] = [];
+      const removedAssetIds = new Set<string>();
       for (const item of items) {
         if (item.kind !== "stroke") {
           const radius = canvasCssPixelsToLogical(12, canvasWidthPx, zoom);
-          if (eraserPathTouchesBounds(eraser.points, getSelectionBounds(item), radius)) changed = true;
-          else nextItems.push(item);
+          if (eraserPathTouchesBounds(eraser.points, getSelectionBounds(item), radius)) {
+            changed = true;
+            if (item.kind === "asset-placement") removedAssetIds.add(item.assetId);
+          } else nextItems.push(item);
           continue;
         }
         const radius = eraserRadiusForStroke(item);
@@ -1915,7 +1918,12 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         nextItems.forEach((item, index) => {
           nextItems[index] = { ...item, sequence: nextSequence++ };
         });
-        revise(nextItems);
+        const nextAssets = (document?.assets ?? []).filter(asset =>
+          !removedAssetIds.has(asset.id) || nextItems.some(item => item.kind === "asset-placement" && item.assetId === asset.id));
+        revise(nextItems, nextAssets);
+        const remainingIds = new Set(nextItems.map(item => item.id));
+        setSelectedItemIds(current => current.filter(id => remainingIds.has(id)));
+        setSelectedItemId(current => current && remainingIds.has(current) ? current : null);
       }
       return;
     }
