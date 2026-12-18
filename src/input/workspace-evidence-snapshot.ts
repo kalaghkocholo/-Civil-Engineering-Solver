@@ -21,18 +21,24 @@ import {
 export const WORKSPACE_EVIDENCE_SNAPSHOT_FORMAT = "CIVIL_WORKSPACE_EVIDENCE_SNAPSHOT" as const;
 export const WORKSPACE_EVIDENCE_SNAPSHOT_VERSION = 1 as const;
 
+type DeepReadonly<T> = T extends readonly (infer Item)[]
+  ? readonly DeepReadonly<Item>[]
+  : T extends object
+    ? { readonly [Key in keyof T]: DeepReadonly<T[Key]> }
+    : T;
+
 export type WorkspaceEvidenceItemV1 =
   | {
       readonly kind: "text";
       readonly sourceOrder: number;
       readonly paintOrder: number;
-      readonly sourceItem: Readonly<InputTextItem>;
+      readonly sourceItem: DeepReadonly<InputTextItem>;
     }
   | {
       readonly kind: "stroke";
       readonly sourceOrder: number;
       readonly paintOrder: number;
-      readonly sourceItem: Readonly<InputStrokeItem>;
+      readonly sourceItem: DeepReadonly<InputStrokeItem>;
     };
 
 export type WorkspaceEvidenceOmittedItemV1 = {
@@ -45,11 +51,11 @@ export type WorkspaceEvidenceOmittedItemV1 = {
 
 export type WorkspaceEvidenceV2ContextV1 = {
   readonly zOrder: readonly string[];
-  readonly groups: InputWorkspaceDocumentV2["groups"];
-  readonly groupMemberships: InputWorkspaceDocumentV2["groupMemberships"];
-  readonly sourceRegions: InputWorkspaceDocumentV2["sourceRegions"];
-  readonly spatialRelationships: InputWorkspaceDocumentV2["spatialRelationships"];
-  readonly provenance: InputWorkspaceDocumentV2["provenance"];
+  readonly groups: DeepReadonly<InputWorkspaceDocumentV2["groups"]>;
+  readonly groupMemberships: DeepReadonly<InputWorkspaceDocumentV2["groupMemberships"]>;
+  readonly sourceRegions: DeepReadonly<InputWorkspaceDocumentV2["sourceRegions"]>;
+  readonly spatialRelationships: DeepReadonly<InputWorkspaceDocumentV2["spatialRelationships"]>;
+  readonly provenance: DeepReadonly<InputWorkspaceDocumentV2["provenance"]>;
 };
 
 export type WorkspaceEvidenceSnapshotV1 = {
@@ -58,16 +64,16 @@ export type WorkspaceEvidenceSnapshotV1 = {
   readonly workspaceId: string;
   readonly inputRevisionId: string;
   readonly workspaceSchemaVersion: 1 | 2;
-  readonly metadata: Readonly<InputWorkspaceDocument["metadata"]>;
-  readonly coordinateSpace: Readonly<InputCanvasCoordinateSpace>;
+  readonly metadata: DeepReadonly<InputWorkspaceDocument["metadata"]>;
+  readonly coordinateSpace: DeepReadonly<InputCanvasCoordinateSpace>;
   /** Metadata only. Asset bytes remain in the workspace asset store. */
-  readonly sourceAssets: readonly Readonly<InputAssetReference>[];
+  readonly sourceAssets: readonly DeepReadonly<InputAssetReference>[];
   /** Supported text and stroke items in original document-array order. */
   readonly items: readonly WorkspaceEvidenceItemV1[];
   /** Items intentionally outside this first evidence slice; none are silently lost. */
   readonly omittedItems: readonly WorkspaceEvidenceOmittedItemV1[];
   /** Present only for workspace schema v2. */
-  readonly v2Context?: Readonly<WorkspaceEvidenceV2ContextV1>;
+  readonly v2Context?: DeepReadonly<WorkspaceEvidenceV2ContextV1>;
 };
 
 export type WorkspaceEvidenceSnapshotResult = WorkspaceEvidenceSnapshotV1;
