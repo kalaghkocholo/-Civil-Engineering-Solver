@@ -13,11 +13,12 @@ describe("freeform attachment placement", () => {
     expect(image!.x).toBeGreaterThanOrEqual(pdf.position.x + pdf.size.width + 24);
   });
 
-  it("accounts for the occupied bounds of rotated attachments", () => {
+  it("uses the rendered center pivot when finding bounds of rotated attachments", () => {
     const rotated = { position: { x: 300, y: 80 }, size: { width: 310, height: 390 }, rotationDeg: 90 };
     const next = findNextAssetPlacement([rotated], { width: 430, height: 300 });
-    expect(next).not.toBeNull();
-    expect(next!.x).toBeGreaterThanOrEqual(324);
+    // The rendered 90-degree attachment occupies x=260..650, so a 24-unit
+    // gap requires the next 430-unit attachment to start at or beyond x=674.
+    expect(next).toEqual({ x: 710, y: 80 });
   });
 
   it("returns null rather than overlapping when no canvas space remains", () => {
