@@ -39,7 +39,7 @@ import { simplifyStrokeForRendering } from "./stroke-render";
 import { createSafeStrokePoint, isValidCoalescedStrokeSamples } from "./stroke-points";
 import { eraseStrokeSegments } from "./stroke-eraser";
 import { createImagePreview } from "./image-preview";
-import { canvasCssPixelsToLogical, canvasLogicalPixelsToCss, readableCanvasFontSize, readableCanvasStrokeWidth } from "./canvas-sizing";
+import { canvasContentCssWidth, canvasCssPixelsToLogical, canvasLogicalPixelsToCss, readableCanvasFontSize, readableCanvasStrokeWidth } from "./canvas-sizing";
 import { beginPinch, clampCanvasZoom, updatePinch, zoomAtPoint, type PinchStart, type ViewportPoint } from "./viewport";
 
 type Tool = "draw" | "text" | "select" | "pan" | "erase";
@@ -253,7 +253,10 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     if (loadStatus !== "ready") return;
     const svg = svgRef.current;
     if (!svg) return;
-    const updateWidth = () => setCanvasWidthPx(svg.getBoundingClientRect().width);
+    const updateWidth = () => {
+      const rect = svg.getBoundingClientRect();
+      setCanvasWidthPx(canvasContentCssWidth(rect.width, rect.height));
+    };
     updateWidth();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(updateWidth);
