@@ -1,0 +1,35 @@
+.input-latex-svg-content {
+  display: inline-block;
+  width: max-content;
+  max-width: 100%;
+  line-height: 1.35;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.input-latex-svg-content .katex-display,
+.input-latex-preview .katex-display {
+  margin: 0;
+  text-align: left;
+}
+
+.input-latex-preview {
+  overflow-x: auto;
+  max-width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #526875;
+  border-radius: 8px;
+  background: #101d27;
+  color: #f3d9a5;
+  direction: ltr;
+  text-align: left;
+}
+
+.input-latex-preview > div {
+  display: inline-block;
+  min-width: max-content;
+}
+
+.input-latex-preview .katex {
+  font-size: 1.1em;
+}
