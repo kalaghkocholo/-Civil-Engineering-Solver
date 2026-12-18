@@ -164,6 +164,16 @@ function engineeringSymbolGeometry(type: InputSymbolItem["symbolType"], width: n
   return { paths, circles };
 }
 
+const symbolGeometryCache = new WeakMap<InputSymbolItem, ReturnType<typeof engineeringSymbolGeometry>>();
+
+function getCachedEngineeringSymbolGeometry(item: InputSymbolItem) {
+  const cached = symbolGeometryCache.get(item);
+  if (cached) return cached;
+  const geometry = getCachedEngineeringSymbolGeometry(item);
+  symbolGeometryCache.set(item, geometry);
+  return geometry;
+}
+
 let inputTextMeasureContext: CanvasRenderingContext2D | null | undefined;
 const measuredTextBounds = new WeakMap<object, { fontSize: number; width: number; height: number }>();
 const strokeSelectionBoundsCache = new WeakMap<InputStrokeItem, { x: number; y: number; width: number; height: number }>();
@@ -2699,7 +2709,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
                   </text>;
                 }
                 if (item.kind === "symbol") {
-                  const geometry = engineeringSymbolGeometry(item.symbolType, item.size.width, item.size.height);
+                  const geometry = getCachedEngineeringSymbolGeometry(item);
                   return <g key={item.id} data-v2-canvas-item={item.id}
                     transform={`translate(${item.position.x + item.size.width / 2} ${item.position.y + item.size.height / 2}) rotate(${item.rotationDeg}) translate(${-item.size.width / 2} ${-item.size.height / 2})`}>
                     {geometry.paths.map((path, index) => <path key={index} d={path} fill="none" stroke={item.color ?? "#e5c28a"} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />)}
@@ -3201,7 +3211,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
                 </g>;
               }
               if (item.kind === "symbol") {
-                const geometry = engineeringSymbolGeometry(item.symbolType, item.size.width, item.size.height);
+                const geometry = getCachedEngineeringSymbolGeometry(item);
                 const bounds = getSelectionBounds(item);
                 const preview = dragPreview?.itemId === item.id ? dragPreview : groupDragPreview?.itemIds.includes(item.id) ? groupDragPreview : null;
                 return <g key={item.id} data-item-id={item.id} className={selectedItemIds.includes(item.id) ? "canvas-item-selected" : ""}
