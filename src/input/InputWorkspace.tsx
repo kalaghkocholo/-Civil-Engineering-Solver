@@ -2575,6 +2575,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           <div className="input-v2-toolbar" aria-label="ابزارهای تاریخچه نسخه دوم">
             <button type="button" onClick={undoV2} disabled={transitionLocked || editorState.history.past.length === 0}>واگرد</button>
             <button type="button" onClick={redoV2} disabled={transitionLocked || editorState.history.future.length === 0}>ازنو</button>
+            <span className="input-history-hint" title="تاریخچه واگرد و ازنو حداکثر ۴۰ مرحله است و فقط تا زمان بازبودن همین صفحه در حافظه می‌ماند.">تاریخچه موقت · ۴۰ مرحله</span>
             <span className={`input-save-state ${saveState}`} role="status">{statusLabel}</span>
           </div>
           <section className="input-v2-canvas-section" aria-label="نمای بوم نسخه دوم">
