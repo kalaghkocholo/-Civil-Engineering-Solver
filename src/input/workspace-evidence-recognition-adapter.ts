@@ -63,6 +63,39 @@ export type RecognitionProviderRequestV1 = {
   readonly v2Context?: DeepReadonly<WorkspaceEvidenceV2ContextV1>;
 };
 
+function cloneSourceItem(
+  item: WorkspaceEvidenceItemV1,
+): WorkspaceEvidenceItemV1["sourceItem"] {
+  if (item.kind === "text") {
+    const source = item.sourceItem;
+    return {
+      id: source.id,
+      kind: "text",
+      sequence: source.sequence,
+      createdAt: source.createdAt,
+      position: { ...source.position },
+      text: source.text,
+      ...(source.mathMode !== undefined ? { mathMode: source.mathMode } : {}),
+      ...(source.fontSize !== undefined ? { fontSize: source.fontSize } : {}),
+      ...(source.color !== undefined ? { color: source.color } : {}),
+      ...(source.rotationDeg !== undefined ? { rotationDeg: source.rotationDeg } : {}),
+    };
+  }
+
+  const source = item.sourceItem;
+  return {
+    id: source.id,
+    kind: "stroke",
+    sequence: source.sequence,
+    createdAt: source.createdAt,
+    pointer: source.pointer,
+    color: source.color,
+    width: source.width,
+    ...(source.erased !== undefined ? { erased: source.erased } : {}),
+    points: source.points.map(point => ({ ...point })),
+  };
+}
+
 /**
  * Adapt a validated, detached snapshot into a provider-neutral request.
  *
@@ -104,7 +137,7 @@ export function createRecognitionProviderRequest(
       },
       sourceOrder: item.sourceOrder,
       paintOrder: item.paintOrder,
-      sourceItem: item.sourceItem,
+      sourceItem: cloneSourceItem(item),
     });
   }
 
