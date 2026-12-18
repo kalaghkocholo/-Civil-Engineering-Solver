@@ -569,7 +569,13 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       const url = URL.createObjectURL(backupBlob);
       const anchor = window.document.createElement("a");
       anchor.href = url;
-      anchor.download = "civil-input-workspace.civinput";
+      const safeTitle = backupDocument.metadata.title.trim()
+        .replace(/[\\/:*?"<>|]+/g, "-")
+        .replace(/\s+/g, "-")
+        .replace(/-+/g, "-")
+        .slice(0, 64) || "civil-problem";
+      const exportStamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+      anchor.download = `${safeTitle}-${exportStamp}.civinput`;
       anchor.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1500);
       setError("");
