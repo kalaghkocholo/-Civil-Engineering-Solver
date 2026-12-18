@@ -169,7 +169,7 @@ const symbolGeometryCache = new WeakMap<InputSymbolItem, ReturnType<typeof engin
 function getCachedEngineeringSymbolGeometry(item: InputSymbolItem) {
   const cached = symbolGeometryCache.get(item);
   if (cached) return cached;
-  const geometry = getCachedEngineeringSymbolGeometry(item);
+  const geometry = engineeringSymbolGeometry(item.symbolType, item.size.width, item.size.height);
   symbolGeometryCache.set(item, geometry);
   return geometry;
 }
