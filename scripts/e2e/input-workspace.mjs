@@ -1565,8 +1565,9 @@ try {
       && Number(path?.getAttribute("stroke-width")) > previousWidth + 1;
   }, { itemId: createdStrokeItemId, previousWidth: strokeWidthBeforeEdit });
   await waitForLocalSave();
+  const editedStrokeWidth = await createdStroke.getAttribute("stroke-width");
   checks.push("canvas-stroke:edit-color-and-width");
-  console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: "after-freehand-style-edit" }));
+  console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: "after-freehand-style-edit", editedStrokeWidth }));
 
   await page.getByRole("button", { name: "حذف جزء", exact: true }).click();
   await createdStroke.waitFor({ state: "detached" });
@@ -1574,7 +1575,7 @@ try {
   const restoredStroke = page.locator(`svg.input-canvas g[data-item-id="${createdStrokeItemId}"] path[data-raw-point-count]`);
   await restoredStroke.waitFor({ state: "visible" });
   assert.equal(await restoredStroke.getAttribute("stroke"), "#ff8844");
-  assert.equal(await restoredStroke.getAttribute("stroke-width"), "6");
+  assert.equal(await restoredStroke.getAttribute("stroke-width"), editedStrokeWidth);
   await waitForLocalSave();
   checks.push("canvas-stroke:delete-and-undo-restores-style");
   console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: "after-freehand-undo" }));
