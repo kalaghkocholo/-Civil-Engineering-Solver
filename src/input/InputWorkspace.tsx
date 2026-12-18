@@ -141,14 +141,35 @@ function getSelectionBounds(item: InputCanvasItem): { x: number; y: number; widt
     const fontSize = item.fontSize ?? 28;
     const width = Math.max(fontSize * 0.62 * Array.from(item.text).length, fontSize * 0.8);
     const rtl = getTextDirection(item.text) === "rtl";
-    return {
+    const base = {
       x: item.position.x + (rtl ? -width - 7 : -7),
       y: item.position.y - fontSize * 1.18,
       width: width + 14,
       height: fontSize * 1.55,
     };
+    const angle = (item.rotationDeg ?? 0) * Math.PI / 180;
+    if (angle === 0) return base;
+    const corners = [
+      { x: base.x, y: base.y }, { x: base.x + base.width, y: base.y },
+      { x: base.x + base.width, y: base.y + base.height }, { x: base.x, y: base.y + base.height },
+    ].map(point => {
+      const dx = point.x - item.position.x;
+      const dy = point.y - item.position.y;
+      return {
+        x: item.position.x + dx * Math.cos(angle) - dy * Math.sin(angle),
+        y: item.position.y + dx * Math.sin(angle) + dy * Math.cos(angle),
+      };
+    });
+    const xs = corners.map(point => point.x);
+    const ys = corners.map(point => point.y);
+    return { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) };
   }
-  return { x: item.position.x, y: item.position.y, width: item.size.width, height: item.size.height };
+  const angle = item.rotationDeg * Math.PI / 180;
+  const centerX = item.position.x + item.size.width / 2;
+  const centerY = item.position.y + item.size.height / 2;
+  const rotatedWidth = Math.abs(item.size.width * Math.cos(angle)) + Math.abs(item.size.height * Math.sin(angle));
+  const rotatedHeight = Math.abs(item.size.width * Math.sin(angle)) + Math.abs(item.size.height * Math.cos(angle));
+  return { x: centerX - rotatedWidth / 2, y: centerY - rotatedHeight / 2, width: rotatedWidth, height: rotatedHeight };
 }
 
 function eraserPathTouchesBounds(
