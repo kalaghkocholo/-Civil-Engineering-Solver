@@ -288,7 +288,12 @@ export function inspectRecognitionProviderCompatibility(
     }
   }
 
+  const requestedLanguageModes: Array<"printedText" | "handwriting"> = [];
+  if (requestedTasks.includes("printed-text-ocr")) requestedLanguageModes.push("printedText");
+  if (requestedTasks.includes("handwriting-ocr")) requestedLanguageModes.push("handwriting");
+
   for (const languageHint of languageHints) {
+    if (requestedLanguageModes.length === 0) continue;
     const match = capabilities.languages.find(
       language => language.languageTag.toLowerCase() === languageHint.toLowerCase(),
     );
@@ -301,22 +306,23 @@ export function inspectRecognitionProviderCompatibility(
       });
       continue;
     }
-    const requestedHandwriting = requestedTasks.includes("handwriting-ocr");
-    const level = requestedHandwriting ? match.handwriting : match.printedText;
-    if (level === "unsupported") {
-      issues.push({
-        code: "LANGUAGE_UNSUPPORTED",
-        severity: "error",
-        languageTag: languageHint,
-        message: `Provider declares ${languageHint} unsupported for the requested recognition mode.`,
-      });
-    } else if (level === "unverified" || level === "experimental") {
-      issues.push({
-        code: "LANGUAGE_SUPPORT_UNVERIFIED",
-        severity: "warning",
-        languageTag: languageHint,
-        message: `Provider language support for ${languageHint} is ${level}; user review and evaluation are required.`,
-      });
+    for (const mode of requestedLanguageModes) {
+      const level = match[mode];
+      if (level === "unsupported") {
+        issues.push({
+          code: "LANGUAGE_UNSUPPORTED",
+          severity: "error",
+          languageTag: languageHint,
+          message: `Provider declares ${languageHint} unsupported for ${mode} recognition.`,
+        });
+      } else if (level === "unverified" || level === "experimental") {
+        issues.push({
+          code: "LANGUAGE_SUPPORT_UNVERIFIED",
+          severity: "warning",
+          languageTag: languageHint,
+          message: `Provider language support for ${languageHint} in ${mode} mode is ${level}; user review and evaluation are required.`,
+        });
+      }
     }
   }
 
@@ -329,11 +335,12 @@ export function inspectRecognitionProviderCompatibility(
     });
   }
   if (capabilities.execution !== "local"
-    && capabilities.dataPolicy.retention === "unknown") {
+    && (!capabilities.dataPolicy.disclosureUrl
+      || capabilities.dataPolicy.retention === "unknown")) {
     issues.push({
       code: "REMOTE_PROCESSING_REQUIRES_DISCLOSURE",
       severity: "warning",
-      message: "Remote/hybrid processing retention is unknown and must be disclosed before activation.",
+      message: "Remote/hybrid processing requires a clear provider data-handling disclosure before activation.",
     });
   }
 
