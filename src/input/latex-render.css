@@ -7,10 +7,12 @@
   pointer-events: none;
 }
 
-.input-latex-svg-content .katex-display,
-.input-latex-preview .katex-display {
-  margin: 0;
-  text-align: left;
+.input-latex-svg-content math,
+.input-latex-preview math {
+  display: inline-block;
+  max-width: 100%;
+  font-size: 1em;
+  color: inherit;
 }
 
 .input-latex-preview {
@@ -30,6 +32,10 @@
   min-width: max-content;
 }
 
-.input-latex-preview .katex {
+.input-latex-preview math {
   font-size: 1.1em;
+}
+
+.katex-error {
+  color: #ff6b6b;
 }
