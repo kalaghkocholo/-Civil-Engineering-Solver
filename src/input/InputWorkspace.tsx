@@ -439,7 +439,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const galleryInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const sourceRegionSvgRef = useRef<SVGSVGElement>(null);
-  const sourceRegionVertexDragRef = useRef<{ pointerId: number; index: number } | null>(null);
+  const sourceRegionVertexDragRef = useRef<{ pointerId: number; index: number; originalPoint: { u: number; v: number } } | null>(null);
   const transitionLockRef = useRef(createInputWorkspaceTransitionLock());
   const activeFileImportsRef = useRef(0);
   const [transitionLocked, setTransitionLocked] = useState(false);
@@ -1412,7 +1412,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       if (!Number.isInteger(index) || index < 0 || index >= v2SourceRegionDraft.length) return;
       event.preventDefault();
       event.currentTarget.setPointerCapture(event.pointerId);
-      sourceRegionVertexDragRef.current = { pointerId: event.pointerId, index };
+      sourceRegionVertexDragRef.current = { pointerId: event.pointerId, index, originalPoint: { ...v2SourceRegionDraft[index] } };
       return;
     }
     const point = sourceRegionPointFromClient(event.clientX, event.clientY, widthPx, heightPx);
@@ -1434,6 +1434,14 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     if (sourceRegionVertexDragRef.current?.pointerId === event.pointerId) {
       sourceRegionVertexDragRef.current = null;
     }
+  }
+
+  function cancelSourceRegionVertexDrag(event: ReactPointerEvent<SVGSVGElement>) {
+    const drag = sourceRegionVertexDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    sourceRegionVertexDragRef.current = null;
+    setV2SourceRegionDraft(current => current.map((point, index) =>
+      index === drag.index ? drag.originalPoint : point));
   }
 
   async function saveV2SourceRegion() {
@@ -2748,8 +2756,8 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
                         onPointerDown={event => handleSourceRegionPointerDown(event, selectedSourceFrame.width, selectedSourceFrame.height)}
                         onPointerMove={event => handleSourceRegionPointerMove(event, selectedSourceFrame.width, selectedSourceFrame.height)}
                         onPointerUp={handleSourceRegionPointerUp}
-                        onPointerCancel={handleSourceRegionPointerUp}
-                        onLostPointerCapture={handleSourceRegionPointerUp}>
+                        onPointerCancel={cancelSourceRegionVertexDrag}
+                        onLostPointerCapture={cancelSourceRegionVertexDrag}>
                         <image href={selectedSourceImageUrl} x="0" y="0"
                           width={selectedSourceFrame.width} height={selectedSourceFrame.height}
                           preserveAspectRatio="none" />
