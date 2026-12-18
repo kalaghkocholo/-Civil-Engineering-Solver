@@ -49,7 +49,8 @@ export function findNextAssetPlacement(
   if (!Number.isFinite(size.width) || !Number.isFinite(size.height) || size.width <= 0 || size.height <= 0) {
     return null;
   }
-  if (size.width + EDGE_MARGIN * 2 > CANVAS_WIDTH || size.height + EDGE_MARGIN * 2 > CANVAS_HEIGHT) {
+  const availableHeight = visibleBounds ? visibleBounds.bottom - visibleBounds.top : CANVAS_HEIGHT;
+  if (size.width + EDGE_MARGIN * 2 > CANVAS_WIDTH || size.height + EDGE_MARGIN * 2 > availableHeight) {
     return null;
   }
 
@@ -62,8 +63,9 @@ export function findNextAssetPlacement(
     : TOP_MARGIN;
   const maxX = Math.min(CANVAS_WIDTH - size.width - EDGE_MARGIN,
     visibleBounds ? visibleBounds.right - size.width - EDGE_MARGIN : CANVAS_WIDTH - size.width - EDGE_MARGIN);
-  const maxY = Math.min(CANVAS_HEIGHT - size.height - EDGE_MARGIN,
-    visibleBounds ? visibleBounds.bottom - size.height - EDGE_MARGIN : CANVAS_HEIGHT - size.height - EDGE_MARGIN);
+  const maxY = visibleBounds
+    ? visibleBounds.bottom - size.height - EDGE_MARGIN
+    : CANVAS_HEIGHT - size.height - EDGE_MARGIN;
   for (let y = startY; y <= maxY; y += SEARCH_STEP) {
     for (let x = startX; x <= maxX; x += SEARCH_STEP) {
       const candidate = { left: x, top: y, right: x + size.width, bottom: y + size.height };
