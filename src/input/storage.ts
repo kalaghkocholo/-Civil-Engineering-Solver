@@ -914,6 +914,98 @@ export async function loadInputWorkspaceById(workspaceId: string): Promise<{
   }
 }
 
+/**
+ * Loads one original binary asset by stable identity without reading every
+ * other asset in the workspace. The workspace reference and stored asset
+ * ownership are checked before any OPFS/Blob bytes are opened.
+ */
+export async function loadInputWorkspaceAssetById(
+  workspaceId: string,
+  assetId: string,
+): Promise<Blob | null> {
+  if (!workspaceId.trim() || !assetId.trim()) {
+    throw new Error("Workspace and asset IDs must be non-empty.");
+  }
+
+  const db = await openDatabase();
+  let loaded: { asset: StoredInputAsset } | null;
+  try {
+    loaded = await new Promise<{ asset: StoredInputAsset } | null>((resolve, reject) => {
+      const transaction = db.transaction([WORKSPACES, ASSETS], "readonly");
+      const workspaceRequest = transaction.objectStore(WORKSPACES).get(workspaceId);
+      let document: InputWorkspaceDocumentAny | null = null;
+      let asset: StoredInputAsset | null = null;
+      let failure: Error | null = null;
+
+      const abortWith = (cause: unknown) => {
+        failure = cause instanceof Error ? cause : new Error("Could not load the requested input asset.");
+        try { transaction.abort(); } catch { /* Preserve the original failure. */ }
+      };
+
+      workspaceRequest.onsuccess = () => {
+        try {
+          if (!workspaceRequest.result) return;
+          document = parseInputWorkspaceDocumentJson(JSON.stringify(workspaceRequest.result));
+          validateAnyDocument(document);
+          if (!document.assets.some(candidate => candidate.id === assetId)) {
+            abortWith(new Error("The requested asset is not referenced by this workspace."));
+            return;
+          }
+
+          const assetRequest = transaction.objectStore(ASSETS).get(assetId);
+          assetRequest.onsuccess = () => {
+            const candidate = assetRequest.result as StoredInputAsset | undefined;
+            if (!candidate || candidate.workspaceId !== workspaceId || candidate.id !== assetId) {
+              abortWith(new Error("The workspace references an asset whose stored ownership record is missing or inconsistent."));
+              return;
+            }
+            asset = candidate;
+          };
+          assetRequest.onerror = () => abortWith(
+            assetRequest.error ?? new Error("Could not read the requested input asset record."),
+          );
+        } catch (cause) {
+          abortWith(cause);
+        }
+      };
+      workspaceRequest.onerror = () => abortWith(
+        workspaceRequest.error ?? new Error("Could not read the requested input workspace."),
+      );
+
+      transaction.oncomplete = () => {
+        if (failure) reject(failure);
+        else if (!document) resolve(null);
+        else if (!asset) reject(new Error("The requested asset record was not available."));
+        else resolve({ asset });
+      };
+      transaction.onerror = () => {
+        if (failure) reject(failure);
+        else reject(transaction.error ?? new Error("Input asset lookup failed."));
+      };
+      transaction.onabort = () => reject(failure ?? inputStorageAbortError(transaction.error));
+    });
+  } finally {
+    db.close();
+  }
+
+  if (!loaded) return null;
+  const blob = await readStoredInputAssetBlob(loaded.asset);
+  if (blob.size !== loaded.asset.sizeBytes) {
+    throw new Error("The requested input asset size does not match its stored metadata; loading was stopped.");
+  }
+  if (loaded.asset.sha256) {
+    const actualDigest = await digestInputAsset(blob);
+    if (!actualDigest) {
+      throw new Error("The browser cannot verify the stored asset SHA-256 digest; loading was stopped.");
+    }
+    if (actualDigest !== loaded.asset.sha256) {
+      throw new Error("The requested input asset does not match its stored SHA-256 digest; loading was stopped.");
+    }
+  }
+  knownAssetBlobs.set(blob, loaded.asset.id);
+  return blob;
+}
+
 /** Loads the most recently updated workspace and dispatches validation by schema version. */
 export async function loadLatestInputWorkspaceAny(): Promise<{
   document: InputWorkspaceDocumentAny;
