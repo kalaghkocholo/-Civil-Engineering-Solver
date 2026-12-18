@@ -59,7 +59,7 @@ type ActiveStroke = {
 };
 
 const CANVAS_WIDTH = 1600;
-const CANVAS_HEIGHT = 1000;
+const MIN_CANVAS_HEIGHT = 1000;
 const MAX_FILE_BYTES = 30 * 1024 * 1024;
 
 const INPUT_AUTOSAVE_TRACE_PREFIX = "[civil-input-autosave-trace]";
@@ -185,6 +185,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const [textFontSizePx, setTextFontSizePx] = useState(18);
   const [drawWidthPx, setDrawWidthPx] = useState(2.4);
   const [canvasWidthPx, setCanvasWidthPx] = useState(0);
+  const [canvasLogicalHeight, setCanvasLogicalHeight] = useState(MIN_CANVAS_HEIGHT);
   const [dragPreview, setDragPreview] = useState<{ itemId: string; dx: number; dy: number } | null>(null);
   const [resizePreview, setResizePreview] = useState<{ itemId: string; width: number; height: number } | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -264,6 +265,10 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     const updateWidth = () => {
       const rect = svg.getBoundingClientRect();
       setCanvasWidthPx(canvasContentCssWidth(rect.width, rect.height));
+      const nextLogicalHeight = rect.width > 0
+        ? Math.max(MIN_CANVAS_HEIGHT, Math.ceil(rect.height * CANVAS_WIDTH / rect.width))
+        : MIN_CANVAS_HEIGHT;
+      setCanvasLogicalHeight(current => current === nextLogicalHeight ? current : nextLogicalHeight);
     };
     updateWidth();
     if (typeof ResizeObserver === "undefined") return;
