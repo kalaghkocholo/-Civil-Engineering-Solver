@@ -29,7 +29,7 @@
 .input-zoom{min-width:38px;text-align:center;color:#91a5b0;font-size:10px;font-variant-numeric:tabular-nums}
 .input-text-entry{max-width:1424px;margin:0 auto 10px;padding:10px 14px;display:flex;align-items:center;gap:9px;background:#1b2b36;border:1px solid #45635f;border-radius:6px}
 .input-text-entry label{font-size:10px;color:#9bb0ba;white-space:nowrap}
-.input-text-entry input{flex:1;min-width:0;background:#101c26;border:1px solid #3c525e;border-radius:4px;padding:9px 10px;color:#e5edf1;font:inherit;font-size:11px}
+.input-text-entry input,.input-text-entry textarea{flex:1;min-width:0;background:#101c26;border:1px solid #3c525e;border-radius:4px;padding:9px 10px;color:#e5edf1;font:inherit;font-size:11px}
 .input-text-entry button{display:inline-flex;align-items:center;gap:5px;border:1px solid #4d897c;background:#22544b;color:#d4f1e8;border-radius:4px;padding:9px 10px;font:inherit;font-size:10px;white-space:nowrap;cursor:pointer}
 .input-text-entry button:disabled{opacity:.4;cursor:not-allowed}
 .input-text-entry .text-cancel{background:transparent;border-color:#465660;color:#a5b4bc}
@@ -88,7 +88,7 @@
  .input-tool-group button span{font-size:9px}
  .input-text-entry{align-items:stretch;flex-wrap:wrap;padding:9px}
  .input-text-entry label{width:100%}
- .input-text-entry input{flex-basis:100%}
+ .input-text-entry input,.input-text-entry textarea{flex-basis:100%}
  .input-text-entry button{flex:1;justify-content:center}
  .input-canvas{height:56vh;min-height:360px}
  .input-canvas-hint{top:7px;left:7px;font-size:8px}
@@ -104,13 +104,13 @@
 
 .input-selection-panel{max-width:1424px;margin:0 auto 10px;padding:10px 14px;display:flex;align-items:center;gap:9px;flex-wrap:wrap;background:#1a2c36;border:1px solid #47736a;border-radius:6px}
 .input-selection-panel>span{font-size:10px;color:#a8c9c0;margin-right:auto}
-.input-selection-panel input{flex:1;min-width:180px;background:#101c26;border:1px solid #3c525e;border-radius:4px;padding:9px 10px;color:#e5edf1;font:inherit;font-size:11px}
+.input-selection-panel input,.input-selection-panel textarea{flex:1;min-width:180px;background:#101c26;border:1px solid #3c525e;border-radius:4px;padding:9px 10px;color:#e5edf1;font:inherit;font-size:11px}
 .input-selection-panel button{display:inline-flex;align-items:center;justify-content:center;gap:5px;border:1px solid #4d897c;background:#22544b;color:#d4f1e8;border-radius:4px;padding:9px 11px;font:inherit;font-size:10px;white-space:nowrap;cursor:pointer}
 .input-selection-panel button:disabled{opacity:.4;cursor:not-allowed}
 .input-selection-panel .selection-delete{background:#452a2a;border-color:#87554d;color:#ffc1b5}
 .input-selection-panel .selection-clear{background:transparent;border-color:#465660;color:#a5b4bc}
 @media(max-width:900px){.input-selection-panel{margin-left:12px;margin-right:12px}}
-@media(max-width:600px){.input-selection-panel{align-items:stretch}.input-selection-panel>span{width:100%}.input-selection-panel input{flex-basis:100%}.input-selection-panel button{flex:1}}
+@media(max-width:600px){.input-selection-panel{align-items:stretch}.input-selection-panel>span{width:100%}.input-selection-panel input,.input-selection-panel textarea{flex-basis:100%}.input-selection-panel button{flex:1}}
 
 
 .input-canvas [data-resize-handle]{cursor:nwse-resize;touch-action:none}
@@ -259,3 +259,5 @@
 .input-document-size-warning{margin:8px 14px;padding:9px 12px;border:1px solid #a96d3c;border-radius:10px;background:rgba(169,109,60,.12);color:#e9c18f;font-size:11px;line-height:1.7}
 
 .input-history-hint{color:#8fa4b0;font-size:10px;white-space:nowrap;padding:0 5px}
+
+.input-text-entry textarea,.input-selection-panel textarea{min-height:76px;resize:vertical;line-height:1.8;white-space:pre-wrap;direction:auto}
