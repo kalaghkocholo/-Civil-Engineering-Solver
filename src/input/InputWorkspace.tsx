@@ -115,6 +115,35 @@ function strokePath(points: InputStrokeItem["points"]): string {
   return points.map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`).join(" ");
 }
 
+let inputTextMeasureContext: CanvasRenderingContext2D | null | undefined;
+const measuredTextBounds = new WeakMap<object, { fontSize: number; width: number; height: number }>();
+
+function measureInputTextBounds(item: Extract<InputCanvasItem, { kind: "text" }>, fontSize: number) {
+  const cached = measuredTextBounds.get(item);
+  if (cached && cached.fontSize === fontSize) return cached;
+  const lines = item.text.split(/\r?\n/);
+  const direction = getTextDirection(item.text);
+  let width: number;
+  if (typeof window !== "undefined") {
+    if (inputTextMeasureContext === undefined) {
+      inputTextMeasureContext = window.document.createElement("canvas").getContext("2d");
+    }
+    const context = inputTextMeasureContext;
+    if (context) {
+      context.font = `${fontSize}px system-ui, sans-serif`;
+      context.direction = direction;
+      width = Math.max(fontSize * 0.8, ...lines.map(line => context.measureText(line || " ").width));
+    } else {
+      width = Math.max(fontSize * 0.8, ...lines.map(line => fontSize * 0.62 * Array.from(line).length));
+    }
+  } else {
+    width = Math.max(fontSize * 0.8, ...lines.map(line => fontSize * 0.62 * Array.from(line).length));
+  }
+  const result = { fontSize, width, height: fontSize * 1.55 * lines.length };
+  measuredTextBounds.set(item, result);
+  return result;
+}
+
 function moveCanvasItem(item: InputCanvasItem, dx: number, dy: number): InputCanvasItem {
   if (item.kind === "stroke") {
     return { ...item, points: item.points.map(point => ({ ...point, x: point.x + dx, y: point.y + dy })) };
@@ -139,15 +168,13 @@ function getSelectionBounds(item: InputCanvasItem): { x: number; y: number; widt
   }
   if (item.kind === "text") {
     const fontSize = item.fontSize ?? 28;
-    const textLines = item.text.split(/\r?\n/);
-    const longestLineLength = Math.max(1, ...textLines.map(line => Array.from(line).length));
-    const width = Math.max(fontSize * 0.62 * longestLineLength, fontSize * 0.8);
+    const measured = measureInputTextBounds(item, fontSize);
     const rtl = getTextDirection(item.text) === "rtl";
     const base = {
-      x: item.position.x + (rtl ? -width - 7 : -7),
+      x: item.position.x + (rtl ? -measured.width - 7 : -7),
       y: item.position.y - fontSize * 1.18,
-      width: width + 14,
-      height: fontSize * 1.55 * textLines.length,
+      width: measured.width + 14,
+      height: measured.height,
     };
     const angle = (item.rotationDeg ?? 0) * Math.PI / 180;
     if (angle === 0) return base;
