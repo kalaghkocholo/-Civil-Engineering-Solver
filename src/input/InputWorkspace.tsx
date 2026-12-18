@@ -2803,14 +2803,14 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
               const displaySize = resizePreview?.itemId === item.id ? resizePreview : item.size;
               if (asset.mimeType.startsWith("image/") && renderUrl) {
                 const preview = dragPreview?.itemId === item.id ? dragPreview : groupDragPreview?.itemIds.includes(item.id) ? groupDragPreview : null;
-                return <g key={item.id} data-item-id={item.id} className={selectedItemIds.includes(item.id) ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}><g transform={`translate(${item.position.x} ${item.position.y}) rotate(${item.rotationDeg})`}>
+                return <g key={item.id} data-item-id={item.id} className={selectedItemIds.includes(item.id) ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}><g transform={`translate(${item.position.x + displaySize.width / 2} ${item.position.y + displaySize.height / 2}) rotate(${item.rotationDeg}) translate(${-displaySize.width / 2} ${-displaySize.height / 2})`}>
                   <rect width={displaySize.width} height={displaySize.height} rx="8" fill="#192a36" stroke="#56716f" strokeWidth="2" />
                   <image href={renderUrl} data-image-render-mode={useOriginalForDetail ? "original" : previewAsset ? "optimized-preview" : "original-fallback"} data-preview-width={previewAsset?.width ?? ""} data-preview-height={previewAsset?.height ?? ""} x="5" y="5" width={displaySize.width - 10} height={displaySize.height - 10} preserveAspectRatio="xMidYMid meet" />
                   <text x="8" y={displaySize.height + 22} fill="#9bb0bd" fontSize="16" direction={getTextDirection(asset.fileName)} unicodeBidi="plaintext" textAnchor="start">{asset.fileName}</text>
                 </g></g>;
               }
               const preview = dragPreview?.itemId === item.id ? dragPreview : groupDragPreview?.itemIds.includes(item.id) ? groupDragPreview : null;
-              return <g key={item.id} data-item-id={item.id} className={selectedItemIds.includes(item.id) ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}><g transform={`translate(${item.position.x} ${item.position.y}) rotate(${item.rotationDeg})`}>
+              return <g key={item.id} data-item-id={item.id} className={selectedItemIds.includes(item.id) ? "canvas-item-selected" : ""} transform={preview ? `translate(${preview.dx} ${preview.dy})` : undefined}><g transform={`translate(${item.position.x + displaySize.width / 2} ${item.position.y + displaySize.height / 2}) rotate(${item.rotationDeg}) translate(${-displaySize.width / 2} ${-displaySize.height / 2})`}>
                 <rect width={displaySize.width} height={displaySize.height} rx="8" fill="#1b2b37" stroke="#55716e" strokeWidth="2" />
                 <text x="18" y="38" fill="#a5d6ca" fontSize="22">{asset.mimeType === "application/pdf" ? "PDF DOCUMENT" : "ATTACHED FILE"}</text>
                 <text x="18" y="78" fill="#d5e0e5" fontSize="19" direction={getTextDirection(asset.fileName)} unicodeBidi="plaintext" textAnchor="start">{asset.fileName.slice(0, 30)}</text>
@@ -2819,7 +2819,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
             })}
             {selectedItem?.kind === "asset-placement" && (() => {
               const size = resizePreview?.itemId === selectedItem.id ? resizePreview : selectedItem.size;
-              return <g transform={`translate(${selectedItem.position.x} ${selectedItem.position.y}) rotate(${selectedItem.rotationDeg})`}>
+              return <g transform={`translate(${selectedItem.position.x + size.width / 2} ${selectedItem.position.y + size.height / 2}) rotate(${selectedItem.rotationDeg}) translate(${-size.width / 2} ${-size.height / 2})`}>
                 <rect data-resize-outline="true" x="0" y="0" width={size.width} height={size.height} rx="8" fill="none" stroke="#8fe0ce" strokeWidth="3" strokeDasharray="10 7" pointerEvents="none" />
                 <circle data-resize-handle="true" data-item-id={selectedItem.id} cx={size.width} cy={size.height} r="15" fill="#a8e8d9" stroke="#10232c" strokeWidth="4" />
               </g>;
