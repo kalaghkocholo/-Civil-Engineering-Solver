@@ -2136,6 +2136,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     }
     const dragging = dragRef.current;
     if (dragging?.pointerId === event.pointerId) {
+      const finalPoint = canvasPoint(event);
+      dragging.dx = finalPoint.x - dragging.start.x;
+      dragging.dy = finalPoint.y - dragging.start.y;
       dragRef.current = null;
       setDragPreview(null);
       setGroupDragPreview(null);
