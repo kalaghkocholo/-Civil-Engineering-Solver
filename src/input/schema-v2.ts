@@ -10,8 +10,6 @@ import {
   MAX_INPUT_WORKSPACE_JSON_BYTES,
   parseInputWorkspaceJson,
   validateInputWorkspaceDocument,
-  type InputAssetReference,
-  type InputCanvasItem,
   type InputWorkspaceDocument,
   type InputWorkspaceValidationIssue,
 } from "./schema";
