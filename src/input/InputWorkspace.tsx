@@ -1571,7 +1571,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     const lastPoint = active.points[active.points.length - 1];
     // WebKit may expose coalesced samples with unusable timestamps. In that case,
     // use the parent pointer event rather than persisting a non-monotonic sequence.
-    const samples = isValidCoalescedStrokeSamples(coalescedSamples, active.startedAt, lastPoint.t)
+    const samples = isValidCoalescedStrokeSamples(coalescedSamples, active.startedAt, lastPoint.t ?? 0)
       ? coalescedSamples
       : [event.nativeEvent];
     let appended = false;
