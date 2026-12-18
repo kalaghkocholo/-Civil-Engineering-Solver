@@ -1262,7 +1262,12 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   }
 
   function handleCanvasWheel(event: ReactWheelEvent<SVGSVGElement>) {
-    const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
+    if (event.cancelable) event.preventDefault();
+    const delta = event.deltaMode === 1
+      ? event.deltaY * 16
+      : event.deltaMode === 2 ? event.deltaY * window.innerHeight : event.deltaY;
+    const boundedDelta = Math.max(-300, Math.min(300, delta));
+    const factor = Math.exp(-boundedDelta * 0.0008);
     changeZoomAt(viewportPoint(event.clientX, event.clientY), zoom * factor);
   }
 
