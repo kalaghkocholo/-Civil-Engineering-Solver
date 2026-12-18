@@ -1454,6 +1454,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           preview: { width: resizeItem.size.width, height: resizeItem.size.height },
         };
         setSelectedItemId(resizeItem.id);
+        setSelectedItemIds([resizeItem.id]);
         setResizePreview({ itemId: resizeItem.id, width: resizeItem.size.width, height: resizeItem.size.height });
         return;
       }
@@ -1756,6 +1757,8 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     }
     const marquee = marqueeRef.current;
     if (marquee?.pointerId === event.pointerId) {
+      const finalPoint = canvasPoint(event);
+      marquee.current = finalPoint;
       marqueeRef.current = null;
       setMarqueePreview(null);
       const left = Math.min(marquee.start.x, marquee.current.x);
