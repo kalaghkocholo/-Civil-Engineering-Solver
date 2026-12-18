@@ -256,3 +256,28 @@ After the commit, ChatGPT fetched the latest repository state and commit diff an
 **Current engineering status:** implementation and commit review completed; runtime behavior remains pending authorized testing.  
 **Repository edits by Claude:** none. Claude's role for this assignment remained read-only review/proposal.
 
+
+
+---
+
+## 10. Mandatory deployment target and device-first technical advice
+
+This project is intended primarily for **phone use**, with the following explicit product targets:
+
+- **iPhone:** the application must run as a web application in the iPhone browser (Safari/PWA-style web experience where supported). Do not assume the user has a Mac, Xcode, or a desktop development environment.
+- **Android:** the application must be installable on Android as an app-like experience (for example, an installable PWA where technically appropriate). Any alternative packaging approach must be justified by concrete Android requirements and must not be assumed by default.
+- **Primary user environment:** phone-first operation. Desktop/computer use is not the product's primary deployment target.
+
+### Required guidance for Claude
+
+When reviewing or recommending technical changes, Claude must:
+
+1. Evaluate the proposal against the iPhone web and Android installable targets above.
+2. Prioritize mobile browser compatibility, touch interaction, responsive layouts, mobile performance, offline behavior, storage limits, and practical installation/update flows.
+3. Avoid advice that assumes desktop-only use, a Mac, Xcode, Windows desktop tooling, or a computer-based workflow unless that tooling is strictly necessary for a specific engineering task.
+4. Not recommend desktop-only features, APIs, libraries, build workflows, or UI patterns as the default solution. If a desktop-specific tool is genuinely needed for development or a heavy engineering computation, clearly separate that development/backend requirement from the end-user mobile product.
+5. For any proposed dependency or browser API, state whether it works on current iOS Safari and Android browsers, identify known limitations, and provide a mobile-compatible fallback where needed. Do not claim compatibility without evidence.
+6. Prefer solutions that keep the phone experience smooth, reliable, low-storage, and usable with touch input. Consider PWA constraints and mobile browser lifecycle behavior.
+7. If a recommendation conflicts with the iPhone-web or Android-installable target, flag the conflict and ask ChatGPT before proceeding. Do not silently change the product target.
+
+**Acceptance rule:** A technical recommendation is not suitable for this project merely because it works on desktop. It must either work for the stated mobile targets or explicitly document why a separate desktop/server component is required and how the mobile client will use it.
