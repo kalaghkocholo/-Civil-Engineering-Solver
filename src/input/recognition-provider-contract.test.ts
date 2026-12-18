@@ -144,7 +144,7 @@ describe("recognition provider contract", () => {
     const issues = inspectRecognitionProviderCompatibility(
       unsupported,
       request(["text"]),
-      ["semantic-interpretation"],
+      ["printed-text-ocr"],
       ["fa"],
     );
     expect(issues.some(issue => issue.code === "LANGUAGE_UNSUPPORTED")).toBe(true);
