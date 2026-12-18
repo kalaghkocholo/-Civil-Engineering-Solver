@@ -4,6 +4,23 @@ const DEFAULT_RENDER_TOLERANCE = 0.7;
 const CORNER_ANGLE_RADIANS = 28 * Math.PI / 180;
 const PRESSURE_CHANGE_THRESHOLD = 0.18;
 
+// Input items are immutable snapshots. Reuse simplified geometry while the
+// exact points array object remains unchanged across unrelated editor updates.
+const simplifiedStrokeCache = new WeakMap<readonly InputStrokePoint[], Map<number, InputStrokePoint[]>>();
+
+function getCachedSimplification(points: readonly InputStrokePoint[], tolerance: number): InputStrokePoint[] | undefined {
+  return simplifiedStrokeCache.get(points)?.get(tolerance);
+}
+
+function cacheSimplification(points: readonly InputStrokePoint[], tolerance: number, result: InputStrokePoint[]): void {
+  let byTolerance = simplifiedStrokeCache.get(points);
+  if (!byTolerance) {
+    byTolerance = new Map<number, InputStrokePoint[]>();
+    simplifiedStrokeCache.set(points, byTolerance);
+  }
+  byTolerance.set(tolerance, result);
+}
+
 function distanceToSegment(point: InputStrokePoint, start: InputStrokePoint, end: InputStrokePoint): number {
   const dx = end.x - start.x;
   const dy = end.y - start.y;
@@ -54,7 +71,13 @@ export function simplifyStrokeForRendering(
   points: readonly InputStrokePoint[],
   tolerance = DEFAULT_RENDER_TOLERANCE,
 ): InputStrokePoint[] {
-  if (points.length <= 2 || !Number.isFinite(tolerance) || tolerance <= 0) return [...points];
+  const cached = getCachedSimplification(points, tolerance);
+  if (cached) return cached;
+  if (points.length <= 2 || !Number.isFinite(tolerance) || tolerance <= 0) {
+    const unchanged = [...points];
+    cacheSimplification(points, tolerance, unchanged);
+    return unchanged;
+  }
 
   const keep = new Uint8Array(points.length);
   keep[0] = 1;
@@ -93,5 +116,7 @@ export function simplifyStrokeForRendering(
     }
   }
 
-  return points.filter((_, index) => keep[index] === 1);
+  const simplified = points.filter((_, index) => keep[index] === 1);
+  cacheSimplification(points, tolerance, simplified);
+  return simplified;
 }
