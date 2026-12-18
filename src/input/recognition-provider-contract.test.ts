@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RecognitionProviderRequestV1 } from "./workspace-evidence-recognition-adapter";
 import {
+  createRecognitionProviderRunRequest,
   inspectRecognitionProviderCompatibility,
   RECOGNITION_PROVIDER_CONTRACT_FORMAT,
   RECOGNITION_PROVIDER_CONTRACT_VERSION,
@@ -81,6 +82,32 @@ const request = (
 });
 
 describe("recognition provider contract", () => {
+  it("creates a run envelope bound to the exact source request", () => {
+    const sourceRequest = request(["text"]);
+    const run = createRecognitionProviderRunRequest(sourceRequest, {
+      runId: "run-1",
+      createdAt: "2026-12-19T10:00:00.000Z",
+      requestedTasks: ["semantic-interpretation"],
+      languageHints: ["fa"],
+    });
+    expect(run.format).toBe("CIVIL_RECOGNITION_PROVIDER_RUN");
+    expect(run.request).toBe(sourceRequest);
+    expect(run.request.source.inputRevisionId).toBe("revision-provider-contract");
+  });
+
+  it("rejects empty or duplicate provider run tasks", () => {
+    expect(() => createRecognitionProviderRunRequest(request(["text"]), {
+      runId: "run-invalid",
+      createdAt: "2026-12-19T10:00:00.000Z",
+      requestedTasks: [],
+    })).toThrow(/unique, supported task/);
+    expect(() => createRecognitionProviderRunRequest(request(["text"]), {
+      runId: "run-duplicate",
+      createdAt: "2026-12-19T10:00:00.000Z",
+      requestedTasks: ["semantic-interpretation", "semantic-interpretation"],
+    })).toThrow(/unique, supported task/);
+  });
+
   it("accepts a complete version-1 capability manifest", () => {
     expect(validateRecognitionProviderCapabilities(capabilities())).toEqual([]);
   });
