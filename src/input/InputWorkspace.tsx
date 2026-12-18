@@ -204,6 +204,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const [assetPreviewUrls, setAssetPreviewUrls] = useState<Map<string, { url: string; width: number; height: number }>>(new Map());
   const [tool, setTool] = useState<Tool>("draw");
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
+  const [marqueePreview, setMarqueePreview] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+  const [groupDragPreview, setGroupDragPreview] = useState<{ itemIds: string[]; dx: number; dy: number } | null>(null);
   const [snapToGrid, setSnapToGrid] = useState(false);
   const [showRulers, setShowRulers] = useState(true);
   const [textEditDraft, setTextEditDraft] = useState("");
@@ -312,7 +315,8 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const liveStrokeFrameRef = useRef<number | null>(null);
   const liveEraserFrameRef = useRef<number | null>(null);
   const panRef = useRef<{ pointerId: number; start: { x: number; y: number }; origin: { x: number; y: number } } | null>(null);
-  const dragRef = useRef<{ pointerId: number; itemId: string; start: { x: number; y: number }; dx: number; dy: number } | null>(null);
+  const dragRef = useRef<{ pointerId: number; itemId: string; itemIds: string[]; start: { x: number; y: number }; dx: number; dy: number } | null>(null);
+  const marqueeRef = useRef<{ pointerId: number; start: CanvasPoint; current: CanvasPoint; additive: boolean; baseSelection: string[] } | null>(null);
   const pointerPositionsRef = useRef<Map<number, ViewportPoint>>(new Map());
   const pinchRef = useRef<{ pointerIds: [number, number]; start: PinchStart } | null>(null);
   const resizeRef = useRef<{
@@ -1452,7 +1456,25 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       }
       const target = event.target instanceof Element ? event.target.closest("[data-item-id]") : null;
       const itemId = target?.getAttribute("data-item-id") ?? null;
-      setSelectedItemId(itemId);
+      if (!itemId) {
+        const point = canvasPoint(event);
+        marqueeRef.current = { pointerId: event.pointerId, start: point, current: point, additive: event.shiftKey, baseSelection: selectedItemIds };
+        setMarqueePreview({ x: point.x, y: point.y, width: 0, height: 0 });
+        if (!event.shiftKey) { setSelectedItemId(null); setSelectedItemIds([]); }
+        return;
+      }
+      const alreadySelected = selectedItemIds.includes(itemId);
+      if (event.shiftKey) {
+        const nextSelection = alreadySelected ? selectedItemIds.filter(id => id !== itemId) : [...selectedItemIds, itemId];
+        setSelectedItemIds(nextSelection);
+        setSelectedItemId(nextSelection[nextSelection.length - 1] ?? null);
+        if (alreadySelected) return;
+      } else if (!alreadySelected) {
+        setSelectedItemIds([itemId]);
+        setSelectedItemId(itemId);
+      } else {
+        setSelectedItemId(itemId);
+      }
       const selected = items.find(item => item.id === itemId);
       setTextEditDraft(selected?.kind === "text" ? selected.text : "");
       if (selected?.kind === "stroke") {
@@ -1464,8 +1486,10 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
         setTextEditColor(selected.color ?? "#f3d9a5");
       }
       if (itemId && items.some(item => item.id === itemId)) {
-        dragRef.current = { pointerId: event.pointerId, itemId, start: canvasPoint(event), dx: 0, dy: 0 };
+        const itemIds = event.shiftKey || alreadySelected ? selectedItemIds.includes(itemId) ? selectedItemIds : [...selectedItemIds, itemId] : [itemId];
+        dragRef.current = { pointerId: event.pointerId, itemId, itemIds, start: canvasPoint(event), dx: 0, dy: 0 };
         setDragPreview({ itemId, dx: 0, dy: 0 });
+        setGroupDragPreview(itemIds.length > 1 ? { itemIds, dx: 0, dy: 0 } : null);
       }
       return;
     }
@@ -1555,12 +1579,20 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       setResizePreview({ itemId: resizing.itemId, width, height });
       return;
     }
+    const marquee = marqueeRef.current;
+    if (marquee?.pointerId === event.pointerId) {
+      const point = canvasPoint(event);
+      marquee.current = point;
+      setMarqueePreview({ x: Math.min(marquee.start.x, point.x), y: Math.min(marquee.start.y, point.y), width: Math.abs(point.x - marquee.start.x), height: Math.abs(point.y - marquee.start.y) });
+      return;
+    }
     const dragging = dragRef.current;
     if (dragging?.pointerId === event.pointerId) {
       const point = canvasPoint(event);
       dragging.dx = point.x - dragging.start.x;
       dragging.dy = point.y - dragging.start.y;
       setDragPreview({ itemId: dragging.itemId, dx: dragging.dx, dy: dragging.dy });
+      if (dragging.itemIds.length > 1) setGroupDragPreview({ itemIds: dragging.itemIds, dx: dragging.dx, dy: dragging.dy });
       return;
     }
     const eraser = activeEraserRef.current;
@@ -1686,6 +1718,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       if (dragRef.current?.pointerId === event.pointerId) {
         dragRef.current = null;
         setDragPreview(null);
+        setGroupDragPreview(null);
+        marqueeRef.current = null;
+        setMarqueePreview(null);
       }
       if (resizeRef.current?.pointerId === event.pointerId) {
         resizeRef.current = null;
@@ -1716,12 +1751,31 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
       }
       return;
     }
+    const marquee = marqueeRef.current;
+    if (marquee?.pointerId === event.pointerId) {
+      marqueeRef.current = null;
+      setMarqueePreview(null);
+      const left = Math.min(marquee.start.x, marquee.current.x);
+      const top = Math.min(marquee.start.y, marquee.current.y);
+      const right = Math.max(marquee.start.x, marquee.current.x);
+      const bottom = Math.max(marquee.start.y, marquee.current.y);
+      const hitIds = items.filter(item => {
+        const bounds = getSelectionBounds(item);
+        return bounds.x <= right && bounds.x + bounds.width >= left && bounds.y <= bottom && bounds.y + bounds.height >= top;
+      }).map(item => item.id);
+      const nextSelection = marquee.additive ? [...new Set([...marquee.baseSelection, ...hitIds])] : hitIds;
+      setSelectedItemIds(nextSelection);
+      setSelectedItemId(nextSelection[nextSelection.length - 1] ?? null);
+      return;
+    }
     const dragging = dragRef.current;
     if (dragging?.pointerId === event.pointerId) {
       dragRef.current = null;
       setDragPreview(null);
+      setGroupDragPreview(null);
       if (Math.hypot(dragging.dx, dragging.dy) > 0.8) {
-        revise(items.map(item => item.id === dragging.itemId
+        const movingIds = new Set(dragging.itemIds);
+        revise(items.map(item => movingIds.has(item.id)
           ? moveCanvasItem(item, dragging.dx, dragging.dy)
           : item));
       }
@@ -2492,7 +2546,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
             )}
             {items.map(item => {
               if (item.kind === "stroke") {
-                const preview = dragPreview?.itemId === item.id ? dragPreview : null;
+                const preview = dragPreview?.itemId === item.id ? dragPreview : groupDragPreview?.itemIds.includes(item.id) ? groupDragPreview : null;
                 const renderPoints = renderedStrokePoints.get(item.id) ?? item.points;
                 const eraserRadius = eraserRadiusForStroke(item);
                 const visibleSegments = liveEraserPath.length > 0
