@@ -216,3 +216,88 @@ Evidence referenceهای فعلی آن عبارت‌اند از:
 اولین گام پیاده‌سازی کم‌خطر باید یک adapter فقط‌خواندنی برای **متن تایپ‌شده و strokeهای ذخیره‌شده** باشد؛ زیرا این دو نوع داده بدون نیاز به OCR یا سرویس خارجی در دسترس‌اند. اما قبل از ساخت adapter باید قرارداد Evidence پیشنهادی با الگوی validatorهای دستی فعلی در مخزن تطبیق داده شود؛ در `package.json` وابستگی Zod یا Valibot دیده نشد و قراردادهای بررسی‌شده از typeهای TypeScript و validatorهای دستی استفاده می‌کنند.
 
 این مرحله هنوز انجام نشده است. هیچ فایل محصولی، schema موجود، solver یا دادهٔ کاربر تغییر نکرده است. هیچ تست، build، typecheck، lint یا benchmark اجرا نشده است.
+
+
+## 12. تطبیق با معماری ذخیره‌سازی و اعتبارسنجی موجود
+
+بررسی تکمیلی این فایل‌ها انجام شد:
+- `src/input/recognition-session.ts`
+- `src/input/recognition-storage.ts`
+- `src/input/recognition-schema.ts`
+- `src/input/storage.ts`
+- `src/input/editor-state.ts`
+
+### 12.1 الگوی اعتبارسنجی
+
+در قراردادهای بررسی‌شده، اعتبارسنجی با typeهای TypeScript و توابع دستی انجام می‌شود:
+- `validateInputWorkspaceDocument`
+- `validateInputWorkspaceDocumentV2`
+- `validateRecognitionResultSet`
+- parserهای JSON که ابتدا parse می‌کنند و سپس validator را اجرا می‌کنند.
+
+در `package.json` وابستگی Zod یا Valibot دیده نشد. بنابراین Evidence نباید بدون دلیل یک کتابخانهٔ schema جدید وارد کند. پیشنهاد فعلی: همان الگوی typeهای discriminated union، guardهای کوچک `unknown` و validator دستی با issueهای دارای `code/severity/message` حفظ شود. این یک تصمیم سازگاری معماری است، نه الزام همیشگی برای تمام بخش‌های آینده.
+
+### 12.2 الگوی revision-bound
+
+Recognition موجود سه رفتار مهم دارد:
+1. نتیجه به زوج دقیق `workspaceId + inputRevisionId` متصل است.
+2. نتیجهٔ متعلق به workspace دیگر یا revision قدیمی با وضعیت مشخص رد می‌شود؛ به revision جدید منتقل نمی‌شود.
+3. ذخیرهٔ Recognition سند اصلی Workspace را تغییر نمی‌دهد.
+
+همچنین ذخیره‌سازی Recognition در IndexedDB جداگانه با کلید مرکب `[workspaceId, inputRevisionId]` انجام می‌شود. بارگذاری فقط sidecar همان revision را می‌خواند و پیش از ذخیره، انطباق نتیجه با منبع بررسی می‌شود.
+
+این الگو برای Evidence مناسب است؛ اما بهتر است helperهای Recognition بی‌دلیل به Evidence وابسته نشوند. Evidence می‌تواند قرارداد هویت revision-bound مستقل و هم‌معنا داشته باشد، یا بعداً یک helper عمومی و واقعاً مشترک طراحی شود.
+
+### 12.3 جداسازی دادهٔ خام و sidecar
+
+Workspace در پایگاه `civil-input-workspaces` ذخیره می‌شود و فایل‌های binary در store جداگانهٔ asset با مسیر OPFS/IndexedDB مدیریت می‌شوند. Recognition نیز sidecar مستقل دارد.
+
+برای Evidence:
+- بایت تصویر/PDF و دادهٔ خام Workspace نباید دوباره کپی شوند.
+- Evidence فقط derived data و reference به منبع را نگه دارد.
+- هر رکورد Evidence باید workspace ID و revision ID دقیق داشته باشد.
+- تغییر revision نباید Evidence قدیمی را به سند جدید منتقل کند.
+- اگر Evidence قابل بازتولید است، حذف/بازسازی sidecar نباید به فایل اصلی یا Workspace صدمه بزند.
+
+### 12.4 انتخاب persistence برای نخستین برش
+
+دو گزینهٔ قابل بررسی وجود دارد:
+
+**گزینه A — محاسبهٔ موقت و بدون persistence**
+- adapter روی snapshot فعلی اجرا می‌شود.
+- Evidence فقط در حافظه برای ساخت Recognition hypothesis یا نمایش استفاده می‌شود.
+- هیچ پایگاه داده یا مسیر مهاجرت تازه‌ای اضافه نمی‌شود.
+- برای اثبات mapping و اجرای vertical slice کم‌ریسک‌تر است.
+
+**گزینه B — sidecar محلی مستقل**
+- پایگاه دادهٔ جداگانه و کلید مرکب workspace/revision ایجاد می‌شود.
+- فایل‌های binary و Workspace دوباره ذخیره نمی‌شوند.
+- برای cache یا خروجی مشتق‌شدهٔ قابل استفادهٔ مجدد مناسب است.
+- چرخهٔ versioning، quota، stale records و پاک‌سازی باید جداگانه طراحی شود.
+
+پیشنهاد مرحله‌ای: نخست گزینه A برای adapter قطعی متن و stroke؛ فقط پس از اثبات نیاز به cache پایدار، گزینه B. ارتقای نسخهٔ دیتابیس Recognition صرفاً برای افزودن Evidence توصیه نمی‌شود، چون sidecar فعلی می‌تواند بدون تغییر schema خود باقی بماند.
+
+### 12.5 قرارداد ورودی/خروجی adapter
+
+امضای مفهومی پیشنهادی، نه کد نهایی:
+
+- ورودی: `InputWorkspaceDocumentAny` معتبر.
+- خروجی: `EvidenceDocument` نسخه‌دار و فقط‌خواندنی، مقید به `workspaceId` و `inputRevisionId`.
+- هر evidence item: شناسهٔ پایدار در محدودهٔ همان snapshot، نوع داده، source reference، coordinate frame در صورت وجود، و منشأ/روش استخراج.
+- adapter نباید Workspace را mutate کند، revision بسازد، فایل binary را بخواند مگر آنکه آن مرحله صریحاً لازم باشد، یا solver را فراخوانی کند.
+- اجرای مجدد روی همان ورودی باید خروجی قطعی و قابل مقایسه تولید کند؛ برای این منظور تولید ID تصادفی در مسیر استخراج باید یا حذف شود یا از شناسه/محتوای منبع به‌صورت deterministic مشتق گردد.
+
+### 12.6 آزمون‌های آینده (فعلاً اجرا نمی‌شوند)
+
+وقتی کاربر اجرای آزمون‌ها را مجاز کند، آزمون‌های واحد adapter باید دست‌کم این موارد را پوشش دهند:
+- متن plain با Unicode فارسی/لاتین و متن چندخطی.
+- متن LaTeX و حفظ عین رشته.
+- stroke با نقاط و بازه‌های معتبر/نامعتبر.
+- strokeهای خط/بیضی/پیکان ذخیره‌شده بدون فرض‌کردن shape اولیه.
+- نمادهای support/load بدون تولید خودکار شرط مرزی یا مقدار نیرو.
+- سند V1 و V2.
+- revision mismatch و workspace mismatch.
+- حفظ source reference پس از edit/undo/redo و عدم rebind.
+- نبود هرگونه تبدیل logical-unit به SI.
+
+هیچ‌یک از این آزمون‌ها در این مرحله اجرا نشده‌اند.
