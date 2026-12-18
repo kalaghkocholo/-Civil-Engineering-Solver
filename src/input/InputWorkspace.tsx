@@ -120,8 +120,14 @@ function createBlankWorkspace(): InputWorkspaceDocument {
   };
 }
 
+const strokePathCache = new WeakMap<readonly InputStrokeItem["points"][number][], string>();
+
 function strokePath(points: InputStrokeItem["points"]): string {
-  return points.map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`).join(" ");
+  const cached = strokePathCache.get(points);
+  if (cached !== undefined) return cached;
+  const path = points.map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`).join(" ");
+  strokePathCache.set(points, path);
+  return path;
 }
 
 function engineeringSymbolGeometry(type: InputSymbolItem["symbolType"], width: number, height: number) {
