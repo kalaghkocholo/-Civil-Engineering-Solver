@@ -118,9 +118,15 @@ function createCanvas(width: number, height: number): HTMLCanvasElement {
 
 async function encodeWebp(canvas: HTMLCanvasElement): Promise<Blob> {
   return new Promise((resolve, reject) => {
-    canvas.toBlob(blob => blob
-      ? resolve(blob)
-      : reject(new Error("Could not encode the recognition media package.")), "image/webp", 0.88);
+    canvas.toBlob(blob => {
+      if (!blob) {
+        reject(new Error("Could not encode the recognition media package."));
+      } else if (blob.type.toLowerCase() !== "image/webp") {
+        reject(new Error("This browser cannot encode the recognition media package as WebP."));
+      } else {
+        resolve(blob);
+      }
+    }, "image/webp", 0.88);
   });
 }
 
