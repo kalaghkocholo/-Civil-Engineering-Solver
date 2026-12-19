@@ -72,7 +72,7 @@ function assertPositiveLimit(value: number, label: string): void {
   if (!Number.isFinite(value) || value <= 0) throw new Error(`${label} must be a positive finite number.`);
 }
 
-function getCropBounds(
+export function getRecognitionMediaCropBounds(
   width: number,
   height: number,
   region?: InputSourceRegionV2,
@@ -112,7 +112,7 @@ async function encodeWebp(canvas: HTMLCanvasElement): Promise<Blob> {
   });
 }
 
-function buildTransform(
+export function createRecognitionMediaTransform(
   crop: { x: number; y: number; width: number; height: number; polygon?: readonly { u: number; v: number }[] },
   sourceWidth: number,
   sourceHeight: number,
@@ -171,7 +171,7 @@ export async function createRecognitionMediaPackage(
     const decoded = await decodeImageDimensionsWithHeicFallback(resolved.blob);
     let canvas: HTMLCanvasElement | null = null;
     try {
-      const crop = getCropBounds(decoded.width, decoded.height, resolved.sourceRegion);
+      const crop = getRecognitionMediaCropBounds(decoded.width, decoded.height, resolved.sourceRegion);
       const output = getImagePreviewDimensions(crop.width, crop.height, maxImageEdge);
       canvas = createCanvas(output.width, output.height);
       const context = canvas.getContext("2d");
@@ -188,7 +188,7 @@ export async function createRecognitionMediaPackage(
         source: packageSource(resolved),
         payload,
         mimeType: "image/webp",
-        transform: buildTransform(crop, decoded.width, decoded.height, output.width, output.height),
+        transform: createRecognitionMediaTransform(crop, decoded.width, decoded.height, output.width, output.height),
       };
     } finally {
       decoded.close();
@@ -208,7 +208,7 @@ export async function createRecognitionMediaPackage(
     });
     const sourceWidth = Math.max(1, Math.ceil(prepared.viewport.width));
     const sourceHeight = Math.max(1, Math.ceil(prepared.viewport.height));
-    const crop = getCropBounds(sourceWidth, sourceHeight, resolved.sourceRegion);
+    const crop = getRecognitionMediaCropBounds(sourceWidth, sourceHeight, resolved.sourceRegion);
     const output = getImagePreviewDimensions(crop.width, crop.height, maxImageEdge);
     const pageCanvas = createCanvas(sourceWidth, sourceHeight);
     canvas = pageCanvas;
@@ -231,7 +231,7 @@ export async function createRecognitionMediaPackage(
         source: packageSource(resolved),
         payload,
         mimeType: "image/webp",
-        transform: buildTransform(crop, sourceWidth, sourceHeight, output.width, output.height),
+        transform: createRecognitionMediaTransform(crop, sourceWidth, sourceHeight, output.width, output.height),
       };
     } finally {
       outputCanvas.width = 0;
