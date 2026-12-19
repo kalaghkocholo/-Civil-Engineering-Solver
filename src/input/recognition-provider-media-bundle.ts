@@ -5,6 +5,13 @@
  */
 import type { RecognitionProviderRequestV1 } from "./workspace-evidence-recognition-adapter";
 import {
+  inspectRecognitionProviderCompatibility,
+  type RecognitionProviderCapabilitiesV1,
+  type RecognitionProviderCompatibilityIssueV1,
+  type RecognitionProviderInputKindV1,
+  type RecognitionProviderTaskV1,
+} from "./recognition-provider-contract";
+import {
   RECOGNITION_MEDIA_PACKAGE_FORMAT,
   RECOGNITION_MEDIA_PACKAGE_VERSION,
   type RecognitionMediaPackageV1,
@@ -251,4 +258,43 @@ export function createRecognitionProviderMediaBundle(
     totalByteSize,
     transport: "not-sent",
   };
+}
+
+
+/**
+ * Preflight the exact image/PDF modalities staged in a bundle. This checks
+ * declared capability compatibility only; it does not dispatch or authorize
+ * remote processing.
+ */
+export function inspectRecognitionProviderMediaBundleCompatibility(
+  capabilities: RecognitionProviderCapabilitiesV1,
+  request: RecognitionProviderRequestV1,
+  bundle: RecognitionProviderMediaBundleV1,
+  requestedTasks: readonly RecognitionProviderTaskV1[],
+  languageHints: readonly string[] = [],
+): RecognitionProviderCompatibilityIssueV1[] {
+  if (bundle.format !== RECOGNITION_PROVIDER_MEDIA_BUNDLE_FORMAT
+    || bundle.version !== RECOGNITION_PROVIDER_MEDIA_BUNDLE_VERSION
+    || bundle.transport !== "not-sent"
+    || bundle.workspaceId !== request.source.workspaceId
+    || bundle.inputRevisionId !== request.source.inputRevisionId) {
+    return [{
+      code: "INPUT_NOT_AVAILABLE",
+      severity: "error",
+      message: "Media bundle does not belong to the exact provider request workspace revision.",
+    }];
+  }
+
+  const mediaInputs = new Set<RecognitionProviderInputKindV1>();
+  for (const item of bundle.items) {
+    if (item.mediaType === "image") mediaInputs.add("raster-image");
+    if (item.mediaType === "pdf") mediaInputs.add("pdf-page");
+  }
+  return inspectRecognitionProviderCompatibility(
+    capabilities,
+    request,
+    requestedTasks,
+    languageHints,
+    [...mediaInputs],
+  );
 }
