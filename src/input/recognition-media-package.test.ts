@@ -36,12 +36,12 @@ describe("recognition media crop and coordinate mapping", () => {
     const crop = getRecognitionMediaCropBounds(1000, 500, imageRegion);
     const transform = createRecognitionMediaTransform(crop, 1000, 500, 250, 125);
     expect(transform.sourcePolygon).toEqual(imageRegion.polygon);
-    expect(transform.packagePolygon?.[0].u).toBeCloseTo(0, 10);
-    expect(transform.packagePolygon?.[0].v).toBeCloseTo(0.6 / 174, 10);
-    expect(transform.packagePolygon?.[1].u).toBeCloseTo(1, 10);
-    expect(transform.packagePolygon?.[2].u).toBeCloseTo(1, 10);
-    expect(transform.packagePolygon?.[2].v).toBeCloseTo(173.4 / 174, 10);
-    expect(transform.packagePolygon?.[3].u).toBeCloseTo(0, 10);
+    expect(transform.packagePolygon).toEqual([
+      { u: 0, v: 0 },
+      { u: 1, v: 0 },
+      { u: 1, v: 1 },
+      { u: 0, v: 1 },
+    ]);
     expect(transform.outputToSourceNormalized).toEqual({
       uOffset: 0.1,
       vOffset: 0.2,
@@ -112,10 +112,10 @@ describe("recognition media crop and coordinate mapping", () => {
       rotatedViewport.width, rotatedViewport.height, pdfRegion,
     );
     expect(crop).toEqual({
-      x: 188, y: 57, width: 376, height: 174,
+      x: 188, y: 57.6, width: 376, height: 172.8,
       polygon: pdfRegion.polygon,
     });
-    const transform = createRecognitionMediaTransform(crop, 752, 576, 752, 348);
+    const transform = createRecognitionMediaTransform(crop, 752, 576, 752, 346);
     expect(transform.packagePolygon).toEqual([
       { u: 0, v: 0 },
       { u: 1, v: 0 },
