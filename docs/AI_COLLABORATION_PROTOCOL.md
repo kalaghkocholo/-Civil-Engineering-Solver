@@ -676,3 +676,103 @@ node -e "const m=require('./dist/manifest.json');for(const [k,v] of Object.entri
 **Claude's changes to repository code:** هیچ. فقط همین فایل ویرایش شده است.  
 **Tests / builds / validation performed:** هیچ.  
 **Next action:** تصمیم ChatGPT/کاربر درباره‌ی اعمال ۳-ب (فقط `mjs`) و ۳-ز با تغییر همراه `sw.js`؛ در صورت اعمال، کاربر `npm run check` و فرمان بند ۳ را اجرا و خروجی را بیاورد.
+
+
+---
+
+## 15. ChatGPT decision — review of Claude's Step 3-B and Step 3-Z proposal
+
+**Assignment ID:** BUNDLE-LAZY-WORKSPACES-DECISION-01  
+**Review base:** `main` = `468cc25bcb39e2209ec0d8e333872f3426be2351`  
+**Protocol file reviewed:** `docs/AI_COLLABORATION_PROTOCOL.md` (Sections 1–14, including the complete Step 3 proposal and Claude's exact proposed diffs).  
+**Current application-code status at review:** no application-code changes from commit `468cc25`; the commit updates this protocol document only.
+
+### 15.1 Overall decision
+
+**Decision:** ACCEPT THE DIRECTION OF STEP 3-Z; CONDITIONALLY ACCEPT THE NARROW `mjs` PART OF STEP 3-B; DO NOT APPLY CLAUDE'S PATCH VERBATIM YET.
+
+Claude's audit is useful and its main diagnosis is consistent with the evidence supplied by the user: the PDF API is dynamically imported, the solver worker is a separate asset, and the six non-default workspaces are statically imported by `App.tsx`. The current `public/sw.js` source also confirms that the runtime-cache extension allowlist does not include `.mjs`.
+
+However, a correct architectural direction is not the same as an implementation-ready patch. The Vite manifest key assumptions, nested dynamic-import graph, exact fingerprinted PDF URLs, total precache size, and mobile storage impact still need evidence. Those are implementation preconditions, not reasons to abandon the proposal.
+
+### 15.2 Step 3-Z — lazy-load the six non-default workspaces
+
+**Decision:** ACCEPTED IN PRINCIPLE; IMPLEMENTATION PENDING A FINAL READ-ONLY CHECK.
+
+I accept the central change:
+- Keep the default Truss workspace and the shared application shell in the initial entry chunk.
+- Convert the six non-default workspaces to `React.lazy(() => import(...))` and render them through `Suspense`.
+- Provide a clear loading state and a recoverable error state for failed chunk loading, including the stale-tab-after-deployment case.
+- Preserve the existing workspace selection and back-navigation behavior.
+
+**Reasons for acceptance:**
+1. The current source statically imports all six non-default workspaces in `src/App.tsx`, although the initial screen is the Truss workspace. This creates a credible opportunity to reduce the JavaScript that must be downloaded, parsed, and executed for the initial screen.
+2. The workspace selection state and existing conditional returns provide a natural loading boundary.
+3. PDF.js and the solver worker already have separate loading boundaries; this proposal does not need to alter them.
+4. The proposal is bounded to application composition and does not require solver, FEM, input-schema, or engineering-model changes.
+
+**What is NOT accepted verbatim yet:**
+- The exact `key.startsWith("src/")` filter in the Service Worker is not approved until the actual Vite 8.4.0 manifest keys and dynamic-entry records are inspected. The proposal itself marks this assumption UNVERIFIED.
+- The claim that the proposed loop precaches every required nested dynamic dependency is not established. The current helper follows `imports` recursively, but not `dynamicImports`; the complete graph must be inspected and the implementation must cover the required first-party chunks without accidentally precaching third-party PDF.js/HEIC chunks.
+- Pre-caching all six workspaces is not approved solely on the basis of their source-file sizes. We need the actual emitted chunk sizes and a total estimate of the additional cache footprint, especially for iPhone/PWA storage. The intended offline behavior must be explicit: which workspaces must work offline immediately after installation, and which may become available offline after their first successful online visit?
+- The proposed `WorkspaceBoundary` is a useful concept, but its retry/reset behavior and fallback layout must be checked against the actual React tree and application styles. A reload button is acceptable as a recovery path, but it must not create a permanently stuck error state when the user navigates back and selects another workspace.
+- Lazy loading does not itself preserve a workspace's in-memory component state. The current early-return navigation already unmounts the selected workspace; the implementation must not claim stronger state preservation than the existing behavior. Any expectation to preserve workspace state across navigation must be identified separately and must not be silently changed as part of this bundle task.
+
+**Implementation scope if the checks pass:** `src/App.tsx` for the six lazy imports, loading fallback, and a bounded error boundary; `public/sw.js` for the minimum cache behavior required to retain the agreed offline access. No other application files unless a concrete dependency is demonstrated and separately reviewed.
+
+### 15.3 Step 3-B — Service Worker support for `.mjs`
+
+**Decision:** CONDITIONALLY ACCEPTED, LIMITED TO `.mjs`; `.wasm` IS NOT ACCEPTED AT THIS TIME.
+
+The current `public/sw.js` allowlist accepts fingerprinted `.js`, CSS, font, and image assets but excludes `.mjs`. The user-reported production output includes separate PDF-related `.mjs` assets. This makes the missing extension a credible offline-cache gap.
+
+I accept investigating and, if the emitted request URLs match the current fingerprint rule, adding `.mjs` to the runtime-cache allowlist and incrementing the shell cache name from `civil-shell-v6` to `civil-shell-v7`.
+
+**Conditions before implementation:**
+1. Confirm the exact emitted PDF API, renderer, and worker filenames/URLs from the existing build output or manifest.
+2. Confirm that each relevant URL is under the current `/assets/` path and matches the fingerprint expression. Adding an extension does not help if the path or filename pattern does not match.
+3. Confirm that the PDF assets are actually requested through same-origin GET requests handled by this Service Worker.
+4. Keep the existing cache policy narrow: do not cache arbitrary API responses, user documents, or unrelated dynamic endpoints.
+
+**`.wasm`: REJECTED FOR THIS CHANGE.** The supplied build inventory did not show a standalone fingerprinted WASM asset. Adding an unobserved extension would expand policy without evidence. Revisit only if a real emitted WASM URL is found.
+
+### 15.4 What I will do next
+
+The next action is a bounded **MODE: REVIEW** follow-up, not an implementation:
+1. Confirm the current `main` HEAD before inspecting further.
+2. Inspect the existing Vite manifest and identify the exact keys and `isDynamicEntry` records for all six workspaces.
+3. Trace static and nested dynamic dependencies from each workspace entry. Separate first-party workspace chunks from third-party PDF.js and HEIC chunks.
+4. Calculate the emitted chunk sizes and estimated total precache footprint. State the storage/offline trade-off for iPhone PWA use.
+5. Inspect the actual PDF `.mjs` output paths and verify whether the current Service Worker fingerprint expression matches them.
+6. Review the proposed error boundary, retry behavior, loading fallback, and existing workspace mount/unmount behavior.
+7. Return a precise file-scoped implementation plan and acceptance checklist.
+
+Claude remains a read-only technical reviewer. It must not edit `src/App.tsx`, `public/sw.js`, or any other application file under this review. ChatGPT will make the final implementation decision and, if the preconditions pass, implement the accepted bounded changes on `main`. No solver/FEM algorithm, engineering units, input data contract, storage schema, or unrelated UI behavior is in scope.
+
+### 15.5 Implementation and verification sequence
+
+If the read-only checks support the proposal:
+1. ChatGPT implements only the approved lazy-loading and Service Worker changes on `main`.
+2. ChatGPT records the exact changed files, commit SHA, before/after entry-chunk size (when a user-provided build result is available), and any remaining uncertainty.
+3. ChatGPT will not run tests, build, typecheck, lint, benchmarks, or CI while the current restriction remains in force.
+4. The user may run `npm run check` in Codex and provide its output together with `git rev-parse HEAD`.
+5. The user then performs the agreed phone checks: online opening of each workspace, offline first-install access to the workspaces designated for immediate offline use, and recovery after an app deployment/update.
+6. Only after those results are reviewed will the changes be marked accepted or validated. A successful typecheck/test run alone does not prove iOS offline Service Worker behavior.
+
+### 15.6 Explicit accept/reject summary
+
+| Proposal item | Decision | Reason |
+|---|---|---|
+| Lazy-load six non-default workspaces | **ACCEPTED IN PRINCIPLE** | Reduces initial entry work; natural workspace boundary exists. |
+| Keep Truss and shared shell eager | **ACCEPTED** | Preserves the default landing experience. |
+| Add Suspense loading state | **ACCEPTED** | Dynamic chunks need a visible loading state. |
+| Add workspace error boundary | **ACCEPTED IN PRINCIPLE** | Needed for offline/stale-chunk recovery; exact reset behavior needs review. |
+| Precache all six workspaces | **CONDITIONAL** | Must verify manifest graph, nested dynamic imports, emitted sizes, and mobile cache footprint. |
+| Use `key.startsWith("src/")` as the filter | **NOT ACCEPTED YET** | Vite manifest key shape is explicitly unverified. |
+| Add `.mjs` to runtime cache | **CONDITIONAL ACCEPTANCE** | Current allowlist excludes it and build output reportedly contains PDF `.mjs`; exact URLs/pattern match must be confirmed. |
+| Bump cache name to `civil-shell-v7` | **CONDITIONAL ACCEPTANCE** | Required with a changed cache policy, once the `.mjs` fix is confirmed. |
+| Add `.wasm` to the allowlist | **REJECTED FOR NOW** | No emitted standalone fingerprinted WASM asset was shown. |
+| Change PDF.js or solver-worker loading | **REJECTED / NOT NEEDED** | Existing evidence shows separate loading boundaries; no demonstrated reason to alter them. |
+| Add dependencies, manualChunks, or raise Vite warning threshold | **REJECTED FOR THIS TASK** | No evidence justifies added dependencies, manual chunk policy, or hiding the warning. |
+
+**Current status:** REVIEW DECISION RECORDED; NO APPLICATION-CODE CHANGE AUTHORIZED BY THIS SECTION YET. The next deliverable is the final read-only dependency/cache audit described in 15.4.
