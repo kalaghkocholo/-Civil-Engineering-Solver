@@ -42,87 +42,6 @@ const request = (): RecognitionProviderRequestV1 => ({
     spatialRelationships: [],
     provenance: [],
   },
-  it("rejects a fabricated transform that does not map to the source polygon", () => {
-    const candidate = mediaPackage();
-    expect(() => createRecognitionProviderMediaBundle(request(), [{
-      ...candidate,
-      transform: {
-        ...candidate.transform,
-        outputToSourceNormalized: {
-          ...candidate.transform.outputToSourceNormalized,
-          uOffset: 0.9,
-        },
-      },
-    }], limits)).toThrow(/format, MIME type or Blob payload is invalid/);
-  });
-
-  it("preflights only the media modality actually present in the bundle", () => {
-    const sourceRequest = request();
-    const bundle = createRecognitionProviderMediaBundle(sourceRequest, [mediaPackage()], limits);
-    const imageProvider = {
-      format: "CIVIL_RECOGNITION_PROVIDER_CONTRACT",
-      contractVersion: 1,
-      providerId: "local-image-ocr",
-      displayName: "Local image OCR",
-      providerVersion: "1",
-      adapterVersion: "1",
-      execution: "local",
-      inputKinds: ["raster-image"],
-      tasks: ["printed-text-ocr"],
-      languages: [],
-      outputFeatures: ["text-spans"],
-      dataPolicy: {
-        processing: "local",
-        sourceTransmission: "none",
-        retention: "not-retained",
-      },
-    } as const;
-    expect(inspectRecognitionProviderMediaBundleCompatibility(
-      imageProvider, sourceRequest, bundle, ["printed-text-ocr"],
-    )).toEqual([]);
-
-    const pdfOnlyProvider = {
-      ...imageProvider,
-      providerId: "local-pdf-ocr",
-      inputKinds: ["pdf-page"],
-    } as const;
-    const issues = inspectRecognitionProviderMediaBundleCompatibility(
-      pdfOnlyProvider, sourceRequest, bundle, ["printed-text-ocr"],
-    );
-    expect(issues.some(issue => issue.code === "INPUT_NOT_AVAILABLE")).toBe(true);
-  });
-
-  it("rejects a bundle from another request revision during provider preflight", () => {
-    const sourceRequest = request();
-    const bundle = createRecognitionProviderMediaBundle(sourceRequest, [mediaPackage()], limits);
-    const staleRequest = {
-      ...sourceRequest,
-      source: { ...sourceRequest.source, inputRevisionId: "revision-newer" },
-    };
-    const provider = {
-      format: "CIVIL_RECOGNITION_PROVIDER_CONTRACT",
-      contractVersion: 1,
-      providerId: "local-image-ocr",
-      displayName: "Local image OCR",
-      providerVersion: "1",
-      adapterVersion: "1",
-      execution: "local",
-      inputKinds: ["raster-image"],
-      tasks: ["printed-text-ocr"],
-      languages: [],
-      outputFeatures: ["text-spans"],
-      dataPolicy: {
-        processing: "local",
-        sourceTransmission: "none",
-        retention: "not-retained",
-      },
-    } as const;
-    const issues = inspectRecognitionProviderMediaBundleCompatibility(
-      provider, staleRequest, bundle, ["printed-text-ocr"],
-    );
-    expect(issues.some(issue => issue.code === "INPUT_NOT_AVAILABLE")).toBe(true);
-  });
-
 });
 
 const mediaPackage = (): RecognitionMediaPackageV1 => ({
@@ -150,6 +69,25 @@ const mediaPackage = (): RecognitionMediaPackageV1 => ({
 });
 
 const limits = { maxPayloadBytesPerItem: 1024, maxTotalPayloadBytes: 2048 };
+
+const localImageOcrProvider = () => ({
+  format: "CIVIL_RECOGNITION_PROVIDER_CONTRACT",
+  contractVersion: 1,
+  providerId: "local-image-ocr",
+  displayName: "Local image OCR",
+  providerVersion: "1",
+  adapterVersion: "1",
+  execution: "local",
+  inputKinds: ["raster-image"],
+  tasks: ["printed-text-ocr"],
+  languages: [],
+  outputFeatures: ["text-spans"],
+  dataPolicy: {
+    processing: "local",
+    sourceTransmission: "none",
+    retention: "not-retained",
+  },
+} as const);
 
 describe("recognition provider media bundle", () => {
   it("binds media to the exact workspace revision without sending it", () => {
@@ -194,6 +132,7 @@ describe("recognition provider media bundle", () => {
     expect(() => createRecognitionProviderMediaBundle(
       request(), [mediaPackage()], { maxPayloadBytesPerItem: 3, maxTotalPayloadBytes: 10 },
     )).toThrow(/per-item byte limit/);
+
     const withoutRegion = mediaPackage();
     const { sourceRegionId: _regionId, sourceFrame: _frame, ...sourceWithoutRegion } = withoutRegion.source;
     expect(() => createRecognitionProviderMediaBundle(
@@ -215,13 +154,55 @@ describe("recognition provider media bundle", () => {
     const { pageIndex: _pageIndex, ...pdfSourceWithoutPage } = candidate.source;
     const pdfPackage = {
       ...candidate,
-      source: {
-        ...pdfSourceWithoutPage,
-        mediaType: "pdf" as const,
-      },
+      source: { ...pdfSourceWithoutPage, mediaType: "pdf" as const },
     };
     expect(() => createRecognitionProviderMediaBundle(
       request(), [pdfPackage], limits,
     )).toThrow(/page index/);
+  });
+
+  it("rejects a fabricated transform that does not map to the source polygon", () => {
+    const candidate = mediaPackage();
+    expect(() => createRecognitionProviderMediaBundle(request(), [{
+      ...candidate,
+      transform: {
+        ...candidate.transform,
+        outputToSourceNormalized: {
+          ...candidate.transform.outputToSourceNormalized,
+          uOffset: 0.9,
+        },
+      },
+    }], limits)).toThrow(/format, MIME type or Blob payload is invalid/);
+  });
+
+  it("preflights only the media modality actually present in the bundle", () => {
+    const sourceRequest = request();
+    const bundle = createRecognitionProviderMediaBundle(sourceRequest, [mediaPackage()], limits);
+    expect(inspectRecognitionProviderMediaBundleCompatibility(
+      localImageOcrProvider(), sourceRequest, bundle, ["printed-text-ocr"],
+    )).toEqual([]);
+
+    const pdfOnlyProvider = {
+      ...localImageOcrProvider(),
+      providerId: "local-pdf-ocr",
+      inputKinds: ["pdf-page"],
+    } as const;
+    const issues = inspectRecognitionProviderMediaBundleCompatibility(
+      pdfOnlyProvider, sourceRequest, bundle, ["printed-text-ocr"],
+    );
+    expect(issues.some(issue => issue.code === "INPUT_NOT_AVAILABLE")).toBe(true);
+  });
+
+  it("rejects a bundle from another request revision during provider preflight", () => {
+    const sourceRequest = request();
+    const bundle = createRecognitionProviderMediaBundle(sourceRequest, [mediaPackage()], limits);
+    const staleRequest = {
+      ...sourceRequest,
+      source: { ...sourceRequest.source, inputRevisionId: "revision-newer" },
+    };
+    const issues = inspectRecognitionProviderMediaBundleCompatibility(
+      localImageOcrProvider(), staleRequest, bundle, ["printed-text-ocr"],
+    );
+    expect(issues.some(issue => issue.code === "INPUT_NOT_AVAILABLE")).toBe(true);
   });
 });
