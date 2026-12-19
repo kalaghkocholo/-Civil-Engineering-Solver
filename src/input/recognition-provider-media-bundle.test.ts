@@ -144,12 +144,12 @@ describe("recognition provider media bundle", () => {
 
   it("rejects a PDF payload without a valid page index", () => {
     const candidate = mediaPackage();
+    const { pageIndex: _pageIndex, ...pdfSourceWithoutPage } = candidate.source;
     const pdfPackage = {
       ...candidate,
       source: {
-        ...candidate.source,
+        ...pdfSourceWithoutPage,
         mediaType: "pdf" as const,
-        pageIndex: undefined,
       },
     };
     expect(() => createRecognitionProviderMediaBundle(
