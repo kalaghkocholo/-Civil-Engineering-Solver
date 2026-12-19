@@ -77,12 +77,22 @@ export function getRecognitionMediaCropBounds(
   height: number,
   region?: InputSourceRegionV2,
 ): { x: number; y: number; width: number; height: number; polygon?: readonly { u: number; v: number }[] } {
+  if (!Number.isFinite(width) || width <= 0 || !Number.isFinite(height) || height <= 0) {
+    throw new Error("Source dimensions must be positive finite numbers.");
+  }
   if (!region) return { x: 0, y: 0, width, height };
   const points = region.polygon;
   if (points.length < 3 || points.some(point =>
     !Number.isFinite(point.u) || !Number.isFinite(point.v)
     || point.u < 0 || point.u > 1 || point.v < 0 || point.v > 1)) {
     throw new Error("Source region polygon must contain at least three normalized points.");
+  }
+  const twiceArea = points.reduce((sum, point, index) => {
+    const next = points[(index + 1) % points.length];
+    return sum + point.u * next.v - next.u * point.v;
+  }, 0);
+  if (Math.abs(twiceArea) <= Number.EPSILON) {
+    throw new Error("Source region polygon must enclose a non-zero area.");
   }
   const minU = Math.min(...points.map(point => point.u));
   const maxU = Math.max(...points.map(point => point.u));
@@ -119,6 +129,13 @@ export function createRecognitionMediaTransform(
   outputWidth: number,
   outputHeight: number,
 ): RecognitionMediaTransformV1 {
+  if (![sourceWidth, sourceHeight, outputWidth, outputHeight, crop.x, crop.y, crop.width, crop.height]
+    .every(Number.isFinite)
+    || sourceWidth <= 0 || sourceHeight <= 0 || outputWidth <= 0 || outputHeight <= 0
+    || crop.x < 0 || crop.y < 0 || crop.width <= 0 || crop.height <= 0
+    || crop.x + crop.width > sourceWidth + 1 || crop.y + crop.height > sourceHeight + 1) {
+    throw new Error("Recognition media transform dimensions or crop bounds are invalid.");
+  }
   const polygon = crop.polygon;
   return {
     sourcePixelBounds: { x: crop.x, y: crop.y, width: crop.width, height: crop.height },
@@ -226,11 +243,16 @@ export async function createRecognitionMediaPackage(
         throw new Error("PDF source-region frame does not match the selected original PDF page.");
       }
     }
-    const sourceWidth = Math.max(1, Math.ceil(prepared.viewport.width));
-    const sourceHeight = Math.max(1, Math.ceil(prepared.viewport.height));
+    // Source regions are normalized against the PDF.js viewport, not the
+    // integer backing-store dimensions of the canvas. Keep these fractional
+    // dimensions in the transform to avoid drift on rotated/non-integral pages.
+    const sourceWidth = prepared.viewport.width;
+    const sourceHeight = prepared.viewport.height;
+    const canvasWidth = Math.max(1, Math.ceil(sourceWidth));
+    const canvasHeight = Math.max(1, Math.ceil(sourceHeight));
     const crop = getRecognitionMediaCropBounds(sourceWidth, sourceHeight, resolved.sourceRegion);
     const output = getImagePreviewDimensions(crop.width, crop.height, maxImageEdge);
-    const pageCanvas = createCanvas(sourceWidth, sourceHeight);
+    const pageCanvas = createCanvas(canvasWidth, canvasHeight);
     canvas = pageCanvas;
     const task = startPdfPageRender(prepared, pageCanvas);
     await task.promise;
