@@ -221,10 +221,12 @@
 
 ### مرزهای فعلی INPUT-03D
 - قرارداد فعلی RecognitionProviderRunRequestV1 یا interface آداپتور را تغییر نمی‌دهد.
-- bundle هنوز به قابلیت‌سنجی Provider یا تابع recognize متصل نشده است.
+- تابع preflight جدید `inspectRecognitionProviderMediaBundleCompatibility` فقط modalityهای واقعاً حاضر در bundle را به بررسی قابلیت Provider می‌دهد؛ مثلاً وجود تصویر به‌اشتباه به معنی وجود PDF نیست.
+- preflight فقط سازگاری manifest و modality را بررسی می‌کند؛ کیفیت Provider، رضایت کاربر، مجوز انتقال داده یا اجرای recognize را تأیید نمی‌کند.
+- bundle هنوز به تابع `recognize` یا interface اجرای Provider متصل نشده است.
 - هیچ Provider واقعی، API، کلید، شبکه، upload یا ارسال داده اضافه نشده است.
 - consent کاربر، افشای سیاست داده، منطقه پردازش و retention هنوز شرط فعال‌سازی Provider remote هستند و این bundle هیچ‌کدام را تأیید نمی‌کند.
 - محدودیت حافظه مرحله decode فایل اصلی تصویر همچنان باز است؛ محدودیت خروجی به‌تنهایی تضمین سقف حافظه decode نیست.
-- تست‌های bundle فقط نوشته شده‌اند؛ اجرا نشده‌اند. build، typecheck، lint، benchmark و CI نیز اجرا نشده‌اند.
+- تست‌های bundle و preflight فقط نوشته شده‌اند؛ اجرا نشده‌اند. build، typecheck، lint، benchmark و CI نیز اجرا نشده‌اند.
 
 **گام بعدی:** بازبینی ایستای قرارداد bundle و سپس طراحی اتصال کنترل‌شده آن به preflight قابلیت‌های Provider، به‌گونه‌ای که فقط modality واقعاً موجود در bundle اعلام شود. اجرای Provider و هرگونه انتقال بیرونی تا تعیین سقف decode موبایل، consent، data policy و endpoint امن غیرفعال می‌ماند.
