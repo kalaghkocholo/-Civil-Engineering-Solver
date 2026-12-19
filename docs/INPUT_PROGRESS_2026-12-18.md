@@ -201,4 +201,30 @@
 
 - تست‌ها، build، typecheck، lint، benchmark و CI اجرا نشده‌اند؛ مطابق توقف فعلی آزمون‌ها.
 
-**گام بعدی:** طراحی قرارداد تحویل بسته رسانه‌ای به Provider به‌شکل provider-neutral و بدون شبکه، با کنترل اندازه payload و ثبت کامل منبع/transform. پیش از هر ارسال بیرونی، سقف decode منبع برای موبایل، سیاست حریم داده، رضایت کاربر و endpoint امن باید جداگانه تثبیت شوند.
+### INPUT-03D — قرارداد بسته رسانه‌ای برای مرز Provider
+
+**وضعیت: قرارداد منبع و تست‌ها ثبت شده‌اند؛ اجرا نشده‌اند و هنوز به آداپتور Provider متصل نیستند.**
+
+فایل‌های جدید:
+- `src/input/recognition-provider-media-bundle.ts`
+- `src/input/recognition-provider-media-bundle.test.ts`
+
+رفتار قرارداد:
+- یک یا چند بسته رسانه‌ای را فقط به request با همان `workspaceId` و `inputRevisionId` متصل می‌کند.
+- هر asset باید در metadata همان request وجود داشته باشد و MIME اصلی آن با asset تطبیق کند.
+- pageIndex برای PDF الزامی و برای تصویر ممنوع است.
+- sourceRegionId و sourceFrame باید با region ثبت‌شده در V2 همان revision و همان asset تطبیق داشته باشند.
+- payload باید Blob غیرخالی WebP باشد و transform از نظر ابعاد، bounds، نگاشت نرمال‌شده و polygon دوباره اعتبارسنجی می‌شود.
+- محدودیت بایت هر payload و مجموع bundle باید صریحاً توسط فراخواننده تعیین شود؛ مقدار پیش‌فرض دلخواه تعریف نشده است.
+- payload Blob کپی نمی‌شود؛ bundle فقط reference و metadata کنترل‌شده را کنار هم قرار می‌دهد.
+- فیلد `transport: "not-sent"` صریحاً نشان می‌دهد این مرحله هیچ انتقالی انجام نمی‌دهد.
+
+### مرزهای فعلی INPUT-03D
+- قرارداد فعلی RecognitionProviderRunRequestV1 یا interface آداپتور را تغییر نمی‌دهد.
+- bundle هنوز به قابلیت‌سنجی Provider یا تابع recognize متصل نشده است.
+- هیچ Provider واقعی، API، کلید، شبکه، upload یا ارسال داده اضافه نشده است.
+- consent کاربر، افشای سیاست داده، منطقه پردازش و retention هنوز شرط فعال‌سازی Provider remote هستند و این bundle هیچ‌کدام را تأیید نمی‌کند.
+- محدودیت حافظه مرحله decode فایل اصلی تصویر همچنان باز است؛ محدودیت خروجی به‌تنهایی تضمین سقف حافظه decode نیست.
+- تست‌های bundle فقط نوشته شده‌اند؛ اجرا نشده‌اند. build، typecheck، lint، benchmark و CI نیز اجرا نشده‌اند.
+
+**گام بعدی:** بازبینی ایستای قرارداد bundle و سپس طراحی اتصال کنترل‌شده آن به preflight قابلیت‌های Provider، به‌گونه‌ای که فقط modality واقعاً موجود در bundle اعلام شود. اجرای Provider و هرگونه انتقال بیرونی تا تعیین سقف decode موبایل، consent، data policy و endpoint امن غیرفعال می‌ماند.
