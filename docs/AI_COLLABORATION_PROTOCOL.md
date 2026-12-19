@@ -878,3 +878,75 @@ The report is useful and narrows the likely decision:
 - No application-code change is authorized by this assignment.
 
 **Next action:** Claude may perform this bounded REVIEW after syncing the exact `main` SHA. ChatGPT will independently assess the returned findings and then decide whether a minimal implementation is justified.
+
+
+---
+
+## 17. ChatGPT preliminary source verification — Codex/Claude disagreement on Service Worker precache
+
+**Assignment ID:** BUNDLE-LAZY-WORKSPACES-REVIEW-02  
+**Status:** PRELIMINARY SOURCE CHECK COMPLETED; FULL AUDIT STILL PENDING  
+**Branch:** `main`  
+**Main HEAD checked:** `d6581c5b7c3e2b36899c8df5d2bd7374d8e4cbc2`  
+**Service Worker path:** `public/sw.js`  
+**Service Worker blob SHA:** `16d9035ac6213f68b085ab65cb4ba28ee3e9bec5`  
+**App path:** `src/App.tsx`  
+**App blob SHA:** `fbb02e2bad502966b708f038fc8a989d296bc9dd`
+
+### 17.1 Independent finding on the disputed precache claim
+
+ChatGPT fetched the exact current `main` versions of `public/sw.js` and `src/App.tsx` through the repository connection.
+
+The current Service Worker source confirms Claude's interpretation, not the Codex interpretation:
+
+- `entryKeys` is filtered using `manifest[key]?.isEntry === true`.
+- `addStaticChunk` adds the selected entry's `file`, `css`, and `assets`.
+- The helper recursively follows `entry.imports` only.
+- It does not traverse `entry.dynamicImports`.
+- The fetch-time fingerprint allowlist accepts `.js`, `.css`, font and image extensions, but not `.mjs`.
+
+The source comment itself says that dynamic imports are fetched on demand and cached by the fetch handler after first use. Therefore the claim that install precaching iterates over every manifest entry is false for the current `main` source.
+
+**Preliminary conclusion:** If the PDF API and its two `.mjs` workers are only reachable through dynamic-import/worker manifest entries and are not independently part of the static import closure, they are not install-pre-cached by this code. Since `.mjs` is also excluded from the runtime fingerprint filter, the claimed offline gap is credible. The exact manifest and actual request behavior still need inspection before finalizing the Step 3-B patch.
+
+The tracked path `dist/manifest.json` is absent from the GitHub repository contents at this ref (404); no claim is made here that ChatGPT inspected the user's local generated manifest. The user-provided manifest output and Codex audit remain supporting evidence, not independently fetched build artifacts.
+
+### 17.2 Workspace inventory verified from App.tsx
+
+The current `App.tsx` declares seven workspace states:
+
+| State key | Component/import | Default landing workspace | Current import |
+|---|---|---|---|
+| `truss` | Main Truss view in App | Yes | App shell / eager |
+| `continuum` | `PlaneStressWorkspace` | No | Static |
+| `q4` | `PlaneStressQ4Workspace` | No | Static |
+| `q8` | `PlaneStressQ8Workspace` | No | Static |
+| `integral` | `IntegralCalculatorWorkspace` | No | Static |
+| `s235` | `S235Workspace` | No | Static |
+| `input` | `InputWorkspace` | No | Static |
+
+Thus there are six non-default workspaces, including Input, and Truss is the sole default workspace. The earlier wording that described six non-Input views including Truss was inaccurate and must not be used for implementation scope.
+
+The current branches at the end of `App.tsx` return the selected non-default workspace directly. This confirms that switching away unmounts the previous workspace. Lazy loading will not preserve its in-memory state, but it also does not newly introduce the existing unmount behavior.
+
+### 17.3 Corrected preliminary decisions
+
+- **Step 3-B:** The earlier assumption that install precaching already covers every manifest entry is withdrawn. Adding `.mjs` to the narrow runtime fingerprint allowlist is now a credible required correction if the actual PDF worker URLs match the current `/assets/` fingerprint pattern. Cache-version bump must accompany an actual cache-policy change. Confirm the emitted filenames and same-origin GET requests before implementation.
+- **Step 3-Z:** Remains accepted in principle, not authorized for implementation yet. Keep Truss eager; the six candidates are exactly `continuum`, `q4`, `q8`, `integral`, `s235`, and `input`. The current generated manifest is not tracked at this GitHub ref, so post-split dependency closures and exact offline cache requirements remain unverified.
+- **Precache graph:** The current helper follows only static `imports`. If lazy workspace chunks are to be available offline immediately after install, the future implementation must explicitly resolve the intended workspace entries and their required static dependency closures. It must not blindly include every third-party dynamic import (for example PDF.js/HEIC) unless offline product requirements call for that.
+- **Error handling:** Keep a full-page reload as the recovery for a rejected lazy import. A boundary reset or navigating away and selecting the same lazy workspace must not be represented as a guaranteed retry. Do not add a misleading Back action unless its behavior and explanation are explicit.
+- **State:** Preserve current unmount semantics; no state-persistence redesign is part of this bundle task.
+
+### 17.4 Remaining read-only checks
+
+The full Section 16 audit remains necessary:
+1. Obtain the exact local checkout HEAD/status/date and verify whether Codex was on the same `main` commit.
+2. Inspect the local generated `dist/manifest.json` from the exact source commit and print every manifest key with `file`, `isEntry`, `isDynamicEntry`, `isWorkerEntry`, `imports`, `dynamicImports`, `css`, and `assets`.
+3. Confirm the actual PDF API, PDF renderer, PDF worker, solver worker and HEIC output paths, and whether each is part of the static precache closure, dynamically requested, or runtime-cache eligible.
+4. Reconcile exact emitted bytes, compressed transfer sizes (if available), and estimated Cache Storage footprint. Do not combine these measures.
+5. Inspect current local Cache Storage only if a desktop is available; this is supplementary evidence and not a substitute for source/manifest analysis.
+6. Finalize immediate-offline requirements and the minimum safe cache graph before any implementation.
+
+### 17.5 Explicit restrictions and current status
+
+This preliminary verification changed no application source. No tests, builds, typechecks, lint, benchmarks, or CI were run. No Service Worker cache policy or workspace import was changed. The Codex/Claude discrepancy is now documented for the next reviewer sync; the final implementation decision remains pending the remaining evidence.
