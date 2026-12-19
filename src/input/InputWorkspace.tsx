@@ -1722,8 +1722,8 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   function handlePointerDown(event: ReactPointerEvent<SVGSVGElement>) {
     if (transitionLockRef.current.isLocked() || !document) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
-    // A second pointer must not replace an active stroke. Preserve the existing
-    // two-finger touch gesture, which intentionally transitions a touch stroke to pinch.
+    // A second pointer normally must not replace an active stroke. Preserve the
+    // two-finger touch gesture and allow a pen to take over an active touch stroke.
     const activeStroke = activeStrokeRef.current;
     if (activeStroke && activeStroke.pointerId !== event.pointerId) {
       const isTouchPinch = activeStroke.pointer === "touch" && event.pointerType === "touch";
