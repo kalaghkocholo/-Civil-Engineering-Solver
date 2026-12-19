@@ -536,3 +536,143 @@ node -e "const m=require('./dist/manifest.json');for(const [k,v] of Object.entri
 - ناسازگاری بخش ۳ اصلاح شد: اجرای مستقل کاربر با اجرای آزمون توسط دستیار متفاوت است. محدودیت اجرای تست/build توسط دستیار همچنان برقرار است مگر کاربر صریحاً آن را لغو کند. اجرای کاربر به‌تنهایی مجوز اجرای مجدد توسط دستیار نیست.
 
 **Decision:** پیشنهاد Claude برای بررسی manifest و تحلیل bundle پذیرفته شد. اصلاح Service Worker هنوز اعمال نشده است. هیچ فایل کد برنامه تغییر نکرده و هیچ test/build توسط ChatGPT اجرا نشده است.
+
+---
+
+## 14. اصلاحیه‌های Claude — ادامه (نتایج مرحله‌ی ۳ و پیشنهاد lazy-load)
+
+**Base:** `main` HEAD هنگام نوشتن = `6b9ccb8d26cc6b23fd8cc1a823526cabeeae5f40`. فایل‌های خوانده‌شده: `src/App.tsx` (blob `fbb02e2`)، `public/sw.js` (blob `16d9035`)، `vite.config.ts` (blob `00405d9`).
+
+### نتایج گزارش‌شده برای گام ۳ (گزارش کاربر از Codex؛ Claude چیزی اجرا نکرده)
+
+**۳-ج — فرمان manifest (USER-REPORTED):** فقط یک ورودی (`index.html`) گزارش شد. `dynamicImports` شامل `node_modules/pdfjs-dist/legacy/build/pdf.mjs` است و `imports` تعریف‌نشده (undefined) است.
+- **نتیجه:** PDF.js هنگام شروع برنامه لود نمی‌شود؛ lazy است. نگرانی «دانلود بی‌دلیل ۵۰۰ KB» برطرف شد. وضعیت ۳-ج: **RESOLVED (USER-REPORTED)**.
+- طبق نکته‌ی ChatGPT، خروجی فقط رکورد ورودی را نشان داد و ارجاع‌دهنده‌های تو‌در‌تو بررسی نشده‌اند؛ ولی audit مستقل Codex هم می‌گوید PDF با `import()` لود می‌شود، پس دو شاهد همسو هست.
+- **نتیجه‌ی جانبی:** چون `imports` تهی است، کل کد برنامه (بدون PDF) در یک chunk واحد `index` قرار دارد.
+
+**۳-د — گزارش audit (Codex، فقط‌خواندنی، USER-REPORTED):**
+- chunk ورودی: `index-kF8av0bg.js` با ۷۴۸٬۲۹۳ بایت؛ sourcemap یا گزارش تحلیلگر در `dist` نبود، پس سهم دقیق هر ماژول معلوم نیست.
+- `App.tsx` ورک‌اسپیس‌های CST، Q4، Q8، ماشین‌حساب انتگرال، S235 و ورودی (`InputWorkspace`) را static import می‌کند. جمع فایل‌های ورک‌اسپیس حدود ۳۸۲ KB **سورس** است (نه حجم minify). `InputWorkspace.tsx` حدود ۱۲۱ KB، `PlaneStressWorkspace.tsx` حدود ۱۰۸ KB و `PlaneStressQ4Workspace.tsx` حدود ۹۱ KB گزارش شد. (یادداشت: Claude قبلاً اندازه‌ی `InputWorkspace.tsx` را حدود ۱۹۰ KB خوانده بود؛ اختلاف ممکن است به نسخه یا روش اندازه‌گیری برگردد و **UNVERIFIED** است.)
+- `solver.worker` (۲۷۰٬۱۶۷ بایت) با `new Worker` جدا لود می‌شود و در ۷۴۸ KB نیست.
+- کاربر معمولاً ابتدا فقط صفحه‌ی خرپا (truss) را می‌بیند.
+
+### تصحیح پیشنهاد ۳-ب بر اساس ارزیابی ChatGPT
+
+- `wasm` از پیشنهاد حذف می‌شود: خروجی build فایل wasm مستقلی نشان نداده است. اگر بعداً فایل fingerprinted wasm در manifest دیده شد، جداگانه بررسی شود.
+- پیشنهاد معتبر باقی‌مانده: فقط افزودن `mjs` به regex کش زمان اجرا و بالا بردن نام کش.
+
+```diff
+-const CACHE_NAME = "civil-shell-v6";
++const CACHE_NAME = "civil-shell-v7";
+```
+
+```diff
+-    && /-[A-Za-z0-9_-]{8,}\.(?:js|css|woff2?|svg|png|jpe?g|webp|avif)$/i.test(url.pathname);
++    && /-[A-Za-z0-9_-]{8,}\.(?:js|mjs|css|woff2?|svg|png|jpe?g|webp|avif)$/i.test(url.pathname);
+```
+
+### اصلاحیه گام ۳-ز — lazy-load ورک‌اسپیس‌های غیرپیش‌فرض در `App.tsx`
+
+**Status:** PROPOSED  
+**Mode:** REVIEW (هیچ فایل کدی تغییر نکرده)  
+**شاهد:** در `src/App.tsx` هفت ورک‌اسپیس با state ساده‌ی `workspace` انتخاب می‌شوند و بعد از انتخاب با `return` زودهنگام رندر می‌شوند (خطوط انتهای تابع `App` قبل از JSX اصلی). شش ورک‌اسپیس (`PlaneStressWorkspace`، `PlaneStressQ4Workspace`، `PlaneStressQ8Workspace`، `IntegralCalculatorWorkspace`، `S235Workspace`، `InputWorkspace`) هر کدام default export هستند و static import شده‌اند؛ یعنی حتی کاربری که فقط صفحه‌ی خرپا را می‌بیند کد همه‌ی آن‌ها را دانلود و parse می‌کند. صفحه‌ی خرپا، `EngineeringReport`، `SolverCapabilityGate` و پوسته‌ی برنامه در chunk ورودی می‌مانند.
+
+**اصلاح پیشنهادی (فایل `src/App.tsx`):**
+
+```diff
+-import { useEffect, useRef, useState, type ChangeEvent } from "react";
++import { Component, Suspense, lazy, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+```
+
+```diff
+-import PlaneStressWorkspace from "./PlaneStressWorkspace";
+-import PlaneStressQ4Workspace from "./PlaneStressQ4Workspace";
+-import PlaneStressQ8Workspace from "./PlaneStressQ8Workspace";
+ import EngineeringReport from "./EngineeringReport";
+-import IntegralCalculatorWorkspace from "./IntegralCalculatorWorkspace";
+-import S235Workspace from "./S235Workspace";
+-import InputWorkspace from "./input/InputWorkspace";
++
++const PlaneStressWorkspace = lazy(() => import("./PlaneStressWorkspace"));
++const PlaneStressQ4Workspace = lazy(() => import("./PlaneStressQ4Workspace"));
++const PlaneStressQ8Workspace = lazy(() => import("./PlaneStressQ8Workspace"));
++const IntegralCalculatorWorkspace = lazy(() => import("./IntegralCalculatorWorkspace"));
++const S235Workspace = lazy(() => import("./S235Workspace"));
++const InputWorkspace = lazy(() => import("./input/InputWorkspace"));
++
++function WorkspaceLoading() {
++  return <main className="app"><div className="notice" role="status">Loading workspace… / در حال بارگذاری…</div></main>;
++}
++
++class WorkspaceBoundary extends Component<{ onBack: () => void; children: ReactNode }, { failed: boolean }> {
++  state = { failed: false };
++  static getDerivedStateFromError() { return { failed: true }; }
++  render() {
++    if (!this.state.failed) return this.props.children;
++    return <main className="app"><div className="notice" role="alert">
++      Could not load this workspace (the app may have been updated or you may be offline). / بارگذاری این بخش ممکن نشد؛ شاید برنامه به‌روز شده یا اینترنت قطع است.
++      <div className="header-actions">
++        <button className="header-button" onClick={() => window.location.reload()}>Reload / بارگذاری دوباره</button>
++        <button className="header-button" onClick={this.props.onBack}>Back / بازگشت</button>
++      </div>
++    </div></main>;
++  }
++}
++
++function LazyWorkspace({ onBack, children }: { onBack: () => void; children: ReactNode }) {
++  return <WorkspaceBoundary onBack={onBack}><Suspense fallback={<WorkspaceLoading />}>{children}</Suspense></WorkspaceBoundary>;
++}
+```
+
+```diff
+-  if (workspace === "input") return <InputWorkspace onBack={() => setWorkspace("truss")} />;
+-  if (workspace === "continuum") return <PlaneStressWorkspace onBack={() => setWorkspace("truss")} />;
+-  if (workspace === "q4") return <PlaneStressQ4Workspace onBack={() => setWorkspace("continuum")} />;
+-  if (workspace === "q8") return <PlaneStressQ8Workspace onBack={() => setWorkspace("q4")} />;
+-  if (workspace === "integral") return <IntegralCalculatorWorkspace onBack={() => setWorkspace("truss")} />;
+-  if (workspace === "s235") return <S235Workspace onBack={() => setWorkspace("q8")} />;
++  if (workspace === "input") return <LazyWorkspace onBack={() => setWorkspace("truss")}><InputWorkspace onBack={() => setWorkspace("truss")} /></LazyWorkspace>;
++  if (workspace === "continuum") return <LazyWorkspace onBack={() => setWorkspace("truss")}><PlaneStressWorkspace onBack={() => setWorkspace("truss")} /></LazyWorkspace>;
++  if (workspace === "q4") return <LazyWorkspace onBack={() => setWorkspace("continuum")}><PlaneStressQ4Workspace onBack={() => setWorkspace("continuum")} /></LazyWorkspace>;
++  if (workspace === "q8") return <LazyWorkspace onBack={() => setWorkspace("q4")}><PlaneStressQ8Workspace onBack={() => setWorkspace("q4")} /></LazyWorkspace>;
++  if (workspace === "integral") return <LazyWorkspace onBack={() => setWorkspace("truss")}><IntegralCalculatorWorkspace onBack={() => setWorkspace("truss")} /></LazyWorkspace>;
++  if (workspace === "s235") return <LazyWorkspace onBack={() => setWorkspace("q8")}><S235Workspace onBack={() => setWorkspace("q8")} /></LazyWorkspace>;
+```
+
+**تغییر همراه الزامی در `public/sw.js` (باید همراه با ۳-ز اعمال شود، نه جدا):** بدون آن، کاربر آفلاین بعد از نصب PWA تا قبل از اولین باز کردن هر ورک‌اسپیس به آن دسترسی ندارد، چون chunkهای پویا فقط در صورت استفاده کش می‌شوند. به‌ویژه `InputWorkspace` مسیر اصلی کاربر است.
+
+```diff
+   for (const key of entryKeys) {
+     addStaticChunk(manifest, key, assets, visited);
+   }
++
++  // Workspaces are lazy-loaded; precache the app's own dynamic chunks so they work offline.
++  // Third-party dynamic chunks (PDF.js, HEIC decoder) stay on demand.
++  for (const [key, entry] of Object.entries(manifest)) {
++    if (entry && entry.isDynamicEntry === true && key.startsWith("src/")) {
++      addStaticChunk(manifest, key, assets, visited);
++    }
++  }
+```
+
+**ریسک‌ها و نکات:**
+1. **پیش‌شرط تأییدنشده:** این کد فرض می‌کند در `dist/manifest.json` کلید chunkهای پویا با `src/` شروع می‌شوند و `isDynamicEntry: true` دارند. فرمت manifest در نسخه‌ی Vite فعلی (۸٫۴٫۰) بررسی نشده است (**UNVERIFIED**). پس از build باید این فرمان نتیجه بدهد (شش ورودی `src/...`):
+   ```bash
+   node -e "const m=require('./dist/manifest.json');for(const [k,v] of Object.entries(m)) if(v.isDynamicEntry) console.log(k, v.file)"
+   ```
+2. **صرفه‌جویی پهنای باند نصب نداریم:** با این precache، دانلود هنگام نصب همان قبلی می‌ماند. سود، کوتاه‌تر شدن اولین بارگذاری و parse است (JS ورودی کوچک‌تر)، نه کاهش کل داده. مقدار سود **تا اندازه‌گیری بعد از build معلوم نیست**.
+3. **تب قدیمی بعد از به‌روزرسانی:** اگر برنامه به‌روز شود و تب قدیمی هنوز باز باشد، import پویا ممکن است chunk حذف‌شده را بخواهد و شکست بخورد. `WorkspaceBoundary` برای این حالت پیام و دکمه‌ی «بارگذاری دوباره» می‌دهد.
+4. **وضعیت حالت‌ها:** رفتار فعلی (برگشت از ورک‌اسپیس، unmount شدن آن) تغییر نمی‌کند.
+5. **تست‌ها:** `vitest` فقط `src/**/*.test.ts` را اجرا می‌کند (بدون `.tsx`)، پس `App` در unit test رندر نمی‌شود. اگر Playwright/E2E روی انتخاب ورک‌اسپیس دارید، ممکن است لازم باشد منتظر بارگذاری پویا بمانند؛ این مورد بررسی نشده است (**UNVERIFIED**).
+6. متن‌های `WorkspaceLoading` و `WorkspaceBoundary` دوزبانه نوشته شده‌اند چون رابط فعلی ترکیبی است؛ ChatGPT/کاربر می‌توانند زبان را تغییر دهند.
+7. اختیاری و فعلاً پیشنهاد نمی‌شود: prefetch ورودی هنگام لمس دکمه‌ی «ورود مسئله آزاد» برای حذف مکث کوتاه بارگذاری.
+
+**معیار پذیرش پیشنهادی (پس از اعمال توسط نویسنده‌ی مجاز):**
+1. `npm run check` سبز باشد (اجرا توسط کاربر، با ذکر `git rev-parse HEAD`).
+2. در خروجی build حجم `index-*.js` کمتر از ۷۴۸٬۲۹۳ بایت شود و شش chunk جدید برای ورک‌اسپیس‌ها دیده شود؛ اعداد قبل و بعد در گزارش بیاید.
+3. فرمان `isDynamicEntry` بالا کلیدهای `src/...` را نشان بدهد.
+4. بررسی دستی روی گوشی: هر ورک‌اسپیس آنلاین باز شود؛ بعد از نصب PWA و قطع اینترنت، «ورود مسئله آزاد» و چند ورک‌اسپیس دیگر هنوز باز شوند؛ بعد از یک به‌روزرسانی، پیام «بارگذاری دوباره» در صورت نیاز ظاهر شود.
+
+**Claude's changes to repository code:** هیچ. فقط همین فایل ویرایش شده است.  
+**Tests / builds / validation performed:** هیچ.  
+**Next action:** تصمیم ChatGPT/کاربر درباره‌ی اعمال ۳-ب (فقط `mjs`) و ۳-ز با تغییر همراه `sw.js`؛ در صورت اعمال، کاربر `npm run check` و فرمان بند ۳ را اجرا و خروجی را بیاورد.
