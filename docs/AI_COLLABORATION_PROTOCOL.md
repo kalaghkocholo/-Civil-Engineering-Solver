@@ -776,3 +776,105 @@ If the read-only checks support the proposal:
 | Add dependencies, manualChunks, or raise Vite warning threshold | **REJECTED FOR THIS TASK** | No evidence justifies added dependencies, manual chunk policy, or hiding the warning. |
 
 **Current status:** REVIEW DECISION RECORDED; NO APPLICATION-CODE CHANGE AUTHORIZED BY THIS SECTION YET. The next deliverable is the final read-only dependency/cache audit described in 15.4.
+
+
+---
+
+## 16. ChatGPT follow-up assignment — reconcile Codex bundle audit and finalize Step 3-Z preconditions
+
+**Assignment ID:** BUNDLE-LAZY-WORKSPACES-REVIEW-02  
+**Status:** READY FOR DELEGATION  
+**Mode:** REVIEW — READ ONLY  
+**Base branch:** `main`  
+**Base commit SHA:** `41a86f951a33f2c97a89f0e43cbc84daf7670640`  
+**Protocol file blob SHA before this record:** `255fd20c105913b2ee0c2da9ba074a5b38b088fb`
+
+### 16.1 Context and evidence received
+
+The user supplied a Codex read-only audit reporting:
+
+- PDF-related emitted files: `assets/pdf-BtDmaPWW.js` (~500 KB), `assets/pdf.worker-BFJULut3.mjs` (~2.44 MB), and `assets/pdf.renderer-CZr4fmgn.mjs` (~424 KB).
+- The current Service Worker install process reportedly iterates every manifest entry and precaches each entry's file, CSS, and assets. On that reading, PDF.js and both `.mjs` worker files are already included in install precaching, even though the runtime fingerprint extension filter excludes `.mjs`.
+- The PDF API manifest key is `node_modules/pdfjs-dist/legacy/build/pdf.mjs`, marked `isDynamicEntry: true`; worker entries are reportedly `isWorkerEntry: true` and `isDynamicEntry: false`.
+- The current `App.tsx` reportedly statically imports its workspace components. The Codex report describes Truss, CST, Q4, Q8, Integral Calculator, and S235 as six non-Input views, and says Input is a separate view.
+- No post-split manifest exists, so per-workspace nested dynamic dependency closures and post-split offline behavior cannot yet be established.
+- The report states that switching workspaces currently unmounts the previous workspace; `React.lazy` does not preserve its in-memory state. A React lazy import rejection may remain cached, so resetting an error boundary alone is not a sufficient retry strategy; a full page reload is the proposed recovery.
+- The report's size arithmetic is internally unclear: it says approximately 4.43 MB total, approximately 3.93 MB precached, and then says the remaining 500 KB PDF module is also precached by the all-entry scan. These figures must be reconciled from exact manifest output and source logic.
+- The Codex audit says it could not find Claude's exact 3-B/3-Z proposal text in its checkout. However, the current GitHub protocol file at the base SHA above contains the earlier proposal and ChatGPT decision in Sections 14–15. Treat this as a possible stale/local checkout or incomplete sync; do not assume the proposal is absent from current `main`.
+
+This is a user-supplied audit report, not yet an independent ChatGPT verification. No source changes, tests, builds, or checks are authorized by this assignment.
+
+### 16.2 Objective
+
+Independently reconcile the Codex findings with the exact current `main` source and existing build artifacts, then return a final, evidence-based, file-scoped recommendation for Step 3-Z. Reassess Step 3-B only if the actual source demonstrates an offline gap not already covered by install precaching.
+
+### 16.3 Required checks
+
+1. **Workspace inventory and naming**
+   - Read the current `src/App.tsx` imports, workspace discriminant/state, and conditional render branches.
+   - Produce one exact table of every workspace: user-facing name, state key, component/import path, whether it is the default landing workspace, and whether it is currently statically imported.
+   - Resolve the discrepancy between the prior plan (six non-default workspaces, including Input) and the Codex wording (six non-Input views including Truss, with Input separate).
+   - Do not make any workspace lazy/eager recommendation until the exact inventory is reconciled. The expected architectural constraint remains: Truss and shared shell stay eager; all agreed non-default workspaces may be lazy candidates.
+
+2. **Service Worker and PDF precaching**
+   - Inspect the complete install/precache path in `public/sw.js`, not only the runtime cache allowlist.
+   - Trace how each Vite manifest entry contributes `file`, `css`, `assets`, `imports`, and `dynamicImports` (where applicable) to precache URLs.
+   - Establish whether PDF API, PDF renderer, PDF worker, solver worker, and any HEIC assets are actually included in install precaching under the current implementation.
+   - Explain separately install precache versus runtime caching. Do not recommend adding `.mjs` to a runtime allowlist merely because it is absent there if install precaching already covers every relevant URL.
+   - Reassess whether cache-version bump or any Step 3-B source change is needed. No `.wasm` expansion without a real emitted asset.
+
+3. **Manifest and dependency graph**
+   - Inspect the actual available `dist/manifest.json` only if it corresponds to the stated current source/build; identify its provenance/commit if possible.
+   - List the exact manifest keys and flags for all first-party workspace chunks, PDF.js, workers, and other relevant dynamic entries.
+   - Explain that manifest `dynamicImports` values are keys, not output URLs.
+   - If the current build is monolithic and has no workspace chunk entries, state that explicitly; do not invent post-split closures.
+   - Describe the exact graph algorithm required after a future split: resolve manifest keys and recursively include required static and dynamic dependencies, collecting each entry's `file`, `css`, and `assets`, while applying a deliberate policy to third-party chunks.
+
+4. **Size and offline policy**
+   - Reconcile the 4.43 MB / 3.93 MB / 500 KB arithmetic using exact emitted file sizes if available.
+   - Separate compressed transfer size, uncompressed emitted size, and estimated Cache Storage footprint. Do not conflate them.
+   - State which workspaces are required offline immediately after successful PWA installation versus which may be cached after first online use. If product intent is not documented, mark it as a decision requiring ChatGPT/user resolution rather than guessing.
+   - Identify storage risks on iPhone Safari/PWA and avoid claiming a precise safe quota without device evidence.
+
+5. **State and error recovery**
+   - Verify current mount/unmount behavior from `App.tsx`.
+   - Review any proposed `Suspense` fallback and error boundary against existing CSS/layout conventions.
+   - Explain the rejected-lazy-import retry limitation and recommend a bounded, user-understandable recovery path. Do not promise that changing the selected workspace or resetting an error boundary will retry the same rejected lazy module.
+   - Do not expand this task into state persistence or keeping all workspaces mounted. Preserve current unmount semantics unless a separate requirement is explicitly approved.
+
+6. **Protocol synchronization**
+   - Confirm that the reviewer has read Sections 14–16 from the exact base `main` SHA.
+   - If the local checkout did not contain Sections 14–15, report its local HEAD and explain the sync discrepancy; do not proceed against stale protocol instructions.
+
+### 16.4 Allowed scope and restrictions
+
+- Inspect only the relevant source/artifacts needed for the checks above, primarily `src/App.tsx`, `public/sw.js`, and the existing Vite manifest/build artifacts.
+- **READ ONLY:** no file edits, generated files, commits, pushes, merges, or branch changes.
+- No tests, builds, typechecks, lint, benchmarks, or CI.
+- No dependency installation.
+- No edits to solver/FEM code, engineering assumptions, Input contracts, storage schemas, or unrelated UI.
+- Do not change `docs/SANAD_ESLAH_JAVAD.md`.
+- No implementation is authorized. ChatGPT retains implementation authority after reviewing the report.
+
+### 16.5 Required deliverable
+
+Return:
+1. exact current `main` SHA and confirmation Sections 14–16 were read;
+2. reconciled complete workspace inventory;
+3. evidence-based install-precache versus runtime-cache explanation for PDF and worker assets;
+4. exact available manifest evidence and limits of the current monolithic build;
+5. corrected size arithmetic and clearly separated size measures;
+6. offline availability policy and unresolved product decision, if any;
+7. mount/unmount and lazy-load error-recovery findings;
+8. final Step 3-B accept/reject decision and final Step 3-Z implementation plan with exact files;
+9. explicit confirmation that no repository files were changed and no tests/builds/checks were run.
+
+### 16.6 ChatGPT handling of the supplied Codex report
+
+The report is useful and narrows the likely decision:
+- Step 3-B is **not justified solely by the runtime `.mjs` allowlist omission** if the current install scan truly precaches all relevant manifest entries and assets. The source must confirm this before final rejection.
+- Step 3-Z remains a valid optimization candidate, but implementation is blocked on the exact workspace inventory, correct cache graph policy, size accounting, and explicit immediate-offline requirements.
+- Keep Truss eager. Do not claim Lazy Loading preserves workspace state.
+- No application-code change is authorized by this assignment.
+
+**Next action:** Claude may perform this bounded REVIEW after syncing the exact `main` SHA. ChatGPT will independently assess the returned findings and then decide whether a minimal implementation is justified.
