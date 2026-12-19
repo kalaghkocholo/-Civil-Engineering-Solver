@@ -8,7 +8,7 @@ import {
 const imageRegion: InputSourceRegionV2 = {
   id: "region-1",
   assetId: "asset-1",
-  sourceFrame: { kind: "image-pixels", width: 1000, height: 500 },
+  sourceFrame: { kind: "image-pixels", widthPx: 1000, heightPx: 500, origin: "top-left" },
   polygon: [
     { u: 0.1, v: 0.2 },
     { u: 0.6, v: 0.2 },
