@@ -1727,7 +1727,16 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     const activeStroke = activeStrokeRef.current;
     if (activeStroke && activeStroke.pointerId !== event.pointerId) {
       const isTouchPinch = activeStroke.pointer === "touch" && event.pointerType === "touch";
-      if (!isTouchPinch) return;
+      const isPenOverTouch = activeStroke.pointer === "touch" && event.pointerType === "pen";
+      if (isPenOverTouch) {
+        // Palm/finger started a stroke first: discard it so the pen can take over.
+        pointerPositionsRef.current.delete(activeStroke.pointerId);
+        activeStrokeRef.current = null;
+        cancelLiveStrokeFrame();
+        setLiveStroke(null);
+      } else if (!isTouchPinch) {
+        return;
+      }
     }
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
