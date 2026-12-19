@@ -98,10 +98,12 @@ export function getRecognitionMediaCropBounds(
   const maxU = Math.max(...points.map(point => point.u));
   const minV = Math.min(...points.map(point => point.v));
   const maxV = Math.max(...points.map(point => point.v));
-  const x = Math.max(0, Math.floor(minU * width));
-  const y = Math.max(0, Math.floor(minV * height));
-  const right = Math.min(width, Math.ceil(maxU * width));
-  const bottom = Math.min(height, Math.ceil(maxV * height));
+  // Keep sub-pixel bounds exact. Canvas drawImage accepts fractional source
+  // rectangles, and rounding here would distort normalized source coordinates.
+  const x = minU * width;
+  const y = minV * height;
+  const right = maxU * width;
+  const bottom = maxV * height;
   if (right <= x || bottom <= y) throw new Error("Source region polygon has an empty crop rectangle.");
   return { x, y, width: right - x, height: bottom - y, polygon: points.map(point => ({ ...point })) };
 }
@@ -133,7 +135,7 @@ export function createRecognitionMediaTransform(
     .every(Number.isFinite)
     || sourceWidth <= 0 || sourceHeight <= 0 || outputWidth <= 0 || outputHeight <= 0
     || crop.x < 0 || crop.y < 0 || crop.width <= 0 || crop.height <= 0
-    || crop.x + crop.width > sourceWidth + 1 || crop.y + crop.height > sourceHeight + 1) {
+    || crop.x + crop.width > sourceWidth + 1e-9 || crop.y + crop.height > sourceHeight + 1e-9) {
     throw new Error("Recognition media transform dimensions or crop bounds are invalid.");
   }
   const polygon = crop.polygon;
