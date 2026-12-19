@@ -171,6 +171,11 @@ export async function createRecognitionMediaPackage(
     const decoded = await decodeImageDimensionsWithHeicFallback(resolved.blob);
     let canvas: HTMLCanvasElement | null = null;
     try {
+      if (resolved.sourceRegion?.sourceFrame.kind === "image-pixels"
+        && (resolved.sourceRegion.sourceFrame.widthPx !== decoded.width
+          || resolved.sourceRegion.sourceFrame.heightPx !== decoded.height)) {
+        throw new Error("Image source-region dimensions do not match the decoded original asset.");
+      }
       const crop = getRecognitionMediaCropBounds(decoded.width, decoded.height, resolved.sourceRegion);
       const output = getImagePreviewDimensions(crop.width, crop.height, maxImageEdge);
       canvas = createCanvas(output.width, output.height);
@@ -206,6 +211,21 @@ export async function createRecognitionMediaPackage(
       requestedScale: options.requestedPdfScale ?? 1.5,
       maxCanvasPixels: maxPdfCanvasPixels,
     });
+    if (resolved.sourceRegion?.sourceFrame.kind === "pdf-visible-page") {
+      const expected = resolved.sourceRegion.sourceFrame;
+      const actual = prepared.sourceFrame;
+      if (expected.pageIndex !== actual.pageIndex
+        || expected.rotationDeg !== actual.rotationDeg
+        || expected.userUnit !== actual.userUnit
+        || expected.normalizedAgainst !== actual.normalizedAgainst
+        || expected.origin !== actual.origin
+        || expected.visibleBox.x !== actual.visibleBox.x
+        || expected.visibleBox.y !== actual.visibleBox.y
+        || expected.visibleBox.width !== actual.visibleBox.width
+        || expected.visibleBox.height !== actual.visibleBox.height) {
+        throw new Error("PDF source-region frame does not match the selected original PDF page.");
+      }
+    }
     const sourceWidth = Math.max(1, Math.ceil(prepared.viewport.width));
     const sourceHeight = Math.max(1, Math.ceil(prepared.viewport.height));
     const crop = getRecognitionMediaCropBounds(sourceWidth, sourceHeight, resolved.sourceRegion);
