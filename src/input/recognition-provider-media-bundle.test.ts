@@ -41,6 +41,20 @@ const request = (): RecognitionProviderRequestV1 => ({
     spatialRelationships: [],
     provenance: [],
   },
+  it("rejects a fabricated transform that does not map to the source polygon", () => {
+    const candidate = mediaPackage();
+    expect(() => createRecognitionProviderMediaBundle(request(), [{
+      ...candidate,
+      transform: {
+        ...candidate.transform,
+        outputToSourceNormalized: {
+          ...candidate.transform.outputToSourceNormalized,
+          uOffset: 0.9,
+        },
+      },
+    }], limits)).toThrow(/format, MIME type or Blob payload is invalid/);
+  });
+
 });
 
 const mediaPackage = (): RecognitionMediaPackageV1 => ({
@@ -112,10 +126,11 @@ describe("recognition provider media bundle", () => {
     expect(() => createRecognitionProviderMediaBundle(
       request(), [mediaPackage()], { maxPayloadBytesPerItem: 3, maxTotalPayloadBytes: 10 },
     )).toThrow(/per-item byte limit/);
+    const withoutRegion = mediaPackage();
+    const { sourceRegionId: _regionId, sourceFrame: _frame, ...sourceWithoutRegion } = withoutRegion.source;
     expect(() => createRecognitionProviderMediaBundle(
-      request(), [mediaPackage(), { ...mediaPackage(), source: {
-        ...mediaPackage().source, sourceRegionId: undefined, sourceFrame: undefined,
-      }}], { maxPayloadBytesPerItem: 10, maxTotalPayloadBytes: 7 },
+      request(), [withoutRegion, { ...mediaPackage(), source: sourceWithoutRegion }],
+      { maxPayloadBytesPerItem: 10, maxTotalPayloadBytes: 7 },
     )).toThrow(/total byte limit/);
   });
 
