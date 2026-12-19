@@ -60,4 +60,30 @@ describe("recognition media crop and coordinate mapping", () => {
       polygon: [{ u: -0.1, v: 0.2 }, { u: 0.5, v: 0.2 }, { u: 0.5, v: 0.8 }],
     })).toThrow();
   });
+  it("preserves fractional PDF viewport dimensions in the source mapping", () => {
+    const crop = { x: 61, y: 92, width: 307, height: 184 };
+    const transform = createRecognitionMediaTransform(crop, 612.5, 367.25, 800, 480);
+    expect(transform.sourceDimensions).toEqual({ width: 612.5, height: 367.25 });
+    expect(transform.outputToSourceNormalized).toEqual({
+      uOffset: 61 / 612.5,
+      vOffset: 92 / 367.25,
+      uScale: 307 / 612.5 / 800,
+      vScale: 184 / 367.25 / 480,
+    });
+  });
+
+  it("rejects zero-area polygons even when their bounding box is non-empty", () => {
+    expect(() => getRecognitionMediaCropBounds(100, 100, {
+      ...imageRegion,
+      polygon: [{ u: 0.1, v: 0.1 }, { u: 0.5, v: 0.5 }, { u: 0.9, v: 0.9 }],
+    })).toThrow();
+  });
+
+  it("rejects invalid source dimensions and transform bounds", () => {
+    expect(() => getRecognitionMediaCropBounds(0, 100)).toThrow();
+    expect(() => createRecognitionMediaTransform(
+      { x: 90, y: 0, width: 20, height: 10 }, 100, 100, 20, 10,
+    )).toThrow();
+  });
+
 });
