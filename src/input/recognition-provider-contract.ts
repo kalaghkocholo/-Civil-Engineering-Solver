@@ -326,6 +326,7 @@ export function inspectRecognitionProviderCompatibility(
   request: RecognitionProviderRequestV1,
   requestedTasks: readonly RecognitionProviderTaskV1[],
   languageHints: readonly string[] = [],
+  availableMediaInputs: readonly RecognitionProviderInputKindV1[] = [],
 ): RecognitionProviderCompatibilityIssueV1[] {
   const issues = validateRecognitionProviderCapabilities(capabilities);
   if (issues.some(issue => issue.severity === "error")) return issues;
@@ -335,7 +336,10 @@ export function inspectRecognitionProviderCompatibility(
   if (request.items.some(item => item.kind === "stroke")) availableInputs.add("freehand-strokes");
   // The current request adapter intentionally carries asset metadata only.
   // It does not contain raster or PDF bytes.
+  for (const input of availableMediaInputs) availableInputs.add(input);
   if (request.assetPayloadsIncluded) {
+    // Backward-compatible legacy signal. New media bundles should pass their
+    // exact modalities through availableMediaInputs instead.
     availableInputs.add("raster-image");
     availableInputs.add("pdf-page");
   }
