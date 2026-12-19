@@ -411,7 +411,7 @@ When reviewing or recommending technical changes, Claude must:
 
 **Decision:** ACCEPTED AND IMPLEMENTED (runtime behavior NOT YET TESTED).  
 **Base before implementation:** `0c96cc99b9b2ffe1f55e2a4cccffdac274f06460`  
-**Implementation commit:** `481d2cbbabe9d8d633df08d73055196b474bf4db`  
+**Implementation commits:** `481d2cbbabe9d8d633df08d73055196b474bf4db` (behavioral change), `6a5588d53d6f8178a4cf1eba3d55a3b40ae621bf` (clarifying adjacent comment).  
 **File changed:** `src/input/InputWorkspace.tsx` only.
 
 ### Step 1-A — Pen takes over an active touch stroke
