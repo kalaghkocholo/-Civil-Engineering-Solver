@@ -135,9 +135,9 @@ export function createRecognitionProviderMediaBundle(
     throw new Error("Media bundle requires at least one prepared media package.");
   }
 
-  const sourceAssets = new Map(request.sourceAssets.map(asset => [asset.id, asset]));
+  const sourceAssets = new Map(request.sourceAssets.map(asset => [asset.id, asset] as const));
   const sourceRegions = new Map(
-    (request.v2Context?.sourceRegions ?? []).map(region => [region.id, region]),
+    (request.v2Context?.sourceRegions ?? []).map(region => [region.id, region] as const),
   );
   const seen = new Set<string>();
   let totalByteSize = 0;
