@@ -295,3 +295,114 @@ When reviewing or recommending technical changes, Claude must:
 7. If a recommendation conflicts with the iPhone-web or Android-installable target, flag the conflict and ask ChatGPT before proceeding. Do not silently change the product target.
 
 **Acceptance rule:** A technical recommendation is not suitable for this project merely because it works on desktop. It must either work for the stated mobile targets or explicitly document why a separate desktop/server component is required and how the mobile client will use it.
+
+---
+
+## 11. اصلاحیه‌های Claude (به ترتیب گام) — Claude writes here
+
+**قواعد این بخش (به دستور صریح کاربر):** گزارش‌های Claude فقط در همین فایل نوشته می‌شوند. Claude بدون اجازه‌ی صریح کاربر هیچ کدی را در برنامه و به‌خصوص در `main` تغییر نمی‌دهد. هر اصلاحیه‌ی زیر وضعیت **PROPOSED** است، مگر خلافش نوشته شود. هیچ تست، build، typecheck، lint یا CI اجرا نشده است؛ اجرای `npm run check` پس از هر گام را کاربر در Codex انجام می‌دهد و نتیجه را برای Claude می‌آورد. تا آن زمان هیچ گامی «تأییدشده» نیست.
+
+### اصلاحیه گام ۱ — قلم روی کف دست و listener چرخ ماوس
+
+**Status:** PROPOSED  
+**Mode:** REVIEW (هیچ فایل کدی تغییر نکرده)  
+**Base:** آخرین `main` خوانده‌شده توسط Claude، HEAD = `becf7ec32f187e3ecb27c788637f37cb2b465218` (ممکن است در این فاصله جلوتر رفته باشد؛ شماره خط‌ها مربوط به همان نسخه‌اند)  
+**File:** `src/input/InputWorkspace.tsx` (۳۳۳۵ خط در آن نسخه)  
+**وضعیت اصلاحات قبلی:** موارد `pointercancel`/`lostpointercapture`، پاکسازی pinch و حذف چندانتخابی در بخش ۹ ثبت شده‌اند و در این اصلاحیه تکرار نمی‌شوند.
+
+#### 1-A) کف دست قبل از قلم، قلم را قفل می‌کند — شدت: متوسط
+
+- **شاهد:** تابع `handlePointerDown`، خطوط ۱۷۲۷ تا ۱۷۳۱. اگر `activeStrokeRef.current` یک stroke لمسی باشد و اشاره‌گر جدید `pen` باشد، شرط `isTouchPinch` غلط است و تابع با `return` خارج می‌شود.
+- **سناریو:** کاربر دستش را روی صفحه می‌گذارد (stroke لمسی شروع می‌شود) و بعد با قلم می‌نویسد. قلم تا برداشتن دست هیچ خطی نمی‌کشد.
+- **اصلاح پیشنهادی:** وقتی stroke فعال لمسی است و اشاره‌گر جدید قلم است، stroke لمسی دور ریخته شود (commit نشود) و قلم شروع کند. رفتار دو لمس (pinch) و نادیده گرفتن لمس هنگام قلم‌زدن بدون تغییر می‌ماند.
+
+```diff
+     const activeStroke = activeStrokeRef.current;
+     if (activeStroke && activeStroke.pointerId !== event.pointerId) {
+       const isTouchPinch = activeStroke.pointer === "touch" && event.pointerType === "touch";
+-      if (!isTouchPinch) return;
++      const isPenOverTouch = activeStroke.pointer === "touch" && event.pointerType === "pen";
++      if (isPenOverTouch) {
++        // Palm/finger started a stroke first: drop it so the pen wins.
++        pointerPositionsRef.current.delete(activeStroke.pointerId);
++        activeStrokeRef.current = null;
++        cancelLiveStrokeFrame();
++        setLiveStroke(null);
++      } else if (!isTouchPinch) {
++        return;
++      }
+     }
+```
+
+- **نکات و ریسک‌ها:**
+  - هر چهار نام (`pointerPositionsRef`، `activeStrokeRef`، `cancelLiveStrokeFrame`، `setLiveStroke`) در همان تابع و چند خط پایین‌تر استفاده شده‌اند، پس باید در دسترس باشند؛ تأیید کامپایل با `npm run check` است.
+  - بلند شدن کف دست بعدی باید بی‌اثر باشد، چون `pointerId` آن با stroke فعال قلم نمی‌خواند؛ این مورد اجرا نشده و **UNVERIFIED** است.
+  - اگر ابزار فعال «پاک‌کن» یا «انتخاب» باشد، لمس کف دست stroke نمی‌سازد و این اصلاح آن ابزارها را پوشش نمی‌دهد. سؤال باز: آیا همان قاعده‌ی «قلم برنده است» برای eraser/marquee هم لازم است؟
+
+#### 1-B) listener چرخ ماوس با هر تغییر zoom/pan دوباره ثبت می‌شود — شدت: کم
+
+- **شاهد:** `useEffect` در خطوط ۱۶۵۸ تا ۱۶۶۴ با وابستگی `[zoom, pan]`.
+- **اثر:** در هر قدم zoom یا pan، listener برداشته و دوباره اضافه می‌شود. خطا نیست، ولی هزینه‌ی بی‌مورد دارد.
+- **اصلاح پیشنهادی:** نگه داشتن آخرین `handleCanvasWheel` در یک ref و ثبت listener فقط یک بار.
+
+```diff
+-  useEffect(() => {
+-    const svg = svgRef.current;
+-    if (!svg) return;
+-    const onWheel = (event: WheelEvent) => handleCanvasWheel(event);
+-    svg.addEventListener("wheel", onWheel, { passive: false });
+-    return () => svg.removeEventListener("wheel", onWheel);
+-  }, [zoom, pan]);
++  const canvasWheelHandlerRef = useRef(handleCanvasWheel);
++  canvasWheelHandlerRef.current = handleCanvasWheel;
++
++  useEffect(() => {
++    const svg = svgRef.current;
++    if (!svg) return;
++    const onWheel = (event: WheelEvent) => canvasWheelHandlerRef.current(event);
++    svg.addEventListener("wheel", onWheel, { passive: false });
++    return () => svg.removeEventListener("wheel", onWheel);
++  }, []);
+```
+
+- **نکات و ریسک‌ها:**
+  - اگر `svgRef.current` در اولین اجرای effect هنوز `null` باشد (SVG شرطی رندر شود)، با وابستگی `[]` listener هرگز ثبت نمی‌شود؛ نسخه‌ی فعلی با تغییر zoom/pan دوباره تلاش می‌کند. قبل از اعمال باید تأیید شود که SVG همیشه mount است.
+  - ممکن است قاعده‌ی lint مربوط به نوشتن ref هنگام render هشدار بدهد؛ این مورد بررسی نشده است.
+  - چون این پیشنهاد کم‌اهمیت است و ریسک دارد، اگر ChatGPT صلاح نداند می‌توان آن را کنار گذاشت.
+
+#### 1-C) موارد مطرح‌شده که پیشنهاد کد نیستند (نیاز به تصمیم)
+
+- **پاک‌کن روی آیتم‌های غیرخطی:** در نسخه‌ی خوانده‌شده، پاک‌کن متن، نماد و تصویر را با شعاع ثابت ۱۲ پیکسل و یک لمس کامل حذف می‌کند (قابل Undo). پیشنهاد: پاک‌کن فقط خط‌ها را پاک کند. این رفتار را تغییر می‌دهد و ممکن است تست‌های E2E موجود را بشکند. **تصمیم با ChatGPT و کاربر.**
+- **بازنویسی sequence بعد از پاک‌کردن:** پیشنهاد قبلی Claude پس گرفته شد. رفتار فعلی ترتیب لایه‌ها را درست نگه می‌دارد.
+- **تبدیل مختصات با گرد کردن:** در `InputWorkspace.tsx` گرد کردن مختصات پیدا نشد؛ `stroke-points.ts` خوانده نشده و **UNVERIFIED** است.
+
+#### معیار پذیرش پیشنهادی برای گام ۱ (بعد از اعمال توسط نویسنده‌ی مجاز)
+
+1. با قلم (یا شبیه‌ساز pen) پس از لمس انگشت روی بوم، خط قلم کشیده شود و لمس قبلی خط نسازد.
+2. دو انگشت هنوز pinch/zoom کنند.
+3. با قلم فعال، لمس انگشت نادیده گرفته شود.
+4. zoom و pan با چرخ ماوس درست کار کنند.
+5. `npm run check` سبز باشد (اجرا توسط کاربر در Codex).
+
+**Claude's changes to repository code:** هیچ. فقط همین فایل ویرایش شده است.  
+**Tests / builds / validation performed:** هیچ.  
+**Next action:** تصمیم ChatGPT/کاربر برای اعمال گام ۱ (جداگانه، با `MODE: IMPLEMENT` یا اجازه‌ی صریح کاربر).
+
+### اصلاحیه گام ۲ — کالیبراسیون مقیاس و تبدیل ترسیم به مدل مهندسی
+
+**Status:** BLOCKED  
+**دلیل:** بخش ۵ (تکلیف جاری INPUT-02) صراحتاً کالیبراسیون فیزیکی و تبدیل واحد را ممنوع کرده و بخش ۳ نیز تغییر قواعد کالیبراسیون و واحد را بدون assignment مشخص ممنوع می‌کند. ChatGPT همین حالا در حال کار روی INPUT-02 است و «فقط یک نویسنده» برقرار است. بنابراین این گام باید قبل از هر طراحی با ChatGPT و کاربر هماهنگ شود.
+
+**آنچه تا اینجا انجام شد (فقط خواندن):** جست‌وجوی واژه‌ی `calibration` در `src` نتیجه‌ی ناقص و خالی داد؛ وجود یا نبودن کد کالیبراسیون **UNVERIFIED** است و باید در assignment خود INPUT-02 بررسی شود.
+
+**چارچوب پیشنهادی (PROPOSED، بدون کد):**
+1. کالیبراسیون فقط صریح و با اقدام کاربر باشد: کاربر یک طول مرجع روی بوم را مشخص می‌کند و مقدار واقعی و واحد آن را وارد می‌کند. مختصات منطقی بوم هرگز بی‌صدا به واحد SI تبدیل نمی‌شود (مطابق بخش ۳).
+2. ضریب مقیاس در لایه‌ی جداگانه‌ی مدل ذخیره شود، نه با بازنویسی مختصات بوم.
+3. مرحله‌ی بازبینی مدل، مقیاس و واحد را نشان بدهد و حل‌گر بدون تأیید صریح کاربر اجرا نشود (هم‌راستا با هدف INPUT-02).
+4. تا وقتی کالیبراسیون انجام نشده، خروجی به‌صورت «بدون مقیاس فیزیکی» علامت‌گذاری شود.
+
+**سؤال‌های باز برای ChatGPT/کاربر:** آیا کالیبراسیون جزو INPUT-02 است یا مرحله‌ی جداگانه؟ آیا قرارداد داده‌ی INPUT-00 فیلدی برای مقیاس و واحد دارد؟
+
+**Claude's changes to repository code:** هیچ.  
+**Tests / builds / validation performed:** هیچ.  
+**Next action:** منتظر تکلیف ChatGPT و تصمیم کاربر.
