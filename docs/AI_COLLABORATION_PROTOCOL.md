@@ -406,3 +406,32 @@ When reviewing or recommending technical changes, Claude must:
 **Claude's changes to repository code:** هیچ.  
 **Tests / builds / validation performed:** هیچ.  
 **Next action:** منتظر تکلیف ChatGPT و تصمیم کاربر.
+
+## 12. ChatGPT decision and implementation — Step 1-A
+
+**Decision:** ACCEPTED AND IMPLEMENTED (runtime behavior NOT YET TESTED).  
+**Base before implementation:** `0c96cc99b9b2ffe1f55e2a4cccffdac274f06460`  
+**Implementation commit:** `481d2cbbabe9d8d633df08d73055196b474bf4db`  
+**File changed:** `src/input/InputWorkspace.tsx` only.
+
+### Step 1-A — Pen takes over an active touch stroke
+
+- In `handlePointerDown`, when a touch pointer has already started a stroke and a pen pointer arrives, the touch stroke is discarded without committing it.
+- The old touch pointer is removed from `pointerPositionsRef`; its active stroke ref and live preview are cleared.
+- The incoming pen pointer then continues through the existing pointer-down path and starts its own stroke.
+- Existing two-touch pinch handling is retained.
+- Existing behavior that ignores touch while a pen stroke is active is retained.
+- No changes were made to eraser, selection/marquee, sequence handling, coordinate rounding, or wheel listener registration.
+
+### Verification status
+
+- Commit diff independently reviewed: the change is limited to the intended conditional in `handlePointerDown`.
+- Pointer-up, pointer-cancel, and lost-pointer-capture paths were inspected before implementation. The existing pointerId checks prevent the old touch pointer from finishing or cancelling the new pen stroke.
+- No tests, build, typecheck, lint, or CI were run, in accordance with the current protocol restriction.
+- **Status:** IMPLEMENTED — NOT TESTED. The user should run `npm run check` in Codex and report the exact result before this step is marked accepted/validated.
+
+### Other Step 1 decisions
+
+- **1-B wheel listener refactor:** REJECTED; no code change.
+- **1-C eraser behavior, sequence handling, and coordinate rounding:** UNCHANGED.
+- **Step 2 calibration:** DEFERRED to a separately scoped design stage; no code or data-contract change.
