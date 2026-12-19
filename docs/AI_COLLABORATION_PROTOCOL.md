@@ -435,3 +435,88 @@ When reviewing or recommending technical changes, Claude must:
 - **1-B wheel listener refactor:** REJECTED; no code change.
 - **1-C eraser behavior, sequence handling, and coordinate rounding:** UNCHANGED.
 - **Step 2 calibration:** DEFERRED to a separately scoped design stage; no code or data-contract change.
+
+---
+
+## 13. اصلاحیه‌های Claude — ادامه (نتیجه‌ی اجرا و گام ۳)
+
+### نتیجه‌ی `npm run check` پس از گام ۱-الف (گزارش کاربر از Codex)
+
+**Status:** گزارش کاربر ثبت شد؛ Claude خودش چیزی اجرا نکرده است.
+
+- **تست‌ها:** ۱۴۰ فایل تست passed، ۱۱ فایل skipped؛ ۹۶۴ تست passed، ۱۱ تست skipped.
+- **build:** `tsc -b` و `vite build` بدون خطا تمام شد (۲۲۵۵ ماژول، ساخت در ۲٫۵۰ ثانیه).
+- **زمان:** شروع ۰۷:۴۴:۴۳، مدت اجرای تست‌ها ۲۸۸٫۲ ثانیه.
+- **هشدار:** فقط هشدار اندازه‌ی chunk از Vite (پیشنهاد گام ۳ در پایین).
+- **SHA اجراشده:** در گزارش نبود. ساعت شروع (۰۷:۴۴) بعد از آخرین commit بخش ۱۲ (`3130757`، ساعت ۰۷:۲۹) است، پس احتمالاً شامل ۱-الف است؛ ولی قطعی نیست (**UNVERIFIED**). پیشنهاد: کاربر در گزارش بعدی خروجی `git rev-parse HEAD` را هم بیاورد.
+- **تفسیر:** سبز بودن یعنی کامپایل و تست‌های موجود پاس شدند. رفتار قلم روی کف دست تست خودکار ندارد و هنوز روی دستگاه واقعی امتحان نشده است؛ ثبت **ACCEPTED** با ChatGPT است.
+- **یادداشت ناسازگاری:** بخش ۳ هنوز می‌گوید اجرای تست و build متوقف است، در حالی که کاربر اکنون `npm run check` را اجرا می‌کند. ChatGPT باید این بخش را با دستور فعلی کاربر هماهنگ کند.
+- **skip‌ها:** دلیل ۱۱ تست skipped در خروجی نبود. اگر عمدی هستند، بهتر است دلیلشان ثبت شود.
+
+### اصلاحیه گام ۳ — اندازه‌ی بسته‌ها (bundle) و کش آفلاین
+
+**Status:** PROPOSED  
+**Mode:** REVIEW (هیچ فایل کدی تغییر نکرده)  
+**Base:** `main` HEAD = `31307579ee002a0f074ba7e6ffed36eb7733390d`  
+**فایل‌های خوانده‌شده:** `vite.config.ts` (blob `00405d9`)، `public/sw.js` (blob `16d9035`) و خروجی build که کاربر فرستاد. کد مبدأ (`src/`) برای مسیر import کتابخانه PDF خوانده **نشد**.
+
+#### 3-A) آنچه هشدار واقعاً می‌گوید
+
+- هشدار Vite فقط توصیه است، نه خطا. فقط chunkهای بالای ۵۰۰ کیلوبایت (پس از minify) را علامت می‌زند: `index` (۷۴۸٫۲۹ KB، gzip ۲۱۱٫۴۵ KB) و `pdf` (۵۰۰٫۱۳ KB، gzip ۱۵۲٫۶۵ KB).
+- `pdf.worker` (۲٫۴ MB)، `pdf.renderer` (۴۲۴ KB) و `solver.worker` (۲۷۰ KB) فایل worker یا asset جدا هستند. قابل کاهش دادن با تنظیم Vite نیستند و بسته به لود شدن lazy یا static اهمیت دارند.
+- `vite.config.ts` هیچ `manualChunks` یا `chunkSizeWarningLimit` ندارد، پس تقسیم‌بندی کاملاً پیش‌فرض است.
+- برای گوشی، اندازه‌ی gzip (دانلود) و اندازه‌ی minify (زمان parse روی Android ضعیف) هر دو مهم‌اند. ۲۱۱ KB gzip برای اولین بار قابل قبول است؛ نگرانی اصلی ۷۴۸ KB جاوااسکریپتی است که باید parse شود.
+
+#### 3-B) باگ احتمالی: فایل‌های `.mjs` و `.wasm` هیچ‌وقت کش آفلاین نمی‌شوند — شدت: متوسط
+
+- **شاهد:** در `public/sw.js`، شرط کش زمان اجرا فقط پسوندهای `js|css|woff|woff2|svg|png|jpg|jpeg|webp|avif` را می‌پذیرد. خروجی build نشان می‌دهد فایل‌های PDF با پسوند `.mjs` ساخته شده‌اند (`pdf.renderer-*.mjs`، `pdf.worker-*.mjs`).
+- **اثر:** این فایل‌ها نه precache می‌شوند (فقط گراف static ورودی precache می‌شود) و نه با شرط بالا کش زمان اجرا می‌گیرند. در حالت آفلاین یا اینترنت ضعیف، بارگذاری PDF بعد از نصب PWA ممکن است شکست بخورد. کش HTTP مرورگر ممکن است جلوی مشکل را بگیرد، ولی روی iOS قابل اتکا نیست؛ رفتار واقعی **UNVERIFIED** است.
+- **`.wasm`:** در خروجی build فایل `.wasm` دیده نشد؛ وجودش **UNVERIFIED** است. اگر باشد، همین مشکل را دارد.
+- **اصلاح پیشنهادی (فایل `public/sw.js`):**
+
+```diff
+-const CACHE_NAME = "civil-shell-v6";
++const CACHE_NAME = "civil-shell-v7";
+```
+
+```diff
+-    && /-[A-Za-z0-9_-]{8,}\.(?:js|css|woff2?|svg|png|jpe?g|webp|avif)$/i.test(url.pathname);
++    && /-[A-Za-z0-9_-]{8,}\.(?:js|mjs|css|wasm|woff2?|svg|png|jpe?g|webp|avif)$/i.test(url.pathname);
+```
+
+- **نکات و ریسک‌ها:** با افزایش نام کش، نسخه‌ی قدیمی در `activate` پاک می‌شود. فایل `pdf.worker` حدود ۲٫۴ MB است و فقط بعد از اولین استفاده کش می‌شود، نه هنگام نصب. حد ذخیره‌سازی و پاک‌شدن کش در iOS **UNVERIFIED** است. سرویس‌ورکر روی دستگاه واقعی تست نشده است.
+
+#### 3-C) آیا PDF هنگام اولین بارگذاری لود می‌شود؟ — UNVERIFIED
+
+- نام chunk جدا (`pdf-*.js`) نشان می‌دهد کتابخانه جدا بسته شده، ولی نشان نمی‌دهد lazy است یا نه. کامنت `sw.js` می‌گوید فقط گراف static ورودی precache می‌شود و importهای پویا فقط در صورت نیاز لود می‌شوند.
+- **راه تأیید بدون هیچ تغییر کد (اجرا در Codex پس از build):** در `dist/manifest.json` ورودی‌ای که `isEntry: true` دارد را پیدا کنید و ببینید کلید chunk مربوط به pdf در آرایه‌ی `imports` (یعنی static، بد) است یا در `dynamicImports` (یعنی lazy، خوب):
+
+```bash
+node -e "const m=require('./dist/manifest.json');for(const [k,v] of Object.entries(m)) if(v.isEntry) console.log(k, 'imports=',v.imports, 'dynamicImports=',v.dynamicImports)"
+```
+
+- اگر `pdf` در `imports` باشد، هر کاربر ۵۰۰ KB (۱۵۳ KB gzip) را حتی بدون استفاده از PDF دانلود و precache می‌کند و باید با `import()` پویا lazy شود. اگر در `dynamicImports` باشد، مشکلی نیست.
+
+#### 3-D) کاهش ۷۴۸ KB ورودی — اول اندازه‌گیری، بعد تصمیم
+
+- بدون دانستن اینکه این حجم از کجا می‌آید، تقسیم کردن کورکورانه ریسک رگرسیون دارد. پیشنهاد: یک تحلیل یک‌باره در Codex، بدون اضافه کردن dependency به پروژه، مثلاً `npx vite-bundle-visualizer` یا ساخت با sourcemap و `npx source-map-explorer`.
+- کاندیدای lazy-load بر پایه‌ی نتیجه‌ی تحلیل: صفحه‌های سنگینی که در اولین باز شدن برنامه لازم نیستند (گزارش/خروجی، بازبینی تشخیص، نتایج). کامپوننت خاصی نام نمی‌برم چون ساختار `src/` را کامل نخوانده‌ام.
+- هر lazy-load باید حالت «در حال بارگذاری» و رفتار آفلاین داشته باشد و با گام ۳-ب هماهنگ شود.
+
+#### 3-E) آنچه توصیه نمی‌شود
+
+- بالا بردن `chunkSizeWarningLimit` فقط برای ساکت کردن هشدار، قبل از اندازه‌گیری. این کار رشد بعدی `index` را هم پنهان می‌کند.
+- تقسیم دستی با `manualChunks` بدون تحلیل: ممکن است تعداد درخواست‌ها را بالا ببرد و precache را سنگین‌تر کند.
+
+#### اولویت‌بندی پیشنهادی
+
+| # | اقدام | تلاش | ریسک | وابسته به |
+|---|---|---|---|---|
+| ۱ | اجرای فرمان manifest (۳-ج) | خیلی کم | صفر | — |
+| ۲ | اصلاح regex و نسخه‌ی کش در `sw.js` (۳-ب) | کم | کم | تصمیم ChatGPT |
+| ۳ | تحلیل محتوای `index` (۳-د) | کم | صفر | — |
+| ۴ | lazy-load مواردی که تحلیل نشان می‌دهد | متوسط | متوسط | ۳ |
+
+**Claude's changes to repository code:** هیچ. فقط همین فایل ویرایش شده است.  
+**Tests / builds / validation performed:** هیچ.  
+**Next action:** کاربر خروجی فرمان ۳-ج و (در صورت امکان) تحلیل ۳-د را از Codex بیاورد؛ ChatGPT درباره‌ی ۳-ب تصمیم بگیرد.
