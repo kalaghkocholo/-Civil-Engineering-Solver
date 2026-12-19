@@ -86,4 +86,42 @@ describe("recognition media crop and coordinate mapping", () => {
     )).toThrow();
   });
 
+  it("keeps a rotated PDF page's normalized source region in its visible-page frame", () => {
+    const pdfRegion: InputSourceRegionV2 = {
+      id: "pdf-region",
+      assetId: "pdf-asset",
+      sourceFrame: {
+        kind: "pdf-visible-page",
+        pageIndex: 2,
+        visibleBox: { x: 18, y: 20, width: 576, height: 752 },
+        rotationDeg: 90,
+        userUnit: 1.25,
+        normalizedAgainst: "visible-box-after-rotation",
+        origin: "top-left",
+      },
+      polygon: [
+        { u: 0.25, v: 0.1 },
+        { u: 0.75, v: 0.1 },
+        { u: 0.75, v: 0.4 },
+        { u: 0.25, v: 0.4 },
+      ],
+      createdAt: "2026-12-19T00:00:00.000Z",
+    };
+    const rotatedViewport = { width: 752, height: 576 };
+    const crop = getRecognitionMediaCropBounds(
+      rotatedViewport.width, rotatedViewport.height, pdfRegion,
+    );
+    expect(crop).toEqual({
+      x: 188, y: 57, width: 376, height: 173,
+      polygon: pdfRegion.polygon,
+    });
+    const transform = createRecognitionMediaTransform(crop, 752, 576, 752, 346);
+    expect(transform.packagePolygon).toEqual([
+      { u: 0, v: 0 },
+      { u: 1, v: 0 },
+      { u: 1, v: 1 },
+      { u: 0, v: 1 },
+    ]);
+  });
+
 });
