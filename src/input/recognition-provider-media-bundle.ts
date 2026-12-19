@@ -48,6 +48,45 @@ export type RecognitionProviderMediaBundleV1 = {
 const isPositiveSafeInteger = (value: number): boolean =>
   Number.isSafeInteger(value) && value > 0;
 
+function isClose(left: number, right: number): boolean {
+  return Number.isFinite(left) && Number.isFinite(right)
+    && Math.abs(left - right) <= 1e-9 * Math.max(1, Math.abs(left), Math.abs(right));
+}
+
+function isValidMediaTransform(transform: RecognitionMediaPackageV1["transform"]): boolean {
+  const bounds = transform.sourcePixelBounds;
+  const source = transform.sourceDimensions;
+  const output = transform.outputDimensions;
+  const mapping = transform.outputToSourceNormalized;
+  if (![bounds.x, bounds.y, bounds.width, bounds.height, source.width, source.height,
+    output.width, output.height, mapping.uOffset, mapping.vOffset, mapping.uScale, mapping.vScale]
+    .every(Number.isFinite)
+    || source.width <= 0 || source.height <= 0 || output.width <= 0 || output.height <= 0
+    || bounds.x < 0 || bounds.y < 0 || bounds.width <= 0 || bounds.height <= 0
+    || bounds.x + bounds.width > source.width + 1e-9
+    || bounds.y + bounds.height > source.height + 1e-9) return false;
+  if (!isClose(mapping.uOffset, bounds.x / source.width)
+    || !isClose(mapping.vOffset, bounds.y / source.height)
+    || !isClose(mapping.uScale, bounds.width / source.width / output.width)
+    || !isClose(mapping.vScale, bounds.height / source.height / output.height)) return false;
+  const sourcePolygon = transform.sourcePolygon;
+  const packagePolygon = transform.packagePolygon;
+  if ((sourcePolygon === undefined) !== (packagePolygon === undefined)) return false;
+  if (sourcePolygon && packagePolygon) {
+    if (sourcePolygon.length < 3 || sourcePolygon.length !== packagePolygon.length) return false;
+    for (let index = 0; index < sourcePolygon.length; index += 1) {
+      const original = sourcePolygon[index];
+      const mapped = packagePolygon[index];
+      if (![original.u, original.v, mapped.u, mapped.v].every(Number.isFinite)
+        || original.u < 0 || original.u > 1 || original.v < 0 || original.v > 1
+        || mapped.u < 0 || mapped.u > 1 || mapped.v < 0 || mapped.v > 1
+        || !isClose(mapped.u, (original.u * source.width - bounds.x) / bounds.width)
+        || !isClose(mapped.v, (original.v * source.height - bounds.y) / bounds.height)) return false;
+    }
+  }
+  return true;
+}
+
 function sameSourceFrame(
   left: NonNullable<RecognitionMediaPackageV1["source"]["sourceFrame"]>,
   right: NonNullable<RecognitionMediaPackageV1["source"]["sourceFrame"]>,
@@ -108,7 +147,9 @@ export function createRecognitionProviderMediaBundle(
       || mediaPackage.version !== RECOGNITION_MEDIA_PACKAGE_VERSION
       || mediaPackage.mimeType !== "image/webp"
       || !(mediaPackage.payload instanceof Blob)
-      || mediaPackage.payload.size <= 0) {
+      || mediaPackage.payload.type.toLowerCase() !== "image/webp"
+      || mediaPackage.payload.size <= 0
+      || !isValidMediaTransform(mediaPackage.transform)) {
       throw new Error("Media package format, MIME type or Blob payload is invalid.");
     }
 
@@ -121,12 +162,23 @@ export function createRecognitionProviderMediaBundle(
     if (!asset || asset.mimeType !== source.originalMimeType) {
       throw new Error("Media package asset identity does not match request source metadata.");
     }
+    if (source.mediaType !== "image" && source.mediaType !== "pdf") {
+      throw new Error("Media package source modality is invalid.");
+    }
     if (source.mediaType === "pdf") {
+      if (source.originalMimeType.toLowerCase() !== "application/pdf") {
+        throw new Error("PDF media package MIME type does not match the original asset.");
+      }
       if (!Number.isInteger(source.pageIndex) || (source.pageIndex ?? -1) < 0) {
         throw new Error("PDF media package requires a valid zero-based page index.");
       }
-    } else if (source.pageIndex !== undefined) {
-      throw new Error("Raster image media package cannot contain a PDF page index.");
+    } else {
+      if (!source.originalMimeType.toLowerCase().startsWith("image/")) {
+        throw new Error("Raster media package MIME type does not match the original asset.");
+      }
+      if (source.pageIndex !== undefined) {
+        throw new Error("Raster image media package cannot contain a PDF page index.");
+      }
     }
 
     if (source.sourceRegionId !== undefined) {
