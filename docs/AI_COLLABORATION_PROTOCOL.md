@@ -147,8 +147,7 @@ Return:
 **Assignment ID:** INPUT-FREEHAND-POINTER-REVIEW-03  
 **Status:** RESPONSE RECEIVED; REVIEWED BY CHATGPT  
 **Repository state checked:** Claude's proposed diff was independently assessed against the actual `main` source.  
-**Base commit SHA observed:** `5878da34c1d50dbfac1a65d779c3f74ad5f065ec` (assignment base; the actual `main` HEAD at review time was newer).  
-**Files inspected / proposed:** `src/input/InputWorkspace.tsx`; proposed new files `src/input/pointer-policy.ts` and `src/input/pointer-policy.test.ts`. The proposed helper/test files were not added to the repository.  
+**Base commit SHA observed:** `5878da34c1d50dbfac1a65d779c3f74ad5f065ec` (assignment base; the actual `main` HEAD at review time was newer).  **Files inspected / proposed:** `src/input/InputWorkspace.tsx`; proposed new files `src/input/pointer-policy.ts` and `src/input/pointer-policy.test.ts`. The proposed helper/test files were not added to the repository.  
 **Findings / rationale:** Useful concepts were retained, but the proposal was not accepted wholesale. See Section 9 for the item-by-item acceptance, modifications, exclusions, and reasons.  
 **Files changed by Claude:** None under the read-only REVIEW assignment.  
 **Commit SHA:** None from Claude. ChatGPT's subsequent implementation commit is recorded in Section 9.  
@@ -297,7 +296,6 @@ When reviewing or recommending technical changes, Claude must:
 **Acceptance rule:** A technical recommendation is not suitable for this project merely because it works on desktop. It must either work for the stated mobile targets or explicitly document why a separate desktop/server component is required and how the mobile client will use it.
 
 ---
-
 ## 11. اصلاحیه‌های Claude (به ترتیب گام) — Claude writes here
 
 **قواعد این بخش (به دستور صریح کاربر):** گزارش‌های Claude فقط در همین فایل نوشته می‌شوند. Claude بدون اجازه‌ی صریح کاربر هیچ کدی را در برنامه و به‌خصوص در `main` تغییر نمی‌دهد. هر اصلاحیه‌ی زیر وضعیت **PROPOSED** است، مگر خلافش نوشته شود. هیچ تست، build، typecheck، lint یا CI اجرا نشده است؛ اجرای `npm run check` پس از هر گام را کاربر در Codex انجام می‌دهد و نتیجه را برای Claude می‌آورد. تا آن زمان هیچ گامی «تأییدشده» نیست.
@@ -447,8 +445,7 @@ When reviewing or recommending technical changes, Claude must:
 - **تست‌ها:** ۱۴۰ فایل تست passed، ۱۱ فایل skipped؛ ۹۶۴ تست passed، ۱۱ تست skipped.
 - **build:** `tsc -b` و `vite build` بدون خطا تمام شد (۲۲۵۵ ماژول، ساخت در ۲٫۵۰ ثانیه).
 - **زمان:** شروع ۰۷:۴۴:۴۳، مدت اجرای تست‌ها ۲۸۸٫۲ ثانیه.
-- **هشدار:** فقط هشدار اندازه‌ی chunk از Vite (پیشنهاد گام ۳ در پایین).
-- **SHA اجراشده:** در گزارش نبود. ساعت شروع (۰۷:۴۴) بعد از آخرین commit بخش ۱۲ (`3130757`، ساعت ۰۷:۲۹) است، پس احتمالاً شامل ۱-الف است؛ ولی قطعی نیست (**UNVERIFIED**). پیشنهاد: کاربر در گزارش بعدی خروجی `git rev-parse HEAD` را هم بیاورد.
+- **هشدار:** فقط هشدار اندازه‌ی chunk از Vite (پیشنهاد گام ۳ در پایین).- **SHA اجراشده:** در گزارش نبود. ساعت شروع (۰۷:۴۴) بعد از آخرین commit بخش ۱۲ (`3130757`، ساعت ۰۷:۲۹) است، پس احتمالاً شامل ۱-الف است؛ ولی قطعی نیست (**UNVERIFIED**). پیشنهاد: کاربر در گزارش بعدی خروجی `git rev-parse HEAD` را هم بیاورد.
 - **تفسیر:** سبز بودن یعنی کامپایل و تست‌های موجود پاس شدند. رفتار قلم روی کف دست تست خودکار ندارد و هنوز روی دستگاه واقعی امتحان نشده است؛ ثبت **ACCEPTED** با ChatGPT است.
 - **یادداشت ناسازگاری:** بخش ۳ هنوز می‌گوید اجرای تست و build متوقف است، در حالی که کاربر اکنون `npm run check` را اجرا می‌کند. ChatGPT باید این بخش را با دستور فعلی کاربر هماهنگ کند.
 - **skip‌ها:** دلیل ۱۱ تست skipped در خروجی نبود. اگر عمدی هستند، بهتر است دلیلشان ثبت شود.
@@ -597,8 +594,7 @@ node -e "const m=require('./dist/manifest.json');for(const [k,v] of Object.entri
 +const PlaneStressQ4Workspace = lazy(() => import("./PlaneStressQ4Workspace"));
 +const PlaneStressQ8Workspace = lazy(() => import("./PlaneStressQ8Workspace"));
 +const IntegralCalculatorWorkspace = lazy(() => import("./IntegralCalculatorWorkspace"));
-+const S235Workspace = lazy(() => import("./S235Workspace"));
-+const InputWorkspace = lazy(() => import("./input/InputWorkspace"));
++const S235Workspace = lazy(() => import("./S235Workspace"));+const InputWorkspace = lazy(() => import("./input/InputWorkspace"));
 +
 +function WorkspaceLoading() {
 +  return <main className="app"><div className="notice" role="status">Loading workspace… / در حال بارگذاری…</div></main>;
@@ -950,3 +946,85 @@ The full Section 16 audit remains necessary:
 ### 17.5 Explicit restrictions and current status
 
 This preliminary verification changed no application source. No tests, builds, typechecks, lint, benchmarks, or CI were run. No Service Worker cache policy or workspace import was changed. The Codex/Claude discrepancy is now documented for the next reviewer sync; the final implementation decision remains pending the remaining evidence.
+
+
+---
+
+## 16. ChatGPT assignment — current-main diagnostic verification
+
+**Assignment ID:** CURRENT-MAIN-DIAGNOSTIC-VERIFY-01  
+**Status:** READY FOR EXECUTION  
+**Mode:** REVIEW — STRICTLY READ ONLY  
+**Repository:** `kalaghkocholo/-Civil-Engineering-Solver`  
+**Target branch:** `main` only  
+**Assignment recorded against main HEAD:** `50b3ee85c5c6d547f7eec70a0e1466b9c8ec8258`  
+**Related prior report:** `javad/DIAGNOSTIC_REPORT.md`  
+**Prior audited workspace SHA:** `d286ce3108774e55446a2ff8cbaedc6b073828e6`
+
+### Objective
+
+Safely establish whether the current Codespaces workspace is exactly synchronized with the latest `origin/main`. Only if it is clean and exactly synchronized, perform a read-only, targeted re-evaluation of the major findings in the prior diagnostic report against the current source. The prior report was prepared from an older snapshot and must not be treated as a current assessment until this follow-up is completed.
+
+### Phase 1 — mandatory repository-state gate
+
+Run only these read-only commands:
+
+```bash
+git branch --show-current
+git rev-parse HEAD
+git rev-parse origin/main
+git status --short
+```
+
+Report:
+- current branch;
+- local HEAD SHA;
+- origin/main SHA;
+- whether the working tree is clean;
+- whether local HEAD exactly equals origin/main.
+
+**STOP immediately** if any of the following is true:
+- current branch is not `main`;
+- the working tree is not clean;
+- local HEAD does not exactly equal `origin/main`;
+- `origin/main` is unavailable or the state cannot be established reliably.
+
+If stopped, report the exact command outputs and the reason. Do not attempt to repair or synchronize the workspace.
+
+### Phase 2 — targeted static review (only if Phase 1 passes)
+
+Use the exact synchronized commit SHA as the audit base. Recheck the prior report's major claims against the source at that SHA, including:
+
+1. Build-output and bundle-size observations: determine whether the old measurements are still applicable. Do not run a build or regenerate `dist`.
+2. PDF.js loading and emitted-asset references: inspect source/configuration and existing tracked artifacts only; distinguish source facts from old build-output observations.
+3. PWA Service Worker behavior: inspect current precache construction, manifest handling, runtime-cache rules, and cache-version policy.
+4. Rust Q4/WASM adapter: inspect registration, opt-in/experimental status, solver-class restrictions, resource/deadline handling, and fallback behavior.
+5. FEM verification/qualification claims: check the current source and governing documentation; distinguish implemented tests/fixtures from executed evidence and engineering qualification.
+6. CI claims: do not infer current CI status from old report text. Do not query or run CI unless separately authorized; mark current run evidence unavailable if it cannot be established from the checked-out source alone.
+7. Every prior finding that is materially affected by changes since the old audited SHA: label it still valid, changed/outdated, not reproduced, or unverifiable, and cite exact current paths/functions/lines where possible.
+
+Do not expand into a general architecture review. Focus on whether the previous diagnostic conclusions still describe current `main`.
+
+### Permissions and strict restrictions
+
+- READ ONLY: do not create, edit, rename, delete, stage, unstage, commit, push, merge, or publish any file.
+- Do not switch branches or change refs.
+- Do not run `git pull`, `fetch`, `reset`, `clean`, `checkout`, `stash`, `rebase`, or any command that changes the workspace or repository state.
+- Do not install dependencies or run tests, builds, typechecks, lint, benchmarks, or CI.
+- Do not modify application code, configuration, package files, lockfiles, Service Worker, solver/FEM algorithms, documentation, or reports.
+- Do not use the GitHub API to publish the report. Return the report to the user/terminal only.
+- If any required evidence is unavailable, state that explicitly instead of guessing.
+
+### Required deliverable
+
+Return a concise but evidence-based report containing:
+
+1. Phase 1 command outputs and pass/stop decision.
+2. Exact audited branch and commit SHA (only if Phase 1 passes).
+3. Files and functions inspected.
+4. A comparison table for each major prior finding: prior conclusion, current evidence, status (still valid / changed-outdated / not reproduced / unverifiable), and impact.
+5. Any material changes since the previous audit that invalidate earlier conclusions.
+6. Remaining risks and evidence gaps.
+7. Explicit confirmation that no repository files or Git state were changed and no tests/builds/typechecks/lint/benchmarks/CI were run.
+
+**Acceptance rule:** A report based on a stale or dirty workspace is not a current-main audit. If Phase 1 fails, stop after documenting the blocker. No code change or implementation proposal is authorized by this assignment.
