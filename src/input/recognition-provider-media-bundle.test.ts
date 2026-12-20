@@ -152,13 +152,37 @@ describe("recognition provider media bundle", () => {
   it("rejects a PDF payload without a valid page index", () => {
     const candidate = mediaPackage();
     const { pageIndex: _pageIndex, ...pdfSourceWithoutPage } = candidate.source;
+    // The original asset must itself be a PDF, otherwise the MIME consistency
+    // check (correctly) fires before the page-index check is reached.
+    const baseRequest = request();
+    const pdfRequest: RecognitionProviderRequestV1 = {
+      ...baseRequest,
+      sourceAssets: [{
+        ...baseRequest.sourceAssets[0],
+        fileName: "drawing.pdf",
+        mimeType: "application/pdf",
+      }],
+    };
     const pdfPackage = {
       ...candidate,
-      source: { ...pdfSourceWithoutPage, mediaType: "pdf" as const },
+      source: {
+        ...pdfSourceWithoutPage,
+        originalMimeType: "application/pdf",
+        mediaType: "pdf" as const,
+      },
     };
     expect(() => createRecognitionProviderMediaBundle(
-      request(), [pdfPackage], limits,
+      pdfRequest, [pdfPackage], limits,
     )).toThrow(/page index/);
+  });
+
+  it("rejects a PDF package whose original asset is not a PDF", () => {
+    const candidate = mediaPackage();
+    const { pageIndex: _pageIndex, ...sourceWithoutPage } = candidate.source;
+    expect(() => createRecognitionProviderMediaBundle(request(), [{
+      ...candidate,
+      source: { ...sourceWithoutPage, mediaType: "pdf" as const },
+    }], limits)).toThrow(/PDF media package MIME type/);
   });
 
   it("rejects a fabricated transform that does not map to the source polygon", () => {
