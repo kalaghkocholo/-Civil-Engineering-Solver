@@ -6,7 +6,7 @@
 
 - **CONFIRMED — شدت متوسط:** در آغاز، branch برابر `main` و HEAD برابر `d286ce3108774e55446a2ff8cbaedc6b073828e6` بود. وضعیت Git تمیز نبود: سه تغییر از قبل staged و دو مسیر untracked دیده شد. شاهد: خروجی `git status --short` در بخش ۲.
 - **CONFIRMED — شدت کم:** تغییر staged در `package-lock.json` فقط ترتیب دو dependency را عوض کرده و نسخه یا مجموعه‌ی dependencyها را تغییر نمی‌دهد؛ اثر قابل‌اثباتی بر نصب یا bundle از این diff دیده نمی‌شود.
-- **CONFIRMED — شدت متوسط:** `dist/` موجود، ۴٬۴۴۰٬۱۳۸ بایت (۴٫۴۴ MB ده‌دهی؛ ۴٫۲۳ MiB دودویی) است. فایل اصلی JS برابر ۷۴۸٬۲۹۳ بایت است و کل JS برابر ۱٬۰۱۹٬۸۵۵ بایت. این اندازه فقط artifact موجود را توصیف می‌کند و baseline تاریخی در دسترس نیست.
+- **CONFIRMED — شدت متوسط:** `dist/` موجود، ۴٬۴۴۰٬۱۳۸ بایت (۴٫۴۴ MB ده‌دهی؛ ۴٫۲۳ MiB دودویی) است. فایل اصلی JS برابر ۷۴۸٬۲۹۳ بایت است و مجموع چهار فایل `.js` برابر ۱٬۵۱۹٬۸۵۵ بایت. این اندازه فقط artifact موجود را توصیف می‌کند و baseline تاریخی در دسترس نیست.
 - **CONFIRMED — شدت متوسط:** manifest فعلی تمام entryهای Vite را enumerate می‌کند، از جمله dynamic PDF chunk و worker assetهای `.mjs`; بنابراین install precache آن‌ها را از manifest می‌گیرد. قاعده‌ی runtime cache جداگانه `.mjs` را قبول نمی‌کند. وضعیت واقعی Cache Storage مرورگر قابل‌اثبات نیست.
 - **CONFIRMED — شدت بالا:** Rust Q4 در Registry ثبت شده اما adapter آن را `experimental/opt-in` معرفی می‌کند؛ منابع، deadline و نتیجه بررسی می‌شوند. JSON contract در Rust camelCase و deny-unknown-fields دارد و آزمون‌های قرارداد برای انتقال بارهای edge/body در سورس موجودند.
 - **UNVERIFIED — شدت متوسط:** ادعاهای CI تاریخی در اسناد محلی‌اند و این ممیزی هیچ workflow را اجرا یا GitHub را query نکرد. گزارش CI تازه‌ی staged به SHA دیگری اشاره می‌کند و نمی‌توان آن را شاهد CI برای HEAD فعلی دانست.
@@ -87,7 +87,7 @@ A  tsconfig.app.tsbuildinfo
 | دسته | مسیر | بایت | KB | MB |
 |---|---|---:|---:|---:|
 | Main JS entry | `dist/assets/index-kF8avObg.js` | 748,293 | 748.293 | 0.748 |
-| JS کل (۳ فایل `.js`) | entry + `pdf-BtDmaPWW.js` + `solver.worker-XT_Q775M.js` + `rust-q4-wasm.worker-Ebus5KWE.js` | 1,019,855 | 1,019.855 | 1.020 |
+| JS کل (۴ فایل `.js`) | entry + `pdf-BtDmaPWW.js` + `solver.worker-XT_Q775M.js` + `rust-q4-wasm.worker-Ebus5KWE.js` | 1,519,855 | 1,519.855 | 1.520 |
 | PDF dynamic JS | `dist/assets/pdf-BtDmaPWW.js` | 500,135 | 500.135 | 0.500 |
 | Solver worker | `dist/assets/solver.worker-XT_Q775M.js` | 270,167 | 270.167 | 0.270 |
 | Rust Q4 worker JS | `dist/assets/rust-q4-wasm.worker-Ebus5KWE.js` | 1,260 | 1.260 | 0.001 |
@@ -97,7 +97,7 @@ A  tsconfig.app.tsbuildinfo
 | Rust WASM binary | در `dist/` فعلی فایل `.wasm` نیست | — | — | — |
 | کل `dist/` | 11 فایل | 4,440,138 | 4,440.138 | 4.440 |
 
-جمع تمام JavaScript به‌علاوه‌ی `.mjs`ها 3,880,234 بایت است؛ PDF-related سه فایل `pdf*.js/.mjs` مجموعاً 3,360,514 بایت. manifest Vite موجود `dist/manifest.json` است؛ source map و گزارش bundle جداگانه‌ای در فهرست artifact مشاهده نشد. gzip محاسبه نشد تا خروجی جانبی/فایل جدید ساخته نشود. PWA precache source set از manifest در زمان نصب محاسبه می‌شود؛ اندازه‌ی خام همان assetهای فهرست‌شده (با overlapهای احتمالی) معادل storage واقعی نیست. فضای نصب مرورگر قابل اندازه‌گیری از repo نیست.
+جمع تمام JavaScript به‌علاوه‌ی `.mjs`ها 4,380,234 بایت است؛ PDF-related سه فایل `pdf*.js/.mjs` مجموعاً 3,360,514 بایت. manifest Vite موجود `dist/manifest.json` است؛ source map و گزارش bundle جداگانه‌ای در فهرست artifact مشاهده نشد. gzip محاسبه نشد تا خروجی جانبی/فایل جدید ساخته نشود. PWA precache source set از manifest در زمان نصب محاسبه می‌شود؛ اندازه‌ی خام همان assetهای فهرست‌شده (با overlapهای احتمالی) معادل storage واقعی نیست. فضای نصب مرورگر قابل اندازه‌گیری از repo نیست.
 
 ## 7. بررسی PDF.js و Workerها
 
