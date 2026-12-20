@@ -1031,3 +1031,24 @@ Return a concise but evidence-based report containing:
 7. Explicit confirmation that no repository files or Git state were changed and no tests/builds/typechecks/lint/benchmarks/CI were run.
 
 **Acceptance rule:** A report based on a stale or dirty workspace is not a current-main audit. If Phase 1 fails, stop after documenting the blocker. No code change or implementation proposal is authorized by this assignment.
+
+
+## 19. Fix — persist input asset byte-size metadata — 2026-12-20
+
+**علت خطا:** در `loadInputWorkspaceAssetById` مقدار `loaded.asset.sizeBytes` خوانده می‌شد، اما این فیلد در نوع `StoredInputAsset` تعریف نشده بود و هنگام ذخیرهٔ رکوردهای جدید نیز نوشته نمی‌شد. در نتیجه TypeScript در `src/input/storage.ts:993` خطای TS2339 می‌داد؛ حتی پس از رفع صرفاً نوعی، مقایسهٔ اندازه برای رکوردهای جدید نیز به‌علت نبود مقدار ذخیره‌شده شکست می‌خورد.
+
+**اصلاح محدود روی main:**
+- `sizeBytes?: number` به `StoredInputAsset` افزوده شد؛ اختیاری بودن آن برای سازگاری با رکوردهای قدیمی IndexedDB است.
+- هنگام ساخت رکورد جدید، `sizeBytes: blob.size` ذخیره می‌شود.
+- هنگام بارگذاری، کنترل اندازه فقط وقتی metadata موجود است انجام می‌شود؛ مقدار نامعتبر، منفی، غیرصحیح یا ناسازگار رد می‌شود. رکورد قدیمی فاقد این فیلد همچنان از مسیر سازگاری قبلی قابل خواندن است.
+- هیچ الگوریتم FEM، ساختار سند پروژه، نسخهٔ دیتابیس یا فایل دیگری تغییر نکرد.
+
+**فایل:** `src/input/storage.ts`  
+**Commit:** `f13cdbd2f585e48f0b5682caf05c2136856cb38c`  
+**Blob SHA:** `e51eab2e34a2e864fb7a497eb5a819b63e47a5e4`
+
+**بازبینی پس از commit:** diff و نسخهٔ فایل از `main` دوباره دریافت شد؛ فقط همین فایل تغییر کرده است و سه نقطهٔ تعریف نوع، ذخیرهٔ metadata و اعتبارسنجی با هم سازگارند.
+
+**آزمون‌ها:** هیچ تست، build، typecheck، lint، benchmark یا CI اجرا نشد. تأیید اجرایی و رگرسیون بارگذاری رکوردهای جدید و قدیمی هنوز لازم است.
+
+**وضعیت:** اصلاح منبع ثبت و بازبینی ایستا شد؛ تا اجرای آزمون‌ها، رفع کامل شکست CI تأییدشده محسوب نمی‌شود.
