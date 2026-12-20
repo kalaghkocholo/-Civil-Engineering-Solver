@@ -124,3 +124,80 @@ State:
 - Exact resulting commit SHA and report blob SHA if published.
 - Confirmation that no other repository file, Git index entry, local commit, branch, or application code was changed.
 - Confirmation that no tests, builds, installs, or benchmarks were run.
+
+
+---
+
+# CURRENT TASK OVERRIDE — Current-main verification and report handoff
+
+**Assignment ID:** CURRENT-MAIN-DIAGNOSTIC-VERIFY-02  
+**This section supersedes earlier task instructions above wherever they conflict.**  
+**Repository:** `kalaghkocholo/-Civil-Engineering-Solver`  
+**Branch:** `main` only  
+**Mode:** Read-only source audit; no application changes.
+
+## 1. Repository-state gate
+
+First confirm you are in the repository root. Then run only:
+
+```bash
+pwd
+git rev-parse --show-toplevel
+git branch --show-current
+git rev-parse HEAD
+git rev-parse origin/main
+git status --short
+```
+
+Stop the source audit if the branch is not `main`, the working tree is not clean, local HEAD differs from origin/main, or origin/main is unavailable. Do not fetch, pull, reset, clean, checkout, stash, rebase, or switch branches. Do not attempt to repair synchronization.
+
+If the gate fails, record the exact outputs and blocker in the report, then proceed only to the report handoff described in section 4. Do not inspect or change application code after a failed gate.
+
+## 2. Targeted current-main review (only if the gate passes)
+
+Use the exact HEAD SHA as the audit base. Recheck the prior report at `javad/DIAGNOSTIC_REPORT.md` against current source. Focus only on:
+
+- Existing bundle/build-output observations; do not rebuild or regenerate dist.
+- PDF.js dynamic imports, renderer/worker assets, and emitted-asset references.
+- PWA Service Worker precache, manifest handling, runtime cache rules, and cache-version cleanup.
+- Rust Q4/WASM adapter registration, experimental/opt-in status, resource/deadline limits, and fallback behavior.
+- FEM verification evidence versus validation/qualification; distinguish test source/fixtures from actually executed evidence.
+- CI claims: do not run or query CI. Mark current CI status unavailable unless exact evidence is already present in the checked-out repository.
+- Material changes since the prior audited SHA `d286ce3108774e55446a2ff8cbaedc6b073828e6`.
+
+For each prior finding, use one status: **still valid**, **changed/outdated**, **not reproduced**, or **unverifiable**. Cite current file paths and line numbers where possible.
+
+## 3. Strict restrictions
+
+- Do not modify application code, tests, configuration, dependencies, lockfiles, workflows, Service Worker, solver/FEM algorithms, or existing documentation.
+- Do not run tests, builds, typechecks, lint, benchmarks, package installs, or CI.
+- Do not stage files or make local commits/pushes.
+- Do not change branches or Git refs.
+- Do not create any repository file except the single report path specified below.
+- Never include secrets, tokens, credentials, or environment-variable values in the report.
+
+## 4. Mandatory report handoff to ChatGPT
+
+Create exactly one new report file:
+
+`javad/CURRENT_MAIN_DIAGNOSTIC_REPORT.md`
+
+Write the report in Persian. Include:
+1. Date/time and timezone, if available.
+2. All repository-state command outputs and pass/stop decision.
+3. Exact audited branch and SHA, only if the gate passed.
+4. Files/functions inspected.
+5. A comparison table: prior finding, current evidence, status, and impact.
+6. Material changes since the previous audit.
+7. Remaining risks and evidence gaps.
+8. Explicit statement that no code was changed and no tests/builds/typechecks/lint/benchmarks/CI were run.
+
+If the repository-state gate fails, create a short blocker report containing the exact outputs and stop reason; do not perform the source audit.
+
+After reviewing the report for secrets, publish ONLY this new report to GitHub `main` using the GitHub Contents API (for example, `gh api --method PUT`). Before publishing, verify that `javad/CURRENT_MAIN_DIAGNOSTIC_REPORT.md` does not already exist on main. If it exists, stop without overwriting it. Do not use local git add/commit/push. The remote commit must contain only this report file.
+
+Then fetch the published file from GitHub main and verify it. Record the report URL, blob SHA, and resulting commit SHA in your terminal response. If publication is impossible, leave the local report intact and clearly state why.
+
+## 5. Final response to the user
+
+State whether the state gate passed, the audited SHA (if applicable), and the GitHub report URL plus blob/commit SHAs if published. The report must be published so ChatGPT can retrieve and review it directly; do not merely say that the report is ready in the terminal.
