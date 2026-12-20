@@ -147,7 +147,8 @@ Return:
 **Assignment ID:** INPUT-FREEHAND-POINTER-REVIEW-03  
 **Status:** RESPONSE RECEIVED; REVIEWED BY CHATGPT  
 **Repository state checked:** Claude's proposed diff was independently assessed against the actual `main` source.  
-**Base commit SHA observed:** `5878da34c1d50dbfac1a65d779c3f74ad5f065ec` (assignment base; the actual `main` HEAD at review time was newer).  **Files inspected / proposed:** `src/input/InputWorkspace.tsx`; proposed new files `src/input/pointer-policy.ts` and `src/input/pointer-policy.test.ts`. The proposed helper/test files were not added to the repository.  
+**Base commit SHA observed:** `5878da34c1d50dbfac1a65d779c3f74ad5f065ec` (assignment base; the actual `main` HEAD at review time was newer).  
+**Files inspected / proposed:** `src/input/InputWorkspace.tsx`; proposed new files `src/input/pointer-policy.ts` and `src/input/pointer-policy.test.ts`. The proposed helper/test files were not added to the repository.  
 **Findings / rationale:** Useful concepts were retained, but the proposal was not accepted wholesale. See Section 9 for the item-by-item acceptance, modifications, exclusions, and reasons.  
 **Files changed by Claude:** None under the read-only REVIEW assignment.  
 **Commit SHA:** None from Claude. ChatGPT's subsequent implementation commit is recorded in Section 9.  
@@ -296,6 +297,7 @@ When reviewing or recommending technical changes, Claude must:
 **Acceptance rule:** A technical recommendation is not suitable for this project merely because it works on desktop. It must either work for the stated mobile targets or explicitly document why a separate desktop/server component is required and how the mobile client will use it.
 
 ---
+
 ## 11. اصلاحیه‌های Claude (به ترتیب گام) — Claude writes here
 
 **قواعد این بخش (به دستور صریح کاربر):** گزارش‌های Claude فقط در همین فایل نوشته می‌شوند. Claude بدون اجازه‌ی صریح کاربر هیچ کدی را در برنامه و به‌خصوص در `main` تغییر نمی‌دهد. هر اصلاحیه‌ی زیر وضعیت **PROPOSED** است، مگر خلافش نوشته شود. هیچ تست، build، typecheck، lint یا CI اجرا نشده است؛ اجرای `npm run check` پس از هر گام را کاربر در Codex انجام می‌دهد و نتیجه را برای Claude می‌آورد. تا آن زمان هیچ گامی «تأییدشده» نیست.
@@ -445,7 +447,8 @@ When reviewing or recommending technical changes, Claude must:
 - **تست‌ها:** ۱۴۰ فایل تست passed، ۱۱ فایل skipped؛ ۹۶۴ تست passed، ۱۱ تست skipped.
 - **build:** `tsc -b` و `vite build` بدون خطا تمام شد (۲۲۵۵ ماژول، ساخت در ۲٫۵۰ ثانیه).
 - **زمان:** شروع ۰۷:۴۴:۴۳، مدت اجرای تست‌ها ۲۸۸٫۲ ثانیه.
-- **هشدار:** فقط هشدار اندازه‌ی chunk از Vite (پیشنهاد گام ۳ در پایین).- **SHA اجراشده:** در گزارش نبود. ساعت شروع (۰۷:۴۴) بعد از آخرین commit بخش ۱۲ (`3130757`، ساعت ۰۷:۲۹) است، پس احتمالاً شامل ۱-الف است؛ ولی قطعی نیست (**UNVERIFIED**). پیشنهاد: کاربر در گزارش بعدی خروجی `git rev-parse HEAD` را هم بیاورد.
+- **هشدار:** فقط هشدار اندازه‌ی chunk از Vite (پیشنهاد گام ۳ در پایین).
+- **SHA اجراشده:** در گزارش نبود. ساعت شروع (۰۷:۴۴) بعد از آخرین commit بخش ۱۲ (`3130757`، ساعت ۰۷:۲۹) است، پس احتمالاً شامل ۱-الف است؛ ولی قطعی نیست (**UNVERIFIED**). پیشنهاد: کاربر در گزارش بعدی خروجی `git rev-parse HEAD` را هم بیاورد.
 - **تفسیر:** سبز بودن یعنی کامپایل و تست‌های موجود پاس شدند. رفتار قلم روی کف دست تست خودکار ندارد و هنوز روی دستگاه واقعی امتحان نشده است؛ ثبت **ACCEPTED** با ChatGPT است.
 - **یادداشت ناسازگاری:** بخش ۳ هنوز می‌گوید اجرای تست و build متوقف است، در حالی که کاربر اکنون `npm run check` را اجرا می‌کند. ChatGPT باید این بخش را با دستور فعلی کاربر هماهنگ کند.
 - **skip‌ها:** دلیل ۱۱ تست skipped در خروجی نبود. اگر عمدی هستند، بهتر است دلیلشان ثبت شود.
@@ -594,7 +597,8 @@ node -e "const m=require('./dist/manifest.json');for(const [k,v] of Object.entri
 +const PlaneStressQ4Workspace = lazy(() => import("./PlaneStressQ4Workspace"));
 +const PlaneStressQ8Workspace = lazy(() => import("./PlaneStressQ8Workspace"));
 +const IntegralCalculatorWorkspace = lazy(() => import("./IntegralCalculatorWorkspace"));
-+const S235Workspace = lazy(() => import("./S235Workspace"));+const InputWorkspace = lazy(() => import("./input/InputWorkspace"));
++const S235Workspace = lazy(() => import("./S235Workspace"));
++const InputWorkspace = lazy(() => import("./input/InputWorkspace"));
 +
 +function WorkspaceLoading() {
 +  return <main className="app"><div className="notice" role="status">Loading workspace… / در حال بارگذاری…</div></main>;
@@ -947,10 +951,9 @@ The full Section 16 audit remains necessary:
 
 This preliminary verification changed no application source. No tests, builds, typechecks, lint, benchmarks, or CI were run. No Service Worker cache policy or workspace import was changed. The Codex/Claude discrepancy is now documented for the next reviewer sync; the final implementation decision remains pending the remaining evidence.
 
-
 ---
 
-## 16. ChatGPT assignment — current-main diagnostic verification
+## 18. ChatGPT assignment — current-main diagnostic verification
 
 **Assignment ID:** CURRENT-MAIN-DIAGNOSTIC-VERIFY-01  
 **Status:** READY FOR EXECUTION  
