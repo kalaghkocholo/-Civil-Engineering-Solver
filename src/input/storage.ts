@@ -24,6 +24,8 @@ type StoredInputAsset = {
   workspaceId: string;
   fileName: string;
   mimeType: string;
+  /** Byte length recorded for new assets; absent on legacy IndexedDB records. */
+  sizeBytes?: number;
   /** Missing on legacy records, which are treated as IndexedDB-backed. */
   storage?: "indexeddb" | "opfs";
   /** Optional SHA-256 digest for integrity verification of newly stored bytes. */
@@ -566,6 +568,7 @@ export async function saveInputWorkspaceAny(
         workspaceId: document.metadata.id,
         fileName: asset.fileName,
         mimeType: asset.mimeType,
+        sizeBytes: blob.size,
         storage: storedInOpfs ? "opfs" : "indexeddb",
         ...(sha256 ? { sha256 } : {}),
         ...(storedInOpfs ? {} : { bytes }),
@@ -990,7 +993,8 @@ export async function loadInputWorkspaceAssetById(
 
   if (!loaded) return null;
   const blob = await readStoredInputAssetBlob(loaded.asset);
-  if (blob.size !== loaded.asset.sizeBytes) {
+  if (loaded.asset.sizeBytes !== undefined
+    && (!Number.isSafeInteger(loaded.asset.sizeBytes) || loaded.asset.sizeBytes < 0 || blob.size !== loaded.asset.sizeBytes)) {
     throw new Error("The requested input asset size does not match its stored metadata; loading was stopped.");
   }
   if (loaded.asset.sha256) {
