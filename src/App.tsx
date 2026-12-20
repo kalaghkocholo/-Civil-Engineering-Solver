@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { Component, Suspense, lazy, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { Activity, Box, Download, FileText, Grid3X3, Layers, Play, Plus, Save, Settings2, Trash2, Upload } from "lucide-react";
 import type { Result } from "./solver";
 import { solveTrussWithContractInWorker } from "./fem/solver-client";
@@ -6,13 +6,41 @@ import SolverCapabilityGate from "./SolverCapabilityGate";
 import type { Model, Node2D, TrussMember2D, NodalLoad2D, NodalSupport2D } from "./domain/model";
 import { createProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
 import { listProjectsLocally, loadProjectLocally, saveProjectLocally } from "./project-storage";
-import PlaneStressWorkspace from "./PlaneStressWorkspace";
-import PlaneStressQ4Workspace from "./PlaneStressQ4Workspace";
-import PlaneStressQ8Workspace from "./PlaneStressQ8Workspace";
 import EngineeringReport from "./EngineeringReport";
-import IntegralCalculatorWorkspace from "./IntegralCalculatorWorkspace";
-import S235Workspace from "./S235Workspace";
-import InputWorkspace from "./input/InputWorkspace";
+
+// The truss workspace and the application shell stay in the entry chunk. Every other
+// workspace is loaded only when the user opens it, which keeps the first load small on phones.
+// The service worker precaches these chunks after installation so they still work offline.
+const PlaneStressWorkspace = lazy(() => import("./PlaneStressWorkspace"));
+const PlaneStressQ4Workspace = lazy(() => import("./PlaneStressQ4Workspace"));
+const PlaneStressQ8Workspace = lazy(() => import("./PlaneStressQ8Workspace"));
+const IntegralCalculatorWorkspace = lazy(() => import("./IntegralCalculatorWorkspace"));
+const S235Workspace = lazy(() => import("./S235Workspace"));
+const InputWorkspace = lazy(() => import("./input/InputWorkspace"));
+
+function WorkspaceLoading() {
+  return <main className="app"><div className="notice" role="status">Loading workspace… / در حال بارگذاری…</div></main>;
+}
+
+// React caches a rejected lazy import, so resetting this boundary would not retry the download.
+// The only reliable recovery is a full page reload, which is what this fallback offers.
+class WorkspaceBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return <main className="app"><div className="notice" role="alert">
+      Could not load this workspace. The app may have been updated or you may be offline. Reload the page to try again. / بارگذاری این بخش ممکن نشد؛ شاید برنامه به‌روز شده یا اینترنت قطع است. صفحه را دوباره بارگذاری کنید.
+      <div className="header-actions">
+        <button className="header-button" onClick={() => window.location.reload()}>Reload / بارگذاری دوباره</button>
+      </div>
+    </div></main>;
+  }
+}
+
+function LazyWorkspace({ children }: { children: ReactNode }) {
+  return <WorkspaceBoundary><Suspense fallback={<WorkspaceLoading />}>{children}</Suspense></WorkspaceBoundary>;
+}
 
 const initialModel: Model = {
   nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 2, y: 0 }],
@@ -209,12 +237,12 @@ function App() {
     }
   }
 
-  if (workspace === "input") return <InputWorkspace onBack={() => setWorkspace("truss")} />;
-  if (workspace === "continuum") return <PlaneStressWorkspace onBack={() => setWorkspace("truss")} />;
-  if (workspace === "q4") return <PlaneStressQ4Workspace onBack={() => setWorkspace("continuum")} />;
-  if (workspace === "q8") return <PlaneStressQ8Workspace onBack={() => setWorkspace("q4")} />;
-  if (workspace === "integral") return <IntegralCalculatorWorkspace onBack={() => setWorkspace("truss")} />;
-  if (workspace === "s235") return <S235Workspace onBack={() => setWorkspace("q8")} />;
+  if (workspace === "input") return <LazyWorkspace><InputWorkspace onBack={() => setWorkspace("truss")} /></LazyWorkspace>;
+  if (workspace === "continuum") return <LazyWorkspace><PlaneStressWorkspace onBack={() => setWorkspace("truss")} /></LazyWorkspace>;
+  if (workspace === "q4") return <LazyWorkspace><PlaneStressQ4Workspace onBack={() => setWorkspace("continuum")} /></LazyWorkspace>;
+  if (workspace === "q8") return <LazyWorkspace><PlaneStressQ8Workspace onBack={() => setWorkspace("q4")} /></LazyWorkspace>;
+  if (workspace === "integral") return <LazyWorkspace><IntegralCalculatorWorkspace onBack={() => setWorkspace("truss")} /></LazyWorkspace>;
+  if (workspace === "s235") return <LazyWorkspace><S235Workspace onBack={() => setWorkspace("q8")} /></LazyWorkspace>;
 
   const maxStress = result ? Math.max(0, ...Object.values(result.stress).map(Math.abs)) : 0;
   const reportTables = result ? [
