@@ -1,9 +1,10 @@
-const CACHE_NAME = "civil-shell-v6";
+const CACHE_NAME = "civil-shell-v7";
 const APP_SHELL = ["/", "/manifest.webmanifest", "/icon.svg", "/manifest.json"];
 
-// Precache only entry chunks and their static dependency graph.
-// Dynamic imports (for example the optional HEIC decoder) are fetched on demand
-// and are cached by the fetch handler after the user actually needs them.
+// Precache the entry chunks and their static dependency graph, plus the application's own
+// lazy-loaded workspace chunks (see src/App.tsx) so every workspace keeps working offline.
+// Other dynamic imports (the PDF.js library, the optional HEIC decoder, ...) are NOT precached:
+// they are fetched on demand and cached by the fetch handler after the user actually needs them.
 function addStaticChunk(manifest, key, assets, visited) {
   if (visited.has(key)) return;
   const entry = manifest[key];
@@ -23,6 +24,11 @@ function addStaticChunk(manifest, key, assets, visited) {
   }
 }
 
+// First-party lazy workspace chunks: dynamic entries under src/ whose file name ends in Workspace.tsx.
+function isLazyWorkspaceKey(key, entry) {
+  return entry?.isDynamicEntry === true && key.startsWith("src/") && /Workspace\.tsx$/.test(key);
+}
+
 async function precacheApplication() {
   const response = await fetch("/manifest.json", { cache: "no-cache" });
   if (!response.ok) throw new Error("The Vite asset manifest could not be fetched.");
@@ -36,6 +42,16 @@ async function precacheApplication() {
   }
 
   for (const key of entryKeys) {
+    addStaticChunk(manifest, key, assets, visited);
+  }
+
+  const workspaceKeys = Object.keys(manifest).filter(key => isLazyWorkspaceKey(key, manifest[key]));
+  if (workspaceKeys.length === 0) {
+    // Do not fail the install: the app still works online, but lazy workspaces would not be
+    // available offline until they have been opened once.
+    console.warn("Service worker: no lazy workspace chunks were found in the Vite manifest.");
+  }
+  for (const key of workspaceKeys) {
     addStaticChunk(manifest, key, assets, visited);
   }
 
@@ -83,8 +99,9 @@ self.addEventListener("fetch", event => {
   const url = new URL(request.url);
   // Cache only fingerprinted static build assets. Never cache arbitrary same-origin
   // GET responses such as API data, user-generated documents, or dynamic endpoints.
+  // .mjs is included because the PDF.js worker and renderer are emitted as .mjs files.
   const isFingerprintedAsset = url.pathname.startsWith("/assets/")
-    && /-[A-Za-z0-9_-]{8,}\.(?:js|css|woff2?|svg|png|jpe?g|webp|avif)$/i.test(url.pathname);
+    && /-[A-Za-z0-9_-]{8,}\.(?:js|mjs|css|woff2?|svg|png|jpe?g|webp|avif)$/i.test(url.pathname);
   if (!isFingerprintedAsset) return;
 
   event.respondWith((async () => {
