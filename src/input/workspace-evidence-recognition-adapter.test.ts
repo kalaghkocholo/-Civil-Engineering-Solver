@@ -183,12 +183,21 @@ describe("workspace evidence recognition adapter", () => {
       label: "Load annotation",
       createdAt: "2026-12-19T10:02:01.000Z",
     }];
-    migrated.groupMemberships = [{
-      id: "membership-adapter",
-      groupId: "group-adapter",
-      itemId: "text-source",
-      createdAt: "2026-12-19T10:02:02.000Z",
-    }];
+    // A persisted canvas group must contain at least two items (schema-v2 GROUP_TOO_SMALL).
+    migrated.groupMemberships = [
+      {
+        id: "membership-adapter",
+        groupId: "group-adapter",
+        itemId: "text-source",
+        createdAt: "2026-12-19T10:02:02.000Z",
+      },
+      {
+        id: "membership-adapter-2",
+        groupId: "group-adapter",
+        itemId: "stroke-active",
+        createdAt: "2026-12-19T10:02:02.500Z",
+      },
+    ];
     migrated.sourceRegions = [{
       id: "region-adapter",
       assetId: "asset-adapter-1",
