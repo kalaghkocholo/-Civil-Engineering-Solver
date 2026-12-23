@@ -73,6 +73,7 @@ export type CivilAIContext = {
     readonly revisionId: string;
     readonly status: "draft" | "validated";
     readonly entities: readonly CivilAIEntitySummary[];
+    readonly omittedEntityCount?: number;
     readonly validation?: {
       readonly status: "valid" | "invalid";
       readonly issueCount: number;
@@ -296,7 +297,9 @@ function validateContext(context: CivilAIContext): void {
   if (context.engineeringModel) {
     if (!isNonEmptyString(context.engineeringModel.id)
       || !isNonEmptyString(context.engineeringModel.revisionId)
-      || !Array.isArray(context.engineeringModel.entities)) {
+      || !Array.isArray(context.engineeringModel.entities)
+      || (context.engineeringModel.omittedEntityCount !== undefined
+        && (!Number.isSafeInteger(context.engineeringModel.omittedEntityCount) || context.engineeringModel.omittedEntityCount < 0))) {
       throw new Error("Civil AI engineering-model context is malformed.");
     }
     const ids = new Set<string>();
