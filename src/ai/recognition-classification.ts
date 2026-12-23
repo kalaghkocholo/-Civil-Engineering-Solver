@@ -2,20 +2,18 @@ import type { RecognitionHypothesis } from "../input/recognition-schema";
 import type { EngineeringEvidenceFact } from "../engineering/classification";
 import { prepareCivilText } from "./multilingual-text";
 
-/**
- * Extracts only explicit, user-confirmed labels. It does not infer structural
- * idealization or element topology from pixels, strokes, or visual similarity.
- */
-export function deriveEngineeringFactsFromRecognition(
+const conflictedIds = (hypotheses: readonly RecognitionHypothesis[]) =>
+  new Set(hypotheses.flatMap(item => item.conflictsWith ?? []));
+
+const isUsable = (item: RecognitionHypothesis, conflicted: ReadonlySet<string>) =>
+  item.reviewState === "confirmed" && !conflicted.has(item.id) && !(item.conflictsWith?.length);
+
+const textFacts = (
   hypotheses: readonly RecognitionHypothesis[],
-): EngineeringEvidenceFact[] {
-  const conflicted = new Set(hypotheses.flatMap(item => item.conflictsWith ?? []));
-  const usable = hypotheses.filter(item =>
-    item.reviewState === "confirmed" && !conflicted.has(item.id)
-      && !(item.conflictsWith?.length),
-  );
-  const facts: EngineeringEvidenceFact[] = [];
-  for (const hypothesis of usable) {
+  add: (id: string, kind: string, value: string | number) => void,
+) => {
+  const conflicted = conflictedIds(hypotheses);
+  for (const hypothesis of hypotheses.filter(item => isUsable(item, conflicted))) {
     const source = hypothesis.value.kind === "text"
       ? hypothesis.value.text
       : hypothesis.value.kind === "table"
@@ -26,23 +24,125 @@ export function deriveEngineeringFactsFromRecognition(
     if (!source.trim()) continue;
     const text = prepareCivilText(source).normalizedText.toLowerCase();
     const id = `recognition:${hypothesis.id}`;
-    const add = (kind: string, value: string | number) => facts.push({ id, kind, value, confirmed: true });
 
     if (/\b(truss|axial\s+members?|connected\s+axial\s+members?)\b|خرپا|اعضای\s*محوری/.test(text)) {
-      add("idealization", "connected-axial-members");
+      add(id, "idealization", "connected-axial-members");
     }
     if (/\b(continuum|plane\s+stress|plane\s+strain|cst|q4|q8|finite\s+element\s+mesh)\b|محیط\s*پیوسته|تنش\s*صفحه[‌\s]*ای|کرنش\s*صفحه[‌\s]*ای/.test(text)) {
-      add("idealization", "deformable-filled-region");
+      add(id, "idealization", "deformable-filled-region");
     }
-    if (/\b(2d|2-d|two[ -]dimensional)\b|دوبعدی|دو\s*بعدی/.test(text)) add("dimension", 2);
-    if (/\b(3d|3-d|three[ -]dimensional)\b|سه[‌\s]*بعدی/.test(text)) add("dimension", 3);
-    if (/\b(cst|three[ -]node(?:d)?\s+triangle)\b|سه\s*گرهی|مثلثی/.test(text)) add("mesh-detail", "three-corner-regions");
-    if (/\b(q4|four[ -]node(?:d)?\s+quad(?:rilateral)?)\b|چهار\s*گرهی|چهارضلعی/.test(text)) add("mesh-detail", "four-corner-regions");
-    if (/\b(q8|eight[ -]node(?:d)?\s+quad(?:rilateral)?)\b|هشت\s*گرهی/.test(text)) add("mesh-detail", "corner-and-edge-points");
+    if (/\b(2d|2-d|two[ -]dimensional)\b|دوبعدی|دو\s*بعدی/.test(text)) add(id, "dimension", 2);
+    if (/\b(3d|3-d|three[ -]dimensional)\b|سه[‌\s]*بعدی/.test(text)) add(id, "dimension", 3);
+    if (/\b(cst|three[ -]node(?:d)?\s+triangle)\b|سه\s*گرهی|مثلثی/.test(text)) add(id, "mesh-detail", "three-corner-regions");
+    if (/\b(q4|four[ -]node(?:d)?\s+quad(?:rilateral)?)\b|چهار\s*گرهی|چهارضلعی/.test(text)) add(id, "mesh-detail", "four-corner-regions");
+    if (/\b(q8|eight[ -]node(?:d)?\s+quad(?:rilateral)?)\b|هشت\s*گرهی/.test(text)) add(id, "mesh-detail", "corner-and-edge-points");
     if (/\b(continuum|plane\s+stress|plane\s+strain)\b|محیط\s*پیوسته|تنش\s*صفحه[‌\s]*ای|کرنش\s*صفحه[‌\s]*ای/.test(text)
-      && !facts.some(fact => fact.id === id && fact.kind === "mesh-detail")) {
-      add("mesh-detail", "continuum-discretization-unspecified");
+      && !hypotheses.some(candidate => candidate.id !== hypothesis.id && candidate.reviewState === "confirmed"
+        && candidate.value.kind === "text" && /\b(cst|q4|q8)\b/.test(prepareCivilText(candidate.value.text).normalizedText.toLowerCase()))) {
+      if (!/\b(cst|q4|q8)\b/.test(text)) add(id, "mesh-detail", "continuum-discretization-unspecified");
     }
   }
+};
+
+type Point = { x: number; y: number };
+const finitePoint = (point: Point) => Number.isFinite(point.x) && Number.isFinite(point.y);
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+
+function validPolygon(points: readonly Point[], expectedCount?: number): boolean {
+  if (expectedCount !== undefined && points.length !== expectedCount) return false;
+  if (points.length < 3 || !points.every(finitePoint)) return false;
+  for (let i = 0; i < points.length; i++) {
+    if (points.some((point, j) => i !== j && distance(point, points[i]) <= 1e-9)) return false;
+  }
+  let twiceArea = 0;
+  for (let i = 0; i < points.length; i++) {
+    const next = points[(i + 1) % points.length];
+    twiceArea += points[i].x * next.y - next.x * points[i].y;
+  }
+  return Math.abs(twiceArea) > 1e-12;
+}
+
+function connectedMemberNetwork(lines: readonly Point[][]): boolean {
+  if (lines.length < 2 || lines.some(points => points.length !== 2 || !points.every(finitePoint))) return false;
+  const all = lines.flat();
+  const span = Math.max(
+    Math.max(...all.map(point => point.x)) - Math.min(...all.map(point => point.x)),
+    Math.max(...all.map(point => point.y)) - Math.min(...all.map(point => point.y)),
+  );
+  const tolerance = Math.max(span * 1e-8, 1e-9);
+  if (lines.some(([a, b]) => distance(a, b) <= tolerance)) return false;
+  const clusters: Point[] = [];
+  const clusterOf = (point: Point) => {
+    let index = clusters.findIndex(existing => distance(existing, point) <= tolerance);
+    if (index < 0) { index = clusters.length; clusters.push(point); }
+    return index;
+  };
+  const endpoints = lines.map(([a, b]) => [clusterOf(a), clusterOf(b)]);
+  const degree = new Map<number, number>();
+  for (const [a, b] of endpoints) {
+    degree.set(a, (degree.get(a) ?? 0) + 1);
+    degree.set(b, (degree.get(b) ?? 0) + 1);
+  }
+  return [...degree.values()].some(value => value >= 2);
+}
+
+/**
+ * Extracts explicit reviewed labels and reviewed semantic geometry relations.
+ * Raw strokes/lines/shapes are never classified by appearance alone.
+ * Canvas coordinates do not establish physical dimension, units, or loads.
+ */
+export function deriveEngineeringFactsFromRecognition(
+  hypotheses: readonly RecognitionHypothesis[],
+): EngineeringEvidenceFact[] {
+  const facts: EngineeringEvidenceFact[] = [];
+  const add = (id: string, kind: string, value: string | number) =>
+    facts.push({ id, kind, value, confirmed: true });
+
+  textFacts(hypotheses, add);
+
+  const conflicted = conflictedIds(hypotheses);
+  const usable = hypotheses.filter(item => isUsable(item, conflicted));
+  const byId = new Map(usable.map(item => [item.id, item]));
+  const relations = usable.filter(item => item.value.kind === "relationship");
+
+  for (const relation of relations) {
+    if (relation.value.kind !== "relationship") continue;
+    const relationName = prepareCivilText(relation.value.relation).normalizedText.trim().toLowerCase();
+    const targets = relation.value.targetHypothesisIds.map(id => byId.get(id));
+    if (targets.some(target => !target)) continue;
+    const resolved = targets.filter((target): target is RecognitionHypothesis => !!target);
+    if (!resolved.length) continue;
+
+    if (["structural-member", "truss-member"].includes(relationName)) {
+      const lines = resolved.filter(item => item.value.kind === "line").map(item =>
+        item.value.kind === "line" ? item.value.points : [],
+      );
+      if (lines.length !== resolved.length || !connectedMemberNetwork(lines)) continue;
+      for (const target of resolved) add(`recognition:${relation.id}:${target.id}`, "idealization", "connected-axial-members");
+      add(`recognition:${relation.id}`, "mesh-detail", "member-connectivity");
+      continue;
+    }
+
+    const regionRelations: Record<string, string | undefined> = {
+      "continuum-region": undefined,
+      "plane-stress-region": undefined,
+      "plane-strain-region": undefined,
+      "cst-element": "three-corner-regions",
+      "q4-element": "four-corner-regions",
+      "q8-element": "corner-and-edge-points",
+    };
+    if (!(relationName in regionRelations)) continue;
+    const expectedCount = relationName === "cst-element" ? 3 : relationName === "q4-element" ? 4 : relationName === "q8-element" ? 8 : undefined;
+    const validTargets = resolved.filter(item => item.value.kind === "shape"
+      && item.value.shape === "polygon"
+      && item.value.coordinateSpace === "logical-canvas"
+      && validPolygon(item.value.points, expectedCount));
+    if (validTargets.length !== resolved.length) continue;
+    for (const target of validTargets) {
+      add(`recognition:${relation.id}:${target.id}`, "idealization", "deformable-filled-region");
+    }
+    if (regionRelations[relationName]) add(`recognition:${relation.id}`, "mesh-detail", regionRelations[relationName]!);
+  }
+
   return facts;
 }
