@@ -262,7 +262,7 @@ function validateContext(context: CivilAIContext): void {
         || !context.capabilities.some(capability => capability.id === candidate.capabilityId)
         || !Number.isFinite(candidate.confidence) || candidate.confidence < 0 || candidate.confidence > 1
         || !Array.isArray(candidate.evidenceIds)
-        || candidate.evidenceIds.some(id => !context.evidence.some(item => item.id === id))) {
+        || candidate.evidenceIds.some((id: unknown) => !context.evidence.some(item => item.id === id))) {
         throw new Error("Civil AI classification references an unknown capability or evidence item.");
       }
     }
@@ -285,8 +285,9 @@ function validateContext(context: CivilAIContext): void {
     }
     if (capabilityIds.has(capability.id)) throw new Error("Civil AI capability IDs must be unique.");
     if (capability.solverAdapters !== undefined
-      && (!Array.isArray(capability.solverAdapters) || capability.solverAdapters.some(adapter =>
-        !isNonEmptyString(adapter.id) || !["experimental", "case-bounded"].includes(adapter.maturity)
+      && (!Array.isArray(capability.solverAdapters) || capability.solverAdapters.some((adapter: unknown) =>
+        !isRecord(adapter) || !isNonEmptyString(adapter.id)
+        || !["experimental", "case-bounded"].includes(String(adapter.maturity))
         || !Array.isArray(adapter.formulations) || !Array.isArray(adapter.numericalSolvers)))) {
       throw new Error("Civil AI context contains malformed solver-adapter capabilities.");
     }
