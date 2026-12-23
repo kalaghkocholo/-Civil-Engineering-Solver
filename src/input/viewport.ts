@@ -64,3 +64,45 @@ export function updatePinch(
     },
   };
 }
+
+
+/** Converts a logical canvas point into viewport-local screen coordinates. */
+export function canvasToViewportPoint(
+  point: ViewportPoint,
+  viewport: ViewportTransform,
+): ViewportPoint {
+  return {
+    x: viewport.pan.x + point.x * viewport.zoom,
+    y: viewport.pan.y + point.y * viewport.zoom,
+  };
+}
+
+/** Converts viewport-local screen coordinates back into logical canvas coordinates. */
+export function viewportToCanvasPoint(
+  point: ViewportPoint,
+  viewport: ViewportTransform,
+): ViewportPoint {
+  return {
+    x: (point.x - viewport.pan.x) / viewport.zoom,
+    y: (point.y - viewport.pan.y) / viewport.zoom,
+  };
+}
+
+/** Re-centres the viewport on a logical canvas point without changing zoom. */
+export function centerViewportOnCanvasPoint(
+  current: ViewportTransform,
+  canvasPoint: ViewportPoint,
+  viewportSize: ViewportPoint,
+): ViewportTransform {
+  if (![canvasPoint.x, canvasPoint.y, viewportSize.x, viewportSize.y, current.zoom]
+    .every(Number.isFinite) || viewportSize.x <= 0 || viewportSize.y <= 0 || current.zoom <= 0) {
+    throw new Error("Viewport focus requires finite coordinates, positive dimensions and positive zoom.");
+  }
+  return {
+    zoom: current.zoom,
+    pan: {
+      x: viewportSize.x / 2 - canvasPoint.x * current.zoom,
+      y: viewportSize.y / 2 - canvasPoint.y * current.zoom,
+    },
+  };
+}

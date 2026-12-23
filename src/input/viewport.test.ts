@@ -35,3 +35,20 @@ describe("freeform canvas viewport transforms", () => {
     expect(source).toEqual({ zoom: 1, pan: { x: 0, y: 0 } });
   });
 });
+
+
+describe("canvas and viewport coordinate mapping", () => {
+  it("round-trips logical canvas points through pan and zoom", async () => {
+    const { canvasToViewportPoint, viewportToCanvasPoint } = await import("./viewport");
+    const viewport = { zoom: 2.5, pan: { x: -120, y: 45 } };
+    const canvas = { x: 80, y: 30 };
+    expect(viewportToCanvasPoint(canvasToViewportPoint(canvas, viewport), viewport)).toEqual(canvas);
+  });
+
+  it("centres a canvas target without changing zoom", async () => {
+    const { centerViewportOnCanvasPoint } = await import("./viewport");
+    expect(centerViewportOnCanvasPoint(
+      { zoom: 2, pan: { x: 0, y: 0 } }, { x: 50, y: 25 }, { x: 400, y: 800 },
+    )).toEqual({ zoom: 2, pan: { x: 100, y: 350 } });
+  });
+});
