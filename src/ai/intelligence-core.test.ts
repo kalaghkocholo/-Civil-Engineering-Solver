@@ -119,6 +119,32 @@ describe("CivilIntelligenceCore", () => {
     })).rejects.toThrow("requires explicit user approval");
   });
 
+  it("requires separate consent before sending source-derived context to a remote provider", async () => {
+    const remote = {
+      ...localProvider({
+        intent: "explain",
+        answer: "This should never be returned.",
+        confidence: 0.5,
+        clarificationQuestions: [],
+        evidenceReferences: [],
+        proposedActions: [],
+      }),
+      capabilities: {
+        providerId: "test-remote",
+        providerVersion: "1",
+        execution: "remote" as const,
+        supportsStructuredOutput: true,
+        dataPolicy: { sourceTransmission: "selected-source-only" as const, retention: "not-retained" as const },
+      },
+    };
+    await expect(new CivilIntelligenceCore().respond({
+      provider: remote,
+      consent: { remoteProcessingApproved: true, selectedSourceTransmissionApproved: false },
+      userMessage: "Explain the model.",
+      context,
+    })).rejects.toThrow("separate explicit approval");
+  });
+
   it("rejects model-change proposals that target unknown entities", async () => {
     const core = new CivilIntelligenceCore();
     await expect(core.respond({
