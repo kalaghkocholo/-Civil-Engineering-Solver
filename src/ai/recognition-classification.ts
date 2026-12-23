@@ -52,7 +52,7 @@ function orientation(a: Point, b: Point, c: Point): number {
   return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
 }
 
-function segmentsIntersect(a: Point, b: Point, c: Point, d: Point, tolerance: number): boolean {
+function segmentsIntersect(a: Point, b: Point, c: Point, d: Point, areaTolerance: number, lengthTolerance: number): boolean {
   const o1 = orientation(a, b, c);
   const o2 = orientation(a, b, d);
   const o3 = orientation(c, d, a);
@@ -62,8 +62,8 @@ function segmentsIntersect(a: Point, b: Point, c: Point, d: Point, tolerance: nu
   if (proper) return true;
   const onSegment = (p: Point, q: Point, r: Point) =>
     Math.abs(orientation(p, q, r)) <= tolerance
-    && r.x >= Math.min(p.x, q.x) - tolerance && r.x <= Math.max(p.x, q.x) + tolerance
-    && r.y >= Math.min(p.y, q.y) - tolerance && r.y <= Math.max(p.y, q.y) + tolerance;
+    && r.x >= Math.min(p.x, q.x) - lengthTolerance && r.x <= Math.max(p.x, q.x) + lengthTolerance
+    && r.y >= Math.min(p.y, q.y) - lengthTolerance && r.y <= Math.max(p.y, q.y) + lengthTolerance;
   return onSegment(a, b, c) || onSegment(a, b, d) || onSegment(c, d, a) || onSegment(c, d, b);
 }
 
@@ -94,7 +94,7 @@ function validPolygon(points: readonly Point[], expectedCount?: number): boolean
     const b = points[(i + 1) % points.length];
     for (let j = i + 1; j < points.length; j++) {
       if (j === i || j === (i + 1) % points.length || (j + 1) % points.length === i) continue;
-      if (segmentsIntersect(a, b, points[j], points[(j + 1) % points.length], areaTolerance)) return false;
+      if (segmentsIntersect(a, b, points[j], points[(j + 1) % points.length], areaTolerance, lengthTolerance)) return false;
     }
   }
   return true;
