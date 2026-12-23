@@ -102,7 +102,7 @@ describe("Civil AI context builder", () => {
     expect(context.recognition).toMatchObject({
       status: "current",
       resultSetId: "recognition-set-1",
-      confirmedCount: 1,
+      confirmedCount: 2,
       needsReviewCount: 1,
     });
     expect(context.evidence.find(item => item.id === "recognition:hypothesis-force")?.kind)
