@@ -64,14 +64,14 @@ jobs:
           --reporter=verbose
       - name: Upload reproducibility report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: s235-validation-report
           path: s235-validation-report.json
           if-no-files-found: ignore
       - name: Upload training/hold-out calibration report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: s235-calibration-report
           path: s235-calibration-report.json

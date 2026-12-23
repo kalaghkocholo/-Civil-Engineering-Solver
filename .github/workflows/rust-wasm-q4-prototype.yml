@@ -51,7 +51,7 @@ jobs:
           sha256sum "$lockfile"
 
       - name: Cache Cargo registry and target artifacts
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry/index
@@ -135,7 +135,7 @@ jobs:
           fi
 
       - name: Upload contract-v1 Node and browser WASM outputs
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rust-wasm-q4-contract-v1-${{ github.sha }}
           path: |
@@ -173,7 +173,7 @@ jobs:
           npx playwright install --with-deps chromium firefox webkit
 
       - name: Download browser-target Rust WASM artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
         with:
           name: rust-wasm-q4-contract-v1-${{ github.sha }}
           path: ${{ runner.temp }}/rust-q4-artifact
@@ -214,7 +214,7 @@ jobs:
         run: node rust/wasm-q4-prototype/run-browser-smoke.mjs
 
       - name: Upload Chromium resource benchmark evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rust-q4-resource-benchmark-${{ github.sha }}
           path: ${{ runner.temp }}/rust-q4-resource-benchmark-evidence.json

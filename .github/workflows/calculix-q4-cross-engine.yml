@@ -31,7 +31,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - name: Set up Python for independent OpenSees reference
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - name: Install OpenSeesPy reference engine
@@ -154,7 +154,7 @@ jobs:
           fi
       - name: Upload matched Q4 cross-engine evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: calculix-q4-cross-engine
           path: |

@@ -51,7 +51,7 @@ jobs:
           env "${{ matrix.flag }}=1" npx vitest run "${{ matrix.test_file }}" --reporter=verbose --no-color 2>&1 | tee "artifacts/${{ matrix.artifact }}.log"
       - name: Upload numerical evidence
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.artifact }}-${{ github.sha }}
           path: artifacts/
@@ -129,7 +129,7 @@ jobs:
           if [ -f "$RUNNER_TEMP/vite-amd.pid" ]; then kill "$(cat "$RUNNER_TEMP/vite-amd.pid")" || true; fi
       - name: Upload AMD build and integration evidence
         if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: suitesparse-amd-optional-evidence-${{ github.sha }}
           path: |
