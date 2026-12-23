@@ -47,12 +47,42 @@ export type CivilAIContext = {
   readonly workspace?: {
     readonly id: string;
     readonly inputRevisionId: string;
+    readonly schemaVersion?: 1 | 2;
+    readonly evidenceCoverage?: {
+      readonly textItemCount: number;
+      readonly strokeItemCount: number;
+      readonly omittedSymbolCount: number;
+      readonly omittedAssetPlacementCount: number;
+      readonly sourceAssetCount: number;
+      readonly sourceImageBytesIncluded: false;
+      readonly rawStrokeCoordinatesIncluded: false;
+    };
+  };
+  readonly recognition?: {
+    readonly status: "current" | "not-provided" | "stale-revision" | "foreign-workspace" | "invalid";
+    readonly resultSetId?: string;
+    readonly engine?: string;
+    readonly confirmedCount: number;
+    readonly needsReviewCount: number;
+    readonly proposedCount: number;
+    readonly rejectedCount: number;
   };
   readonly engineeringModel?: {
     readonly id: string;
     readonly revisionId: string;
     readonly status: "draft" | "validated";
     readonly entities: readonly CivilAIEntitySummary[];
+    readonly validation?: {
+      readonly status: "valid" | "invalid";
+      readonly issueCount: number;
+      readonly issues: readonly { readonly code: string; readonly path: string; readonly message: string }[];
+    };
+  };
+  readonly classification?: {
+    readonly status: "classified" | "ambiguous" | "insufficient-information" | "unsupported";
+    readonly candidates: readonly { readonly capabilityId: string; readonly label: string; readonly confidence: number; readonly evidenceIds: readonly string[]; readonly reasons: readonly string[] }[];
+    readonly missingInformation: readonly string[];
+    readonly clarificationRequirements: readonly string[];
   };
   readonly evidence: readonly CivilAIEvidenceSummary[];
   readonly capabilities: readonly {
@@ -181,6 +211,50 @@ function validateContext(context: CivilAIContext): void {
   if (!context || !Array.isArray(context.evidence) || context.evidence.length > MAX_CONTEXT_EVIDENCE
     || !Array.isArray(context.capabilities)) {
     throw new Error("Civil AI context is malformed or exceeds its evidence limit.");
+  }
+  if (context.workspace?.evidenceCoverage) {
+    const coverage = context.workspace.evidenceCoverage;
+    if ([coverage.textItemCount, coverage.strokeItemCount, coverage.omittedSymbolCount,
+      coverage.omittedAssetPlacementCount, coverage.sourceAssetCount].some(value =>
+      !Number.isSafeInteger(value) || value < 0)
+      || coverage.sourceImageBytesIncluded !== false || coverage.rawStrokeCoordinatesIncluded !== false) {
+      throw new Error("Civil AI workspace evidence coverage is malformed or over-inclusive.");
+    }
+  }
+  if (context.recognition) {
+    const recognition = context.recognition;
+    if ([recognition.confirmedCount, recognition.needsReviewCount, recognition.proposedCount,
+      recognition.rejectedCount].some(value => !Number.isSafeInteger(value) || value < 0)
+      || (recognition.status === "current" && !isNonEmptyString(recognition.resultSetId))) {
+      throw new Error("Civil AI recognition summary is malformed.");
+    }
+  }
+  if (context.engineeringModel?.validation) {
+    const validation = context.engineeringModel.validation;
+    if (!["valid", "invalid"].includes(validation.status)
+      || !Number.isSafeInteger(validation.issueCount) || validation.issueCount < 0
+      || !Array.isArray(validation.issues) || validation.issues.length > 50
+      || validation.issues.some(issue => !isNonEmptyString(issue.code)
+        || typeof issue.path !== "string" || typeof issue.message !== "string")) {
+      throw new Error("Civil AI model validation summary is malformed.");
+    }
+  }
+  if (context.classification) {
+    if (!["classified", "ambiguous", "insufficient-information", "unsupported"].includes(context.classification.status)
+      || !Array.isArray(context.classification.candidates)
+      || !Array.isArray(context.classification.missingInformation)
+      || !Array.isArray(context.classification.clarificationRequirements)) {
+      throw new Error("Civil AI classification summary is malformed.");
+    }
+    for (const candidate of context.classification.candidates) {
+      if (!isNonEmptyString(candidate.capabilityId)
+        || !context.capabilities.some(capability => capability.id === candidate.capabilityId)
+        || !Number.isFinite(candidate.confidence) || candidate.confidence < 0 || candidate.confidence > 1
+        || !Array.isArray(candidate.evidenceIds)
+        || candidate.evidenceIds.some(id => !context.evidence.some(item => item.id === id))) {
+        throw new Error("Civil AI classification references an unknown capability or evidence item.");
+      }
+    }
   }
   const evidenceIds = new Set<string>();
   for (const item of context.evidence) {
