@@ -217,7 +217,7 @@ function validateContext(context: CivilAIContext): void {
   }
 }
 
-function validateProvider(provider: CivilAIProvider, consent: CivilAIConsent): void {
+function validateProvider(provider: CivilAIProvider, consent: CivilAIConsent, context: CivilAIContext): void {
   const capabilities = provider?.capabilities;
   if (!capabilities || !isNonEmptyString(capabilities.providerId)
     || !isNonEmptyString(capabilities.providerVersion)
@@ -233,6 +233,17 @@ function validateProvider(provider: CivilAIProvider, consent: CivilAIConsent): v
     || !["none", "selected-source-only", "whole-document", "unknown"].includes(policy.sourceTransmission)
     || !["not-retained", "documented-retention", "unknown"].includes(policy.retention)) {
     throw new Error("AI provider data policy is missing or invalid.");
+  }
+  const containsSourceDerivedContext = Boolean(
+    context.workspace || context.engineeringModel || context.evidence.length > 0
+  );
+  if (capabilities.execution !== "local" && containsSourceDerivedContext) {
+    if (policy.sourceTransmission !== "selected-source-only") {
+      throw new Error("Remote AI providers must declare selected-source-only handling for source-derived Civil context.");
+    }
+    if (!consent.selectedSourceTransmissionApproved) {
+      throw new Error("Transmitting selected source-derived context requires separate explicit approval.");
+    }
   }
   if (policy.sourceTransmission === "whole-document" || policy.sourceTransmission === "unknown"
     || policy.retention === "unknown") {
@@ -360,7 +371,7 @@ export class CivilIntelligenceCore {
       throw new Error("Civil AI conversation history is malformed or too large.");
     }
     validateContext(context);
-    validateProvider(provider, consent);
+    validateProvider(provider, consent, context);
     if (options.signal?.aborted) throw new Error("Civil AI request was cancelled before provider execution.");
 
     const request: CivilAIProviderRequest = {
