@@ -46,19 +46,19 @@ export function classifyEngineeringProblem(facts: readonly EngineeringEvidenceFa
   }
   const idealization = confirmed.find(f => f.kind === "idealization")?.value;
   const dimension = confirmed.find(f => f.kind === "dimension")?.value;
-  const missing = [
-    !idealization ? "whether the structure behaves as connected slender members or as a deformable filled region" : "",
-    !dimension ? "whether the problem is two-dimensional or three-dimensional" : "",
-    idealization === "deformable-filled-region" && !confirmed.some(f => f.kind === "mesh-detail")
-      ? "which continuum discretization is established (CST, Q4, or Q8)" : "",
-  ].filter(Boolean);
-  if (missing.length) return { status: "insufficient-information", candidates: [], missingInformation: missing, clarificationRequirements: missing.map(value => `Please clarify ${value}.`) };
-  if (dimension !== 2) return { status: "unsupported", candidates: [], missingInformation: [], clarificationRequirements: ["This input foundation currently describes two-dimensional capabilities only."] };
   const candidates = registry.list().flatMap((capability: EngineeringCapability) => {
     const predicate = evidence.get(capability.id); if (!predicate) return [];
     const match = predicate.evaluate(confirmed); if (!match.matches) return [];
     return [{ capabilityId: capability.id, label: capability.label, confidence: match.reasons.includes("registered-capability-evidence-matched") ? 0.95 : 0.6, evidenceIds: match.evidenceIds, reasons: match.reasons }];
   });
+  const missing = [
+    !idealization ? "whether the structure behaves as connected slender members or as a deformable filled region" : "",
+    !dimension ? "whether the problem is two-dimensional or three-dimensional" : "",
+    idealization === "deformable-filled-region" && candidates.length === 0 && !confirmed.some(f => f.kind === "mesh-detail")
+      ? "which continuum discretization is established (CST, Q4, or Q8)" : "",
+  ].filter(Boolean);
+  if (missing.length) return { status: "insufficient-information", candidates: [], missingInformation: missing, clarificationRequirements: missing.map(value => `Please clarify ${value}.`) };
+  if (dimension !== 2) return { status: "unsupported", candidates: [], missingInformation: [], clarificationRequirements: ["This input foundation currently describes two-dimensional capabilities only."] };
   if (!candidates.length) return { status: "unsupported", candidates, missingInformation: [], clarificationRequirements: ["The confirmed evidence does not match any registered capability evidence predicate."] };
   if (candidates.length > 1) { const missingInformation = ["which registered discretization or formulation applies"]; return { status: "ambiguous", candidates, missingInformation, clarificationRequirements: ["Please clarify which discretization details are established in the engineering input."] }; }
   return { status: "classified", candidates, missingInformation: [], clarificationRequirements: [] };
