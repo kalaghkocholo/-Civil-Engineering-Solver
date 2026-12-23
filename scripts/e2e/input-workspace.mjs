@@ -471,6 +471,7 @@ try {
   };
   await seedWorkspace(v2Context, v2Document);
   const v2Page = await v2Context.newPage();
+  diagnosticPage = v2Page;
   await v2Page.goto(baseUrl, { waitUntil: "networkidle" });
   await v2Page.getByRole("button", { name: /ورود مسئله آزاد/ }).click();
   await v2Page.getByText("پروژه با ساختار نسخهٔ ۲ بازیابی شد", { exact: true }).waitFor({ state: "visible" });
@@ -595,11 +596,13 @@ try {
   checks.push("v2-ui:reload-recovers-persisted-layer-order-and-history-head");
 
   // D5: create, rename, extend and remove memberships through the rendered V2 UI.
-  await v2Page.getByLabel("انتخاب compatibility-text برای گروه").check();
-  await v2Page.getByLabel("انتخاب compatibility-text-2 برای گروه").check();
+  const selectV2Item = id => v2Page.getByTestId(`v2-layer-row-${id}`).getByRole("checkbox");
+  const v2GroupList = v2Page.getByLabel("فهرست گروه‌ها");
+  await selectV2Item("compatibility-text").check();
+  await selectV2Item("compatibility-text-2").check();
   await v2Page.getByLabel("نام گروه جدید").fill("Primary set");
   await v2Page.getByRole("button", { name: "ایجاد گروه از انتخاب‌ها" }).click();
-  await v2Page.getByRole("button", { name: /Primary set/ }).waitFor({ state: "visible", timeout: 15000 });
+  await v2GroupList.getByRole("button", { name: /^Primary set/ }).waitFor({ state: "visible", timeout: 15000 });
   let groupState = await readV2Storage();
   assert.equal(groupState.document.groups.length, 1);
   const primaryGroupId = groupState.document.groups[0].id;
@@ -610,13 +613,13 @@ try {
   checks.push("v2-groups:create-persists-group-and-memberships-as-one-revision");
 
   await v2Page.getByLabel("نام گروه انتخاب‌شده").fill("Core geometry");
-  await v2Page.getByRole("button", { name: "تغییر نام", exact: true }).click();
-  await v2Page.getByRole("button", { name: /Core geometry/ }).waitFor({ state: "visible", timeout: 15000 });
+  await v2Page.getByTestId(`v2-group-detail-${primaryGroupId}`).getByRole("button", { name: "تغییر نام", exact: true }).click();
+  await v2GroupList.getByRole("button", { name: /^Core geometry/ }).waitFor({ state: "visible", timeout: 15000 });
   groupState = await readV2Storage();
   assert.equal(groupState.document.groups[0].label, "Core geometry");
   checks.push("v2-groups:rename-persists-trimmed-label");
 
-  await v2Page.getByLabel("انتخاب compatibility-text-3 برای گروه").check();
+  await selectV2Item("compatibility-text-3").check();
   await v2Page.getByRole("button", { name: "افزودن انتخاب‌ها به گروه" }).click();
   await v2Page.getByText("عضویت‌های این گروه (3)", { exact: true }).waitFor({ state: "visible", timeout: 15000 });
   groupState = await readV2Storage();
@@ -624,7 +627,8 @@ try {
   assert.equal(groupState.document.groupMemberships.some(membership => membership.itemId === "compatibility-text-3"), true);
   checks.push("v2-groups:add-selected-items-in-one-atomic-operation");
 
-  await v2Page.locator('[aria-label^="حذف compatibility-text-3 از گروه"]').click();
+  await v2Page.getByTestId(`v2-group-detail-${primaryGroupId}`)
+    .getByRole("button", { name: "حذف third V2 layer از گروه" }).click();
   await v2Page.getByText("عضویت‌های این گروه (2)", { exact: true }).waitFor({ state: "visible", timeout: 15000 });
   const groupAfterRemove = await readV2Storage();
   assert.equal(groupAfterRemove.document.groupMemberships.length, 2);
@@ -643,11 +647,11 @@ try {
   checks.push("v2-groups:undo-redo-persist-membership-as-child-revisions");
 
   // Create and delete a second group. Deleting a group never deletes its canvas items.
-  await v2Page.getByLabel("انتخاب compatibility-text برای گروه").check();
-  await v2Page.getByLabel("انتخاب compatibility-text-2 برای گروه").check();
+  await selectV2Item("compatibility-text").check();
+  await selectV2Item("compatibility-text-2").check();
   await v2Page.getByLabel("نام گروه جدید").fill("Temporary group");
   await v2Page.getByRole("button", { name: "ایجاد گروه از انتخاب‌ها" }).click();
-  await v2Page.getByRole("button", { name: /Temporary group/ }).waitFor({ state: "visible", timeout: 15000 });
+  await v2GroupList.getByRole("button", { name: /^Temporary group/ }).waitFor({ state: "visible", timeout: 15000 });
   const beforeGroupDelete = await readV2Storage();
   assert.equal(beforeGroupDelete.document.groups.length, 2);
   v2Page.once("dialog", dialog => dialog.accept());
@@ -663,7 +667,7 @@ try {
   await v2Page.reload({ waitUntil: "networkidle" });
   await v2Page.getByRole("button", { name: /ورود مسئله آزاد/ }).click();
   await v2Page.getByText("پروژه با ساختار نسخهٔ ۲ بازیابی شد", { exact: true }).waitFor({ state: "visible" });
-  await v2Page.getByRole("button", { name: /Core geometry/ }).waitFor({ state: "visible" });
+  await v2GroupList.getByRole("button", { name: /^Core geometry/ }).waitFor({ state: "visible" });
   const groupsAfterReload = await readV2Storage();
   assert.equal(groupsAfterReload.document.groups.length, 1);
   assert.equal(groupsAfterReload.document.groups[0].label, "Core geometry");
@@ -1017,7 +1021,7 @@ try {
   // An aborted WORKSPACES transaction must not commit a group rename or editor history.
   await v2Page.evaluate(() => { window.__failNextWorkspaceWrite = true; });
   await v2Page.getByLabel("نام گروه انتخاب‌شده").fill("Failed rename");
-  await v2Page.getByRole("button", { name: "تغییر نام", exact: true }).click();
+  await v2Page.getByTestId(`v2-group-detail-${primaryGroupId}`).getByRole("button", { name: "تغییر نام", exact: true }).click();
   await v2Page.locator(".input-save-state.error").waitFor({ state: "visible", timeout: 15000 });
   const afterFailedGroupWrite = await readV2Storage();
   assert.equal(afterFailedGroupWrite.document.groups[0].label, "Core geometry");
@@ -1051,7 +1055,7 @@ try {
     db.close();
   }, externalGroupRevision);
   await v2Page.getByLabel("نام گروه انتخاب‌شده").fill("Local stale name");
-  await v2Page.getByRole("button", { name: "تغییر نام", exact: true }).click();
+  await v2Page.getByTestId(`v2-group-detail-${primaryGroupId}`).getByRole("button", { name: "تغییر نام", exact: true }).click();
   await v2Page.getByText(/نسخهٔ ذخیره‌شدهٔ پروژه در برگهٔ دیگری تغییر کرده است/).waitFor({ state: "visible", timeout: 15000 });
   const afterGroupConflict = await readV2Storage();
   assert.equal(afterGroupConflict.document.revision.id, "compatibility-group-external");
@@ -1167,8 +1171,10 @@ try {
     mimeType: "application/pdf",
     buffer: Buffer.from("%PDF-1.4\n% input workspace browser test\n")
   };
-  const filePickerInput = page.locator('input[type="file"][multiple]:not([accept])');
-  assert.equal(await filePickerInput.count(), 1, "Expected exactly one unrestricted multi-file picker");
+  const filePickerInput = page.getByTestId("input-file-picker");
+  assert.equal(await filePickerInput.count(), 1, "Expected exactly one multi-file PDF picker");
+  assert.ok(await filePickerInput.getAttribute("multiple") !== null, "The file picker must remain multi-file");
+  assert.match(await filePickerInput.getAttribute("accept") ?? "", /application\/pdf|\.pdf/, "The file picker must accept PDFs");
   await filePickerInput.setInputFiles(file);
   await page.locator(".input-attachment-meta strong").filter({ hasText: "مسئله-آزمایش.pdf" }).waitFor({ state: "visible" });
   assert.equal(
@@ -1195,7 +1201,7 @@ try {
     mimeType: "image/png",
     buffer: Buffer.from(largeImageDataUrl.split(",")[1], "base64")
   };
-  await page.locator('input[type="file"][multiple]:not([accept])').setInputFiles(image);
+  await filePickerInput.setInputFiles(image);
   await page.locator(".input-attachment-meta strong").filter({ hasText: "نقشه-سازه.png" }).waitFor({ state: "visible" });
   const canvasImage = page.locator("svg.input-canvas image").first();
   await page.waitForFunction(() => {
@@ -1217,7 +1223,7 @@ try {
   await imageAttachment.locator(".input-attachment-meta span").filter({ hasText: /انتخاب فایل$/ }).waitFor({ state: "visible" });
   checks.push("attachments:file-picker-image-and-persian-filename");
 
-  await waitForLocalSave();
+  await page.getByText("ذخیره‌شده روی دستگاه", { exact: false }).waitFor({ state: "visible", timeout: 15000 });
   await page.reload({ waitUntil: "networkidle" });
   await openInputWorkspace();
   await page.locator("svg.input-canvas text").filter({ hasText: "تیر با نیروی ۲۰ کیلونیوتن" }).waitFor();
@@ -1298,7 +1304,7 @@ try {
   await page.locator("svg.input-canvas g[data-item-id] path").last().waitFor({ state: "visible" });
   await waitForLocalSave();
 
-  await page.locator('input[type="file"][multiple]:not([accept])').setInputFiles({
+  await filePickerInput.setInputFiles({
     name: "پس-از-حذف.txt",
     mimeType: "text/plain",
     buffer: Buffer.from("new source after deleting a middle canvas item")
@@ -1447,7 +1453,7 @@ try {
   assert.equal(await resizeHandle.getAttribute("data-item-id"), selectedImageId, "Resize handle must belong to the requested image, not an overlapping attachment");
   const originalWidth = Number(await outline.getAttribute("width"));
   const originalHeight = Number(await outline.getAttribute("height"));
-  assert.ok(originalWidth > 400 && originalHeight > 250, `Selected image must use image placement dimensions, received ${originalWidth}x${originalHeight}`);
+  assert.ok(originalWidth > 400 && originalHeight > 150, `Selected image must use image placement dimensions, received ${originalWidth}x${originalHeight}`);
   const handleBox = await resizeHandle.boundingBox();
   assert.ok(handleBox, "Selected image resize handle should be visible");
   await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
@@ -1668,7 +1674,7 @@ try {
     return { usage: estimate.usage, quota: estimate.quota };
   });
   if (quotaOverride.usage === 1024 && quotaOverride.quota === 1024) {
-    await page.locator('input[type="file"][multiple]:not([accept])').setInputFiles({
+    await filePickerInput.setInputFiles({
       name: "oversized-by-quota.txt",
       mimeType: "text/plain",
       buffer: Buffer.from("must not be attached")

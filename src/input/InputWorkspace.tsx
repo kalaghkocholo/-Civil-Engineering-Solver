@@ -1661,7 +1661,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     const onWheel = (event: WheelEvent) => handleCanvasWheel(event);
     svg.addEventListener("wheel", onWheel, { passive: false });
     return () => svg.removeEventListener("wheel", onWheel);
-  }, [zoom, pan]);
+  }, [zoom, pan, loadStatus]);
 
   function tryCanvasPointFromClient(clientX: number, clientY: number): { x: number; y: number } | null {
     const svg = svgRef.current;
@@ -2999,7 +2999,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
           <button onClick={() => fileInputRef.current?.click()}><FilePlus2 size={16} /> بارگذاری فایل</button>
           <button onClick={() => galleryInputRef.current?.click()}><ImagePlus size={16} /> انتخاب عکس</button>
           <button className="camera-action" onClick={() => cameraInputRef.current?.click()}><Camera size={16} /> گرفتن عکس</button>
-          <input ref={fileInputRef} type="file" multiple accept="image/*,application/pdf,.pdf,image/heic,image/heif,.heic,.heif,.txt,text/plain,.csv,text/csv,.rtf,.doc,.docx,.xls,.xlsx,.ppt,.pptx" className="input-hidden" onChange={event => void addFiles(event, "file-picker")} />
+          <input ref={fileInputRef} data-testid="input-file-picker" type="file" multiple accept="image/*,application/pdf,.pdf,image/heic,image/heif,.heic,.heif,.txt,text/plain,.csv,text/csv,.rtf,.doc,.docx,.xls,.xlsx,.ppt,.pptx" className="input-hidden" onChange={event => void addFiles(event, "file-picker")} />
           <input ref={galleryInputRef} type="file" accept="image/*" multiple className="input-hidden" onChange={event => void addFiles(event, "photo-library")} />
           <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="input-hidden" onChange={event => void addFiles(event, "camera")} />
         </div>
