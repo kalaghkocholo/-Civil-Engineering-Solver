@@ -90,6 +90,15 @@ export type CivilAIContext = {
     readonly version: number;
     readonly label: string;
     readonly formulations: readonly string[];
+    readonly idealization?: "axial-network" | "two-dimensional-continuum";
+    readonly requiredModelFields?: readonly string[];
+    readonly limitations?: readonly string[];
+    readonly solverAdapters?: readonly {
+      readonly id: string;
+      readonly maturity: "experimental" | "case-bounded";
+      readonly formulations: readonly string[];
+      readonly numericalSolvers: readonly string[];
+    }[];
   }[];
   readonly analysisResult?: {
     readonly id: string;
@@ -273,6 +282,12 @@ function validateContext(context: CivilAIContext): void {
       throw new Error("Civil AI context contains a malformed capability declaration.");
     }
     if (capabilityIds.has(capability.id)) throw new Error("Civil AI capability IDs must be unique.");
+    if (capability.solverAdapters !== undefined
+      && (!Array.isArray(capability.solverAdapters) || capability.solverAdapters.some(adapter =>
+        !isNonEmptyString(adapter.id) || !["experimental", "case-bounded"].includes(adapter.maturity)
+        || !Array.isArray(adapter.formulations) || !Array.isArray(adapter.numericalSolvers)))) {
+      throw new Error("Civil AI context contains malformed solver-adapter capabilities.");
+    }
     capabilityIds.add(capability.id);
   }
   if (context.engineeringModel) {
