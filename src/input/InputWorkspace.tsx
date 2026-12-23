@@ -48,7 +48,8 @@ import { decodeImageDimensionsWithHeicFallback, createImagePreview } from "./ima
 import { createPdfThumbnail } from "./pdfjs-loader";
 import RecognitionReviewPanel from "./RecognitionReviewPanel";
 import { canvasContentCssWidth, canvasCssPixelsToLogical, canvasLogicalPixelsToCss, readableCanvasFontSize, readableCanvasStrokeWidth } from "./canvas-sizing";
-import { beginPinch, clampCanvasZoom, updatePinch, zoomAtPoint, type PinchStart, type ViewportPoint } from "./viewport";
+import { beginPinch, canvasToViewportPoint, centerViewportOnCanvasPoint, clampCanvasZoom, updatePinch, zoomAtPoint, type PinchStart, type ViewportPoint, type ViewportTransform } from "./viewport";
+import { resolveCivilCanvasTarget, type CivilCanvasTarget, type CivilSpatialTargetResolution } from "../ai/spatial-interaction";
 
 type Tool = "draw" | "line" | "ellipse" | "arrow" | "support" | "text" | "select" | "pan" | "erase";
 type ActiveEraser = { pointerId: number; points: Array<{ x: number; y: number }> };
@@ -301,13 +302,30 @@ function pointerKind(pointerType: string): InputStrokeItem["pointer"] {
 
 export type InputWorkspaceFirstV2ActionRunner = (options: RunFirstV2ActionOptions) => Promise<InputWorkspaceDocumentV2>;
 
+export type InputWorkspaceCanvasAIResolution = CivilSpatialTargetResolution | { readonly status: "canvas-unavailable" };
+export type InputWorkspaceCanvasAISnapshot = {
+  readonly document: InputWorkspaceDocumentV1;
+  readonly viewport: ViewportTransform;
+  readonly viewportSize: ViewportPoint;
+};
+export type InputWorkspaceCanvasAIController = {
+  getSnapshot: () => InputWorkspaceCanvasAISnapshot | null;
+  resolve: (target: CivilCanvasTarget) => InputWorkspaceCanvasAIResolution;
+  focus: (target: CivilCanvasTarget) => InputWorkspaceCanvasAIResolution;
+  select: (target: CivilCanvasTarget) => InputWorkspaceCanvasAIResolution;
+  highlight: (target: CivilCanvasTarget) => InputWorkspaceCanvasAIResolution;
+  clearHighlight: () => void;
+};
+
 export type InputWorkspaceProps = {
   onBack: () => void;
   /** Programmatic integration seam for a future V2 control; no V2 UI is exposed here. */
   onFirstV2ActionReady?: (runner: InputWorkspaceFirstV2ActionRunner | null) => void;
+  /** Read-only spatial control surface for Civil AI; drawing data is never mutated by these actions. */
+  onCanvasAIReady?: (controller: InputWorkspaceCanvasAIController | null) => void;
 };
 
-export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWorkspaceProps) {
+export default function InputWorkspace({ onBack, onFirstV2ActionReady, onCanvasAIReady }: InputWorkspaceProps) {
   const [editorState, setEditorState] = useState<InputWorkspaceEditorState | null>(null);
   const editorStateRef = useRef<InputWorkspaceEditorState | null>(null);
   const document = editorState ? getInputWorkspaceEditorDocument(editorState) : null;
@@ -348,6 +366,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   const [resizePreview, setResizePreview] = useState<{ itemId: string; width: number; height: number } | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [aiHighlightTarget, setAiHighlightTarget] = useState<CivilCanvasTarget | null>(null);
   const [liveStroke, setLiveStroke] = useState<LiveStroke | null>(null);
   const [liveEraserPath, setLiveEraserPath] = useState<Array<{ x: number; y: number }>>([]);
   const [textAnchor, setTextAnchor] = useState<{ x: number; y: number } | null>(null);
@@ -417,6 +436,96 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
   }), []);
   const svgRef = useRef<SVGSVGElement>(null);
   const contentRef = useRef<SVGGElement>(null);
+  const viewportRef = useRef<ViewportTransform>({ zoom, pan });
+  const canvasLogicalHeightRef = useRef(canvasLogicalHeight);
+  viewportRef.current = { zoom, pan };
+  canvasLogicalHeightRef.current = canvasLogicalHeight;
+
+  function getActiveCanvasAIDocument(): InputWorkspaceDocumentV1 | null {
+    if (editorStateRef.current?.mode !== "v1") return null;
+    const current = latestDocumentRef.current;
+    return current?.schemaVersion === 1 ? current : null;
+  }
+
+  function resolveCanvasAITarget(target: CivilCanvasTarget): InputWorkspaceCanvasAIResolution {
+    const current = getActiveCanvasAIDocument();
+    if (!current || !svgRef.current) return { status: "canvas-unavailable" };
+    const viewport = viewportRef.current;
+    const base = resolveCivilCanvasTarget(current, target, viewport);
+    if (base.status !== "resolved") return base;
+
+    // Use the same rendered-selection geometry as the visible canvas. This is
+    // especially important for RTL, multiline and LaTeX text, whose visual
+    // bounds are not reliably represented by a character-count estimate.
+    const itemById = new Map(current.items.map(item => [item.id, item]));
+    const bounds = base.itemIds.map(id => {
+      const item = itemById.get(id);
+      if (!item) return null;
+      const measured = getSelectionBounds(item);
+      if (![measured.x, measured.y, measured.width, measured.height].every(Number.isFinite)
+        || measured.width <= 0 || measured.height <= 0) return null;
+      return {
+        minX: measured.x, minY: measured.y,
+        maxX: measured.x + measured.width, maxY: measured.y + measured.height,
+      };
+    });
+    if (bounds.some(value => value === null)) return { status: "invalid-geometry" };
+    const validBounds = bounds as Array<{ minX: number; minY: number; maxX: number; maxY: number }>;
+    const union = validBounds.reduce((result, value) => ({
+      minX: Math.min(result.minX, value.minX), minY: Math.min(result.minY, value.minY),
+      maxX: Math.max(result.maxX, value.maxX), maxY: Math.max(result.maxY, value.maxY),
+    }), validBounds[0]);
+    const canvasPoint = {
+      x: union.minX + (union.maxX - union.minX) * target.anchor.u,
+      y: union.minY + (union.maxY - union.minY) * target.anchor.v,
+    };
+    return {
+      ...base,
+      bounds: union,
+      canvasPoint,
+      screenPoint: canvasToViewportPoint(canvasPoint, viewport),
+    };
+  }
+
+  const canvasAIController = useMemo<InputWorkspaceCanvasAIController>(() => ({
+    getSnapshot: () => {
+      const current = getActiveCanvasAIDocument();
+      if (!current || !svgRef.current) return null;
+      return {
+        document: current,
+        viewport: viewportRef.current,
+        viewportSize: { x: CANVAS_WIDTH, y: canvasLogicalHeightRef.current },
+      };
+    },
+    resolve: target => resolveCanvasAITarget(target),
+    focus: target => {
+      const resolution = resolveCanvasAITarget(target);
+      if (resolution.status !== "resolved") return resolution;
+      const currentViewport = viewportRef.current;
+      const next = centerViewportOnCanvasPoint(
+        currentViewport,
+        resolution.canvasPoint,
+        { x: CANVAS_WIDTH, y: canvasLogicalHeightRef.current },
+      );
+      viewportRef.current = next;
+      setPan(next.pan);
+      return resolution;
+    },
+    select: target => {
+      const resolution = resolveCanvasAITarget(target);
+      if (resolution.status !== "resolved") return resolution;
+      setSelectedItemIds([...resolution.itemIds]);
+      setSelectedItemId(resolution.itemIds.length === 1 ? resolution.itemIds[0] : null);
+      return resolution;
+    },
+    highlight: target => {
+      const resolution = resolveCanvasAITarget(target);
+      if (resolution.status !== "resolved") return resolution;
+      setAiHighlightTarget(target);
+      return resolution;
+    },
+    clearHighlight: () => setAiHighlightTarget(null),
+  }), []);
   useEffect(() => {
     if (loadStatus !== "ready") return;
     const svg = svgRef.current;
@@ -871,6 +980,12 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
     onFirstV2ActionReady?.(runFirstV2Action);
     return () => onFirstV2ActionReady?.(null);
   }, [onFirstV2ActionReady, runFirstV2Action]);
+
+  useEffect(() => {
+    const available = loadStatus === "ready" && editorState?.mode === "v1" && svgRef.current !== null;
+    onCanvasAIReady?.(available ? canvasAIController : null);
+    return () => onCanvasAIReady?.(null);
+  }, [onCanvasAIReady, canvasAIController, loadStatus, editorState?.mode]);
 
   useEffect(() => () => {
     if (liveStrokeFrameRef.current !== null) cancelAnimationFrame(liveStrokeFrameRef.current);
@@ -3289,6 +3404,21 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady }: InputWo
               return <g pointerEvents="none">
                 <path d={path} fill="none" stroke="#e5c28a" strokeOpacity=".24" strokeWidth={radius * 2} strokeLinecap="round" strokeLinejoin="round" />
                 <path d={path} fill="none" stroke="#f1d8aa" strokeOpacity=".9" strokeWidth={1.5 / zoom} strokeDasharray="5 4" strokeLinecap="round" strokeLinejoin="round" />
+              </g>;
+            })()}
+            {aiHighlightTarget && (() => {
+              const resolution = resolveCanvasAITarget(aiHighlightTarget);
+              if (resolution.status !== "resolved") return null;
+              const { bounds, canvasPoint } = resolution;
+              return <g data-civil-ai-highlight="true" data-civil-ai-target={aiHighlightTarget.entity.id}
+                aria-label="Civil AI target highlight" pointerEvents="none">
+                <rect x={bounds.minX} y={bounds.minY} width={bounds.maxX - bounds.minX} height={bounds.maxY - bounds.minY}
+                  rx={7 / zoom} fill="#f3c969" fillOpacity=".12" stroke="#ffd36a"
+                  strokeWidth={3 / zoom} strokeDasharray={`${10 / zoom} ${6 / zoom}`} />
+                <circle cx={canvasPoint.x} cy={canvasPoint.y} r={10 / zoom} fill="#ffd36a" fillOpacity=".22"
+                  stroke="#fff0b8" strokeWidth={2 / zoom} />
+                <path d={`M ${canvasPoint.x - 18 / zoom} ${canvasPoint.y} H ${canvasPoint.x + 18 / zoom} M ${canvasPoint.x} ${canvasPoint.y - 18 / zoom} V ${canvasPoint.y + 18 / zoom}`}
+                  stroke="#fff0b8" strokeWidth={2 / zoom} />
               </g>;
             })()}
             {textAnchor && <g><circle cx={textAnchor.x} cy={textAnchor.y} r="9" fill="#e5c28a" stroke="#111d27" strokeWidth="3" /><path d={`M ${textAnchor.x} ${textAnchor.y} l 0 -42`} stroke="#e5c28a" strokeDasharray="5 5" strokeWidth="2" /></g>}
