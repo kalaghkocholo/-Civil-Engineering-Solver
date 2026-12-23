@@ -186,7 +186,7 @@ function validateContext(context: CivilAIContext): void {
   for (const item of context.evidence) {
     if (!isNonEmptyString(item.id) || !isNonEmptyString(item.kind)
       || typeof item.summary !== "string" || !Array.isArray(item.entityIds)
-      || item.entityIds.some(id => !isNonEmptyString(id))) {
+      || item.entityIds.some((id: unknown) => !isNonEmptyString(id))) {
       throw new Error("Civil AI context contains malformed evidence.");
     }
     if (evidenceIds.has(item.id)) throw new Error("Civil AI evidence IDs must be unique.");
@@ -228,13 +228,19 @@ function validateProvider(provider: CivilAIProvider, consent: CivilAIConsent): v
   if (capabilities.execution !== "local" && !consent.remoteProcessingApproved) {
     throw new Error("Remote AI processing requires explicit user approval.");
   }
-  if (capabilities.dataPolicy.sourceTransmission !== "none"
-    && !consent.selectedSourceTransmissionApproved) {
-    throw new Error("Transmitting source-derived project context requires separate explicit approval.");
+  const policy = capabilities.dataPolicy;
+  if (!policy
+    || !["none", "selected-source-only", "whole-document", "unknown"].includes(policy.sourceTransmission)
+    || !["not-retained", "documented-retention", "unknown"].includes(policy.retention)) {
+    throw new Error("AI provider data policy is missing or invalid.");
   }
-  if (capabilities.dataPolicy.sourceTransmission === "unknown"
-    || capabilities.dataPolicy.retention === "unknown") {
-    throw new Error("AI provider data policy is unknown; this provider is not eligible for Civil context.");
+  if (policy.sourceTransmission === "whole-document" || policy.sourceTransmission === "unknown"
+    || policy.retention === "unknown") {
+    throw new Error("AI provider data policy is too broad or unknown for Civil project context.");
+  }
+  if (policy.sourceTransmission === "selected-source-only"
+    && !consent.selectedSourceTransmissionApproved) {
+    throw new Error("Transmitting selected source-derived context requires separate explicit approval.");
   }
 }
 
@@ -355,6 +361,7 @@ export class CivilIntelligenceCore {
     }
     validateContext(context);
     validateProvider(provider, consent);
+    if (options.signal?.aborted) throw new Error("Civil AI request was cancelled before provider execution.");
 
     const request: CivilAIProviderRequest = {
       format: CIVIL_AI_CORE_FORMAT,
