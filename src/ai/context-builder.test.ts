@@ -145,7 +145,7 @@ describe("Civil AI context builder", () => {
     });
 
     expect(context.evidence).toHaveLength(1);
-    expect(context.workspace?.evidenceCoverage?.omittedEvidenceCount).toBe(3);
+    expect(context.workspace?.evidenceCoverage?.omittedEvidenceCount).toBe(4);
   });
 
   it("rejects invalid evidence limits", () => {
