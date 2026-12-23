@@ -36,9 +36,24 @@ export function createBuiltInCapabilityEvidenceRegistry(capabilities: Engineerin
 }
 export function classifyEngineeringProblem(facts: readonly EngineeringEvidenceFact[], registry: EngineeringCapabilityRegistry, evidence: CapabilityEvidenceRegistry = createBuiltInCapabilityEvidenceRegistry(registry)): ClassificationResult {
   const confirmed = facts.filter(f => f.confirmed);
-  const missing = [!confirmed.some(f => f.kind === "idealization") ? "whether the structure behaves as connected slender members or as a deformable filled region" : "", !confirmed.some(f => f.kind === "dimension") ? "whether the problem is two-dimensional or three-dimensional" : ""].filter(Boolean);
+  const contradictions = ["idealization", "dimension", "mesh-detail"].flatMap(kind => {
+    const values = new Set(confirmed.filter(f => f.kind === kind).map(f => String(f.value)));
+    return values.size > 1 ? [kind] : [];
+  });
+  if (contradictions.length) {
+    const clarificationRequirements = contradictions.map(kind => `Conflicting confirmed evidence exists for ${kind}; resolve it before classification.`);
+    return { status: "ambiguous", candidates: [], missingInformation: contradictions, clarificationRequirements };
+  }
+  const idealization = confirmed.find(f => f.kind === "idealization")?.value;
+  const dimension = confirmed.find(f => f.kind === "dimension")?.value;
+  const missing = [
+    !idealization ? "whether the structure behaves as connected slender members or as a deformable filled region" : "",
+    !dimension ? "whether the problem is two-dimensional or three-dimensional" : "",
+    idealization === "deformable-filled-region" && !confirmed.some(f => f.kind === "mesh-detail")
+      ? "which continuum discretization is established (CST, Q4, or Q8)" : "",
+  ].filter(Boolean);
   if (missing.length) return { status: "insufficient-information", candidates: [], missingInformation: missing, clarificationRequirements: missing.map(value => `Please clarify ${value}.`) };
-  if (confirmed.find(f => f.kind === "dimension")?.value !== 2) return { status: "unsupported", candidates: [], missingInformation: [], clarificationRequirements: ["This input foundation currently describes two-dimensional capabilities only."] };
+  if (dimension !== 2) return { status: "unsupported", candidates: [], missingInformation: [], clarificationRequirements: ["This input foundation currently describes two-dimensional capabilities only."] };
   const candidates = registry.list().flatMap((capability: EngineeringCapability) => {
     const predicate = evidence.get(capability.id); if (!predicate) return [];
     const match = predicate.evaluate(confirmed); if (!match.matches) return [];

@@ -32,7 +32,8 @@ import {
   EngineeringCodecRegistry,
 } from "../engineering/model";
 import type { EngineeringCapabilityRegistry } from "../engineering/capabilities";
-import type { ClassificationResult } from "../engineering/classification";
+import { classifyEngineeringProblem, type ClassificationResult, type EngineeringEvidenceFact } from "../engineering/classification";
+import { deriveEngineeringFactsFromRecognition } from "./recognition-classification";
 import type { SolverResultData, SolverResultEnvelope } from "../fem/solver-contract";
 
 const MAX_EVIDENCE_ITEMS = 500;
@@ -246,6 +247,7 @@ export function buildCivilAIContext(options: BuildCivilAIContextOptions): CivilA
     }
   }
 
+  let derivedClassification: ClassificationResult | undefined = options.classification;
   let recognition: NonNullable<CivilAIContext["recognition"]> = {
     status: recognitionResult === undefined ? "not-provided" : "invalid",
     confirmedCount: 0,
@@ -294,6 +296,10 @@ export function buildCivilAIContext(options: BuildCivilAIContextOptions): CivilA
         });
       }
       recognition = { ...recognition, confirmedCount, needsReviewCount, proposedCount, rejectedCount };
+      if (!derivedClassification) {
+        const facts: EngineeringEvidenceFact[] = deriveEngineeringFactsFromRecognition(currentResult.hypotheses);
+        if (facts.length) derivedClassification = classifyEngineeringProblem(facts, capabilityRegistry);
+      }
     }
   }
 
@@ -346,8 +352,8 @@ export function buildCivilAIContext(options: BuildCivilAIContextOptions): CivilA
     },
     recognition,
     ...(engineeringModelContext ? { engineeringModel: engineeringModelContext } : {}),
-    ...(options.classification
-      ? { classification: summarizeClassification(options.classification, new Set(boundedEvidence.map(item => item.id))) }
+    ...(derivedClassification
+      ? { classification: summarizeClassification(derivedClassification, new Set(boundedEvidence.map(item => item.id))) }
       : {}),
     evidence: boundedEvidence,
     capabilities,
