@@ -71,19 +71,18 @@ describe("explicit recognition to engineering classification", () => {
     expect(facts.some(item => item.kind === "idealization")).toBe(false);
   });
 
-  it("recognizes connected axial members only through confirmed semantic relations", () => {
+  it("recognizes connected axial members only through a confirmed semantic relation", () => {
     const hypotheses = [
       hypothesis("dimension", "2D"),
       line("a", { x: 0, y: 0 }, { x: 1, y: 0 }),
       line("b", { x: 1, y: 0 }, { x: 1, y: 1 }),
-      relation("r1", "truss-member", ["a"]),
-      relation("r2", "structural-member", ["b"]),
+      relation("members", "truss-member", ["a", "b"]),
     ];
     const facts = deriveEngineeringFactsFromRecognition(hypotheses);
     const result = classifyEngineeringProblem(facts, createBuiltInCapabilityRegistry());
     expect(result.status).toBe("classified");
     expect(result.candidates.map(item => item.capabilityId)).toEqual(["truss-2d"]);
-    expect(facts.some(item => item.id.includes("r1") && item.id.includes("a"))).toBe(true);
+    expect(facts.some(item => item.id.includes("members") && item.id.includes("a"))).toBe(true);
   });
 
   it("does not classify disconnected reviewed member lines as a truss", () => {
@@ -91,8 +90,7 @@ describe("explicit recognition to engineering classification", () => {
       hypothesis("dimension", "2D"),
       line("a", { x: 0, y: 0 }, { x: 1, y: 0 }),
       line("b", { x: 3, y: 0 }, { x: 4, y: 0 }),
-      relation("r1", "truss-member", ["a"]),
-      relation("r2", "truss-member", ["b"]),
+      relation("members", "truss-member", ["a", "b"]),
     ]);
     expect(classifyEngineeringProblem(facts, createBuiltInCapabilityRegistry()).status).toBe("unsupported");
   });
@@ -122,8 +120,7 @@ describe("explicit recognition to engineering classification", () => {
       hypothesis("dimension", "2D"),
       line("a", { x: 0, y: 0 }, { x: 1, y: 0 }),
       line("b", { x: 1, y: 0 }, { x: 1, y: 1 }),
-      relation("r1", "truss-member", ["a"], "needs_review"),
-      relation("r2", "truss-member", ["b"]),
+      relation("members", "truss-member", ["a", "b"], "needs_review"),
     ]);
     expect(facts.some(item => item.kind === "idealization")).toBe(false);
   });
