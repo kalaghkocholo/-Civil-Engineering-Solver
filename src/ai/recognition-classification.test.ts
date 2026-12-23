@@ -92,7 +92,7 @@ describe("explicit recognition to engineering classification", () => {
       line("b", { x: 3, y: 0 }, { x: 4, y: 0 }),
       relation("members", "truss-member", ["a", "b"]),
     ]);
-    expect(classifyEngineeringProblem(facts, createBuiltInCapabilityRegistry()).status).toBe("unsupported");
+    expect(classifyEngineeringProblem(facts, createBuiltInCapabilityRegistry()).status).toBe("insufficient-information");
   });
 
   it("recognizes a reviewed three-node CST element from a valid polygon", () => {
