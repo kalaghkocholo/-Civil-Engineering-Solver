@@ -6,7 +6,7 @@ The repository contains application source code, automated tests, and build tool
 
 ## Development
 
-Requirements: Node.js 22.12.x and npm 10.x.
+Requirements: Node.js 26.15.1 or later within 26.x, with npm 11.21.3. The `.nvmrc` file pins the tested runtime.
 
 ```bash
 npm ci
