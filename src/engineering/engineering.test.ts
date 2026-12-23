@@ -7,8 +7,8 @@ import { CapabilityEvidenceRegistry } from "./classification";
 const model: EngineeringModelDocument = {
   format: "CIVIL_ENGINEERING_MODEL", schemaVersion: 2, id: "m1", revision: { id: "r1", number: 1 }, status: "draft",
   coordinateFrames: [
-    { id: "global", role: "global", dimension: 2, axes: "right-handed-cartesian", origin: [0, 0], orientation: [[1, 0], [0, 1]], calibrated: true },
-    { id: "local", role: "local", dimension: 2, axes: "right-handed-cartesian", parentFrameId: "global", origin: [1, 2], orientation: [[0, -1], [1, 0]], calibrated: true }
+    { id: "global", role: "global", dimension: 2, axes: "right-handed-cartesian", lengthUnit: "m", origin: [0, 0], orientation: [[1, 0], [0, 1]], calibrated: true },
+    { id: "local", role: "local", dimension: 2, axes: "right-handed-cartesian", lengthUnit: "m", parentFrameId: "global", origin: [1, 2], orientation: [[0, -1], [1, 0]], calibrated: true }
   ],
   points: [{ id: "p1", coordinates: [1, 0], frameId: "local", source: "engineering" }, { id: "p2", coordinates: [0, 1], frameId: "local", source: "engineering" }],
   geometries: [{ id: "g1", kind: "truss-member-2d", pointIds: ["p1", "p2"], frameId: "local", materialId: "mat1", attributes: { area: { value: 100, dimension: "area", unit: "m2" } } }],
@@ -46,6 +46,13 @@ describe("hardened engineering model", () => {
     const invalid = structuredClone(model); invalid.coordinateFrames[1].orientation = [[2, 0], [0, 1]];
     expect(validate(invalid).some(i => i.code === "invalid-frame-transform")).toBe(true);
     expect(() => resolvePointGlobal(model.points[0], [{ ...model.coordinateFrames[1], parentFrameId: "missing" }])).toThrow();
+  });
+  it("converts local millimetre coordinates into global metre units", () => {
+    const frames = [
+      { id: "global", role: "global" as const, dimension: 2 as const, axes: "right-handed-cartesian" as const, lengthUnit: "m" as const, origin: [0, 0], orientation: [[1, 0], [0, 1]], calibrated: true },
+      { id: "local", role: "local" as const, dimension: 2 as const, axes: "right-handed-cartesian" as const, lengthUnit: "mm" as const, parentFrameId: "global", origin: [1, 2], orientation: [[0, -1], [1, 0]], calibrated: true }
+    ];
+    expect(resolvePointGlobal({ id: "p-mm", coordinates: [1000, 0], frameId: "local", source: "engineering" }, frames)).toEqual([1, 3]);
   });
   it("preserves family-specific connectivity roles for Truss, CST, Q4 and Q8", () => {
     const r = createBuiltInGeometrySemanticRegistry();
@@ -89,8 +96,8 @@ describe("hardened engineering model", () => {
   it("validates proper 3D rotations, chain dimensions and frame ancestry", () => {
     const threeD = structuredClone(model);
     threeD.coordinateFrames = [
-      { id: "g3", role: "global", dimension: 3, axes: "right-handed-cartesian", origin: [0, 0, 0], orientation: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], calibrated: true },
-      { id: "l3", role: "local", dimension: 3, axes: "right-handed-cartesian", parentFrameId: "g3", origin: [0, 0, 0], orientation: [[1, 0.2, 0], [0, 1, 0], [0, 0, 1]], calibrated: true }
+      { id: "g3", role: "global", dimension: 3, axes: "right-handed-cartesian", lengthUnit: "m", origin: [0, 0, 0], orientation: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], calibrated: true },
+      { id: "l3", role: "local", dimension: 3, axes: "right-handed-cartesian", lengthUnit: "m", parentFrameId: "g3", origin: [0, 0, 0], orientation: [[1, 0.2, 0], [0, 1, 0], [0, 0, 1]], calibrated: true }
     ];
     expect(validate(threeD).some(i => i.code === "invalid-frame-transform")).toBe(true);
     threeD.coordinateFrames[1].orientation = [[1, 0, 0], [0, 1, 0], [0, 0, -1]];
