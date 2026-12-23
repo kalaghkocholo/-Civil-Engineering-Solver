@@ -132,4 +132,39 @@ describe("explicit recognition to engineering classification", () => {
     ]);
     expect(facts.some(item => item.kind === "idealization")).toBe(false);
   });
+  it("rejects a self-intersecting four-node element boundary", () => {
+    const facts = deriveEngineeringFactsFromRecognition([
+      hypothesis("dimension", "2D"),
+      polygon("crossed", [{ x: 0, y: 0 }, { x: 3, y: 2 }, { x: 0, y: 3 }, { x: 2, y: 0 }]),
+      relation("q4", "q4-element", ["crossed"]),
+    ]);
+    expect(facts.some(item => item.kind === "idealization")).toBe(false);
+  });
+
+  it("recognizes a valid Q4 boundary with four ordered corner nodes", () => {
+    const facts = deriveEngineeringFactsFromRecognition([
+      hypothesis("dimension", "2D"),
+      polygon("q4-boundary", [{ x: 0, y: 0 }, { x: 2, y: 0 }, { x: 2, y: 1 }, { x: 0, y: 1 }]),
+      relation("q4", "q4-element", ["q4-boundary"]),
+    ]);
+    const result = classifyEngineeringProblem(facts, createBuiltInCapabilityRegistry());
+    expect(result.status).toBe("classified");
+    expect(result.candidates.map(item => item.capabilityId)).toEqual(["q4-2d"]);
+  });
+
+  it("recognizes a valid Q8 boundary with eight ordered perimeter nodes", () => {
+    const facts = deriveEngineeringFactsFromRecognition([
+      hypothesis("dimension", "2D"),
+      polygon("q8-boundary", [
+        { x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 },
+        { x: 2, y: 1 }, { x: 2, y: 2 }, { x: 1, y: 2 },
+        { x: 0, y: 2 }, { x: 0, y: 1 },
+      ]),
+      relation("q8", "q8-element", ["q8-boundary"]),
+    ]);
+    const result = classifyEngineeringProblem(facts, createBuiltInCapabilityRegistry());
+    expect(result.status).toBe("classified");
+    expect(result.candidates.map(item => item.capabilityId)).toEqual(["q8-2d"]);
+  });
+
 });
