@@ -48,18 +48,56 @@ type Point = { x: number; y: number };
 const finitePoint = (point: Point) => Number.isFinite(point.x) && Number.isFinite(point.y);
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
+function orientation(a: Point, b: Point, c: Point): number {
+  return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+}
+
+function segmentsIntersect(a: Point, b: Point, c: Point, d: Point, tolerance: number): boolean {
+  const o1 = orientation(a, b, c);
+  const o2 = orientation(a, b, d);
+  const o3 = orientation(c, d, a);
+  const o4 = orientation(c, d, b);
+  const proper = ((o1 > tolerance && o2 < -tolerance) || (o1 < -tolerance && o2 > tolerance))
+    && ((o3 > tolerance && o4 < -tolerance) || (o3 < -tolerance && o4 > tolerance));
+  if (proper) return true;
+  const onSegment = (p: Point, q: Point, r: Point) =>
+    Math.abs(orientation(p, q, r)) <= tolerance
+    && r.x >= Math.min(p.x, q.x) - tolerance && r.x <= Math.max(p.x, q.x) + tolerance
+    && r.y >= Math.min(p.y, q.y) - tolerance && r.y <= Math.max(p.y, q.y) + tolerance;
+  return onSegment(a, b, c) || onSegment(a, b, d) || onSegment(c, d, a) || onSegment(c, d, b);
+}
+
+/** Polygon points must be ordered around the boundary, with no crossings or collapsed edges. */
 function validPolygon(points: readonly Point[], expectedCount?: number): boolean {
   if (expectedCount !== undefined && points.length !== expectedCount) return false;
   if (points.length < 3 || !points.every(finitePoint)) return false;
+  const span = Math.max(
+    Math.max(...points.map(point => point.x)) - Math.min(...points.map(point => point.x)),
+    Math.max(...points.map(point => point.y)) - Math.min(...points.map(point => point.y)),
+  );
+  if (span <= 0) return false;
+  const lengthTolerance = Math.max(span * 1e-10, 1e-12);
+  const areaTolerance = Math.max(span * span * 1e-12, 1e-24);
   for (let i = 0; i < points.length; i++) {
-    if (points.some((point, j) => i !== j && distance(point, points[i]) <= 1e-9)) return false;
+    if (distance(points[i], points[(i + 1) % points.length]) <= lengthTolerance) return false;
+    if (points.some((point, j) => i !== j && distance(point, points[i]) <= lengthTolerance)) return false;
   }
   let twiceArea = 0;
   for (let i = 0; i < points.length; i++) {
     const next = points[(i + 1) % points.length];
     twiceArea += points[i].x * next.y - next.x * points[i].y;
   }
-  return Math.abs(twiceArea) > 1e-12;
+  if (Math.abs(twiceArea) <= areaTolerance) return false;
+
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i];
+    const b = points[(i + 1) % points.length];
+    for (let j = i + 1; j < points.length; j++) {
+      if (j === i || j === (i + 1) % points.length || (j + 1) % points.length === i) continue;
+      if (segmentsIntersect(a, b, points[j], points[(j + 1) % points.length], areaTolerance)) return false;
+    }
+  }
+  return true;
 }
 
 function connectedMemberNetwork(lines: readonly Point[][]): boolean {
