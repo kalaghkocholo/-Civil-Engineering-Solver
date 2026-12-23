@@ -1,0 +1,316 @@
+/**
+ * Builds a bounded, revision-bound AI context from Civil's deterministic
+ * input, recognition, engineering-model and solver contracts.
+ *
+ * No source image bytes, PDF bytes, raw stroke coordinates or solver arrays
+ * are copied into the provider context. The source workspace is never mutated.
+ */
+import type {
+  CivilAIContext,
+  CivilAIEvidenceSummary,
+} from "./intelligence-core";
+import {
+  createWorkspaceEvidenceSnapshot,
+} from "../input/workspace-evidence-snapshot";
+import type { InputWorkspaceDocumentAny } from "../input/schema-v2";
+import {
+  inspectRecognitionResultSetForSource,
+  isRecognitionResultSetCurrent,
+} from "../input/recognition-session";
+import type {
+  RecognitionHypothesis,
+  RecognitionResultSet,
+  RecognitionValue,
+} from "../input/recognition-schema";
+import type {
+  EngineeringModelDocument,
+  EngineeringValidationIssue,
+} from "../engineering/model";
+import {
+  createSemanticValidatorRegistry,
+  EngineeringCodecRegistry,
+} from "../engineering/model";
+import type { EngineeringCapabilityRegistry } from "../engineering/capabilities";
+import type { ClassificationResult } from "../engineering/classification";
+import type { SolverResultData, SolverResultEnvelope } from "../fem/solver-contract";
+
+const MAX_EVIDENCE_ITEMS = 500;
+const MAX_MODEL_ENTITIES = 500;
+const MAX_CAPABILITIES = 100;
+const MAX_TEXT_LENGTH = 1_200;
+const MAX_VALIDATION_ISSUES = 50;
+
+function boundedText(value: string, max = MAX_TEXT_LENGTH): string {
+  const normalized = value.replace(/\\s+/g, " ").trim();
+  return normalized.length <= max ? normalized : `${normalized.slice(0, max - 1)}…`;
+}
+
+function summarizeRecognitionValue(value: RecognitionValue): string {
+  switch (value.kind) {
+    case "text": return `Recognized text: ${boundedText(value.text)}`;
+    case "number": return `Recognized number: ${value.value}${value.unit ? ` ${boundedText(value.unit, 40)}` : ""}`;
+    case "formula": return `Recognized formula (LaTeX): ${boundedText(value.latex)}`;
+    case "point": return "Recognized 2D canvas point; raw pixel/logical coordinates withheld.";
+    case "line": return `Recognized line with ${value.points.length} canvas points; raw coordinates withheld.`;
+    case "shape": return `Recognized ${value.shape} shape with ${value.points.length} canvas points; raw coordinates withheld.`;
+    case "symbol": return `Recognized symbol: ${boundedText(value.symbol, 120)}.`;
+    case "table": return `Recognized table with ${value.rows.length} rows; table cell contents are not copied into this first context slice.`;
+    case "graph": return `Recognized graph: ${boundedText(value.description)}`;
+    case "relationship": return `Recognized relationship: ${boundedText(value.relation, 200)}`;
+    case "unknown": return `Unclassified recognition: ${boundedText(value.description ?? "No description supplied.")}`;
+  }
+}
+
+function recognitionEntityIds(hypothesis: RecognitionHypothesis): string[] {
+  return [...new Set(hypothesis.evidence.map(reference => {
+    switch (reference.kind) {
+      case "canvas-item":
+      case "stroke-range":
+      case "text-range": return reference.itemId;
+      case "asset": return reference.assetId;
+      case "asset-region": return reference.sourceRegionId ?? reference.assetId;
+    }
+  }))];
+}
+
+function modelEntities(model: EngineeringModelDocument) {
+  const entities = [
+    ...model.points.map(item => ({ id: item.id, kind: "point" })),
+    ...model.geometries.map(item => ({ id: item.id, kind: item.kind })),
+    ...model.materials.map(item => ({ id: item.id, kind: "material" })),
+    ...model.loads.map(item => ({ id: item.id, kind: `load:${item.kind}` })),
+    ...model.constraints.map(item => ({ id: item.id, kind: `constraint:${item.kind}` })),
+  ];
+  return entities.slice(0, MAX_MODEL_ENTITIES);
+}
+
+function summarizeValidationIssues(issues: readonly EngineeringValidationIssue[]) {
+  return issues.slice(0, MAX_VALIDATION_ISSUES).map(issue => ({
+    code: boundedText(issue.code, 120),
+    path: boundedText(issue.path, 300),
+    message: boundedText(issue.message, 800),
+  }));
+}
+
+function summarizeClassification(
+  classification: ClassificationResult,
+  evidenceIds: ReadonlySet<string>,
+): NonNullable<CivilAIContext["classification"]> {
+  const candidates = classification.candidates.slice(0, MAX_CAPABILITIES).map(candidate => ({
+    capabilityId: candidate.capabilityId,
+    label: boundedText(candidate.label, 200),
+    confidence: candidate.confidence,
+    evidenceIds: candidate.evidenceIds.map(id => evidenceIds.has(id) ? id : `recognition:${id}`),
+    reasons: candidate.reasons.slice(0, 20).map(reason => boundedText(reason, 300)),
+  }));
+  return {
+    status: classification.status,
+    candidates,
+    missingInformation: classification.missingInformation.slice(0, 30).map(value => boundedText(value, 500)),
+    clarificationRequirements: classification.clarificationRequirements.slice(0, 30).map(value => boundedText(value, 500)),
+  };
+}
+
+function summarizeSolverResult(
+  envelope: SolverResultEnvelope,
+  modelRevisionId: string,
+): NonNullable<CivilAIContext["analysisResult"]> {
+  const result = envelope.results as SolverResultData | undefined;
+  const diagnostic = result?.solverDiagnostics;
+  const details = [
+    `status=${envelope.status}`,
+    `engine=${envelope.engine.engineId}@${envelope.engine.engineVersion}`,
+    `displacements=${result?.displacements?.length ?? 0}`,
+    `reactions=${result?.reactions?.length ?? 0}`,
+    `stress-values=${result?.stresses?.length ?? 0}`,
+    `strain-values=${result?.strains?.length ?? 0}`,
+    `diagnostics=${envelope.diagnostics.length}`,
+  ];
+  if (diagnostic) {
+    details.push(
+      `method=${boundedText(diagnostic.method, 120)}`,
+      `converged=${diagnostic.converged}`,
+      `relative-residual=${diagnostic.relativeResidual}`,
+    );
+  }
+  if (result?.solverDetails) {
+    details.push(`iterations=${result.solverDetails.iterations}`);
+  }
+  return {
+    id: envelope.requestId,
+    modelRevisionId,
+    status: envelope.status,
+    summary: details.join("; "),
+  };
+}
+
+export type BuildCivilAIContextOptions = {
+  readonly workspace: InputWorkspaceDocumentAny;
+  readonly capabilityRegistry: EngineeringCapabilityRegistry;
+  readonly projectId?: string;
+  readonly recognitionResult?: unknown;
+  readonly engineeringModel?: EngineeringModelDocument;
+  readonly codecRegistry?: EngineeringCodecRegistry;
+  readonly classification?: ClassificationResult;
+  readonly solverResult?: {
+    readonly envelope: SolverResultEnvelope;
+    /** Solver requests do not carry the engineering revision; caller must bind it explicitly. */
+    readonly modelRevisionId: string;
+  };
+  readonly maxEvidenceItems?: number;
+};
+
+export function buildCivilAIContext(options: BuildCivilAIContextOptions): CivilAIContext {
+  const {
+    workspace,
+    capabilityRegistry,
+    engineeringModel,
+    recognitionResult,
+  } = options;
+  const maxEvidenceItems = options.maxEvidenceItems ?? MAX_EVIDENCE_ITEMS;
+  if (!Number.isSafeInteger(maxEvidenceItems) || maxEvidenceItems < 1 || maxEvidenceItems > MAX_EVIDENCE_ITEMS) {
+    throw new Error(`Civil AI evidence limit must be an integer from 1 to ${MAX_EVIDENCE_ITEMS}.`);
+  }
+
+  const snapshot = createWorkspaceEvidenceSnapshot(workspace);
+  const capabilities = capabilityRegistry.list().slice(0, MAX_CAPABILITIES).map(capability => ({
+    id: capability.id,
+    version: capability.version,
+    label: boundedText(capability.label, 200),
+    formulations: [...capability.formulations],
+    idealization: capability.idealization,
+    requiredModelFields: [...capability.requiredModelFields],
+    limitations: capability.limitations.slice(0, 30).map(value => boundedText(value, 500)),
+    solverAdapters: capability.solverAdapters.map(adapter => ({
+      id: adapter.id,
+      maturity: adapter.maturity,
+      formulations: [...adapter.formulations],
+      numericalSolvers: [...adapter.numericalSolvers],
+    })),
+  }));
+
+  const evidence: CivilAIEvidenceSummary[] = [];
+  for (const item of snapshot.items) {
+    if (item.kind === "text") {
+      const text = item.sourceItem.text.trim();
+      if (text) evidence.push({
+        id: `input:${item.sourceItem.id}`,
+        kind: "source-text",
+        summary: `User-entered canvas text: ${boundedText(text)}`,
+        entityIds: [],
+      });
+    } else {
+      evidence.push({
+        id: `input-stroke:${item.sourceItem.id}`,
+        kind: "uninterpreted-drawing-stroke",
+        summary: `${item.sourceItem.erased ? "Erased " : ""}pen stroke with ${item.sourceItem.points.length} points; geometry and engineering meaning have not been inferred.`,
+        entityIds: [],
+      });
+    }
+  }
+
+  let recognition: NonNullable<CivilAIContext["recognition"]> = {
+    status: recognitionResult === undefined ? "not-provided" : "invalid",
+    confirmedCount: 0,
+    needsReviewCount: 0,
+    proposedCount: 0,
+    rejectedCount: 0,
+  };
+
+  if (recognitionResult !== undefined) {
+    const inspection = inspectRecognitionResultSetForSource(recognitionResult, workspace);
+    recognition = {
+      status: inspection.status === "current" ? "current"
+        : inspection.status === "stale-revision" ? "stale-revision"
+          : inspection.status === "foreign-workspace" ? "foreign-workspace" : "invalid",
+      ...(inspection.status === "current" && isRecognitionResultSetCurrent(recognitionResult, workspace)
+        ? {
+            resultSetId: recognitionResult.id,
+            engine: boundedText(`${recognitionResult.engine.provider}/${recognitionResult.engine.model}@${recognitionResult.engine.version} (${recognitionResult.engine.method})`, 300),
+          }
+        : {}),
+      confirmedCount: 0,
+      needsReviewCount: 0,
+      proposedCount: 0,
+      rejectedCount: 0,
+    };
+
+    if (inspection.status === "current" && isRecognitionResultSetCurrent(recognitionResult, workspace)) {
+      const currentResult = recognitionResult as RecognitionResultSet;
+      for (const hypothesis of currentResult.hypotheses) {
+        if (hypothesis.reviewState === "confirmed") recognition.confirmedCount += 1;
+        else if (hypothesis.reviewState === "needs_review") recognition.needsReviewCount += 1;
+        else if (hypothesis.reviewState === "proposed") recognition.proposedCount += 1;
+        else recognition.rejectedCount += 1;
+
+        if (hypothesis.reviewState === "rejected") continue;
+        const isConfirmed = hypothesis.reviewState === "confirmed";
+        evidence.push({
+          id: `recognition:${hypothesis.id}`,
+          kind: isConfirmed ? `confirmed-recognition:${hypothesis.kind}` : `unconfirmed-recognition:${hypothesis.kind}`,
+          summary: `${isConfirmed ? "USER-CONFIRMED recognition" : "NOT CONFIRMED; do not treat as an engineering fact"}: ${summarizeRecognitionValue(hypothesis.value)} Confidence=${hypothesis.confidence} (${hypothesis.confidenceCalibration}).`,
+          entityIds: recognitionEntityIds(hypothesis),
+        });
+      }
+    }
+  }
+
+  const omittedEvidenceCount = Math.max(0, evidence.length - maxEvidenceItems);
+  const boundedEvidence = evidence.slice(0, maxEvidenceItems);
+  const model = engineeringModel;
+  let engineeringModelContext: CivilAIContext["engineeringModel"];
+  if (model) {
+    const codecs = options.codecRegistry ?? new EngineeringCodecRegistry();
+    const validationIssues = codecs.validate(model, createSemanticValidatorRegistry());
+    engineeringModelContext = {
+      id: model.id,
+      revisionId: model.revision.id,
+      status: model.status,
+      entities: modelEntities(model),
+      validation: {
+        status: validationIssues.length === 0 ? "valid" : "invalid",
+        issueCount: validationIssues.length,
+        issues: summarizeValidationIssues(validationIssues),
+      },
+    };
+  }
+
+  if (options.solverResult) {
+    if (!model) throw new Error("A solver result cannot be attached without its engineering model.");
+    if (options.solverResult.envelope.modelId !== model.id
+      || options.solverResult.modelRevisionId !== model.revision.id) {
+      throw new Error("Solver result does not match the exact engineering model revision supplied to Civil AI.");
+    }
+  }
+
+  const context: CivilAIContext = {
+    ...(options.projectId ? { projectId: options.projectId } : {}),
+    workspace: {
+      id: snapshot.workspaceId,
+      inputRevisionId: snapshot.inputRevisionId,
+      schemaVersion: snapshot.workspaceSchemaVersion,
+      evidenceCoverage: {
+        textItemCount: snapshot.items.filter(item => item.kind === "text").length,
+        strokeItemCount: snapshot.items.filter(item => item.kind === "stroke").length,
+        omittedSymbolCount: snapshot.omittedItems.filter(item => item.kind === "symbol").length,
+        omittedAssetPlacementCount: snapshot.omittedItems.filter(item => item.kind === "asset-placement").length,
+        sourceAssetCount: snapshot.sourceAssets.length,
+        omittedEvidenceCount,
+        sourceImageBytesIncluded: false,
+        rawStrokeCoordinatesIncluded: false,
+      },
+    },
+    recognition,
+    ...(engineeringModelContext ? { engineeringModel: engineeringModelContext } : {}),
+    ...(options.classification
+      ? { classification: summarizeClassification(options.classification, new Set(boundedEvidence.map(item => item.id))) }
+      : {}),
+    evidence: boundedEvidence,
+    capabilities,
+    ...(options.solverResult
+      ? { analysisResult: summarizeSolverResult(options.solverResult.envelope, options.solverResult.modelRevisionId) }
+      : {}),
+  };
+
+  return context;
+}
