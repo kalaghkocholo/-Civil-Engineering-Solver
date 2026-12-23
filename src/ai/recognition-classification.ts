@@ -57,11 +57,11 @@ function segmentsIntersect(a: Point, b: Point, c: Point, d: Point, areaTolerance
   const o2 = orientation(a, b, d);
   const o3 = orientation(c, d, a);
   const o4 = orientation(c, d, b);
-  const proper = ((o1 > tolerance && o2 < -tolerance) || (o1 < -tolerance && o2 > tolerance))
-    && ((o3 > tolerance && o4 < -tolerance) || (o3 < -tolerance && o4 > tolerance));
+  const proper = ((o1 > areaTolerance && o2 < -areaTolerance) || (o1 < -areaTolerance && o2 > areaTolerance))
+    && ((o3 > areaTolerance && o4 < -areaTolerance) || (o3 < -areaTolerance && o4 > areaTolerance));
   if (proper) return true;
   const onSegment = (p: Point, q: Point, r: Point) =>
-    Math.abs(orientation(p, q, r)) <= tolerance
+    Math.abs(orientation(p, q, r)) <= areaTolerance
     && r.x >= Math.min(p.x, q.x) - lengthTolerance && r.x <= Math.max(p.x, q.x) + lengthTolerance
     && r.y >= Math.min(p.y, q.y) - lengthTolerance && r.y <= Math.max(p.y, q.y) + lengthTolerance;
   return onSegment(a, b, c) || onSegment(a, b, d) || onSegment(c, d, a) || onSegment(c, d, b);
