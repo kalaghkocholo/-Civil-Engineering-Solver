@@ -9,6 +9,7 @@ import type {
   CivilAIContext,
   CivilAIEvidenceSummary,
 } from "./intelligence-core";
+import { prepareCivilText } from "./multilingual-text";
 import {
   createWorkspaceEvidenceSnapshot,
 } from "../input/workspace-evidence-snapshot";
@@ -47,16 +48,19 @@ function boundedText(value: string, max = MAX_TEXT_LENGTH): string {
 
 function summarizeRecognitionValue(value: RecognitionValue): string {
   switch (value.kind) {
-    case "text": return `Recognized text: ${boundedText(value.text)}`;
-    case "number": return `Recognized number: ${value.value}${value.unit ? ` ${boundedText(value.unit, 40)}` : ""}`;
+    case "text": {
+      const prepared = prepareCivilText(value.text);
+      return `Recognized text (original): ${boundedText(prepared.rawText)}${prepared.normalizedText !== prepared.rawText ? `; analysis-normalized: ${boundedText(prepared.normalizedText)}` : ""}`;
+    }
+    case "number": return `Recognized number: ${value.value}${value.unit ? ` ${boundedText(prepareCivilText(value.unit).normalizedText, 40)}` : ""}`;
     case "formula": return `Recognized formula (LaTeX): ${boundedText(value.latex)}`;
     case "point": return "Recognized 2D canvas point; raw pixel/logical coordinates withheld.";
     case "line": return `Recognized line with ${value.points.length} canvas points; raw coordinates withheld.`;
     case "shape": return `Recognized ${value.shape} shape with ${value.points.length} canvas points; raw coordinates withheld.`;
     case "symbol": return `Recognized symbol: ${boundedText(value.symbol, 120)}.`;
     case "table": return `Recognized table with ${value.rows.length} rows; table cell contents are not copied into this first context slice.`;
-    case "graph": return `Recognized graph: ${boundedText(value.description)}`;
-    case "relationship": return `Recognized relationship: ${boundedText(value.relation, 200)}`;
+    case "graph": return `Recognized graph: ${boundedText(prepareCivilText(value.description).normalizedText)}`;
+    case "relationship": return `Recognized relationship: ${boundedText(prepareCivilText(value.relation).normalizedText, 200)}`;
     case "unknown": return `Unclassified recognition: ${boundedText(value.description ?? "No description supplied.")}`;
   }
 }
@@ -201,7 +205,10 @@ export function buildCivilAIContext(options: BuildCivilAIContextOptions): CivilA
       if (text) evidence.push({
         id: `input:${item.sourceItem.id}`,
         kind: "source-text",
-        summary: `User-entered canvas text: ${boundedText(text)}`,
+        summary: (() => {
+          const prepared = prepareCivilText(text);
+          return `User-entered canvas text (original): ${boundedText(prepared.rawText)}${prepared.normalizedText !== prepared.rawText ? `; analysis-normalized: ${boundedText(prepared.normalizedText)}` : ""}`;
+        })(),
         entityIds: [],
       });
     } else {
