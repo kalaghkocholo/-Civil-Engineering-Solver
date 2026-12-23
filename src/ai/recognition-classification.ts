@@ -39,6 +39,10 @@ export function deriveEngineeringFactsFromRecognition(
     if (/\b(cst|three[ -]node(?:d)?\s+triangle)\b|سه\s*گرهی|مثلثی/.test(text)) add("mesh-detail", "three-corner-regions");
     if (/\b(q4|four[ -]node(?:d)?\s+quad(?:rilateral)?)\b|چهار\s*گرهی|چهارضلعی/.test(text)) add("mesh-detail", "four-corner-regions");
     if (/\b(q8|eight[ -]node(?:d)?\s+quad(?:rilateral)?)\b|هشت\s*گرهی/.test(text)) add("mesh-detail", "corner-and-edge-points");
+    if (/\\b(continuum|plane\\s+stress|plane\\s+strain)\\b|محیط\\s*پیوسته|تنش\\s*صفحه[‌\\s]*ای|کرنش\\s*صفحه[‌\\s]*ای/.test(text)
+      && !facts.some(fact => fact.id === id && fact.kind === "mesh-detail")) {
+      add("mesh-detail", "continuum-discretization-unspecified");
+    }
   }
   return facts;
 }
