@@ -66,6 +66,16 @@ const recognition = (source = workspace()) => ({
       evidence: [{ kind: "canvas-item" as const, itemId: "text-load" }],
       createdAt: "2026-12-23T10:02:02.000Z",
     },
+    {
+      id: "hypothesis-table",
+      kind: "table" as const,
+      value: { kind: "table" as const, rows: [["Node", "Fx (kN)"], ["A", "۱۲٫۵"], ["B", "20"]] },
+      confidence: 0.98,
+      confidenceCalibration: "uncalibrated" as const,
+      reviewState: "confirmed" as const,
+      evidence: [{ kind: "canvas-item" as const, itemId: "text-load" }],
+      createdAt: "2026-12-23T10:02:03.000Z",
+    },
   ],
 });
 
@@ -99,6 +109,10 @@ describe("Civil AI context builder", () => {
       .toBe("confirmed-recognition:text");
     expect(context.evidence.find(item => item.id === "recognition:hypothesis-support")?.summary)
       .toContain("NOT CONFIRMED");
+    const tableEvidence = context.evidence.find(item => item.id === "recognition:hypothesis-table");
+    expect(tableEvidence?.summary).toContain("Fx (kN)");
+    expect(tableEvidence?.summary).toContain("۱۲٫۵");
+    expect(tableEvidence?.summary).toContain("analysis: 12.5");
     expect(JSON.stringify(context)).not.toContain("123.45");
     expect(JSON.stringify(context)).not.toContain("678.9");
     expect(source.items[1].kind === "stroke" && source.items[1].points[0].x).toBe(123.45);
