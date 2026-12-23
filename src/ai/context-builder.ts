@@ -58,8 +58,33 @@ function summarizeRecognitionValue(value: RecognitionValue): string {
     case "line": return `Recognized line with ${value.points.length} canvas points; raw coordinates withheld.`;
     case "shape": return `Recognized ${value.shape} shape with ${value.points.length} canvas points; raw coordinates withheld.`;
     case "symbol": return `Recognized symbol: ${boundedText(value.symbol, 120)}.`;
-    case "table": return `Recognized table with ${value.rows.length} rows; table cell contents are not copied into this first context slice.`;
-    case "graph": return `Recognized graph: ${boundedText(prepareCivilText(value.description).normalizedText)}`;
+    case "table": {
+      const rowLimit = 8;
+      const columnLimit = 8;
+      const rows = value.rows.slice(0, rowLimit).map(row =>
+        row.slice(0, columnLimit).map(cell => {
+          const prepared = prepareCivilText(cell);
+          return prepared.normalizedText === prepared.rawText
+            ? boundedText(prepared.rawText, 80)
+            : `${boundedText(prepared.rawText, 40)} [analysis: ${boundedText(prepared.normalizedText, 40)}]`;
+        }).join(" | "),
+      );
+      const omittedRows = Math.max(0, value.rows.length - rowLimit);
+      const omittedCells = value.rows.slice(0, rowLimit)
+        .reduce((count, row) => count + Math.max(0, row.length - columnLimit), 0);
+      const summary = `Recognized table (${value.rows.length} rows): ${rows.join(" ; ")}`;
+      const omissions = omittedRows || omittedCells
+        ? ` [omitted rows=${omittedRows}, cells=${omittedCells}]`
+        : "";
+      return boundedText(summary + omissions);
+    }
+    case "graph": {
+      const points = value.data?.slice(0, 20).map(point =>
+        `(${String(point.x)}, ${String(point.y)})`,
+      ) ?? [];
+      const omitted = Math.max(0, (value.data?.length ?? 0) - points.length);
+      return boundedText(`Recognized graph: ${prepareCivilText(value.description).rawText}${points.length ? `; data: ${points.join(", ")}` : ""}${omitted ? `; omitted data points=${omitted}` : ""}`);
+    }
     case "relationship": return `Recognized relationship: ${boundedText(prepareCivilText(value.relation).normalizedText, 200)}`;
     case "unknown": return `Unclassified recognition: ${boundedText(value.description ?? "No description supplied.")}`;
   }
