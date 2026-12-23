@@ -292,7 +292,7 @@ function validateProviderResponse(
         || candidate.summary.length > 1_000 || candidate.changeDescription.length > 4_000
         || !isStringArray(candidate.affectedEntityIds, 100)
         || candidate.affectedEntityIds.some(id => !allowedEntities.has(id))) {
-        throw new Error("Model-change proposal is malformed or references unknown entities.");
+        throw new Error("Model-change proposal is malformed or targets an entity outside the current engineering model.");
       }
       return {
         kind: "propose-model-change",
