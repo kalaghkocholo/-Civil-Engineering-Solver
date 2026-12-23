@@ -40,7 +40,7 @@ export type CivilSpatialTargetResolution =
   | { readonly status: "resolved"; readonly target: CivilCanvasTarget; readonly revisionChanged: boolean;
       readonly itemIds: readonly string[]; readonly bounds: CanvasBounds; readonly canvasPoint: ViewportPoint;
       readonly screenPoint: ViewportPoint; readonly geometryQuality: "exact" | "approximate" }
-  | { readonly status: "foreign-workspace" | "missing-item" | "missing-group" | "invalid-anchor" };
+  | { readonly status: "foreign-workspace" | "missing-item" | "missing-group" | "invalid-anchor" | "invalid-geometry" };
 
 const isFinite = (value: number): boolean => Number.isFinite(value);
 
@@ -82,7 +82,8 @@ function itemBounds(item: InputCanvasItem): { bounds: CanvasBounds; quality: "ex
     return bounds ? { bounds, quality: "exact" } : null;
   }
   if (item.kind === "symbol" || item.kind === "asset-placement") {
-    const bounds = rotatedRectangleBounds(item.position, item.size, item.rotationDeg);
+    const center = { x: item.position.x + item.size.width / 2, y: item.position.y + item.size.height / 2 };
+    const bounds = rotatedRectangleBounds(center, item.size, item.rotationDeg);
     return bounds ? { bounds, quality: "exact" } : null;
   }
   const fontSize = item.fontSize ?? 18;
@@ -111,22 +112,27 @@ function resolveEntityGeometry(
   entity: CivilCanvasTarget["entity"],
 ): { itemIds: string[]; bounds: CanvasBounds; quality: "exact" | "approximate" } | null {
   const itemById = new Map(document.items.map(item => [item.id, item]));
-  const itemIds = entity.kind === "item"
-    ? (itemById.has(entity.id) ? [entity.id] : [])
-    : document.schemaVersion === 2
-      ? document.groupMemberships.filter(membership => membership.groupId === entity.id)
-        .map(membership => membership.itemId).filter(id => itemById.has(id))
-      : [];
-  if (!itemIds.length) return null;
-  const geometries = itemIds.map(id => itemBounds(itemById.get(id)!)).filter(
-    (geometry): geometry is { bounds: CanvasBounds; quality: "exact" | "approximate" } => geometry !== null,
-  );
-  const bounds = unionBounds(geometries.map(geometry => geometry.bounds));
+  let itemIds: string[];
+  if (entity.kind === "item") {
+    itemIds = itemById.has(entity.id) ? [entity.id] : [];
+  } else {
+    if (document.schemaVersion !== 2 || !document.groups.some(group => group.id === entity.id)) return null;
+    itemIds = document.groupMemberships.filter(membership => membership.groupId === entity.id)
+      .map(membership => membership.itemId);
+    if (!itemIds.length || new Set(itemIds).size !== itemIds.length) return null;
+  }
+  if (!itemIds.length || itemIds.some(id => !itemById.has(id))) return null;
+  const geometries = itemIds.map(id => itemBounds(itemById.get(id)!));
+  // A group is an atomic target: never point to a partial group when one
+  // member is missing or has invalid geometry.
+  if (geometries.some((geometry) => geometry === null)) return null;
+  const validGeometries = geometries as Array<{ bounds: CanvasBounds; quality: "exact" | "approximate" }>;
+  const bounds = unionBounds(validGeometries.map(geometry => geometry.bounds));
   if (!bounds) return null;
   return {
     itemIds,
     bounds,
-    quality: geometries.every(geometry => geometry.quality === "exact") ? "exact" : "approximate",
+    quality: validGeometries.every(geometry => geometry.quality === "exact") ? "exact" : "approximate",
   };
 }
 
@@ -136,7 +142,7 @@ export function createCivilCanvasTarget(
   entity: CivilCanvasTarget["entity"],
   anchor: SpatialAnchor = { u: 0.5, v: 0.5 },
 ): CivilCanvasTarget | null {
-  if (![anchor.u, anchor.v].every(isFinite) || anchor.u < 0 || anchor.u > 1 || anchor.v < 0 || anchor.v > 1) {
+  if (!entity.id.trim() || ![anchor.u, anchor.v].every(isFinite) || anchor.u < 0 || anchor.u > 1 || anchor.v < 0 || anchor.v > 1) {
     return null;
   }
   if (!resolveEntityGeometry(document, entity)) return null;
@@ -160,7 +166,13 @@ export function resolveCivilCanvasTarget(
     return { status: "invalid-anchor" };
   }
   const geometry = resolveEntityGeometry(document, target.entity);
-  if (!geometry) return { status: target.entity.kind === "item" ? "missing-item" : "missing-group" };
+  if (!geometry) {
+    if (target.entity.kind === "item") {
+      return { status: document.items.some(item => item.id === target.entity.id) ? "invalid-geometry" : "missing-item" };
+    }
+    const groupExists = document.schemaVersion === 2 && document.groups.some(group => group.id === target.entity.id);
+    return { status: groupExists ? "invalid-geometry" : "missing-group" };
+  }
   const canvasPoint = {
     x: geometry.bounds.minX + (geometry.bounds.maxX - geometry.bounds.minX) * target.anchor.u,
     y: geometry.bounds.minY + (geometry.bounds.maxY - geometry.bounds.minY) * target.anchor.v,
