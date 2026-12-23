@@ -70,7 +70,55 @@ describe("Civil AI spatial interaction", () => {
     expect(result.status).toBe("resolved");
     if (result.status !== "resolved") return;
     expect(result.itemIds).toEqual(["beam-1", "support-1"]);
-    expect(result.bounds).toEqual({ minX: 4, minY: 20, maxX: 110, maxY: 36 });
+    expect(result.bounds).toEqual({ minX: 10, minY: 20, maxX: 110, maxY: 42 });
+  });
+
+  it("uses top-left item positions and rotated centers for symbols and assets", () => {
+    const document = workspace();
+    const symbolTarget = createCivilCanvasTarget(document, { kind: "item", id: "support-1" }, { u: 0, v: 0 })!;
+    const symbol = resolveCivilCanvasTarget(document, symbolTarget, { zoom: 1, pan: { x: 0, y: 0 } });
+    expect(symbol.status).toBe("resolved");
+    if (symbol.status === "resolved") expect(symbol.canvasPoint).toEqual({ x: 10, y: 30 });
+
+    const withAsset = {
+      ...document,
+      items: [...document.items, {
+        id: "asset-1", sequence: 3, createdAt, kind: "asset-placement" as const,
+        assetId: "image-1", position: { x: 100, y: 200 }, size: { width: 20, height: 10 }, rotationDeg: 90,
+      }],
+    };
+    const assetTarget = createCivilCanvasTarget(withAsset, { kind: "item", id: "asset-1" })!;
+    const asset = resolveCivilCanvasTarget(withAsset, assetTarget, { zoom: 1, pan: { x: 0, y: 0 } });
+    expect(asset.status).toBe("resolved");
+    if (asset.status === "resolved") {
+      expect(asset.bounds).toEqual({ minX: 105, minY: 195, maxX: 115, maxY: 215 });
+      expect(asset.canvasPoint).toEqual({ x: 110, y: 205 });
+    }
+  });
+
+  it("fails closed when a group is missing, incomplete, or contains invalid geometry", () => {
+    const v2 = migrateInputWorkspaceV1ToV2(workspace(), { revisionId: "revision-2", updatedAt: createdAt });
+    const base = { ...v2, groups: [{ id: "group-1", createdAt }],
+      groupMemberships: [{ id: "membership-1", groupId: "group-1", itemId: "beam-1", createdAt }] };
+    expect(createCivilCanvasTarget(base, { kind: "group", id: "missing-group" })).toBeNull();
+
+    const incomplete = { ...base, groupMemberships: [
+      ...base.groupMemberships,
+      { id: "membership-2", groupId: "group-1", itemId: "deleted-item", createdAt },
+    ] };
+    expect(createCivilCanvasTarget(incomplete, { kind: "group", id: "group-1" })).toBeNull();
+
+    const invalid = { ...base, items: base.items.map(item => item.id === "beam-1" && item.kind === "stroke"
+      ? { ...item, points: [] } : item) };
+    expect(createCivilCanvasTarget(invalid, { kind: "group", id: "group-1" })).toBeNull();
+  });
+
+  it("distinguishes invalid geometry from a deleted item", () => {
+    const document = workspace();
+    const invalid = { ...document, items: document.items.map(item => item.id === "support-1" && item.kind === "symbol"
+      ? { ...item, size: { width: 0, height: 12 } } : item) };
+    const target = createCivilCanvasTarget(document, { kind: "item", id: "support-1" })!;
+    expect(resolveCivilCanvasTarget(invalid, target, { zoom: 1, pan: { x: 0, y: 0 } }).status).toBe("invalid-geometry");
   });
 
   it("marks text bounds as approximate and does not mutate document data", () => {
