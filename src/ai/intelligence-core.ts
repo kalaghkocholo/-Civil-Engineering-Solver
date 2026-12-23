@@ -54,6 +54,7 @@ export type CivilAIContext = {
       readonly omittedSymbolCount: number;
       readonly omittedAssetPlacementCount: number;
       readonly sourceAssetCount: number;
+      readonly omittedEvidenceCount?: number;
       readonly sourceImageBytesIncluded: false;
       readonly rawStrokeCoordinatesIncluded: false;
     };
@@ -224,7 +225,8 @@ function validateContext(context: CivilAIContext): void {
   if (context.workspace?.evidenceCoverage) {
     const coverage = context.workspace.evidenceCoverage;
     if ([coverage.textItemCount, coverage.strokeItemCount, coverage.omittedSymbolCount,
-      coverage.omittedAssetPlacementCount, coverage.sourceAssetCount].some(value =>
+      coverage.omittedAssetPlacementCount, coverage.sourceAssetCount,
+      coverage.omittedEvidenceCount ?? 0].some(value =>
       !Number.isSafeInteger(value) || value < 0)
       || coverage.sourceImageBytesIncluded !== false || coverage.rawStrokeCoordinatesIncluded !== false) {
       throw new Error("Civil AI workspace evidence coverage is malformed or over-inclusive.");
