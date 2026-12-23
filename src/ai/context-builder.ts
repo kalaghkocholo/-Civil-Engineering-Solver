@@ -125,6 +125,7 @@ function summarizeSolverResult(
     `stress-values=${result?.stresses?.length ?? 0}`,
     `strain-values=${result?.strains?.length ?? 0}`,
     `diagnostics=${envelope.diagnostics.length}`,
+    `result-payload=${result ? "present" : "absent"}`, 
   ];
   if (diagnostic) {
     details.push(
@@ -173,7 +174,11 @@ export function buildCivilAIContext(options: BuildCivilAIContextOptions): CivilA
   }
 
   const snapshot = createWorkspaceEvidenceSnapshot(workspace);
-  const capabilities = capabilityRegistry.list().slice(0, MAX_CAPABILITIES).map(capability => ({
+  const registeredCapabilities = capabilityRegistry.list();
+  if (registeredCapabilities.length > MAX_CAPABILITIES) {
+    throw new Error(`Civil AI capability limit exceeded: ${registeredCapabilities.length} registered, maximum ${MAX_CAPABILITIES}.`);
+  }
+  const capabilities = registeredCapabilities.map(capability => ({
     id: capability.id,
     version: capability.version,
     label: boundedText(capability.label, 200),
@@ -272,6 +277,8 @@ export function buildCivilAIContext(options: BuildCivilAIContextOptions): CivilA
       revisionId: model.revision.id,
       status: model.status,
       entities: modelEntities(model),
+      omittedEntityCount: Math.max(0, model.points.length + model.geometries.length + model.materials.length
+        + model.loads.length + model.constraints.length - MAX_MODEL_ENTITIES),
       validation: {
         status: validationIssues.length === 0 ? "valid" : "invalid",
         issueCount: validationIssues.length,
