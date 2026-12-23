@@ -95,6 +95,17 @@ describe("explicit recognition to engineering classification", () => {
     expect(classifyEngineeringProblem(facts, createBuiltInCapabilityRegistry()).status).toBe("insufficient-information");
   });
 
+  it("rejects a member group containing a disconnected extra member", () => {
+    const facts = deriveEngineeringFactsFromRecognition([
+      hypothesis("dimension", "2D"),
+      line("a", { x: 0, y: 0 }, { x: 1, y: 0 }),
+      line("b", { x: 1, y: 0 }, { x: 1, y: 1 }),
+      line("c", { x: 3, y: 0 }, { x: 4, y: 0 }),
+      relation("members", "truss-member", ["a", "b", "c"]),
+    ]);
+    expect(classifyEngineeringProblem(facts, createBuiltInCapabilityRegistry()).status).toBe("insufficient-information");
+  });
+
   it("recognizes a reviewed three-node CST element from a valid polygon", () => {
     const facts = deriveEngineeringFactsFromRecognition([
       hypothesis("dimension", "2D"),

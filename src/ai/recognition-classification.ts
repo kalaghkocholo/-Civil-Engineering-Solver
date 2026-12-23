@@ -116,12 +116,29 @@ function connectedMemberNetwork(lines: readonly Point[][]): boolean {
     return index;
   };
   const endpoints = lines.map(([a, b]) => [clusterOf(a), clusterOf(b)]);
-  const degree = new Map<number, number>();
+  const uniqueMembers = new Set(endpoints.map(([a, b]) => a < b ? `${a}:${b}` : `${b}:${a}`));
+  if (uniqueMembers.size !== endpoints.length) return false;
+
+  const adjacency = new Map<number, Set<number>>();
   for (const [a, b] of endpoints) {
-    degree.set(a, (degree.get(a) ?? 0) + 1);
-    degree.set(b, (degree.get(b) ?? 0) + 1);
+    if (!adjacency.has(a)) adjacency.set(a, new Set());
+    if (!adjacency.has(b)) adjacency.set(b, new Set());
+    adjacency.get(a)!.add(b);
+    adjacency.get(b)!.add(a);
   }
-  return [...degree.values()].some(value => value >= 2);
+  if (![...adjacency.values()].some(neighbors => neighbors.size >= 2)) return false;
+
+  const visited = new Set<number>();
+  const pending = [endpoints[0][0]];
+  while (pending.length) {
+    const node = pending.pop()!;
+    if (visited.has(node)) continue;
+    visited.add(node);
+    for (const neighbor of adjacency.get(node) ?? []) {
+      if (!visited.has(neighbor)) pending.push(neighbor);
+    }
+  }
+  return visited.size === clusters.length;
 }
 
 /**
