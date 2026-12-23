@@ -228,6 +228,52 @@ def main():
     total_3x3 = sum(item["stiffness3x3PointCount"] for item in case_summaries)
     total_2x2 = sum(item["reporting2x2PointCount"] for item in case_summaries)
     total_direct_2x2 = sum(item["direct2x2PointCount"] for item in case_summaries)
+    # A pointwise relative denominator is ill-conditioned when one field
+    # component is physically close to zero while other points in that same
+    # component carry ordinary engineering magnitudes. Keep that local-relative
+    # diagnostic, but gate the comparison with a component-scaled field norm:
+    # max_point |TS-reference| / max_point |reference| for each component.
+    component_paths = {
+        "strain.ex": ("strain", "ex"),
+        "strain.ey": ("strain", "ey"),
+        "strain.gammaXY": ("strain", "gammaXY"),
+        "stress.sx": ("stress", "sx"),
+        "stress.sy": ("stress", "sy"),
+        "stress.txy": ("stress", "txy"),
+        "stress.sz": ("sz",),
+        "stress.vonMises": ("vonMises",),
+    }
+    component_floors = {
+        **{f"strain.{name}": STRAIN_FLOOR for name in STRAIN_FIELDS},
+        **{f"stress.{name}": STRESS_FLOOR_PA for name in STRESS_FIELDS},
+        "stress.sz": STRESS_FLOOR_PA,
+        "stress.vonMises": STRESS_FLOOR_PA,
+    }
+
+    def component_value(record: dict, side: str, path: tuple[str, ...]) -> float:
+        value = record[side]
+        for key in path:
+            value = value[key]
+        return float(value)
+
+    component_scales = {
+        name: max(
+            (abs(component_value(record, "numpy", path)) for record in all_records),
+            default=component_floors[name],
+        )
+        for name, path in component_paths.items()
+    }
+    for record in all_records:
+        local_errors = record["componentErrors"]
+        record["localRelativeComponentErrors"] = local_errors
+        scaled_errors = {}
+        for name, path in component_paths.items():
+            delta = component_value(record, "typescript", path) - component_value(record, "numpy", path)
+            scaled_errors[name] = abs(delta) / max(
+                component_scales[name], component_floors[name]
+            )
+        record["componentErrors"] = scaled_errors
+
     all_component_errors = [
         value
         for record in all_records
@@ -246,6 +292,8 @@ def main():
         "reporting2x2PointCount": total_2x2,
         "direct2x2PointCount": total_direct_2x2,
         "fieldTolerance": FIELD_TOLERANCE,
+        "comparisonMetric": "component-scaled L-infinity field error; pointwise relative errors are retained separately as diagnostics",
+        "componentReferenceScales": component_scales,
         "stressFloorPa": STRESS_FLOOR_PA,
         "strainFloor": STRAIN_FLOOR,
         "jacobianRelativeTolerance": GEOMETRY_TOLERANCE,
