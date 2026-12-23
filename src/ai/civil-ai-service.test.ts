@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createBuiltInCapabilityRegistry } from "../engineering/capabilities";
 import type { InputWorkspaceDocument } from "../input/schema";
 import { CivilAIService } from "./civil-ai-service";
-import type { CivilAIProvider } from "./intelligence-core";
+import type { CivilAIProvider, CivilAIProviderRequest } from "./intelligence-core";
 
 const createWorkspace = (): InputWorkspaceDocument => ({
   format: "CIVIL_INPUT_WORKSPACE",
@@ -26,7 +26,7 @@ const createWorkspace = (): InputWorkspaceDocument => ({
   }],
 });
 
-const localProvider = (complete: ReturnType<typeof vi.fn>): CivilAIProvider => ({
+const localProvider = (complete: CivilAIProvider["complete"]): CivilAIProvider => ({
   capabilities: {
     providerId: "civil-test-local",
     providerVersion: "1",
@@ -40,7 +40,7 @@ const localProvider = (complete: ReturnType<typeof vi.fn>): CivilAIProvider => (
 describe("CivilAIService", () => {
   it("builds current Civil context and returns a revision-bound response", async () => {
     const source = createWorkspace();
-    const complete = vi.fn(async request => {
+    const complete = vi.fn(async (request: CivilAIProviderRequest): Promise<unknown> => {
       expect(request.context.workspace).toMatchObject({
         id: "service-workspace",
         inputRevisionId: "service-revision-7",
@@ -82,7 +82,7 @@ describe("CivilAIService", () => {
   });
 
   it("does not call a remote provider without explicit consent", async () => {
-    const complete = vi.fn();
+    const complete = vi.fn(async (_request: CivilAIProviderRequest): Promise<unknown> => ({}));
     const provider: CivilAIProvider = {
       capabilities: {
         providerId: "civil-test-remote",
