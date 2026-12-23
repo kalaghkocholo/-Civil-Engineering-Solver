@@ -237,11 +237,15 @@ export function buildCivilAIContext(options: BuildCivilAIContextOptions): CivilA
 
     if (inspection.status === "current" && isRecognitionResultSetCurrent(recognitionResult, workspace)) {
       const currentResult = recognitionResult as RecognitionResultSet;
+      let confirmedCount = 0;
+      let needsReviewCount = 0;
+      let proposedCount = 0;
+      let rejectedCount = 0;
       for (const hypothesis of currentResult.hypotheses) {
-        if (hypothesis.reviewState === "confirmed") recognition.confirmedCount += 1;
-        else if (hypothesis.reviewState === "needs_review") recognition.needsReviewCount += 1;
-        else if (hypothesis.reviewState === "proposed") recognition.proposedCount += 1;
-        else recognition.rejectedCount += 1;
+        if (hypothesis.reviewState === "confirmed") confirmedCount += 1;
+        else if (hypothesis.reviewState === "needs_review") needsReviewCount += 1;
+        else if (hypothesis.reviewState === "proposed") proposedCount += 1;
+        else rejectedCount += 1;
 
         if (hypothesis.reviewState === "rejected") continue;
         const isConfirmed = hypothesis.reviewState === "confirmed";
@@ -252,6 +256,7 @@ export function buildCivilAIContext(options: BuildCivilAIContextOptions): CivilA
           entityIds: recognitionEntityIds(hypothesis),
         });
       }
+      recognition = { ...recognition, confirmedCount, needsReviewCount, proposedCount, rejectedCount };
     }
   }
 
