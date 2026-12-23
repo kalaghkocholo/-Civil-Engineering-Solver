@@ -54,7 +54,7 @@ export function classifyEngineeringProblem(facts: readonly EngineeringEvidenceFa
   const missing = [
     !idealization ? "whether the structure behaves as connected slender members or as a deformable filled region" : "",
     !dimension ? "whether the problem is two-dimensional or three-dimensional" : "",
-    idealization === "deformable-filled-region" && candidates.length === 0 && !confirmed.some(f => f.kind === "mesh-detail")
+    idealization === "deformable-filled-region" && confirmed.some(f => f.kind === "mesh-detail" && f.value === "continuum-discretization-unspecified")
       ? "which continuum discretization is established (CST, Q4, or Q8)" : "",
   ].filter(Boolean);
   if (missing.length) return { status: "insufficient-information", candidates: [], missingInformation: missing, clarificationRequirements: missing.map(value => `Please clarify ${value}.`) };
