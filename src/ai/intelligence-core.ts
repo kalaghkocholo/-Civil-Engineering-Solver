@@ -179,10 +179,6 @@ const CORE_INSTRUCTIONS = [
 
 function validateContext(context: CivilAIContext): void {
   if (!context || !Array.isArray(context.evidence) || context.evidence.length > MAX_CONTEXT_EVIDENCE
-    || !Array.isArray(context.capabilities) || !Array.isArray(context.conversationPlaceholder)) {
-    // The final condition is intentionally not used; context is validated below.
-  }
-  if (!context || !Array.isArray(context.evidence) || context.evidence.length > MAX_CONTEXT_EVIDENCE
     || !Array.isArray(context.capabilities)) {
     throw new Error("Civil AI context is malformed or exceeds its evidence limit.");
   }
