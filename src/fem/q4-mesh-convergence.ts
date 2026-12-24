@@ -1,6 +1,7 @@
 import type { Node2D, PlaneStressQ4Model } from "../domain/model";
 import { q4ShapeFunctionDerivatives, q4ShapeFunctions, evaluateQ4ElementStateAtNaturalPoint } from "./q4-element";
 import { computeQ4EAS5ElementMatrices, evaluateQ4EAS5StateAtNaturalPoint } from "./q4-eas5";
+import { computeQ4PianSumiharaElementMatrices, evaluateQ4PianSumiharaStateAtNaturalPoint } from "./q4-pian-sumihara";
 import type { Q4ElementFormulation } from "./plane-stress-q4";
 import { solveQ4_2DSparse } from "./plane-stress-q4-sparse";
 import type { CSTFormulation } from "./plane-stress-cst";
@@ -211,7 +212,12 @@ function sampleProbe(
         points, computeQ4EAS5ElementMatrices(points, material, formulation), dofs, material,
         localXi, localEta, formulation
       )
-      : evaluateQ4ElementStateAtNaturalPoint(points,material,dofs,localXi,localEta,formulation);
+      : elementFormulation === "pian-sumihara"
+        ? evaluateQ4PianSumiharaStateAtNaturalPoint(
+          points, computeQ4PianSumiharaElementMatrices(points, material, formulation), dofs, material,
+          localXi, localEta, formulation
+        )
+        : evaluateQ4ElementStateAtNaturalPoint(points,material,dofs,localXi,localEta,formulation);
     candidates.push({elementId:element.id,xi:localXi,eta:localEta,vonMises:state.vonMises});
   }
   if(!candidates.length) throw new Error("Q4 stress probe is not contained in any element; check for mesh gaps or an invalid probe coordinate.");
