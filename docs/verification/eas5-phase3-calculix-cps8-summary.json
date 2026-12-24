@@ -72,7 +72,7 @@
       "divisions": 64,
       "directPointShearMPa": -28.231173011864712,
       "directPointErrorPercent": 4.948598557117894,
-      "relativeForceImbalance": 7.890107739309093e-12,
+      "relativeForceImbalance": 7.890107739309772e-12,
       "reducedSystemResidual": 5.787611935548093e-11
     }
   ],
