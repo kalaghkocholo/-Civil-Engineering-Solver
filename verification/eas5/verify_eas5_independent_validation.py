@@ -385,7 +385,7 @@ def evaluate_geometry(name: str, nodes: np.ndarray, ts_case: dict | None = None)
             "translationInvariance": all(row["passed"] for row in translation_results),
             "geometricScaleInvariance": all(row["passed"] for row in scale_results),
             "typescriptMatrixMatchesIndependentNumPy": numpy_matrix_error <= TOLERANCES["typescriptMatrixRelative"],
-            "typescriptTransformedFieldsVerified": field_validation is None or field_validation["passed"],
+            "typescriptTransformedFieldsVerified": None if field_validation is None else field_validation["passed"],
             "mutationDetected": mutated_rbm_error > TOLERANCES["mutationDetectionRelative"],
         }
         cases[formulation] = {
@@ -409,7 +409,7 @@ def evaluate_geometry(name: str, nodes: np.ndarray, ts_case: dict | None = None)
                 "detectionThreshold": TOLERANCES["mutationDetectionRelative"],
             },
             "checks": checks,
-            "passed": all(checks.values()),
+            "passed": all(value is not False for value in checks.values()),
         }
     return {"geometry": name, "cases": cases, "passed": all(row["passed"] for row in cases.values())}
 
