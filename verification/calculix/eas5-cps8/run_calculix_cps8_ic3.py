@@ -292,10 +292,6 @@ def main() -> None:
         raise RuntimeError(f"Matched {matched_points} of {len(expected_points)} expected Gauss points.")
 
     applied_x = applied_y = applied_moment = 0.0
-    for line in deck.splitlines():
-        # Nodal load records are already encoded in the generated deck; compute
-        # their resultant independently from the model's consistent edge load.
-        pass
     model = reference["model"]
     edge_nodes = ((0, 1, 4), (1, 2, 5), (2, 3, 6), (3, 0, 7))
     nodal_loads: dict[str, list[float]] = {}
