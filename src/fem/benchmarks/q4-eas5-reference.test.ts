@@ -79,9 +79,6 @@ describe("Q4 EAS5 independent element reference export", () => {
       })) as Quad;
       const translationOffsets = [[1e6, -2e6], [-3e6, 1.5e6]] as const;
       const coordinateScales = [1e-2, 1e2] as const;
-      const sampleFields = (nodes: Quad, u: typeof displacement) => gauss3.flatMap(xi => gauss3.map(eta =>
-        evaluateQ4EAS5StateAtNaturalPoint(nodes, matrices, u, material, xi, eta, formulation)
-      ));
       const rotations = [17, 31, 67, 123].map(degrees => {
         const angle = degrees * Math.PI / 180;
         const c = Math.cos(angle), s = Math.sin(angle);
@@ -116,6 +113,8 @@ describe("Q4 EAS5 independent element reference export", () => {
       });
       const mutatedStiffness = matrices.stiffness.map(row => [...row]);
       mutatedStiffness[0][0] *= 1.01;
+      const mutatedFields = stiffnessSamples.map(sample => structuredClone(sample));
+      mutatedFields[0].strain.ex *= 1.01;
       const finiteValues = [
         ...matrices.D.flat(),
         ...matrices.stiffness.flat(),
@@ -136,7 +135,7 @@ describe("Q4 EAS5 independent element reference export", () => {
         D: matrices.D,
         stiffness: matrices.stiffness,
         transformedStiffness: { rotations, translations, scales },
-        negativeControl: { mutation: "K[0,0] multiplied by 1.01", stiffness: mutatedStiffness },
+        negativeControl: { mutation: "K[0,0] multiplied by 1.01", stiffness: mutatedStiffness, fieldMutation: "first sample strain.ex multiplied by 1.01", fields: mutatedFields },
         internalH: matrices.internalH,
         couplingR: matrices.couplingR,
         diagnostics,
