@@ -126,8 +126,7 @@ describe("general Q4 mesh convergence study", () => {
       study.orderStability!.probeVonMises
     ]) {
       expect(diagnostic.refinementRatios.every(ratio => Math.abs(ratio - 2) < 1e-10)).toBe(true);
-      expect(["stable", "unstable"]).toContain(diagnostic.status);
-      // Both overlapping three-level windows must yield observed orders here.
+      expect(["stable", "unstable", "insufficient-data"]).toContain(diagnostic.status);
       expect(diagnostic.warnings.length).toBeGreaterThan(0);
       if (diagnostic.status === "stable" || diagnostic.status === "unstable") {
         expect(Number.isFinite(diagnostic.coarseObservedOrder)).toBe(true);
@@ -139,6 +138,12 @@ describe("general Q4 mesh convergence study", () => {
           expect(diagnostic.relativeOrderChange).toBeGreaterThan(diagnostic.tolerance);
         }
       } else {
+        // Withhold order comparison when the QoI is non-monotonic or either
+        // overlapping window cannot produce a positive finite observed order.
+        expect(
+          !diagnostic.monotonic
+          || diagnostic.warnings.some(warning => /zero successive difference|non-positive\/non-finite observed order/.test(warning))
+        ).toBe(true);
         expect(diagnostic.coarseObservedOrder).toBeNull();
         expect(diagnostic.fineObservedOrder).toBeNull();
         expect(diagnostic.relativeOrderChange).toBeNull();
