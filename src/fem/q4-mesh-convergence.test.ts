@@ -28,7 +28,7 @@ describe("EAS5 multi-element constant-strain patch", () => {
         width: 2, height: 1, divisionsX: 2, divisionsY: 2, materialId: material.id
       }, [material]);
       const nodes: Node2D[] = base.nodes.map(node =>
-        node.id === "N1_1" ? { ...node, x: node.x + 0.12, y: node.y - 0.08 } : node
+        node.id === "N5" ? { ...node, x: node.x + 0.12, y: node.y - 0.08 } : node
       );
       const affine = (node: Node2D) => ({
         ux: 1e-3 + 2e-4 * node.x + 3e-4 * node.y,
@@ -43,7 +43,7 @@ describe("EAS5 multi-element constant-strain patch", () => {
       });
       const model: PlaneStressQ4Model = { ...base, nodes, supports };
       const result = solveQ4_2DSparse(model, formulation, { elementFormulation: "eas5" });
-      const center = nodes.find(node => node.id === "N1_1")!;
+      const center = nodes.find(node => node.id === "N5")!;
       const expectedCenter = affine(center);
       expect(result.displacement[center.id].ux).toBeCloseTo(expectedCenter.ux, 10);
       expect(result.displacement[center.id].uy).toBeCloseTo(expectedCenter.uy, 10);
