@@ -3,6 +3,7 @@ import unittest
 import numpy as np
 
 from verify_eas5_independent_validation import GEOMETRIES, TS_CASE_IDS, build_report
+from verify_eas5_element_reference import compatible_point, center_engineering_transform
 
 
 class IndependentEAS5ValidationTests(unittest.TestCase):
@@ -23,6 +24,20 @@ class IndependentEAS5ValidationTests(unittest.TestCase):
                 self.assertEqual(len(result["translationCases"]), 2)
                 self.assertEqual(len(result["scaleCases"]), 2)
                 self.assertGreater(result["mutation"]["mutatedRigidModeRelativeResidual"], 1e-6)
+
+    def test_independent_reference_mapping_is_stable_under_large_translation(self):
+        nodes = GEOMETRIES["distorted_convex"]
+        for offset in (np.array([1.0e6, -2.0e6]), np.array([-3.0e6, 1.5e6])):
+            moved = nodes + offset
+            for xi, eta in ((-0.7745966692414834, -0.7745966692414834), (0.0, 0.0), (0.7745966692414834, 0.7745966692414834)):
+                det_base, b_base = compatible_point(nodes, xi, eta)
+                det_moved, b_moved = compatible_point(moved, xi, eta)
+                self.assertAlmostEqual(det_moved, det_base, delta=1e-9 * abs(det_base))
+                np.testing.assert_allclose(b_moved, b_base, rtol=2e-9, atol=2e-10)
+            det0_base, f0_base = center_engineering_transform(nodes)
+            det0_moved, f0_moved = center_engineering_transform(moved)
+            self.assertAlmostEqual(det0_moved, det0_base, delta=1e-9 * abs(det0_base))
+            np.testing.assert_allclose(f0_moved, f0_base, rtol=2e-9, atol=2e-10)
 
     def test_typescript_matrix_input_fails_closed(self):
         with self.assertRaisesRegex(ValueError, "must not be empty"):
