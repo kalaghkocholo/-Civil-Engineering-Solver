@@ -153,10 +153,9 @@ def _assert_close(actual: np.ndarray, expected: np.ndarray, *, rtol: float, atol
     return float(np.max(ratios))
 
 
-def _numpy_sample_error_combined(samples, nodes, formulation: str, displacement: np.ndarray) -> float:
+def _numpy_sample_vectors(samples, nodes, formulation: str, displacement: np.ndarray) -> list[np.ndarray]:
     local = independent_element(nodes, MATERIAL, formulation, displacement)
-    ratios = []
-    absolute_tolerances = np.array([1e-12, 1e-12, 1e-12, 1e-3, 1e-3, 1e-3, 1e-3, 1e-3])
+    vectors = []
     for sample in samples:
         expected = evaluate_state(
             nodes, local["D"], local["detJ0"], local["f0"], local["H"], local["R"],
@@ -166,11 +165,21 @@ def _numpy_sample_error_combined(samples, nodes, formulation: str, displacement:
             "strain": expected["strain"], "stress": expected["stress"],
             "vonMises": expected["vonMises"]
         }
-        ratios.append(_assert_close(
-            _sample_vector(sample), _sample_vector(expected_sample),
+        vectors.append(_sample_vector(expected_sample))
+    return vectors
+
+
+def _numpy_sample_error_combined(samples, nodes, formulation: str, displacement: np.ndarray) -> float:
+    absolute_tolerances = np.array([1e-12, 1e-12, 1e-12, 1e-3, 1e-3, 1e-3, 1e-3, 1e-3])
+    expected_vectors = _numpy_sample_vectors(samples, nodes, formulation, displacement)
+    ratios = [
+        _assert_close(
+            _sample_vector(sample), expected,
             rtol=1e-8, atol=absolute_tolerances,
             label="TypeScript recovered field versus independent NumPy"
-        ))
+        )
+        for sample, expected in zip(samples, expected_vectors)
+    ]
     return max(ratios)
 
 
@@ -243,10 +252,23 @@ def validate_transformed_fields(ts_case: dict, nodes: np.ndarray, formulation: s
         numpy_errors[f"translation-{dx}-{dy}"] = _numpy_sample_error_combined(
             row["fields"], moved_nodes, formulation, u
         )
-        for base_sample, moved_sample in zip(base, row["fields"]):
+        base_numpy = _numpy_sample_vectors(base, nodes, formulation, u)
+        moved_numpy = _numpy_sample_vectors(row["fields"], moved_nodes, formulation, u)
+        field_atol = np.array([1e-12] * 3 + [1e-3] * 5)
+        for index, (base_sample, moved_sample) in enumerate(zip(base, row["fields"])):
+            # Large coordinate offsets introduce finite-precision cancellation in
+            # both independent implementations. Compare the TypeScript drift to
+            # the independently measured NumPy drift, with the propagated
+            # two-sample TS-vs-NumPy error budget (not an arbitrary wider limit).
+            base_reference, moved_reference = base_numpy[index], moved_numpy[index]
+            propagated_atol = 2.0 * field_atol + 1e-8 * (
+                np.abs(base_reference) + np.abs(moved_reference)
+            )
             translation_errors.append(_assert_close(
-                _sample_vector(moved_sample), _sample_vector(base_sample),
-                rtol=2e-8, atol=np.array([1e-12] * 3 + [1e-3] * 5), label=f"{ts_case['id']} translation invariance"
+                _sample_vector(moved_sample) - _sample_vector(base_sample),
+                moved_reference - base_reference,
+                rtol=0.0, atol=propagated_atol,
+                label=f"{ts_case['id']} translation drift versus independent NumPy"
             ))
 
     scale_errors = []
@@ -490,7 +512,7 @@ def build_report(typescript_cases: list[dict] | None = None) -> dict:
             "baseStiffnessEigenanalysis": "typescript-exported matrices" if ts_map else "Python reference only",
             "rotationStiffnessAndEnergy": "typescript-exported transformed matrices" if ts_map else "Python reference only",
             "translationAndScaleStiffness": "typescript-exported transformed matrices" if ts_map else "Python reference only",
-            "translationAndScaleRecoveredFields": "Python reference only",
+            "translationAndScaleRecoveredFields": "TypeScript-exported transformed fields checked against independent NumPy" if ts_map else "Python reference only",
             "negativeControl": "mutation of TypeScript-exported matrix" if ts_map else "mutation of Python reference only",
         },
         "tolerances": TOLERANCES,
