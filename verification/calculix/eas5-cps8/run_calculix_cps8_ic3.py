@@ -409,7 +409,12 @@ def main() -> None:
             "count": len(comparisons),
             "maximumNormalizedDifference": max_normalized,
             "maximumPhysicalGaussMappingErrorM": max_xy_mapping_error,
-            "fields": ["all nodal displacements", "support reactions", "mid-plane 3x3 Gauss stress", "mid-plane 3x3 Gauss strain"]
+            "strainGaussPoints": matched_points,
+            "interiorStressGaussPoints": stress_matched_points,
+            "interiorStressXRangeM": [stress_x_min, stress_x_max],
+            "excludedBoundaryElementColumns": boundary_exclusion_elements,
+            "maximumMidplaneSzzToInPlaneStressRatio": max_szz_ratio,
+            "fields": ["all nodal displacements", "support reactions", "all mid-plane 3x3 Gauss strains (E12 converted to engineering gamma)", "interior-only mid-plane 3x3 Gauss in-plane stresses"]
         },
         "equilibrium": {
             "appliedForceN": [applied_x, applied_y],
@@ -433,7 +438,7 @@ def main() -> None:
         "limitations": [
             "The CPS8 cross-engine comparison verifies the independent Q8/CPS8 reference implementation, not a direct external implementation of EAS5.",
             "CPS8 is internally expanded to C3D20; the measured mid-plane SZZ is not identically zero. Stress equivalence is therefore restricted to interior columns and does not qualify boundary stress recovery.",
-            "CalculiX E12 is tensor shear strain; it is multiplied by two before comparison with Civil's engineering gammaXY."
+            "CalculiX E12 is tensor shear strain; it is multiplied by two before comparison with Civil's engineering gammaXY.",
             "EAS5 is assessed against the P07 IC3 published point-stress target and the independently cross-checked Q8 solution; this is benchmark-specific evidence.",
             "The B point is on a fully fixed boundary; EAS5 one-sided physical-point stresses and the two-sided average remain explicitly reported by the TypeScript benchmark.",
             "No experimental validation or universal EAS5 qualification is claimed."
