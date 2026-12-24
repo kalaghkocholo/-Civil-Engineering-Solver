@@ -48,7 +48,10 @@ describe("EAS5 multi-element constant-strain patch", () => {
       expect(result.displacement[center.id].ux).toBeCloseTo(expectedCenter.ux, 10);
       expect(result.displacement[center.id].uy).toBeCloseTo(expectedCenter.uy, 10);
       expect(result.solver.relativeResidual).toBeLessThanOrEqual(1e-9);
-      expect(result.forceBalance.resultant).toBeLessThan(1e-7);
+      const reactionScale = Object.values(result.reactions).reduce(
+        (sum, reaction) => sum + Math.abs(reaction.rx) + Math.abs(reaction.ry), 0
+      );
+      expect(result.forceBalance.resultant / Math.max(1, reactionScale)).toBeLessThan(1e-8);
 
       const nodeById = new Map(nodes.map(node => [node.id, node]));
       const expectedStrain = { ex: 2e-4, ey: 4e-4, gammaXY: 2e-4 };
