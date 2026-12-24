@@ -139,6 +139,11 @@ def evaluate_state(nodes, d, det_j0, f0, h, r, u, material, formulation, xi, eta
 
 
 def independent_element(nodes, material, formulation, displacement):
+    # det(J) is affine over the parent square for a bilinear Q4 map. Validate
+    # every corner so a fold between interior quadrature points is rejected.
+    for xi in (-1.0, 1.0):
+        for eta in (-1.0, 1.0):
+            compatible_point(nodes, xi, eta)
     thickness = float(material["thickness"])
     d = constitutive(material, formulation)
     det_j0, f0 = center_engineering_transform(nodes)

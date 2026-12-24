@@ -211,6 +211,7 @@ describe("EAS5 mesh convergence against independent OpenSeesPy FourNodeQuad", ()
       expect(eas5.strainEnergy).toBeGreaterThan(0);
       expect(standard.displacement).toHaveLength(model.nodes.length);
       expect(eas5.displacement).toHaveLength(model.nodes.length);
+      expect(Math.hypot(...eas5.displacement.flatMap(item => [item.ux, item.uy]))).toBeGreaterThan(0);
       expect(standard.reactions).toHaveLength(model.supports.length);
       expect(eas5.reactions).toHaveLength(model.supports.length);
 

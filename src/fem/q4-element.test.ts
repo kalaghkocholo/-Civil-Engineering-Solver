@@ -31,6 +31,20 @@ describe("Bilinear Q4 quadrilateral element", () => {
     }
   });
 
+  it("rejects a concave element whose corner Jacobian is non-positive", () => {
+    const concave: [Node2D, Node2D, Node2D, Node2D] = [
+      { id: "A", x: 0, y: 0 }, { id: "B", x: 2, y: 0 },
+      { id: "C", x: 2, y: 2 }, { id: "D", x: 1, y: 0.8 }
+    ];
+    expect(() => computeQ4ElementMatrices(concave, material)).toThrow(/Jacobian/);
+  });
+
+  it("rejects non-finite TypeScript displacement data", () => {
+    const matrices = computeQ4ElementMatrices(nodes, material);
+    expect(() => recoverQ4ElementState(matrices, [NaN, 0, 0, 0, 0, 0, 0, 0], material))
+      .toThrow(/finite/);
+  });
+
   it("has zero internal force for rigid translations", () => {
     const matrices = computeQ4ElementMatrices(nodes, material);
     const displacement = [0.012, -0.004, 0.012, -0.004, 0.012, -0.004, 0.012, -0.004];

@@ -8,6 +8,7 @@ import {
   evaluateQ4EAS5StateAtNaturalPoint,
   recoverQ4EAS5ElementState
 } from "../q4-eas5";
+import { computeQ4ElementMatrices } from "../q4-element";
 
 type Quad = [Node2D, Node2D, Node2D, Node2D];
 
@@ -32,6 +33,23 @@ const geometries: Array<{ id: string; nodes: Quad }> = [
 const gauss3 = [-Math.sqrt(3 / 5), 0, Math.sqrt(3 / 5)];
 
 describe("Q4 EAS5 independent element reference export", () => {
+  it("rejects the concave corner-Jacobian regression through Q4 and EAS5 entry points", () => {
+    const concave: Quad = [
+      { id: "A", x: 0, y: 0 }, { id: "B", x: 2, y: 0 },
+      { id: "C", x: 2, y: 2 }, { id: "D", x: 1, y: 0.8 }
+    ];
+    expect(() => computeQ4ElementMatrices(concave, material)).toThrow(/Jacobian/);
+    expect(() => computeQ4EAS5ElementMatrices(concave, material)).toThrow(/Jacobian/);
+  });
+
+  it("rejects non-finite displacement data at the EAS5 state entry point", () => {
+    const rectangle = geometries[0].nodes;
+    const matrices = computeQ4EAS5ElementMatrices(rectangle, material);
+    expect(() => evaluateQ4EAS5StateAtNaturalPoint(
+      rectangle, matrices, [NaN, 0, 0, 0, 0, 0, 0, 0], material, 0, 0
+    )).toThrow(/finite/);
+  });
+
   it("emits deterministic local matrices and 2x2/3x3 stress samples", () => {
     const cases = [];
     for (const geometry of geometries) for (const formulation of ["plane-stress", "plane-strain"] as const) {
