@@ -142,9 +142,15 @@ def _assert_close(actual: np.ndarray, expected: np.ndarray, *, rtol: float, atol
         raise ValueError(f"{label}: malformed or non-finite field vector")
     error = np.abs(actual - expected)
     allowed = atol + rtol * np.abs(expected)
+    ratios = error / np.maximum(allowed, np.finfo(float).tiny)
     if np.any(error > allowed):
-        raise ValueError(f"{label}: field mismatch exceeds combined absolute/relative tolerance")
-    return float(np.max(error / np.maximum(allowed, np.finfo(float).tiny)))
+        index = int(np.argmax(ratios))
+        raise ValueError(
+            f"{label}: component[{index}] mismatch; actual={actual[index]:.17g}, "
+            f"expected={expected[index]:.17g}, absError={error[index]:.6g}, "
+            f"allowed={allowed[index]:.6g}, toleranceRatio={ratios[index]:.6g}"
+        )
+    return float(np.max(ratios))
 
 
 def _numpy_sample_error_combined(samples, nodes, formulation: str, displacement: np.ndarray) -> float:
