@@ -236,7 +236,8 @@ def main() -> None:
             raise RuntimeError(f"CalculiX output missing displacement for node {tag}.")
         # CalculiX CPS8's internal 3D realization and native 2D Q8 differ
         # slightly in the displacement field (observed max relative delta
-        # about 0.13%); retain a fixed micrometre-scale floor near zero.
+        # about 0.13%); the 1e-10 m absolute floor protects near-zero
+        # components, while the 0.2% relative tolerance governs the measured field.
         compare(f"node {row['entityId']} ux (m)", actual["x"], float(row["ux"]), 1e-10, 2e-3, comparisons)
         compare(f"node {row['entityId']} uy (m)", actual["y"], float(row["uy"]), 1e-10, 2e-3, comparisons)
 
