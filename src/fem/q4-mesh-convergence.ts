@@ -1,5 +1,7 @@
 import type { Node2D, PlaneStressQ4Model } from "../domain/model";
 import { q4ShapeFunctionDerivatives, q4ShapeFunctions, evaluateQ4ElementStateAtNaturalPoint } from "./q4-element";
+import { computeQ4EAS5ElementMatrices, evaluateQ4EAS5StateAtNaturalPoint } from "./q4-eas5";
+import type { Q4ElementFormulation } from "./plane-stress-q4";
 import { solveQ4_2DSparse } from "./plane-stress-q4-sparse";
 import type { CSTFormulation } from "./plane-stress-cst";
 import { assessQ4ConvergenceIndex, assessQ4ObservedOrderStability, type Q4ConvergenceIndexResult, type Q4ObservedOrderStabilityResult } from "./q4-convergence-index";
@@ -8,6 +10,8 @@ export type Q4ConvergenceLevelInput = { label: string; model: PlaneStressQ4Model
 export type Q4ConvergenceOptions = {
   probe: { x: number; y: number };
   formulation?: CSTFormulation;
+  /** Explicit element formulation used for every mesh level; defaults to standard Q4. */
+  elementFormulation?: Q4ElementFormulation;
   tolerance?: number;
 };
 export type Q4ConvergenceRow = {
@@ -36,6 +40,7 @@ export type Q4ConvergenceChange = {
 export type Q4MeshConvergenceStudy = {
   probe: { x: number; y: number };
   formulation: CSTFormulation;
+  elementFormulation: Q4ElementFormulation;
   rows: Q4ConvergenceRow[];
   changes: Q4ConvergenceChange[];
   orderStability: { maximumDisplacement: Q4ObservedOrderStabilityResult; probeVonMises: Q4ObservedOrderStabilityResult } | null;
@@ -158,7 +163,8 @@ function sampleProbe(
   model: PlaneStressQ4Model,
   result: ReturnType<typeof solveQ4_2DSparse>,
   probe: {x:number;y:number},
-  formulation: CSTFormulation
+  formulation: CSTFormulation,
+  elementFormulation: Q4ElementFormulation
 ) {
   const nodes = new Map(model.nodes.map(node => [node.id, node]));
   const materials = new Map(model.materials.map(material => [material.id, material]));
@@ -199,8 +205,14 @@ function sampleProbe(
     }
     if(!converged||xi < -1-1e-9||xi > 1+1e-9||eta < -1-1e-9||eta > 1+1e-9) continue;
     const dofs=element.nodes.flatMap(id=>[result.displacement[id].ux,result.displacement[id].uy]) as [number,number,number,number,number,number,number,number];
-    const state=evaluateQ4ElementStateAtNaturalPoint(points,material,dofs,xi,eta,formulation);
-    candidates.push({elementId:element.id,xi:Math.max(-1,Math.min(1,xi)),eta:Math.max(-1,Math.min(1,eta)),vonMises:state.vonMises});
+    const localXi=Math.max(-1,Math.min(1,xi)), localEta=Math.max(-1,Math.min(1,eta));
+    const state = elementFormulation === "eas5"
+      ? evaluateQ4EAS5StateAtNaturalPoint(
+        points, computeQ4EAS5ElementMatrices(points, material, formulation), dofs, material,
+        localXi, localEta, formulation
+      )
+      : evaluateQ4ElementStateAtNaturalPoint(points,material,dofs,localXi,localEta,formulation);
+    candidates.push({elementId:element.id,xi:localXi,eta:localEta,vonMises:state.vonMises});
   }
   if(!candidates.length) throw new Error("Q4 stress probe is not contained in any element; check for mesh gaps or an invalid probe coordinate.");
   if(candidates.length>1) throw new Error("Q4 stress probe lies on a shared element boundary and has discontinuous element stress. Move the probe into one element or request an explicit averaging/recovery method.");
@@ -224,6 +236,10 @@ export function runQ4MeshConvergenceStudy(
   }
   const formulation = options.formulation ?? "plane-stress";
   if (formulation !== "plane-stress" && formulation !== "plane-strain") throw new Error("Unsupported Q4 convergence formulation.");
+  const elementFormulation = options.elementFormulation ?? "standard";
+  if (elementFormulation !== "standard" && elementFormulation !== "pian-sumihara" && elementFormulation !== "eas5") {
+    throw new Error("Unsupported Q4 convergence element formulation.");
+  }
   const tolerance = options.tolerance ?? 1e-9;
   if (!Number.isFinite(tolerance) || tolerance <= 0 || tolerance >= 1) throw new Error("Q4 convergence solver tolerance must be between zero and one.");
   const labels = new Set<string>();
@@ -249,7 +265,7 @@ export function runQ4MeshConvergenceStudy(
     const materials = JSON.stringify([...model.materials].sort((a,b)=>a.id.localeCompare(b.id)));
     const supports = supportSignature(model);
     const applied = appliedResultant(model);
-    const result = solveQ4_2DSparse(model, formulation, { tolerance });
+    const result = solveQ4_2DSparse(model, formulation, { tolerance, elementFormulation });
     const area = Object.values(result.elements).reduce((sum, element) => sum + element.area, 0);
     if (reference) {
       if (!Object.keys(bounds).every(key => close(bounds[key as keyof typeof bounds], reference!.bounds[key as keyof typeof bounds]))) {
@@ -269,7 +285,7 @@ export function runQ4MeshConvergenceStudy(
         throw new Error("Q4 convergence levels must increase both node and element counts.");
       }
     }
-    const probe = sampleProbe(model, result, options.probe, formulation);
+    const probe = sampleProbe(model, result, options.probe, formulation, elementFormulation);
     const reactionX = Object.values(result.reactions).reduce((sum, reaction) => sum + reaction.rx, 0);
     const reactionY = Object.values(result.reactions).reduce((sum, reaction) => sum + reaction.ry, 0);
     const reactionResultant = Math.hypot(reactionX, reactionY);
@@ -323,7 +339,7 @@ export function runQ4MeshConvergenceStudy(
     )
   } : null;
   return {
-    probe: { ...options.probe }, formulation, rows, changes, convergenceIndex, orderStability,
-    note: "Only caller-supplied mesh levels are compared. Geometry bounds, total area, material definitions, support-line locations/prescribed values and resultant applied force are checked. Equal resultants do not prove identical load distributions or topology. Probe stress is evaluated directly at the requested physical coordinate by inverse isoparametric mapping. Points on shared element boundaries are rejected because Q4 element stresses are generally discontinuous there; no unrequested nodal averaging is applied. Relative changes are diagnostics, not proof of convergence, and need not decrease monotonically. For three or more levels, GCI-style indices use the finest three levels and h = sqrt(total area / element count), a global mean element-size proxy; they are withheld for nonuniform refinement ratios or non-monotonic responses. Four or more levels additionally compare observed order on the two finest overlapping three-level windows. This is a stability diagnostic, not proof of an asymptotic regime. All indices are conditional indicators, not guaranteed error bounds, and do not establish physical validity. The automatic structured refinement helper extends supports only on complete outer edges with uniform prescribed values; partial/interior supports remain nodal and varying values are not interpolated."
+    probe: { ...options.probe }, formulation, elementFormulation, rows, changes, convergenceIndex, orderStability,
+    note: `Element formulation: ${elementFormulation}. Only caller-supplied mesh levels are compared. Geometry bounds, total area, material definitions, support-line locations/prescribed values and resultant applied force are checked. Equal resultants do not prove identical load distributions or topology. Probe stress is evaluated directly at the requested physical coordinate by inverse isoparametric mapping. Points on shared element boundaries are rejected because Q4 element stresses are generally discontinuous there; no unrequested nodal averaging is applied. Relative changes are diagnostics, not proof of convergence, and need not decrease monotonically. For three or more levels, GCI-style indices use the finest three levels and h = sqrt(total area / element count), a global mean element-size proxy; they are withheld for nonuniform refinement ratios or non-monotonic responses. Four or more levels additionally compare observed order on the two finest overlapping three-level windows. This is a stability diagnostic, not proof of an asymptotic regime. All indices are conditional indicators, not guaranteed error bounds, and do not establish physical validity. The automatic structured refinement helper extends supports only on complete outer edges with uniform prescribed values; partial/interior supports remain nodal and varying values are not interpolated."
   };
 }
