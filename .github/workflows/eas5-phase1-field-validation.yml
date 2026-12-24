@@ -49,11 +49,15 @@ jobs:
         run: npm run typecheck
       - name: Production build
         run: npm run build
+      - name: Prepare verification artifacts
+        if: always()
+        run: |
+          mkdir -p artifacts
+          test ! -f /tmp/eas5-typescript-export.json || cp /tmp/eas5-typescript-export.json artifacts/
+          test ! -f verification/eas5/results/eas5-phase1-field-validation.json || cp verification/eas5/results/eas5-phase1-field-validation.json artifacts/
       - name: Upload verification evidence
         if: always()
-        uses: actions/upload-artifact@ea0c8b3cb2f3e4e9a1f2c6e7c6f4a8c0f1b3d5e7
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: eas5-phase1-field-validation
-          path: |
-            /tmp/eas5-typescript-export.json
-            verification/eas5/results/eas5-phase1-field-validation.json
+          path: artifacts/
