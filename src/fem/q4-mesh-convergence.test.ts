@@ -94,8 +94,9 @@ describe("general Q4 mesh convergence study", () => {
     ]) {
       expect(diagnostic.refinementRatios[0]).toBeCloseTo(2, 10);
       expect(diagnostic.refinementRatios[1]).toBeCloseTo(2, 10);
-      expect(["converged", "review", "insufficient-data", "not-converged"])
-        .toContain(diagnostic.status);
+      expect(["converged", "review"]).toContain(diagnostic.status);
+      // This regular four-level cantilever is a qualification case: it must
+      // produce a usable GCI estimate, not merely a well-formed withheld result.
       if (diagnostic.status === "converged" || diagnostic.status === "review") {
         expect(diagnostic.observedOrder).toBeGreaterThan(0);
         expect(Number.isFinite(diagnostic.extrapolatedValue)).toBe(true);
@@ -125,7 +126,8 @@ describe("general Q4 mesh convergence study", () => {
       study.orderStability!.probeVonMises
     ]) {
       expect(diagnostic.refinementRatios.every(ratio => Math.abs(ratio - 2) < 1e-10)).toBe(true);
-      expect(["stable", "unstable", "insufficient-data"]).toContain(diagnostic.status);
+      expect(["stable", "unstable"]).toContain(diagnostic.status);
+      // Both overlapping three-level windows must yield observed orders here.
       expect(diagnostic.warnings.length).toBeGreaterThan(0);
       if (diagnostic.status === "stable" || diagnostic.status === "unstable") {
         expect(Number.isFinite(diagnostic.coarseObservedOrder)).toBe(true);
