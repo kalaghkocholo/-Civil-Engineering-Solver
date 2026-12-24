@@ -457,7 +457,7 @@ def main() -> None:
             "CPS8 is internally expanded to C3D20; the measured mid-plane SZZ is not identically zero. Stress and strain equivalence are therefore restricted to interior columns and do not qualify boundary stress recovery.",
             "CPS8 nodal reaction distribution differs from native Q8 at individual support nodes; only global support force and moment resultants are compared.",
             "CalculiX E12 is tensor shear strain; it is multiplied by two before comparison with Civil's engineering gammaXY.",
-            "EAS5 is assessed against the P07 IC3 published point-stress target and the independently cross-checked Q8 solution; this is benchmark-specific evidence.",
+            "EAS5 is assessed against the P07 IC3 published point-stress target; Q8/CPS8 cross-engine evidence validates the shared fixture and response but is not used as a boundary-point stress reference.",
             "The B point is on a fully fixed boundary; EAS5 one-sided physical-point stresses and the two-sided average remain explicitly reported by the TypeScript benchmark.",
             "No experimental validation or universal EAS5 qualification is claimed."
         ]
