@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { createStructuredQ4Model } from "./mesh-generator";
 import { runQ4MeshConvergenceStudy } from "./q4-mesh-convergence";
 import type { PlaneStressQ4Model } from "../domain/model";
+import { solveQ4_2DSparse } from "./plane-stress-q4-sparse";
+import { computeQ4EAS5ElementMatrices, evaluateQ4EAS5StateAtNaturalPoint } from "./q4-eas5";
 
 function cantilever(divisionsX: number, divisionsY: number, totalForce = 1000): PlaneStressQ4Model {
   const material = { id: "Steel", E: 210e9, nu: 0.3, thickness: 0.01 };
@@ -18,6 +20,39 @@ function cantilever(divisionsX: number, divisionsY: number, totalForce = 1000): 
 }
 
 describe("general Q4 mesh convergence study", () => {
+  it("runs EAS5 mesh convergence and recovers the probe with the enhanced EAS5 field", () => {
+    const coarse = cantilever(2, 1);
+    const fine = cantilever(4, 2);
+    const study = runQ4MeshConvergenceStudy([
+      { label: "coarse", model: coarse },
+      { label: "fine", model: fine }
+    ], { probe: { x: 1.37, y: 0.43 }, elementFormulation: "eas5" });
+
+    expect(study.elementFormulation).toBe("eas5");
+    expect(study.rows).toHaveLength(2);
+    expect(study.rows.every(row => Number.isFinite(row.probeVonMises))).toBe(true);
+    expect(study.rows.every(row => row.relativeResidual <= 1e-9)).toBe(true);
+    expect(study.rows.every(row => row.relativeForceBalance < 1e-8)).toBe(true);
+    expect(study.note).toContain("Element formulation: eas5");
+
+    const result = solveQ4_2DSparse(fine, "plane-stress", { elementFormulation: "eas5" });
+    const row = study.rows[1];
+    const element = fine.elements.find(item => item.id === row.probeElementId)!;
+    const nodeById = new Map(fine.nodes.map(node => [node.id, node]));
+    const points = element.nodes.map(id => nodeById.get(id)!) as [
+      (typeof fine.nodes)[number], (typeof fine.nodes)[number],
+      (typeof fine.nodes)[number], (typeof fine.nodes)[number]
+    ];
+    const material = fine.materials.find(item => item.id === element.material)!;
+    const displacement = element.nodes.flatMap(id => [
+      result.displacement[id].ux, result.displacement[id].uy
+    ]) as [number, number, number, number, number, number, number, number];
+    const expected = evaluateQ4EAS5StateAtNaturalPoint(
+      points, computeQ4EAS5ElementMatrices(points, material, "plane-stress"),
+      displacement, material, row.probeNaturalXi, row.probeNaturalEta, "plane-stress"
+    );
+    expect(row.probeVonMises).toBeCloseTo(expected.vonMises, 7);
+  });
   it("compares supplied meshes while preserving geometry, material, supports and resultant loading", () => {
     const study = runQ4MeshConvergenceStudy([
       { label: "coarse", model: cantilever(4, 2) },
