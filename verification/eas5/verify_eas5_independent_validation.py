@@ -280,6 +280,7 @@ def evaluate_geometry(name: str, nodes: np.ndarray, ts_case: dict | None = None)
         positive_count = int(np.count_nonzero(normalized > positive_threshold))
         rbm_error = relative_residual(k, rigid_modes(nodes))
         numpy_matrix_error = relative_difference(k, k_numpy, floor=np.finfo(float).tiny)
+        field_validation = validate_transformed_fields(ts_case, nodes, formulation) if ts_case is not None else None
 
         rotation_results = []
         for degrees in ROTATION_ANGLES_DEGREES:
@@ -355,6 +356,7 @@ def evaluate_geometry(name: str, nodes: np.ndarray, ts_case: dict | None = None)
             "translationInvariance": all(row["passed"] for row in translation_results),
             "geometricScaleInvariance": all(row["passed"] for row in scale_results),
             "typescriptMatrixMatchesIndependentNumPy": numpy_matrix_error <= TOLERANCES["typescriptMatrixRelative"],
+            "typescriptTransformedFieldsVerified": field_validation is not None and field_validation["passed"],
             "mutationDetected": mutated_rbm_error > TOLERANCES["mutationDetectionRelative"],
         }
         cases[formulation] = {
@@ -371,6 +373,7 @@ def evaluate_geometry(name: str, nodes: np.ndarray, ts_case: dict | None = None)
             "rotationCases": rotation_results,
             "translationCases": translation_results,
             "scaleCases": scale_results,
+            "typescriptTransformedFieldValidation": field_validation,
             "mutation": {
                 "perturbation": "K[0,0] multiplied by 1.01",
                 "mutatedRigidModeRelativeResidual": mutated_rbm_error,
