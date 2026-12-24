@@ -39,7 +39,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y calculix-ccx
           command -v ccx
-          dpkg-query -W -f='CalculiX package version: [0m\u001b[32m${Version}\u001b[0m\n' calculix-ccx
+          dpkg-query -W calculix-ccx
       - name: Install application dependencies
         run: npm ci
       - name: Emit TypeScript Q8 and EAS5 reference data
