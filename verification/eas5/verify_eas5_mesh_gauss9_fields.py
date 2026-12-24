@@ -31,10 +31,35 @@ STRESS_FLOOR_PA = 1.0
 STRAIN_FLOOR = 1e-12
 FIELD_TOLERANCE = 1e-9
 GEOMETRY_TOLERANCE = 1e-12
+COMPONENT_FLOORS = {
+    **{f"strain.{name}": STRAIN_FLOOR for name in STRAIN_FIELDS},
+    **{f"stress.{name}": STRESS_FLOOR_PA for name in (*STRESS_FIELDS, "sz", "vonMises")},
+}
 
 
 def normalized_component_error(actual: float, reference: float, floor: float) -> float:
     return abs(float(actual) - float(reference)) / max(abs(float(reference)), floor)
+
+
+def reject_json_constant(value: str):
+    raise ValueError(f"Invalid JSON numeric constant: {value}")
+
+
+def parse_json_line(line: str) -> dict:
+    return json.loads(line, parse_constant=reject_json_constant)
+
+
+def validate_loaded_case(case: dict) -> None:
+    elements = case["elements"]
+    if not elements:
+        raise RuntimeError(f"{case.get('caseId', '<unknown>')} has no elements")
+    displacement_norm = math.sqrt(sum(
+        float(value) ** 2
+        for element in elements
+        for value in element["displacement"]
+    ))
+    if not math.isfinite(displacement_norm) or displacement_norm == 0.0:
+        raise RuntimeError(f"{case.get('caseId', '<unknown>')} has zero or non-finite loaded displacement data")
 
 
 def point_values(point: dict) -> dict:
@@ -42,21 +67,78 @@ def point_values(point: dict) -> dict:
         "determinantJ": float(point["determinantJ"]),
         "strain": {name: float(point["strain"][name]) for name in STRAIN_FIELDS},
         "stress": {name: float(point["stress"][name]) for name in STRESS_FIELDS},
-        "sz": float(point["stress"].get("sz", 0.0)),
-        "vonMises": float(point.get("vonMises", 0.0)),
+        "sz": float(point["stress"]["sz"]),
+        "vonMises": float(point["vonMises"]),
     }
+
+
+def component_value(point: dict, component: str) -> float:
+    group, name = component.split(".", 1)
+    if group == "strain":
+        return point["strain"][name]
+    if name == "sz":
+        return point["sz"]
+    if name == "vonMises":
+        return point["vonMises"]
+    return point["stress"][name]
+
+
+def component_reference_scales(records: list[dict]) -> dict[str, float]:
+    """Use one reference scale per component across every point in the dataset.
+
+    Each scale is max(the component floor, maximum absolute NumPy reference
+    value across all cases, elements, quadrature rules, and integration points).
+    """
+    if not records:
+        raise RuntimeError("Cannot compute component reference scales from an empty dataset")
+    scales = {}
+    for component, floor in COMPONENT_FLOORS.items():
+        reference_max = max(abs(component_value(record["numpy"], component)) for record in records)
+        scales[component] = max(floor, reference_max)
+    return scales
+
+
+def apply_component_scaled_errors(record: dict, scales: dict[str, float]) -> None:
+    record["componentErrors"] = {
+        component: abs(component_value(record["typescript"], component)
+                       - component_value(record["numpy"], component)) / scales[component]
+        for component in COMPONENT_FLOORS
+    }
+    record["maximumComponentScaledError"] = max(record["componentErrors"].values())
+
+
+def summarize_component_scaled_errors(records: list[dict]) -> dict:
+    if not records:
+        raise RuntimeError("Cannot summarize an empty comparison group")
+    by_component = {
+        component: max(record["componentErrors"][component] for record in records)
+        for component in COMPONENT_FLOORS
+    }
+    return {
+        "maximumComponentScaledError": max(by_component.values()),
+        "maximumComponentScaledErrorByComponent": by_component,
+    }
+
+
+def component_error_csv_values(record: dict) -> list[float]:
+    return [
+        record["maximumComponentScaledError"],
+        *[record["componentErrors"][component] for component in COMPONENT_FLOORS],
+        max(record["pointwiseRelativeErrors"].values()),
+        *[record["pointwiseRelativeErrors"][component] for component in COMPONENT_FLOORS],
+    ]
 
 
 def compare_point(ts: dict, reference: dict, quadrature: str, element_id: str):
     ts_value = point_values(ts)
     ref_value = point_values(reference)
-    if not all(math.isfinite(value) for group in (ts_value["strain"], ts_value["stress"]) for value in group.values()):
-        raise RuntimeError(f"Non-finite TypeScript field at {element_id}/{quadrature}")
     if not all(math.isfinite(value) for value in (
+        *ts_value["strain"].values(), *ts_value["stress"].values(),
+        *ref_value["strain"].values(), *ref_value["stress"].values(),
         ts_value["determinantJ"], ts_value["sz"], ts_value["vonMises"],
         ref_value["determinantJ"], ref_value["sz"], ref_value["vonMises"],
     )):
-        raise RuntimeError(f"Non-finite point state at {element_id}/{quadrature}")
+        raise RuntimeError(f"Non-finite TypeScript or NumPy field at {element_id}/{quadrature}")
     if ts_value["determinantJ"] <= 0.0 or ref_value["determinantJ"] <= 0.0:
         raise RuntimeError(f"Non-positive Jacobian at {element_id}/{quadrature}")
 
@@ -68,7 +150,7 @@ def compare_point(ts: dict, reference: dict, quadrature: str, element_id: str):
             f"Jacobian mismatch at {element_id}/{quadrature}: {geometry_error:.6e}"
         )
 
-    component_errors = {}
+    pointwise_relative_errors = {}
     deltas = {"strain": {}, "stress": {}}
     for group, fields, floor in (
         ("strain", STRAIN_FIELDS, STRAIN_FLOOR),
@@ -76,21 +158,15 @@ def compare_point(ts: dict, reference: dict, quadrature: str, element_id: str):
     ):
         for name in fields:
             delta = ts_value[group][name] - ref_value[group][name]
-            error = normalized_component_error(ts_value[group][name], ref_value[group][name], floor)
             deltas[group][name] = delta
-            component_errors[f"{group}.{name}"] = error
-    component_errors["stress.sz"] = normalized_component_error(
-        ts_value["sz"], ref_value["sz"], STRESS_FLOOR_PA
-    )
-    component_errors["stress.vonMises"] = normalized_component_error(
-        ts_value["vonMises"], ref_value["vonMises"], STRESS_FLOOR_PA
-    )
+            pointwise_relative_errors[f"{group}.{name}"] = abs(delta) / max(abs(ref_value[group][name]), 1e-300)
+    pointwise_relative_errors["stress.sz"] = abs(ts_value["sz"] - ref_value["sz"]) / max(abs(ref_value["sz"]), 1e-300)
+    pointwise_relative_errors["stress.vonMises"] = abs(ts_value["vonMises"] - ref_value["vonMises"]) / max(abs(ref_value["vonMises"]), 1e-300)
     return {
         "typescript": ts_value,
         "numpy": ref_value,
         "deltas": deltas,
-        "componentErrors": component_errors,
-        "maxNormalizedError": max(component_errors.values()),
+        "pointwiseRelativeErrors": pointwise_relative_errors,
         "jacobianRelativeError": geometry_error,
     }
 
@@ -126,7 +202,6 @@ def evaluate_element(element: dict, material: dict, gauss3: list, gauss2: list):
             raise RuntimeError(
                 f"{element['id']} {quadrature}: expected {len(expected_points)} points, got {len(ts_points)}"
             )
-        errors = []
         for index, ((xi, eta), ts_point) in enumerate(zip(expected_points, ts_points), start=1):
             if abs(float(ts_point["xi"]) - xi) > 1e-12 or abs(float(ts_point["eta"]) - eta) > 1e-12:
                 raise RuntimeError(
@@ -135,7 +210,6 @@ def evaluate_element(element: dict, material: dict, gauss3: list, gauss2: list):
                 )
             reference = expected_at(xi, eta)
             compared = compare_point(ts_point, reference, quadrature, element["id"])
-            errors.append(compared["componentErrors"])
             records.append({
                 "element": element["id"],
                 "quadrature": quadrature,
@@ -144,14 +218,7 @@ def evaluate_element(element: dict, material: dict, gauss3: list, gauss2: list):
                 "eta": eta,
                 **compared,
             })
-        names = sorted(errors[0])
-        summaries[quadrature] = {
-            "pointCount": len(errors),
-            "maxNormalizedErrorByComponent": {
-                name: max(item[name] for item in errors) for name in names
-            },
-            "maxNormalizedError": max(max(item.values()) for item in errors),
-        }
+        summaries[quadrature] = {"pointCount": len(ts_points)}
     return records, summaries
 
 
@@ -163,7 +230,7 @@ def main():
     args = parser.parse_args()
 
     cases = [
-        json.loads(line)
+        parse_json_line(line)
         for line in args.typescript_jsonl.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
@@ -173,13 +240,14 @@ def main():
         "regular-16x8": 128, "distorted-16x8": 128,
         "regular-32x16": 512, "distorted-32x16": 512,
     }
-    if len(cases) != len(expected_specs):
-        raise RuntimeError(f"Expected 8 mesh cases, received {len(cases)}")
+    case_ids = [case["caseId"] for case in cases]
+    if len(case_ids) != len(expected_specs) or set(case_ids) != set(expected_specs) or len(set(case_ids)) != len(case_ids):
+        raise RuntimeError(f"Expected exactly one of each of the 8 declared mesh cases, received {case_ids}")
 
-    case_summaries = []
     all_records = []
     total_elements = 0
     for case in cases:
+        validate_loaded_case(case)
         case_id = case["caseId"]
         expected_elements = expected_specs.get(case_id)
         if expected_elements is None or len(case["elements"]) != expected_elements:
@@ -187,102 +255,56 @@ def main():
         if case["formulation"] != "plane-stress":
             raise RuntimeError(f"Unexpected formulation for {case_id}: {case['formulation']}")
         records = []
-        element_summaries = []
         for element in case["elements"]:
-            point_records, summary = evaluate_element(
+            point_records, _ = evaluate_element(
                 element, case["material"], case["gaussRule3"], case["gaussRule2"]
             )
             for point_record in point_records:
                 point_record["caseId"] = case_id
             records.extend(point_records)
-            element_summaries.append(summary)
         total_elements += len(case["elements"])
         all_records.extend(records)
-        case_summaries.append({
-            "caseId": case_id,
-            "elementCount": len(case["elements"]),
-            "stiffness3x3PointCount": sum(item["stiffness3x3"]["pointCount"] for item in element_summaries),
-            "reporting2x2PointCount": sum(item["reporting2x2"]["pointCount"] for item in element_summaries),
-            "direct2x2PointCount": sum(item["direct2x2"]["pointCount"] for item in element_summaries),
-            "stiffness3x3MaxNormalizedError": max(item["stiffness3x3"]["maxNormalizedError"] for item in element_summaries),
-            "reporting2x2MaxNormalizedError": max(item["reporting2x2"]["maxNormalizedError"] for item in element_summaries),
-            "direct2x2MaxNormalizedError": max(item["direct2x2"]["maxNormalizedError"] for item in element_summaries),
-            "stiffness3x3MaxErrorByComponent": {
-                name: max(item["stiffness3x3"]["maxNormalizedErrorByComponent"][name] for item in element_summaries)
-                for name in element_summaries[0]["stiffness3x3"]["maxNormalizedErrorByComponent"]
-            },
-            "reporting2x2MaxErrorByComponent": {
-                name: max(item["reporting2x2"]["maxNormalizedErrorByComponent"][name] for item in element_summaries)
-                for name in element_summaries[0]["reporting2x2"]["maxNormalizedErrorByComponent"]
-            },
-            "direct2x2MaxNormalizedError": max(item["direct2x2"]["maxNormalizedError"] for item in element_summaries),
-            "direct2x2MaxErrorByComponent": {
-                name: max(item["direct2x2"]["maxNormalizedErrorByComponent"][name] for item in element_summaries)
-                for name in element_summaries[0]["direct2x2"]["maxNormalizedErrorByComponent"]
-            },
-        })
 
     expected_total_elements = sum(expected_specs.values())
     if total_elements != expected_total_elements:
         raise RuntimeError(f"Expected {expected_total_elements} total elements, got {total_elements}")
-    total_3x3 = sum(item["stiffness3x3PointCount"] for item in case_summaries)
-    total_2x2 = sum(item["reporting2x2PointCount"] for item in case_summaries)
-    total_direct_2x2 = sum(item["direct2x2PointCount"] for item in case_summaries)
-    # A pointwise relative denominator is ill-conditioned when one field
-    # component is physically close to zero while other points in that same
-    # component carry ordinary engineering magnitudes. Keep that local-relative
-    # diagnostic, but gate the comparison with a component-scaled field norm:
-    # max_point |TS-reference| / max_point |reference| for each component.
-    component_paths = {
-        "strain.ex": ("strain", "ex"),
-        "strain.ey": ("strain", "ey"),
-        "strain.gammaXY": ("strain", "gammaXY"),
-        "stress.sx": ("stress", "sx"),
-        "stress.sy": ("stress", "sy"),
-        "stress.txy": ("stress", "txy"),
-        "stress.sz": ("sz",),
-        "stress.vonMises": ("vonMises",),
-    }
-    component_floors = {
-        **{f"strain.{name}": STRAIN_FLOOR for name in STRAIN_FIELDS},
-        **{f"stress.{name}": STRESS_FLOOR_PA for name in STRESS_FIELDS},
-        "stress.sz": STRESS_FLOOR_PA,
-        "stress.vonMises": STRESS_FLOOR_PA,
-    }
-
-    def component_value(record: dict, side: str, path: tuple[str, ...]) -> float:
-        value = record[side]
-        for key in path:
-            value = value[key]
-        return float(value)
-
-    component_scales = {
-        name: max(
-            (abs(component_value(record, "numpy", path)) for record in all_records),
-            default=component_floors[name],
-        )
-        for name, path in component_paths.items()
-    }
+    # Local relative errors remain diagnostics. All gate metrics are computed
+    # from this single full-dataset scale and then reused by each report level.
+    component_scales = component_reference_scales(all_records)
     for record in all_records:
-        local_errors = record["componentErrors"]
-        record["localRelativeComponentErrors"] = local_errors
-        scaled_errors = {}
-        for name, path in component_paths.items():
-            delta = component_value(record, "typescript", path) - component_value(record, "numpy", path)
-            scaled_errors[name] = abs(delta) / max(
-                component_scales[name], component_floors[name]
-            )
-        record["componentErrors"] = scaled_errors
+        apply_component_scaled_errors(record, component_scales)
 
-    all_component_errors = [
-        value
-        for record in all_records
-        for value in record["componentErrors"].values()
-    ]
-    max_error = max(all_component_errors)
+    case_summaries = []
+    for case_id in sorted({record["caseId"] for record in all_records}):
+        case_records = [record for record in all_records if record["caseId"] == case_id]
+        quadrature_summaries = {}
+        for quadrature in ("stiffness3x3", "reporting2x2", "direct2x2"):
+            selected = [record for record in case_records if record["quadrature"] == quadrature]
+            error_summary = summarize_component_scaled_errors(selected)
+            quadrature_summaries[quadrature] = {
+                "pointCount": len(selected),
+                **error_summary,
+                "passed": error_summary["maximumComponentScaledError"] <= FIELD_TOLERANCE,
+            }
+        case_summaries.append({
+            "caseId": case_id,
+            "elementCount": expected_specs[case_id],
+            "quadratureSummaries": quadrature_summaries,
+        })
+    total_3x3 = sum(item["quadratureSummaries"]["stiffness3x3"]["pointCount"] for item in case_summaries)
+    total_2x2 = sum(item["quadratureSummaries"]["reporting2x2"]["pointCount"] for item in case_summaries)
+    total_direct_2x2 = sum(item["quadratureSummaries"]["direct2x2"]["pointCount"] for item in case_summaries)
+    global_error_summary = summarize_component_scaled_errors(all_records)
+    max_error = global_error_summary["maximumComponentScaledError"]
+    passed = (
+        max_error <= FIELD_TOLERANCE
+        and total_3x3 == 9 * total_elements
+        and total_2x2 == 4 * total_elements
+        and total_direct_2x2 == 4 * total_elements
+    )
     summary = {
         "schemaVersion": 1,
-        "status": "PASS" if max_error <= FIELD_TOLERANCE else "FAIL",
+        "status": "PASS" if passed else "FAIL",
         "reference": "independent NumPy implementation of the five-parameter Simo-Rifai Q4 EAS formulation",
         "comparisonKind": "independent implementation verification; not OpenSees 3x3 cross-engine comparison",
         "formulation": "plane-stress",
@@ -292,14 +314,14 @@ def main():
         "reporting2x2PointCount": total_2x2,
         "direct2x2PointCount": total_direct_2x2,
         "fieldTolerance": FIELD_TOLERANCE,
-        "comparisonMetric": "component-scaled L-infinity field error; pointwise relative errors are retained separately as diagnostics",
+        "comparisonMetric": "For each field component, divide every absolute pointwise delta by max(component floor, maximum absolute NumPy reference value over all cases/elements/quadrature points). Gate on the maximum of those values.",
         "componentReferenceScales": component_scales,
         "stressFloorPa": STRESS_FLOOR_PA,
         "strainFloor": STRAIN_FLOOR,
         "jacobianRelativeTolerance": GEOMETRY_TOLERANCE,
-        "maximumNormalizedFieldError": max_error,
+        **global_error_summary,
         "caseSummaries": case_summaries,
-        "passed": max_error <= FIELD_TOLERANCE and total_3x3 == 9 * total_elements and total_2x2 == 4 * total_elements and total_direct_2x2 == 4 * total_elements,
+        "passed": passed,
         "pointRecords": all_records,
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -319,7 +341,10 @@ def main():
             "numpy_txy", "typescript_txy", "delta_txy",
             "numpy_sz", "typescript_sz", "delta_sz",
             "numpy_vonMises", "typescript_vonMises", "delta_vonMises",
-            "maxNormalizedComponentError",
+            "componentScaledError_max",
+            *[f"componentScaledError_{name}" for name in COMPONENT_FLOORS],
+            "pointwiseRelativeError_max",
+            *[f"pointwiseRelativeError_{name}" for name in COMPONENT_FLOORS],
         ])
         for record in all_records:
             ts, ref = record["typescript"], record["numpy"]
@@ -335,7 +360,7 @@ def main():
                 ref["stress"]["txy"], ts["stress"]["txy"], record["deltas"]["stress"]["txy"],
                 ref["sz"], ts["sz"], ts["sz"] - ref["sz"],
                 ref["vonMises"], ts["vonMises"], ts["vonMises"] - ref["vonMises"],
-                record["maxNormalizedError"],
+                *component_error_csv_values(record),
             ])
 
     print(json.dumps({
@@ -346,7 +371,7 @@ def main():
         "reporting2x2PointCount": total_2x2,
         "direct2x2PointCount": total_direct_2x2,
         "fieldTolerance": FIELD_TOLERANCE,
-        "maximumNormalizedFieldError": max_error,
+        "maximumComponentScaledError": max_error,
         "caseSummaries": case_summaries,
     }, indent=2))
     if not summary["passed"]:

@@ -29,6 +29,70 @@ POISSON = 0.3
 TIP_LOAD = -39_000.0
 MESH_LEVELS = (4, 8, 16, 32, 64)
 QUADRATURE_ORDERS = (3, 5, 8, 16, 20)
+GATED_QUADRATURE_ORDERS = (3, 5, 8)
+QUANTITY_OF_INTERESTS = ("tipDisplacement", "strainEnergy")
+MAX_QUADRATURE_TO_MESH_ERROR_RATIO = 0.10
+
+
+def assess_error_ratio(quadrature_error: float, mesh_refinement_error: float) -> dict:
+    values = (quadrature_error, mesh_refinement_error)
+    if any(not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value)
+           for value in values) or quadrature_error < 0 or mesh_refinement_error <= 0:
+        return {"status": "NOT_EVALUABLE", "reason": "finite non-negative quadrature error and positive mesh-refinement error are required"}
+    ratio = quadrature_error / mesh_refinement_error
+    return {
+        "quadratureToMeshRefinementErrorRatio": ratio,
+        "status": "PASS" if ratio <= MAX_QUADRATURE_TO_MESH_ERROR_RATIO else "FAIL",
+    }
+
+
+def assess_study_gate(comparisons: list[dict], exclusions: list[dict]) -> dict:
+    expected = {
+        (geometry, nx, order, quantity)
+        for geometry in ("affine-regular", "smoothly-distorted")
+        for nx in MESH_LEVELS[:-1]
+        for order in GATED_QUADRATURE_ORDERS
+        for quantity in QUANTITY_OF_INTERESTS
+    }
+    expected_exclusions = {
+        (geometry, MESH_LEVELS[-1], order, quantity, "no-next-refinement-level")
+        for geometry in ("affine-regular", "smoothly-distorted")
+        for order in GATED_QUADRATURE_ORDERS
+        for quantity in QUANTITY_OF_INTERESTS
+    }
+    comparison_keys = [
+        (row.get("geometry"), row.get("nx"), row.get("quadratureOrder"), row.get("quantityOfInterest"))
+        for row in comparisons
+    ]
+    exclusion_keys = [
+        (row.get("geometry"), row.get("nx"), row.get("quadratureOrder"),
+         row.get("quantityOfInterest"), row.get("reason"))
+        for row in exclusions
+    ]
+    actual = set(comparison_keys)
+    actual_exclusions = set(exclusion_keys)
+    coverage_ok = (
+        len(comparison_keys) == len(expected) and actual == expected
+        and len(exclusion_keys) == len(expected_exclusions) and actual_exclusions == expected_exclusions
+    )
+    failed = [row for row in comparisons if row.get("status") == "FAIL"]
+    not_evaluable = [row for row in comparisons if row.get("status") != "PASS"]
+    passed = coverage_ok and not failed and not not_evaluable
+    return {
+        "passed": passed,
+        "rule": "quadrature error <= 10% of next-level mesh-refinement difference for the same global QoI",
+        "requiredComparisonCount": len(expected),
+        "comparisonCount": len(comparisons),
+        "failedCount": len(failed),
+        "notEvaluableCount": sum(row.get("status") == "NOT_EVALUABLE" for row in comparisons),
+        "missingRequiredComparisons": sorted(map(str, expected - actual)),
+        "unexpectedComparisons": sorted(map(str, actual - expected)),
+        "requiredExclusionCount": len(expected_exclusions),
+        "exclusionCount": len(exclusions),
+        "exclusions": exclusions,
+        "coveragePassed": coverage_ok,
+        "comparisons": comparisons,
+    }
 
 
 def build_mesh(nx: int, distorted: bool):
@@ -164,6 +228,8 @@ def main():
     parser.add_argument("--output", default="artifacts/eas5-mesh-quadrature-study.json")
     args = parser.parse_args()
     all_results = []
+    gate_comparisons = []
+    gate_exclusions = []
     for distorted in (False, True):
         runs = {}
         for nx in MESH_LEVELS:
@@ -207,27 +273,51 @@ def main():
                 "strainEnergyAbsolute": mesh_energy,
             }
             for q in item["quadrature"]:
-                q["tipQuadratureToMeshErrorRatio"] = (
-                    abs(runs[nx][q["order"]]["tipMidUy_m"] - runs[nx][20]["tipMidUy_m"]) / mesh_tip
-                    if mesh_tip > 1e-14 else None
+                q["gateResults"] = {}
+                for quantity, qoi_key, mesh_error in (
+                    ("tipDisplacement", "tipMidUy_m", mesh_tip),
+                    ("strainEnergy", "strainEnergy_J", mesh_energy),
+                ):
+                    quadrature_error = abs(
+                        runs[nx][q["order"]][qoi_key] - runs[nx][20][qoi_key]
+                    )
+                    gate_result = assess_error_ratio(quadrature_error, mesh_error)
+                    q["gateResults"][quantity] = {
+                        "quadratureErrorAbsolute": quadrature_error,
+                        "meshRefinementErrorAbsolute": mesh_error,
+                        **gate_result,
+                    }
+                    gate_comparisons.append({
+                        "geometry": "smoothly-distorted" if distorted else "affine-regular",
+                        "nx": nx, "quadratureOrder": q["order"],
+                        "quantityOfInterest": quantity,
+                        "quadratureErrorAbsolute": quadrature_error,
+                        "meshRefinementErrorAbsolute": mesh_error,
+                        **gate_result,
+                    })
+                q["tipQuadratureToMeshErrorRatio"] = q["gateResults"]["tipDisplacement"].get(
+                    "quadratureToMeshRefinementErrorRatio"
                 )
-                q["energyQuadratureToMeshErrorRatio"] = (
-                    abs(runs[nx][q["order"]]["strainEnergy_J"] - runs[nx][20]["strainEnergy_J"]) / mesh_energy
-                    if mesh_energy > 1e-12 else None
+                q["energyQuadratureToMeshErrorRatio"] = q["gateResults"]["strainEnergy"].get(
+                    "quadratureToMeshRefinementErrorRatio"
                 )
-                q["tipQuadratureWithin10PercentOfMeshError"] = (
-                    q["tipQuadratureToMeshErrorRatio"] <= 0.1
-                    if q["tipQuadratureToMeshErrorRatio"] is not None else None
-                )
-                q["energyQuadratureWithin10PercentOfMeshError"] = (
-                    q["energyQuadratureToMeshErrorRatio"] <= 0.1
-                    if q["energyQuadratureToMeshErrorRatio"] is not None else None
-                )
+                q["tipQuadratureWithin10PercentOfMeshError"] = q["gateResults"]["tipDisplacement"]["status"] == "PASS"
+                q["energyQuadratureWithin10PercentOfMeshError"] = q["gateResults"]["strainEnergy"]["status"] == "PASS"
+        finest = summaries[-1]
+        for q in finest["quadrature"]:
+            for quantity in QUANTITY_OF_INTERESTS:
+                gate_exclusions.append({
+                    "geometry": "smoothly-distorted" if distorted else "affine-regular",
+                    "nx": MESH_LEVELS[-1], "quadratureOrder": q["order"],
+                    "quantityOfInterest": quantity,
+                    "reason": "no-next-refinement-level",
+                })
         all_results.append({
             "geometry": "smoothly-distorted" if distorted else "affine-regular",
             "meshLevels": summaries,
             "finestMeshHasNoNextLevelForMeshErrorRatio": True,
         })
+    gate = assess_study_gate(gate_comparisons, gate_exclusions)
     payload = {
         "schemaVersion": 1,
         "study": "EAS5 global quadrature versus mesh refinement",
@@ -241,6 +331,7 @@ def main():
         "quadratureOrders": list(QUADRATURE_ORDERS),
         "predeclaredRule": "quadrature error <= 10% of next-level mesh-refinement difference for the same global QoI",
         "referenceCaveat": "Order 20 is checked against order 16 for tip displacement and energy at every mesh; this is a numerical convergence check, not an analytical solution.",
+        "quadratureMeshGate": gate,
         "results": all_results,
     }
     output = Path(args.output)
@@ -251,6 +342,7 @@ def main():
         "geometries": len(all_results),
         "meshLevelsPerGeometry": len(MESH_LEVELS),
         "quadratureOrders": list(QUADRATURE_ORDERS),
+        "quadratureMeshGate": gate,
         "maximumOrder16Vs20Tip": max(
             level["order16Vs20"]["tipDisplacementRelative"]
             for result in all_results for level in result["meshLevels"]
@@ -259,8 +351,11 @@ def main():
             level["order16Vs20"]["strainEnergyRelative"]
             for result in all_results for level in result["meshLevels"]
         ),
-        "checksAreEvidenceNotProductionGates": True,
+        "quadratureMeshGateIsEnforced": True,
+        "gateScopeIsVerificationOnly": True,
     }, indent=2))
+    if not gate["passed"]:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

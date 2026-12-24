@@ -9,6 +9,26 @@ on:
       - "src/fem/benchmarks/q4-cantilever*.ts"
       - "src/fem/benchmarks/q4-lame-cylinder*.ts"
       - "src/fem/q4-element.ts"
+      - "src/fem/q4-element.test.ts"
+      - "src/fem/q4-pian-sumihara*.ts"
+      - "src/fem/q4-eas5*.ts"
+      - "src/fem/benchmarks/q4-eas5-reference.test.ts"
+      - "src/fem/benchmarks/q4-eas5-multi-element-reference.test.ts"
+      - "src/fem/benchmarks/q4-eas5-nonaffine-boundary-value.test.ts"
+      - "src/fem/benchmarks/q4-eas5-mesh-convergence.test.ts"
+      - "verification/eas5/**"
+      - "src/fem/plane-stress-q4.ts"
+      - "src/fem/plane-stress-q4-sparse.ts"
+      - ".github/workflows/q4-locking-evidence.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/fem/benchmarks/q4-locking-study*.ts"
+      - "src/fem/benchmarks/q4-cook-membrane*.ts"
+      - "src/fem/benchmarks/q4-cantilever*.ts"
+      - "src/fem/benchmarks/q4-lame-cylinder*.ts"
+      - "src/fem/q4-element.ts"
+      - "src/fem/q4-element.test.ts"
       - "src/fem/q4-pian-sumihara*.ts"
       - "src/fem/q4-eas5*.ts"
       - "src/fem/benchmarks/q4-eas5-reference.test.ts"
@@ -58,6 +78,7 @@ jobs:
           test -s artifacts/q4-locking/eas5-mesh-convergence-typescript-reference.jsonl
           test -s artifacts/q4-locking/eas5-mesh-gauss9-typescript-reference.jsonl
           python -m pip install --disable-pip-version-check numpy==2.2.3 scipy==1.17.0 openseespy==3.8.0.0 mpmath==1.3.0
+          python -m unittest discover -s verification/eas5 -p 'test*.py' -v
           python verification/eas5/run_eas5_quadrature_conditioning_study.py \
             --output artifacts/q4-locking/eas5-quadrature-conditioning-study.json
           python verification/eas5/run_eas5_mesh_quadrature_study.py \
