@@ -405,15 +405,30 @@ def build_report(typescript_cases: list[dict] | None = None) -> dict:
         }
         if set(ts_map) != expected_ids:
             raise ValueError("TypeScript stiffness cases are missing or unexpected")
+        expected_order = [
+            f"{TS_CASE_IDS[name]}-{formulation}"
+            for name in GEOMETRIES
+            for formulation in ("plane-stress", "plane-strain")
+        ]
+        if [case.get("id") for case in typescript_cases] != expected_order:
+            raise ValueError("TypeScript cases are reordered or do not match the required deterministic order")
         for case in ts_map.values():
+            base_matrix = np.asarray(case["stiffness"], dtype=float)
+            if base_matrix.shape != (8, 8) or not np.isfinite(base_matrix).all():
+                raise ValueError(f"TypeScript case {case['id']} stiffness must be finite and exactly 8x8")
             transformed = case.get("transformedStiffness")
             if not isinstance(transformed, dict) or any(
                 not isinstance(transformed.get(key), list) or len(transformed[key]) != count
                 for key, count in (("rotations", len(ROTATION_ANGLES_DEGREES)), ("translations", len(TRANSLATION_OFFSETS)), ("scales", len(GEOMETRY_SCALES)))
             ):
                 raise ValueError(f"TypeScript case {case['id']} must include every transformed stiffness matrix")
-            if not isinstance(case.get("negativeControl"), dict) or "stiffness" not in case["negativeControl"]:
-                raise ValueError(f"TypeScript case {case['id']} must include a mutated TypeScript stiffness matrix")
+            if not isinstance(case.get("negativeControl"), dict) or "stiffness" not in case["negativeControl"] or "fields" not in case["negativeControl"]:
+                raise ValueError(f"TypeScript case {case['id']} must include stiffness and recovered-field negative controls")
+            for key in ("D", "internalH", "couplingR"):
+                if key not in case or not finite_tree(case[key]):
+                    raise ValueError(f"TypeScript case {case['id']} has missing or non-finite {key}")
+            if not isinstance(case.get("displacement"), list) or len(case["displacement"]) != 8 or not finite_tree(case["displacement"]):
+                raise ValueError(f"TypeScript case {case['id']} displacement must contain eight finite values")
     results = []
     for name, nodes in GEOMETRIES.items():
         cases = {}
