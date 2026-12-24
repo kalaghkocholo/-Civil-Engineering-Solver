@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createStructuredQ4Model } from "./mesh-generator";
 import { runQ4MeshConvergenceStudy } from "./q4-mesh-convergence";
-import type { PlaneStressQ4Model } from "../domain/model";
+import type { Node2D, PlaneStressQ4Model } from "../domain/model";
 import { solveQ4_2DSparse } from "./plane-stress-q4-sparse";
 import { computeQ4EAS5ElementMatrices, evaluateQ4EAS5StateAtNaturalPoint } from "./q4-eas5";
 
@@ -18,6 +18,59 @@ function cantilever(divisionsX: number, divisionsY: number, totalForce = 1000): 
     .map(node => ({ node: node.id, ux: 0, uy: 0 }));
   return { ...model, supports: left, edgeTractions: right };
 }
+
+describe("EAS5 multi-element constant-strain patch", () => {
+  it.each(["plane-stress", "plane-strain"] as const)(
+    "reproduces an affine displacement field over a distorted four-element mesh in %s",
+    formulation => {
+      const material = { id: "PatchSteel", E: 210e9, nu: 0.3, thickness: 0.2 };
+      const base = createStructuredQ4Model({
+        width: 2, height: 1, divisionsX: 2, divisionsY: 2, materialId: material.id
+      }, [material]);
+      const nodes: Node2D[] = base.nodes.map(node =>
+        node.id === "N1_1" ? { ...node, x: node.x + 0.12, y: node.y - 0.08 } : node
+      );
+      const affine = (node: Node2D) => ({
+        ux: 1e-3 + 2e-4 * node.x + 3e-4 * node.y,
+        uy: -2e-3 - 1e-4 * node.x + 4e-4 * node.y
+      });
+      const supports = nodes.filter(node =>
+        Math.abs(node.x) < 1e-12 || Math.abs(node.x - 2) < 1e-12
+        || Math.abs(node.y) < 1e-12 || Math.abs(node.y - 1) < 1e-12
+      ).map(node => {
+        const value = affine(node);
+        return { node: node.id, ux: value.ux, uy: value.uy };
+      });
+      const model: PlaneStressQ4Model = { ...base, nodes, supports };
+      const result = solveQ4_2DSparse(model, formulation, { elementFormulation: "eas5" });
+      const center = nodes.find(node => node.id === "N1_1")!;
+      const expectedCenter = affine(center);
+      expect(result.displacement[center.id].ux).toBeCloseTo(expectedCenter.ux, 10);
+      expect(result.displacement[center.id].uy).toBeCloseTo(expectedCenter.uy, 10);
+      expect(result.solver.relativeResidual).toBeLessThanOrEqual(1e-9);
+      expect(result.forceBalance.resultant).toBeLessThan(1e-7);
+
+      const nodeById = new Map(nodes.map(node => [node.id, node]));
+      const expectedStrain = { ex: 2e-4, ey: 4e-4, gammaXY: 2e-4 };
+      expect(model.elements).toHaveLength(4);
+      for (const element of model.elements) {
+        const points = element.nodes.map(id => nodeById.get(id)!) as [
+          Node2D, Node2D, Node2D, Node2D
+        ];
+        const elementDofs = element.nodes.flatMap(id => [
+          result.displacement[id].ux, result.displacement[id].uy
+        ]) as [number, number, number, number, number, number, number, number];
+        const state = evaluateQ4EAS5StateAtNaturalPoint(
+          points, computeQ4EAS5ElementMatrices(points, material, formulation),
+          elementDofs, material, 0, 0, formulation
+        );
+        expect(state.strain.ex).toBeCloseTo(expectedStrain.ex, 9);
+        expect(state.strain.ey).toBeCloseTo(expectedStrain.ey, 9);
+        expect(state.strain.gammaXY).toBeCloseTo(expectedStrain.gammaXY, 9);
+      }
+    }
+  );
+});
 
 describe("general Q4 mesh convergence study", () => {
   it("runs EAS5 mesh convergence and recovers the probe with the enhanced EAS5 field", () => {
