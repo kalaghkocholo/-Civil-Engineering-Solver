@@ -98,9 +98,26 @@ describe("general Q4 mesh convergence study", () => {
         .toContain(diagnostic.status);
       if (diagnostic.status === "converged" || diagnostic.status === "review") {
         expect(diagnostic.observedOrder).toBeGreaterThan(0);
+        expect(Number.isFinite(diagnostic.extrapolatedValue)).toBe(true);
+        expect(Number.isFinite(diagnostic.absoluteFineGridUncertainty)).toBe(true);
         expect(Number.isFinite(diagnostic.fineGridConvergenceIndexPercent)).toBe(true);
+        if (diagnostic.status === "converged") {
+          expect(diagnostic.fineGridConvergenceIndexPercent)
+            .toBeLessThanOrEqual(diagnostic.targetTolerancePercent);
+        } else {
+          expect(diagnostic.fineGridConvergenceIndexPercent)
+            .toBeGreaterThan(diagnostic.targetTolerancePercent);
+        }
       } else {
         expect(diagnostic.fineGridConvergenceIndexPercent).toBeNull();
+        expect(diagnostic.extrapolatedValue).toBeNull();
+        expect(diagnostic.absoluteFineGridUncertainty).toBeNull();
+        expect(diagnostic.warnings.length).toBeGreaterThan(0);
+        if (diagnostic.status === "not-converged") {
+          expect(diagnostic.observedOrder).toBeLessThanOrEqual(0);
+        } else {
+          expect(diagnostic.observedOrder).toBeNull();
+        }
       }
     }
     for (const diagnostic of [
@@ -110,6 +127,20 @@ describe("general Q4 mesh convergence study", () => {
       expect(diagnostic.refinementRatios.every(ratio => Math.abs(ratio - 2) < 1e-10)).toBe(true);
       expect(["stable", "unstable", "insufficient-data"]).toContain(diagnostic.status);
       expect(diagnostic.warnings.length).toBeGreaterThan(0);
+      if (diagnostic.status === "stable" || diagnostic.status === "unstable") {
+        expect(Number.isFinite(diagnostic.coarseObservedOrder)).toBe(true);
+        expect(Number.isFinite(diagnostic.fineObservedOrder)).toBe(true);
+        expect(Number.isFinite(diagnostic.relativeOrderChange)).toBe(true);
+        if (diagnostic.status === "stable") {
+          expect(diagnostic.relativeOrderChange).toBeLessThanOrEqual(diagnostic.tolerance);
+        } else {
+          expect(diagnostic.relativeOrderChange).toBeGreaterThan(diagnostic.tolerance);
+        }
+      } else {
+        expect(diagnostic.coarseObservedOrder).toBeNull();
+        expect(diagnostic.fineObservedOrder).toBeNull();
+        expect(diagnostic.relativeOrderChange).toBeNull();
+      }
     }
     expect(study.rows.every(row => row.relativeResidual <= 1e-9)).toBe(true);
     expect(study.rows.every(row => row.relativeForceBalance < 1e-8)).toBe(true);
