@@ -33,7 +33,7 @@ jobs:
         run: |
           set -o pipefail
           EAS5_REFERENCE_EMIT=1 npx vitest run src/fem/benchmarks/q4-eas5-reference.test.ts --reporter=dot 2>&1 | tee /tmp/eas5-export.log
-          sed -n 's/^EAS5_REFERENCE_JSON //p' /tmp/eas5-export.log > /tmp/eas5-typescript-export.json
+          sed -n 's/.*EAS5_REFERENCE_JSON //p' /tmp/eas5-export.log > /tmp/eas5-typescript-export.json
           test -s /tmp/eas5-typescript-export.json
           python3 -m json.tool /tmp/eas5-typescript-export.json > /dev/null
       - name: Independent NumPy transformed-field verification
