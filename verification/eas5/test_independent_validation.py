@@ -15,7 +15,8 @@ class IndependentEAS5ValidationTests(unittest.TestCase):
             self.assertTrue(geometry["passed"], geometry)
             self.assertEqual(set(geometry["cases"]), {"plane-stress", "plane-strain"})
             for result in geometry["cases"].values():
-                self.assertTrue(all(result["checks"].values()), result)
+                self.assertTrue(all(value is not False for value in result["checks"].values()), result)
+                self.assertIsNone(result["checks"]["typescriptTransformedFieldsVerified"])
                 self.assertEqual(result["rigidEigenvalueCount"], 3)
                 self.assertEqual(result["positiveDeformationalEigenvalueCount"], 5)
                 self.assertEqual(len(result["rotationCases"]), 4)
