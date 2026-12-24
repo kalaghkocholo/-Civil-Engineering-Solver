@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "method": "independent NumPy EAS5 reconstruction; 3x3 stiffness integration; transformed-node and transformed-DOF covariance check",
+  "tolerances": {
+    "rigidModeRelativeResidual": 1e-10,
+    "rotationCovarianceRelativeFrobenius": 1e-10,
+    "rotationEnergyRelative": 1e-10,
+    "mutationDetectionRelative": 1e-06
+  },
+  "mutation": "multiply stiffness entry K[0,0] by 1.01; require mutated rigid-mode residual > 1e-6",
+  "caseCount": 3,
+  "passed": true,
+  "cases": [
+    {
+      "geometry": "affine",
+      "cases": {
+        "plane-stress": {
+          "rigidModeRelativeResidual": 4.3892928906875887e-17,
+          "rotationCovarianceRelativeFrobenius": 2.304950958701835e-16,
+          "rotationEnergyRelative": 4.3238280143100017e-16,
+          "mutationRelativeDifference": 0.0014296608243436657,
+          "mutatedRigidModeRelativeResidual": 0.00044322796593894073,
+          "checks": {
+            "threeRigidModes": true,
+            "rotationCovariance": true,
+            "rotationEnergy": true,
+            "mutationDetected": true
+          }
+        },
+        "plane-strain": {
+          "rigidModeRelativeResidual": 5.0409382330863966e-17,
+          "rotationCovarianceRelativeFrobenius": 2.4034907973009737e-16,
+          "rotationEnergyRelative": 2.0156101551862532e-16,
+          "mutationRelativeDifference": 0.0012939944007317602,
+          "mutatedRigidModeRelativeResidual": 0.000401183124975916,
+          "checks": {
+            "threeRigidModes": true,
+            "rotationCovariance": true,
+            "rotationEnergy": true,
+            "mutationDetected": true
+          }
+        }
+      },
+      "passed": true
+    },
+    {
+      "geometry": "skew",
+      "cases": {
+        "plane-stress": {
+          "rigidModeRelativeResidual": 4.496636586052533e-17,
+          "rotationCovarianceRelativeFrobenius": 2.7108057759217027e-16,
+          "rotationEnergyRelative": 7.032698468862258e-16,
+          "mutationRelativeDifference": 0.0010212603779165437,
+          "mutatedRigidModeRelativeResidual": 0.0003358720517436395,
+          "checks": {
+            "threeRigidModes": true,
+            "rotationCovariance": true,
+            "rotationEnergy": true,
+            "mutationDetected": true
+          }
+        },
+        "plane-strain": {
+          "rigidModeRelativeResidual": 3.4825531860762177e-17,
+          "rotationCovarianceRelativeFrobenius": 3.264694673146829e-16,
+          "rotationEnergyRelative": 3.0955710292918653e-15,
+          "mutationRelativeDifference": 0.0009030957737454528,
+          "mutatedRigidModeRelativeResidual": 0.00029701687013601293,
+          "checks": {
+            "threeRigidModes": true,
+            "rotationCovariance": true,
+            "rotationEnergy": true,
+            "mutationDetected": true
+          }
+        }
+      },
+      "passed": true
+    },
+    {
+      "geometry": "distorted_convex",
+      "cases": {
+        "plane-stress": {
+          "rigidModeRelativeResidual": 8.471360053634549e-17,
+          "rotationCovarianceRelativeFrobenius": 5.401783308548348e-16,
+          "rotationEnergyRelative": 6.208851281450399e-16,
+          "mutationRelativeDifference": 0.0013490161251310346,
+          "mutatedRigidModeRelativeResidual": 0.00031273680583030183,
+          "checks": {
+            "threeRigidModes": true,
+            "rotationCovariance": true,
+            "rotationEnergy": true,
+            "mutationDetected": true
+          }
+        },
+        "plane-strain": {
+          "rigidModeRelativeResidual": 4.271495065957853e-17,
+          "rotationCovarianceRelativeFrobenius": 2.2554881778281033e-16,
+          "rotationEnergyRelative": 3.82654571348267e-16,
+          "mutationRelativeDifference": 0.0011607503727333569,
+          "mutatedRigidModeRelativeResidual": 0.00026910471280636134,
+          "checks": {
+            "threeRigidModes": true,
+            "rotationCovariance": true,
+            "rotationEnergy": true,
+            "mutationDetected": true
+          }
+        }
+      },
+      "passed": true
+    }
+  ]
+}

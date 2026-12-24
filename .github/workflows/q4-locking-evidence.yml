@@ -79,6 +79,8 @@ jobs:
           test -s artifacts/q4-locking/eas5-mesh-gauss9-typescript-reference.jsonl
           python -m pip install --disable-pip-version-check numpy==2.2.3 scipy==1.17.0 openseespy==3.8.0.0 mpmath==1.3.0
           python -m unittest discover -s verification/eas5 -p 'test*.py' -v
+          python verification/eas5/verify_eas5_independent_validation.py \
+            --output artifacts/q4-locking/eas5-independent-validation-phase1.json
           python verification/eas5/run_eas5_quadrature_conditioning_study.py \
             --output artifacts/q4-locking/eas5-quadrature-conditioning-study.json
           python verification/eas5/run_eas5_mesh_quadrature_study.py \
