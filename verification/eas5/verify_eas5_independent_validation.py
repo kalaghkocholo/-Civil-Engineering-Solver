@@ -203,7 +203,9 @@ def validate_transformed_fields(ts_case: dict, nodes: np.ndarray, formulation: s
 
     # Each transformed TypeScript field is checked against an independently
     # reconstructed NumPy element at the same natural points.
-    numpy_errors = {}
+    numpy_errors = {
+        "base": _numpy_sample_error_combined(base, nodes, formulation, u)
+    }
     rotation_tensor_errors = []
     for row in rotations:
         angle = math.radians(float(row["degrees"]))
