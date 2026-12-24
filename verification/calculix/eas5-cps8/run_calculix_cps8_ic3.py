@@ -45,7 +45,7 @@ def node_table(path: Path, quantity: str) -> dict[int, dict[str, float]]:
 def total_forces(path: Path, nset: str) -> dict[str, float]:
     lines = path.read_text(errors="replace").splitlines()
     pattern = re.compile(
-        rf"^\\s*total\\s+forces?\\s*\\(fx,fy,fz\\)\\s+for set\\s+{re.escape(nset)}\\b",
+        rf"^\s*total\s+forces?\s*\(fx,fy,fz\)\s+for set\s+{re.escape(nset)}\b",
         re.IGNORECASE
     )
     start = next((i for i, line in enumerate(lines) if pattern.search(line)), None)
