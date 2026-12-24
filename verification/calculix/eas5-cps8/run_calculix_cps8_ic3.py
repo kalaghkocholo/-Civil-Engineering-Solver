@@ -237,8 +237,8 @@ def main() -> None:
         # CalculiX CPS8's internal 3D realization and native 2D Q8 differ
         # slightly in the displacement field (observed max relative delta
         # about 0.13%); retain a fixed micrometre-scale floor near zero.
-        compare(f"node {row['entityId']} ux (m)", actual["x"], float(row["ux"]), 2e-6, 2e-3, comparisons)
-        compare(f"node {row['entityId']} uy (m)", actual["y"], float(row["uy"]), 2e-6, 2e-3, comparisons)
+        compare(f"node {row['entityId']} ux (m)", actual["x"], float(row["ux"]), 1e-10, 2e-3, comparisons)
+        compare(f"node {row['entityId']} uy (m)", actual["y"], float(row["uy"]), 1e-10, 2e-3, comparisons)
 
     reaction_rows = []
     for row in q8["reactions"]:
