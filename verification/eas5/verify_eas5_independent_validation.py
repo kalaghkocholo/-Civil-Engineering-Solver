@@ -106,12 +106,12 @@ def finite_tree(value) -> bool:
     return True
 
 
-def evaluate_geometry(name: str, nodes: np.ndarray, ts_stiffness: list | None = None) -> dict:
+def evaluate_geometry(name: str, nodes: np.ndarray, ts_case: dict | None = None) -> dict:
     cases = {}
     for formulation in ("plane-stress", "plane-strain"):
         local = element_data(nodes, formulation)
         k_numpy = local["K"]
-        k = k_numpy if ts_stiffness is None else np.asarray(ts_stiffness, dtype=float)
+        k = k_numpy if ts_case is None else np.asarray(ts_case["stiffness"], dtype=float)
         if k.shape != (8, 8) or not np.isfinite(k).all():
             raise ValueError(f"{name}/{formulation}: stiffness must be a finite 8x8 matrix")
 
@@ -130,10 +130,11 @@ def evaluate_geometry(name: str, nodes: np.ndarray, ts_stiffness: list | None = 
         for degrees in ROTATION_ANGLES_DEGREES:
             q = dof_rotation(math.radians(degrees))
             rotated_nodes = nodes @ q[:2, :2].T
-            rotated_k = element_data(rotated_nodes, formulation)["K"]
-            expected_k = q @ k_numpy @ q.T
+            transformed = None if ts_case is None else ts_case.get("transformedStiffness", {}).get("rotations", [])
+            rotated_k = element_data(rotated_nodes, formulation)["K"] if ts_case is None else np.asarray(transformed[len(rotation_results)]["stiffness"], dtype=float)
+            expected_k = q @ k @ q.T
             covariance_error = relative_difference(rotated_k, expected_k, floor=np.finfo(float).tiny)
-            original_energy = float(PROBE @ k_numpy @ PROBE)
+            original_energy = float(PROBE @ k @ PROBE)
             rotated_probe = q @ PROBE
             rotated_energy = float(rotated_probe @ rotated_k @ rotated_probe)
             energy_error = abs(rotated_energy - original_energy) / max(abs(original_energy), 1.0)
@@ -149,8 +150,9 @@ def evaluate_geometry(name: str, nodes: np.ndarray, ts_stiffness: list | None = 
         base_field = recovered_field(nodes, formulation, FIELD_DISPLACEMENT)
         for offset in TRANSLATION_OFFSETS:
             moved_nodes = nodes + np.asarray(offset)
-            moved = element_data(moved_nodes, formulation)["K"]
-            stiffness_error = relative_difference(moved, k_numpy, floor=np.finfo(float).tiny)
+            transformed = None if ts_case is None else ts_case.get("transformedStiffness", {}).get("translations", [])
+            moved = element_data(moved_nodes, formulation)["K"] if ts_case is None else np.asarray(transformed[len(translation_results)]["stiffness"], dtype=float)
+            stiffness_error = relative_difference(moved, k, floor=np.finfo(float).tiny)
             moved_field = recovered_field(moved_nodes, formulation, FIELD_DISPLACEMENT)
             field_errors = recovered_field_errors(moved_field, base_field)
             translation_results.append({
@@ -165,8 +167,9 @@ def evaluate_geometry(name: str, nodes: np.ndarray, ts_stiffness: list | None = 
         for factor in GEOMETRY_SCALES:
             scaled_nodes = nodes * factor
             scaled_displacement = FIELD_DISPLACEMENT * factor
-            scaled = element_data(scaled_nodes, formulation)["K"]
-            stiffness_error = relative_difference(scaled, k_numpy, floor=np.finfo(float).tiny)
+            transformed = None if ts_case is None else ts_case.get("transformedStiffness", {}).get("scales", [])
+            scaled = element_data(scaled_nodes, formulation)["K"] if ts_case is None else np.asarray(transformed[len(scale_results)]["stiffness"], dtype=float)
+            stiffness_error = relative_difference(scaled, k, floor=np.finfo(float).tiny)
             scaled_field = recovered_field(scaled_nodes, formulation, scaled_displacement)
             field_errors = recovered_field_errors(scaled_field, base_field)
             scale_results.append({
@@ -180,8 +183,13 @@ def evaluate_geometry(name: str, nodes: np.ndarray, ts_stiffness: list | None = 
             })
 
         # A one-entry 1% mutation must be rejected by the independent rigid-mode gate.
-        mutated = k_numpy.copy()
-        mutated[0, 0] *= 1.01
+        if ts_case is None:
+            mutated = k_numpy.copy()
+            mutated[0, 0] *= 1.01
+        else:
+            mutated = np.asarray(ts_case.get("negativeControl", {}).get("stiffness"), dtype=float)
+            if mutated.shape != (8, 8) or not np.isfinite(mutated).all():
+                raise ValueError(f"{name}/{formulation}: TypeScript negative-control matrix must be a finite 8x8 matrix")
         mutated_rbm_error = relative_residual(mutated, rigid_modes(nodes))
         checks = {
             "finite": bool(np.isfinite(k).all() and np.isfinite(eigenvalues).all()),
@@ -227,16 +235,27 @@ def build_report(typescript_cases: list[dict] | None = None) -> dict:
         for case in typescript_cases:
             if not isinstance(case, dict) or "id" not in case or "stiffness" not in case:
                 raise ValueError("Each TypeScript reference case requires id and stiffness")
+            if case["id"] in ts_map:
+                raise ValueError(f"Duplicate TypeScript case ID: {case['id']}")
             if not finite_tree(case["stiffness"]):
                 raise ValueError("TypeScript stiffness contains a non-finite value")
-            ts_map[case["id"]] = case["stiffness"]
+            ts_map[case["id"]] = case
         expected_ids = {
             f"{TS_CASE_IDS[name]}-{formulation}"
             for name in GEOMETRIES
             for formulation in ("plane-stress", "plane-strain")
         }
         if set(ts_map) != expected_ids:
-            raise ValueError("TypeScript stiffness cases are missing, duplicated, or unexpected")
+            raise ValueError("TypeScript stiffness cases are missing or unexpected")
+        for case in ts_map.values():
+            transformed = case.get("transformedStiffness")
+            if not isinstance(transformed, dict) or any(
+                not isinstance(transformed.get(key), list) or len(transformed[key]) != count
+                for key, count in (("rotations", len(ROTATION_ANGLES_DEGREES)), ("translations", len(TRANSLATION_OFFSETS)), ("scales", len(GEOMETRY_SCALES)))
+            ):
+                raise ValueError(f"TypeScript case {case['id']} must include every transformed stiffness matrix")
+            if not isinstance(case.get("negativeControl"), dict) or "stiffness" not in case["negativeControl"]:
+                raise ValueError(f"TypeScript case {case['id']} must include a mutated TypeScript stiffness matrix")
     results = []
     for name, nodes in GEOMETRIES.items():
         cases = {}
@@ -244,8 +263,8 @@ def build_report(typescript_cases: list[dict] | None = None) -> dict:
             ts_id = f"{TS_CASE_IDS[name]}-{formulation}"
             if ts_map and ts_id not in ts_map:
                 raise ValueError(f"Missing TypeScript stiffness case: {ts_id}")
-            ts_stiffness = ts_map.get(ts_id)
-            cases[formulation] = evaluate_geometry(name, nodes, ts_stiffness)["cases"][formulation]
+            ts_case = ts_map.get(ts_id)
+            cases[formulation] = evaluate_geometry(name, nodes, ts_case)["cases"][formulation]
         row = {"geometry": name, "cases": cases, "passed": all(case["passed"] for case in cases.values())}
         results.append(row)
     return {
@@ -259,8 +278,15 @@ def build_report(typescript_cases: list[dict] | None = None) -> dict:
             "coordinateScaleFactors": list(GEOMETRY_SCALES),
             "thicknessHeldFixed": MATERIAL["thickness"],
         },
+        "evidenceClassification": {
+            "baseStiffnessEigenanalysis": "typescript-exported matrices" if ts_map else "Python reference only",
+            "rotationStiffnessAndEnergy": "typescript-exported transformed matrices" if ts_map else "Python reference only",
+            "translationAndScaleStiffness": "typescript-exported transformed matrices" if ts_map else "Python reference only",
+            "translationAndScaleRecoveredFields": "Python reference only",
+            "negativeControl": "mutation of TypeScript-exported matrix" if ts_map else "mutation of Python reference only",
+        },
         "tolerances": TOLERANCES,
-        "mutation": "multiply K[0,0] by 1.01; the rigid-mode residual must exceed 1e-6",
+        "mutation": "multiply the TypeScript-exported K[0,0] by 1.01 and require the independent rigid-mode residual to exceed 1e-6" if ts_map else "Python-reference-only mutation: multiply K[0,0] by 1.01 and require the independent rigid-mode residual to exceed 1e-6",
         "caseCount": len(results),
         "formulationCaseCount": sum(len(row["cases"]) for row in results),
         "passed": bool(results) and all(row["passed"] for row in results),

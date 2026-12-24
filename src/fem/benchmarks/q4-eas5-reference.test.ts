@@ -73,6 +73,26 @@ describe("Q4 EAS5 independent element reference export", () => {
       const stiffnessSamples = gauss3.flatMap(xi => gauss3.map(eta =>
         evaluateQ4EAS5StateAtNaturalPoint(geometry.nodes, matrices, displacement, material, xi, eta, formulation)
       ));
+      const rotateNodes = (angle: number): Quad => geometry.nodes.map(node => ({
+        ...node, x: Math.cos(angle) * node.x - Math.sin(angle) * node.y,
+        y: Math.sin(angle) * node.x + Math.cos(angle) * node.y
+      })) as Quad;
+      const translationOffsets = [[1e6, -2e6], [-3e6, 1.5e6]] as const;
+      const coordinateScales = [1e-2, 1e2] as const;
+      const rotations = [17, 31, 67, 123].map(degrees => {
+        const rotated = computeQ4EAS5ElementMatrices(rotateNodes(degrees * Math.PI / 180), material, formulation);
+        return { degrees, stiffness: rotated.stiffness };
+      });
+      const translations = translationOffsets.map(([dx, dy]) => ({
+        offset: [dx, dy],
+        stiffness: computeQ4EAS5ElementMatrices(geometry.nodes.map(node => ({ ...node, x: node.x + dx, y: node.y + dy })) as Quad, material, formulation).stiffness
+      }));
+      const scales = coordinateScales.map(factor => ({
+        factor,
+        stiffness: computeQ4EAS5ElementMatrices(geometry.nodes.map(node => ({ ...node, x: node.x * factor, y: node.y * factor })) as Quad, material, formulation).stiffness
+      }));
+      const mutatedStiffness = matrices.stiffness.map(row => [...row]);
+      mutatedStiffness[0][0] *= 1.01;
       const finiteValues = [
         ...matrices.D.flat(),
         ...matrices.stiffness.flat(),
@@ -92,6 +112,8 @@ describe("Q4 EAS5 independent element reference export", () => {
         displacement,
         D: matrices.D,
         stiffness: matrices.stiffness,
+        transformedStiffness: { rotations, translations, scales },
+        negativeControl: { mutation: "K[0,0] multiplied by 1.01", stiffness: mutatedStiffness },
         internalH: matrices.internalH,
         couplingR: matrices.couplingR,
         diagnostics,
