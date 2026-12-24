@@ -290,9 +290,14 @@ def validate_transformed_fields(ts_case: dict, nodes: np.ndarray, formulation: s
     }
 
 
-def evaluate_geometry(name: str, nodes: np.ndarray, ts_case: dict | None = None) -> dict:
+def evaluate_geometry(name: str, nodes: np.ndarray, ts_cases: dict[str, dict] | None = None) -> dict:
     cases = {}
     for formulation in ("plane-stress", "plane-strain"):
+        ts_case = None if ts_cases is None else ts_cases.get(formulation)
+        if ts_cases is not None and ts_case is None:
+            raise ValueError(f"{name}/{formulation}: missing TypeScript case")
+        if ts_case is not None and ts_case.get("formulation") != formulation:
+            raise ValueError(f"{name}/{formulation}: TypeScript formulation metadata mismatch")
         local = element_data(nodes, formulation)
         k_numpy = local["K"]
         k = k_numpy if ts_case is None else np.asarray(ts_case["stiffness"], dtype=float)
@@ -460,14 +465,15 @@ def build_report(typescript_cases: list[dict] | None = None) -> dict:
                 raise ValueError(f"TypeScript case {case['id']} displacement must contain eight finite values")
     results = []
     for name, nodes in GEOMETRIES.items():
-        cases = {}
-        for formulation in ("plane-stress", "plane-strain"):
-            ts_id = f"{TS_CASE_IDS[name]}-{formulation}"
-            if ts_map and ts_id not in ts_map:
-                raise ValueError(f"Missing TypeScript stiffness case: {ts_id}")
-            ts_case = ts_map.get(ts_id)
-            cases[formulation] = evaluate_geometry(name, nodes, ts_case)["cases"][formulation]
-        row = {"geometry": name, "cases": cases, "passed": all(case["passed"] for case in cases.values())}
+        ts_cases = None
+        if ts_map:
+            ts_cases = {}
+            for formulation in ("plane-stress", "plane-strain"):
+                ts_id = f"{TS_CASE_IDS[name]}-{formulation}"
+                if ts_id not in ts_map:
+                    raise ValueError(f"Missing TypeScript stiffness case: {ts_id}")
+                ts_cases[formulation] = ts_map[ts_id]
+        row = evaluate_geometry(name, nodes, ts_cases)
         results.append(row)
     return {
         "schemaVersion": 2,
