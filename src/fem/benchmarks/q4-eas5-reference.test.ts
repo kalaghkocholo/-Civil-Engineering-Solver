@@ -50,6 +50,37 @@ describe("Q4 EAS5 independent element reference export", () => {
     )).toThrow(/finite/);
   });
 
+  it("preserves recovered fields under large rigid translations", () => {
+    const nodes = geometries[0].nodes;
+    const offsets = [[1e6, -2e6], [-3e6, 1.5e6]] as const;
+    for (const formulation of ["plane-stress", "plane-strain"] as const) {
+      const baseMatrices = computeQ4EAS5ElementMatrices(nodes, material, formulation);
+      const baseFields = gauss3.flatMap(xi => gauss3.map(eta =>
+        evaluateQ4EAS5StateAtNaturalPoint(nodes, baseMatrices, displacement, material, xi, eta, formulation)
+      ));
+      for (const [dx, dy] of offsets) {
+        const movedNodes = nodes.map(node => ({ ...node, x: node.x + dx, y: node.y + dy })) as Quad;
+        const movedMatrices = computeQ4EAS5ElementMatrices(movedNodes, material, formulation);
+        const movedFields = gauss3.flatMap(xi => gauss3.map(eta =>
+          evaluateQ4EAS5StateAtNaturalPoint(movedNodes, movedMatrices, displacement, material, xi, eta, formulation)
+        ));
+        for (let index = 0; index < baseFields.length; index++) {
+          const base = baseFields[index], moved = movedFields[index];
+          const pairs = [
+            [moved.strain.ex, base.strain.ex], [moved.strain.ey, base.strain.ey],
+            [moved.strain.gammaXY, base.strain.gammaXY],
+            [moved.stress.sx, base.stress.sx], [moved.stress.sy, base.stress.sy],
+            [moved.stress.txy, base.stress.txy], [moved.stress.sz, base.stress.sz],
+            [moved.vonMises, base.vonMises]
+          ];
+          for (const [actual, expected] of pairs) {
+            expect(Math.abs(actual - expected)).toBeLessThan(1e-10 * Math.max(1, Math.abs(expected)));
+          }
+        }
+      }
+    }
+  });
+
   it("emits deterministic local matrices and 2x2/3x3 stress samples", () => {
     const cases = [];
     for (const geometry of geometries) for (const formulation of ["plane-stress", "plane-strain"] as const) {
