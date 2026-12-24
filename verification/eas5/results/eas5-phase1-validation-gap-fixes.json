@@ -2,7 +2,7 @@
   "task": "EAS5 Phase-I validation gap fixes",
   "branch": "eas5-phase1-validation-gap-fixes",
   "base": "eas5-independent-validation-phase1",
-  "commitSha": "pending implementation commit",
+  "commitSha": "267118268d81a153cb720e9c95a7d1306bc8593c",
   "passed": true,
   "verifiedClaims": {
     "baseStiffnessEigenanalysis": "typescript-exported matrices",

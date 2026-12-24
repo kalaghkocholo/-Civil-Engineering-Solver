@@ -2,7 +2,8 @@
 
 تاریخ اجرا: ۲۴ دسامبر ۲۰۲۶  
 شاخه: `eas5-phase1-validation-gap-fixes`  
-مبنای شاخه: `eas5-independent-validation-phase1`
+مبنای شاخه: `eas5-independent-validation-phase1`  
+SHA کامیت پیاده‌سازی و نتایج: `267118268d81a153cb720e9c95a7d1306bc8593c`
 
 ## تغییرات
 
@@ -40,4 +41,3 @@ verifier مستقل NumPy ماتریس‌های صادرشده را مصرف م�
 - `docs/verification/EAS5-phase1-validation-gap-fixes-report-fa.md` — این گزارش.
 - `verification/eas5/results/eas5-phase1-validation-gap-fixes.json` — فرمان‌ها و نتایج ماشین‌خوان.
 
-SHA کامیت پیاده‌سازی: هنگام ثبت نهایی در JSON و تاریخچه‌ی Git درج می‌شود.
