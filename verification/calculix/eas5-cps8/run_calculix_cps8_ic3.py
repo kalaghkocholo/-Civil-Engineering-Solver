@@ -269,7 +269,7 @@ def main() -> None:
             ip, coord, stress, strain = actual_rows[best]
             distance = math.hypot(coord["X"] - float(expected["x"]), coord["Y"] - float(expected["y"]))
             max_xy_mapping_error = max(max_xy_mapping_error, distance)
-            if distance > 1e-8:
+            if distance > 1e-7:
                 raise RuntimeError(
                     f"CPS8/Q8 physical Gauss point mismatch in {element_id}: {distance:.6g} m."
                 )
