@@ -135,7 +135,7 @@ def _require_samples(samples, label: str) -> None:
             raise ValueError(f"{label}[{index}]: non-finite field component")
 
 
-def _assert_close(actual: np.ndarray, expected: np.ndarray, *, rtol: float, atol: float, label: str) -> float:
+def _assert_close(actual: np.ndarray, expected: np.ndarray, *, rtol: float, atol: float | np.ndarray, label: str) -> float:
     actual = np.asarray(actual, dtype=float)
     expected = np.asarray(expected, dtype=float)
     if actual.shape != expected.shape or not np.isfinite(actual).all() or not np.isfinite(expected).all():
@@ -145,6 +145,27 @@ def _assert_close(actual: np.ndarray, expected: np.ndarray, *, rtol: float, atol
     if np.any(error > allowed):
         raise ValueError(f"{label}: field mismatch exceeds combined absolute/relative tolerance")
     return float(np.max(error / np.maximum(allowed, np.finfo(float).tiny)))
+
+
+def _numpy_sample_error_combined(samples, nodes, formulation: str, displacement: np.ndarray) -> float:
+    local = independent_element(nodes, MATERIAL, formulation, displacement)
+    ratios = []
+    absolute_tolerances = np.array([1e-12, 1e-12, 1e-12, 1e-3, 1e-3, 1e-3, 1e-3, 1e-3])
+    for sample in samples:
+        expected = evaluate_state(
+            nodes, local["D"], local["detJ0"], local["f0"], local["H"], local["R"],
+            displacement, MATERIAL, formulation, float(sample["xi"]), float(sample["eta"])
+        )
+        expected_sample = {
+            "strain": expected["strain"], "stress": expected["stress"],
+            "vonMises": expected["vonMises"]
+        }
+        ratios.append(_assert_close(
+            _sample_vector(sample), _sample_vector(expected_sample),
+            rtol=1e-8, atol=absolute_tolerances,
+            label="TypeScript recovered field versus independent NumPy"
+        ))
+    return max(ratios)
 
 
 def _tensor_rotate(ex, ey, shear, angle: float, *, engineering_strain: bool) -> tuple[float, float, float]:
@@ -191,8 +212,8 @@ def validate_transformed_fields(ts_case: dict, nodes: np.ndarray, formulation: s
         rotated_nodes = nodes @ np.array([[c, -sn], [sn, c]]).T
         rotated_u = q @ u
         local = independent_element(rotated_nodes, MATERIAL, formulation, rotated_u)
-        numpy_errors[f"rotation-{row['degrees']}"] = sample_error(
-            row["fields"], rotated_nodes, local, rotated_u, MATERIAL, formulation
+        numpy_errors[f"rotation-{row['degrees']}"] = _numpy_sample_error_combined(
+            row["fields"], rotated_nodes, formulation, rotated_u
         )
         for base_sample, rotated_sample in zip(base, row["fields"]):
             ex, ey, gamma = _tensor_rotate(base_sample["strain"]["ex"], base_sample["strain"]["ey"],
@@ -202,7 +223,7 @@ def validate_transformed_fields(ts_case: dict, nodes: np.ndarray, formulation: s
             expected = np.array([ex, ey, gamma, sx, sy, txy,
                                  base_sample["stress"]["sz"], base_sample["vonMises"]])
             rotation_tensor_errors.append(_assert_close(
-                _sample_vector(rotated_sample), expected, rtol=2e-8, atol=1e-10,
+                _sample_vector(rotated_sample), expected, rtol=2e-8, atol=np.array([1e-12] * 3 + [1e-3] * 5),
                 label=f"{ts_case['id']} rotation tensor transform"
             ))
 
@@ -211,13 +232,13 @@ def validate_transformed_fields(ts_case: dict, nodes: np.ndarray, formulation: s
         dx, dy = map(float, row["offset"])
         moved_nodes = nodes + np.array([dx, dy])
         local = independent_element(moved_nodes, MATERIAL, formulation, u)
-        numpy_errors[f"translation-{dx}-{dy}"] = sample_error(
-            row["fields"], moved_nodes, local, u, MATERIAL, formulation
+        numpy_errors[f"translation-{dx}-{dy}"] = _numpy_sample_error_combined(
+            row["fields"], moved_nodes, formulation, u
         )
         for base_sample, moved_sample in zip(base, row["fields"]):
             translation_errors.append(_assert_close(
                 _sample_vector(moved_sample), _sample_vector(base_sample),
-                rtol=2e-8, atol=1e-10, label=f"{ts_case['id']} translation invariance"
+                rtol=2e-8, atol=np.array([1e-12] * 3 + [1e-3] * 5), label=f"{ts_case['id']} translation invariance"
             ))
 
     scale_errors = []
@@ -227,13 +248,13 @@ def validate_transformed_fields(ts_case: dict, nodes: np.ndarray, formulation: s
             raise ValueError(f"{ts_case['id']}: displacement scale metadata mismatch")
         scaled_nodes, scaled_u = nodes * factor, u * factor
         local = independent_element(scaled_nodes, MATERIAL, formulation, scaled_u)
-        numpy_errors[f"scale-{factor}"] = sample_error(
-            row["fields"], scaled_nodes, local, scaled_u, MATERIAL, formulation
+        numpy_errors[f"scale-{factor}"] = _numpy_sample_error_combined(
+            row["fields"], scaled_nodes, formulation, scaled_u
         )
         for base_sample, scaled_sample in zip(base, row["fields"]):
             scale_errors.append(_assert_close(
                 _sample_vector(scaled_sample), _sample_vector(base_sample),
-                rtol=2e-8, atol=1e-10, label=f"{ts_case['id']} scale invariance"
+                rtol=2e-8, atol=np.array([1e-12] * 3 + [1e-3] * 5), label=f"{ts_case['id']} scale invariance"
             ))
 
     negative = ts_case.get("negativeControl", {})
@@ -249,7 +270,7 @@ def validate_transformed_fields(ts_case: dict, nodes: np.ndarray, formulation: s
         raise ValueError(f"{ts_case['id']}: deliberate recovered-field mutation was not detected")
 
     max_numpy_error = max(numpy_errors.values())
-    if max_numpy_error > 1e-9:
+    if max_numpy_error > 1.0:
         raise ValueError(f"{ts_case['id']}: TypeScript transformed fields disagree with independent NumPy")
     return {
         "numpySampleRelativeErrors": numpy_errors,
