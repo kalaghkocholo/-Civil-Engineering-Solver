@@ -76,6 +76,46 @@ describe("EAS5 multi-element constant-strain patch", () => {
 });
 
 describe("general Q4 mesh convergence study", () => {
+  it("computes conditional EAS5 GCI and four-level observed-order diagnostics", () => {
+    const study = runQ4MeshConvergenceStudy([
+      { label: "level-1", model: cantilever(2, 1) },
+      { label: "level-2", model: cantilever(4, 2) },
+      { label: "level-3", model: cantilever(8, 4) },
+      { label: "level-4", model: cantilever(16, 8) }
+    ], { probe: { x: 1.37, y: 0.43 }, elementFormulation: "eas5" });
+
+    expect(study.elementFormulation).toBe("eas5");
+    expect(study.convergenceIndex).not.toBeNull();
+    expect(study.orderStability).not.toBeNull();
+    expect(study.convergenceIndex!.characteristicSizes).toHaveLength(4);
+    for (const diagnostic of [
+      study.convergenceIndex!.maximumDisplacement,
+      study.convergenceIndex!.probeVonMises
+    ]) {
+      expect(diagnostic.refinementRatios[0]).toBeCloseTo(2, 10);
+      expect(diagnostic.refinementRatios[1]).toBeCloseTo(2, 10);
+      expect(["converged", "review", "insufficient-data", "not-converged"])
+        .toContain(diagnostic.status);
+      if (diagnostic.status === "converged" || diagnostic.status === "review") {
+        expect(diagnostic.observedOrder).toBeGreaterThan(0);
+        expect(Number.isFinite(diagnostic.fineGridConvergenceIndexPercent)).toBe(true);
+      } else {
+        expect(diagnostic.fineGridConvergenceIndexPercent).toBeNull();
+      }
+    }
+    for (const diagnostic of [
+      study.orderStability!.maximumDisplacement,
+      study.orderStability!.probeVonMises
+    ]) {
+      expect(diagnostic.refinementRatios.every(ratio => Math.abs(ratio - 2) < 1e-10)).toBe(true);
+      expect(["stable", "unstable", "insufficient-data"]).toContain(diagnostic.status);
+      expect(diagnostic.warnings.length).toBeGreaterThan(0);
+    }
+    expect(study.rows.every(row => row.relativeResidual <= 1e-9)).toBe(true);
+    expect(study.rows.every(row => row.relativeForceBalance < 1e-8)).toBe(true);
+    expect(study.note).toMatch(/not proof of an asymptotic regime/);
+  });
+
   it("runs EAS5 mesh convergence and recovers the probe with the enhanced EAS5 field", () => {
     const coarse = cantilever(2, 1);
     const fine = cantilever(4, 2);
