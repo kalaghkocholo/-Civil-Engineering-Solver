@@ -8,7 +8,6 @@ on:
       - "src/fem/q8-global.ts"
       - "src/fem/q8-element.ts"
       - "verification/calculix/cook-cps8/**"
-      - ".github/workflows/cook-calculix-cps8.yml"
   workflow_dispatch:
 
 permissions:
