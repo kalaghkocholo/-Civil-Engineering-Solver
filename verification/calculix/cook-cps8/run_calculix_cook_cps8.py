@@ -219,13 +219,21 @@ def main() -> None:
     strains = element_table(dat, "strains", ("E11", "E22", "E33", "E12", "E13", "E23"))
     q8 = reference["q8"]
     comparisons: list[dict] = []
+    displacement_error_sq = displacement_reference_sq = 0.0
+    max_nodal_vector_error = max_reference_vector = 0.0
     for row in q8["displacements"]:
         tag = node_ids[row["entityId"]]
         actual = displacement.get(tag)
         if actual is None:
             raise RuntimeError(f"CalculiX output missing displacement for node {tag}.")
-        compare(f"node {row['entityId']} ux", actual["x"], float(row["ux"]), 1e-9, 5e-3, comparisons)
-        compare(f"node {row['entityId']} uy", actual["y"], float(row["uy"]), 1e-9, 5e-3, comparisons)
+        dx = actual["x"] - float(row["ux"])
+        dy = actual["y"] - float(row["uy"])
+        displacement_error_sq += dx * dx + dy * dy
+        reference_vector = math.hypot(float(row["ux"]), float(row["uy"]))
+        max_reference_vector = max(max_reference_vector, reference_vector)
+        max_nodal_vector_error = max(max_nodal_vector_error, math.hypot(dx, dy))
+        displacement_reference_sq += reference_vector * reference_vector
+    displacement_relative_l2 = math.sqrt(displacement_error_sq / max(displacement_reference_sq, 1e-300))
 
     reaction_rows = []
     for row in q8["reactions"]:
@@ -262,7 +270,11 @@ def main() -> None:
     stress_x_min = domain_min_x + boundary_exclusion_columns * minimum_element_width
     stress_x_max = domain_max_x - boundary_exclusion_columns * minimum_element_width
     matched_points = stress_points = 0
-    max_mapping_error = max_szz_ratio = 0.0
+    max_mapping_error = max_szz_ratio = max_interior_szz_ratio = 0.0
+    stress_error_sq = stress_reference_sq = 0.0
+    strain_error_sq = strain_reference_sq = 0.0
+    max_abs_stress_error = max_reference_stress = 0.0
+    max_abs_strain_error = max_reference_strain = 0.0
     for element_id, expected_rows in expected_by_element.items():
         tag = next((key for key, value in reverse_elements.items() if value == element_id), None)
         if tag is None:
@@ -291,18 +303,46 @@ def main() -> None:
             in_plane_scale = max(abs(stress["SXX"]), abs(stress["SYY"]), abs(stress["SXY"]), 1e-12)
             max_szz_ratio = max(max_szz_ratio, abs(stress["SZZ"]) / in_plane_scale)
             if compare_stress:
+                max_interior_szz_ratio = max(max_interior_szz_ratio, abs(stress["SZZ"]) / in_plane_scale)
                 for key, ckey in (("xx", "SXX"), ("yy", "SYY"), ("xy", "SXY")):
-                    compare(f"{element_id} GP({expected['xi']:.6g},{expected['eta']:.6g}) stress {key}",
-                            stress[ckey], float(expected["stress"][key]), 1e-8, 3e-2, comparisons)
+                    actual_value = stress[ckey]
+                    expected_value = float(expected["stress"][key])
+                    difference = actual_value - expected_value
+                    stress_error_sq += difference * difference
+                    stress_reference_sq += expected_value * expected_value
+                    max_abs_stress_error = max(max_abs_stress_error, abs(difference))
+                    max_reference_stress = max(max_reference_stress, abs(expected_value))
                 for key, ckey, factor in (("xx", "E11", 1.0), ("yy", "E22", 1.0), ("gammaXY", "E12", 2.0)):
-                    compare(f"{element_id} GP({expected['xi']:.6g},{expected['eta']:.6g}) strain {key}",
-                            factor * strain[ckey], float(expected["strain"][key]), 1e-10, 2e-2, comparisons)
+                    actual_value = factor * strain[ckey]
+                    expected_value = float(expected["strain"][key])
+                    difference = actual_value - expected_value
+                    strain_error_sq += difference * difference
+                    strain_reference_sq += expected_value * expected_value
+                    max_abs_strain_error = max(max_abs_strain_error, abs(difference))
+                    max_reference_strain = max(max_reference_strain, abs(expected_value))
                 stress_points += 1
             matched_points += 1
         if unused:
             raise RuntimeError(f"Unmatched CPS8 integration points remain in {element_id}")
     if matched_points != sum(map(len, expected_by_element.values())) or stress_points == 0:
         raise RuntimeError("Not all expected Gauss points were matched or no interior stress points were compared.")
+
+    stress_relative_l2 = math.sqrt(stress_error_sq / max(stress_reference_sq, 1e-300))
+    strain_relative_l2 = math.sqrt(strain_error_sq / max(strain_reference_sq, 1e-300))
+    max_nodal_vector_error_relative = max_nodal_vector_error / max(max_reference_vector, 1e-300)
+    # Componentwise relative errors are ill-conditioned for near-zero components.
+    # Compare complete fields in L2, while retaining maximum absolute deviations as diagnostics.
+    if displacement_relative_l2 > 5e-3 or max_nodal_vector_error_relative > 5e-4:
+        raise RuntimeError(
+            f"Displacement field comparison failed: L2={displacement_relative_l2:.6g}, "
+            f"max-vector/global={max_nodal_vector_error_relative:.6g}"
+        )
+    if stress_relative_l2 > 3e-2:
+        raise RuntimeError(f"Interior stress-field relative L2 error failed: {stress_relative_l2:.6g}")
+    if strain_relative_l2 > 2e-2:
+        raise RuntimeError(f"Interior strain-field relative L2 error failed: {strain_relative_l2:.6g}")
+    if max_mapping_error > 1e-5:
+        raise RuntimeError(f"Physical Gauss-point identity tolerance failed: {max_mapping_error:.6g} > 1e-5")
 
     # Independently integrate the consistent nodal loads and their moment.
     edge_nodes = ((0, 1, 4), (1, 2, 5), (2, 3, 6), (3, 0, 7))
@@ -356,6 +396,26 @@ def main() -> None:
         "fixtureSha256": hashlib.sha256(reference_bytes).hexdigest(),
         "inputDeckSha256": hashlib.sha256(deck_path.read_bytes()).hexdigest(),
         "mesh": {"nodes": len(model["nodes"]), "elements": len(model["elements"]), "gaussPoints": matched_points},
+        "fieldComparisons": {
+            "displacement": {
+                "relativeL2": displacement_relative_l2,
+                "maximumNodalVectorDifference": max_nodal_vector_error,
+                "maximumNodalVectorDifferenceRelativeToMaximumReference": max_nodal_vector_error_relative,
+                "maximumReferenceNodalVectorMagnitude": max_reference_vector
+            },
+            "interiorStress": {
+                "relativeL2": stress_relative_l2,
+                "maximumAbsoluteComponentDifference": max_abs_stress_error,
+                "maximumReferenceComponentMagnitude": max_reference_stress,
+                "maximumAbsoluteDifferenceRelativeToMaximumReference": max_abs_stress_error / max(max_reference_stress, 1e-300)
+            },
+            "interiorStrain": {
+                "relativeL2": strain_relative_l2,
+                "maximumAbsoluteComponentDifference": max_abs_strain_error,
+                "maximumReferenceComponentMagnitude": max_reference_strain,
+                "maximumAbsoluteDifferenceRelativeToMaximumReference": max_abs_strain_error / max(max_reference_strain, 1e-300)
+            }
+        },
         "comparisons": {
             "count": len(comparisons),
             "maximumNormalizedDifference": max_normalized,
@@ -363,12 +423,13 @@ def main() -> None:
             "interiorStressGaussPoints": stress_points,
             "excludedBoundaryElementColumns": boundary_exclusion_columns,
             "interiorStressXRange": [stress_x_min, stress_x_max],
-            "maximumMidplaneSzzToInPlaneStressRatio": max_szz_ratio,
+            "maximumMidplaneSzzToInPlaneStressRatioAllDomain": max_szz_ratio,
+            "maximumMidplaneSzzToInPlaneStressRatioInterior": max_interior_szz_ratio,
             "tolerances": {
                 "physicalGaussPointIdentityAbsolute": 1e-5,
-            "nodalDisplacement": {"absolute": 1e-9, "relative": 5e-3},
-                "interiorStress": {"absolute": 1e-8, "relative": 3e-2},
-                "interiorStrain": {"absolute": 1e-10, "relative": 2e-2},
+                "displacementField": {"relativeL2": 5e-3, "maximumNodalVectorDifferenceRelativeToMaximumReference": 5e-4},
+                "interiorStressField": {"relativeL2": 3e-2},
+                "interiorStrainField": {"relativeL2": 2e-2},
                 "globalReactionResultants": {"absolute": 1e-7, "relative": 1e-5},
                 "globalReactionMoment": {"absolute": 1e-5, "relative": 1e-5}
             }
