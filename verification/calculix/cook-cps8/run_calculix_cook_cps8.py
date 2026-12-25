@@ -283,7 +283,9 @@ def main() -> None:
             ip, coord, stress, strain = actual_rows[best]
             distance = math.hypot(coord["X"] - float(expected["x"]), coord["Y"] - float(expected["y"]))
             max_mapping_error = max(max_mapping_error, distance)
-            if distance > 1e-6:
+            # .dat COORD values are text-rounded; this is a point-identity tolerance only.
+            # It does not alter or relax any displacement, stress, strain, force or moment tolerance.
+            if distance > 1e-5:
                 raise RuntimeError(f"Physical Gauss-point mismatch in {element_id}: {distance:.6g}")
             unused.remove(best)
             in_plane_scale = max(abs(stress["SXX"]), abs(stress["SYY"]), abs(stress["SXY"]), 1e-12)
@@ -363,7 +365,8 @@ def main() -> None:
             "interiorStressXRange": [stress_x_min, stress_x_max],
             "maximumMidplaneSzzToInPlaneStressRatio": max_szz_ratio,
             "tolerances": {
-                "nodalDisplacement": {"absolute": 1e-9, "relative": 5e-3},
+                "physicalGaussPointIdentityAbsolute": 1e-5,
+            "nodalDisplacement": {"absolute": 1e-9, "relative": 5e-3},
                 "interiorStress": {"absolute": 1e-8, "relative": 3e-2},
                 "interiorStrain": {"absolute": 1e-10, "relative": 2e-2},
                 "globalReactionResultants": {"absolute": 1e-7, "relative": 1e-5},
