@@ -15,7 +15,7 @@ The current Civil fixture in `src/fem/benchmarks/q4-q8-cook-membrane.ts` defines
 - uniform vertical traction on the right edge, with total resultant F=1
 - monitored vertical displacement at the midpoint of the right edge, (48,52)
 
-This is a coherent, widely used dimensionless Cook membrane convention. A 2008 paper by Liu et al. reports the canonical reference displacement 23.9642 and strain energy 12.015, with the Cook membrane reference values identified as numerical references, not an analytical elasticity solution. See the paper *A new approach to the construction of quadrilateral and triangular finite elements*, Computer Methods in Applied Mechanics and Engineering 197 (2008), 3883–3897; the cited PDF excerpt reports the table and reference values.
+This is a coherent, widely used dimensionless Cook membrane convention. A 2008 paper by G.R. Liu, T. Nguyen-Thoi, and K.Y. Lam reports the canonical reference displacement 23.9642 and strain energy 12.015 for its Cook membrane example. The paper explicitly says the exact solution is unknown and labels these as reference values, not an analytical elasticity solution. See the paper *A novel alpha finite element method (aFEM) for exact solution to mechanics problems using triangular and tetrahedral elements*, Computer Methods in Applied Mechanics and Engineering 197 (2008), 3883–3897; the cited PDF excerpt reports the table and reference values.
 
 However, Bentley SACS verification documentation lists the same headline displacement 23.9642 while tabulating nu=0.3. ENERCALC documentation instead lists nu=0.333 and rounded reference values (23.9, 0.236, -0.201). These sources do not justify silently treating nu=0.3 and nu=1/3 as identical. Their full model details and output-point conventions must be checked against the primary reference before using the Bentley material row as evidence for the Civil fixture.
 
@@ -82,7 +82,7 @@ No promotion of EAS5 is justified from the current Cook study alone. Required P0
 ## Sources consulted
 
 - Cook, R. D. (1974), “Improved two-dimensional finite element,” *Journal of the Structural Division*, 100(9), 1851–1863. Primary origin of the Cook membrane problem.
-- Liu et al., *Computer Methods in Applied Mechanics and Engineering* 197 (2008), 3883–3897. Numerical reference values 23.9642 (tip displacement) and 12.015 (strain energy) are reproduced in the paper's Cook benchmark results table. PDF: https://citeseerx.ist.psu.edu/document?doi=a89c6b36a22bf596b0df834313a5a2384fabfda1&repid=rep1&type=pdf
+- Liu, G.R., Nguyen-Thoi, T., and Lam, K.Y. (2008), “A novel alpha finite element method (aFEM) for exact solution to mechanics problems using triangular and tetrahedral elements,” *Computer Methods in Applied Mechanics and Engineering* 197, 3883–3897, DOI: 10.1016/j.cma.2008.03.011. Section 6.2 and Table 4 report the Cook membrane reference values 23.9642 (tip displacement) and 12.015 (strain energy); the text states that the exact solution is unknown. PDF: https://citeseerx.ist.psu.edu/document?doi=a89c6b36a22bf596b0df834313a5a2384fabfda1&repid=rep1&type=pdf
 - Bentley SACS v26 verification documentation, “Cook's Membrane”: https://docs.bentley.com/LiveContent/web/SACS-v26.0.0/Help/en/MarkDown/SACS/docs/VERIFICATIONS.html
 - ENERCALC 3D, “C-04 (Cook Membrane Problem)”: https://media.enercalc.com/ec3d_verification/c-04-%28cook-membrane-problem%29.htm
 
