@@ -16,6 +16,7 @@ import { extractQ4Path, type Q4PathField } from "./fem/q4-path-probe";
 import { createPathProbeCsv } from "./fem/path-probe-export";
 import { sampleCircularArcPath, sampleCubicBezierPath } from "./fem/path-geometry";
 import { assessQ4MeshQuality } from "./fem/q4-mesh-quality";
+import { computeQ4EAS5ElementMatrices, evaluateQ4EAS5StateAtNaturalPoint } from "./fem/q4-eas5";
 import { diagnoseQ4StressJumps } from "./fem/stress-jump";
 import StressJumpPanel from "./StressJumpPanel";
 import StressRecoveryPanel from "./StressRecoveryPanel";
@@ -53,17 +54,50 @@ const Q4_CONTOUR_FIELDS: { value: Q4ContourField; label: string; unit: string }[
   { value: "gammaXY", label: "Engineering shear strain γxy", unit: "με" }
 ];
 
-function q4ElementContourValue(result: WorkspaceQ4SolveResult, elementId: string, field: Q4ContourField): number {
+function q4ElementContourValue(
+  model: PlaneStressQ4Model,
+  result: WorkspaceQ4SolveResult,
+  formulation: CSTFormulation,
+  elementId: string,
+  field: Q4ContourField
+): number {
+  const scale = field === "vonMises" || field === "sx" || field === "sy" || field === "txy" ? 1e6 : 1e-6;
+  if (result.elementFormulation === "eas5") {
+    const element = model.elements.find(item => item.id === elementId);
+    if (!element) throw new Error(`Q4 EAS5 contour cannot find element ${elementId}.`);
+    const nodeById = new Map(model.nodes.map(node => [node.id, node]));
+    const nodes = element.nodes.map(id => nodeById.get(id));
+    if (nodes.some(node => !node)) throw new Error(`Q4 EAS5 contour element ${elementId} references a missing node.`);
+    const elementNodes = nodes as [NonNullable<(typeof nodes)[number]>, NonNullable<(typeof nodes)[number]>, NonNullable<(typeof nodes)[number]>, NonNullable<(typeof nodes)[number]>];
+    const material = model.materials.find(item => item.id === element.material);
+    if (!material) throw new Error(`Q4 EAS5 contour element ${elementId} references a missing material.`);
+    const dofs = element.nodes.flatMap(id => {
+      const displacement = result.displacement[id];
+      if (!displacement) throw new Error(`Q4 EAS5 contour is missing displacement for node ${id}.`);
+      return [displacement.ux, displacement.uy];
+    }) as [number, number, number, number, number, number, number, number];
+    const state = evaluateQ4EAS5StateAtNaturalPoint(
+      elementNodes, computeQ4EAS5ElementMatrices(elementNodes, material, formulation),
+      dofs, material, 0, 0, formulation
+    );
+    const value = field === "vonMises" ? state.vonMises
+      : field === "sx" ? state.stress.sx
+      : field === "sy" ? state.stress.sy
+      : field === "txy" ? state.stress.txy
+      : field === "ex" ? state.strain.ex
+      : field === "ey" ? state.strain.ey
+      : state.strain.gammaXY;
+    return value / scale;
+  }
   const points = result.elements[elementId]?.integrationPoints;
-  if (!points || points.length !== 4) throw new Error(`Q4 element ${elementId} does not contain four Gauss-point results.`);
-  const scale = field === "vonMises" || field === "sx" || field === "sy" || field === "txy" ? 4e6 : 4e-6;
+  if (!points || points.length !== 4) throw new Error(`Q4 element ${elementId} does not contain four reporting-point results.`);
   return points.reduce((sum, point) => sum + (field === "vonMises" ? point.vonMises
     : field === "sx" ? point.stress.sx
     : field === "sy" ? point.stress.sy
     : field === "txy" ? point.stress.txy
     : field === "ex" ? point.strain.ex
     : field === "ey" ? point.strain.ey
-    : point.strain.gammaXY), 0) / scale;
+    : point.strain.gammaXY), 0) / (4 * scale);
 }
 
 const initialModel: PlaneStressQ4Model = {
@@ -343,10 +377,12 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
     catch { return null; }
   }, [result]);
   const contourValues = result ? (contourRecoveryMethod==="gauss"
-    ? continuumPostprocessView
-      ? getContinuumElementSampleMeanScalars(continuumPostprocessView, contourField).map(item =>
-          item.value * (contourField === "vonMises" || contourField === "sx" || contourField === "sy" || contourField === "txy" ? 1e-6 : 1e6))
-      : model.elements.map(element => q4ElementContourValue(result, element.id, contourField))
+    ? result.elementFormulation === "eas5"
+      ? model.elements.map(element => q4ElementContourValue(model, result, formulation, element.id, contourField))
+      : continuumPostprocessView
+        ? getContinuumElementSampleMeanScalars(continuumPostprocessView, contourField).map(item =>
+            item.value * (contourField === "vonMises" || contourField === "sx" || contourField === "sy" || contourField === "txy" ? 1e-6 : 1e6))
+        : model.elements.map(element => q4ElementContourValue(model, result, formulation, element.id, contourField))
     : model.elements.flatMap(element => element.nodes.map(nodeId=>recoveredContourMap.get(element.id+"::"+nodeId) ?? 0))) : [];
   const contourLimits = result ? contourRange(contourValues) : null;
   const contourDefinition = Q4_CONTOUR_FIELDS.find(field => field.value === contourField)!;
@@ -384,9 +420,9 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   };
   const pathProbe = result && !pathGeometryError ? extractQ4Path(model, result, {
     points: pathPoints, samples: pathSampleCount
-  }, pathField, { recoveryMethod: pathRecoveryMethod, recovery: stressRecoveryState.recovery ?? undefined }) : null;
+  }, pathField, { recoveryMethod: pathRecoveryMethod, recovery: stressRecoveryState.recovery ?? undefined, formulation }) : null;
   const comparisonPoints = [{ x: comparisonStartX, y: comparisonStartY }, { x: comparisonEndX, y: comparisonEndY }];
-  const pathComparisonProbe = result && pathComparisonEnabled ? extractQ4Path(model, result, { points: comparisonPoints, samples: pathSampleCount }, pathField, { recoveryMethod: pathRecoveryMethod, recovery: stressRecoveryState.recovery ?? undefined }) : null;
+  const pathComparisonProbe = result && pathComparisonEnabled ? extractQ4Path(model, result, { points: comparisonPoints, samples: pathSampleCount }, pathField, { recoveryMethod: pathRecoveryMethod, recovery: stressRecoveryState.recovery ?? undefined, formulation }) : null;
   const pathValues = [
     ...(pathProbe?.samples.filter(sample => sample.value !== null).map(sample => sample.value as number) ?? []),
     ...(pathComparisonProbe?.samples.filter(sample => sample.value !== null).map(sample => sample.value as number) ?? [])
@@ -400,9 +436,9 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   const multiFieldPathData = result && !pathGeometryError
     ? multiFieldSelection.map(field => {
         const definition = Q4_PATH_FIELDS.find(item => item.value === field)!;
-        const primaryProbe = extractQ4Path(model, result, { points: pathPoints, samples: pathSampleCount }, field, { recoveryMethod: pathRecoveryMethod, recovery: stressRecoveryState.recovery ?? undefined });
+        const primaryProbe = extractQ4Path(model, result, { points: pathPoints, samples: pathSampleCount }, field, { recoveryMethod: pathRecoveryMethod, recovery: stressRecoveryState.recovery ?? undefined, formulation });
         const comparisonProbe = pathComparisonEnabled
-          ? extractQ4Path(model, result, { points: comparisonPoints, samples: pathSampleCount }, field, { recoveryMethod: pathRecoveryMethod, recovery: stressRecoveryState.recovery ?? undefined })
+          ? extractQ4Path(model, result, { points: comparisonPoints, samples: pathSampleCount }, field, { recoveryMethod: pathRecoveryMethod, recovery: stressRecoveryState.recovery ?? undefined, formulation })
           : null;
         const displayScale = field === "ux" || field === "uy" || field === "displacement"
           ? 1000 : field === "ex" || field === "ey" || field === "gammaXY" ? 1e6 : 1e-6;
@@ -548,7 +584,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
               const points = element.nodes.map(id => screenPoint(id, deformed));
               const nodalContour = result && contourRecoveryMethod!=="gauss"
                 ? points.map((point,index)=>({...point,value:recoveredContourMap.get(element.id+"::"+element.nodes[index]) ?? 0})) : null;
-              const value = result ? q4ElementContourValue(result, element.id, contourField) : 0;
+              const value = result ? q4ElementContourValue(model, result, formulation, element.id, contourField) : 0;
               const fill = contourLimits ? contourColor(value, contourLimits) : "#5ac0af";
               const fills = result && contourLimits && nodalContour
                 ? contourLimits.min===contourLimits.max
@@ -564,9 +600,10 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
             })}
             {model.nodes.map(node => { const p = screenPoint(node.id, result !== null); return <g key={node.id}><circle cx={p.x} cy={p.y} r="3.5" fill="#f4f6f7" /><text x={p.x} y={p.y-8} fontSize="9" fill="#f1f5f7" textAnchor="middle" paintOrder="stroke" stroke="#172430" strokeWidth="3">{node.id}</text></g>; })}
           </svg>
-          <small>{result ? "DEFORMED Q4 MESH · COLOUR = ELEMENT-AVERAGED FOUR GAUSS-POINT " + contourDefinition.label.toUpperCase() : "Q4 MESH CONNECTIVITY · NOT TO SCALE"}</small>
+          <small>{result ? "DEFORMED Q4 MESH · COLOUR = " + (result.elementFormulation === "eas5" ? "DIRECT EAS5 ELEMENT-CENTER " : "ELEMENT-AVERAGED FOUR GAUSS-POINT ") + contourDefinition.label.toUpperCase() : "Q4 MESH CONNECTIVITY · NOT TO SCALE"}</small>
         </div>
-        {result && <div className="contour-controls"><label>RESULT FIELD<select value={contourField} onChange={event => setContourField(event.target.value as Q4ContourField)}>{Q4_CONTOUR_FIELDS.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}</select></label><label>STRESS RECOVERY<select value={contourRecoveryMethod} onChange={event => setContourRecoveryMethod(event.target.value as "gauss"|"extrapolated"|"averaged")}><option value="gauss">Raw Gauss-point element mean</option><option value="extrapolated">Element-nodal extrapolation</option><option value="averaged">Material-region nodal average</option></select></label><div className="legend"><span>{contourDefinition.label} · {contourRecoveryMethod==="gauss"?"arithmetic Gauss-point sample mean":contourRecoveryMethod==="extrapolated"?"element-nodal extrapolation":"material-region nodal average"}</span><strong>{contourLimits ? contourLimits.min.toExponential(3) : "—"} {contourDefinition.unit}</strong><strong>{contourLimits ? contourLimits.max.toExponential(3) : "—"} {contourDefinition.unit}</strong></div></div>}
+        {result && <div className="contour-controls"><label>RESULT FIELD<select value={contourField} onChange={event => setContourField(event.target.value as Q4ContourField)}>{Q4_CONTOUR_FIELDS.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}</select></label><label>STRESS RECOVERY<select value={contourRecoveryMethod} onChange={event => setContourRecoveryMethod(event.target.value as "gauss"|"extrapolated"|"averaged")}><option value="gauss">{result.elementFormulation === "eas5" ? "Direct EAS5 element-center sample" : "Raw Gauss-point element mean"}</option><option value="extrapolated">Element-nodal extrapolation</option><option value="averaged">Material-region nodal average</option></select></label><div className="legend"><span>{contourDefinition.label} · {contourRecoveryMethod==="gauss"?(result.elementFormulation === "eas5" ? "direct EAS5 element-center sample" : "arithmetic Gauss-point sample mean"):contourRecoveryMethod==="extrapolated"?"element-nodal extrapolation":"material-region nodal average"}</span><strong>{contourLimits ? contourLimits.min.toExponential(3) : "—"} {contourDefinition.unit}</strong><strong>{contourLimits ? contourLimits.max.toExponential(3) : "—"} {contourDefinition.unit}</strong></div></div>}
+        {result?.elementFormulation === "eas5" && contourRecoveryMethod !== "gauss" && <p className="hint">EAS5 nodal extrapolation and region averaging are projections from the 2×2 reporting points; they are not the exact enhanced-strain field. Use the direct element-center sample for the EAS5 contour view.</p>}
         {result && <><div className="metrics"><div className="metric"><label>MAX DISPLACEMENT</label><strong>{(result.maxDisplacement * 1000).toFixed(6)}<small> mm</small></strong></div><div className="metric"><label>MAX GAUSS-POINT VON MISES</label><strong>{(maxStress / 1e6).toFixed(4)}<small> MPa</small></strong></div><div className="metric"><label>FREE-DOF RESIDUAL</label><strong>{result.freeDofResidual.toExponential(2)}<small> N</small></strong></div><div className="metric"><label>FORCE BALANCE</label><strong>{result.forceBalance.resultant.toExponential(2)}<small> N</small></strong></div><div className="metric"><label>MOMENT BALANCE</label><strong>{Math.abs(result.momentBalance.residual).toExponential(2)}<small> N·m</small></strong></div><div className="metric"><label>SOLUTION CHECK</label><strong>{result.solutionDiagnostics.status.toUpperCase()}</strong></div><div className="metric"><label>REL. FREE-DOF RESIDUAL</label><strong>{result.solutionDiagnostics.relativeFreeDofResidual.toExponential(2)}</strong></div><div className="metric"><label>REL. FORCE IMBALANCE</label><strong>{result.solutionDiagnostics.relativeForceImbalance.toExponential(2)}</strong></div><div className="metric"><label>REL. MOMENT IMBALANCE</label><strong>{result.solutionDiagnostics.relativeMomentImbalance.toExponential(2)}</strong></div></div><p className="hint">Mesh-quality warnings: {result.solutionDiagnostics.meshWarningCount}{result.solutionDiagnostics.warnings.length ? ` · ${result.solutionDiagnostics.warnings.join(" ")}` : " · No diagnostic warnings."}
 </p></>}
       {result && <StressJumpPanel diagnostic={stressJumpState.diagnostic} error={stressJumpState.error} />}
@@ -581,7 +618,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
         <p className="hint">Define a polyline, circular arc or cubic Bézier path in model coordinates (m). Curves are adaptively approximated and sampled along cumulative arc length. Samples outside the mesh are retained as gaps; no spatial extrapolation beyond the mesh is performed.</p>
         <div className="mesh-generator-controls">
           <label>PATH RESULT FIELD<select value={pathField} onChange={event => setPathField(event.target.value as Q4PathField)}>{Q4_PATH_FIELDS.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}</select></label>
-          <label>STRESS RECOVERY<select value={pathRecoveryMethod} onChange={event => setPathRecoveryMethod(event.target.value as "gauss"|"extrapolated"|"averaged")}><option value="gauss">Raw Gauss-point reconstruction</option><option value="extrapolated">Element-nodal extrapolation</option><option value="averaged">Material-region nodal average</option></select></label>
+          <label>STRESS RECOVERY<select value={pathRecoveryMethod} onChange={event => setPathRecoveryMethod(event.target.value as "gauss"|"extrapolated"|"averaged")}><option value="gauss">{result.elementFormulation === "eas5" ? "Direct EAS5 enhanced-strain field" : "Raw Gauss-point reconstruction"}</option><option value="extrapolated">Element-nodal extrapolation</option><option value="averaged">Material-region nodal average</option></select></label>
           <label>PATH GEOMETRY<select value={pathType} onChange={event => setPathType(event.target.value as "polyline" | "arc" | "bezier")}><option value="polyline">Polyline</option><option value="arc">Circular arc</option><option value="bezier">Cubic Bézier</option></select></label>
           {pathType !== "arc" && <>
             <label>START X · m<input type="number" step="any" value={pathStartX} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setPathStartX(e.currentTarget.valueAsNumber)} /></label>
@@ -634,6 +671,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
           <button type="button" className="small-action" onClick={() => setPathWaypoints(current => [...current, { x: current.length ? (current[current.length - 1].x + pathEndX) / 2 : (pathStartX + pathEndX) / 2, y: current.length ? (current[current.length - 1].y + pathEndY) / 2 : (pathStartY + pathEndY) / 2 }])} disabled={pathWaypoints.length >= 98}>Add waypoint</button>
           </>}
         </div>
+        {result.elementFormulation === "eas5" && <p className="hint">{pathRecoveryMethod === "gauss" ? "EAS5 stress/strain path values are evaluated directly from the enhanced-strain field at each physical sample point." : "EAS5 extrapolated/averaged path modes are nodal projections from 2×2 reporting points and may differ from the direct enhanced-strain field."}</p>}
         <div className="path-geometry-preview">
           <strong>PATH GEOMETRY PREVIEW · MODEL COORDINATES (m)</strong>
           <svg viewBox="0 0 640 160" role="img" aria-label="Selected path geometry preview">
