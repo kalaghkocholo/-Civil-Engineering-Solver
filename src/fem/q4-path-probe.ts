@@ -128,7 +128,7 @@ export function extractQ4Path(
       if (!displacement) throw new Error("Q4 path is missing nodal displacement results.");
       return [displacement.ux, displacement.uy];
     }) as [number, number, number, number, number, number, number, number];
-    const eas5Matrices: ReturnType<typeof computeQ4EAS5ElementMatrices> | null = null;
+    const eas5Matrices = null as ReturnType<typeof computeQ4EAS5ElementMatrices> | null;
     const xs = validNodes.map(node => node.x), ys = validNodes.map(node => node.y);
     return {
       id: element.id, nodes: validNodes, state, material, dofs, eas5Matrices,
