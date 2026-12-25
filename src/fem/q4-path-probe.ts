@@ -128,9 +128,7 @@ export function extractQ4Path(
       if (!displacement) throw new Error("Q4 path is missing nodal displacement results.");
       return [displacement.ux, displacement.uy];
     }) as [number, number, number, number, number, number, number, number];
-    const eas5Matrices = result.elementFormulation === "eas5"
-      ? computeQ4EAS5ElementMatrices(validNodes, material, formulation)
-      : null;
+    const eas5Matrices: ReturnType<typeof computeQ4EAS5ElementMatrices> | null = null;
     const xs = validNodes.map(node => node.x), ys = validNodes.map(node => node.y);
     return {
       id: element.id, nodes: validNodes, state, material, dofs, eas5Matrices,
@@ -184,9 +182,11 @@ export function extractQ4Path(
       samples.push({distance,x,y,elementId:located.id,value,regionIds});
       continue;
     } else if (result.elementFormulation === "eas5") {
-      if (!located.eas5Matrices) throw new Error("Q4 EAS5 path evaluator was not initialized.");
+      const matrices = located.eas5Matrices
+        ?? computeQ4EAS5ElementMatrices(located.nodes, located.material, formulation);
+      located.eas5Matrices = matrices;
       const point = evaluateQ4EAS5StateAtNaturalPoint(
-        located.nodes, located.eas5Matrices, located.dofs, located.material,
+        located.nodes, matrices, located.dofs, located.material,
         natural.xi, natural.eta, formulation
       );
       value = gaussFieldValue(point, field);
