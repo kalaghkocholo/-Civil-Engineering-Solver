@@ -221,13 +221,14 @@ describe("Sparse Q4 continuum solver", () => {
     expect(sparse.forceBalance.resultant).toBeLessThan(1e-3);
   });
 
-  it("uses the same automatic Q4 formulation policy in the sparse backend", () => {
+  it("keeps standard Q4 as the automatic baseline in the sparse backend", () => {
     const model = rectangularPatch(1);
     const result = solveQ4_2DSparse(model, "plane-stress", {
       elementFormulation: "auto", formulationBehavior: "bending-dominant"
     });
-    expect(result.elementFormulation).toBe("eas5");
-    expect(result.formulationSelection?.selectedFormulation).toBe("eas5");
+    expect(result.elementFormulation).toBe("standard");
+    expect(result.formulationSelection?.selectedFormulation).toBe("standard");
+    expect(result.formulationSelection?.warnings.join(" ")).toMatch(/EAS5 remains experimental and opt-in/);
     expect(result.solver.relativeResidual).toBeLessThanOrEqual(1e-10);
   });
 
