@@ -84,6 +84,9 @@ describe("Cook membrane independent CalculiX CPS8 reference export", () => {
       }
     };
     expect(model.materials[0]).toMatchObject({ E: 1, nu: 1 / 3, thickness: 1 });
+    expect(nodeById.get(tipNodeId)).toMatchObject({ x: 48, y: 52 });
+    expect(model.supports).toHaveLength(25);
+    expect(model.edgeTractions).toHaveLength(12);
     expect(model.nodes).toHaveLength(481);
     expect(model.elements).toHaveLength(144);
     expect(gaussPoints).toHaveLength(144 * 9);
