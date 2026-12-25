@@ -71,20 +71,38 @@ describe("CESPROJ project document", () => {
   });
 
 
-  it("round-trips a versioned Q4 plane-stress project", () => {
-    const project = createPlaneStressQ4Project(q4Model, "plane-stress", "Q4 model");
+  it("round-trips Q4 element formulation in project schema v5", () => {
+    const project = createPlaneStressQ4Project(q4Model, "plane-stress", "Q4 model", "eas5");
     const parsed = parseProjectJson(projectToJson(project));
-    expect(parsed.schemaVersion).toBe(4);
-    if (parsed.schemaVersion !== 4) throw new Error("Expected a Q4 project.");
+    expect(parsed.schemaVersion).toBe(5);
+    if (parsed.schemaVersion !== 5) throw new Error("Expected a Q4 schema v5 project.");
     expect(parsed.analysis.elementFamily).toBe("q4-2d");
+    expect(parsed.analysis.elementFormulation).toBe("eas5");
     expect(parsed.model.elements[0].nodes).toEqual(["A", "B", "C", "D"]);
     expect(parsed.model.edgeTractions?.[0].edge).toBe(1);
     expect(parsed.model.bodyForces?.[0].by).toBe(-9810);
   });
 
+  it("imports legacy Q4 schema v4 as standard and rejects unknown v5 formulations", () => {
+    const current = createPlaneStressQ4Project(q4Model, "plane-stress", "Legacy Q4");
+    const legacy = {
+      ...current,
+      schemaVersion: 4,
+      analysis: { type: "linear-static", elementFamily: "q4-2d", formulation: "plane-stress" }
+    };
+    const parsed = parseProjectJson(JSON.stringify(legacy));
+    expect(parsed.schemaVersion).toBe(4);
+    const invalid = {
+      ...current,
+      analysis: { ...current.analysis, elementFormulation: "auto" }
+    };
+    expect(() => parseProjectJson(JSON.stringify(invalid))).toThrow(/Unsupported project schema version/);
+  });
+
   it("round-trips Q4 plane-strain formulation and validates topology", () => {
     const project = createPlaneStressQ4Project(q4Model, "plane-strain");
     expect(project.analysis.formulation).toBe("plane-strain");
+    expect(project.analysis.elementFormulation).toBe("standard");
     expect(() => createPlaneStressQ4Project({
       ...q4Model, elements: [{ ...q4Model.elements[0], nodes: ["A", "B", "A", "D"] }]
     }, "plane-stress")).toThrow(/four distinct nodes/);
