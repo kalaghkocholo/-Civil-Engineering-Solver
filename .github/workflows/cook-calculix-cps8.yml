@@ -43,7 +43,7 @@ jobs:
       - name: Export exact TypeScript Cook Q8 fixture
         run: |
           set -o pipefail
-          npm test -- src/fem/benchmarks/cook-calculix-cps8-reference.test.ts --reporter=verbose --silent=false 2>&1 | tee "${{ runner.temp }}/cook-cps8-reference.log"
+          CIVIL_COOK_CALCULIX_EXPORT=1 npm test -- src/fem/benchmarks/cook-calculix-cps8-reference.test.ts --reporter=verbose --silent=false 2>&1 | tee "${{ runner.temp }}/cook-cps8-reference.log"
           python3 - "${{ runner.temp }}/cook-cps8-reference.log" "${{ runner.temp }}/cook-cps8-reference.json" <<'PY'
           import json, sys
           from pathlib import Path
