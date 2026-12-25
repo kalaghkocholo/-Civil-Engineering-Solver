@@ -87,8 +87,8 @@ export function assessQ4Formulation(
   const reasons: string[] = [];
   const warnings: string[] = [];
   const evidenceNotes: string[] = [];
-  let selectedFormulation: Q4ElementFormulation = "standard";
-  let confidence: "low" | "moderate" = "low";
+  const selectedFormulation: Q4ElementFormulation = "standard";
+  const confidence: "low" = "low";
 
   if (hasMeshWarnings) {
     reasons.push("Standard Q4 is retained as the conservative baseline because the mesh-quality screen raised warnings.");
