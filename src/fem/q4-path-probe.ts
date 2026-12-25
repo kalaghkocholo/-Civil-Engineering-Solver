@@ -128,13 +128,13 @@ export function extractQ4Path(
       if (!displacement) throw new Error("Q4 path is missing nodal displacement results.");
       return [displacement.ux, displacement.uy];
     }) as [number, number, number, number, number, number, number, number];
-    const eas5Matrices = null as ReturnType<typeof computeQ4EAS5ElementMatrices> | null;
     const xs = validNodes.map(node => node.x), ys = validNodes.map(node => node.y);
     return {
-      id: element.id, nodes: validNodes, state, material, dofs, eas5Matrices,
+      id: element.id, nodes: validNodes, state, material, dofs,
       bounds: { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) }
     };
   });
+  const eas5MatricesByElement = new Map<string, ReturnType<typeof computeQ4EAS5ElementMatrices>>();
   const samples: Q4PathSample[] = [];
   for (let index = 0; index < count; index++) {
     const { x, y, distance } = pathSamples[index];
@@ -182,9 +182,11 @@ export function extractQ4Path(
       samples.push({distance,x,y,elementId:located.id,value,regionIds});
       continue;
     } else if (result.elementFormulation === "eas5") {
-      const matrices = located.eas5Matrices
-        ?? computeQ4EAS5ElementMatrices(located.nodes, located.material, formulation);
-      located.eas5Matrices = matrices;
+      let matrices = eas5MatricesByElement.get(located.id);
+      if (!matrices) {
+        matrices = computeQ4EAS5ElementMatrices(located.nodes, located.material, formulation);
+        eas5MatricesByElement.set(located.id, matrices);
+      }
       const point = evaluateQ4EAS5StateAtNaturalPoint(
         located.nodes, matrices, located.dofs, located.material,
         natural.xi, natural.eta, formulation
