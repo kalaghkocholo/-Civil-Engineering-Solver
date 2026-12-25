@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { Node2D } from "../../domain/model";
 import {
   computeQ8ElementMatrices,
-  evaluateQ8ElementStateAtNaturalPoint
+  evaluateQ8ElementStateAtNaturalPoint,
+  q8ShapeFunctions
 } from "../q8-element";
 import { solveQ8_2D } from "../q8-global";
 import { createMatchedCookMembraneQ8Model } from "./q4-q8-cook-membrane";
@@ -33,12 +34,13 @@ describe("Cook membrane independent CalculiX CPS8 reference export", () => {
         const state = evaluateQ8ElementStateAtNaturalPoint(
           nodes, material, displacement, point.xi, point.eta, "plane-stress"
         );
+        const shape = q8ShapeFunctions(point.xi, point.eta);
         return {
           elementId: element.id,
           xi: point.xi,
           eta: point.eta,
-          x: point.x,
-          y: point.y,
+          x: shape.reduce((sum, value, index) => sum + value * nodes[index].x, 0),
+          y: shape.reduce((sum, value, index) => sum + value * nodes[index].y, 0),
           stress: { xx: state.stress.sx, yy: state.stress.sy, xy: state.stress.txy },
           strain: { xx: state.strain.ex, yy: state.strain.ey, gammaXY: state.strain.gammaXY }
         };
