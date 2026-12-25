@@ -153,7 +153,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   const revision = useRef(0);
 
   async function refreshProjects() {
-    try { setSavedProjects((await listProjectsLocally()).filter(project => project.schemaVersion === 4)); }
+    try { setSavedProjects((await listProjectsLocally()).filter(project => project.schemaVersion === 4 || project.schemaVersion === 5)); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Could not list local Q4 projects."); }
   }
   useEffect(() => { void refreshProjects(); }, []);
@@ -211,7 +211,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
       const residual = solved.contractEnvelope?.results?.solverDiagnostics.relativeResidual ?? solved.solver?.relativeResidual;
       setNotice(solverSummary + " completed in the background worker"
         + (residual === undefined ? "." : " (relative residual " + residual.toExponential(2) + ").")
-        + " Element: " + elementFormulation.toUpperCase() + ". Stress and strain are reported at 2×2 Gauss points.");
+        + " Element: " + solved.elementFormulation.toUpperCase() + ". Constitutive stress and strain are reported at 2×2 points.");
     } catch (cause) { if (current === revision.current) setError(cause instanceof Error ? cause.message : "Q4 analysis failed."); }
     finally { setBusy(false); }
   }
@@ -254,12 +254,12 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   async function runMeshConvergenceStudy() {
     if (busy || benchmarkBusy) return;
     setBenchmarkBusy(true); setError(""); setMeshConvergenceStudy(null);
-    setNotice("Building compatible structured Q4 mesh levels and solving them in a background worker…");
+    setNotice("Building compatible mesh levels and solving each level with " + elementFormulation.toUpperCase() + " in a background worker…");
     try {
       const levels=createStructuredQ4ConvergenceLevels(model);
       const probe={x:(Math.min(...model.nodes.map(n=>n.x))+Math.max(...model.nodes.map(n=>n.x)))/2,y:(Math.min(...model.nodes.map(n=>n.y))+Math.max(...model.nodes.map(n=>n.y)))/2};
-      const study=await runQ4MeshConvergenceStudyInWorker(levels,{probe,formulation});
-      setMeshConvergenceStudy(study); setNotice("Structured Q4 mesh-convergence study completed. Review response changes, solver residuals and probe sampling offsets.");
+      const study=await runQ4MeshConvergenceStudyInWorker(levels,{probe,formulation,elementFormulation});
+      setMeshConvergenceStudy(study); setNotice("Structured Q4 mesh-convergence study completed using " + study.elementFormulation.toUpperCase() + ". Review response changes, solver residuals and probe sampling offsets.");
     } catch(cause) { setError(cause instanceof Error?cause.message:"Q4 mesh-convergence study failed."); setNotice(""); }
     finally { setBenchmarkBusy(false); }
   }
@@ -279,7 +279,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
 
   async function saveLocal() {
     try {
-      const project = createPlaneStressQ4Project(model, formulation, projectName);
+      const project = createPlaneStressQ4Project(model, formulation, projectName, elementFormulation);
       await saveProjectLocally(project);
       setNotice("Q4 project saved locally.");
       await refreshProjects();
@@ -290,9 +290,10 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
     if (!id) return;
     try {
       const project = await loadProjectLocally(id);
-      if (!project || project.schemaVersion !== 4) throw new Error("Saved Q4 project is unavailable.");
+      if (!project || (project.schemaVersion !== 4 && project.schemaVersion !== 5)) throw new Error("Saved Q4 project is unavailable.");
       commit(project.model);
       setFormulation(project.analysis.formulation);
+      setElementFormulation(project.schemaVersion === 5 ? project.analysis.elementFormulation : "standard");
       setProjectName(project.metadata.name);
       setNotice("Opened saved Q4 project.");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not open Q4 project."); }
@@ -300,7 +301,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
 
   function exportProject() {
     try {
-      const json = projectToJson(createPlaneStressQ4Project(model, formulation, projectName));
+      const json = projectToJson(createPlaneStressQ4Project(model, formulation, projectName, elementFormulation));
       const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
       const anchor = document.createElement("a");
       anchor.href = url; anchor.download = `${projectName.replace(/[^a-z0-9-_]+/gi, "-") || "q4-model"}.cesproj`;
@@ -315,9 +316,10 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
     try {
       if (file.size > MAX_PROJECT_FILE_BYTES) throw new Error("Project file exceeds the 20 MB import limit.");
       const project = parseProjectJson(await file.text());
-      if (project.schemaVersion !== 4) throw new Error("This workspace imports Q4 schema v4 projects only.");
+      if (project.schemaVersion !== 4 && project.schemaVersion !== 5) throw new Error("This workspace imports Q4 schema v4 or v5 projects only.");
       commit(project.model);
       setFormulation(project.analysis.formulation);
+      setElementFormulation(project.schemaVersion === 5 ? project.analysis.elementFormulation : "standard");
       setProjectName(project.metadata.name);
       setNotice("Q4 project imported and validated.");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Q4 import failed."); }
@@ -807,7 +809,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
         {pathProbe && !pathLimits && <div className="empty">The selected path does not intersect the current Q4 mesh.</div>}
       </article>}
       {meshConvergenceStudy && <article className="panel results">
-        <div className="panel-title"><div><label>06 / NUMERICAL CONVERGENCE DIAGNOSTIC</label><h2>Structured Q4 mesh convergence</h2></div><small className="success">COMPLETED</small></div>
+        <div className="panel-title"><div><label>06 / NUMERICAL CONVERGENCE DIAGNOSTIC</label><h2>Structured Q4 mesh convergence — {meshConvergenceStudy.elementFormulation.toUpperCase()}</h2></div><small className="success">COMPLETED</small></div>
         <p className="hint">Fixed physical stress probe: X = {meshConvergenceStudy.probe.x.toExponential(4)} m, Y = {meshConvergenceStudy.probe.y.toExponential(4)} m. Stress is evaluated at the exact physical point by inverse Q4 mapping; points on shared element boundaries are rejected because element stress is discontinuous.</p>
         <div className="result-table continuum-result-table"><div className="result-head"><span>MESH</span><span>NODES</span><span>ELEMENTS</span><span>MAX U · mm</span><span>PROBE VM · MPa</span><span>REACTION · N</span><span>PCG RESIDUAL</span><span>ELEMENT / NATURAL POINT</span></div>
         {meshConvergenceStudy.rows.map(row=><div className="result-row" key={row.label}><strong>{row.label}</strong><span>{row.nodes}</span><span>{row.elements}</span><span>{(row.maximumDisplacement*1000).toExponential(4)}</span><span>{(row.probeVonMises/1e6).toExponential(4)}</span><span>{row.reactionResultant.toExponential(3)}</span><span>{row.relativeResidual.toExponential(2)}</span><span>{row.probeElementId} · ({row.probeNaturalXi.toFixed(3)}, {row.probeNaturalEta.toFixed(3)})</span></div>)}</div>
@@ -918,10 +920,10 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
           <div className="result-head"><span>ELEMENT / GP</span><span>ξ</span><span>η</span><span>σX · MPa</span><span>σY · MPa</span><span>τXY · MPa</span><span>σZ · MPa</span><span>VON MISES · MPa</span></div>
           {model.elements.flatMap(element => result.elements[element.id].integrationPoints.map((point,index) => <div className="result-row" key={element.id + index}><strong>{element.id} / {index+1}</strong><span>{point.xi.toFixed(3)}</span><span>{point.eta.toFixed(3)}</span><span>{(point.stress.sx/1e6).toFixed(4)}</span><span>{(point.stress.sy/1e6).toFixed(4)}</span><span>{(point.stress.txy/1e6).toFixed(4)}</span><span>{(point.stress.sz/1e6).toFixed(4)}</span><span>{(point.vonMises/1e6).toFixed(4)}</span></div>))}
         </div> : <div className="empty">Generate a mesh and solve the model to inspect nodal displacements, reactions and Gauss-point stresses.</div>}
-        <div className="disclaimer">Q4 LINEAR-STATIC KERNEL <span>2×2 Gauss integration · small strain · isotropic linear elasticity · experimental and not validated for safety-critical design</span></div>
+        <div className="disclaimer">Q4 LINEAR-STATIC KERNEL <span>{result.elementFormulation === "eas5" ? "3×3 stiffness quadrature · 2×2 constitutive reporting points" : "2×2 Gauss integration"} · small strain · isotropic linear elasticity · experimental and not validated for safety-critical design</span></div>
       </article>
       <ContinuumRawResultsPanel view={continuumPostprocessView} />
-      {result && <EngineeringReport title={`2D ${formulation} — Q4 Linear Static Analysis`} subtitle="Four-node bilinear isoparametric quadrilateral · 2×2 Gauss integration · SI units" generatedAt={new Date().toLocaleString()} summary={[`${model.nodes.length} nodes · ${model.elements.length} Q4 elements · ${model.materials.length} materials`,`Formulation: ${formulation}`,`Maximum displacement: ${(result.maxDisplacement*1000).toFixed(6)} mm`,`Maximum Gauss-point von Mises: ${(maxStress/1e6).toFixed(4)} MPa`,`Free-DOF residual: ${result.freeDofResidual.toExponential(3)} N`,`Global force-balance residual: ${result.forceBalance.resultant.toExponential(3)} N`,`Global moment-balance residual: ${Math.abs(result.momentBalance.residual).toExponential(3)} N·m`,`Solution checks: ${result.solutionDiagnostics.status} · relative free residual ${result.solutionDiagnostics.relativeFreeDofResidual.toExponential(3)} · relative force imbalance ${result.solutionDiagnostics.relativeForceImbalance.toExponential(3)} · relative moment imbalance ${result.solutionDiagnostics.relativeMomentImbalance.toExponential(3)}`,result.contractEnvelope?.engine.engineId === "rust-faer-q4" ? `Solver: experimental Rust/WASM faer sparse LLT · relative residual ${result.contractEnvelope.results?.solverDiagnostics.relativeResidual.toExponential(3)}` : result.solver ? `Solver: ${result.solver.method} · ${result.solver.iterations} iterations · relative residual ${result.solver.relativeResidual.toExponential(3)} · IC(0) diagonal shift ${result.solver.preconditionerShift.toExponential(2)}` : "Solver: dense direct elimination"]} tables={reportTables} notes={<ul><li>Four-node bilinear isoparametric Q4 elements with full 2×2 Gauss integration.</li><li>Stress and strain are reported at integration points; no nodal extrapolation or averaging is performed.</li><li>Linear isotropic elasticity, small displacement and small strain assumptions.</li><li>{result.contractEnvelope?.engine.engineId === "rust-faer-q4" ? "Experimental Rust/WASM Q4 sparse LLT ran in a dedicated browser Worker; this path is limited to plane-stress standard Q4 and remains outside production qualification." : "Dense direct solver is limited to 300 global DOFs. Sparse PCG uses shifted IC(0) by default (Jacobi is available through the solver API), requires an SPD restrained system and is limited to 10,000 global DOFs. Experimental sparse-direct Cholesky is limited to 2,000 MPC-reduced free DOFs."}</li><li>PCG convergence and equilibrium residuals do not establish mesh convergence or independent physical validation.</li><li>Post-solve diagnostics screen the free-DOF residual, global force balance, global moment balance and geometric mesh warnings using normalized scales. A passing status is not proof of mesh convergence or physical validity.</li></ul>} />}
+      {result && <EngineeringReport title={`2D ${formulation} — Q4 ${result.elementFormulation.toUpperCase()} Linear Static Analysis`} subtitle={result.elementFormulation === "eas5" ? "Four-node enhanced-assumed-strain quadrilateral · 3×3 stiffness quadrature · 2×2 constitutive reporting points · SI units" : result.elementFormulation === "pian-sumihara" ? "Four-node Pian–Sumihara quadrilateral · 2×2 reporting points · SI units" : "Four-node bilinear isoparametric quadrilateral · 2×2 Gauss integration · SI units"} generatedAt={new Date().toLocaleString()} summary={[`${model.nodes.length} nodes · ${model.elements.length} Q4 elements · ${model.materials.length} materials`,`Analysis: ${formulation}`,`Element formulation: ${result.elementFormulation}`,`Maximum displacement: ${(result.maxDisplacement*1000).toFixed(6)} mm`,`Maximum Gauss-point von Mises: ${(maxStress/1e6).toFixed(4)} MPa`,`Free-DOF residual: ${result.freeDofResidual.toExponential(3)} N`,`Global force-balance residual: ${result.forceBalance.resultant.toExponential(3)} N`,`Global moment-balance residual: ${Math.abs(result.momentBalance.residual).toExponential(3)} N·m`,`Solution checks: ${result.solutionDiagnostics.status} · relative free residual ${result.solutionDiagnostics.relativeFreeDofResidual.toExponential(3)} · relative force imbalance ${result.solutionDiagnostics.relativeForceImbalance.toExponential(3)} · relative moment imbalance ${result.solutionDiagnostics.relativeMomentImbalance.toExponential(3)}`,result.contractEnvelope?.engine.engineId === "rust-faer-q4" ? `Solver: experimental Rust/WASM faer sparse LLT · relative residual ${result.contractEnvelope.results?.solverDiagnostics.relativeResidual.toExponential(3)}` : result.solver ? `Solver: ${result.solver.method} · ${result.solver.iterations} iterations · relative residual ${result.solver.relativeResidual.toExponential(3)} · IC(0) diagonal shift ${result.solver.preconditionerShift.toExponential(2)}` : "Solver: dense direct elimination"]} tables={reportTables} notes={<ul><li>{result.elementFormulation === "eas5" ? "EAS5 stiffness uses 3×3 Gauss quadrature; constitutive stress/strain are reported at 2×2 points. Contour and path reconstruction are visualization estimates and are not guaranteed to reproduce the direct enhanced-strain field." : result.elementFormulation === "pian-sumihara" ? "Pian–Sumihara assumed-stress Q4 formulation; the selected element formulation is recorded in this report." : "Standard bilinear Q4 elements with full 2×2 Gauss integration."}</li><li>Stress and strain are reported at integration points; no nodal extrapolation or averaging is performed.</li><li>Linear isotropic elasticity, small displacement and small strain assumptions.</li><li>{result.contractEnvelope?.engine.engineId === "rust-faer-q4" ? "Experimental Rust/WASM Q4 sparse LLT ran in a dedicated browser Worker; this path is limited to plane-stress standard Q4 and remains outside production qualification." : "Dense direct solver is limited to 300 global DOFs. Sparse PCG uses shifted IC(0) by default (Jacobi is available through the solver API), requires an SPD restrained system and is limited to 10,000 global DOFs. Experimental sparse-direct Cholesky is limited to 2,000 MPC-reduced free DOFs."}</li><li>PCG convergence and equilibrium residuals do not establish mesh convergence or independent physical validation.</li><li>Post-solve diagnostics screen the free-DOF residual, global force balance, global moment balance and geometric mesh warnings using normalized scales. A passing status is not proof of mesh convergence or physical validity.</li></ul>} />}
       <footer>CIVIL ENGINEERING SOLVER <span>Q4 CONTINUUM FEM · EXPERIMENTAL</span></footer>
     </div>
   </main>;
