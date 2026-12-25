@@ -24,12 +24,14 @@ describe("Q4 formulation advisor", () => {
     expect(result.meshQuality.warningCount).toBe(0);
   });
 
-  it("selects EAS5 only when bending dominance is explicitly supplied and the mesh passes screening", () => {
+  it("keeps EAS5 opt-in for bending-dominant meshes even when generic quality screens pass", () => {
     const result = assessQ4Formulation(model(), "plane-stress", { behavior: "bending-dominant" });
-    expect(result.selectedFormulation).toBe("eas5");
-    expect(result.confidence).toBe("moderate");
-    expect(result.reasons.join(" ")).toMatch(/bending-dominant/);
-    expect(result.evidenceNotes.join(" ")).toMatch(/Cook membrane/);
+    expect(result.selectedFormulation).toBe("standard");
+    expect(result.confidence).toBe("low");
+    expect(result.meshQuality.warningCount).toBe(0);
+    expect(result.candidateOrder).toEqual(["standard", "pian-sumihara", "eas5"]);
+    expect(result.warnings.join(" ")).toMatch(/EAS5 remains experimental and opt-in/);
+    expect(result.evidenceNotes.join(" ")).toMatch(/formulation-specific bending locking/);
   });
 
   it("does not select a formulation from Poisson ratio alone", () => {
