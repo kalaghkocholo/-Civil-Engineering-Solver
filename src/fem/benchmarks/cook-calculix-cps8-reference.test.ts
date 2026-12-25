@@ -94,6 +94,8 @@ describe("Cook membrane independent CalculiX CPS8 reference export", () => {
     expect(result.relativeForceBalance!).toBeLessThan(1e-8);
     expect(result.solver.relativeResidual).toBeLessThan(1e-8);
     expect(Number.isFinite(reference.q8.tipUy)).toBe(true);
-    console.info("CIVIL_COOK_CALCULIX_CPS8_REFERENCE_JSON=" + JSON.stringify(reference));
+    if (process.env.CIVIL_COOK_CALCULIX_EXPORT === "1") {
+      console.info("CIVIL_COOK_CALCULIX_CPS8_REFERENCE_JSON=" + JSON.stringify(reference));
+    }
   }, 180_000);
 });
