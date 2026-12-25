@@ -376,9 +376,15 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
     try { return createContinuumPostprocessView(result.contractModel, result.contractEnvelope); }
     catch { return null; }
   }, [result]);
+  const directEas5ContourByElement = useMemo(() => {
+    if (!result || result.elementFormulation !== "eas5" || contourRecoveryMethod !== "gauss") return null;
+    return new Map(model.elements.map(element => [
+      element.id, q4ElementContourValue(model, result, formulation, element.id, contourField)
+    ]));
+  }, [model, result, formulation, contourField, contourRecoveryMethod]);
   const contourValues = result ? (contourRecoveryMethod==="gauss"
-    ? result.elementFormulation === "eas5"
-      ? model.elements.map(element => q4ElementContourValue(model, result, formulation, element.id, contourField))
+    ? directEas5ContourByElement
+      ? model.elements.map(element => directEas5ContourByElement.get(element.id) ?? 0)
       : continuumPostprocessView
         ? getContinuumElementSampleMeanScalars(continuumPostprocessView, contourField).map(item =>
             item.value * (contourField === "vonMises" || contourField === "sx" || contourField === "sy" || contourField === "txy" ? 1e-6 : 1e6))
@@ -584,7 +590,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
               const points = element.nodes.map(id => screenPoint(id, deformed));
               const nodalContour = result && contourRecoveryMethod!=="gauss"
                 ? points.map((point,index)=>({...point,value:recoveredContourMap.get(element.id+"::"+element.nodes[index]) ?? 0})) : null;
-              const value = result ? q4ElementContourValue(model, result, formulation, element.id, contourField) : 0;
+              const value = result ? directEas5ContourByElement?.get(element.id) ?? (result.elementFormulation === "eas5" ? 0 : q4ElementContourValue(model, result, formulation, element.id, contourField)) : 0;
               const fill = contourLimits ? contourColor(value, contourLimits) : "#5ac0af";
               const fills = result && contourLimits && nodalContour
                 ? contourLimits.min===contourLimits.max
