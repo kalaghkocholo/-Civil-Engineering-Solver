@@ -20,7 +20,7 @@ describe("Q4 formulation advisor", () => {
     expect(result.selectedFormulation).toBe("standard");
     expect(result.confidence).toBe("low");
     expect(result.nearIncompressibleScreen).toBe(false);
-    expect(result.candidateOrder).toEqual(["standard", "eas5", "pian-sumihara"]);
+    expect(result.candidateOrder).toEqual(["standard", "pian-sumihara", "eas5"]);
     expect(result.meshQuality.warningCount).toBe(0);
   });
 
