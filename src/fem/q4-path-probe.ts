@@ -1,6 +1,8 @@
-import type { PlaneStressQ4Model } from "../domain/model";
+import type { PlaneStressQ4Model, PlaneStressMaterial2D } from "../domain/model";
 import type { WorkspaceQ4SolveResult } from "./solver-client";
 import { q4ShapeFunctions } from "./q4-element";
+import { computeQ4EAS5ElementMatrices, evaluateQ4EAS5StateAtNaturalPoint } from "./q4-eas5";
+import type { CSTFormulation } from "./plane-stress-cst";
 import { samplePolylinePath, type PathPoint2D } from "./path-geometry";
 import type { StressRecoveryResult } from "./stress-recovery";
 
@@ -23,7 +25,7 @@ export type Q4PathProbe = {
   samples: Q4PathSample[];
   insideCount: number;
   outsideCount: number;
-  recovery: "nodal-isoparametric" | "bilinear-gauss-point-reconstruction" | "element-nodal-extrapolation" | "material-region-nodal-average";
+  recovery: "nodal-isoparametric" | "bilinear-gauss-point-reconstruction" | "direct-eas5-enhanced-strain-field" | "element-nodal-extrapolation" | "material-region-nodal-average";
 };
 
 function mapNaturalToPhysical(nodes: PlaneStressQ4Model["nodes"], xi: number, eta: number) {
@@ -91,19 +93,18 @@ function gaussFieldValue(
 }
 
 /**
- * Extracts a straight-line Q4 path. Displacements use the element's isoparametric
- * nodal interpolation. Stress/strain components are reconstructed bilinearly from
- * the four integration-point values in natural coordinates. Von Mises is derived
- * from the reconstructed stress tensor (not interpolated as a nonlinear scalar).
- * This is explicitly not nodal extrapolation/averaging and should be interpreted
- * as a visualization probe.
+ * Extracts a physical path through Q4 elements. Displacements use isoparametric
+ * nodal interpolation. EAS5 stress/strain samples use the direct enhanced-strain
+ * evaluator at each path point; standard and Pian–Sumihara retain bilinear
+ * reconstruction from their four reporting points. Nodal extrapolation/averaging
+ * remains a separate visualization projection.
  */
 export function extractQ4Path(
   model: PlaneStressQ4Model,
   result: WorkspaceQ4SolveResult,
   path: { points?: PathPoint2D[]; start?: PathPoint2D; end?: PathPoint2D; samples?: number },
   field: Q4PathField,
-  options: { recoveryMethod?: "gauss" | "extrapolated" | "averaged"; recovery?: StressRecoveryResult } = {}
+  options: { recoveryMethod?: "gauss" | "extrapolated" | "averaged"; recovery?: StressRecoveryResult; formulation?: CSTFormulation } = {}
 ): Q4PathProbe {
   const vertices = path.points ?? (path.start && path.end ? [path.start, path.end] : []);
   const count = path.samples ?? 51;
@@ -112,15 +113,27 @@ export function extractQ4Path(
   if(recoveryMethod!=="gauss"&&!options.recovery)throw new Error("Q4 nodal path recovery requires a completed stress-recovery result.");
   const recoveredByElementNode=new Map((options.recovery?.contributions??[]).map(item=>[item.elementId+"::"+item.nodeId,item]));
   const nodesById = new Map(model.nodes.map(node => [node.id, node]));
+  const materialsById = new Map(model.materials.map(material => [material.id, material]));
+  const formulation = options.formulation ?? "plane-stress";
   const elements = model.elements.map(element => {
     const nodes = element.nodes.map(id => nodesById.get(id));
     if (nodes.some(node => !node)) throw new Error(`Q4 path element ${element.id} references a missing node.`);
     const state = result.elements[element.id];
-    if (!state || state.integrationPoints.length !== 4) throw new Error(`Q4 path requires four Gauss-point results for element ${element.id}.`);
-    const validNodes = nodes as NonNullable<(typeof nodes)[number]>[];
+    if (!state || state.integrationPoints.length !== 4) throw new Error(`Q4 path requires four reporting-point results for element ${element.id}.`);
+    const validNodes = nodes as [NonNullable<(typeof nodes)[number]>, NonNullable<(typeof nodes)[number]>, NonNullable<(typeof nodes)[number]>, NonNullable<(typeof nodes)[number]>];
+    const material = materialsById.get(element.material) as PlaneStressMaterial2D | undefined;
+    if (!material) throw new Error(`Q4 path element ${element.id} references a missing material.`);
+    const dofs = element.nodes.flatMap(id => {
+      const displacement = result.displacement[id];
+      if (!displacement) throw new Error("Q4 path is missing nodal displacement results.");
+      return [displacement.ux, displacement.uy];
+    }) as [number, number, number, number, number, number, number, number];
+    const eas5Matrices = result.elementFormulation === "eas5"
+      ? computeQ4EAS5ElementMatrices(validNodes, material, formulation)
+      : null;
     const xs = validNodes.map(node => node.x), ys = validNodes.map(node => node.y);
     return {
-      id: element.id, nodes: validNodes, state,
+      id: element.id, nodes: validNodes, state, material, dofs, eas5Matrices,
       bounds: { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) }
     };
   });
@@ -170,6 +183,13 @@ export function extractQ4Path(
       if(!Number.isFinite(value))throw new Error("Q4 recovered nodal path produced a non-finite value.");
       samples.push({distance,x,y,elementId:located.id,value,regionIds});
       continue;
+    } else if (result.elementFormulation === "eas5") {
+      if (!located.eas5Matrices) throw new Error("Q4 EAS5 path evaluator was not initialized.");
+      const point = evaluateQ4EAS5StateAtNaturalPoint(
+        located.nodes, located.eas5Matrices, located.dofs, located.material,
+        natural.xi, natural.eta, formulation
+      );
+      value = gaussFieldValue(point, field);
     } else {
       const points = located.state.integrationPoints;
       const normalizedXi = natural.xi * Math.sqrt(3);
@@ -182,9 +202,6 @@ export function extractQ4Path(
         (1 + normalizedXi) * (1 + normalizedEta) / 4
       ];
       if (field === "vonMises") {
-        // Recover the stress tensor components first, then derive the invariant.
-        // Interpolating already-computed von Mises values is not equivalent because
-        // von Mises is nonlinear in the stress components.
         const sx = points.reduce((sum, point, i) => sum + gpShape[i] * point.stress.sx, 0);
         const sy = points.reduce((sum, point, i) => sum + gpShape[i] * point.stress.sy, 0);
         const txy = points.reduce((sum, point, i) => sum + gpShape[i] * point.stress.txy, 0);
@@ -202,6 +219,7 @@ export function extractQ4Path(
     field, samples, insideCount, outsideCount: count - insideCount,
     recovery: field === "ux" || field === "uy" || field === "displacement"
       ? "nodal-isoparametric" : recoveryMethod==="extrapolated" ? "element-nodal-extrapolation"
-      : recoveryMethod==="averaged" ? "material-region-nodal-average" : "bilinear-gauss-point-reconstruction"
+      : recoveryMethod==="averaged" ? "material-region-nodal-average"
+      : result.elementFormulation === "eas5" ? "direct-eas5-enhanced-strain-field" : "bilinear-gauss-point-reconstruction"
   };
 }
