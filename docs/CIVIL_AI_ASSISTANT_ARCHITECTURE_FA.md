@@ -377,3 +377,79 @@ PDF خروجی باید شناسه پرونده، run ID، نسخه مدل و ا
 - هیچ فایل solver، schema موجود یا کد اصلی در این تغییر مستنداتی هدف قرار نگرفته است.
 
 **تصمیم معماری:** Civil باید یک دستیار مهندسی محلی‌محور، قابل اتصال به چند ارائه‌دهنده AI، متصل به مدل مهندسی نسخه‌دار و حافظه مستقل پروژه داشته باشد. Canvas و گزارش دو سطح اصلی تعامل آن هستند؛ موتور FEM تنها مرجع اعداد محاسباتی است؛ و کاربر مرجع نهایی تأیید مدل، ارسال داده خصوصی و انتشار تغییرات نرم‌افزاری باقی می‌ماند.
+
+
+---
+
+## 19. ممیزی اولیه کد موجود در main — 2026-12-26
+
+**مبنای بررسی:** شاخه `main` با SHA مبنای PR این سند: `7a4d0a60b9947cc4a9d55d15c659a33d8b489a54`. این بخش بازبینی ایستای کد و قراردادهاست؛ در این نوبت هیچ تست، build، typecheck یا اجرای مرورگری انجام نشده است.
+
+### 19.1 قابلیت‌هایی که شواهد کدی برای آن‌ها وجود دارد
+
+| قابلیت | شواهد کد | ارزیابی فعلی |
+|---|---|---|
+| شناسه پایدار اشیای Canvas | `src/input/schema.ts` و شناسه‌های item | موجود در قرارداد ورودی |
+| مختصات منطقی مستقل از SI | `src/input/schema.ts` و `src/input/InputWorkspace.tsx` | موجود |
+| pan/zoom و تبدیل viewport | `src/input/viewport.ts` | موجود |
+| هدف‌گیری معنایی و anchor نسبی | `src/ai/spatial-interaction.ts` | پیاده‌سازی شده |
+| تشخیص هدف حذف‌شده/فضای کاری دیگر | `src/ai/spatial-interaction.ts` | پیاده‌سازی شده |
+| هدف گروهی در schema V2 | `src/ai/spatial-interaction.ts` | در primitive مستقل پشتیبانی شده |
+| focus/select/highlight غیرتخریبی | `src/input/InputWorkspace.tsx` | controller موجود |
+| تطبیق bounds با رندر واقعی متن در Canvas V1 | `resolveCanvasAITarget` در `src/input/InputWorkspace.tsx` | برای متن RTL، چندخطی و LaTeX از bounds رندرشده استفاده می‌کند |
+| آماده‌سازی چندزبانه | `src/ai/multilingual-text.ts` | نرمال‌سازی کمکی با حفظ متن خام؛ OCR یا parser فرمول نیست |
+| ساخت context نسخه‌دار | `src/ai/context-builder.ts` | موجود؛ workspace، recognition، مدل، capability و خلاصه نتیجه را می‌پذیرد |
+| مرز provider-neutral و کنترل خروجی AI | `src/ai/intelligence-core.ts` | موجود؛ خروجی provider داده غیرقابل‌اعتماد و actionها نیازمند تأییدند |
+| مرز سرویس AI | `src/ai/civil-ai-service.ts` | موجود؛ provider از بیرون تزریق می‌شود و سرویس مکالمه را ذخیره نمی‌کند |
+
+### 19.2 محدودیت‌ها و شکاف‌های تأییدشده در کدهای بررسی‌شده
+
+1. **کنترل Canvas در حال حاضر فقط برای editor mode نسخه V1 فعال می‌شود.** در `src/input/InputWorkspace.tsx`، تابع `getActiveCanvasAIDocument` در صورت نبودن V1 مقدار null می‌دهد؛ نوع `InputWorkspaceCanvasAISnapshot` نیز V1 است؛ و `onCanvasAIReady` فقط وقتی `editorState.mode === "v1"` برقرار باشد controller را منتشر می‌کند. بنابراین وجود group-target در primitive مستقل V2 به معنی اتصال عملی کنترل‌گر Canvas به V2 نیست.
+2. **V2 Canvas در همین مؤلفه به‌صورت preview فقط‌خواندنی توصیف شده است.** توضیح UI می‌گوید این نمایش در آن مرحله فقط‌خواندنی است. پس پیش از افزودن کنترل کامل AI به V2 باید وضعیت واقعی مسیر V2 و مرزهای آن جداگانه بررسی شود.
+3. **قرارداد فعلی controller عملیات focus، select، highlight و clearHighlight دارد؛** اما API پایدار برای AI cursor مستقل، annotationهای ماندگار، پرسش زمینه‌مند و ثبت پاسخ متصل به target/revision در این سطح دیده نشد.
+4. **هندسه متن در primitive مستقل spatial interaction تقریبی است.** در Canvas V1، `InputWorkspace` این محدودیت را برای resolution عملی با bounds رندرشده جبران می‌کند؛ این جبران باید هنگام تعمیم controller حفظ شود.
+5. **Context Builder عمداً داده‌ها را محدود می‌کند.** در کد بررسی‌شده متن و stroke خلاصه می‌شوند، اما symbolها و asset placementها در شمارش omitted ثبت می‌شوند؛ بایت تصویر/PDF و مختصات خام stroke به provider context منتقل نمی‌شوند. این سیاست حریم خصوصی مناسب است، اما برای فهم کامل نقشه به Evidence/Recognition adapterهای جداگانه نیاز است.
+6. **CivilAIService حافظه پایدار نیست.** conversation به‌صورت اختیاری به درخواست داده می‌شود و به core منتقل می‌شود؛ خود سرویس ذخیره‌سازی پیام، تصمیم یا حافظه پروژه انجام نمی‌دهد.
+7. **پرونده هوشمند تحلیل و همراه تعاملی گزارش در فایل‌های بررسی‌شده دیده نشدند.** context فعلی خلاصه‌ای از نتیجه حل را می‌پذیرد، اما dossier پایدار، report target ID و فرمان focus به محل دقیق گزارش/کانتور هنوز در این سطح مشخص نیست.
+8. **انتخاب provider در مرز سرویس تزریق‌شده است.** در فایل‌های بررسی‌شده، خود سرویس انتخاب runtime محلی/ابری، صف درخواست آفلاین یا adapterهای مشخص provider را پیاده نمی‌کند. برای تعیین وضعیت کامل providerها باید مسیرهای فراخوانی و adapterهای کل مخزن جداگانه ممیزی شوند؛ در این سند ادعای نبود آن‌ها در کل مخزن نمی‌شود.
+
+### 19.3 آزمون‌های موجود که باید دوباره در CI اجرا شوند
+
+فایل `src/ai/spatial-interaction.test.ts` سناریوهایی برای موارد زیر تعریف کرده است:
+
+- هدف‌گیری item با شناسه پایدار و تبدیل مختصات در pan/zoom؛
+- resolve دوباره هدف پس از جابه‌جایی item در revision بعدی؛
+- رد workspace اشتباه و item حذف‌شده؛
+- resolve گروه در V2؛
+- bounds نماد و asset چرخیده؛
+- رد گروه ناقص یا هندسه نامعتبر؛
+- علامت‌گذاری bounds متن به‌عنوان approximate؛
+- عدم تغییر viewport وقتی هدف دیگر resolve نمی‌شود.
+
+وجود این تست‌ها به‌تنهایی به معنی اجرای موفق آن‌ها روی commit فعلی نیست. نتیجه CI باید جداگانه و با SHA دقیق ثبت شود.
+
+### 19.4 فایل‌های اصلی بررسی‌شده
+
+- `src/input/InputWorkspace.tsx` — blob: `586e94c641977c5a41e6d54a2b766fa554142558`
+- `src/ai/spatial-interaction.ts` — blob: `43b43dca96cf3dd80bb11e994129e4277c1b900f`
+- `src/input/viewport.ts` — blob: `b84a14048aef65071e0afea1af418d90f2f1ab2c`
+- `src/ai/civil-ai-service.ts` — blob: `6932a366bef63d73b7856adf32bd162f1c5395cb`
+- `src/ai/context-builder.ts` — blob: `db526d886cb2b1f7f1495c2112e1881ef6a12853`
+- `src/ai/intelligence-core.ts` — blob: `8e154efbb16c6967f87a4c0974ffb5af0662450f`
+- `src/ai/multilingual-text.ts` — بررسی شد؛ متن خام حفظ و نسخه نرمال‌شده جدا تولید می‌شود.
+- `src/ai/spatial-interaction.test.ts` — blob: `94e9a1b187b341acb54cb6560ee86796dd7b7ba4`
+
+## 20. گام اجرایی بعدی — Canvas Assistant Phase A
+
+با توجه به وجود زیرساخت spatial interaction، نباید این بخش را از صفر بازنویسی کنیم. گام بعد باید یک تکمیل محدود و آزمون‌پذیر روی زیرساخت فعلی باشد:
+
+1. **ردیابی اتصال واقعی controller به UI دستیار:** مشخص شود کدام صفحه/کامپوننت `onCanvasAIReady` را دریافت می‌کند و آیا focus/select/highlight واقعاً از مکالمه قابل فراخوانی است.
+2. **تکمیل قرارداد هدف و وضعیت:** تعریف رفتار روشن برای stale revision، item/group، targetهای چندگانه و خطاهای resolve؛ بدون استفاده از screen pixel به‌عنوان شناسه.
+3. **AI cursor و annotation غیرتخریبی:** لایه نمایش مستقل با lifecycle و مالکیت مشخص؛ در گام اول فقط موقت و بدون تغییر سند اصلی.
+4. **پرسش زمینه‌مند:** پرسش به target ID، workspace ID و revision دقیق متصل شود و پاسخ کاربر همان ارجاع را حفظ کند.
+5. **تصمیم V2 پس از ممیزی مسیر واقعی:** ابتدا روشن شود V2 در محصول کجا و با چه وضعیت ویرایشی فعال است؛ سپس adapter آن طراحی شود. primitive گروهی موجود حفظ شود.
+6. **آزمون رابط واقعی:** pan/zoom، resize، متن فارسی/LaTeX، حذف هدف، تعویض workspace، قطع و وصل controller، لمس و stylus و عدم تداخل با drag کاربر.
+
+**خروجی مورد انتظار Phase A:** دستیار بتواند یک هدف معنایی را در Canvas واقعی پیدا کند، به آن حرکت کند، آن را هایلایت کند، پرسش را کنار همان هدف نشان دهد و پس از تغییر viewport همچنان به همان شیء اشاره کند؛ بدون تغییر ناخواسته در نقشه.
+
+این مرحله هنوز مجوز تغییر solver، schemaهای INPUT-00/INPUT-01 یا اجرای تحلیل FEM را نمی‌دهد. پیش از تغییر کد باید دامنه دقیق فایل‌ها، تست‌های لازم و اثر احتمالی بر Canvas موجود مشخص شود.
