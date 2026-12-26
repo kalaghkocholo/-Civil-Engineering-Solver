@@ -112,10 +112,22 @@ describe("Civil AI canvas bridge", () => {
     const target = createCivilCanvasTarget(document, { kind: "item", id: "beam-1" })!;
     const result = applyCivilCanvasTarget({
       controller: canvas.value, target, expectedWorkspaceId: "workspace-1",
-      expectedRevisionId: "revision-1", action: "highlight",
+      expectedRevisionId: "revision-1", action: "highlight", userApproved: true,
     });
     expect(result.status).toBe("resolved");
     expect(canvas.applied).toEqual(["highlight:beam-1"]);
+  });
+
+  it("requires explicit user approval before applying a canvas action", () => {
+    const document = workspace();
+    const canvas = controller(() => document);
+    const target = createCivilCanvasTarget(document, { kind: "item", id: "beam-1" })!;
+    const result = applyCivilCanvasTarget({
+      controller: canvas.value, target, expectedWorkspaceId: "workspace-1",
+      expectedRevisionId: "revision-1", action: "highlight", userApproved: false,
+    });
+    expect(result.status).toBe("approval-required");
+    expect(canvas.applied).toEqual([]);
   });
 
   it("rejects a target after the workspace revision changes", () => {
