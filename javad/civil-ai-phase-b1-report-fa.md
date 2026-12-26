@@ -6,8 +6,8 @@
 - PR مبنا: [PR #15](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/pull/15)
 - وضعیت PR هنگام شروع: باز و Draft؛ head برابر `ebb2a38d34d0f201b986ea1ea8d6a7f38466aebf` و base برابر `main`؛ CI به نام `verify` موفق؛ Vercel preview موفق؛ وضعیت ادغام `CLEAN`.
 - شاخهٔ فاز B1: `civil-ai-chat-ui-phase-b1`، بر پایهٔ دقیق head شاخهٔ PR #15.
-- PR فاز B1: پس از push شاخه ساخته می‌شود؛ URL در handoff نهایی ثبت خواهد شد.
-- SHA نهایی پیاده‌سازی: در handoff نهایی ثبت می‌شود.
+- PR فاز B1: [Draft PR #16](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/pull/16)، باز و ادغام‌نشده.
+- SHA نهایی پیاده‌سازی: `85d2a5f9f782f424ec8e6096264677a5468b4dac`. شاخه از fork احرازشدهٔ `jsakhaei61/-Civil-Engineering-Solver` به مخزن اصلی PR می‌فرستد؛ base همان شاخهٔ PR #15 است.
 
 ## فایل‌های تغییرکرده و دلیل
 
@@ -38,16 +38,16 @@
 ## آزمون‌ها و ساخت
 
 - آزمون‌های متمرکز: 6 فایل و 24 آزمون موفق؛ شامل gateway، consent، provider-not-configured، timeout/cancellation، Canvas revision guard، AI contracts/context و جهت متن فارسی/لاتین.
-- Vitest کامل: 156 فایل موفق، 11 فایل skipped؛ 1,089 آزمون موفق و 11 آزمون skipped. این اجرا پیش از آخرین اصلاح کوچک render-filter رابط انجام شد؛ آزمون متمرکز، typecheck و build پس از همان اصلاح دوباره موفق شدند. نتیجهٔ اجرای نهایی کامل پس از commit در اینجا تکمیل می‌شود.
+- Vitest کامل روی SHA `85d2a5f9f782f424ec8e6096264677a5468b4dac`: 156 فایل موفق، 11 فایل skipped؛ 1,089 آزمون موفق و 11 آزمون skipped. اجرای کامل 332.64 ثانیه طول کشید.
 - TypeScript: `npm run typecheck` موفق پس از آخرین اصلاح رابط.
 - Production Vite build: `npm run build` موفق؛ 2,329 ماژول تبدیل شدند. هشدار موجود دربارهٔ chunkهای بیش از 500 kB باقی است.
-- فرمان کامل build تنظیم‌شده برای Vercel (`npm run build:rust-q4-wasm && npm run build`): در محیط محلی متوقف شد، چون Rustup/Cargo نصب نیست؛ اسکریپت مخزن می‌گوید Vercel این ابزارها را bootstrap می‌کند. وضعیت preview شاخهٔ جدید پس از ساخت PR بررسی می‌شود.
+- فرمان کامل build تنظیم‌شده برای Vercel (`npm run build:rust-q4-wasm && npm run build`): در محیط محلی متوقف شد، چون Rustup/Cargo نصب نیست؛ اسکریپت مخزن می‌گوید Vercel این ابزارها را bootstrap می‌کند. Vercel status در PR #16 به صفحهٔ authorization تیم هدایت شد و با state `FAILURE` برگشت؛ preview URL قابل دسترسی نبود، بنابراین build/deployment و route API در Vercel تأیید نشده‌اند.
 - Browser/mobile E2E: runner در این محیط موجود نیست (`playwright`/`@playwright/test` نصب نشده‌اند)، پس هیچ نتیجهٔ مرورگری ادعا نمی‌شود. build و CSS responsive انجام شده‌اند، ولی مشاهدهٔ واقعی viewport موبایل نیازمند اجرای runner است.
 - Node محلی `v24.22.2` است در حالی که repository، Node `>=26.15.1 <27` را اعلام می‌کند؛ build و تست‌های بالا با همین Node موفق شدند.
 
 ## بازبینی نهایی و ریسک‌های باقی‌مانده
 
-- بررسی diff باید بدون تغییرات خارج از فاز باشد؛ هیچ dependency یا secret افزوده نشده است.
+- diff شامل 9 فایل و فقط تغییرات فاز B1 است؛ هیچ dependency یا secret افزوده نشده است.
 - API deployment واقعی و CSP/route باید با Vercel preview تأیید شوند.
 - API آینده فقط پس از provider review و consent صریح می‌تواند پردازش remote انجام دهد؛ در این کد provider production وجود ندارد.
 - گفتگو به نشست مرورگر و revision فعال محدود است؛ تغییر revision گفتگوی تازه‌ای می‌سازد.
