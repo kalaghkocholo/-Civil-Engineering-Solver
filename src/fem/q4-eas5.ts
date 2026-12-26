@@ -62,11 +62,15 @@ function compatiblePoint(
 ): Q4IntegrationPoint {
   const derivatives = q4ShapeFunctionDerivatives(xi, eta);
   let xXi = 0, yXi = 0, xEta = 0, yEta = 0;
+  // Shape-function derivatives sum to zero. Subtract a local origin before
+  // forming the Jacobian so large rigid translations do not cause cancellation.
+  const originX = nodes[0].x;
+  const originY = nodes[0].y;
   for (let i = 0; i < 4; i++) {
-    xXi += derivatives.dXi[i] * nodes[i].x;
-    yXi += derivatives.dXi[i] * nodes[i].y;
-    xEta += derivatives.dEta[i] * nodes[i].x;
-    yEta += derivatives.dEta[i] * nodes[i].y;
+    xXi += derivatives.dXi[i] * (nodes[i].x - originX);
+    yXi += derivatives.dXi[i] * (nodes[i].y - originY);
+    xEta += derivatives.dEta[i] * (nodes[i].x - originX);
+    yEta += derivatives.dEta[i] * (nodes[i].y - originY);
   }
   const determinantJ = xXi * yEta - xEta * yXi;
   if (!(determinantJ > 0) || !Number.isFinite(determinantJ)) {
@@ -95,10 +99,13 @@ function eas5Modes(xi: number, eta: number, determinantJ: number, determinantJ0:
 }
 
 function centerCovariantToCartesian(nodes: [Node2D, Node2D, Node2D, Node2D]) {
-  const xXi = (-nodes[0].x + nodes[1].x + nodes[2].x - nodes[3].x) / 4;
-  const yXi = (-nodes[0].y + nodes[1].y + nodes[2].y - nodes[3].y) / 4;
-  const xEta = (-nodes[0].x - nodes[1].x + nodes[2].x + nodes[3].x) / 4;
-  const yEta = (-nodes[0].y - nodes[1].y + nodes[2].y + nodes[3].y) / 4;
+  // Use coordinates relative to node 1; the Jacobian is translation-invariant,
+  // while evaluating the raw alternating sums at large offsets loses precision.
+  const x1 = nodes[0].x, y1 = nodes[0].y;
+  const xXi = ((nodes[1].x - x1) + (nodes[2].x - x1) - (nodes[3].x - x1)) / 4;
+  const yXi = ((nodes[1].y - y1) + (nodes[2].y - y1) - (nodes[3].y - y1)) / 4;
+  const xEta = (-(nodes[1].x - x1) + (nodes[2].x - x1) + (nodes[3].x - x1)) / 4;
+  const yEta = (-(nodes[1].y - y1) + (nodes[2].y - y1) + (nodes[3].y - y1)) / 4;
   const determinantJ0 = xXi * yEta - xEta * yXi;
   if (!(determinantJ0 > 0) || !Number.isFinite(determinantJ0)) throw new Error("Q4 EAS5 requires a positive center Jacobian.");
   // DIANA's tensor relation is eps_phys = (J0/J) T eps_iso T^T, T = J0^{-T}.

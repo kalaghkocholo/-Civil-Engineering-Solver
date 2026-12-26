@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { PlaneStressQ4Model } from "../domain/model";
 import { assessQ4Formulation } from "./q4-formulation-advisor";
+import { solveQ4_2D } from "./plane-stress-q4";
+import { solveQ4_2DSparse } from "./plane-stress-q4-sparse";
 
 function model(nu = 0.3): PlaneStressQ4Model {
   return {
@@ -10,7 +12,8 @@ function model(nu = 0.3): PlaneStressQ4Model {
     ],
     materials: [{ id: "m", E: 1000, nu, thickness: 0.2 }],
     elements: [{ id: "Q1", nodes: ["A", "B", "C", "D"], material: "m" }],
-    loads: [], supports: [{ node: "A", ux: 0, uy: 0 }]
+    loads: [{ node: "B", fx: 1, fy: 0 }, { node: "C", fx: 1, fy: 0 }],
+    supports: [{ node: "A", ux: 0, uy: 0 }, { node: "D", ux: 0, uy: 0 }]
   };
 }
 
@@ -20,16 +23,45 @@ describe("Q4 formulation advisor", () => {
     expect(result.selectedFormulation).toBe("standard");
     expect(result.confidence).toBe("low");
     expect(result.nearIncompressibleScreen).toBe(false);
-    expect(result.candidateOrder).toEqual(["standard", "eas5", "pian-sumihara"]);
+    expect(result.candidateOrder).toEqual(["standard", "pian-sumihara", "eas5"]);
     expect(result.meshQuality.warningCount).toBe(0);
   });
 
-  it("selects EAS5 only when bending dominance is explicitly supplied and the mesh passes screening", () => {
+  it("keeps EAS5 opt-in for bending-dominant meshes even when generic quality screens pass", () => {
     const result = assessQ4Formulation(model(), "plane-stress", { behavior: "bending-dominant" });
-    expect(result.selectedFormulation).toBe("eas5");
-    expect(result.confidence).toBe("moderate");
-    expect(result.reasons.join(" ")).toMatch(/bending-dominant/);
-    expect(result.evidenceNotes.join(" ")).toMatch(/Cook membrane/);
+    expect(result.selectedFormulation).toBe("standard");
+    expect(result.confidence).toBe("low");
+    expect(result.meshQuality.warningCount).toBe(0);
+    expect(result.candidateOrder).toEqual(["standard", "pian-sumihara", "eas5"]);
+    expect(result.warnings.join(" ")).toMatch(/EAS5 remains experimental and opt-in/);
+    expect(result.evidenceNotes.join(" ")).toMatch(/formulation-specific bending locking/);
+  });
+
+  it("keeps dense and sparse auto solver routes on standard Q4 for bending-dominant requests", () => {
+    const dense = solveQ4_2D(model(), "plane-stress", [], {
+      elementFormulation: "auto", formulationBehavior: "bending-dominant"
+    });
+    const sparse = solveQ4_2DSparse(model(), "plane-stress", {
+      elementFormulation: "auto", formulationBehavior: "bending-dominant"
+    });
+    expect(dense.elementFormulation).toBe("standard");
+    expect(sparse.elementFormulation).toBe("standard");
+    expect(dense.formulationSelection?.selectedFormulation).toBe("standard");
+    expect(sparse.formulationSelection?.selectedFormulation).toBe("standard");
+  });
+
+  it("does not treat a geometrically acceptable trapezoid as evidence to auto-select EAS5", () => {
+    const trapezoid: PlaneStressQ4Model = {
+      ...model(),
+      nodes: [
+        { id: "A", x: 0, y: 0 }, { id: "B", x: 1, y: 0 },
+        { id: "C", x: 0.8, y: 0.2 }, { id: "D", x: 0, y: 0.2 }
+      ]
+    };
+    const result = assessQ4Formulation(trapezoid, "plane-stress", { behavior: "bending-dominant" });
+    expect(result.meshQuality.warningCount).toBe(0);
+    expect(result.selectedFormulation).toBe("standard");
+    expect(result.warnings.join(" ")).toMatch(/trapezoidal bending/);
   });
 
   it("does not select a formulation from Poisson ratio alone", () => {

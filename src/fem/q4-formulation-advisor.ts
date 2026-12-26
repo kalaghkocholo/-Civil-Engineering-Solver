@@ -87,28 +87,25 @@ export function assessQ4Formulation(
   const reasons: string[] = [];
   const warnings: string[] = [];
   const evidenceNotes: string[] = [];
-  let selectedFormulation: Q4ElementFormulation = "standard";
-  let confidence: "low" | "moderate" = "low";
+  const selectedFormulation: Q4ElementFormulation = "standard";
+  const confidence: "low" = "low";
 
   if (hasMeshWarnings) {
     reasons.push("Standard Q4 is retained as the conservative baseline because the mesh-quality screen raised warnings.");
     warnings.push("Mesh-quality warnings must be reviewed; changing formulation is not a substitute for repairing distorted or stretched elements.");
     evidenceNotes.push("The current quality limits are project screening thresholds, not proven formulation-specific failure boundaries.");
-  } else if (behavior === "bending-dominant" && !nearIncompressibleScreen) {
-    selectedFormulation = "eas5";
-    confidence = "moderate";
-    reasons.push("The analyst marked the response as bending-dominant and the mesh passed the current geometric warning screen; EAS5 is selected as the evidence-informed candidate.");
-    evidenceNotes.push("On the current Cook membrane evidence, EAS5 gave the lowest displacement error of the three tested formulations; this does not establish universal superiority.");
   } else {
-    reasons.push("Standard Q4 is retained as the baseline because the available inputs do not establish a sufficiently specific, validated reason to switch formulations.");
+    reasons.push("Standard Q4 remains the automatic baseline; no experimental formulation is selected automatically.");
   }
 
-  const candidateOrder: Q4ElementFormulation[] =
-    hasMeshWarnings || (behavior === "bending-dominant" && nearIncompressibleScreen)
-      ? ["standard", "eas5", "pian-sumihara"]
-      : behavior === "bending-dominant"
-        ? ["eas5", "pian-sumihara", "standard"]
-        : ["standard", "eas5", "pian-sumihara"];
+  if (behavior === "bending-dominant") {
+    warnings.push("EAS5 remains experimental and opt-in. The current qualification evidence does not cover trapezoidal bending and does not justify automatic EAS5 selection, even when geometric mesh warnings are absent.");
+    evidenceNotes.push("A mesh can pass generic Jacobian, aspect-ratio and skewness screens while still exhibiting formulation-specific bending locking. Select EAS5 only by explicit analyst choice and verify the response on refined and shape-appropriate benchmarks.");
+  }
+
+  // Automatic selection must not promote EAS5 until its documented failure
+  // envelope and post-processing/report traceability have been qualified.
+  const candidateOrder: Q4ElementFormulation[] = ["standard", "pian-sumihara", "eas5"];
 
   if (nearIncompressibleScreen) {
     warnings.push(`At least one active material has nu=${maxPoissonRatio}; the nu >= 0.475 screen flags possible volumetric-locking sensitivity, especially in plane strain. This is a review trigger, not an automatic formulation rule.`);
