@@ -7,13 +7,13 @@
 - وضعیت PR هنگام شروع: باز و Draft؛ head برابر `ebb2a38d34d0f201b986ea1ea8d6a7f38466aebf` و base برابر `main`؛ CI به نام `verify` موفق؛ Vercel preview موفق؛ وضعیت ادغام `CLEAN`.
 - شاخهٔ فاز B1: `civil-ai-chat-ui-phase-b1`، بر پایهٔ دقیق head شاخهٔ PR #15.
 - PR فاز B1: [Draft PR #16](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/pull/16)، باز و ادغام‌نشده.
-- SHA نهایی پیاده‌سازی: `85d2a5f9f782f424ec8e6096264677a5468b4dac`. شاخه از fork احرازشدهٔ `jsakhaei61/-Civil-Engineering-Solver` به مخزن اصلی PR می‌فرستد؛ base همان شاخهٔ PR #15 است.
+- SHA نهایی پیاده‌سازی: پس از اجرای کامل آزمون‌های commit فعلی ثبت می‌شود. شاخه از fork احرازشدهٔ `jsakhaei61/-Civil-Engineering-Solver` به مخزن اصلی PR می‌فرستد؛ base همان شاخهٔ PR #15 است.
 
 ## فایل‌های تغییرکرده و دلیل
 
 - `api/civil-ai.ts` — API هم‌مبدأ Vercel، اعتبارسنجی درخواست، consent، timeout/cancellation و خطاهای ساخت‌یافته؛ provider production ندارد.
 - `src/ai/CivilChatPanel.tsx` و `src/ai/civil-chat.css` — رابط responsive فارسی‌اول، وضعیت‌های گفتگو، ارسال، لغو و جهت متن مختلط.
-- `src/ai/civil-chat-ui.test.tsx` — آزمون render سمت سرور برای empty, loading, unavailable, error, cancel، کنترل‌های دسترس‌پذیر و متن فارسی/فرمول مختلط.
+- `src/ai/civil-chat-ui.test.ts` — آزمون render سمت سرور برای empty, loading, unavailable, error, cancel، کنترل‌های دسترس‌پذیر و متن فارسی/فرمول مختلط.
 - `src/ai/canvas-chat-session.ts` و `src/ai/canvas-chat-session.test.ts` — کنترل اتصال پاسخ به workspace و revision زنده و جلوگیری از نمایش پاسخ stale.
 - `src/ai/civil-ai-gateway.test.ts` — آزمون اندازه/ساختار، consent، خطای provider، timeout، لغو و عدم ارسال دادهٔ پروژه.
 - `src/input/InputWorkspace.tsx` — قراردادن پنل در فضای Canvas موجود با controller همان workspace.
@@ -38,8 +38,8 @@
 
 ## آزمون‌ها و ساخت
 
-- آزمون‌های متمرکز: آزمون render سمت سرور به مجموعهٔ متمرکز افزوده شد؛ در آخرین اجرای UI/gateway/revision/RTL، 13 آزمون در 3 فایل موفق شدند. مجموعهٔ AI/context/RTL قبلی نیز 24 آزمون در 6 فایل موفق داشت؛ اجرای تجمیعی نهایی ثبت خواهد شد.
-- Vitest کامل روی head قبلی: 156 فایل موفق، 11 فایل skipped؛ 1,089 آزمون موفق و 11 آزمون skipped. اجرای کامل 332.64 ثانیه طول کشید. آزمون UI جدید هنوز به اجرای کامل نهایی نیاز دارد.
+- آزمون‌های متمرکز: 7 فایل و 27 آزمون موفق، شامل render سمت سرور برای empty/loading/unavailable/error/cancel، متن مختلط فارسی/فرمول، consent، timeout، لغو، revision guard، AI context و جهت RTL/LTR.
+- Vitest کامل: اجرای آخر پیش از اضافه‌شدن آزمون `.test.ts` جدید، 156 فایل موفق، 11 فایل skipped و 1,089 آزمون موفق، 11 آزمون skipped بود. اجرای نهایی کامل برای commit فعلی در حال انجام است و پس از پایان ثبت می‌شود.
 - TypeScript: `npm run typecheck` موفق پس از آخرین اصلاح رابط.
 - Production Vite build: `npm run build` موفق؛ 2,329 ماژول تبدیل شدند. هشدار موجود دربارهٔ chunkهای بیش از 500 kB باقی است.
 - فرمان کامل build تنظیم‌شده برای Vercel (`npm run build:rust-q4-wasm && npm run build`): در محیط محلی متوقف شد، چون Rustup/Cargo نصب نیست؛ اسکریپت مخزن می‌گوید Vercel این ابزارها را bootstrap می‌کند. Vercel status در PR #16 به صفحهٔ authorization تیم هدایت شد و با state `FAILURE` برگشت؛ preview URL قابل دسترسی نبود، بنابراین build/deployment و route API در Vercel تأیید نشده‌اند.

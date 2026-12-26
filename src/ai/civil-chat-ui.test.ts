@@ -1,3 +1,4 @@
+import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import CivilChatPanel, { CivilChatTranscript, type ChatMessage } from "./CivilChatPanel";
@@ -8,12 +9,12 @@ const messages: ChatMessage[] = [
 ];
 
 function transcript(state: "idle" | "loading" | "cancelled" | "error" | "unavailable", notice = "", error = "") {
-  return renderToStaticMarkup(<CivilChatTranscript messages={[]} state={state} notice={notice} error={error} />);
+  return renderToStaticMarkup(createElement(CivilChatTranscript, { messages: [], state, notice, error }));
 }
 
 describe("Civil chat UI rendering", () => {
   it("renders a Persian-first accessible empty panel and explicit unavailable status", () => {
-    const html = renderToStaticMarkup(<CivilChatPanel controller={null} />);
+    const html = renderToStaticMarkup(createElement(CivilChatPanel, { controller: null }));
     expect(html).toContain('dir="rtl" lang="fa"');
     expect(html).toContain('role="status"');
     expect(html).toContain("Not configured");
@@ -24,7 +25,7 @@ describe("Civil chat UI rendering", () => {
   });
 
   it("renders user and actual assistant messages with auto direction for mixed engineering text", () => {
-    const html = renderToStaticMarkup(<CivilChatTranscript messages={messages} state="idle" notice="" error="" />);
+    const html = renderToStaticMarkup(createElement(CivilChatTranscript, { messages, state: "idle", notice: "", error: "" }));
     expect(html).toContain("شما / You");
     expect(html).toContain("دستیار / Assistant");
     expect(html).toContain('dir="auto"');

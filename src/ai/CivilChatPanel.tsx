@@ -20,7 +20,7 @@ export default function CivilChatPanel({ controller }: { controller: InputWorksp
   const key = workspaceId && revisionId ? storageKey(workspaceId, revisionId) : null;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
-  const [state, setState] = useState<CivilChatState>("idle");
+  const [state, setState] = useState<CivilChatState>(key ? "idle" : "unavailable");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const activeMessages = messages.filter(item => item.workspaceId === workspaceId && item.revisionId === revisionId);
