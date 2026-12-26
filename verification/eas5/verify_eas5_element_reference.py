@@ -52,10 +52,13 @@ def constitutive(material: dict, formulation: str):
 
 def compatible_point(nodes: np.ndarray, xi: float, eta: float):
     dxi, deta = shape_derivatives(xi, eta)
-    x_xi = float(dxi @ nodes[:, 0])
-    y_xi = float(dxi @ nodes[:, 1])
-    x_eta = float(deta @ nodes[:, 0])
-    y_eta = float(deta @ nodes[:, 1])
+    # The derivative sums are zero analytically. Recenter coordinates first so
+    # large rigid translations do not amplify floating-point cancellation.
+    local_nodes = nodes - nodes[0]
+    x_xi = float(dxi @ local_nodes[:, 0])
+    y_xi = float(dxi @ local_nodes[:, 1])
+    x_eta = float(deta @ local_nodes[:, 0])
+    y_eta = float(deta @ local_nodes[:, 1])
     det_j = x_xi * y_eta - x_eta * y_xi
     if not math.isfinite(det_j) or det_j <= 0.0:
         raise ValueError(f"Invalid Jacobian determinant {det_j} at ({xi}, {eta})")
@@ -72,10 +75,13 @@ def compatible_point(nodes: np.ndarray, xi: float, eta: float):
 
 def center_engineering_transform(nodes: np.ndarray):
     dxi, deta = shape_derivatives(0.0, 0.0)
-    x_xi = float(dxi @ nodes[:, 0])
-    y_xi = float(dxi @ nodes[:, 1])
-    x_eta = float(deta @ nodes[:, 0])
-    y_eta = float(deta @ nodes[:, 1])
+    # Match the translation-invariant coordinate evaluation used by the
+    # independent compatible-point mapping, without changing the equations.
+    local_nodes = nodes - nodes[0]
+    x_xi = float(dxi @ local_nodes[:, 0])
+    y_xi = float(dxi @ local_nodes[:, 1])
+    x_eta = float(deta @ local_nodes[:, 0])
+    y_eta = float(deta @ local_nodes[:, 1])
     det_j0 = x_xi * y_eta - x_eta * y_xi
     if not math.isfinite(det_j0) or det_j0 <= 0.0:
         raise ValueError(f"Invalid center Jacobian determinant {det_j0}")

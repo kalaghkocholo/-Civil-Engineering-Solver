@@ -311,13 +311,14 @@ describe("Global Q4 plane-stress/plane-strain solver", () => {
     }
   );
 
-  it("runs the evidence-informed automatic formulation selection and reports its rationale", () => {
+  it("keeps standard Q4 as the automatic baseline for bending-dominant requests", () => {
     const model = patchModel();
     const result = solveQ4_2D(model, "plane-stress", [], {
       elementFormulation: "auto", formulationBehavior: "bending-dominant"
     });
-    expect(result.elementFormulation).toBe("eas5");
-    expect(result.formulationSelection?.selectedFormulation).toBe("eas5");
+    expect(result.elementFormulation).toBe("standard");
+    expect(result.formulationSelection?.selectedFormulation).toBe("standard");
+    expect(result.formulationSelection?.warnings.join(" ")).toMatch(/EAS5 remains experimental and opt-in/);
     expect(result.formulationSelection?.strategy).toBe("evidence-informed-rules-v1");
     expect(result.displacement.N5.ux).toBeCloseTo(affine(1, 1).ux, 10);
     expect(result.forceBalance.resultant).toBeLessThan(1e-3);

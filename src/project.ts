@@ -3,7 +3,7 @@ import type {
 } from "./domain/model";
 
 export const PROJECT_FORMAT = "CESPROJ" as const;
-export const PROJECT_SCHEMA_VERSION = 4 as const;
+export const PROJECT_SCHEMA_VERSION = 5 as const;
 export const MAX_PROJECT_FILE_BYTES = 20 * 1024 * 1024;
 
 type ProjectMetadata = { id: string; name: string; createdAt: string; updatedAt: string };
@@ -23,13 +23,24 @@ export type PlaneStrainProjectDocument = {
   analysis: { type: "linear-static"; elementFamily: "cst-2d"; formulation: "plane-strain" };
   model: PlaneStressCSTModel;
 };
-export type PlaneStressQ4ProjectDocument = {
+export type LegacyPlaneStressQ4ProjectDocument = {
   format: typeof PROJECT_FORMAT; schemaVersion: 4; metadata: ProjectMetadata;
   units: SIUnitSystem;
   analysis: { type: "linear-static"; elementFamily: "q4-2d"; formulation: "plane-stress" | "plane-strain" };
   model: PlaneStressQ4Model;
 };
-export type ProjectDocument = TrussProjectDocument | PlaneStressProjectDocument | PlaneStrainProjectDocument | PlaneStressQ4ProjectDocument;
+export type PlaneStressQ4ProjectDocument = {
+  format: typeof PROJECT_FORMAT; schemaVersion: 5; metadata: ProjectMetadata;
+  units: SIUnitSystem;
+  analysis: {
+    type: "linear-static"; elementFamily: "q4-2d";
+    formulation: "plane-stress" | "plane-strain";
+    elementFormulation: "standard" | "pian-sumihara" | "eas5";
+  };
+  model: PlaneStressQ4Model;
+};
+export type ProjectDocument = TrussProjectDocument | PlaneStressProjectDocument | PlaneStrainProjectDocument
+  | LegacyPlaneStressQ4ProjectDocument | PlaneStressQ4ProjectDocument;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -301,12 +312,18 @@ export function createPlaneStrainProject(
 
 
 export function createPlaneStressQ4Project(
-  model: PlaneStressQ4Model, formulation: "plane-stress" | "plane-strain", name = "Untitled Q4 continuum model"
+  model: PlaneStressQ4Model,
+  formulation: "plane-stress" | "plane-strain",
+  name = "Untitled Q4 continuum model",
+  elementFormulation: "standard" | "pian-sumihara" | "eas5" = "standard"
 ): PlaneStressQ4ProjectDocument {
   validatePlaneStressQ4Model(model);
+  if (elementFormulation !== "standard" && elementFormulation !== "pian-sumihara" && elementFormulation !== "eas5") {
+    throw new Error("Unsupported Q4 project element formulation.");
+  }
   return {
-    format: PROJECT_FORMAT, schemaVersion: 4, metadata: metadata(name), units: "SI",
-    analysis: { type: "linear-static", elementFamily: "q4-2d", formulation },
+    format: PROJECT_FORMAT, schemaVersion: 5, metadata: metadata(name), units: "SI",
+    analysis: { type: "linear-static", elementFamily: "q4-2d", formulation, elementFormulation },
     model: structuredClone(model)
   };
 }
@@ -341,6 +358,15 @@ export function parseProjectJson(source: string): ProjectDocument {
   if (value.schemaVersion === 4 && isRecord(value.analysis)
     && value.analysis.type === "linear-static" && value.analysis.elementFamily === "q4-2d"
     && (value.analysis.formulation === "plane-stress" || value.analysis.formulation === "plane-strain")) {
+    validatePlaneStressQ4Model(value.model);
+    return value as unknown as LegacyPlaneStressQ4ProjectDocument;
+  }
+  if (value.schemaVersion === 5 && isRecord(value.analysis)
+    && value.analysis.type === "linear-static" && value.analysis.elementFamily === "q4-2d"
+    && (value.analysis.formulation === "plane-stress" || value.analysis.formulation === "plane-strain")
+    && (value.analysis.elementFormulation === "standard"
+      || value.analysis.elementFormulation === "pian-sumihara"
+      || value.analysis.elementFormulation === "eas5")) {
     validatePlaneStressQ4Model(value.model);
     return value as unknown as PlaneStressQ4ProjectDocument;
   }
