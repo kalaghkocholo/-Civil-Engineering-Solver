@@ -672,4 +672,94 @@ productionEligible نباید به‌صورت دستی و مستقل از شوا
 7. اتصال router به Solver Orchestrator؛
 8. فعال‌سازی اجرای خودکار فقط در محدوده‌ای که تمام gateها را گذرانده است.
 
-**محدودیت فعلی:** این قرارداد در این مرحله مشخصات معماری است. وجود آن به معنی پیاده‌سازی Diagnosis Service، Capability Registry یا Solver Router نیست. داده‌های registry باید از وضعیت واقعی کد و گزارش‌های qualification استخراج شوند؛ نباید از روی این سند قابلیت جدیدی به موتور نسبت داده شود.
+**محدودیت فعلی:** این قرارداد در این مرحله مشخصات معماری است. در کد مخزن، نمونه‌های اولیه‌ای از طبقه‌بندی و Capability Registry وجود دارند؛ اما وجود این نمونه‌ها به معنی پیاده‌سازی کامل Diagnosis Service یا Solver Router production نیست. داده‌های registry باید از وضعیت واقعی کد و گزارش‌های qualification استخراج شوند؛ نباید از روی این سند قابلیت جدیدی به موتور نسبت داده شود.
+
+
+---
+
+## ۲۳. ممیزی اتصال معماری AI به کد موجود در main
+
+**تاریخ ممیزی:** ۲۶ دسامبر ۲۰۲۶  
+**روش:** بررسی ایستا و خواندن فایل‌های واقعی شاخه `main` از GitHub.  
+**محدودیت:** در این مرحله تست، typecheck، build یا اجرای مرورگر انجام نشده است. بنابراین این بخش گزارش وضعیت کد است، نه تأیید عملکرد runtime.
+
+### 23.1 نتیجه کلی
+
+در مخزن، برخلاف برداشت اولیه، زیرساخت‌های اولیه‌ی مهمی برای طبقه‌بندی مهندسی و ثبت قابلیت موتور وجود دارد. بنابراین نباید آن‌ها را از صفر بازنویسی کنیم.
+
+با این حال، مسیر انتها‌به‌انتهای محصول هنوز متصل نیست: ورودی و recognition می‌توانند به طبقه‌بندی محدود برسند؛ context builder نتیجه را به هسته AI می‌دهد؛ اما در مسیر بررسی‌شده، App سرویس AI را به InputWorkspace متصل نمی‌کند و هیچ اتصال کامل و اثبات‌شده‌ای از diagnosis تا اجرای solver دیده نشد.
+
+### 23.2 اجزای موجود
+
+| جزء | فایل | وضعیت مشاهده‌شده |
+|---|---|---|
+| طبقه‌بندی مسئله | `src/engineering/classification.ts` | پیاده‌سازی اولیه و rule-based |
+| رجیستری قابلیت‌ها | `src/engineering/capabilities.ts` | پیاده‌سازی اولیه با نسخه‌ی capability و adapter |
+| استخراج fact از recognition | `src/ai/recognition-classification.ts` | فقط شواهد تأییدشده و روابط معنایی تأییدشده را مصرف می‌کند |
+| ساخت context | `src/ai/context-builder.ts` | recognition جاری را بررسی و در صورت وجود fact، classifier را اجرا می‌کند |
+| هسته‌ی AI مستقل از provider | `src/ai/intelligence-core.ts` | خروجی provider را داده‌ی غیرقابل‌اعتماد می‌داند و actionها را inert نگه می‌دارد |
+| سرویس AI | `src/ai/civil-ai-service.ts` | یک درخواست را به core می‌دهد؛ conversation را دریافت می‌کند اما ذخیره نمی‌کند |
+| کنترل فضایی Canvas | `src/input/InputWorkspace.tsx` و `src/ai/spatial-interaction.ts` | controller برای snapshot، resolve، focus، select و highlight در V1 وجود دارد |
+
+### 23.3 محدودیت‌های واقعی classifier فعلی
+
+Classifier فعلی هنوز یک تشخیص‌گر عمومی سازه از روی هر نقشه یا متن نیست:
+
+1. قابلیت‌های ثبت‌شده‌ی فعلی در registry به خرپای دوبعدی، CST دوبعدی، Q4 دوبعدی و Q8 دوبعدی محدودند.
+2. منطق built-in برای تطبیق capability به factهای تأییدشده‌ی `idealization`، `dimension` و در موارد لازم `mesh-detail` متکی است.
+3. اگر نوع هندسه/مدل فیزیکی یا بعد مسئله مشخص نباشد، نتیجه `insufficient-information` می‌شود؛ اگر بعد سه‌بعدی باشد، در پیاده‌سازی فعلی `unsupported` برمی‌گردد.
+4. استخراج متن، عبارت‌هایی مانند truss، plane stress، CST، Q4 و Q8 را به fact تبدیل می‌کند؛ اما این استخراج مبتنی بر الگوهای واژگانی است و به‌تنهایی فهم هندسی یا مکانیکی عمومی محسوب نمی‌شود.
+5. خطوط و شکل‌های خام به‌تنهایی به‌عنوان عضو سازه‌ای یا ناحیه‌ی پیوسته طبقه‌بندی نمی‌شوند. استخراج از هندسه فقط در روابط معنایی تأییدشده و با کنترل‌های محدود انجام می‌شود.
+6. وضعیت `confidence` در classifier فعلی عمدتاً مقدار ثابت rule-based است؛ نباید آن را احتمال آماری کالیبره‌شده تلقی کرد.
+
+پس classifier فعلی را باید **هسته‌ی اولیه‌ی rule-based برای دامنه‌ی محدود** بنامیم، نه AI تشخیص‌دهنده‌ی کامل هر نوع مسئله‌ی عمرانی.
+
+### 23.4 محدودیت‌های Capability Registry و qualification
+
+Registry فعلی اطلاعاتی درباره‌ی formulation، adapter، numerical solver و limitations دارد و سازگاری اولیه را با `assessSolverCompatibility` بررسی می‌کند.
+
+اما هنوز تفاوت مهمی میان «ثبت شده»، «پیاده‌سازی شده»، «آزموده شده» و «برای دامنه‌ای مشخص اعتبارسنجی/qualified شده» در schema به‌صورت کامل enforce نشده است:
+
+- maturity فعلی adapter فقط `experimental` یا `case-bounded` است.
+- رکورد capability به شناسه‌ی دقیق benchmark، منبع، commit، CI run، تلرانس و محدوده‌ی qualification متصل نیست.
+- فیلد محاسبه‌شده‌ی `productionEligible` و policy مستقل qualification در این ساختار دیده نمی‌شود.
+- برخی formulationها در فهرست capability آمده‌اند، اما صرف فهرست‌شدن آن‌ها اثبات نمی‌کند که همه‌ی مسیرهای اجرایی مربوطه در همه‌ی شرایط معتبرند.
+
+**تصمیم:** registry فعلی حفظ و تکمیل شود؛ اما تا افزودن qualification evidence و policy قطعی، نباید مبنای انتخاب خودکار production برای دامنه‌ی گسترده قرار گیرد.
+
+### 23.5 گسست اتصال AI و Canvas در پوسته‌ی برنامه
+
+در `src/input/InputWorkspace.tsx`، prop اختیاری `onCanvasAIReady` تعریف شده و controller فقط وقتی سند V1 فعال و Canvas آماده است، منتشر می‌شود. در V2 این snapshot/controller فعلی در دسترس نیست.
+
+در `src/App.tsx`، مسیر بازکردن InputWorkspace فقط `onBack` را ارسال می‌کند و `onCanvasAIReady` را متصل نمی‌کند. بنابراین وجود controller در InputWorkspace به معنی دسترسی AI محصول به آن نیست.
+
+همچنین در فایل `src/ai/civil-ai-service.ts`، سرویس یک provider را از بیرون دریافت می‌کند و conversation را فقط برای همان درخواست می‌پذیرد. در App.tsx مسیر بررسی‌شده، پنل گفت‌وگو، انتخاب provider، consent UI یا فراخوانی این سرویس مشاهده نشد.
+
+این یافته‌ها فقط به فایل‌ها و مسیرهای بررسی‌شده مربوط‌اند؛ برای ادعای نبود هرگونه اتصال در کل مخزن باید ممیزی گسترده‌تر و runtime انجام شود.
+
+### 23.6 ترتیب اصلاح بر اساس زیرساخت موجود
+
+برای جلوگیری از ساخت موازی، ترتیب پیشنهادی چنین است:
+
+1. **اتصال کنترل Canvas به پوسته‌ی برنامه:** controller موجود را از App به لایه‌ی AI منتقل کنیم؛ ابتدا فقط V1 و با مدیریت lifecycle روشن.
+2. **اتصال AI UI به CivilAIService:** provider و رضایت پردازش محلی/ابری باید از مسیر روشن و قابل‌کنترل تزریق شوند؛ هیچ provider یا ارسال ابری نباید پنهانی فعال شود.
+3. **تکمیل ورودی تشخیص:** recognition تأییدشده، متن آزاد، هندسه‌ی معنایی و مدل مهندسی باید با provenance و revision مشترک به diagnosis برسند.
+4. **تکمیل registry:** وضعیت qualification، شواهد benchmark و policy eligibility به schema اضافه شود؛ وضعیت‌های صرفاً experimental از مسیر production جدا بمانند.
+5. **ساخت Solver Router قطعی:** خروجی classifier و مدل معتبر را به یک Routing Plan قابل ممیزی تبدیل کند؛ provider یا LLM فقط candidate و توضیح پیشنهاد دهد.
+6. **اتصال کنترل‌شده به orchestrator:** اجرای solver فقط بعد از validation و gateهای qualification انجام شود.
+7. **آزمون انتها‌به‌انتها:** مسئله‌ی مبهم، سؤال روی Canvas، پاسخ کاربر، تثبیت revision، انتخاب capability، رد مسیر experimental و توقف در نبود مسیر qualified پوشش داده شوند.
+
+### 23.7 فایل‌های بررسی‌شده و شناسه‌ی محتوای آن‌ها
+
+- `src/App.tsx` — blob `41214c7ecf4770a5b9952241f95913b10f916484`
+- `src/input/InputWorkspace.tsx` — blob `586e94c641977c5a41e6d54a2b766fa554142558`
+- `src/ai/spatial-interaction.ts` — blob `43b43dca96cf3dd80bb11e994129e4277c1b900f`
+- `src/ai/civil-ai-service.ts` — blob `6932a366bef63d73b7856adf32bd162f1c5395cb`
+- `src/ai/context-builder.ts` — blob `db526d886cb2b1f7f1495c2112e1881ef6a12853`
+- `src/ai/intelligence-core.ts` — blob `8e154efbb16c6967f87a4c0974ffb5af0662450f`
+- `src/ai/multilingual-text.ts` — blob `2848f6bd6bacb09b328a476b43fd08a6d739da22`
+- `src/ai/recognition-classification.ts` — blob `c78bed36548b1ed7948764d0d6df4e1d1c0ae387`
+- `src/engineering/classification.ts` — blob `ecf79c062fdbfdddaf080326b3becb00ae8456bd`
+- `src/engineering/capabilities.ts` — blob `d5cea3e837fc4696f5aa214dfb428d6cbaa71b20`
+
+**جمع‌بندی ممیزی:** زیرساخت اولیه‌ی classifier، registry، AI core و Canvas controller وجود دارد؛ گلوگاه اصلی بعدی، اتصال انتها‌به‌انتها و تکمیل gateهای qualification است. فعلاً هیچ کد اجرایی تغییر نکرده و این سند به‌تنهایی اثبات عملکرد نیست.
