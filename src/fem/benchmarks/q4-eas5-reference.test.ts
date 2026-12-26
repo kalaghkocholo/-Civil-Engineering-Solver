@@ -50,6 +50,37 @@ describe("Q4 EAS5 independent element reference export", () => {
     )).toThrow(/finite/);
   });
 
+  it("preserves recovered fields under large rigid translations", () => {
+    const nodes = geometries[0].nodes;
+    const offsets = [[1e6, -2e6], [-3e6, 1.5e6]] as const;
+    for (const formulation of ["plane-stress", "plane-strain"] as const) {
+      const baseMatrices = computeQ4EAS5ElementMatrices(nodes, material, formulation);
+      const baseFields = gauss3.flatMap(xi => gauss3.map(eta =>
+        evaluateQ4EAS5StateAtNaturalPoint(nodes, baseMatrices, displacement, material, xi, eta, formulation)
+      ));
+      for (const [dx, dy] of offsets) {
+        const movedNodes = nodes.map(node => ({ ...node, x: node.x + dx, y: node.y + dy })) as Quad;
+        const movedMatrices = computeQ4EAS5ElementMatrices(movedNodes, material, formulation);
+        const movedFields = gauss3.flatMap(xi => gauss3.map(eta =>
+          evaluateQ4EAS5StateAtNaturalPoint(movedNodes, movedMatrices, displacement, material, xi, eta, formulation)
+        ));
+        for (let index = 0; index < baseFields.length; index++) {
+          const base = baseFields[index], moved = movedFields[index];
+          const pairs = [
+            [moved.strain.ex, base.strain.ex], [moved.strain.ey, base.strain.ey],
+            [moved.strain.gammaXY, base.strain.gammaXY],
+            [moved.stress.sx, base.stress.sx], [moved.stress.sy, base.stress.sy],
+            [moved.stress.txy, base.stress.txy], [moved.stress.sz, base.stress.sz],
+            [moved.vonMises, base.vonMises]
+          ];
+          for (const [actual, expected] of pairs) {
+            expect(Math.abs(actual - expected)).toBeLessThan(1e-10 * Math.max(1, Math.abs(expected)));
+          }
+        }
+      }
+    }
+  });
+
   it("emits deterministic local matrices and 2x2/3x3 stress samples", () => {
     const cases = [];
     for (const geometry of geometries) for (const formulation of ["plane-stress", "plane-strain"] as const) {
@@ -80,19 +111,41 @@ describe("Q4 EAS5 independent element reference export", () => {
       const translationOffsets = [[1e6, -2e6], [-3e6, 1.5e6]] as const;
       const coordinateScales = [1e-2, 1e2] as const;
       const rotations = [17, 31, 67, 123].map(degrees => {
-        const rotated = computeQ4EAS5ElementMatrices(rotateNodes(degrees * Math.PI / 180), material, formulation);
-        return { degrees, stiffness: rotated.stiffness };
+        const angle = degrees * Math.PI / 180;
+        const c = Math.cos(angle), s = Math.sin(angle);
+        const nodes = rotateNodes(angle);
+        const rotatedMatrices = computeQ4EAS5ElementMatrices(nodes, material, formulation);
+        const u = displacement.map((_, index) => {
+          const ux = displacement[index - (index % 2)];
+          const uy = displacement[index - (index % 2) + 1];
+          return index % 2 === 0 ? c * ux - s * uy : s * ux + c * uy;
+        }) as typeof displacement;
+        return { degrees, stiffness: rotatedMatrices.stiffness,
+          fields: gauss3.flatMap(xi => gauss3.map(eta =>
+            evaluateQ4EAS5StateAtNaturalPoint(nodes, rotatedMatrices, u, material, xi, eta, formulation)
+          )) };
       });
-      const translations = translationOffsets.map(([dx, dy]) => ({
-        offset: [dx, dy],
-        stiffness: computeQ4EAS5ElementMatrices(geometry.nodes.map(node => ({ ...node, x: node.x + dx, y: node.y + dy })) as Quad, material, formulation).stiffness
-      }));
-      const scales = coordinateScales.map(factor => ({
-        factor,
-        stiffness: computeQ4EAS5ElementMatrices(geometry.nodes.map(node => ({ ...node, x: node.x * factor, y: node.y * factor })) as Quad, material, formulation).stiffness
-      }));
+      const translations = translationOffsets.map(([dx, dy]) => {
+        const nodes = geometry.nodes.map(node => ({ ...node, x: node.x + dx, y: node.y + dy })) as Quad;
+        const movedMatrices = computeQ4EAS5ElementMatrices(nodes, material, formulation);
+        return { offset: [dx, dy], stiffness: movedMatrices.stiffness,
+          fields: gauss3.flatMap(xi => gauss3.map(eta =>
+            evaluateQ4EAS5StateAtNaturalPoint(nodes, movedMatrices, displacement, material, xi, eta, formulation)
+          )) };
+      });
+      const scales = coordinateScales.map(factor => {
+        const nodes = geometry.nodes.map(node => ({ ...node, x: node.x * factor, y: node.y * factor })) as Quad;
+        const scaledMatrices = computeQ4EAS5ElementMatrices(nodes, material, formulation);
+        const u = displacement.map(value => value * factor) as typeof displacement;
+        return { factor, displacementScale: factor, stiffness: scaledMatrices.stiffness,
+          fields: gauss3.flatMap(xi => gauss3.map(eta =>
+            evaluateQ4EAS5StateAtNaturalPoint(nodes, scaledMatrices, u, material, xi, eta, formulation)
+          )) };
+      });
       const mutatedStiffness = matrices.stiffness.map(row => [...row]);
       mutatedStiffness[0][0] *= 1.01;
+      const mutatedFields = stiffnessSamples.map(sample => structuredClone(sample));
+      mutatedFields[0].strain.ex *= 1.01;
       const finiteValues = [
         ...matrices.D.flat(),
         ...matrices.stiffness.flat(),
@@ -113,7 +166,7 @@ describe("Q4 EAS5 independent element reference export", () => {
         D: matrices.D,
         stiffness: matrices.stiffness,
         transformedStiffness: { rotations, translations, scales },
-        negativeControl: { mutation: "K[0,0] multiplied by 1.01", stiffness: mutatedStiffness },
+        negativeControl: { mutation: "K[0,0] multiplied by 1.01", stiffness: mutatedStiffness, fieldMutation: "first sample strain.ex multiplied by 1.01", fields: mutatedFields },
         internalH: matrices.internalH,
         couplingR: matrices.couplingR,
         diagnostics,
