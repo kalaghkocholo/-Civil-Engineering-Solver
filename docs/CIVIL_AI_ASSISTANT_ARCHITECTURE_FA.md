@@ -763,3 +763,86 @@ Registry فعلی اطلاعاتی درباره‌ی formulation، adapter، num
 - `src/engineering/capabilities.ts` — blob `d5cea3e837fc4696f5aa214dfb428d6cbaa71b20`
 
 **جمع‌بندی ممیزی:** زیرساخت اولیه‌ی classifier، registry، AI core و Canvas controller وجود دارد؛ گلوگاه اصلی بعدی، اتصال انتها‌به‌انتها و تکمیل gateهای qualification است. فعلاً هیچ کد اجرایی تغییر نکرده و این سند به‌تنهایی اثبات عملکرد نیست.
+
+
+---
+
+## ۲۴. قرارداد اجرایی گام بعد: اتصال امن Canvas V1 به دستیار
+
+**تاریخ بررسی تکمیلی:** ۲۶ دسامبر ۲۰۲۶  
+**مبنای بررسی:** شاخه `civil-ai-assistant-architecture`؛ فایل‌های فعلی و تست‌های موجود در همان شاخه خوانده شدند.  
+**نوع بررسی:** ایستا؛ هیچ تست، typecheck، build یا اجرای مرورگر انجام نشده است.
+
+### 24.1 آنچه واقعاً آماده است
+
+بررسی جزئی‌تر نشان می‌دهد controller موجود فقط یک prop اسمی نیست؛ بخش مهمی از عملیات موردنیاز را دارد:
+
+- `InputWorkspaceCanvasAIController` در `src/input/InputWorkspace.tsx` تعریف شده و عملیات `getSnapshot`، `resolve`، `focus`، `select`، `highlight` و `clearHighlight` را عرضه می‌کند.
+- snapshot شامل سند V1، تبدیل viewport و اندازهٔ منطقی Canvas است؛ مختصات مهندسی/منطقی با مختصات صفحهٔ گوشی یکی فرض نمی‌شوند.
+- هدف با شناسهٔ پایدار workspace، revision و شناسهٔ item/group تعریف می‌شود. resolve، هدف workspace دیگر یا item حذف‌شده/دارای هندسهٔ نامعتبر را رد می‌کند.
+- در خود InputWorkspace، bounds انتخاب از هندسهٔ واقعاً renderشده گرفته می‌شود؛ این موضوع برای متن RTL، چندخطی و LaTeX از تخمین سادهٔ تعداد نویسه دقیق‌تر است.
+- انتشار controller فقط در حالت آماده و V1 انجام می‌شود و cleanup مقدار `null` را اعلام می‌کند. در V2 controller فعلی منتشر نمی‌شود.
+- controller از طریق refهای جاری به سند و viewport تازه دسترسی می‌گیرد؛ بنابراین ثابت‌بودن reference خود controller به معنی ثابت‌بودن snapshot نیست.
+
+### 24.2 گسست‌ها و قابلیت‌های هنوز غایب
+
+1. App همچنان `onCanvasAIReady` را به InputWorkspace نمی‌دهد؛ بنابراین controller در پوستهٔ برنامه مصرف‌کننده ندارد.
+2. در مسیر بررسی‌شده، App پنل گفت‌وگوی AI، انتخاب provider، consent UI یا فراخوانی `CivilAIService` ندارد.
+3. `CivilAIService` provider را از بیرون می‌گیرد؛ در فایل سرویس، provider واقعی/کارخانهٔ provider یا چرخهٔ عمر گفت‌وگو ساخته نمی‌شود.
+4. conversation فقط ورودی یک درخواست است؛ ذخیره‌سازی، بازیابی، تفکیک گفت‌وگو بر اساس پروژه و اتصال به dossier هنوز در این سرویس وجود ندارد.
+5. controller فعلی برای focus/select/highlight مناسب است، اما قرارداد مستقل برای cursor اختصاصی AI، annotation پایدار، فلش/کادر توضیحی با lifecycle، و پیوند پرسش و پاسخ به revision هدف هنوز تعریف نشده است.
+6. V2 باید صریحاً «فعلاً پشتیبانی‌نشده» اعلام شود؛ نباید snapshot ناقص V1 به V2 تعمیم داده شود.
+
+### 24.3 شواهد تست موجود؛ نه تأیید runtime
+
+تست‌های زیر در مخزن وجود دارند و فقط محتوای آن‌ها در این بررسی خوانده شد؛ اجرا نشده‌اند:
+
+- `src/ai/spatial-interaction.test.ts`: شناسهٔ پایدار، pan/zoom، جابه‌جایی در revision بعدی، workspace دیگر، item حذف‌شده، group و هندسهٔ نامعتبر.
+- `src/ai/context-builder.test.ts`: اتصال context به revision، تفکیک recognition تأییدشده و نیازمند بازبینی، حذف مختصات خام stroke و کنترل سقف evidence.
+- `src/ai/intelligence-core.test.ts`: پاسخ مبتنی بر evidence، actionهای نیازمند تأیید، رد evidence ناشناخته و جلوگیری از پردازش remote بدون رضایت صریح.
+- `src/ai/civil-ai-service.test.ts`: ساخت context جاری، خروجی revision-bound و عدم فراخوانی provider ابری بدون consent.
+
+شکاف اصلی تستی که هنوز دیده می‌شود، آزمون اتصال واقعی App به controller و چرخهٔ عمر آن است: ورود/خروج از workspace، تعویض workspace، cleanup، نبود provider، لغو درخواست و جلوگیری از نمایش پاسخ قدیمی روی revision جدید.
+
+### 24.4 دامنهٔ فاز اجرایی A — فقط اتصال و گفت‌وگوی V1
+
+این فاز نباید solver را اجرا کند، routing را تغییر دهد یا مدل مهندسی را خودکار ویرایش کند.
+
+**A1 — پل lifecycle در App**
+- نگهداری controller به‌صورت state/ref در App؛ دریافت از `onCanvasAIReady`.
+- پاک‌کردن controller هنگام unmount، خروج از InputWorkspace و تغییر workspace.
+- هر درخواست باید snapshot را در لحظهٔ ارسال بگیرد؛ snapshot قدیمی در state به‌عنوان وضعیت جاری نگهداری نشود.
+- در نبود controller یا در V2، قابلیت‌های مکانی غیرفعال و علت آن روشن نمایش داده شود.
+
+**A2 — پوستهٔ گفت‌وگوی دستیار**
+- پیش از ساخت UI جدید، تمام اجزای موجود AI/chat در مخزن باید فهرست و بررسی شوند؛ از ساخت پنل تکراری جلوگیری شود.
+- UI باید پیام کاربر، پاسخ، پرسش روشن‌ساز، وضعیت ارسال/خطا/لغو و پیوند evidence را نمایش دهد.
+- provider باید صریحاً از بیرون تزریق شود. تا زمانی که provider واقعی و policy آن مستند نشده، فقط provider آزمایشی/local مجاز است؛ هیچ endpoint ابری یا کلید مخفی فرض نشود.
+
+**A3 — رضایت و مرز داده**
+- پیش‌فرض remote processing خاموش باشد.
+- اجازهٔ پردازش remote و اجازهٔ ارسال source-derived context دو رضایت جدا باقی بمانند.
+- پیش از ارسال، نوع داده‌ای که از دستگاه خارج می‌شود و provider/سیاست نگهداری آن به کاربر نشان داده شود.
+- raw image bytes و مختصات خام stroke از مسیر context فعلی ارسال نشوند؛ هر گسترش داده نیازمند قرارداد و رضایت مستقل است.
+
+**A4 — اتصال پرسش به Canvas**
+- خروجی AI فقط با entity ID و target معتبر به Canvas وصل شود؛ مدل نباید مختصات pixel/screen را مستقیماً فرمان دهد.
+- ابتدا target با snapshot جاری resolve شود؛ سپس focus/select/highlight اجرا شود.
+- اگر workspace یا item تغییر کرده، target حل نشد یا revision پاسخ با revision جاری فرق داشت، اقدام مکانی اجرا نشود و از کاربر درخواست refresh/توضیح شود.
+- highlight پس از پایان سؤال/گفت‌وگو یا با فرمان روشن پاک شود؛ annotation پایدار در این فاز ساخته نشود.
+
+**A5 — تست‌های الزامی پیش از تکمیل فاز**
+1. App controller را در ورود به V1 دریافت و در خروج/unmount پاک کند.
+2. تعویض workspace controller قبلی را غیرقابل‌استفاده کند.
+3. پاسخ دیررس مربوط به revision قبلی روی revision جدید نمایش/اجرا نشود.
+4. target حذف‌شده، workspace دیگر و هندسهٔ نامعتبر fail-closed باشند.
+5. pan/zoom در لحظهٔ اجرا لحاظ شود و target به نقطهٔ اشتباه اشاره نکند.
+6. provider غایب، درخواست لغوشده و خطای provider UI را در حالت امن نگه دارند.
+7. remote بدون رضایت و source transmission بدون رضایت جداگانه اصلاً فراخوانی نشود.
+8. هیچ مسیر solve، تغییر مدل یا اجرای routing از action پاسخ provider فعال نشود.
+
+### 24.5 خروجی و gate این فاز
+
+خروجی قابل‌قبول فاز A یک دستیار گفت‌وگویی متصل به Canvas V1 است که بتواند دربارهٔ evidence سؤال کند، هدف را با شناسهٔ پایدار روی Canvas نشان دهد و با تغییر revision از اقدام stale جلوگیری کند. این فاز **تشخیص عمومی همهٔ مسائل، انتخاب production solver، annotation پایدار، حافظهٔ پروژه یا اجرای حل‌گر را تکمیل نمی‌کند**.
+
+پس از پیاده‌سازی باید تست‌های هدفمند، typecheck و build روی commit دقیق اجرا شوند. تا آن زمان این قرارداد فقط مشخصات اجرایی است. تغییرات کد باید در شاخهٔ مستقل و PR جدا انجام شوند؛ `main` و PRهای EAS5 نباید تغییر کنند.
