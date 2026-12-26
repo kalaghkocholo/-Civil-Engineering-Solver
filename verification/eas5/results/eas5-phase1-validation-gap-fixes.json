@@ -1,0 +1,816 @@
+{
+  "task": "EAS5 Phase-I validation gap fixes",
+  "branch": "eas5-phase1-validation-gap-fixes",
+  "base": "eas5-independent-validation-phase1",
+  "commitSha": "267118268d81a153cb720e9c95a7d1306bc8593c",
+  "passed": true,
+  "verifiedClaims": {
+    "baseStiffnessEigenanalysis": "typescript-exported matrices",
+    "rotationStiffnessAndEnergy": "typescript-exported transformed matrices",
+    "translationAndScaleStiffness": "typescript-exported transformed matrices",
+    "translationAndScaleRecoveredFields": "Python reference only",
+    "negativeControl": "mutation of TypeScript-exported matrix"
+  },
+  "unverifiedClaims": [
+    "Translation and scale recovered-field invariance is evaluated by the Python reference, not by TypeScript-exported recovered fields.",
+    "The evidence covers three geometries and two material formulations only; it does not establish general EAS5 qualification."
+  ],
+  "testCommands": [
+    {
+      "command": "EAS5_REFERENCE_EMIT=1 npx vitest run src/fem/benchmarks/q4-eas5-reference.test.ts --reporter=dot",
+      "result": "PASS (3 tests); emitted base and transformed TypeScript matrices plus a mutation of the exported matrix."
+    },
+    {
+      "command": "npx vitest run src/fem/q4-eas5.test.ts src/fem/benchmarks/q4-eas5-reference.test.ts --reporter=dot",
+      "result": "PASS (2 files, 26 tests)."
+    },
+    {
+      "command": "/usr/bin/python3.12 -m unittest discover -s verification/eas5 -p 'test_independent_validation.py' -v",
+      "result": "PASS (3 tests), including duplicate IDs when all expected IDs are otherwise present."
+    },
+    {
+      "command": "/usr/bin/python3.12 verification/eas5/verify_eas5_independent_validation.py --typescript-json /tmp/eas5-typescript-export.json --output /tmp/eas5-independent-validation.json",
+      "result": "PASS (3 geometries, 6 geometry/formulation cases); this command consumed the JSON emitted by the TypeScript Vitest command."
+    },
+    {
+      "command": "npm run typecheck",
+      "result": "PASS."
+    },
+    {
+      "command": "npm run build",
+      "result": "PASS; Vite emitted its existing large-chunk advisory."
+    }
+  ],
+  "metrics": {
+    "maxRotationStiffnessCovarianceRelativeFrobenius": 6.147888989387025e-16,
+    "maxRotationEnergyRelativeDifference": 1.7492270923666334e-15,
+    "maxTranslationStiffnessRelativeDifference": 1.9214673401359308e-10,
+    "maxScaleStiffnessRelativeDifference": 3.302022445094498e-16,
+    "allCasesPassed": true,
+    "mutationThreshold": 1e-06,
+    "mutationsRejected": 6
+  },
+  "independentValidation": {
+    "schemaVersion": 2,
+    "method": "Independent NumPy EAS5 reconstruction; TypeScript-exported stiffness eigenanalysis; 3x3 integration; independent transformed-frame, translated-coordinate, scaled-coordinate, and negative-control checks.",
+    "coverage": {
+      "geometries": [
+        "affine",
+        "skew",
+        "distorted_convex"
+      ],
+      "formulations": [
+        "plane-stress",
+        "plane-strain"
+      ],
+      "rotationAnglesDegrees": [
+        17.0,
+        31.0,
+        67.0,
+        123.0
+      ],
+      "translationOffsets": [
+        [
+          1000000.0,
+          -2000000.0
+        ],
+        [
+          -3000000.0,
+          1500000.0
+        ]
+      ],
+      "coordinateScaleFactors": [
+        0.01,
+        100.0
+      ],
+      "thicknessHeldFixed": 0.2
+    },
+    "evidenceClassification": {
+      "baseStiffnessEigenanalysis": "typescript-exported matrices",
+      "rotationStiffnessAndEnergy": "typescript-exported transformed matrices",
+      "translationAndScaleStiffness": "typescript-exported transformed matrices",
+      "translationAndScaleRecoveredFields": "Python reference only",
+      "negativeControl": "mutation of TypeScript-exported matrix"
+    },
+    "tolerances": {
+      "rigidEigenvalueRelative": 1e-10,
+      "positiveEigenvalueRelative": 1e-10,
+      "rotationCovarianceRelativeFrobenius": 1e-10,
+      "rotationEnergyRelative": 1e-10,
+      "translationStiffnessRelative": 1e-08,
+      "translationFieldRelative": 1e-08,
+      "scaleStiffnessRelative": 1e-10,
+      "scaleFieldRelative": 1e-10,
+      "mutationDetectionRelative": 1e-06,
+      "typescriptMatrixRelative": 1e-10
+    },
+    "mutation": "multiply the TypeScript-exported K[0,0] by 1.01 and require the independent rigid-mode residual to exceed 1e-6",
+    "caseCount": 3,
+    "formulationCaseCount": 6,
+    "passed": true,
+    "cases": [
+      {
+        "geometry": "affine",
+        "cases": {
+          "plane-stress": {
+            "eigenvalues": [
+              -4.1737935320696875e-06,
+              4.525714526909182e-06,
+              1.2415445763674639e-05,
+              7000000000.000001,
+              20410397489.068832,
+              28000000000.000008,
+              40384615384.61538,
+              94974217895.54657
+            ],
+            "eigenvalueNormalizationScale": 94974217895.54657,
+            "normalizedEigenvalueThresholds": {
+              "rigidAbsoluteValueAtMost": 1e-10,
+              "deformationalPositiveGreaterThan": 1e-10
+            },
+            "rigidEigenvalueCount": 3,
+            "positiveDeformationalEigenvalueCount": 5,
+            "rigidModeRelativeResidual": 4.2032840096391736e-17,
+            "typescriptMatrixRelativeDifference": 7.782430095063475e-17,
+            "rotationCases": [
+              {
+                "degrees": 17.0,
+                "stiffnessCovarianceRelativeFrobenius": 2.4127037940681693e-16,
+                "energyRelativeDifference": 6.485742021465001e-16,
+                "passed": true
+              },
+              {
+                "degrees": 31.0,
+                "stiffnessCovarianceRelativeFrobenius": 3.1090760834542533e-16,
+                "energyRelativeDifference": 2.1619140071550006e-16,
+                "passed": true
+              },
+              {
+                "degrees": 67.0,
+                "stiffnessCovarianceRelativeFrobenius": 3.16172907372058e-16,
+                "energyRelativeDifference": 2.1619140071550006e-16,
+                "passed": true
+              },
+              {
+                "degrees": 123.0,
+                "stiffnessCovarianceRelativeFrobenius": 2.16415862345533e-16,
+                "energyRelativeDifference": 4.323828014310001e-16,
+                "passed": true
+              }
+            ],
+            "translationCases": [
+              {
+                "offset": [
+                  1000000.0,
+                  -2000000.0
+                ],
+                "stiffnessRelativeDifference": 3.375796340979238e-11,
+                "recoveredFieldRelativeDifferences": {
+                  "strainRelative": 0.0,
+                  "stressRelative": 0.0
+                },
+                "passed": true
+              },
+              {
+                "offset": [
+                  -3000000.0,
+                  1500000.0
+                ],
+                "stiffnessRelativeDifference": 3.3345109181036265e-11,
+                "recoveredFieldRelativeDifferences": {
+                  "strainRelative": 0.0,
+                  "stressRelative": 0.0
+                },
+                "passed": true
+              }
+            ],
+            "scaleCases": [
+              {
+                "coordinateScale": 0.01,
+                "displacementScale": 0.01,
+                "thicknessHeldFixed": 0.2,
+                "stiffnessRelativeDifference": 1.396000851330725e-16,
+                "recoveredFieldRelativeDifferences": {
+                  "strainRelative": 5.446120905136069e-17,
+                  "stressRelative": 9.17279738012163e-17
+                },
+                "passed": true
+              },
+              {
+                "coordinateScale": 100.0,
+                "displacementScale": 100.0,
+                "thicknessHeldFixed": 0.2,
+                "stiffnessRelativeDifference": 3.302022445094498e-16,
+                "recoveredFieldRelativeDifferences": {
+                  "strainRelative": 2.1784483620544277e-16,
+                  "stressRelative": 3.0698051597777043e-16
+                },
+                "passed": true
+              }
+            ],
+            "mutation": {
+              "perturbation": "K[0,0] multiplied by 1.01",
+              "mutatedRigidModeRelativeResidual": 0.0004432279659389365,
+              "detectionThreshold": 1e-06
+            },
+            "checks": {
+              "finite": true,
+              "exactlyThreeNearZeroEigenvalues": true,
+              "fivePositiveDeformationalEigenvalues": true,
+              "rigidModeResidual": true,
+              "rotationInvariance": true,
+              "translationInvariance": true,
+              "geometricScaleInvariance": true,
+              "typescriptMatrixMatchesIndependentNumPy": true,
+              "mutationDetected": true
+            },
+            "passed": true
+          },
+          "plane-strain": {
+            "eigenvalues": [
+              -6.684600728582849e-06,
+              2.443597377779713e-06,
+              1.2868221694447574e-05,
+              7692307692.307691,
+              21834400178.576096,
+              30769230769.23077,
+              40384615384.6154,
+              119511753667.57773
+            ],
+            "eigenvalueNormalizationScale": 119511753667.57773,
+            "normalizedEigenvalueThresholds": {
+              "rigidAbsoluteValueAtMost": 1e-10,
+              "deformationalPositiveGreaterThan": 1e-10
+            },
+            "rigidEigenvalueCount": 3,
+            "positiveDeformationalEigenvalueCount": 5,
+            "rigidModeRelativeResidual": 4.2605389528309023e-17,
+            "typescriptMatrixRelativeDifference": 6.849907302111853e-17,
+            "rotationCases": [
+              {
+                "degrees": 17.0,
+                "stiffnessCovarianceRelativeFrobenius": 1.8062651759818555e-16,
+                "energyRelativeDifference": 6.04683046555876e-16,
+                "passed": true
+              },
+              {
+                "degrees": 31.0,
+                "stiffnessCovarianceRelativeFrobenius": 2.0236884689850833e-16,
+                "energyRelativeDifference": 6.04683046555876e-16,
+                "passed": true
+              },
+              {
+                "degrees": 67.0,
+                "stiffnessCovarianceRelativeFrobenius": 3.4018298977870784e-16,
+                "energyRelativeDifference": 2.0156101551862532e-16,
+                "passed": true
+              },
+              {
+                "degrees": 123.0,
+                "stiffnessCovarianceRelativeFrobenius": 2.6253367324701413e-16,
+                "energyRelativeDifference": 8.062440620745013e-16,
+                "passed": true
+              }
+            ],
+            "translationCases": [
+              {
+                "offset": [
+                  1000000.0,
+                  -2000000.0
+                ],
+                "stiffnessRelativeDifference": 3.2175349261542544e-11,
+                "recoveredFieldRelativeDifferences": {
+                  "strainRelative": 0.0,
+                  "stressRelative": 0.0
+                },
+                "passed": true
+              },
+              {
+                "offset": [
+                  -3000000.0,
+                  1500000.0
+                ],
+                "stiffnessRelativeDifference": 3.224602788572164e-11,
+                "recoveredFieldRelativeDifferences": {
+                  "strainRelative": 0.0,
+                  "stressRelative": 0.0
+                },
+                "passed": true
+              }
+            ],
+            "scaleCases": [
+              {
+                "coordinateScale": 0.01,
+                "displacementScale": 0.01,
+                "thicknessHeldFixed": 0.2,
+                "stiffnessRelativeDifference": 1.940311286170201e-16,
+                "recoveredFieldRelativeDifferences": {
+                  "strainRelative": 5.446120905136069e-17,
+                  "stressRelative": 8.588336341000382e-17
+                },
+                "passed": true
+              },
+              {
+                "coordinateScale": 100.0,
+                "displacementScale": 100.0,
+                "thicknessHeldFixed": 0.2,
+                "stiffnessRelativeDifference": 2.453309199222058e-16,
+                "recoveredFieldRelativeDifferences": {
+                  "strainRelative": 2.1784483620544277e-16,
+                  "stressRelative": 4.2819253282787697e-16
+                },
+                "passed": true
+              }
+            ],
+            "mutation": {
+              "perturbation": "K[0,0] multiplied by 1.01",
+              "mutatedRigidModeRelativeResidual": 0.00040118312497591514,
+              "detectionThreshold": 1e-06
+            },
+            "checks": {
+              "finite": true,
+              "exactlyThreeNearZeroEigenvalues": true,
+              "fivePositiveDeformationalEigenvalues": true,
+              "rigidModeResidual": true,
+              "rotationInvariance": true,
+              "translationInvariance": true,
+              "geometricScaleInvariance": true,
+              "typescriptMatrixMatchesIndependentNumPy": true,
+              "mutationDetected": true
+            },
+            "passed": true
+          }
+        },
+        "passed": true
+      },
+      {
+        "geometry": "skew",
+        "cases": {
+          "plane-stress": {
+            "eigenvalues": [
+              -7.362793069281547e-06,
+              2.1584672095124076e-06,
+              8.262800087476968e-06,
+              5921986308.592168,
+              19351945984.322403,
+              26540496694.308304,
+              41845922069.53219,
+              100185380883.20029
+            ],
+            "eigenvalueNormalizationScale": 100185380883.20029,
+            "normalizedEigenvalueThresholds": {
+              "rigidAbsoluteValueAtMost": 1e-10,
+              "deformationalPositiveGreaterThan": 1e-10
+            },
+            "rigidEigenvalueCount": 3,
+            "positiveDeformationalEigenvalueCount": 5,
+            "rigidModeRelativeResidual": 2.325910407641729e-17,
+            "typescriptMatrixRelativeDifference": 1.1978923906845692e-16,
+            "rotationCases": [
+              {
+                "degrees": 17.0,
+                "stiffnessCovarianceRelativeFrobenius": 2.540723367484612e-16,
+                "energyRelativeDifference": 7.494731520370567e-16,
+                "passed": true
+              },
+              {
+                "degrees": 31.0,
+                "stiffnessCovarianceRelativeFrobenius": 2.52901325059747e-16,
+                "energyRelativeDifference": 1.4989463040741135e-15,
+                "passed": true
+              },
+              {
+                "degrees": 67.0,
+                "stiffnessCovarianceRelativeFrobenius": 3.143349726562003e-16,
+                "energyRelativeDifference": 1.8736828800926418e-16,
+                "passed": true
+              },
+              {
+                "degrees": 123.0,
+                "stiffnessCovarianceRelativeFrobenius": 3.3381089982743227e-16,
+                "energyRelativeDifference": 1.4989463040741135e-15,
+                "passed": true
+              }
+            ],
+            "translationCases": [
+              {
+                "offset": [
+                  1000000.0,
+                  -2000000.0
+                ],
+                "stiffnessRelativeDifference": 1.0950702324717238e-10,
+                "recoveredFieldRelativeDifferences": {
+                  "strainRelative": 9.775245554896835e-11,
+                  "stressRelative": 1.4936848422663534e-10
+                },
+                "passed": true
+              },
+              {
+                "offset": [
+                  -3000000.0,
+                  1500000.0
+                ],
+                "stiffnessRelativeDifference": 1.9214673401359308e-10,
+                "recoveredFieldRelativeDifferences": {
+                  "strainRelative": 3.4181971651096154e-10,
+                  "stressRelative": 4.780805794696666e-10
+                },
+                "passed": true
+              }
+            ],
+            "scaleCases": [
+              {
+                "coordinateScale": 0.01,
+                "displacementScale": 0.01,
+                "thicknessHeldFixed": 0.2,
+                "stiffnessRelativeDifference": 1.8230969594612524e-16,
+                "recoveredFieldRelativeDifferences": {
+                  "strainRelative": 4.0647767485632425e-16,
+                  "stressRelative": 5.764301012491382e-16
+                },
+                "passed": true
+              },
+              {
+                "coordinateScale": 100.0,
+                "displacementScale": 100.0,
+                "thicknessHeldFixed": 0.2,
+                "stiffnessRelativeDifference": 1.2775377043297665e-16,
+                "recoveredFieldRelativeDifferences": {
+                  "strainRelative": 5.078491808483666e-16,
+                  "stressRelative": 7.49535524284063e-16
+                },
+                "passed": true
+              }
+            ],
+            "mutation": {
+              "perturbation": "K[0,0] multiplied by 1.01",
+              "mutatedRigidModeRelativeResidual": 0.00033994768141140246,
+              "detectionThreshold": 1e-06
+            },
+            "checks": {
+              "finite": true,
+              "exactlyThreeNearZeroEigenvalues": true,
+              "fivePositiveDeformationalEigenvalues": true,
+              "rigidModeResidual": true,
+              "rotationInvariance": true,
+              "translationInvariance": true,
+              "geometricScaleInvariance": true,
+              "typescriptMatrixMatchesIndependentNumPy": true,
+              "mutationDetected": true
+            },
+            "passed": true
+          },
+          "plane-strain": {
+            "eigenvalues": [
+              -5.9074887383338125e-06,
+              5.049474633152205e-06,
+              1.7916162246691162e-05,
+              6507605890.437807,
+              20768190175.41304,
+              29164498250.14059,
+              41849959838.53232,
+              125661188357.29391
+            ],
+            "eigenvalueNormalizationScale": 125661188357.29391,
+            "normalizedEigenvalueThresholds": {
+              "rigidAbsoluteValueAtMost": 1e-10,
+              "deformationalPositiveGreaterThan": 1e-10
+            },
+            "rigidEigenvalueCount": 3,
+            "positiveDeformationalEigenvalueCount": 5,
+            "rigidModeRelativeResidual": 5.202979862918506e-17,
+            "typescriptMatrixRelativeDifference": 7.870589639203266e-17,
+            "rotationCases": [
+              {
+                "degrees": 17.0,
+                "stiffnessCovarianceRelativeFrobenius": 2.315434539874286e-16,
+                "energyRelativeDifference": 1.7492270923666334e-15,
+                "passed": true
+              },
+              {
+                "degrees": 31.0,
+                "stiffnessCovarianceRelativeFrobenius": 2.543145903244235e-16,
+                "energyRelativeDifference": 1.7492270923666333e-16,
+                "passed": true
+              },
+              {
+                "degrees": 67.0,
+                "stiffnessCovarianceRelativeFrobenius": 3.824980136546423e-16,
+                "energyRelativeDifference": 5.2476812770999e-16,
+                "passed": true
+              },
+              {
+                "degrees": 123.0,
+                "stiffnessCovarianceRelativeFrobenius": 2.4994086094540973e-16,
+                "energyRelativeDifference": 1.2244589646566433e-15,
+                "passed": true
+              }
+            ],
+            "translationCases": [
+              {
+                "offset": [
+                  1000000.0,
+                  -2000000.0
+                ],
+                "stiffnessRelativeDifference": 1.0837282917837025e-10,
+                "recoveredFieldRelativeDifferences": {
+                  "strainRelative": 9.775245554896835e-11,
+                  "stressRelative": 2.0940167614041934e-10
+                },
+                "passed": true
+              },
+              {
+                "offset": [
+                  -3000000.0,
+                  1500000.0
+                ],
+                "stiffnessRelativeDifference": 1.897627126541091e-10,
+                "recoveredFieldRelativeDifferences": {
+                  "strainRelative": 3.4181971651096154e-10,
+                  "stressRelative": 6.328338986788556e-10
+                },
+                "passed": true
+              }
+            ],
+            "scaleCases": [
+              {
+                "coordinateScale": 0.01,
+                "displacementScale": 0.01,
+                "thicknessHeldFixed": 0.2,
+                "stiffnessRelativeDifference": 1.698941671821978e-16,
+                "recoveredFieldRelativeDifferences": {
+                  "strainRelative": 4.0647767485632425e-16,
+                  "stressRelative": 5.820322445300974e-16
+                },
+                "passed": true
+              },
+              {
+                "coordinateScale": 100.0,
+                "displacementScale": 100.0,
+                "thicknessHeldFixed": 0.2,
+                "stiffnessRelativeDifference": 1.6870178778994694e-16,
+                "recoveredFieldRelativeDifferences": {
+                  "strainRelative": 5.078491808483666e-16,
+                  "stressRelative": 1.0269398397602237e-15
+                },
+                "passed": true
+              }
+            ],
+            "mutation": {
+              "perturbation": "K[0,0] multiplied by 1.01",
+              "mutatedRigidModeRelativeResidual": 0.00030326262848826084,
+              "detectionThreshold": 1e-06
+            },
+            "checks": {
+              "finite": true,
+              "exactlyThreeNearZeroEigenvalues": true,
+              "fivePositiveDeformationalEigenvalues": true,
+              "rigidModeResidual": true,
+              "rotationInvariance": true,
+              "translationInvariance": true,
+              "geometricScaleInvariance": true,
+              "typescriptMatrixMatchesIndependentNumPy": true,
+              "mutationDetected": true
+            },
+            "passed": true
+          }
+        },
+        "passed": true
+      },
+      {
+        "geometry": "distorted_convex",
+        "cases": {
+          "plane-stress": {
+            "eigenvalues": [
+              -5.773901705016035e-06,
+              3.795292057185537e-06,
+              2.4551713427859025e-05,
+              1089362350.6554124,
+              7312399159.879517,
+              30062028003.3347,
+              102343434952.5291,
+              259544238825.4381
+            ],
+            "eigenvalueNormalizationScale": 259544238825.4381,
+            "normalizedEigenvalueThresholds": {
+              "rigidAbsoluteValueAtMost": 1e-10,
+              "deformationalPositiveGreaterThan": 1e-10
+            },
+            "rigidEigenvalueCount": 3,
+            "positiveDeformationalEigenvalueCount": 5,
+            "rigidModeRelativeResidual": 6.941200926890293e-17,
+            "typescriptMatrixRelativeDifference": 5.537672767484127e-16,
+            "rotationCases": [
+              {
+                "degrees": 17.0,
+                "stiffnessCovarianceRelativeFrobenius": 3.3357877020101883e-16,
+                "energyRelativeDifference": 4.1392341876335966e-16,
+                "passed": true
+              },
+              {
+                "degrees": 31.0,
+                "stiffnessCovarianceRelativeFrobenius": 3.547005588525437e-16,
+                "energyRelativeDifference": 4.1392341876335966e-16,
+                "passed": true
+              },
+              {
+                "degrees": 67.0,
+                "stiffnessCovarianceRelativeFrobenius": 6.147888989387025e-16,
+                "energyRelativeDifference": 1.2417702562900789e-15,
+                "passed": true
+              },
+              {
+                "degrees": 123.0,
+                "stiffnessCovarianceRelativeFrobenius": 4.821936425380645e-16,
+                "energyRelativeDifference": 0.0,
+                "passed": true
+              }
+            ],
+            "translationCases": [
+              {
+                "offset": [
+                  1000000.0,
+                  -2000000.0
+                ],
+                "stiffnessRelativeDifference": 1.0472462582339548e-10,
+                "recoveredFieldRelativeDifferences": {
+                  "strainRelative": 4.551306304840027e-11,
+                  "stressRelative": 3.940935880166028e-11
+                },
+                "passed": true
+              },
+              {
+                "offset": [
+                  -3000000.0,
+                  1500000.0
+                ],
+                "stiffnessRelativeDifference": 1.4707194903685288e-10,
+                "recoveredFieldRelativeDifferences": {
+                  "strainRelative": 8.801108674076664e-11,
+                  "stressRelative": 9.761658200460093e-11
+                },
+                "passed": true
+              }
+            ],
+            "scaleCases": [
+              {
+                "coordinateScale": 0.01,
+                "displacementScale": 0.01,
+                "thicknessHeldFixed": 0.2,
+                "stiffnessRelativeDifference": 2.350503191461776e-16,
+                "recoveredFieldRelativeDifferences": {
+                  "strainRelative": 1.62901928828181e-17,
+                  "stressRelative": 9.045861983615563e-17
+                },
+                "passed": true
+              },
+              {
+                "coordinateScale": 100.0,
+                "displacementScale": 100.0,
+                "thicknessHeldFixed": 0.2,
+                "stiffnessRelativeDifference": 2.52625470153243e-16,
+                "recoveredFieldRelativeDifferences": {
+                  "strainRelative": 3.2621085826184027e-16,
+                  "stressRelative": 2.224890844434915e-16
+                },
+                "passed": true
+              }
+            ],
+            "mutation": {
+              "perturbation": "K[0,0] multiplied by 1.01",
+              "mutatedRigidModeRelativeResidual": 0.0003127368058303042,
+              "detectionThreshold": 1e-06
+            },
+            "checks": {
+              "finite": true,
+              "exactlyThreeNearZeroEigenvalues": true,
+              "fivePositiveDeformationalEigenvalues": true,
+              "rigidModeResidual": true,
+              "rotationInvariance": true,
+              "translationInvariance": true,
+              "geometricScaleInvariance": true,
+              "typescriptMatrixMatchesIndependentNumPy": true,
+              "mutationDetected": true
+            },
+            "passed": true
+          },
+          "plane-strain": {
+            "eigenvalues": [
+              -1.0531399426014097e-06,
+              9.074648182404028e-06,
+              5.2790082189178777e-05,
+              1193342695.6546335,
+              7986503427.698156,
+              32781717020.819557,
+              103916883379.23816,
+              318333903425.7065
+            ],
+            "eigenvalueNormalizationScale": 318333903425.7065,
+            "normalizedEigenvalueThresholds": {
+              "rigidAbsoluteValueAtMost": 1e-10,
+              "deformationalPositiveGreaterThan": 1e-10
+            },
+            "rigidEigenvalueCount": 3,
+            "positiveDeformationalEigenvalueCount": 5,
+            "rigidModeRelativeResidual": 6.724968698521792e-17,
+            "typescriptMatrixRelativeDifference": 2.921616586211032e-16,
+            "rotationCases": [
+              {
+                "degrees": 17.0,
+                "stiffnessCovarianceRelativeFrobenius": 3.8365237855998007e-16,
+                "energyRelativeDifference": 1.3392909997189337e-15,
+                "passed": true
+              },
+              {
+                "degrees": 31.0,
+                "stiffnessCovarianceRelativeFrobenius": 2.6423645628141735e-16,
+                "energyRelativeDifference": 1.913272856741334e-16,
+                "passed": true
+              },
+              {
+                "degrees": 67.0,
+                "stiffnessCovarianceRelativeFrobenius": 5.860640910828452e-16,
+                "energyRelativeDifference": 1.5306182853930672e-15,
+                "passed": true
+              },
+              {
+                "degrees": 123.0,
+                "stiffnessCovarianceRelativeFrobenius": 4.937886078697179e-16,
+                "energyRelativeDifference": 3.826545713482668e-16,
+                "passed": true
+              }
+            ],
+            "translationCases": [
+              {
+                "offset": [
+                  1000000.0,
+                  -2000000.0
+                ],
+                "stiffnessRelativeDifference": 1.0447251503563745e-10,
+                "recoveredFieldRelativeDifferences": {
+                  "strainRelative": 4.551306304840027e-11,
+                  "stressRelative": 3.8422070407711774e-11
+                },
+                "passed": true
+              },
+              {
+                "offset": [
+                  -3000000.0,
+                  1500000.0
+                ],
+                "stiffnessRelativeDifference": 1.470873548538099e-10,
+                "recoveredFieldRelativeDifferences": {
+                  "strainRelative": 8.801108674076664e-11,
+                  "stressRelative": 1.0145453425580241e-10
+                },
+                "passed": true
+              }
+            ],
+            "scaleCases": [
+              {
+                "coordinateScale": 0.01,
+                "displacementScale": 0.01,
+                "thicknessHeldFixed": 0.2,
+                "stiffnessRelativeDifference": 2.851346009117273e-16,
+                "recoveredFieldRelativeDifferences": {
+                  "strainRelative": 1.62901928828181e-17,
+                  "stressRelative": 2.1075964681182258e-17
+                },
+                "passed": true
+              },
+              {
+                "coordinateScale": 100.0,
+                "displacementScale": 100.0,
+                "thicknessHeldFixed": 0.2,
+                "stiffnessRelativeDifference": 2.524695661030311e-16,
+                "recoveredFieldRelativeDifferences": {
+                  "strainRelative": 3.2621085826184027e-16,
+                  "stressRelative": 3.430918479346997e-16
+                },
+                "passed": true
+              }
+            ],
+            "mutation": {
+              "perturbation": "K[0,0] multiplied by 1.01",
+              "mutatedRigidModeRelativeResidual": 0.00026910471280635934,
+              "detectionThreshold": 1e-06
+            },
+            "checks": {
+              "finite": true,
+              "exactlyThreeNearZeroEigenvalues": true,
+              "fivePositiveDeformationalEigenvalues": true,
+              "rigidModeResidual": true,
+              "rotationInvariance": true,
+              "translationInvariance": true,
+              "geometricScaleInvariance": true,
+              "typescriptMatrixMatchesIndependentNumPy": true,
+              "mutationDetected": true
+            },
+            "passed": true
+          }
+        },
+        "passed": true
+      }
+    ]
+  }
+}
