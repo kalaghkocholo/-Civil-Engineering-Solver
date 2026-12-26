@@ -1,0 +1,286 @@
+#!/usr/bin/env python3
+"""Independent NumPy eigenvalue, frame, translation, scale, and mutation checks."""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+
+from verify_eas5_element_reference import evaluate_state, independent_element
+
+
+MATERIAL = {"E": 210e9, "nu": 0.3, "thickness": 0.2}
+TOLERANCES = {
+    "rigidEigenvalueRelative": 1e-10,
+    "positiveEigenvalueRelative": 1e-10,
+    "rotationCovarianceRelativeFrobenius": 1e-10,
+    "rotationEnergyRelative": 1e-10,
+    "translationStiffnessRelative": 1e-8,
+    "translationFieldRelative": 1e-8,
+    "scaleStiffnessRelative": 1e-10,
+    "scaleFieldRelative": 1e-10,
+    "mutationDetectionRelative": 1e-6,
+    "typescriptMatrixRelative": 1e-10,
+}
+ROTATION_ANGLES_DEGREES = (17.0, 31.0, 67.0, 123.0)
+TRANSLATION_OFFSETS = ((1.0e6, -2.0e6), (-3.0e6, 1.5e6))
+GEOMETRY_SCALES = (1.0e-2, 1.0e2)
+GEOMETRIES = {
+    "affine": np.array([[0.0, 0.0], [2.0, 0.0], [2.0, 1.0], [0.0, 1.0]]),
+    "skew": np.array([[0.0, 0.0], [2.0, 0.25], [2.2, 1.3], [0.2, 1.0]]),
+    "distorted_convex": np.array([[0.0, 0.0], [4.0, 0.0], [2.5, 0.45], [-0.2, 1.0]]),
+}
+TS_CASE_IDS = {
+    "affine": "rectangle",
+    "skew": "skewed",
+    "distorted_convex": "severely-distorted-convex",
+}
+PROBE = np.array([0.31, -0.22, 0.73, 0.14, -0.43, 0.61, 0.27, -0.53])
+FIELD_DISPLACEMENT = np.array([0.00031, -0.00022, 0.00073, 0.00014, -0.00043, 0.00061, 0.00027, -0.00053])
+
+
+def element_data(nodes: np.ndarray, formulation: str) -> dict:
+    return independent_element(nodes, MATERIAL, formulation, FIELD_DISPLACEMENT)
+
+
+def dof_rotation(angle: float) -> np.ndarray:
+    c, s = math.cos(angle), math.sin(angle)
+    block = np.array([[c, -s], [s, c]])
+    result = np.zeros((8, 8))
+    for node in range(4):
+        result[2 * node:2 * node + 2, 2 * node:2 * node + 2] = block
+    return result
+
+
+def rigid_modes(nodes: np.ndarray) -> np.ndarray:
+    """Construct x-translation, y-translation, and infinitesimal rotation modes."""
+    center = np.mean(nodes, axis=0)
+    modes = np.zeros((8, 3))
+    for i, (x, y) in enumerate(nodes):
+        modes[2 * i, 0] = 1.0
+        modes[2 * i + 1, 1] = 1.0
+        modes[2 * i, 2] = -(y - center[1])
+        modes[2 * i + 1, 2] = x - center[0]
+    return modes
+
+
+def relative_residual(k: np.ndarray, modes: np.ndarray) -> float:
+    numerator = np.linalg.norm(k @ modes, ord="fro")
+    denominator = max(np.linalg.norm(k, ord="fro") * np.linalg.norm(modes, ord="fro"), np.finfo(float).tiny)
+    return float(numerator / denominator)
+
+
+def relative_difference(actual: np.ndarray, expected: np.ndarray, floor: float = 1.0) -> float:
+    return float(np.linalg.norm(actual - expected) / max(float(np.linalg.norm(expected)), floor))
+
+
+def recovered_field(nodes: np.ndarray, formulation: str, displacement: np.ndarray) -> np.ndarray:
+    local = independent_element(nodes, MATERIAL, formulation, displacement)
+    state = evaluate_state(
+        nodes, local["D"], local["detJ0"], local["f0"], local["H"], local["R"],
+        displacement, MATERIAL, formulation, 0.0, 0.0,
+    )
+    return np.array([
+        state["strain"]["ex"], state["strain"]["ey"], state["strain"]["gammaXY"],
+        state["stress"]["sx"], state["stress"]["sy"], state["stress"]["txy"],
+        state["stress"]["sz"], state["vonMises"],
+    ])
+
+
+def recovered_field_errors(actual: np.ndarray, expected: np.ndarray) -> dict:
+    strain_error = float(np.linalg.norm(actual[:3] - expected[:3]) / max(np.linalg.norm(expected[:3]), 1e-12))
+    stress_error = float(np.linalg.norm(actual[3:] - expected[3:]) / max(np.linalg.norm(expected[3:]), 1.0))
+    return {"strainRelative": strain_error, "stressRelative": stress_error}
+
+
+def finite_tree(value) -> bool:
+    if isinstance(value, dict):
+        return all(finite_tree(child) for child in value.values())
+    if isinstance(value, list):
+        return all(finite_tree(child) for child in value)
+    if isinstance(value, (float, int)):
+        return math.isfinite(value)
+    return True
+
+
+def evaluate_geometry(name: str, nodes: np.ndarray, ts_stiffness: list | None = None) -> dict:
+    cases = {}
+    for formulation in ("plane-stress", "plane-strain"):
+        local = element_data(nodes, formulation)
+        k_numpy = local["K"]
+        k = k_numpy if ts_stiffness is None else np.asarray(ts_stiffness, dtype=float)
+        if k.shape != (8, 8) or not np.isfinite(k).all():
+            raise ValueError(f"{name}/{formulation}: stiffness must be a finite 8x8 matrix")
+
+        # Use raw eigenvalues from the symmetric part; do not clamp small or negative values.
+        eigenvalues = np.linalg.eigvalsh(0.5 * (k + k.T))
+        eigen_scale = max(float(np.max(np.abs(eigenvalues))), np.finfo(float).tiny)
+        normalized = eigenvalues / eigen_scale
+        rigid_threshold = TOLERANCES["rigidEigenvalueRelative"]
+        positive_threshold = TOLERANCES["positiveEigenvalueRelative"]
+        rigid_count = int(np.count_nonzero(np.abs(normalized) <= rigid_threshold))
+        positive_count = int(np.count_nonzero(normalized > positive_threshold))
+        rbm_error = relative_residual(k, rigid_modes(nodes))
+        numpy_matrix_error = relative_difference(k, k_numpy, floor=np.finfo(float).tiny)
+
+        rotation_results = []
+        for degrees in ROTATION_ANGLES_DEGREES:
+            q = dof_rotation(math.radians(degrees))
+            rotated_nodes = nodes @ q[:2, :2].T
+            rotated_k = element_data(rotated_nodes, formulation)["K"]
+            expected_k = q @ k_numpy @ q.T
+            covariance_error = relative_difference(rotated_k, expected_k, floor=np.finfo(float).tiny)
+            original_energy = float(PROBE @ k_numpy @ PROBE)
+            rotated_probe = q @ PROBE
+            rotated_energy = float(rotated_probe @ rotated_k @ rotated_probe)
+            energy_error = abs(rotated_energy - original_energy) / max(abs(original_energy), 1.0)
+            rotation_results.append({
+                "degrees": degrees,
+                "stiffnessCovarianceRelativeFrobenius": covariance_error,
+                "energyRelativeDifference": float(energy_error),
+                "passed": covariance_error <= TOLERANCES["rotationCovarianceRelativeFrobenius"]
+                and energy_error <= TOLERANCES["rotationEnergyRelative"],
+            })
+
+        translation_results = []
+        base_field = recovered_field(nodes, formulation, FIELD_DISPLACEMENT)
+        for offset in TRANSLATION_OFFSETS:
+            moved_nodes = nodes + np.asarray(offset)
+            moved = element_data(moved_nodes, formulation)["K"]
+            stiffness_error = relative_difference(moved, k_numpy, floor=np.finfo(float).tiny)
+            moved_field = recovered_field(moved_nodes, formulation, FIELD_DISPLACEMENT)
+            field_errors = recovered_field_errors(moved_field, base_field)
+            translation_results.append({
+                "offset": list(offset),
+                "stiffnessRelativeDifference": stiffness_error,
+                "recoveredFieldRelativeDifferences": field_errors,
+                "passed": stiffness_error <= TOLERANCES["translationStiffnessRelative"]
+                and max(field_errors.values()) <= TOLERANCES["translationFieldRelative"],
+            })
+
+        scale_results = []
+        for factor in GEOMETRY_SCALES:
+            scaled_nodes = nodes * factor
+            scaled_displacement = FIELD_DISPLACEMENT * factor
+            scaled = element_data(scaled_nodes, formulation)["K"]
+            stiffness_error = relative_difference(scaled, k_numpy, floor=np.finfo(float).tiny)
+            scaled_field = recovered_field(scaled_nodes, formulation, scaled_displacement)
+            field_errors = recovered_field_errors(scaled_field, base_field)
+            scale_results.append({
+                "coordinateScale": factor,
+                "displacementScale": factor,
+                "thicknessHeldFixed": MATERIAL["thickness"],
+                "stiffnessRelativeDifference": stiffness_error,
+                "recoveredFieldRelativeDifferences": field_errors,
+                "passed": stiffness_error <= TOLERANCES["scaleStiffnessRelative"]
+                and max(field_errors.values()) <= TOLERANCES["scaleFieldRelative"],
+            })
+
+        # A one-entry 1% mutation must be rejected by the independent rigid-mode gate.
+        mutated = k_numpy.copy()
+        mutated[0, 0] *= 1.01
+        mutated_rbm_error = relative_residual(mutated, rigid_modes(nodes))
+        checks = {
+            "finite": bool(np.isfinite(k).all() and np.isfinite(eigenvalues).all()),
+            "exactlyThreeNearZeroEigenvalues": rigid_count == 3,
+            "fivePositiveDeformationalEigenvalues": positive_count == 5,
+            "rigidModeResidual": rbm_error <= TOLERANCES["rigidEigenvalueRelative"],
+            "rotationInvariance": all(row["passed"] for row in rotation_results),
+            "translationInvariance": all(row["passed"] for row in translation_results),
+            "geometricScaleInvariance": all(row["passed"] for row in scale_results),
+            "typescriptMatrixMatchesIndependentNumPy": numpy_matrix_error <= TOLERANCES["typescriptMatrixRelative"],
+            "mutationDetected": mutated_rbm_error > TOLERANCES["mutationDetectionRelative"],
+        }
+        cases[formulation] = {
+            "eigenvalues": eigenvalues.tolist(),
+            "eigenvalueNormalizationScale": eigen_scale,
+            "normalizedEigenvalueThresholds": {
+                "rigidAbsoluteValueAtMost": rigid_threshold,
+                "deformationalPositiveGreaterThan": positive_threshold,
+            },
+            "rigidEigenvalueCount": rigid_count,
+            "positiveDeformationalEigenvalueCount": positive_count,
+            "rigidModeRelativeResidual": rbm_error,
+            "typescriptMatrixRelativeDifference": numpy_matrix_error,
+            "rotationCases": rotation_results,
+            "translationCases": translation_results,
+            "scaleCases": scale_results,
+            "mutation": {
+                "perturbation": "K[0,0] multiplied by 1.01",
+                "mutatedRigidModeRelativeResidual": mutated_rbm_error,
+                "detectionThreshold": TOLERANCES["mutationDetectionRelative"],
+            },
+            "checks": checks,
+            "passed": all(checks.values()),
+        }
+    return {"geometry": name, "cases": cases, "passed": all(row["passed"] for row in cases.values())}
+
+
+def build_report(typescript_cases: list[dict] | None = None) -> dict:
+    ts_map = {}
+    if typescript_cases is not None:
+        if not typescript_cases:
+            raise ValueError("TypeScript reference input must not be empty")
+        for case in typescript_cases:
+            if not isinstance(case, dict) or "id" not in case or "stiffness" not in case:
+                raise ValueError("Each TypeScript reference case requires id and stiffness")
+            if not finite_tree(case["stiffness"]):
+                raise ValueError("TypeScript stiffness contains a non-finite value")
+            ts_map[case["id"]] = case["stiffness"]
+        expected_ids = {
+            f"{TS_CASE_IDS[name]}-{formulation}"
+            for name in GEOMETRIES
+            for formulation in ("plane-stress", "plane-strain")
+        }
+        if set(ts_map) != expected_ids:
+            raise ValueError("TypeScript stiffness cases are missing, duplicated, or unexpected")
+    results = []
+    for name, nodes in GEOMETRIES.items():
+        cases = {}
+        for formulation in ("plane-stress", "plane-strain"):
+            ts_id = f"{TS_CASE_IDS[name]}-{formulation}"
+            if ts_map and ts_id not in ts_map:
+                raise ValueError(f"Missing TypeScript stiffness case: {ts_id}")
+            ts_stiffness = ts_map.get(ts_id)
+            cases[formulation] = evaluate_geometry(name, nodes, ts_stiffness)["cases"][formulation]
+        row = {"geometry": name, "cases": cases, "passed": all(case["passed"] for case in cases.values())}
+        results.append(row)
+    return {
+        "schemaVersion": 2,
+        "method": "Independent NumPy EAS5 reconstruction; TypeScript-exported stiffness eigenanalysis; 3x3 integration; independent transformed-frame, translated-coordinate, scaled-coordinate, and negative-control checks.",
+        "coverage": {
+            "geometries": list(GEOMETRIES),
+            "formulations": ["plane-stress", "plane-strain"],
+            "rotationAnglesDegrees": list(ROTATION_ANGLES_DEGREES),
+            "translationOffsets": [list(offset) for offset in TRANSLATION_OFFSETS],
+            "coordinateScaleFactors": list(GEOMETRY_SCALES),
+            "thicknessHeldFixed": MATERIAL["thickness"],
+        },
+        "tolerances": TOLERANCES,
+        "mutation": "multiply K[0,0] by 1.01; the rigid-mode residual must exceed 1e-6",
+        "caseCount": len(results),
+        "formulationCaseCount": sum(len(row["cases"]) for row in results),
+        "passed": bool(results) and all(row["passed"] for row in results),
+        "cases": results,
+    }
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--typescript-json", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    cases = json.loads(args.typescript_json.read_text(encoding="utf-8"))
+    report = build_report(cases)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps({
+        "passed": report["passed"],
+        "caseCount": report["caseCount"],
+        "formulationCaseCount": report["formulationCaseCount"],
+        "tolerances": report["tolerances"],
+    }, indent=2))
+    raise SystemExit(0 if report["passed"] else 1)
