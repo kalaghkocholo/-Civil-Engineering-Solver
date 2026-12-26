@@ -16,6 +16,7 @@ import { extractQ4Path, type Q4PathField } from "./fem/q4-path-probe";
 import { createPathProbeCsv } from "./fem/path-probe-export";
 import { sampleCircularArcPath, sampleCubicBezierPath } from "./fem/path-geometry";
 import { assessQ4MeshQuality } from "./fem/q4-mesh-quality";
+import { computeQ4EAS5ElementMatrices, evaluateQ4EAS5StateAtNaturalPoint } from "./fem/q4-eas5";
 import { diagnoseQ4StressJumps } from "./fem/stress-jump";
 import StressJumpPanel from "./StressJumpPanel";
 import StressRecoveryPanel from "./StressRecoveryPanel";
@@ -53,17 +54,50 @@ const Q4_CONTOUR_FIELDS: { value: Q4ContourField; label: string; unit: string }[
   { value: "gammaXY", label: "Engineering shear strain γxy", unit: "με" }
 ];
 
-function q4ElementContourValue(result: WorkspaceQ4SolveResult, elementId: string, field: Q4ContourField): number {
+function q4ElementContourValue(
+  model: PlaneStressQ4Model,
+  result: WorkspaceQ4SolveResult,
+  formulation: CSTFormulation,
+  elementId: string,
+  field: Q4ContourField
+): number {
+  const scale = field === "vonMises" || field === "sx" || field === "sy" || field === "txy" ? 1e6 : 1e-6;
+  if (result.elementFormulation === "eas5") {
+    const element = model.elements.find(item => item.id === elementId);
+    if (!element) throw new Error(`Q4 EAS5 contour cannot find element ${elementId}.`);
+    const nodeById = new Map(model.nodes.map(node => [node.id, node]));
+    const nodes = element.nodes.map(id => nodeById.get(id));
+    if (nodes.some(node => !node)) throw new Error(`Q4 EAS5 contour element ${elementId} references a missing node.`);
+    const elementNodes = nodes as [NonNullable<(typeof nodes)[number]>, NonNullable<(typeof nodes)[number]>, NonNullable<(typeof nodes)[number]>, NonNullable<(typeof nodes)[number]>];
+    const material = model.materials.find(item => item.id === element.material);
+    if (!material) throw new Error(`Q4 EAS5 contour element ${elementId} references a missing material.`);
+    const dofs = element.nodes.flatMap(id => {
+      const displacement = result.displacement[id];
+      if (!displacement) throw new Error(`Q4 EAS5 contour is missing displacement for node ${id}.`);
+      return [displacement.ux, displacement.uy];
+    }) as [number, number, number, number, number, number, number, number];
+    const state = evaluateQ4EAS5StateAtNaturalPoint(
+      elementNodes, computeQ4EAS5ElementMatrices(elementNodes, material, formulation),
+      dofs, material, 0, 0, formulation
+    );
+    const value = field === "vonMises" ? state.vonMises
+      : field === "sx" ? state.stress.sx
+      : field === "sy" ? state.stress.sy
+      : field === "txy" ? state.stress.txy
+      : field === "ex" ? state.strain.ex
+      : field === "ey" ? state.strain.ey
+      : state.strain.gammaXY;
+    return value / scale;
+  }
   const points = result.elements[elementId]?.integrationPoints;
-  if (!points || points.length !== 4) throw new Error(`Q4 element ${elementId} does not contain four Gauss-point results.`);
-  const scale = field === "vonMises" || field === "sx" || field === "sy" || field === "txy" ? 4e6 : 4e-6;
+  if (!points || points.length !== 4) throw new Error(`Q4 element ${elementId} does not contain four reporting-point results.`);
   return points.reduce((sum, point) => sum + (field === "vonMises" ? point.vonMises
     : field === "sx" ? point.stress.sx
     : field === "sy" ? point.stress.sy
     : field === "txy" ? point.stress.txy
     : field === "ex" ? point.strain.ex
     : field === "ey" ? point.strain.ey
-    : point.strain.gammaXY), 0) / scale;
+    : point.strain.gammaXY), 0) / (4 * scale);
 }
 
 const initialModel: PlaneStressQ4Model = {
@@ -121,7 +155,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   const [elementFormulation, setElementFormulation] = useState<Q4ElementFormulation>("standard");
   const [stressRecoveryMethod, setStressRecoveryMethod] = useState<"average"|"spr">("average");
   const stressJumpState = useMemo(() => {
-    if (!result) return { diagnostic: null, error: null };
+    if (!result || result.elementFormulation !== "standard") return { diagnostic: null, error: null };
     try { return { diagnostic: diagnoseQ4StressJumps(model, result, formulation, 1), error: null }; }
     catch (cause) { return { diagnostic: null, error: cause instanceof Error ? cause.message : "Stress-jump diagnostic failed." }; }
   }, [model, result, formulation]);
@@ -131,7 +165,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
     catch (cause) { return { recovery: null, error: cause instanceof Error ? cause.message : "Q4 stress recovery failed." }; }
   }, [model, result, formulation]);
   const stressErrorState = useMemo(() => {
-    if (!result) return { estimate: null, error: null };
+    if (!result || result.elementFormulation !== "standard") return { estimate: null, error: null };
     try { return { estimate: estimateQ4StressError(model, result, formulation, stressRecoveryState.recovery ?? undefined), error: null }; }
     catch (cause) { return { estimate: null, error: cause instanceof Error ? cause.message : "Q4 stress-error estimate failed." }; }
   }, [model, result, formulation, stressRecoveryState.recovery]);
@@ -153,7 +187,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   const revision = useRef(0);
 
   async function refreshProjects() {
-    try { setSavedProjects((await listProjectsLocally()).filter(project => project.schemaVersion === 4)); }
+    try { setSavedProjects((await listProjectsLocally()).filter(project => project.schemaVersion === 4 || project.schemaVersion === 5)); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Could not list local Q4 projects."); }
   }
   useEffect(() => { void refreshProjects(); }, []);
@@ -211,7 +245,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
       const residual = solved.contractEnvelope?.results?.solverDiagnostics.relativeResidual ?? solved.solver?.relativeResidual;
       setNotice(solverSummary + " completed in the background worker"
         + (residual === undefined ? "." : " (relative residual " + residual.toExponential(2) + ").")
-        + " Element: " + elementFormulation.toUpperCase() + ". Stress and strain are reported at 2×2 Gauss points.");
+        + " Element: " + solved.elementFormulation.toUpperCase() + ". Constitutive stress and strain are reported at 2×2 points.");
     } catch (cause) { if (current === revision.current) setError(cause instanceof Error ? cause.message : "Q4 analysis failed."); }
     finally { setBusy(false); }
   }
@@ -254,12 +288,12 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   async function runMeshConvergenceStudy() {
     if (busy || benchmarkBusy) return;
     setBenchmarkBusy(true); setError(""); setMeshConvergenceStudy(null);
-    setNotice("Building compatible structured Q4 mesh levels and solving them in a background worker…");
+    setNotice("Building compatible mesh levels and solving each level with " + elementFormulation.toUpperCase() + " in a background worker…");
     try {
       const levels=createStructuredQ4ConvergenceLevels(model);
       const probe={x:(Math.min(...model.nodes.map(n=>n.x))+Math.max(...model.nodes.map(n=>n.x)))/2,y:(Math.min(...model.nodes.map(n=>n.y))+Math.max(...model.nodes.map(n=>n.y)))/2};
-      const study=await runQ4MeshConvergenceStudyInWorker(levels,{probe,formulation});
-      setMeshConvergenceStudy(study); setNotice("Structured Q4 mesh-convergence study completed. Review response changes, solver residuals and probe sampling offsets.");
+      const study=await runQ4MeshConvergenceStudyInWorker(levels,{probe,formulation,elementFormulation});
+      setMeshConvergenceStudy(study); setNotice("Structured Q4 mesh-convergence study completed using " + study.elementFormulation.toUpperCase() + ". Review response changes, solver residuals and probe sampling offsets.");
     } catch(cause) { setError(cause instanceof Error?cause.message:"Q4 mesh-convergence study failed."); setNotice(""); }
     finally { setBenchmarkBusy(false); }
   }
@@ -279,7 +313,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
 
   async function saveLocal() {
     try {
-      const project = createPlaneStressQ4Project(model, formulation, projectName);
+      const project = createPlaneStressQ4Project(model, formulation, projectName, elementFormulation);
       await saveProjectLocally(project);
       setNotice("Q4 project saved locally.");
       await refreshProjects();
@@ -290,9 +324,10 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
     if (!id) return;
     try {
       const project = await loadProjectLocally(id);
-      if (!project || project.schemaVersion !== 4) throw new Error("Saved Q4 project is unavailable.");
+      if (!project || (project.schemaVersion !== 4 && project.schemaVersion !== 5)) throw new Error("Saved Q4 project is unavailable.");
       commit(project.model);
       setFormulation(project.analysis.formulation);
+      setElementFormulation(project.schemaVersion === 5 ? project.analysis.elementFormulation : "standard");
       setProjectName(project.metadata.name);
       setNotice("Opened saved Q4 project.");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not open Q4 project."); }
@@ -300,7 +335,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
 
   function exportProject() {
     try {
-      const json = projectToJson(createPlaneStressQ4Project(model, formulation, projectName));
+      const json = projectToJson(createPlaneStressQ4Project(model, formulation, projectName, elementFormulation));
       const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
       const anchor = document.createElement("a");
       anchor.href = url; anchor.download = `${projectName.replace(/[^a-z0-9-_]+/gi, "-") || "q4-model"}.cesproj`;
@@ -315,9 +350,10 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
     try {
       if (file.size > MAX_PROJECT_FILE_BYTES) throw new Error("Project file exceeds the 20 MB import limit.");
       const project = parseProjectJson(await file.text());
-      if (project.schemaVersion !== 4) throw new Error("This workspace imports Q4 schema v4 projects only.");
+      if (project.schemaVersion !== 4 && project.schemaVersion !== 5) throw new Error("This workspace imports Q4 schema v4 or v5 projects only.");
       commit(project.model);
       setFormulation(project.analysis.formulation);
+      setElementFormulation(project.schemaVersion === 5 ? project.analysis.elementFormulation : "standard");
       setProjectName(project.metadata.name);
       setNotice("Q4 project imported and validated.");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Q4 import failed."); }
@@ -340,11 +376,19 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
     try { return createContinuumPostprocessView(result.contractModel, result.contractEnvelope); }
     catch { return null; }
   }, [result]);
+  const directEas5ContourByElement = useMemo(() => {
+    if (!result || result.elementFormulation !== "eas5" || contourRecoveryMethod !== "gauss") return null;
+    return new Map(model.elements.map(element => [
+      element.id, q4ElementContourValue(model, result, formulation, element.id, contourField)
+    ]));
+  }, [model, result, formulation, contourField, contourRecoveryMethod]);
   const contourValues = result ? (contourRecoveryMethod==="gauss"
-    ? continuumPostprocessView
-      ? getContinuumElementSampleMeanScalars(continuumPostprocessView, contourField).map(item =>
-          item.value * (contourField === "vonMises" || contourField === "sx" || contourField === "sy" || contourField === "txy" ? 1e-6 : 1e6))
-      : model.elements.map(element => q4ElementContourValue(result, element.id, contourField))
+    ? directEas5ContourByElement
+      ? model.elements.map(element => directEas5ContourByElement.get(element.id) ?? 0)
+      : continuumPostprocessView
+        ? getContinuumElementSampleMeanScalars(continuumPostprocessView, contourField).map(item =>
+            item.value * (contourField === "vonMises" || contourField === "sx" || contourField === "sy" || contourField === "txy" ? 1e-6 : 1e6))
+        : model.elements.map(element => q4ElementContourValue(model, result, formulation, element.id, contourField))
     : model.elements.flatMap(element => element.nodes.map(nodeId=>recoveredContourMap.get(element.id+"::"+nodeId) ?? 0))) : [];
   const contourLimits = result ? contourRange(contourValues) : null;
   const contourDefinition = Q4_CONTOUR_FIELDS.find(field => field.value === contourField)!;
@@ -382,9 +426,9 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   };
   const pathProbe = result && !pathGeometryError ? extractQ4Path(model, result, {
     points: pathPoints, samples: pathSampleCount
-  }, pathField, { recoveryMethod: pathRecoveryMethod, recovery: stressRecoveryState.recovery ?? undefined }) : null;
+  }, pathField, { recoveryMethod: pathRecoveryMethod, recovery: stressRecoveryState.recovery ?? undefined, formulation }) : null;
   const comparisonPoints = [{ x: comparisonStartX, y: comparisonStartY }, { x: comparisonEndX, y: comparisonEndY }];
-  const pathComparisonProbe = result && pathComparisonEnabled ? extractQ4Path(model, result, { points: comparisonPoints, samples: pathSampleCount }, pathField, { recoveryMethod: pathRecoveryMethod, recovery: stressRecoveryState.recovery ?? undefined }) : null;
+  const pathComparisonProbe = result && pathComparisonEnabled ? extractQ4Path(model, result, { points: comparisonPoints, samples: pathSampleCount }, pathField, { recoveryMethod: pathRecoveryMethod, recovery: stressRecoveryState.recovery ?? undefined, formulation }) : null;
   const pathValues = [
     ...(pathProbe?.samples.filter(sample => sample.value !== null).map(sample => sample.value as number) ?? []),
     ...(pathComparisonProbe?.samples.filter(sample => sample.value !== null).map(sample => sample.value as number) ?? [])
@@ -398,9 +442,9 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
   const multiFieldPathData = result && !pathGeometryError
     ? multiFieldSelection.map(field => {
         const definition = Q4_PATH_FIELDS.find(item => item.value === field)!;
-        const primaryProbe = extractQ4Path(model, result, { points: pathPoints, samples: pathSampleCount }, field, { recoveryMethod: pathRecoveryMethod, recovery: stressRecoveryState.recovery ?? undefined });
+        const primaryProbe = extractQ4Path(model, result, { points: pathPoints, samples: pathSampleCount }, field, { recoveryMethod: pathRecoveryMethod, recovery: stressRecoveryState.recovery ?? undefined, formulation });
         const comparisonProbe = pathComparisonEnabled
-          ? extractQ4Path(model, result, { points: comparisonPoints, samples: pathSampleCount }, field, { recoveryMethod: pathRecoveryMethod, recovery: stressRecoveryState.recovery ?? undefined })
+          ? extractQ4Path(model, result, { points: comparisonPoints, samples: pathSampleCount }, field, { recoveryMethod: pathRecoveryMethod, recovery: stressRecoveryState.recovery ?? undefined, formulation })
           : null;
         const displayScale = field === "ux" || field === "uy" || field === "displacement"
           ? 1000 : field === "ex" || field === "ey" || field === "gammaXY" ? 1e6 : 1e-6;
@@ -546,7 +590,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
               const points = element.nodes.map(id => screenPoint(id, deformed));
               const nodalContour = result && contourRecoveryMethod!=="gauss"
                 ? points.map((point,index)=>({...point,value:recoveredContourMap.get(element.id+"::"+element.nodes[index]) ?? 0})) : null;
-              const value = result ? q4ElementContourValue(result, element.id, contourField) : 0;
+              const value = result ? directEas5ContourByElement?.get(element.id) ?? (result.elementFormulation === "eas5" ? 0 : q4ElementContourValue(model, result, formulation, element.id, contourField)) : 0;
               const fill = contourLimits ? contourColor(value, contourLimits) : "#5ac0af";
               const fills = result && contourLimits && nodalContour
                 ? contourLimits.min===contourLimits.max
@@ -562,15 +606,17 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
             })}
             {model.nodes.map(node => { const p = screenPoint(node.id, result !== null); return <g key={node.id}><circle cx={p.x} cy={p.y} r="3.5" fill="#f4f6f7" /><text x={p.x} y={p.y-8} fontSize="9" fill="#f1f5f7" textAnchor="middle" paintOrder="stroke" stroke="#172430" strokeWidth="3">{node.id}</text></g>; })}
           </svg>
-          <small>{result ? "DEFORMED Q4 MESH · COLOUR = ELEMENT-AVERAGED FOUR GAUSS-POINT " + contourDefinition.label.toUpperCase() : "Q4 MESH CONNECTIVITY · NOT TO SCALE"}</small>
+          <small>{result ? "DEFORMED Q4 MESH · COLOUR = " + (result.elementFormulation === "eas5" ? "DIRECT EAS5 ELEMENT-CENTER " : "ELEMENT-AVERAGED FOUR GAUSS-POINT ") + contourDefinition.label.toUpperCase() : "Q4 MESH CONNECTIVITY · NOT TO SCALE"}</small>
         </div>
-        {result && <div className="contour-controls"><label>RESULT FIELD<select value={contourField} onChange={event => setContourField(event.target.value as Q4ContourField)}>{Q4_CONTOUR_FIELDS.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}</select></label><label>STRESS RECOVERY<select value={contourRecoveryMethod} onChange={event => setContourRecoveryMethod(event.target.value as "gauss"|"extrapolated"|"averaged")}><option value="gauss">Raw Gauss-point element mean</option><option value="extrapolated">Element-nodal extrapolation</option><option value="averaged">Material-region nodal average</option></select></label><div className="legend"><span>{contourDefinition.label} · {contourRecoveryMethod==="gauss"?"arithmetic Gauss-point sample mean":contourRecoveryMethod==="extrapolated"?"element-nodal extrapolation":"material-region nodal average"}</span><strong>{contourLimits ? contourLimits.min.toExponential(3) : "—"} {contourDefinition.unit}</strong><strong>{contourLimits ? contourLimits.max.toExponential(3) : "—"} {contourDefinition.unit}</strong></div></div>}
-        {result && <><div className="metrics"><div className="metric"><label>MAX DISPLACEMENT</label><strong>{(result.maxDisplacement * 1000).toFixed(6)}<small> mm</small></strong></div><div className="metric"><label>MAX GAUSS-POINT VON MISES</label><strong>{(maxStress / 1e6).toFixed(4)}<small> MPa</small></strong></div><div className="metric"><label>FREE-DOF RESIDUAL</label><strong>{result.freeDofResidual.toExponential(2)}<small> N</small></strong></div><div className="metric"><label>FORCE BALANCE</label><strong>{result.forceBalance.resultant.toExponential(2)}<small> N</small></strong></div><div className="metric"><label>MOMENT BALANCE</label><strong>{Math.abs(result.momentBalance.residual).toExponential(2)}<small> N·m</small></strong></div><div className="metric"><label>SOLUTION CHECK</label><strong>{result.solutionDiagnostics.status.toUpperCase()}</strong></div><div className="metric"><label>REL. FREE-DOF RESIDUAL</label><strong>{result.solutionDiagnostics.relativeFreeDofResidual.toExponential(2)}</strong></div><div className="metric"><label>REL. FORCE IMBALANCE</label><strong>{result.solutionDiagnostics.relativeForceImbalance.toExponential(2)}</strong></div><div className="metric"><label>REL. MOMENT IMBALANCE</label><strong>{result.solutionDiagnostics.relativeMomentImbalance.toExponential(2)}</strong></div></div><p className="hint">Mesh-quality warnings: {result.solutionDiagnostics.meshWarningCount}{result.solutionDiagnostics.warnings.length ? ` · ${result.solutionDiagnostics.warnings.join(" ")}` : " · No diagnostic warnings."}
+        {result && <div className="contour-controls"><label>RESULT FIELD<select value={contourField} onChange={event => setContourField(event.target.value as Q4ContourField)}>{Q4_CONTOUR_FIELDS.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}</select></label><label>STRESS RECOVERY<select value={contourRecoveryMethod} onChange={event => setContourRecoveryMethod(event.target.value as "gauss"|"extrapolated"|"averaged")}><option value="gauss">{result.elementFormulation === "eas5" ? "Direct EAS5 element-center sample" : "Raw Gauss-point element mean"}</option><option value="extrapolated">Element-nodal extrapolation</option><option value="averaged">Material-region nodal average</option></select></label><div className="legend"><span>{contourDefinition.label} · {contourRecoveryMethod==="gauss"?(result.elementFormulation === "eas5" ? "direct EAS5 element-center sample" : "arithmetic Gauss-point sample mean"):contourRecoveryMethod==="extrapolated"?"element-nodal extrapolation":"material-region nodal average"}</span><strong>{contourLimits ? contourLimits.min.toExponential(3) : "—"} {contourDefinition.unit}</strong><strong>{contourLimits ? contourLimits.max.toExponential(3) : "—"} {contourDefinition.unit}</strong></div></div>}
+        {result?.elementFormulation === "eas5" && contourRecoveryMethod !== "gauss" && <p className="hint">EAS5 nodal extrapolation and region averaging are projections from the 2×2 reporting points; they are not the exact enhanced-strain field. Use the direct element-center sample for the EAS5 contour view.</p>}
+        {result && <><div className="metrics"><div className="metric"><label>MAX DISPLACEMENT</label><strong>{(result.maxDisplacement * 1000).toFixed(6)}<small> mm</small></strong></div><div className="metric"><label>{result.elementFormulation === "eas5" ? "MAX 2×2 REPORTING-POINT VON MISES" : "MAX GAUSS-POINT VON MISES"}</label><strong>{(maxStress / 1e6).toFixed(4)}<small> MPa</small></strong></div><div className="metric"><label>FREE-DOF RESIDUAL</label><strong>{result.freeDofResidual.toExponential(2)}<small> N</small></strong></div><div className="metric"><label>FORCE BALANCE</label><strong>{result.forceBalance.resultant.toExponential(2)}<small> N</small></strong></div><div className="metric"><label>MOMENT BALANCE</label><strong>{Math.abs(result.momentBalance.residual).toExponential(2)}<small> N·m</small></strong></div><div className="metric"><label>SOLUTION CHECK</label><strong>{result.solutionDiagnostics.status.toUpperCase()}</strong></div><div className="metric"><label>REL. FREE-DOF RESIDUAL</label><strong>{result.solutionDiagnostics.relativeFreeDofResidual.toExponential(2)}</strong></div><div className="metric"><label>REL. FORCE IMBALANCE</label><strong>{result.solutionDiagnostics.relativeForceImbalance.toExponential(2)}</strong></div><div className="metric"><label>REL. MOMENT IMBALANCE</label><strong>{result.solutionDiagnostics.relativeMomentImbalance.toExponential(2)}</strong></div></div><p className="hint">Mesh-quality warnings: {result.solutionDiagnostics.meshWarningCount}{result.solutionDiagnostics.warnings.length ? ` · ${result.solutionDiagnostics.warnings.join(" ")}` : " · No diagnostic warnings."}
 </p></>}
-      {result && <StressJumpPanel diagnostic={stressJumpState.diagnostic} error={stressJumpState.error} />}
+      {result && result.elementFormulation === "standard" && <StressJumpPanel diagnostic={stressJumpState.diagnostic} error={stressJumpState.error} />}
       {result && <StressRecoveryPanel recovery={stressRecoveryState.recovery} family="Q4" method={stressRecoveryMethod} onMethodChange={setStressRecoveryMethod} />}
-       {result && <Q4StressErrorPanel estimate={stressErrorState.estimate} />}
-       {stressErrorState.error && <p className="error">{stressErrorState.error}</p>}
+      {result && result.elementFormulation !== "standard" && <p className="hint">Stress-jump and ZZ/SPR error indicators are withheld for experimental formulations: their current implementations use standard-Q4 edge/field reconstruction and are not qualified for the selected element field.</p>}
+      {result && result.elementFormulation === "standard" && <Q4StressErrorPanel estimate={stressErrorState.estimate} />}
+      {stressErrorState.error && <p className="error">{stressErrorState.error}</p>}
       {stressRecoveryState.error && <p className="error">{stressRecoveryState.error}</p>}
 
       </article>
@@ -579,7 +625,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
         <p className="hint">Define a polyline, circular arc or cubic Bézier path in model coordinates (m). Curves are adaptively approximated and sampled along cumulative arc length. Samples outside the mesh are retained as gaps; no spatial extrapolation beyond the mesh is performed.</p>
         <div className="mesh-generator-controls">
           <label>PATH RESULT FIELD<select value={pathField} onChange={event => setPathField(event.target.value as Q4PathField)}>{Q4_PATH_FIELDS.map(field => <option key={field.value} value={field.value}>{field.label}</option>)}</select></label>
-          <label>STRESS RECOVERY<select value={pathRecoveryMethod} onChange={event => setPathRecoveryMethod(event.target.value as "gauss"|"extrapolated"|"averaged")}><option value="gauss">Raw Gauss-point reconstruction</option><option value="extrapolated">Element-nodal extrapolation</option><option value="averaged">Material-region nodal average</option></select></label>
+          <label>STRESS RECOVERY<select value={pathRecoveryMethod} onChange={event => setPathRecoveryMethod(event.target.value as "gauss"|"extrapolated"|"averaged")}><option value="gauss">{result.elementFormulation === "eas5" ? "Direct EAS5 enhanced-strain field" : "Raw Gauss-point reconstruction"}</option><option value="extrapolated">Element-nodal extrapolation</option><option value="averaged">Material-region nodal average</option></select></label>
           <label>PATH GEOMETRY<select value={pathType} onChange={event => setPathType(event.target.value as "polyline" | "arc" | "bezier")}><option value="polyline">Polyline</option><option value="arc">Circular arc</option><option value="bezier">Cubic Bézier</option></select></label>
           {pathType !== "arc" && <>
             <label>START X · m<input type="number" step="any" value={pathStartX} onChange={e => Number.isFinite(e.currentTarget.valueAsNumber) && setPathStartX(e.currentTarget.valueAsNumber)} /></label>
@@ -632,6 +678,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
           <button type="button" className="small-action" onClick={() => setPathWaypoints(current => [...current, { x: current.length ? (current[current.length - 1].x + pathEndX) / 2 : (pathStartX + pathEndX) / 2, y: current.length ? (current[current.length - 1].y + pathEndY) / 2 : (pathStartY + pathEndY) / 2 }])} disabled={pathWaypoints.length >= 98}>Add waypoint</button>
           </>}
         </div>
+        {result.elementFormulation === "eas5" && <p className="hint">{pathRecoveryMethod === "gauss" ? "EAS5 stress/strain path values are evaluated directly from the enhanced-strain field at each physical sample point." : "EAS5 extrapolated/averaged path modes are nodal projections from 2×2 reporting points and may differ from the direct enhanced-strain field."}</p>}
         <div className="path-geometry-preview">
           <strong>PATH GEOMETRY PREVIEW · MODEL COORDINATES (m)</strong>
           <svg viewBox="0 0 640 160" role="img" aria-label="Selected path geometry preview">
@@ -807,7 +854,7 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
         {pathProbe && !pathLimits && <div className="empty">The selected path does not intersect the current Q4 mesh.</div>}
       </article>}
       {meshConvergenceStudy && <article className="panel results">
-        <div className="panel-title"><div><label>06 / NUMERICAL CONVERGENCE DIAGNOSTIC</label><h2>Structured Q4 mesh convergence</h2></div><small className="success">COMPLETED</small></div>
+        <div className="panel-title"><div><label>06 / NUMERICAL CONVERGENCE DIAGNOSTIC</label><h2>Structured Q4 mesh convergence — {meshConvergenceStudy.elementFormulation.toUpperCase()}</h2></div><small className="success">COMPLETED</small></div>
         <p className="hint">Fixed physical stress probe: X = {meshConvergenceStudy.probe.x.toExponential(4)} m, Y = {meshConvergenceStudy.probe.y.toExponential(4)} m. Stress is evaluated at the exact physical point by inverse Q4 mapping; points on shared element boundaries are rejected because element stress is discontinuous.</p>
         <div className="result-table continuum-result-table"><div className="result-head"><span>MESH</span><span>NODES</span><span>ELEMENTS</span><span>MAX U · mm</span><span>PROBE VM · MPa</span><span>REACTION · N</span><span>PCG RESIDUAL</span><span>ELEMENT / NATURAL POINT</span></div>
         {meshConvergenceStudy.rows.map(row=><div className="result-row" key={row.label}><strong>{row.label}</strong><span>{row.nodes}</span><span>{row.elements}</span><span>{(row.maximumDisplacement*1000).toExponential(4)}</span><span>{(row.probeVonMises/1e6).toExponential(4)}</span><span>{row.reactionResultant.toExponential(3)}</span><span>{row.relativeResidual.toExponential(2)}</span><span>{row.probeElementId} · ({row.probeNaturalXi.toFixed(3)}, {row.probeNaturalEta.toFixed(3)})</span></div>)}</div>
@@ -913,15 +960,15 @@ export default function PlaneStressQ4Workspace({ onBack }: { onBack: () => void 
         <p className="disclaimer">VALIDATION STATUS <span>Independent analytical comparison · multi-resolution meshes · finite square boundary · polygonal hole · nearest Gauss-point sampling · not code certification</span></p>
       </article>}
       <article className="panel results">
-        <div className="panel-title"><div><label>05 / SOLVER OUTPUT</label><h2>Gauss-point stress and strain</h2></div><small className={result ? "success" : "waiting"}>{result ? "SOLVED" : "AWAITING SOLUTION"}</small></div>
+        <div className="panel-title"><div><label>05 / SOLVER OUTPUT</label><h2>{result?.elementFormulation === "eas5" ? "EAS5 2×2 constitutive reporting points" : "Gauss-point stress and strain"}</h2></div><small className={result ? "success" : "waiting"}>{result ? "SOLVED" : "AWAITING SOLUTION"}</small></div>
         {result ? <div className="result-table continuum-result-table">
           <div className="result-head"><span>ELEMENT / GP</span><span>ξ</span><span>η</span><span>σX · MPa</span><span>σY · MPa</span><span>τXY · MPa</span><span>σZ · MPa</span><span>VON MISES · MPa</span></div>
           {model.elements.flatMap(element => result.elements[element.id].integrationPoints.map((point,index) => <div className="result-row" key={element.id + index}><strong>{element.id} / {index+1}</strong><span>{point.xi.toFixed(3)}</span><span>{point.eta.toFixed(3)}</span><span>{(point.stress.sx/1e6).toFixed(4)}</span><span>{(point.stress.sy/1e6).toFixed(4)}</span><span>{(point.stress.txy/1e6).toFixed(4)}</span><span>{(point.stress.sz/1e6).toFixed(4)}</span><span>{(point.vonMises/1e6).toFixed(4)}</span></div>))}
         </div> : <div className="empty">Generate a mesh and solve the model to inspect nodal displacements, reactions and Gauss-point stresses.</div>}
-        <div className="disclaimer">Q4 LINEAR-STATIC KERNEL <span>2×2 Gauss integration · small strain · isotropic linear elasticity · experimental and not validated for safety-critical design</span></div>
+        <div className="disclaimer">Q4 LINEAR-STATIC KERNEL <span>{result?.elementFormulation === "eas5" ? "3×3 stiffness quadrature · 2×2 constitutive reporting points" : "2×2 Gauss integration"} · small strain · isotropic linear elasticity · experimental and not validated for safety-critical design</span></div>
       </article>
       <ContinuumRawResultsPanel view={continuumPostprocessView} />
-      {result && <EngineeringReport title={`2D ${formulation} — Q4 Linear Static Analysis`} subtitle="Four-node bilinear isoparametric quadrilateral · 2×2 Gauss integration · SI units" generatedAt={new Date().toLocaleString()} summary={[`${model.nodes.length} nodes · ${model.elements.length} Q4 elements · ${model.materials.length} materials`,`Formulation: ${formulation}`,`Maximum displacement: ${(result.maxDisplacement*1000).toFixed(6)} mm`,`Maximum Gauss-point von Mises: ${(maxStress/1e6).toFixed(4)} MPa`,`Free-DOF residual: ${result.freeDofResidual.toExponential(3)} N`,`Global force-balance residual: ${result.forceBalance.resultant.toExponential(3)} N`,`Global moment-balance residual: ${Math.abs(result.momentBalance.residual).toExponential(3)} N·m`,`Solution checks: ${result.solutionDiagnostics.status} · relative free residual ${result.solutionDiagnostics.relativeFreeDofResidual.toExponential(3)} · relative force imbalance ${result.solutionDiagnostics.relativeForceImbalance.toExponential(3)} · relative moment imbalance ${result.solutionDiagnostics.relativeMomentImbalance.toExponential(3)}`,result.contractEnvelope?.engine.engineId === "rust-faer-q4" ? `Solver: experimental Rust/WASM faer sparse LLT · relative residual ${result.contractEnvelope.results?.solverDiagnostics.relativeResidual.toExponential(3)}` : result.solver ? `Solver: ${result.solver.method} · ${result.solver.iterations} iterations · relative residual ${result.solver.relativeResidual.toExponential(3)} · IC(0) diagonal shift ${result.solver.preconditionerShift.toExponential(2)}` : "Solver: dense direct elimination"]} tables={reportTables} notes={<ul><li>Four-node bilinear isoparametric Q4 elements with full 2×2 Gauss integration.</li><li>Stress and strain are reported at integration points; no nodal extrapolation or averaging is performed.</li><li>Linear isotropic elasticity, small displacement and small strain assumptions.</li><li>{result.contractEnvelope?.engine.engineId === "rust-faer-q4" ? "Experimental Rust/WASM Q4 sparse LLT ran in a dedicated browser Worker; this path is limited to plane-stress standard Q4 and remains outside production qualification." : "Dense direct solver is limited to 300 global DOFs. Sparse PCG uses shifted IC(0) by default (Jacobi is available through the solver API), requires an SPD restrained system and is limited to 10,000 global DOFs. Experimental sparse-direct Cholesky is limited to 2,000 MPC-reduced free DOFs."}</li><li>PCG convergence and equilibrium residuals do not establish mesh convergence or independent physical validation.</li><li>Post-solve diagnostics screen the free-DOF residual, global force balance, global moment balance and geometric mesh warnings using normalized scales. A passing status is not proof of mesh convergence or physical validity.</li></ul>} />}
+      {result && <EngineeringReport title={`2D ${formulation} — Q4 ${result.elementFormulation.toUpperCase()} Linear Static Analysis`} subtitle={result.elementFormulation === "eas5" ? "Four-node enhanced-assumed-strain quadrilateral · 3×3 stiffness quadrature · 2×2 constitutive reporting points · SI units" : result.elementFormulation === "pian-sumihara" ? "Four-node Pian–Sumihara quadrilateral · 2×2 reporting points · SI units" : "Four-node bilinear isoparametric quadrilateral · 2×2 Gauss integration · SI units"} generatedAt={new Date().toLocaleString()} summary={[`${model.nodes.length} nodes · ${model.elements.length} Q4 elements · ${model.materials.length} materials`,`Analysis: ${formulation}`,`Element formulation: ${result.elementFormulation}`,`Maximum displacement: ${(result.maxDisplacement*1000).toFixed(6)} mm`,`Maximum ${result.elementFormulation === "eas5" ? "2×2 reporting-point" : "Gauss-point"} von Mises: ${(maxStress/1e6).toFixed(4)} MPa`,`Free-DOF residual: ${result.freeDofResidual.toExponential(3)} N`,`Global force-balance residual: ${result.forceBalance.resultant.toExponential(3)} N`,`Global moment-balance residual: ${Math.abs(result.momentBalance.residual).toExponential(3)} N·m`,`Solution checks: ${result.solutionDiagnostics.status} · relative free residual ${result.solutionDiagnostics.relativeFreeDofResidual.toExponential(3)} · relative force imbalance ${result.solutionDiagnostics.relativeForceImbalance.toExponential(3)} · relative moment imbalance ${result.solutionDiagnostics.relativeMomentImbalance.toExponential(3)}`,result.contractEnvelope?.engine.engineId === "rust-faer-q4" ? `Solver: experimental Rust/WASM faer sparse LLT · relative residual ${result.contractEnvelope.results?.solverDiagnostics.relativeResidual.toExponential(3)}` : result.solver ? `Solver: ${result.solver.method} · ${result.solver.iterations} iterations · relative residual ${result.solver.relativeResidual.toExponential(3)} · IC(0) diagonal shift ${result.solver.preconditionerShift.toExponential(2)}` : "Solver: dense direct elimination"]} tables={reportTables} notes={<ul><li>{result.elementFormulation === "eas5" ? "EAS5 stiffness uses 3×3 Gauss quadrature and constitutive stress/strain are reported at 2×2 points. The contour displays direct element-center samples and raw path mode evaluates the direct enhanced-strain field; nodal extrapolation/averaging remain projections from the 2×2 reporting points. Stress-jump and ZZ/SPR error indicators are withheld because their current implementations are not EAS5-field-aware." : result.elementFormulation === "pian-sumihara" ? "Pian–Sumihara assumed-stress Q4 formulation; the selected element formulation is recorded in this report. Stress-jump and ZZ/SPR error indicators are withheld because their current implementations are not Pian–Sumihara-field-aware." : "Standard bilinear Q4 elements with full 2×2 Gauss integration."}</li><li>Raw results report element reporting-point values. Optional nodal contour/path recovery is a visualization projection and is not a certified constitutive field.</li><li>Linear isotropic elasticity, small displacement and small strain assumptions.</li><li>{result.contractEnvelope?.engine.engineId === "rust-faer-q4" ? "Experimental Rust/WASM Q4 sparse LLT ran in a dedicated browser Worker; this path is limited to plane-stress standard Q4 and remains outside production qualification." : "Dense direct solver is limited to 300 global DOFs. Sparse PCG uses shifted IC(0) by default (Jacobi is available through the solver API), requires an SPD restrained system and is limited to 10,000 global DOFs. Experimental sparse-direct Cholesky is limited to 2,000 MPC-reduced free DOFs."}</li><li>PCG convergence and equilibrium residuals do not establish mesh convergence or independent physical validation.</li><li>Post-solve diagnostics screen the free-DOF residual, global force balance, global moment balance and geometric mesh warnings using normalized scales. A passing status is not proof of mesh convergence or physical validity.</li></ul>} />}
       <footer>CIVIL ENGINEERING SOLVER <span>Q4 CONTINUUM FEM · EXPERIMENTAL</span></footer>
     </div>
   </main>;

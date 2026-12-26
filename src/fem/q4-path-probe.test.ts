@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { PlaneStressQ4Model } from "../domain/model";
 import type { WorkspaceQ4SolveResult } from "./solver-client";
+import { q4ShapeFunctions } from "./q4-element";
+import { computeQ4EAS5ElementMatrices, evaluateQ4EAS5StateAtNaturalPoint } from "./q4-eas5";
+import { solveQ4_2DSparse } from "./plane-stress-q4-sparse";
 import { extractQ4Path } from "./q4-path-probe";
 
 const model: PlaneStressQ4Model = {
@@ -128,6 +131,46 @@ describe("Q4 straight path extraction", () => {
     }, "vonMises", { recoveryMethod: "extrapolated", recovery });
     expect(probe.samples[0].value).toBeCloseTo(Math.sqrt(0.5 * (64 + 4 + 100) + 3), 10);
     expect(probe.samples[0].value).not.toBeCloseTo(900, 6);
+  });
+
+  it("evaluates EAS5 path stress directly from the enhanced-strain field", () => {
+    const trapezoid: PlaneStressQ4Model = {
+      nodes: [
+        { id: "A", x: 0, y: 0 }, { id: "B", x: 2, y: 0 },
+        { id: "C", x: 1.7, y: 1 }, { id: "D", x: 0, y: 1 }
+      ],
+      materials: [{ id: "steel", E: 200e9, nu: 0.3, thickness: 0.01 }],
+      elements: [{ id: "Q1", nodes: ["A", "B", "C", "D"], material: "steel" }],
+      loads: [{ node: "B", fx: 1, fy: 0 }, { node: "C", fx: 1, fy: 0 }],
+      supports: [{ node: "A", ux: 0, uy: 0 }, { node: "D", ux: 0, uy: 0 }]
+    };
+    const solved = solveQ4_2DSparse(trapezoid, "plane-stress", { elementFormulation: "eas5" });
+    const eas5Result = solved as unknown as WorkspaceQ4SolveResult;
+    const xi = 0.37, eta = -0.41;
+    const shape = q4ShapeFunctions(xi, eta);
+    const physical = {
+      x: shape.reduce((sum, weight, index) => sum + weight * trapezoid.nodes[index].x, 0),
+      y: shape.reduce((sum, weight, index) => sum + weight * trapezoid.nodes[index].y, 0)
+    };
+    const element = trapezoid.elements[0];
+    const nodes = element.nodes.map(id => trapezoid.nodes.find(node => node.id === id)!) as [
+      (typeof trapezoid.nodes)[number], (typeof trapezoid.nodes)[number],
+      (typeof trapezoid.nodes)[number], (typeof trapezoid.nodes)[number]
+    ];
+    const material = trapezoid.materials[0];
+    const dofs = element.nodes.flatMap(id => [
+      solved.displacement[id].ux, solved.displacement[id].uy
+    ]) as [number, number, number, number, number, number, number, number];
+    const expected = evaluateQ4EAS5StateAtNaturalPoint(
+      nodes, computeQ4EAS5ElementMatrices(nodes, material, "plane-stress"),
+      dofs, material, xi, eta, "plane-stress"
+    );
+    const probe = extractQ4Path(trapezoid, eas5Result, {
+      start: physical, end: physical, samples: 2
+    }, "sx", { formulation: "plane-stress" });
+    expect(eas5Result.elementFormulation).toBe("eas5");
+    expect(probe.recovery).toBe("direct-eas5-enhanced-strain-field");
+    expect(probe.samples[0].value).toBeCloseTo(expected.stress.sx, 6);
   });
 
   it("retains out-of-domain samples as null rather than extrapolating beyond the mesh", () => {
