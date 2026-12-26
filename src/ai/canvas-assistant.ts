@@ -18,6 +18,7 @@ export type CivilCanvasAskResult =
 
 export type CivilCanvasTargetAction = "focus" | "select" | "highlight";
 export type CivilCanvasTargetActionResult =
+  | { readonly status: "approval-required" }
   | { readonly status: "stale-target" }
   | { readonly status: "canvas-unavailable" }
   | InputWorkspaceCanvasAIResolution;
@@ -89,7 +90,9 @@ export function applyCivilCanvasTarget(options: {
   readonly expectedWorkspaceId: string;
   readonly expectedRevisionId: string;
   readonly action: CivilCanvasTargetAction;
+  readonly userApproved: boolean;
 }): CivilCanvasTargetActionResult {
+  if (!options.userApproved) return { status: "approval-required" };
   const snapshot = options.controller.getSnapshot();
   if (!snapshot) return { status: "canvas-unavailable" };
   if (snapshot.document.metadata.id !== options.expectedWorkspaceId
