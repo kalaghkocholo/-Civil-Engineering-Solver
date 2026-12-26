@@ -106,9 +106,220 @@ def finite_tree(value) -> bool:
     return True
 
 
-def evaluate_geometry(name: str, nodes: np.ndarray, ts_case: dict | None = None) -> dict:
+
+GAUSS3 = (-math.sqrt(3.0 / 5.0), 0.0, math.sqrt(3.0 / 5.0))
+NATURAL_SAMPLES = [(xi, eta) for xi in GAUSS3 for eta in GAUSS3]
+
+
+def _sample_vector(sample: dict) -> np.ndarray:
+    return np.array([
+        sample["strain"]["ex"], sample["strain"]["ey"], sample["strain"]["gammaXY"],
+        sample["stress"]["sx"], sample["stress"]["sy"], sample["stress"]["txy"],
+        sample["stress"]["sz"], sample["vonMises"],
+    ], dtype=float)
+
+
+def _require_samples(samples, label: str) -> None:
+    if not isinstance(samples, list) or len(samples) != len(NATURAL_SAMPLES):
+        raise ValueError(f"{label}: expected exactly nine natural-point field samples")
+    required = {"strain": ("ex", "ey", "gammaXY"), "stress": ("sx", "sy", "txy", "sz")}
+    for index, (sample, (xi, eta)) in enumerate(zip(samples, NATURAL_SAMPLES)):
+        if not isinstance(sample, dict) or not all(k in sample for k in ("xi", "eta", "strain", "stress", "vonMises")):
+            raise ValueError(f"{label}[{index}]: malformed field sample")
+        if not math.isclose(float(sample["xi"]), xi, rel_tol=0.0, abs_tol=1e-14) or not math.isclose(float(sample["eta"]), eta, rel_tol=0.0, abs_tol=1e-14):
+            raise ValueError(f"{label}[{index}]: natural-point ordering or coordinates are invalid")
+        for group, keys in required.items():
+            if not isinstance(sample[group], dict) or any(key not in sample[group] for key in keys):
+                raise ValueError(f"{label}[{index}]: missing {group} component")
+        if not finite_tree(sample):
+            raise ValueError(f"{label}[{index}]: non-finite field component")
+
+
+def _assert_close(actual: np.ndarray, expected: np.ndarray, *, rtol: float, atol: float | np.ndarray, label: str) -> float:
+    actual = np.asarray(actual, dtype=float)
+    expected = np.asarray(expected, dtype=float)
+    if actual.shape != expected.shape or not np.isfinite(actual).all() or not np.isfinite(expected).all():
+        raise ValueError(f"{label}: malformed or non-finite field vector")
+    error = np.abs(actual - expected)
+    allowed = atol + rtol * np.abs(expected)
+    ratios = error / np.maximum(allowed, np.finfo(float).tiny)
+    if np.any(error > allowed):
+        index = int(np.argmax(ratios))
+        raise ValueError(
+            f"{label}: component[{index}] mismatch; actual={actual[index]:.17g}, "
+            f"expected={expected[index]:.17g}, absError={error[index]:.6g}, "
+            f"allowed={allowed[index]:.6g}, toleranceRatio={ratios[index]:.6g}"
+        )
+    return float(np.max(ratios))
+
+
+def _numpy_sample_vectors(samples, nodes, formulation: str, displacement: np.ndarray) -> list[np.ndarray]:
+    local = independent_element(nodes, MATERIAL, formulation, displacement)
+    vectors = []
+    for sample in samples:
+        expected = evaluate_state(
+            nodes, local["D"], local["detJ0"], local["f0"], local["H"], local["R"],
+            displacement, MATERIAL, formulation, float(sample["xi"]), float(sample["eta"])
+        )
+        expected_sample = {
+            "strain": expected["strain"], "stress": expected["stress"],
+            "vonMises": expected["vonMises"]
+        }
+        vectors.append(_sample_vector(expected_sample))
+    return vectors
+
+
+def _numpy_sample_error_combined(samples, nodes, formulation: str, displacement: np.ndarray) -> float:
+    absolute_tolerances = np.array([1e-12, 1e-12, 1e-12, 1e-3, 1e-3, 1e-3, 1e-3, 1e-3])
+    expected_vectors = _numpy_sample_vectors(samples, nodes, formulation, displacement)
+    ratios = [
+        _assert_close(
+            _sample_vector(sample), expected,
+            rtol=1e-8, atol=absolute_tolerances,
+            label="TypeScript recovered field versus independent NumPy"
+        )
+        for sample, expected in zip(samples, expected_vectors)
+    ]
+    return max(ratios)
+
+
+def _tensor_rotate(ex, ey, shear, angle: float, *, engineering_strain: bool) -> tuple[float, float, float]:
+    c, sn = math.cos(angle), math.sin(angle)
+    tensor = np.array([[ex, shear / 2.0 if engineering_strain else shear],
+                       [shear / 2.0 if engineering_strain else shear, ey]], dtype=float)
+    rotation = np.array([[c, -sn], [sn, c]], dtype=float)
+    transformed = rotation @ tensor @ rotation.T
+    return float(transformed[0, 0]), float(transformed[1, 1]), float(
+        2.0 * transformed[0, 1] if engineering_strain else transformed[0, 1]
+    )
+
+
+def validate_transformed_fields(ts_case: dict, nodes: np.ndarray, formulation: str) -> dict:
+    u = np.asarray(ts_case["displacement"], dtype=float)
+    base = ts_case["stiffnessSamples3x3"]
+    _require_samples(base, f"{ts_case['id']}.stiffnessSamples3x3")
+    transformed = ts_case["transformedStiffness"]
+    rotations = transformed["rotations"]
+    translations = transformed["translations"]
+    scales = transformed["scales"]
+    if [row.get("degrees") for row in rotations] != list(ROTATION_ANGLES_DEGREES):
+        raise ValueError(f"{ts_case['id']}: rotation metadata/order mismatch")
+    if [row.get("offset") for row in translations] != [list(x) for x in TRANSLATION_OFFSETS]:
+        raise ValueError(f"{ts_case['id']}: translation metadata/order mismatch")
+    if [row.get("factor") for row in scales] != list(GEOMETRY_SCALES):
+        raise ValueError(f"{ts_case['id']}: scale metadata/order mismatch")
+
+    for group, rows in (("rotations", rotations), ("translations", translations), ("scales", scales)):
+        for index, row in enumerate(rows):
+            matrix = np.asarray(row.get("stiffness"), dtype=float)
+            if matrix.shape != (8, 8) or not np.isfinite(matrix).all():
+                raise ValueError(f"{ts_case['id']}.{group}[{index}]: stiffness must be finite and exactly 8x8")
+            _require_samples(row.get("fields"), f"{ts_case['id']}.{group}[{index}].fields")
+
+    # Each transformed TypeScript field is checked against an independently
+    # reconstructed NumPy element at the same natural points.
+    numpy_errors = {
+        "base": _numpy_sample_error_combined(base, nodes, formulation, u)
+    }
+    rotation_tensor_errors = []
+    for row in rotations:
+        angle = math.radians(float(row["degrees"]))
+        c, sn = math.cos(angle), math.sin(angle)
+        q = dof_rotation(angle)
+        rotated_nodes = nodes @ np.array([[c, -sn], [sn, c]]).T
+        rotated_u = q @ u
+        local = independent_element(rotated_nodes, MATERIAL, formulation, rotated_u)
+        numpy_errors[f"rotation-{row['degrees']}"] = _numpy_sample_error_combined(
+            row["fields"], rotated_nodes, formulation, rotated_u
+        )
+        for base_sample, rotated_sample in zip(base, row["fields"]):
+            ex, ey, gamma = _tensor_rotate(base_sample["strain"]["ex"], base_sample["strain"]["ey"],
+                                           base_sample["strain"]["gammaXY"], angle, engineering_strain=True)
+            sx, sy, txy = _tensor_rotate(base_sample["stress"]["sx"], base_sample["stress"]["sy"],
+                                         base_sample["stress"]["txy"], angle, engineering_strain=False)
+            expected = np.array([ex, ey, gamma, sx, sy, txy,
+                                 base_sample["stress"]["sz"], base_sample["vonMises"]])
+            rotation_tensor_errors.append(_assert_close(
+                _sample_vector(rotated_sample), expected, rtol=2e-8, atol=np.array([1e-12] * 3 + [1e-3] * 5),
+                label=f"{ts_case['id']} rotation tensor transform"
+            ))
+
+    translation_errors = []
+    for row in translations:
+        dx, dy = map(float, row["offset"])
+        moved_nodes = nodes + np.array([dx, dy])
+        local = independent_element(moved_nodes, MATERIAL, formulation, u)
+        numpy_errors[f"translation-{dx}-{dy}"] = _numpy_sample_error_combined(
+            row["fields"], moved_nodes, formulation, u
+        )
+        base_numpy = _numpy_sample_vectors(base, nodes, formulation, u)
+        moved_numpy = _numpy_sample_vectors(row["fields"], moved_nodes, formulation, u)
+        field_atol = np.array([1e-12] * 3 + [1e-3] * 5)
+        for index, (base_sample, moved_sample) in enumerate(zip(base, row["fields"])):
+            # Large coordinate offsets introduce finite-precision cancellation in
+            # both independent implementations. Compare the TypeScript drift to
+            # the independently measured NumPy drift, with the propagated
+            # two-sample TS-vs-NumPy error budget (not an arbitrary wider limit).
+            base_reference, moved_reference = base_numpy[index], moved_numpy[index]
+            propagated_atol = 2.0 * field_atol + 1e-8 * (
+                np.abs(base_reference) + np.abs(moved_reference)
+            )
+            translation_errors.append(_assert_close(
+                _sample_vector(moved_sample) - _sample_vector(base_sample),
+                moved_reference - base_reference,
+                rtol=0.0, atol=propagated_atol,
+                label=f"{ts_case['id']} translation drift versus independent NumPy"
+            ))
+
+    scale_errors = []
+    for row in scales:
+        factor = float(row["factor"])
+        if float(row.get("displacementScale", float("nan"))) != factor:
+            raise ValueError(f"{ts_case['id']}: displacement scale metadata mismatch")
+        scaled_nodes, scaled_u = nodes * factor, u * factor
+        local = independent_element(scaled_nodes, MATERIAL, formulation, scaled_u)
+        numpy_errors[f"scale-{factor}"] = _numpy_sample_error_combined(
+            row["fields"], scaled_nodes, formulation, scaled_u
+        )
+        for base_sample, scaled_sample in zip(base, row["fields"]):
+            scale_errors.append(_assert_close(
+                _sample_vector(scaled_sample), _sample_vector(base_sample),
+                rtol=2e-8, atol=np.array([1e-12] * 3 + [1e-3] * 5), label=f"{ts_case['id']} scale invariance"
+            ))
+
+    negative = ts_case.get("negativeControl", {})
+    _require_samples(negative.get("fields"), f"{ts_case['id']}.negativeControl.fields")
+    mutation_detected = False
+    try:
+        for good, bad in zip(base, negative["fields"]):
+            _assert_close(_sample_vector(bad), _sample_vector(good), rtol=1e-8, atol=1e-12,
+                          label=f"{ts_case['id']} field negative control")
+    except ValueError:
+        mutation_detected = True
+    if not mutation_detected:
+        raise ValueError(f"{ts_case['id']}: deliberate recovered-field mutation was not detected")
+
+    max_numpy_error = max(numpy_errors.values())
+    if max_numpy_error > 1.0:
+        raise ValueError(f"{ts_case['id']}: TypeScript transformed fields disagree with independent NumPy")
+    return {
+        "numpySampleRelativeErrors": numpy_errors,
+        "maxRotationTensorToleranceRatio": max(rotation_tensor_errors),
+        "maxTranslationToleranceRatio": max(translation_errors),
+        "maxScaleToleranceRatio": max(scale_errors),
+        "fieldNegativeControlDetected": mutation_detected,
+        "passed": True,
+    }
+
+
+def evaluate_geometry(name: str, nodes: np.ndarray, ts_cases: dict[str, dict] | None = None) -> dict:
     cases = {}
     for formulation in ("plane-stress", "plane-strain"):
+        ts_case = None if ts_cases is None else ts_cases.get(formulation)
+        if ts_cases is not None and ts_case is None:
+            raise ValueError(f"{name}/{formulation}: missing TypeScript case")
+        if ts_case is not None and ts_case.get("formulation") != formulation:
+            raise ValueError(f"{name}/{formulation}: TypeScript formulation metadata mismatch")
         local = element_data(nodes, formulation)
         k_numpy = local["K"]
         k = k_numpy if ts_case is None else np.asarray(ts_case["stiffness"], dtype=float)
@@ -125,6 +336,7 @@ def evaluate_geometry(name: str, nodes: np.ndarray, ts_case: dict | None = None)
         positive_count = int(np.count_nonzero(normalized > positive_threshold))
         rbm_error = relative_residual(k, rigid_modes(nodes))
         numpy_matrix_error = relative_difference(k, k_numpy, floor=np.finfo(float).tiny)
+        field_validation = validate_transformed_fields(ts_case, nodes, formulation) if ts_case is not None else None
 
         rotation_results = []
         for degrees in ROTATION_ANGLES_DEGREES:
@@ -200,6 +412,7 @@ def evaluate_geometry(name: str, nodes: np.ndarray, ts_case: dict | None = None)
             "translationInvariance": all(row["passed"] for row in translation_results),
             "geometricScaleInvariance": all(row["passed"] for row in scale_results),
             "typescriptMatrixMatchesIndependentNumPy": numpy_matrix_error <= TOLERANCES["typescriptMatrixRelative"],
+            "typescriptTransformedFieldsVerified": None if field_validation is None else field_validation["passed"],
             "mutationDetected": mutated_rbm_error > TOLERANCES["mutationDetectionRelative"],
         }
         cases[formulation] = {
@@ -216,13 +429,14 @@ def evaluate_geometry(name: str, nodes: np.ndarray, ts_case: dict | None = None)
             "rotationCases": rotation_results,
             "translationCases": translation_results,
             "scaleCases": scale_results,
+            "typescriptTransformedFieldValidation": field_validation,
             "mutation": {
                 "perturbation": "K[0,0] multiplied by 1.01",
                 "mutatedRigidModeRelativeResidual": mutated_rbm_error,
                 "detectionThreshold": TOLERANCES["mutationDetectionRelative"],
             },
             "checks": checks,
-            "passed": all(checks.values()),
+            "passed": all(value is not False for value in checks.values()),
         }
     return {"geometry": name, "cases": cases, "passed": all(row["passed"] for row in cases.values())}
 
@@ -247,25 +461,41 @@ def build_report(typescript_cases: list[dict] | None = None) -> dict:
         }
         if set(ts_map) != expected_ids:
             raise ValueError("TypeScript stiffness cases are missing or unexpected")
+        expected_order = [
+            f"{TS_CASE_IDS[name]}-{formulation}"
+            for name in GEOMETRIES
+            for formulation in ("plane-stress", "plane-strain")
+        ]
+        if [case.get("id") for case in typescript_cases] != expected_order:
+            raise ValueError("TypeScript cases are reordered or do not match the required deterministic order")
         for case in ts_map.values():
+            base_matrix = np.asarray(case["stiffness"], dtype=float)
+            if base_matrix.shape != (8, 8) or not np.isfinite(base_matrix).all():
+                raise ValueError(f"TypeScript case {case['id']} stiffness must be finite and exactly 8x8")
             transformed = case.get("transformedStiffness")
             if not isinstance(transformed, dict) or any(
                 not isinstance(transformed.get(key), list) or len(transformed[key]) != count
                 for key, count in (("rotations", len(ROTATION_ANGLES_DEGREES)), ("translations", len(TRANSLATION_OFFSETS)), ("scales", len(GEOMETRY_SCALES)))
             ):
                 raise ValueError(f"TypeScript case {case['id']} must include every transformed stiffness matrix")
-            if not isinstance(case.get("negativeControl"), dict) or "stiffness" not in case["negativeControl"]:
-                raise ValueError(f"TypeScript case {case['id']} must include a mutated TypeScript stiffness matrix")
+            if not isinstance(case.get("negativeControl"), dict) or "stiffness" not in case["negativeControl"] or "fields" not in case["negativeControl"]:
+                raise ValueError(f"TypeScript case {case['id']} must include stiffness and recovered-field negative controls")
+            for key in ("D", "internalH", "couplingR"):
+                if key not in case or not finite_tree(case[key]):
+                    raise ValueError(f"TypeScript case {case['id']} has missing or non-finite {key}")
+            if not isinstance(case.get("displacement"), list) or len(case["displacement"]) != 8 or not finite_tree(case["displacement"]):
+                raise ValueError(f"TypeScript case {case['id']} displacement must contain eight finite values")
     results = []
     for name, nodes in GEOMETRIES.items():
-        cases = {}
-        for formulation in ("plane-stress", "plane-strain"):
-            ts_id = f"{TS_CASE_IDS[name]}-{formulation}"
-            if ts_map and ts_id not in ts_map:
-                raise ValueError(f"Missing TypeScript stiffness case: {ts_id}")
-            ts_case = ts_map.get(ts_id)
-            cases[formulation] = evaluate_geometry(name, nodes, ts_case)["cases"][formulation]
-        row = {"geometry": name, "cases": cases, "passed": all(case["passed"] for case in cases.values())}
+        ts_cases = None
+        if ts_map:
+            ts_cases = {}
+            for formulation in ("plane-stress", "plane-strain"):
+                ts_id = f"{TS_CASE_IDS[name]}-{formulation}"
+                if ts_id not in ts_map:
+                    raise ValueError(f"Missing TypeScript stiffness case: {ts_id}")
+                ts_cases[formulation] = ts_map[ts_id]
+        row = evaluate_geometry(name, nodes, ts_cases)
         results.append(row)
     return {
         "schemaVersion": 2,
@@ -282,7 +512,7 @@ def build_report(typescript_cases: list[dict] | None = None) -> dict:
             "baseStiffnessEigenanalysis": "typescript-exported matrices" if ts_map else "Python reference only",
             "rotationStiffnessAndEnergy": "typescript-exported transformed matrices" if ts_map else "Python reference only",
             "translationAndScaleStiffness": "typescript-exported transformed matrices" if ts_map else "Python reference only",
-            "translationAndScaleRecoveredFields": "Python reference only",
+            "translationAndScaleRecoveredFields": "TypeScript-exported transformed fields checked against independent NumPy" if ts_map else "Python reference only",
             "negativeControl": "mutation of TypeScript-exported matrix" if ts_map else "mutation of Python reference only",
         },
         "tolerances": TOLERANCES,

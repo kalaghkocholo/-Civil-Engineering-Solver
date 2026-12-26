@@ -1,0 +1,154 @@
+{
+  "schemaVersion": 1,
+  "title": "EAS5 Phase-I transformed-field validation",
+  "status": "passed",
+  "branch": "eas5-phase1-field-validation",
+  "testedCommit": "1fef9fad28b06a7fc3c0cfbb9f5ea7fd457c25d3",
+  "workflow": {
+    "runId": 51672191920,
+    "runNumber": 21,
+    "conclusion": "success",
+    "url": "https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/51672191920",
+    "artifactId": 17803905915
+  },
+  "coverage": {
+    "geometries": [
+      "affine",
+      "skew",
+      "distorted_convex"
+    ],
+    "formulations": [
+      "plane-stress",
+      "plane-strain"
+    ],
+    "formulationCaseCount": 6,
+    "naturalFieldSamplesPerCase": 9,
+    "rotationAnglesDegrees": [
+      17,
+      31,
+      67,
+      123
+    ],
+    "translationOffsets": [
+      [
+        1000000,
+        -2000000
+      ],
+      [
+        -3000000,
+        1500000
+      ]
+    ],
+    "coordinateScaleFactors": [
+      0.01,
+      100
+    ]
+  },
+  "checks": {
+    "allSixCasesPassed": true,
+    "typescriptExportedBaseAndTransformedMatrices": true,
+    "typescriptExportedBaseAndTransformedFields": true,
+    "strictShapeFiniteAndOrderingValidation": true,
+    "rotationTensorTransformIncludingEngineeringShear": true,
+    "translationAndScaleFieldChecks": true,
+    "planeStressPlaneStrainDistinction": true,
+    "stiffnessNegativeControlDetected": true,
+    "fieldNegativeControlDetectedInAllSixCases": true,
+    "pythonOnlyModeDoesNotClaimTypescriptEvidence": true
+  },
+  "tolerances": {
+    "numpyFieldComparison": {
+      "relative": 1e-8,
+      "strainAbsolute": 1e-12,
+      "stressAbsolute": 0.001
+    },
+    "rotationAndScale": {
+      "relative": 2e-8,
+      "strainAbsolute": 1e-12,
+      "stressAbsolute": 0.001
+    },
+    "translation": "Two-sample propagated absolute error budget based on fixed TS-vs-NumPy field tolerance plus independent NumPy drift; see verifier implementation.",
+    "rigidEigenvalueRelative": 1e-10,
+    "positiveEigenvalueRelative": 1e-10,
+    "rotationCovarianceRelativeFrobenius": 1e-10,
+    "rotationEnergyRelative": 1e-10,
+    "translationStiffnessRelative": 1e-8,
+    "translationFieldRelative": 1e-8,
+    "scaleStiffnessRelative": 1e-10,
+    "scaleFieldRelative": 1e-10,
+    "mutationDetectionRelative": 0.000001,
+    "typescriptMatrixRelative": 1e-10
+  },
+  "maxToleranceRatios": [
+    {
+      "geometry": "affine",
+      "formulation": "plane-stress",
+      "numpy": 4.3366826247998317e-7,
+      "rotation": 4.6157907243266274e-7,
+      "translation": 0,
+      "scale": 6.39571322168712e-8
+    },
+    {
+      "geometry": "affine",
+      "formulation": "plane-strain",
+      "numpy": 0.0000025793473130449783,
+      "rotation": 0.000001955603765846441,
+      "translation": 0,
+      "scale": 0.0000017487106518006965
+    },
+    {
+      "geometry": "skew",
+      "formulation": "plane-stress",
+      "numpy": 8.926908060088271e-7,
+      "rotation": 8.408055386660749e-7,
+      "translation": 5.976489293062778e-7,
+      "scale": 5.912798922280048e-7
+    },
+    {
+      "geometry": "skew",
+      "formulation": "plane-strain",
+      "numpy": 9.104116176565126e-7,
+      "rotation": 2.343957759604093e-7,
+      "translation": 2.2079607022670326e-7,
+      "scale": 4.170381540159242e-7
+    },
+    {
+      "geometry": "distorted_convex",
+      "formulation": "plane-stress",
+      "numpy": 0.00000421265343762211,
+      "rotation": 0.000003906663232964831,
+      "translation": 0.000001017966044538412,
+      "scale": 4.065671436624689e-7
+    },
+    {
+      "geometry": "distorted_convex",
+      "formulation": "plane-strain",
+      "numpy": 0.000007052303300937861,
+      "rotation": 0.000007573419346315361,
+      "translation": 6.821235309995328e-7,
+      "scale": 4.474921772288114e-7
+    }
+  ],
+  "tests": {
+    "exportVitest": "4 passed",
+    "focusedVitest": "2 files; 27 passed",
+    "pythonVerifierUnitTests": "4 passed",
+    "typescriptTypecheck": "passed",
+    "productionBuild": "passed",
+    "artifactUpload": "passed"
+  },
+  "warnings": [
+    "Node punycode deprecation warning",
+    "Vite chunk-size warning"
+  ],
+  "safety": {
+    "eas5RemainsExperimentalOptIn": true,
+    "standardQ4ProductionPathChanged": false,
+    "mainMerged": false,
+    "prCreated": true,
+    "prNumber": 6,
+    "prUrl": "https://github.com/kalaghkocholo/-Civil-Engineering-Solver/pull/6",
+    "prBase": "eas5-phase1-validation-gap-fixes",
+    "prMerged": false
+  }
+}

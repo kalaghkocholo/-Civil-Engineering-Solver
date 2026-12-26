@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "status": "PASS",
+  "qualification": "Independent CalculiX CPS8 versus Civil Q8 cross-engine verification for the declared Cook fixture; not a direct EAS5 implementation.",
+  "calculixVersion": "CalculiX Version 2.21, Copyright(C) 1998-2023 Guido Dhondt",
+  "element": "CPS8 plane-stress element; CalculiX section/through-thickness realization recorded in solver output",
+  "fixtureSha256": "71f194dda172cef6f23311e8e6070ea5290b2f08c3f6937468a24061f0a98b9c",
+  "inputDeckSha256": "6b9745c73153ea47e401d0342c1331b0b8c62fcb529848b14487854fa98a872f",
+  "mesh": { "nodes": 481, "elements": 144, "gaussPoints": 1296 },
+  "fieldComparisons": {
+    "displacement": {
+      "relativeL2": 0.00015306260775794277,
+      "maximumNodalVectorDifference": 0.009778034945321158,
+      "maximumNodalVectorDifferenceRelativeToMaximumReference": 0.00031287713627769267,
+      "maximumReferenceNodalVectorMagnitude": 31.251995788668648
+    },
+    "interiorStress": {
+      "relativeL2": 0.0015620111726343607,
+      "maximumAbsoluteComponentDifference": 0.0020623751765747843,
+      "maximumReferenceComponentMagnitude": 0.2049211191933544,
+      "maximumAbsoluteDifferenceRelativeToMaximumReference": 0.010064239277498867
+    },
+    "interiorStrain": {
+      "relativeL2": 0.0007019269578229311,
+      "maximumAbsoluteComponentDifference": 0.0012957249414495553,
+      "maximumReferenceComponentMagnitude": 0.33351852174681884,
+      "maximumAbsoluteDifferenceRelativeToMaximumReference": 0.0038850164442536367
+    }
+  },
+  "comparisons": {
+    "count": 3,
+    "maximumNormalizedDifference": 0.09999846515076904,
+    "maximumPhysicalGaussMappingError": 0.000006006757827578629,
+    "interiorStressGaussPoints": 864,
+    "excludedBoundaryElementColumns": 2,
+    "interiorStressXRange": [8.0, 40.0],
+    "maximumMidplaneSzzToInPlaneStressRatioAllDomain": 0.09367276102975054,
+    "maximumMidplaneSzzToInPlaneStressRatioInterior": 0.022184213781686005,
+    "tolerances": {
+      "physicalGaussPointIdentityAbsolute": 0.00001,
+      "displacementField": {
+        "relativeL2": 0.005,
+        "maximumNodalVectorDifferenceRelativeToMaximumReference": 0.0005
+      },
+      "interiorStressField": { "relativeL2": 0.03 },
+      "interiorStrainField": { "relativeL2": 0.02 },
+      "globalReactionResultants": { "absolute": 1e-7, "relative": 1e-5 },
+      "globalReactionMoment": { "absolute": 1e-5, "relative": 1e-5 }
+    }
+  },
+  "equilibrium": {
+    "appliedForce": [0.0, 1.0000000000000002],
+    "calculixSummedSupportReaction": [1.0000000025961464e-8, -0.999999973],
+    "civilQ8SummedSupportReaction": [1.535108845596156e-13, -0.999999999999828],
+    "appliedMoment": 48.0,
+    "calculixSupportReactionMoment": -48.000000125,
+    "civilQ8SupportReactionMoment": -48.00000000000206,
+    "aggregateTotalForceResidual": [-2.344648e-15, 8.552187e-16],
+    "relativeForceImbalance": 2.4957510430196532e-15,
+    "momentResidual": -1.2499999968440534e-7,
+    "momentTolerance": 4.8000000000000015e-5
+  },
+  "literatureTarget": {
+    "tipUyReference": 23.9642,
+    "civilQ8TipUy": 23.918702020930432,
+    "relativeDifference": 0.0018985811781561468,
+    "isExactAnalyticalSolution": false
+  },
+  "limitations": [
+    "CPS8/C3D20 cross-engine comparison is not a direct external EAS5 implementation.",
+    "The literature tip displacement is a numerical reference, not an analytical exact solution.",
+    "Stress and strain comparisons exclude two element columns near each vertical boundary; all nodal displacements and global force/moment resultants are still compared over the complete model.",
+    "CalculiX tensor shear strain E12 is multiplied by two before comparison with engineering gammaXY.",
+    "No experimental validation or universal EAS5 qualification is claimed."
+  ]
+}
