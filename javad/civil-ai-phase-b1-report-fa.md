@@ -7,7 +7,7 @@
 - وضعیت PR هنگام شروع: باز و Draft؛ head برابر `ebb2a38d34d0f201b986ea1ea8d6a7f38466aebf` و base برابر `main`؛ CI به نام `verify` موفق؛ Vercel preview موفق؛ وضعیت ادغام `CLEAN`.
 - شاخهٔ فاز B1: `civil-ai-chat-ui-phase-b1`، بر پایهٔ دقیق head شاخهٔ PR #15.
 - PR فاز B1: [Draft PR #16](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/pull/16)، باز و ادغام‌نشده.
-- SHA نهایی پیاده‌سازی: پس از اجرای کامل آزمون‌های commit فعلی ثبت می‌شود. شاخه از fork احرازشدهٔ `jsakhaei61/-Civil-Engineering-Solver` به مخزن اصلی PR می‌فرستد؛ base همان شاخهٔ PR #15 است.
+- SHA نهایی پیاده‌سازی: `adf9596f0778970cf61875fbadfc094ab180a00a`. شاخه از fork احرازشدهٔ `jsakhaei61/-Civil-Engineering-Solver` به مخزن اصلی PR می‌فرستد؛ base همان شاخهٔ PR #15 است.
 
 ## فایل‌های تغییرکرده و دلیل
 
@@ -39,7 +39,7 @@
 ## آزمون‌ها و ساخت
 
 - آزمون‌های متمرکز: 7 فایل و 27 آزمون موفق، شامل render سمت سرور برای empty/loading/unavailable/error/cancel، متن مختلط فارسی/فرمول، consent، timeout، لغو، revision guard، AI context و جهت RTL/LTR.
-- Vitest کامل: اجرای آخر پیش از اضافه‌شدن آزمون `.test.ts` جدید، 156 فایل موفق، 11 فایل skipped و 1,089 آزمون موفق، 11 آزمون skipped بود. اجرای نهایی کامل برای commit فعلی در حال انجام است و پس از پایان ثبت می‌شود.
+- Vitest کامل روی SHA `adf9596f0778970cf61875fbadfc094ab180a00a`: 157 فایل موفق، 11 فایل skipped؛ 1,092 آزمون موفق و 11 آزمون skipped. مدت اجرا 359.61 ثانیه بود.
 - TypeScript: `npm run typecheck` موفق پس از آخرین اصلاح رابط.
 - Production Vite build: `npm run build` موفق؛ 2,329 ماژول تبدیل شدند. هشدار موجود دربارهٔ chunkهای بیش از 500 kB باقی است.
 - فرمان کامل build تنظیم‌شده برای Vercel (`npm run build:rust-q4-wasm && npm run build`): در محیط محلی متوقف شد، چون Rustup/Cargo نصب نیست؛ اسکریپت مخزن می‌گوید Vercel این ابزارها را bootstrap می‌کند. Vercel status در PR #16 به صفحهٔ authorization تیم هدایت شد و با state `FAILURE` برگشت؛ preview URL قابل دسترسی نبود، بنابراین build/deployment و route API در Vercel تأیید نشده‌اند.
