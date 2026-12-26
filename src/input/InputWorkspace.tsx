@@ -18,6 +18,7 @@ import {
   type InputWorkspaceDocument,
 } from "./schema";
 import { inspectInputStorage, saveInputWorkspaceAny } from "./storage";
+import CivilChatPanel from "../ai/CivilChatPanel";
 import { createInputWorkspacePendingSaveFlusher, createInputWorkspacePersistence } from "./editor-persistence";
 import { canAcquireInputWorkspaceTransition, createInputWorkspaceTransitionLock } from "./editor-transition-lock";
 import { runInputWorkspaceFirstV2Action, type RunFirstV2ActionOptions } from "./first-v2-action";
@@ -3457,6 +3458,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady, onCanvasA
       )}
 
       <StorageStatusPanel activeWorkspaceId={document?.metadata.id ?? null} onSelectWorkspace={selectStoredWorkspace} />
+      <CivilChatPanel controller={canvasAIController} />
       {backupMessage && <p className="input-storage-message" role="status">{backupMessage}</p>}
 
       <div className="input-bottom-note">
