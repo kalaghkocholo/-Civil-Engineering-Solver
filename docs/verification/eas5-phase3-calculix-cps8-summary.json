@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "status": "PASS",
+  "workflowRunId": 51679643385,
+  "workflowCommit": "7cd26c260d77098c27d96f664f536639e506df80",
+  "calculixVersion": "2.21",
+  "benchmark": "NAFEMS P07 Volume 1 IC3",
+  "element": "CPS8 full-integration 8-node plane-stress element (expanded internally to C3D20)",
+  "mesh": {
+    "nodes": 833,
+    "elements": 256,
+    "q8GaussPoints": 2304
+  },
+  "comparisons": {
+    "count": 10309,
+    "maximumNormalizedDifference": 0.6838573325236443,
+    "maximumPhysicalGaussMappingErrorM": 6.465465764022159e-7,
+    "strainGaussPoints": 1440,
+    "interiorStressGaussPoints": 1440,
+    "interiorStressXRangeM": [
+      0.75,
+      3.25
+    ],
+    "excludedBoundaryElementColumns": 3,
+    "maximumMidplaneSzzToInPlaneStressRatio": 0.04504147931686849,
+    "fields": [
+      "all nodal displacements",
+      "global support reaction force and moment resultants (not nodewise)",
+      "interior-only mid-plane 3x3 Gauss strains (E12 converted to engineering gamma)",
+      "interior-only mid-plane 3x3 Gauss in-plane stresses"
+    ]
+  },
+  "equilibrium": {
+    "appliedForceN": [
+      0,
+      -19999999.999999996
+    ],
+    "calculixSummedSupportReactionN": [
+      -3.871875e-8,
+      19999999.3
+    ],
+    "civilQ8SummedSupportReactionN": [
+      5.166366463527083e-7,
+      19999999.99999834
+    ],
+    "calculixSupportReactionMomentNm": 79999998.92500009,
+    "civilQ8SupportReactionMomentNm": 79999999.99999289,
+    "aggregateTotalForceResidualN": [
+      1.727428e-8,
+      2.415618e-9
+    ],
+    "relativeForceImbalance": 8.721180537064981e-16,
+    "momentOutputToleranceNm": 7.999999999999998,
+    "momentResidualNm": -1.0749998986721039
+  },
+  "eas5NafemsIc3": [
+    {
+      "divisions": 16,
+      "directPointShearMPa": -31.797239334304166,
+      "directPointErrorPercent": 18.205350685145607,
+      "relativeForceImbalance": 5.831020698864889e-14,
+      "reducedSystemResidual": 2.3509385803817926e-13
+    },
+    {
+      "divisions": 32,
+      "directPointShearMPa": -29.5186428216022,
+      "directPointErrorPercent": 9.734731678818592,
+      "relativeForceImbalance": 9.513729247380266e-12,
+      "reducedSystemResidual": 8.60862863569766e-11
+    },
+    {
+      "divisions": 64,
+      "directPointShearMPa": -28.231173011864712,
+      "directPointErrorPercent": 4.948598557117894,
+      "relativeForceImbalance": 7.890107739309772e-12,
+      "reducedSystemResidual": 5.787611935548093e-11
+    }
+  ],
+  "limitations": [
+    "The CPS8 cross-engine comparison verifies the independent Q8/CPS8 reference implementation, not a direct external implementation of EAS5.",
+    "CPS8 is internally expanded to C3D20; measured mid-plane SZZ is not identically zero. Stress and strain equivalence are therefore restricted to interior columns and do not qualify boundary stress recovery.",
+    "CPS8 nodal reaction distribution differs from native Q8 at individual support nodes; only global support force and moment resultants are compared.",
+    "CalculiX E12 is tensor shear strain; it is multiplied by two before comparison with Civil's engineering gammaXY.",
+    "EAS5 is assessed against the P07 IC3 published point-stress target; Q8/CPS8 cross-engine evidence validates the shared fixture and response but is not used as a boundary-point stress reference.",
+    "The B point is on a fully fixed boundary; EAS5 one-sided physical-point stresses and the two-sided average remain explicitly reported by the TypeScript benchmark.",
+    "No experimental validation or universal EAS5 qualification is claimed."
+  ],
+  "artifactId": 17805828223
+}
