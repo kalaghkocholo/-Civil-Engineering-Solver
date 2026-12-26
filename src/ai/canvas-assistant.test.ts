@@ -62,7 +62,7 @@ describe("Civil AI canvas bridge", () => {
     const canvas = controller(() => document);
     const complete = vi.fn(async (request: CivilAIProviderRequest) => ({
       intent: "explain", answer: "The current canvas has one stroke.", confidence: 1,
-      clarificationQuestions: [], evidenceReferences: ["input:beam-1"], proposedActions: [],
+      clarificationQuestions: [], evidenceReferences: ["input-stroke:beam-1"], proposedActions: [],
     }));
     const result = await askCivilAIFromCanvas({
       controller: canvas.value, provider: provider(complete), consent, userMessage: "Explain this drawing.",
@@ -86,7 +86,7 @@ describe("Civil AI canvas bridge", () => {
     current = workspace("revision-2");
     release({
       intent: "explain", answer: "Old revision.", confidence: 1,
-      clarificationQuestions: [], evidenceReferences: ["input:beam-1"], proposedActions: [],
+      clarificationQuestions: [], evidenceReferences: ["input-stroke:beam-1"], proposedActions: [],
     });
     const result = await pending;
     expect(result.status).toBe("stale");
