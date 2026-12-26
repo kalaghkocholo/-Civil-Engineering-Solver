@@ -7,6 +7,7 @@ import type { Model, Node2D, TrussMember2D, NodalLoad2D, NodalSupport2D } from "
 import { createProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
 import { listProjectsLocally, loadProjectLocally, saveProjectLocally } from "./project-storage";
 import EngineeringReport from "./EngineeringReport";
+import type { InputWorkspaceCanvasAIController } from "./input/InputWorkspace";
 
 // The truss workspace and the application shell stay in the entry chunk. Every other
 // workspace is loaded only when the user opens it, which keeps the first load small on phones.
@@ -73,6 +74,7 @@ function App() {
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [activeProjectCreatedAt, setActiveProjectCreatedAt] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState<"truss" | "continuum" | "q4" | "q8" | "integral" | "s235" | "input">("truss");
+  const [canvasAIController, setCanvasAIController] = useState<InputWorkspaceCanvasAIController | null>(null);
   const [savedProjects, setSavedProjects] = useState<Awaited<ReturnType<typeof listProjectsLocally>>>([]);
   const [savedProjectSelection, setSavedProjectSelection] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
@@ -237,7 +239,7 @@ function App() {
     }
   }
 
-  if (workspace === "input") return <LazyWorkspace><InputWorkspace onBack={() => setWorkspace("truss")} /></LazyWorkspace>;
+  if (workspace === "input") return <LazyWorkspace><div data-civil-ai-canvas-ready={canvasAIController ? "true" : "false"}><InputWorkspace onBack={() => { setCanvasAIController(null); setWorkspace("truss"); }} onCanvasAIReady={setCanvasAIController} /></div></LazyWorkspace>;
   if (workspace === "continuum") return <LazyWorkspace><PlaneStressWorkspace onBack={() => setWorkspace("truss")} /></LazyWorkspace>;
   if (workspace === "q4") return <LazyWorkspace><PlaneStressQ4Workspace onBack={() => setWorkspace("continuum")} /></LazyWorkspace>;
   if (workspace === "q8") return <LazyWorkspace><PlaneStressQ8Workspace onBack={() => setWorkspace("q4")} /></LazyWorkspace>;
