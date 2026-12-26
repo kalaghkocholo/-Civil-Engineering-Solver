@@ -20,9 +20,9 @@
 3. **Phase III — مقایسهٔ مستقل و CalculiX:** workflowها، تست‌ها، گزارش‌ها و اسکریپت‌های اجرای cross-engine برای EAS5/CPS8 و Cook membrane/CPS8.
 4. **Phase III — ممیزی مهندسی و قرارداد Cook:** گزارش‌های ممیزی قرارداد فیزیکی، پروتکل اجرا، خلاصهٔ نتایج و کنترل‌های بار/هندسه.
 5. **Phase IV — MacNeal trapezoid:** سند وظیفهٔ qualification با تفکیک منبع MacNeal از مقالهٔ Hamadi؛ سند عمداً benchmark contract را تعریف می‌کند و ادعای قبولی EAS5 یا مقدار مرجع تأییدنشده نمی‌کند.
-6. **EAS5 verification gate hardening:** workflow کامل‌تر برای اجرای آزمون‌های مرجع و شواهد مستقل در push/PR.
+6. **EAS5 verification gate hardening:** شاخه بررسی شد؛ تغییرات مرتبط آن در main موجود یا با نسخهٔ جدیدتر Phase IV پوشش داده شده بود. workflow موجود main حفظ شد، چون علاوه بر gateها، اجرای verifier مستقل Phase I را نیز داشت.
 
-## فهرست ۳۴ مسیر واردشده
+## فهرست ۳۳ مسیر کد و مدرک واردشده
 
 ### از شاخهٔ EAS5 Phase IV (۲۰ مسیر)
 
@@ -63,9 +63,9 @@
 - `verification/calculix/cook-cps8/run_calculix_cook_cps8.py`
 - `verification/calculix/eas5-cps8/run_calculix_cps8_ic3.py`
 
-### از شاخهٔ hardening (۱ مسیر)
+### بررسی شاخهٔ hardening
 
-- `.github/workflows/q4-locking-evidence.yml`
+فایل `.github/workflows/q4-locking-evidence.yml` به‌صورت نسخهٔ شاخه جایگزین نشد؛ نسخهٔ موجود در main کامل‌تر بود و مرحلهٔ اجرای `verify_eas5_independent_validation.py` را نیز داشت. نسخهٔ main حفظ شد تا آن مرحله از دست نرود.
 
 ## شاخه‌های دیگر
 
@@ -91,4 +91,4 @@
 
 ## نتیجه
 
-۳۴ مسیر غایب از `main` مقصد به همراه این گزارش، در یک commit واحد روی همان `main` جمع‌آوری شدند. این commit یک انتقال جامع از کارهای ثبت‌شدهٔ قابل‌مشاهده در شاخه‌های GitHub است؛ تغییرات محلیِ commit‌نشده در Codespace دوست، از راه GitHub قابل مشاهده نبودند و در این انتقال ادعا نمی‌شود.
+۳۳ مسیر کد/مدرک غایب از `main` مقصد به همراه این گزارش، در یک commit انتقال جمع‌آوری شدند. یک commit کوچک بعدی نیز workflow موجود را از نظر از دست نرفتن verifier مستقل بازگرداند؛ در وضعیت نهایی محتوای آن workflow همان نسخهٔ کامل قبلی main است. این commit یک انتقال جامع از کارهای ثبت‌شدهٔ قابل‌مشاهده در شاخه‌های GitHub است؛ تغییرات محلیِ commit‌نشده در Codespace دوست، از راه GitHub قابل مشاهده نبودند و در این انتقال ادعا نمی‌شود.
