@@ -137,7 +137,7 @@ describe("Civil AI canvas bridge", () => {
     current = workspace("revision-2");
     const result = applyCivilCanvasTarget({
       controller: canvas.value, target, expectedWorkspaceId: "workspace-1",
-      expectedRevisionId: "revision-1", action: "highlight",
+      expectedRevisionId: "revision-1", action: "highlight", userApproved: true,
     });
     expect(result.status).toBe("stale-target");
     expect(canvas.applied).toEqual([]);
