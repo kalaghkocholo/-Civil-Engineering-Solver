@@ -4,7 +4,8 @@ import type { InputWorkspaceCanvasAIController } from "../input/InputWorkspace";
 import { isCanvasChatRevisionCurrent } from "./canvas-chat-session";
 import "./civil-chat.css";
 
-type ChatMessage = { role: "user" | "assistant"; content: string; workspaceId: string; revisionId: string };
+export type ChatMessage = { role: "user" | "assistant"; content: string; workspaceId: string; revisionId: string };
+export type CivilChatState = "idle" | "loading" | "cancelled" | "error" | "unavailable";
 type GatewayError = { ok?: false; error?: { code?: string; message?: string } };
 const MAX_MESSAGE_LENGTH = 12_000;
 
@@ -19,7 +20,7 @@ export default function CivilChatPanel({ controller }: { controller: InputWorksp
   const key = workspaceId && revisionId ? storageKey(workspaceId, revisionId) : null;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
-  const [state, setState] = useState<"idle" | "loading" | "cancelled" | "error" | "unavailable">("idle");
+  const [state, setState] = useState<CivilChatState>("idle");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const activeMessages = messages.filter(item => item.workspaceId === workspaceId && item.revisionId === revisionId);
@@ -119,17 +120,7 @@ export default function CivilChatPanel({ controller }: { controller: InputWorksp
       </span>
     </div>
     <p className="civil-chat-privacy">در این مرحله مدل هوش مصنوعی متصل نیست. فایل، تصویر، ترسیم و اطلاعات پروژه ارسال نمی‌شود؛ پاسخ ساختگی تولید نخواهد شد. / No AI model is connected in this phase. Project files, drawings and images are never sent; no answer is simulated.</p>
-    <div className="civil-chat-log" aria-live="polite" aria-relevant="additions text">
-      {activeMessages.length === 0 && <p className="civil-chat-empty">پرسش خود را بنویسید. وضعیت نبود ارائه‌دهنده به‌روشنی اعلام می‌شود. / Enter a question. Provider availability is reported clearly.</p>}
-      {activeMessages.map((item, index) => <article className={`civil-chat-message ${item.role}`} key={`${item.revisionId}-${index}`}>
-        <span>{item.role === "user" ? "شما / You" : "دستیار / Assistant"}</span>
-        <p dir="auto" style={{ unicodeBidi: "plaintext" }}>{item.content}</p>
-      </article>)}
-      {state === "loading" && <p className="civil-chat-loading" role="status">در حال بررسی وضعیت درگاه… / Checking gateway status…</p>}
-      {notice && <p className="civil-chat-notice" role="status" dir="auto">{notice}</p>}
-      {error && <p className="civil-chat-error" role="alert" dir="auto">{error}</p>}
-      {state === "cancelled" && <p className="civil-chat-notice" role="status">درخواست لغو شد. / Request cancelled.</p>}
-    </div>
+    <CivilChatTranscript messages={activeMessages} state={state} notice={notice} error={error} />
     <form className="civil-chat-form" onSubmit={send}>
       <label htmlFor="civil-chat-input">پیام شما / Your message</label>
       <textarea id="civil-chat-input" dir="auto" style={{ unicodeBidi: "plaintext" }} value={draft} maxLength={MAX_MESSAGE_LENGTH}
@@ -141,4 +132,24 @@ export default function CivilChatPanel({ controller }: { controller: InputWorksp
       </div>
     </form>
   </section>;
+}
+
+
+export function CivilChatTranscript({ messages, state, notice, error }: {
+  messages: readonly ChatMessage[];
+  state: CivilChatState;
+  notice: string;
+  error: string;
+}) {
+  return <div className="civil-chat-log" aria-live="polite" aria-relevant="additions text">
+    {messages.length === 0 && <p className="civil-chat-empty">پرسش خود را بنویسید. وضعیت نبود ارائه‌دهنده به‌روشنی اعلام می‌شود. / Enter a question. Provider availability is reported clearly.</p>}
+    {messages.map((item, index) => <article className={`civil-chat-message ${item.role}`} key={`${item.revisionId}-${index}`}>
+      <span>{item.role === "user" ? "شما / You" : "دستیار / Assistant"}</span>
+      <p dir="auto" style={{ unicodeBidi: "plaintext" }}>{item.content}</p>
+    </article>)}
+    {state === "loading" && <p className="civil-chat-loading" role="status">در حال بررسی وضعیت درگاه… / Checking gateway status…</p>}
+    {notice && <p className="civil-chat-notice" role="status" dir="auto">{notice}</p>}
+    {error && <p className="civil-chat-error" role="alert" dir="auto">{error}</p>}
+    {state === "cancelled" && <p className="civil-chat-notice" role="status">درخواست لغو شد. / Request cancelled.</p>}
+  </div>;
 }
