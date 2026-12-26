@@ -60,7 +60,7 @@ describe("Civil AI canvas bridge", () => {
   it("binds a request to the current canvas workspace and revision", async () => {
     const document = workspace();
     const canvas = controller(() => document);
-    const complete = vi.fn(async (request: CivilAIProviderRequest) => ({
+    const complete = vi.fn(async (_request: CivilAIProviderRequest) => ({
       intent: "explain", answer: "The current canvas has one stroke.", confidence: 1,
       clarificationQuestions: [], evidenceReferences: ["input-stroke:beam-1"], proposedActions: [],
     }));
