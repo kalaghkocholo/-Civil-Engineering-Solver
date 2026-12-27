@@ -4,7 +4,7 @@ export type EngineeringCapability = {
   id: string; version: number; label: string; idealization: "axial-network" | "two-dimensional-continuum";
   formulations: readonly string[]; requiredModelFields: readonly ("geometry" | "material" | "loads" | "constraints")[];
   limitations: readonly string[];
-  solverAdapters: readonly { id: string; maturity: "experimental" | "case-bounded"; formulations: readonly string[]; numericalSolvers: readonly string[] }[];
+  solverAdapters: readonly { id: string; maturity: "experimental" | "case-bounded" | "production"; formulations: readonly string[]; numericalSolvers: readonly string[] }[];
   validateModel(model: EngineeringModelDocument): readonly string[];
 };
 export class EngineeringCapabilityRegistry {
@@ -45,7 +45,7 @@ export function createBuiltInCapabilityRegistry() { const r = new EngineeringCap
   r.register(cap("cst-2d", "Two-dimensional continuum using triangular elements", "two-dimensional-continuum", "cst-triangle-2d", ["plane-stress", "plane-strain"], continuum, ["CST has constant element strain; no mixed or B-bar CST formulation."]));
   r.register(cap("q4-2d", "Two-dimensional continuum using four-corner elements", "two-dimensional-continuum", "q4-quad-2d", ["plane-stress", "plane-strain", "standard", "pian-sumihara", "eas5"], [...continuum, { id: "rust-faer-q4", maturity: "experimental", formulations: ["plane-stress", "standard"], numericalSolvers: ["sparse-direct-lu"] }], ["Rust/WASM Q4 remains experimental and limited to plane-stress standard formulation."]));
   r.register(cap("q8-2d", "Two-dimensional continuum using corner and edge points", "two-dimensional-continuum", "q8-quad-2d", ["plane-stress", "plane-strain"], [{ id: "typescript-continuum", maturity: "experimental", formulations: ["plane-stress", "plane-strain"], numericalSolvers: ["sparse-direct"] }], ["Experimental implementation; requires Q8 ordered connectivity."])); return r; }
-export type SolverCompatibility = { accepted: boolean; reasons: string[]; adapterId: string; maturity?: "experimental" | "case-bounded" };
+export type SolverCompatibility = { accepted: boolean; reasons: string[]; adapterId: string; maturity?: "experimental" | "case-bounded" | "production" };
 export function assessSolverCompatibility(model: EngineeringModelDocument, capability: EngineeringCapability, adapterId: string, formulation: string, numericalSolver: string): SolverCompatibility {
   const adapter = capability.solverAdapters.find(a => a.id === adapterId); const reasons: string[] = [];
   if (model.analysis.capabilityId !== capability.id || model.analysis.capabilityVersion !== capability.version) reasons.push("model-capability-mismatch");
