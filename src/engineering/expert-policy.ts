@@ -315,13 +315,6 @@ export function createBuiltInCivilExpertPolicyRegistry(
     },
     "Which registered numerical algorithm is qualified for this model?",
   );
-  registerMappedFactRule(
-    "execution-engine-from-qualified-route",
-    "execution-engine",
-    "execution-engine",
-    {},
-    "Which exact execution engine has a matching qualification record?",
-  );
   // Engine identifiers are registry-defined, so accept any explicit non-empty ID.
   registry.register({
     id: "execution-engine-explicit-id",
