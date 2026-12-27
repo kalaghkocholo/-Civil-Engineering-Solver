@@ -278,7 +278,8 @@ export function validateAnalysisDossier(value: unknown): string[] {
     || value.schemaVersion !== ANALYSIS_DOSSIER_SCHEMA_VERSION) return ["unsupported-dossier-format"];
   if (!nonEmpty(value.dossierId) || !nonEmpty(value.projectId) || !validDate(value.createdAt)) errors.push("invalid-dossier-metadata");
   if (!Array.isArray(value.events) || !Array.isArray(value.scenarios)) return [...errors, "invalid-dossier-collections"];
-  if (!Number.isSafeInteger(value.headSequence) || (value.headSequence as number) !== value.events.length) errors.push("invalid-dossier-head-sequence");
+  const events = value.events as unknown[];
+  if (!Number.isSafeInteger(value.headSequence) || (value.headSequence as number) !== events.length) errors.push("invalid-dossier-head-sequence");
   const eventIds = new Set<string>();
   const allowedEventKinds: readonly string[] = [
     "source-attached", "evidence-recorded", "fact-proposed", "fact-confirmed",
@@ -304,7 +305,7 @@ export function validateAnalysisDossier(value: unknown): string[] {
     }
     const payloadError = validateExecutionEventPayload(raw.kind as DossierEventKind, raw.payload as DossierJson);
     if (payloadError) errors.push(payloadError);
-    const referenceError = validateExecutionEventReferences(value.events.slice(0, index), raw as unknown as DossierEvent);
+    const referenceError = validateExecutionEventReferences(events.slice(0, index), raw as unknown as DossierEvent);
     if (referenceError) errors.push(referenceError);
     previous = nonEmpty(raw.eventId) ? raw.eventId : previous;
   });
@@ -319,7 +320,7 @@ export function validateAnalysisDossier(value: unknown): string[] {
       continue;
     }
     scenarios.add(raw.scenarioId);
-    const forkIndex = value.events.findIndex(event => isRecord(event) && event.eventId === raw.forkedFromEventId);
+    const forkIndex = events.findIndex(event => isRecord(event) && event.eventId === raw.forkedFromEventId);
     const createdIndex = value.events.findIndex(event => isRecord(event) && event.kind === "scenario-created"
       && isRecord(event.payload) && event.payload.scenarioId === raw.scenarioId);
     const creationEvent = createdIndex >= 0 ? value.events[createdIndex] : null;
@@ -341,7 +342,7 @@ export function validateAnalysisDossier(value: unknown): string[] {
       if (scenario && raw.sourceRevisionId === scenario.baseRevisionId) errors.push("scenario-event-reuses-base-revision");
       if (!scenarios.has(String(raw.scenarioId))) {
       // Scenario creation is recorded before scenario-local events.
-      const created = value.events.some(event => isRecord(event) && event.kind === "scenario-created"
+      const created = events.some(event => isRecord(event) && event.kind === "scenario-created"
         && isRecord(event.payload) && event.payload.scenarioId === raw.scenarioId);
       if (!created) errors.push("event-references-unknown-scenario");
       }
