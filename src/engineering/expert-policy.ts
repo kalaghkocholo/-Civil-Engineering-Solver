@@ -86,8 +86,9 @@ const LAYERS: readonly CivilDecisionLayer[] = [
 const nonEmpty = (value: unknown): value is string =>
   typeof value === "string" && value.trim().length > 0;
 
+const compareText = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 const uniqueSorted = (values: readonly string[]) =>
-  [...new Set(values)].sort((a, b) => a.localeCompare(b));
+  [...new Set(values)].sort(compareText);
 
 export class CivilExpertPolicyRegistry {
   private readonly rules = new Map<string, CivilExpertPolicyRule>();
@@ -110,7 +111,7 @@ export class CivilExpertPolicyRegistry {
   list(layer?: CivilDecisionLayer): readonly CivilExpertPolicyRule[] {
     return [...this.rules.values()]
       .filter(rule => layer === undefined || rule.layer === layer)
-      .sort((a, b) => b.priority - a.priority || a.id.localeCompare(b.id) || a.version - b.version);
+      .sort((a, b) => b.priority - a.priority || compareText(a.id, b.id) || a.version - b.version);
   }
 }
 
@@ -147,6 +148,11 @@ export function evaluateCivilExpertPolicy(options: {
   for (const fact of facts) {
     if (!nonEmpty(fact.id) || !nonEmpty(fact.kind) || !nonEmpty(fact.sourceRevisionId)
       || !nonEmpty(fact.sourceRef) || !["string", "number", "boolean"].includes(typeof fact.value)
+      || !["observed", "inferred", "confirmed", "rejected", "conflicted"].includes(fact.epistemicStatus)
+      || (fact.unit !== undefined && typeof fact.unit !== "string")
+      || (fact.negated !== undefined && typeof fact.negated !== "boolean")
+      || (fact.quoted !== undefined && typeof fact.quoted !== "boolean")
+      || (fact.historical !== undefined && typeof fact.historical !== "boolean")
       || (typeof fact.value === "number" && !Number.isFinite(fact.value))) {
       errors.push("malformed-engineering-evidence");
       continue;
