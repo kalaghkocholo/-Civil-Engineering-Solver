@@ -278,7 +278,7 @@ export function validateRecognitionResultSet(
           && !["user", "deterministic-rule", "expert-review"].includes(String(assessment.reviewedBy)))
         || (assessment.rationale !== undefined && typeof assessment.rationale !== "string")
         || (assessment.state === "confirmed" && (!validDate(assessment.reviewedAt)
-          || !["user", "deterministic-rule", "expert-review"].includes(String(assessment.reviewedBy)))) {
+          || !["user", "deterministic-rule", "expert-review"].includes(String(assessment.reviewedBy))))) {
         add("INVALID_SEMANTIC_ASSESSMENT", "Semantic assessment is malformed or lacks reviewer provenance.", id);
       }
     }

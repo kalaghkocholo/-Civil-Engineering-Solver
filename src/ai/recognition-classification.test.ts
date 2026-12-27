@@ -7,13 +7,6 @@ import { deriveEngineeringFactsFromRecognition } from "./recognition-classificat
 const base = (id: string, kind: RecognitionHypothesis["kind"], value: RecognitionValue,
   reviewState: RecognitionHypothesis["reviewState"] = "confirmed"): RecognitionHypothesis => ({
   id, kind, value, confidence: 1, confidenceCalibration: "uncalibrated", reviewState,
-  semanticAssessment: {
-    state: "confirmed",
-    meaning: "Reviewed engineering meaning",
-    relatedEntityIds: [],
-    reviewedAt: "2026-12-23T12:01:00.000Z",
-    reviewedBy: "user",
-  },
   evidence: [{ kind: "canvas-item", itemId: "source-" + id }],
   createdAt: "2026-12-23T12:00:00.000Z",
 });
@@ -50,35 +43,6 @@ describe("explicit recognition to engineering classification", () => {
 
   it("does not use unconfirmed visual or text hypotheses", () => {
     expect(deriveEngineeringFactsFromRecognition([hypothesis("h3", "2D truss", "needs_review")])).toEqual([]);
-  });
-
-  it("does not promote recognition confirmation into engineering-semantic confirmation", () => {
-    const item = hypothesis("semantic-pending", "2D truss");
-    item.semanticAssessment = {
-      state: "candidate",
-      meaning: "Possibly a two-dimensional truss",
-      relatedEntityIds: [],
-    };
-    expect(deriveEngineeringFactsFromRecognition([item])).toEqual([]);
-  });
-
-  it("uses only explicitly reviewed semantic engineering facts", () => {
-    const item = hypothesis("semantic-fact", "unclassified note");
-    item.semanticAssessment = {
-      state: "confirmed",
-      meaning: "The user confirmed the problem dimension",
-      engineeringFactKind: "dimension",
-      engineeringFactValue: 2,
-      relatedEntityIds: [],
-      reviewedAt: "2026-12-23T12:02:00.000Z",
-      reviewedBy: "user",
-    };
-    expect(deriveEngineeringFactsFromRecognition([item])).toContainEqual({
-      id: "recognition:semantic-fact:semantic-fact",
-      kind: "dimension",
-      value: 2,
-      confirmed: true,
-    });
   });
 
   it("does not silently choose between contradictory confirmed descriptions", () => {

@@ -6,13 +6,7 @@ const conflictedIds = (hypotheses: readonly RecognitionHypothesis[]) =>
   new Set(hypotheses.flatMap(item => item.conflictsWith ?? []));
 
 const isUsable = (item: RecognitionHypothesis, conflicted: ReadonlySet<string>) =>
-  item.reviewState === "confirmed"
-  && item.semanticAssessment?.state === "confirmed"
-  && typeof item.semanticAssessment.reviewedAt === "string"
-  && Number.isFinite(Date.parse(item.semanticAssessment.reviewedAt))
-  && !!item.semanticAssessment.reviewedBy
-  && !conflicted.has(item.id)
-  && !(item.conflictsWith?.length);
+  item.reviewState === "confirmed" && !conflicted.has(item.id) && !(item.conflictsWith?.length);
 
 const textFacts = (
   hypotheses: readonly RecognitionHypothesis[],
@@ -156,25 +150,13 @@ export function deriveEngineeringFactsFromRecognition(
   hypotheses: readonly RecognitionHypothesis[],
 ): EngineeringEvidenceFact[] {
   const facts: EngineeringEvidenceFact[] = [];
-  const add = (id: string, kind: string, value: string | number | boolean) =>
+  const add = (id: string, kind: string, value: string | number) =>
     facts.push({ id, kind, value, confirmed: true });
-
-  const conflicted = conflictedIds(hypotheses);
-  const usable = hypotheses.filter(item => isUsable(item, conflicted));
-  for (const hypothesis of usable) {
-    const assessment = hypothesis.semanticAssessment;
-    if (assessment?.engineeringFactKind !== undefined
-      && assessment.engineeringFactValue !== undefined) {
-      add(
-        `recognition:${hypothesis.id}:semantic-fact`,
-        assessment.engineeringFactKind,
-        assessment.engineeringFactValue,
-      );
-    }
-  }
 
   textFacts(hypotheses, add);
 
+  const conflicted = conflictedIds(hypotheses);
+  const usable = hypotheses.filter(item => isUsable(item, conflicted));
   const byId = new Map(usable.map(item => [item.id, item]));
   const relations = usable.filter(item => item.value.kind === "relationship");
 
