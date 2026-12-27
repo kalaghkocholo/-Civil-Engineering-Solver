@@ -67,6 +67,23 @@ describe("engineering analysis dossier", () => {
     }]);
   });
 
+
+  it("removes a previously confirmed fact from project memory after an explicit rejection event", () => {
+    let dossier = appendDossierEvent(createAnalysisDossier({
+      dossierId: "dossier-reject", projectId: "project-1", createdAt: "2026-01-01T00:00:00.000Z",
+    }), {
+      eventId: "event-confirmed", kind: "fact-confirmed", occurredAt: "2026-01-01T00:01:00.000Z",
+      sourceRevisionId: "revision-1", scenarioId: null,
+      payload: { factId: "support-A", kind: "support-type", value: "fixed" },
+    });
+    dossier = appendDossierEvent(dossier, {
+      eventId: "event-rejected", kind: "fact-rejected", occurredAt: "2026-01-01T00:02:00.000Z",
+      sourceRevisionId: "revision-2", scenarioId: null,
+      payload: { factId: "support-A", reason: "review found conflicting source evidence" },
+    });
+    expect(deriveConfirmedProjectMemory(dossier)).toEqual([]);
+  });
+
   it("requires a scenario to fork from a recorded event and use its own revision", () => {
     const dossier = seed();
     const forked = forkDossierScenario({
