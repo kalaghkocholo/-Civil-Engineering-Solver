@@ -190,10 +190,12 @@ export function createEvidenceDocumentFromRecognition(options: {
 /** Only explicitly accepted semantic interpretations become expert facts. */
 export function createCivilExpertFactsFromEvidenceDocument(
   document: EvidenceDocument,
+  decisionRevisionId = document.sourceRevisionId,
 ): CivilExpertFact[] {
   if (document.format !== CIVIL_EVIDENCE_DOCUMENT_FORMAT
     || document.schemaVersion !== CIVIL_EVIDENCE_DOCUMENT_VERSION
-    || !nonEmpty(document.workspaceId) || !nonEmpty(document.sourceRevisionId)) {
+    || !nonEmpty(document.workspaceId) || !nonEmpty(document.sourceRevisionId)
+    || !nonEmpty(decisionRevisionId)) {
     throw new Error("Unsupported or malformed evidence document.");
   }
   const recordIds = new Set(document.records.map(record => record.evidenceId));
@@ -211,8 +213,8 @@ export function createCivilExpertFactsFromEvidenceDocument(
       kind: interpretation.targetConcept,
       value: interpretation.candidateValue,
       epistemicStatus: "confirmed" as const,
-      sourceRevisionId: document.sourceRevisionId,
-      sourceRef: `evidence-document:${document.id}/interpretation:${interpretation.interpretationId}`,
+      sourceRevisionId: decisionRevisionId,
+      sourceRef: `evidence-document:${document.id}/source-revision:${document.sourceRevisionId}/interpretation:${interpretation.interpretationId}`,
     }];
   });
 }
