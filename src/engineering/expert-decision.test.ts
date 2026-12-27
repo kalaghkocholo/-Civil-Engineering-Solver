@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { EngineeringCapabilityRegistry, type EngineeringCapability } from "./capabilities";
 import { decideCivilAnalysis, type AdapterQualificationRecord } from "./expert-decision";
 import type { EngineeringModelDocument } from "./model";
+import { createBuiltInCivilExpertPolicyRegistry, type CivilExpertFact } from "./expert-policy";
 
 function fixture(adapterMaturity: "experimental" | "case-bounded" | "production" = "production") {
   const capabilities = new EngineeringCapabilityRegistry();
@@ -104,6 +105,40 @@ describe("Civil expert decision qualification gate", () => {
     });
     expect(decision.status).toBe("needs-clarification");
     expect(decision.executionPermitted).toBe(false);
+  });
+
+
+  it("requires the four-layer deterministic policy to match the qualified route when supplied", () => {
+    const f = fixture();
+    const policyFacts: CivilExpertFact[] = [
+      { id: "p1", kind: "idealization", value: "connected-axial-members", epistemicStatus: "confirmed", sourceRevisionId: "revision-7", sourceRef: "review:model" },
+      { id: "p2", kind: "formulation", value: "linear-static", epistemicStatus: "confirmed", sourceRevisionId: "revision-7", sourceRef: "review:model" },
+      { id: "p3", kind: "numerical-algorithm", value: "sparse-direct", epistemicStatus: "confirmed", sourceRevisionId: "revision-7", sourceRef: "qualification:solver-policy" },
+      { id: "p4", kind: "execution-engine", value: "test-adapter", epistemicStatus: "confirmed", sourceRevisionId: "revision-7", sourceRef: "qualification:adapter" },
+    ];
+    const decision = decideCivilAnalysis({
+      model: f.model, facts: f.facts, numericalSolver: "sparse-direct",
+      capabilities: f.capabilities, qualifications: [f.qualification],
+      expertPolicy: {
+        registry: createBuiltInCivilExpertPolicyRegistry(),
+        workspaceId: "workspace-1",
+        facts: policyFacts,
+      },
+    });
+    expect(decision.status).toBe("eligible-for-execution");
+    expect(decision.expertPolicyDecision?.layers["execution-engine"].selectedCandidateId).toBe("test-adapter");
+
+    const missingAlgorithm = decideCivilAnalysis({
+      model: f.model, facts: f.facts, numericalSolver: "sparse-direct",
+      capabilities: f.capabilities, qualifications: [f.qualification],
+      expertPolicy: {
+        registry: createBuiltInCivilExpertPolicyRegistry(),
+        workspaceId: "workspace-1",
+        facts: policyFacts.filter(item => item.kind !== "numerical-algorithm"),
+      },
+    });
+    expect(missingAlgorithm.status).toBe("blocked");
+    expect(missingAlgorithm.executionPermitted).toBe(false);
   });
 
   it("does not silently choose between multiple matching qualification records", () => {
