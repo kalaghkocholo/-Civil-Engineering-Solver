@@ -102,6 +102,34 @@ describe("revision-bound evidence document", () => {
     })).toThrow(/SOURCE_REVISION_MISMATCH/);
   });
 
+
+  it("does not accept semantic confirmation when the recognition observation itself is not confirmed", () => {
+    const resultSet = results();
+    resultSet.hypotheses[0].reviewState = "proposed";
+    const document = createEvidenceDocumentFromRecognition({
+      id: "evidence-unreviewed", resultSet, source: source(),
+    });
+    expect(document.records[0].status).toBe("unreviewed");
+    expect(document.interpretations[0].status).toBe("candidate");
+    expect(createCivilExpertFactsFromEvidenceDocument(document)).toEqual([]);
+  });
+
+  it("does not promote conflicted semantic interpretations", () => {
+    const resultSet = results();
+    resultSet.hypotheses[0].conflictsWith = ["hypothesis-2"];
+    resultSet.hypotheses.push({
+      ...resultSet.hypotheses[0],
+      id: "hypothesis-2",
+      conflictsWith: ["hypothesis-1"],
+      evidence: [{ kind: "canvas-item", itemId: "text-1" }],
+    });
+    const document = createEvidenceDocumentFromRecognition({
+      id: "evidence-conflicted", resultSet, source: source(),
+    });
+    expect(document.interpretations.every(item => item.status === "needs_clarification")).toBe(true);
+    expect(createCivilExpertFactsFromEvidenceDocument(document)).toEqual([]);
+  });
+
   it("preserves declared conflicts instead of selecting a preferred hypothesis", () => {
     const resultSet = results();
     resultSet.hypotheses.push({
