@@ -79,7 +79,7 @@ describe("CivilIntelligenceCore", () => {
     const canvasContext: CivilAIContext = {
       ...context,
       workspace: {
-        ...context.workspace,
+        ...context.workspace!,
         canvasTargets: [{ kind: "item", id: "beam-1" }, { kind: "group", id: "group-1" }],
       },
     };
@@ -107,7 +107,7 @@ describe("CivilIntelligenceCore", () => {
   it("rejects canvas highlight actions that target an unknown group or item", async () => {
     const canvasContext: CivilAIContext = {
       ...context,
-      workspace: { ...context.workspace, canvasTargets: [{ kind: "item", id: "beam-1" }] },
+      workspace: { ...context.workspace!, canvasTargets: [{ kind: "item", id: "beam-1" }] },
     };
     await expect(new CivilIntelligenceCore().respond({
       provider: localProvider({
