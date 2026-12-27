@@ -58,6 +58,42 @@ export type CivilAIContext = {
       readonly sourceImageBytesIncluded: false;
       readonly rawStrokeCoordinatesIncluded: false;
     };
+    /** Bounded V2 structure; coordinates are source-region normalized, not raw strokes. */
+    readonly v2Context?: {
+      readonly zOrder: readonly string[];
+      readonly groups: readonly { readonly id: string; readonly label?: string }[];
+      readonly groupMemberships: readonly { readonly id: string; readonly groupId: string; readonly itemId: string }[];
+      readonly sourceRegions: readonly {
+        readonly id: string;
+        readonly assetId: string;
+        readonly frameKind: "image-pixels" | "pdf-visible-page";
+        readonly pageIndex?: number;
+        readonly rotationDeg?: number;
+        readonly polygon: readonly { readonly u: number; readonly v: number }[];
+        readonly omittedVertexCount: number;
+      }[];
+      readonly spatialRelationships: readonly {
+        readonly id: string;
+        readonly type: "contains" | "overlaps" | "adjacent-to" | "points-to";
+        readonly from: { readonly kind: string; readonly id: string };
+        readonly to: { readonly kind: string; readonly id: string };
+      }[];
+      readonly provenance: readonly {
+        readonly id: string;
+        readonly entity: { readonly kind: string; readonly id: string };
+        readonly source: { readonly kind: string; readonly id: string };
+        readonly activity: string;
+        readonly agent?: string;
+      }[];
+      readonly omittedCounts: {
+        readonly zOrder: number;
+        readonly groups: number;
+        readonly groupMemberships: number;
+        readonly sourceRegions: number;
+        readonly spatialRelationships: number;
+        readonly provenance: number;
+      };
+    };
   };
   readonly recognition?: {
     readonly status: "current" | "not-provided" | "stale-revision" | "foreign-workspace" | "invalid";
@@ -231,6 +267,19 @@ function validateContext(context: CivilAIContext): void {
       !Number.isSafeInteger(value) || value < 0)
       || coverage.sourceImageBytesIncluded !== false || coverage.rawStrokeCoordinatesIncluded !== false) {
       throw new Error("Civil AI workspace evidence coverage is malformed or over-inclusive.");
+    }
+  }
+  if (context.workspace?.v2Context) {
+    const v2 = context.workspace.v2Context;
+    const boundedArrays = [
+      [v2.zOrder, 500], [v2.groups, 500], [v2.groupMemberships, 500],
+      [v2.sourceRegions, 100], [v2.spatialRelationships, 500], [v2.provenance, 500],
+    ] as const;
+    if (boundedArrays.some(([items, limit]) => !Array.isArray(items) || items.length > limit)
+      || v2.sourceRegions.some(region => !Array.isArray(region.polygon) || region.polygon.length > 64
+        || !Number.isSafeInteger(region.omittedVertexCount) || region.omittedVertexCount < 0)
+      || Object.values(v2.omittedCounts).some(value => !Number.isSafeInteger(value) || value < 0)) {
+      throw new Error("Civil AI V2 workspace context is malformed or exceeds its bounds.");
     }
   }
   if (context.recognition) {

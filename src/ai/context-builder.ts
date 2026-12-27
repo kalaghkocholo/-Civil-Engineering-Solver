@@ -41,6 +41,55 @@ const MAX_MODEL_ENTITIES = 500;
 const MAX_CAPABILITIES = 100;
 const MAX_TEXT_LENGTH = 1_200;
 const MAX_VALIDATION_ISSUES = 50;
+const MAX_V2_ORDER_ITEMS = 500;
+const MAX_V2_GROUPS = 500;
+const MAX_V2_MEMBERSHIPS = 500;
+const MAX_V2_SOURCE_REGIONS = 100;
+const MAX_V2_RELATIONSHIPS = 500;
+const MAX_V2_PROVENANCE = 500;
+const MAX_SOURCE_REGION_VERTICES = 64;
+
+function summarizeV2Context(
+  source: NonNullable<ReturnType<typeof createWorkspaceEvidenceSnapshot>["v2Context"]>,
+): NonNullable<NonNullable<CivilAIContext["workspace"]>["v2Context"]> {
+  const regions = source.sourceRegions.slice(0, MAX_V2_SOURCE_REGIONS);
+  return {
+    zOrder: source.zOrder.slice(0, MAX_V2_ORDER_ITEMS),
+    groups: source.groups.slice(0, MAX_V2_GROUPS).map(group => ({
+      id: group.id,
+      ...(group.label !== undefined ? { label: boundedText(group.label, 80) } : {}),
+    })),
+    groupMemberships: source.groupMemberships.slice(0, MAX_V2_MEMBERSHIPS).map(item => ({
+      id: item.id, groupId: item.groupId, itemId: item.itemId,
+    })),
+    sourceRegions: regions.map(region => ({
+      id: region.id,
+      assetId: region.assetId,
+      frameKind: region.sourceFrame.kind,
+      ...(region.sourceFrame.kind === "pdf-visible-page"
+        ? { pageIndex: region.sourceFrame.pageIndex, rotationDeg: region.sourceFrame.rotationDeg }
+        : {}),
+      polygon: region.polygon.slice(0, MAX_SOURCE_REGION_VERTICES).map(point => ({ u: point.u, v: point.v })),
+      omittedVertexCount: Math.max(0, region.polygon.length - MAX_SOURCE_REGION_VERTICES),
+    })),
+    spatialRelationships: source.spatialRelationships.slice(0, MAX_V2_RELATIONSHIPS).map(item => ({
+      id: item.id, type: item.type, from: { ...item.from }, to: { ...item.to },
+    })),
+    provenance: source.provenance.slice(0, MAX_V2_PROVENANCE).map(item => ({
+      id: item.id, entity: { ...item.entity }, source: { ...item.source },
+      activity: item.activity,
+      ...(item.agent !== undefined ? { agent: boundedText(item.agent, 120) } : {}),
+    })),
+    omittedCounts: {
+      zOrder: Math.max(0, source.zOrder.length - MAX_V2_ORDER_ITEMS),
+      groups: Math.max(0, source.groups.length - MAX_V2_GROUPS),
+      groupMemberships: Math.max(0, source.groupMemberships.length - MAX_V2_MEMBERSHIPS),
+      sourceRegions: Math.max(0, source.sourceRegions.length - MAX_V2_SOURCE_REGIONS),
+      spatialRelationships: Math.max(0, source.spatialRelationships.length - MAX_V2_RELATIONSHIPS),
+      provenance: Math.max(0, source.provenance.length - MAX_V2_PROVENANCE),
+    },
+  };
+}
 
 function boundedText(value: string, max = MAX_TEXT_LENGTH): string {
   const normalized = value.replace(/\\s+/g, " ").trim();
@@ -349,6 +398,7 @@ export function buildCivilAIContext(options: BuildCivilAIContextOptions): CivilA
         sourceImageBytesIncluded: false,
         rawStrokeCoordinatesIncluded: false,
       },
+      ...(snapshot.v2Context ? { v2Context: summarizeV2Context(snapshot.v2Context) } : {}),
     },
     recognition,
     ...(engineeringModelContext ? { engineeringModel: engineeringModelContext } : {}),

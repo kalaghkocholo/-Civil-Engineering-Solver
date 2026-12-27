@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createBuiltInCapabilityRegistry } from "../engineering/capabilities";
 import type { InputWorkspaceDocument } from "../input/schema";
+import { migrateInputWorkspaceV1ToV2, type InputWorkspaceDocumentV2 } from "../input/schema-v2";
 import { buildCivilAIContext } from "./context-builder";
 
 const workspace = (): InputWorkspaceDocument => ({
@@ -116,6 +117,68 @@ describe("Civil AI context builder", () => {
     expect(JSON.stringify(context)).not.toContain("123.45");
     expect(JSON.stringify(context)).not.toContain("678.9");
     expect(source.items[1].kind === "stroke" && source.items[1].points[0].x).toBe(123.45);
+  });
+
+  it("passes bounded V2 groups, order, spatial relationships and provenance to AI context", () => {
+    const source = migrateInputWorkspaceV1ToV2(workspace(), {
+      revisionId: "input-revision-v2",
+      updatedAt: "2026-12-23T10:03:00.000Z",
+    }) as InputWorkspaceDocumentV2;
+    source.zOrder = ["stroke-member", "text-load"];
+    source.groups = [{ id: "group-load", label: "Load annotation", createdAt: "2026-12-23T10:03:01.000Z" }];
+    source.groupMemberships = [
+      { id: "membership-text", groupId: "group-load", itemId: "text-load", createdAt: "2026-12-23T10:03:02.000Z" },
+      { id: "membership-stroke", groupId: "group-load", itemId: "stroke-member", createdAt: "2026-12-23T10:03:03.000Z" },
+    ];
+    source.spatialRelationships = [{
+      id: "relation-force-region",
+      type: "points-to",
+      from: { kind: "item", id: "text-load" },
+      to: { kind: "group", id: "group-load" },
+      createdAt: "2026-12-23T10:03:04.000Z",
+    }];
+    source.provenance = [{
+      id: "origin-text",
+      entity: { kind: "item", id: "text-load" },
+      source: { kind: "item", id: "stroke-member" },
+      activity: "transcribed",
+      createdAt: "2026-12-23T10:03:05.000Z",
+      agent: "user",
+    }];
+
+    const context = buildCivilAIContext({
+      workspace: source,
+      capabilityRegistry: createBuiltInCapabilityRegistry(),
+    });
+
+    expect(context.workspace?.schemaVersion).toBe(2);
+    expect(context.workspace?.v2Context).toMatchObject({
+      zOrder: source.zOrder,
+      groups: [{ id: "group-load", label: "Load annotation" }],
+      groupMemberships: [
+        { id: "membership-text", groupId: "group-load", itemId: "text-load" },
+        { id: "membership-stroke", groupId: "group-load", itemId: "stroke-member" },
+      ],
+      spatialRelationships: [{
+        id: "relation-force-region",
+        type: "points-to",
+        from: { kind: "item", id: "text-load" },
+        to: { kind: "group", id: "group-load" },
+      }],
+      provenance: [{
+        id: "origin-text",
+        entity: { kind: "item", id: "text-load" },
+        source: { kind: "item", id: "stroke-member" },
+        activity: "transcribed",
+        agent: "user",
+      }],
+      omittedCounts: {
+        zOrder: 0, groups: 0, groupMemberships: 0,
+        sourceRegions: 0, spatialRelationships: 0, provenance: 0,
+      },
+    });
+    expect(JSON.stringify(context)).not.toContain("123.45");
+    expect(JSON.stringify(context)).not.toContain("678.9");
   });
 
   it("does not use stale recognition results as evidence", () => {
