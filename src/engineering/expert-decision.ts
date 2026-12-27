@@ -113,7 +113,7 @@ export function decideCivilAnalysis(options: {
   }
 
   const candidate = classification.candidates[0];
-  const capability = capabilities.get(candidate.capabilityId, 1);
+  const capability = capabilities.get(candidate.capabilityId, model.analysis.capabilityVersion);
   if (!capability) {
     return { ...base, status: "unsupported", executionPermitted: false, reasons: ["classified-capability-not-registered"] };
   }
@@ -188,7 +188,7 @@ export function decideCivilAnalysis(options: {
     && record.formulation === formulation
     && record.numericalSolver === options.numericalSolver
     && record.evidenceIds.length > 0
-    && compatibleAdapters.some(entry => entry.adapter.id === record.adapterId),
+    && compatibleAdapters.some(entry => entry.adapter.id === record.adapterId && entry.adapter.maturity === "production")\n    && record.recordId.trim().length > 0\n    && Number.isSafeInteger(record.version) && record.version > 0,
   );
 
   if (qualifications.length !== 1) {
