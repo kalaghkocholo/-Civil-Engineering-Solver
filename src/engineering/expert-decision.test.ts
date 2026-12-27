@@ -27,6 +27,10 @@ function fixture(adapterMaturity: "experimental" | "case-bounded" | "production"
   const model = {
     revision: { id: "revision-7", number: 7 },
     status: "validated",
+    points: [
+      { id: "A", coordinates: [0, 0], frameId: "global", source: "engineering" },
+      { id: "B", coordinates: [1, 0], frameId: "global", source: "engineering" },
+    ],
     analysis: { capabilityId: "truss-2d", capabilityVersion: 1, formulationId: "linear-static", parameters: {} },
   } as EngineeringModelDocument;
   const facts = [
