@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EngineeringCapabilityRegistry, type EngineeringCapability } from "./capabilities";
-import { decideCivilAnalysis, decideCivilAnalysisFromEvidenceDocument, type AdapterQualificationRecord } from "./expert-decision";
+import { decideCivilAnalysis, decideCivilAnalysisFromEvidenceDocument, selectQualifiedNumericalPolicy, type AdapterQualificationRecord } from "./expert-decision";
 import type { EvidenceDocument } from "./evidence-document";
 import type { EngineeringModelDocument } from "./model";
 import { createBuiltInCivilExpertPolicyRegistry, type CivilExpertFact } from "./expert-policy";
@@ -203,6 +203,56 @@ describe("Civil expert decision qualification gate", () => {
     expect(decision.expertPolicyDecision?.layers["element-formulation"].selectedCandidateId).toBe("linear-static");
     expect(decision.expertPolicyDecision?.layers["numerical-algorithm"].selectedCandidateId).toBe("sparse-direct");
     expect(decision.expertPolicyDecision?.layers["execution-engine"].selectedCandidateId).toBe("test-adapter");
+  });
+
+
+  it("selects a deterministic qualified sparse-direct route without user algorithm input", () => {
+    const f = fixture();
+    const capability = f.capabilities.get("truss-2d", 1)!;
+    const updated = {
+      ...capability,
+      solverAdapters: [{
+        ...capability.solverAdapters[0],
+        numericalSolvers: ["dense-direct", "sparse-direct"],
+      }],
+    };
+    const registry = new EngineeringCapabilityRegistry();
+    registry.register(updated);
+    const dense = { ...f.qualification, numericalSolver: "dense-direct" };
+    const sparse = { ...f.qualification, numericalSolver: "sparse-direct" };
+    const result = selectQualifiedNumericalPolicy({
+      model: f.model, capabilities: registry, qualifications: [dense, sparse],
+    });
+    expect(result.status).toBe("selected");
+    if (result.status !== "selected") return;
+    expect(result.selection.algorithm).toBe("sparse-direct");
+    expect(result.selection.evidenceIds).toEqual(["benchmark-1", "test-suite-1"]);
+  });
+
+  it("does not select PCG without IC(0), diagonal shift and direct fallback qualification", () => {
+    const f = fixture();
+    const capability = f.capabilities.get("truss-2d", 1)!;
+    const registry = new EngineeringCapabilityRegistry();
+    registry.register({
+      ...capability,
+      solverAdapters: [{
+        ...capability.solverAdapters[0],
+        numericalSolvers: ["sparse-pcg"],
+      }],
+    });
+    const pcg = { ...f.qualification, numericalSolver: "sparse-pcg" };
+    expect(selectQualifiedNumericalPolicy({
+      model: f.model, capabilities: registry, qualifications: [pcg],
+    }).status).toBe("blocked");
+    const qualifiedPcg = {
+      ...pcg,
+      solverDetails: { preconditioner: "ic0" as const, diagonalShift: true, directFallback: true },
+    };
+    const selected = selectQualifiedNumericalPolicy({
+      model: f.model, capabilities: registry, qualifications: [qualifiedPcg],
+    });
+    expect(selected.status).toBe("selected");
+    if (selected.status === "selected") expect(selected.selection.algorithm).toBe("sparse-pcg");
   });
 
   it("does not silently choose between multiple matching qualification records", () => {
