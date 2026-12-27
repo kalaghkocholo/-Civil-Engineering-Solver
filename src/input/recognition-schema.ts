@@ -59,6 +59,17 @@ export type RecognitionAlternative = {
   note?: string;
 };
 
+export type RecognitionSemanticAssessment = {
+  state: "not-reviewed" | "candidate" | "confirmed" | "rejected";
+  meaning: string;
+  engineeringFactKind?: string;
+  engineeringFactValue?: string | number | boolean;
+  relatedEntityIds: string[];
+  reviewedAt?: string;
+  reviewedBy?: "user" | "deterministic-rule" | "expert-review";
+  rationale?: string;
+};
+
 export type RecognitionHypothesis = {
   id: string;
   kind: RecognitionKind;
@@ -67,6 +78,11 @@ export type RecognitionHypothesis = {
   confidence: number;
   confidenceCalibration: "uncalibrated" | "calibrated";
   reviewState: RecognitionReviewState;
+  /**
+   * Separate approval of engineering meaning. A user confirming OCR/text
+   * recognition alone must never confirm the underlying engineering fact.
+   */
+  semanticAssessment?: RecognitionSemanticAssessment;
   evidence: RecognitionEvidenceReference[];
   alternatives?: RecognitionAlternative[];
   /** IDs of other hypotheses that may describe the same source evidence incompatibly. */
@@ -243,6 +259,28 @@ export function validateRecognitionResultSet(
     }
     if (!reviewStates.has(hypothesis.reviewState as RecognitionReviewState)) {
       add("INVALID_REVIEW_STATE", "Hypothesis review state is invalid.", id);
+    }
+    if (hypothesis.semanticAssessment !== undefined) {
+      const assessment = hypothesis.semanticAssessment;
+      if (!isRecord(assessment)
+        || !["not-reviewed", "candidate", "confirmed", "rejected"].includes(String(assessment.state))
+        || !nonEmpty(assessment.meaning)
+        || !Array.isArray(assessment.relatedEntityIds)
+        || !assessment.relatedEntityIds.every(nonEmpty)
+        || (assessment.engineeringFactKind !== undefined && !nonEmpty(assessment.engineeringFactKind))
+        || (assessment.engineeringFactValue !== undefined
+          && !(typeof assessment.engineeringFactValue === "string"
+            || typeof assessment.engineeringFactValue === "boolean"
+            || finite(assessment.engineeringFactValue)))
+        || ((assessment.engineeringFactKind === undefined) !== (assessment.engineeringFactValue === undefined))
+        || (assessment.reviewedAt !== undefined && !validDate(assessment.reviewedAt))
+        || (assessment.reviewedBy !== undefined
+          && !["user", "deterministic-rule", "expert-review"].includes(String(assessment.reviewedBy)))
+        || (assessment.rationale !== undefined && typeof assessment.rationale !== "string")
+        || (assessment.state === "confirmed" && (!validDate(assessment.reviewedAt)
+          || !["user", "deterministic-rule", "expert-review"].includes(String(assessment.reviewedBy)))) {
+        add("INVALID_SEMANTIC_ASSESSMENT", "Semantic assessment is malformed or lacks reviewer provenance.", id);
+      }
     }
     if (!validDate(hypothesis.createdAt)) add("INVALID_HYPOTHESIS_TIMESTAMP", "Hypothesis timestamp is invalid.", id);
     if (!Array.isArray(hypothesis.evidence) || hypothesis.evidence.length === 0) {
