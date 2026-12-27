@@ -20,6 +20,7 @@ import {
 } from "../fem/solver-contract";
 import type { Model } from "../domain/model";
 import { createBuiltInCapabilityRegistry } from "./capabilities";
+import type { EngineeringModelDraftApprovalResult } from "./engineering-model-draft";
 
 export type EngineeringModelSolverBridgeResult =
   | { status: "ready"; sourceRevisionId: string; request: SolverRequest }
@@ -195,4 +196,59 @@ export function buildApprovedTrussSolverRequest(options: {
     solverPreferences: { algorithm: execution.numericalSolver as NonNullable<SolverRequest["solverPreferences"]>["algorithm"] },
   };
   return { status: "ready", sourceRevisionId: model.revision.id, request };
+}
+
+
+/**
+ * Preferred execution bridge: accepts only the successful output of the
+ * revision-bound field approval workflow, then rechecks current revisions.
+ */
+export function buildSolverRequestFromApprovedDraft(options: {
+  approvalResult: EngineeringModelDraftApprovalResult;
+  currentSourceRevisionId: string;
+  currentBaseModelRevisionId: string | null;
+  requestId: string;
+  execution: AnalysisExecutionOptions;
+}): EngineeringModelSolverBridgeResult {
+  const { approvalResult, currentSourceRevisionId, currentBaseModelRevisionId, requestId, execution } = options;
+  if (approvalResult.status !== "approved") {
+    const sourceRevisionId = "draft" in approvalResult ? approvalResult.draft.sourceRevisionId : "";
+    return { status: "blocked", sourceRevisionId, errors: ["engineering-draft-has-no-complete-approval"] };
+  }
+  const { draft, approval, approvedModel } = approvalResult;
+  const expectedChangeIds = draft.changes.map(change => change.changeId).sort();
+  const approvedChangeIds = [...approval.approvedChangeIds].sort();
+  const sameApprovedCandidate = JSON.stringify({
+    ...draft.candidateModel,
+    status: "validated",
+  }) === JSON.stringify(approvedModel);
+  const errors: string[] = [];
+  if (draft.status !== "ready_for_review" || draft.validationErrors.length) {
+    errors.push("engineering-draft-was-not-reviewable");
+  }
+  if (currentSourceRevisionId !== draft.sourceRevisionId
+    || approval.sourceRevisionId !== draft.sourceRevisionId) {
+    errors.push("source-revision-changed-after-approval");
+  }
+  if (currentBaseModelRevisionId !== draft.baseModelRevisionId
+    || approval.baseModelRevisionId !== draft.baseModelRevisionId) {
+    errors.push("base-model-revision-changed-after-approval");
+  }
+  if (approval.draftId !== draft.draftId) errors.push("approval-draft-identity-mismatch");
+  if (approvedChangeIds.length !== expectedChangeIds.length
+    || approvedChangeIds.some((id, index) => id !== expectedChangeIds[index])
+    || approval.rejectedChangeIds.length) {
+    errors.push("approval-does-not-cover-every-draft-change");
+  }
+  if (!sameApprovedCandidate || approvedModel.revision.id !== draft.candidateModel.revision.id
+    || approvedModel.status !== "validated") {
+    errors.push("approved-model-does-not-match-the-reviewed-candidate");
+  }
+  if (errors.length) return blocked(approvedModel, errors);
+  return buildApprovedTrussSolverRequest({
+    model: approvedModel,
+    approvedRevisionId: approvalResult.approvedModel.revision.id,
+    requestId,
+    execution,
+  });
 }
