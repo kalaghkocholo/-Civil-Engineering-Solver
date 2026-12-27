@@ -212,7 +212,7 @@ export function forkDossierScenario(options: {
     occurredAt: options.createdAt,
     sourceRevisionId: options.baseRevisionId,
     scenarioId: null,
-    payload: { scenarioId: scenario.scenarioId, baseRevisionId: scenario.baseRevisionId, forkedFromEventId: scenario.forkedFromEventId },
+    payload: { scenarioId: scenario.scenarioId, label: scenario.label, baseRevisionId: scenario.baseRevisionId, forkedFromEventId: scenario.forkedFromEventId },
   });
   return deepFreeze({ ...withEvent, scenarios: [...withEvent.scenarios, scenario] });
 }
