@@ -149,7 +149,10 @@ describe("cross-chapter engineering workflow", () => {
       reviewedBy: "user",
       capabilities: capabilityRegistry(),
       qualifications: [qualification],
-      numericalSolver: "dense-direct",
+      numericalPolicySelection: {
+        policyId: "test-numerical-policy", policyVersion: "1", algorithm: "dense-direct",
+        status: "selected", evidenceIds: ["policy-evidence-1"],
+      },
       requestId: "run-1",
       execution,
     });
@@ -178,7 +181,10 @@ describe("cross-chapter engineering workflow", () => {
       reviewedBy: "user",
       capabilities: capabilityRegistry(),
       qualifications: [qualification],
-      numericalSolver: "dense-direct",
+      numericalPolicySelection: {
+        policyId: "test-numerical-policy", policyVersion: "1", algorithm: "dense-direct",
+        status: "selected", evidenceIds: ["policy-evidence-1"],
+      },
       requestId: "run-stale",
       execution,
     });
