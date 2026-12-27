@@ -45,6 +45,16 @@ describe("engineering analysis dossier", () => {
     expect(validateAnalysisDossier(corrupted)).toContain("invalid-dossier-head-sequence");
   });
 
+
+  it("rejects confirmed facts without explicit reviewer provenance and evidence references", () => {
+    const dossier = seed();
+    expect(() => appendDossierEvent(dossier, {
+      eventId: "unreviewed-fact", kind: "fact-confirmed",
+      occurredAt: "2026-01-01T00:02:00.000Z", sourceRevisionId: "revision-1", scenarioId: null,
+      payload: { factId: "support-B", kind: "support-type", value: "fixed" },
+    })).toThrow(/reviewer-time-value-and-source-evidence/);
+  });
+
   it("derives project memory only from explicitly confirmed base-project facts", () => {
     let dossier = seed();
     dossier = appendDossierEvent(dossier, {
