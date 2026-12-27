@@ -131,7 +131,17 @@ export function approveAndPrepareSolverRequest(options: {
     reviewedAt: options.reviewedAt,
     reviewedBy: options.reviewedBy,
   });
-  if (approvalResult.status !== "approved") {
+  if (approvalResult.status === "stale" || approvalResult.status === "blocked"
+    || approvalResult.status === "rejected") {
+    return {
+      status: "blocked",
+      approvalResult,
+      reasons: [approvalResult.status === "stale" || approvalResult.status === "blocked"
+        ? approvalResult.reason
+        : "engineering-model-draft-was-rejected"],
+    };
+  }
+  if (approvalResult.status === "partially_approved") {
     return { status: "approval-required", approvalResult };
   }
 
