@@ -322,7 +322,7 @@ export function decideCivilAnalysisFromEvidenceDocument(options:
     ...decisionOptions
   } = options;
   const facts = createEngineeringEvidenceFactsFromEvidenceDocument(evidenceDocument);
-  const expertFacts = createCivilExpertFactsFromEvidenceDocument(evidenceDocument);
+  const expertFacts = createCivilExpertFactsFromEvidenceDocument(evidenceDocument, decisionOptions.model.revision.id);
   return decideCivilAnalysis({
     ...decisionOptions,
     facts,
