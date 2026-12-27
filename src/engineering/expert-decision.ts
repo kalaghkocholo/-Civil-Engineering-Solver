@@ -188,7 +188,9 @@ export function decideCivilAnalysis(options: {
     && record.formulation === formulation
     && record.numericalSolver === options.numericalSolver
     && record.evidenceIds.length > 0
-    && compatibleAdapters.some(entry => entry.adapter.id === record.adapterId && entry.adapter.maturity === "production")\n    && record.recordId.trim().length > 0\n    && Number.isSafeInteger(record.version) && record.version > 0,
+    && compatibleAdapters.some(entry => entry.adapter.id === record.adapterId && entry.adapter.maturity === "production")
+    && record.recordId.trim().length > 0
+    && Number.isSafeInteger(record.version) && record.version > 0,
   );
 
   if (qualifications.length !== 1) {
