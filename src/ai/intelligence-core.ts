@@ -136,7 +136,7 @@ export type CivilAIContext = {
     readonly limitations?: readonly string[];
     readonly solverAdapters?: readonly {
       readonly id: string;
-      readonly maturity: "experimental" | "case-bounded";
+      readonly maturity: "experimental" | "case-bounded" | "production";
       readonly formulations: readonly string[];
       readonly numericalSolvers: readonly string[];
     }[];

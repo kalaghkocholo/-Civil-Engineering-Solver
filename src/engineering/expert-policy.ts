@@ -115,19 +115,6 @@ export class CivilExpertPolicyRegistry {
   }
 }
 
-function emptyLayer(layer: CivilDecisionLayer): CivilExpertPolicyLayerResult {
-  return {
-    layer,
-    status: "no-supported-option",
-    selectedCandidateId: null,
-    supportedCandidates: [],
-    rejectedCandidates: [],
-    evidenceIds: [],
-    reasonCodes: [],
-    questions: [],
-  };
-}
-
 /**
  * Evaluates all registered rules against facts confirmed for the exact source
  * revision. Any malformed or duplicate evidence identity fails closed.

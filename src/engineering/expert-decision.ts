@@ -207,7 +207,7 @@ export function decideCivilAnalysis(options: {
       ...base,
       physicalModel,
       elementFormulation,
-      numericalAlgorithm: { selected: options.numericalSolver, qualificationStatus: "blocked" },
+      numericalAlgorithm: { selected: options.numericalSolver, source: "numerical-policy-input", qualificationStatus: "blocked" },
       executionEngine: {
         selectedAdapterId: null,
         qualificationRecordId: null,
