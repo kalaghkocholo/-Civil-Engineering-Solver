@@ -19,6 +19,7 @@ export type DossierEventKind =
   | "validation-completed"
   | "expert-decision-recorded"
   | "solver-run-recorded"
+  | "result-validation-completed"
   | "report-created"
   | "scenario-created"
   | "scenario-event";
@@ -92,6 +93,113 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
+
+function isHash(value: unknown): value is string {
+  return typeof value === "string" && /^[a-f0-9]{64}$/i.test(value);
+}
+
+function payloadRecord(value: DossierJson): Record<string, DossierJson> | null {
+  return isRecord(value) ? value as Record<string, DossierJson> : null;
+}
+
+function validateExecutionEventPayload(
+  kind: DossierEventKind,
+  payload: DossierJson,
+): string | null {
+  const data = payloadRecord(payload);
+  if (!data) return ["solver-run-recorded", "result-validation-completed", "report-created"].includes(kind)
+    ? "execution-event-payload-must-be-an-object" : null;
+  if (kind === "solver-run-recorded") {
+    if (![data.runId, data.requestId, data.modelRevisionId, data.engineId, data.engineBuildId].every(nonEmpty)
+      || !isHash(data.solverRequestHash)
+      || !["queued", "running", "completed", "cancelled", "failed"].includes(String(data.executionStatus))) {
+      return "solver-run-record-requires-run-request-model-hash-engine-build-and-status";
+    }
+  }
+  if (kind === "result-validation-completed") {
+    if (![data.runId, data.resultSetId, data.modelRevisionId].every(nonEmpty)
+      || !isHash(data.solverRequestHash)
+      || !["passed", "failed"].includes(String(data.validationStatus))) {
+      return "result-validation-record-requires-run-result-model-hash-and-validation-status";
+    }
+  }
+  if (kind === "report-created") {
+    if (![data.reportId, data.runId, data.resultSetId, data.modelRevisionId].every(nonEmpty)
+      || !isHash(data.solverRequestHash)
+      || !["draft", "final"].includes(String(data.reportStatus))) {
+      return "report-record-requires-report-run-result-model-hash-and-status";
+    }
+  }
+  return null;
+}
+
+function matchingCompletedRun(
+  events: readonly DossierEvent[],
+  scenarioId: string | null,
+  runId: string,
+): DossierEvent | undefined {
+  return [...events].reverse().find(event => event.kind === "solver-run-recorded"
+    && event.scenarioId === scenarioId
+    && payloadRecord(event.payload)?.runId === runId
+    && payloadRecord(event.payload)?.executionStatus === "completed");
+}
+
+function validateExecutionEventReferences(
+  events: readonly DossierEvent[],
+  event: Pick<DossierEvent, "kind" | "scenarioId" | "payload">,
+): string | null {
+  const data = payloadRecord(event.payload);
+  if (!data) return null;
+  if (event.kind === "result-validation-completed" || event.kind === "report-created") {
+    const run = matchingCompletedRun(events, event.scenarioId, String(data.runId));
+    if (!run) return "result-or-report-requires-a-completed-run-in-the-same-scenario";
+    const runData = payloadRecord(run.payload)!;
+    if (runData.modelRevisionId !== data.modelRevisionId
+      || runData.solverRequestHash !== data.solverRequestHash) {
+      return "result-or-report-model-revision-or-solver-request-hash-does-not-match-run";
+    }
+  }
+  if (event.kind === "report-created") {
+    const validated = events.some(existing => existing.kind === "result-validation-completed"
+      && existing.scenarioId === event.scenarioId
+      && payloadRecord(existing.payload)?.runId === data.runId
+      && payloadRecord(existing.payload)?.resultSetId === data.resultSetId
+      && payloadRecord(existing.payload)?.modelRevisionId === data.modelRevisionId
+      && payloadRecord(existing.payload)?.solverRequestHash === data.solverRequestHash
+      && payloadRecord(existing.payload)?.validationStatus === "passed");
+    if (!validated) return "final-report-requires-passed-result-validation-for-the-same-run-and-result";
+    if (data.reportStatus === "final" && !validated) return "final-report-requires-validated-results";
+  }
+  return null;
+}
+
+/** Analysis is complete only after a real completed run and matching passed result validation. */
+export function deriveDossierAnalysisCompletion(
+  dossier: AnalysisDossier,
+  scenarioId: string | null = null,
+): { status: "incomplete" | "completed"; runId?: string; resultSetId?: string; modelRevisionId?: string } {
+  const events = dossier.events.filter(event => event.scenarioId === scenarioId);
+  for (const run of [...events].reverse().filter(event => event.kind === "solver-run-recorded")) {
+    const runData = payloadRecord(run.payload);
+    if (!runData || runData.executionStatus !== "completed" || typeof runData.runId !== "string") continue;
+    const validation = events.find(event => event.kind === "result-validation-completed"
+      && payloadRecord(event.payload)?.runId === runData.runId
+      && payloadRecord(event.payload)?.modelRevisionId === runData.modelRevisionId
+      && payloadRecord(event.payload)?.solverRequestHash === runData.solverRequestHash
+      && payloadRecord(event.payload)?.validationStatus === "passed");
+    if (validation) {
+      const validationData = payloadRecord(validation.payload)!;
+      return {
+        status: "completed",
+        runId: runData.runId,
+        resultSetId: String(validationData.resultSetId),
+        modelRevisionId: String(runData.modelRevisionId),
+      };
+    }
+  }
+  return { status: "incomplete" };
+}
+
 export function createAnalysisDossier(options: {
   dossierId: string;
   projectId: string;
@@ -131,6 +239,10 @@ export function validateAnalysisDossier(value: unknown): string[] {
       || !nonEmpty(raw.sourceRevisionId) || !validDate(raw.occurredAt)
       || (raw.scenarioId !== null && !nonEmpty(raw.scenarioId))
       || !nonEmpty(raw.kind) || !("payload" in raw)) errors.push("invalid-event-metadata");
+    const payloadError = validateExecutionEventPayload(raw.kind as DossierEventKind, raw.payload as DossierJson);
+    if (payloadError) errors.push(payloadError);
+    const referenceError = validateExecutionEventReferences(value.events.slice(0, index), raw as unknown as DossierEvent);
+    if (referenceError) errors.push(referenceError);
     previous = nonEmpty(raw.eventId) ? raw.eventId : previous;
   });
   if (value.headEventId !== previous) errors.push("invalid-dossier-head-event");
@@ -166,6 +278,10 @@ export function appendDossierEvent(
     throw new Error("Dossier event metadata is invalid.");
   }
   if (dossier.events.some(event => event.eventId === input.eventId)) throw new Error("Dossier event IDs are append-only and must be unique.");
+  const payloadError = validateExecutionEventPayload(input.kind, input.payload);
+  if (payloadError) throw new Error(payloadError);
+  const referenceError = validateExecutionEventReferences(dossier.events, input as DossierEvent);
+  if (referenceError) throw new Error(referenceError);
   const event = deepFreeze({
     ...input,
     payload: cloneJson(input.payload),
