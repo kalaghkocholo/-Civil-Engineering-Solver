@@ -247,9 +247,16 @@ export function deriveConfirmedProjectMemory(dossier: AnalysisDossier): Confirme
   if (validation.length) throw new Error("Cannot derive memory from invalid dossier: " + validation.join(", "));
   const latest = new Map<string, ConfirmedProjectMemoryFact>();
   for (const event of dossier.events) {
-    if (event.scenarioId !== null || event.kind !== "fact-confirmed" || !isRecord(event.payload)) continue;
+    if (event.scenarioId !== null
+      || (event.kind !== "fact-confirmed" && event.kind !== "fact-rejected")
+      || !isRecord(event.payload)) continue;
     const payload = event.payload;
-    if (!nonEmpty(payload.factId) || !nonEmpty(payload.kind)
+    if (!nonEmpty(payload.factId)) continue;
+    if (event.kind === "fact-rejected") {
+      latest.delete(payload.factId);
+      continue;
+    }
+    if (!nonEmpty(payload.kind)
       || !(typeof payload.value === "string" || typeof payload.value === "boolean"
         || (typeof payload.value === "number" && Number.isFinite(payload.value)))) continue;
     latest.set(payload.factId, deepFreeze({
