@@ -8,8 +8,8 @@
 import type { InputWorkspaceDocumentAny } from "../input/schema-v2";
 import type { RecognitionResultSet } from "../input/recognition-schema";
 import type { EngineeringCapabilityRegistry } from "./capabilities";
-import type { AdapterQualificationRecord, CivilExpertDecision, NumericalPolicySelection } from "./expert-decision";
-import { decideCivilAnalysisFromEvidenceDocument } from "./expert-decision";
+import type { AdapterQualificationRecord, CivilExpertDecision } from "./expert-decision";
+import { decideCivilAnalysisFromEvidenceDocument, selectQualifiedNumericalPolicy } from "./expert-decision";
 import {
   createEvidenceDocumentFromRecognition,
   type EvidenceDocument,
@@ -102,9 +102,8 @@ export function approveAndPrepareSolverRequest(options: {
   reviewedBy: "user" | "authorized_expert";
   capabilities: EngineeringCapabilityRegistry;
   qualifications?: readonly AdapterQualificationRecord[];
-  numericalPolicySelection: NumericalPolicySelection;
   requestId: string;
-  execution: AnalysisExecutionOptions;
+  execution: Omit<AnalysisExecutionOptions, "numericalSolver">;
   policyRegistry?: CivilExpertPolicyRegistry;
 }): ApprovedSolverPreparationResult {
   const { preparation } = options;
@@ -145,16 +144,25 @@ export function approveAndPrepareSolverRequest(options: {
     return { status: "approval-required", approvalResult };
   }
 
-  if (options.execution.numericalSolver !== options.numericalPolicySelection.algorithm) {
+  const numericalPolicy = selectQualifiedNumericalPolicy({
+    model: approvalResult.approvedModel,
+    capabilities: options.capabilities,
+    qualifications: options.qualifications ?? [],
+  });
+  if (numericalPolicy.status !== "selected") {
     return {
       status: "blocked",
       approvalResult,
-      reasons: ["solver-request-algorithm-does-not-match-the-numerical-policy-selection"],
+      reasons: [...numericalPolicy.reasons],
     };
   }
+  const execution: AnalysisExecutionOptions = {
+    ...options.execution,
+    numericalSolver: numericalPolicy.selection.algorithm,
+  };
   const expertDecision = decideCivilAnalysisFromEvidenceDocument({
     model: approvalResult.approvedModel,
-    numericalPolicySelection: options.numericalPolicySelection,
+    numericalPolicySelection: numericalPolicy.selection,
     capabilities: options.capabilities,
     qualifications: options.qualifications,
     evidenceDocument: preparation.evidenceDocument,
@@ -183,7 +191,7 @@ export function approveAndPrepareSolverRequest(options: {
     currentSourceRevisionId: options.currentSourceRevisionId,
     currentBaseModelRevisionId: options.currentBaseModelRevisionId,
     requestId: options.requestId,
-    execution: options.execution,
+    execution,
     capabilities: options.capabilities,
     expectedAdapterId: selectedAdapterId,
   });
