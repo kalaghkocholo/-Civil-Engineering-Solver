@@ -181,7 +181,8 @@ export async function appendAnalysisDossierEventLocally(
           if (typeof data.scenarioId !== "string" || !data.scenarioId.trim()
             || typeof data.label !== "string" || !data.label.trim()
             || typeof data.baseRevisionId !== "string" || !data.baseRevisionId.trim()
-            || data.forkedFromEventId !== current.headEventId) {
+            || typeof data.forkedFromEventId !== "string"
+            || current.headEventId === null || data.forkedFromEventId !== current.headEventId) {
             throw new Error("Scenario creation payload must identify the current dossier head and base revision.");
           }
           newScenario = {
