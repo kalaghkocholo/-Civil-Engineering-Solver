@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { EngineeringModelDocument } from "./model";
+import type { AnalysisExecutionOptions, EngineeringModelDocument } from "./model";
 import { buildApprovedTrussSolverRequest } from "./solver-request-bridge";
 
 const model = (): EngineeringModelDocument => ({
@@ -40,8 +40,8 @@ const model = (): EngineeringModelDocument => ({
   extensions: [],
 });
 
-const execution = {
-  quantities: ["displacement", "reaction"] as const,
+const execution: AnalysisExecutionOptions = {
+  quantities: ["displacement", "reaction"],
   numericalSolver: "dense-direct",
   tolerances: { relativeResidual: 1e-8, forceBalanceRelative: 1e-8 },
   resourceLimits: { maxDof: 1000 },
