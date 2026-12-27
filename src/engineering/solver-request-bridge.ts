@@ -94,6 +94,11 @@ export function buildApprovedTrussSolverRequest(options: {
       errors.push(`unsupported-geometry-kind:${geometry.id}:${geometry.kind}`);
       continue;
     }
+    if (geometry.frameId !== globalFrame?.id
+      || Object.keys(geometry.attributes ?? {}).some(key => key !== "A")) {
+      errors.push(`member-has-unmapped-frame-or-attributes:${geometry.id}`);
+      continue;
+    }
     if (geometry.pointIds.length !== 2 || geometry.pointIds.some(id => !pointIds.has(id))) {
       errors.push(`invalid-truss-member-connectivity:${geometry.id}`);
       continue;
@@ -132,7 +137,7 @@ export function buildApprovedTrussSolverRequest(options: {
       continue;
     }
     const magnitude = action.values.magnitude;
-    if (!magnitude || magnitude.dimension !== "force" || action.direction.length !== 2
+    if (Object.keys(action.values).length !== 1 || !magnitude || magnitude.dimension !== "force" || action.direction.length !== 2
       || !Number.isFinite(action.direction[0]) || !Number.isFinite(action.direction[1])
       || Math.abs(Math.hypot(...action.direction) - 1) > 1e-8
       || !["positive along direction", "negative along direction"].includes(action.signConvention)) {
@@ -151,7 +156,8 @@ export function buildApprovedTrussSolverRequest(options: {
 
   const supportsByNode = new Map<string, { ux: boolean; uy: boolean }>();
   for (const action of model.constraints) {
-    if (action.kind !== "fixed" || !pointIds.has(action.targetId) || action.frameId !== globalFrame?.id
+    if (action.kind !== "fixed" || Object.keys(action.values).length !== 0
+      || !pointIds.has(action.targetId) || action.frameId !== globalFrame?.id
       || !action.dofs?.length || action.dofs.some(dof => dof !== "ux" && dof !== "uy")) {
       errors.push(`unsupported-constraint-mapping:${action.id}:${action.kind}`);
       continue;
@@ -181,8 +187,7 @@ export function buildApprovedTrussSolverRequest(options: {
     quantities: [...execution.quantities],
     tolerances: { ...execution.tolerances },
     resourceLimits: { ...execution.resourceLimits },
-    solverPreferences: { algorithm: execution.numericalSolver as SolverRequest["solverPreferences"] extends infer T
-      ? T extends { algorithm: infer A } ? A : never : never },
+    solverPreferences: { algorithm: execution.numericalSolver as NonNullable<SolverRequest["solverPreferences"]>["algorithm"] },
   };
   return { status: "ready", sourceRevisionId: model.revision.id, request };
 }
