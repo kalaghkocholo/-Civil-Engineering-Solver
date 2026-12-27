@@ -245,7 +245,7 @@ export function validateAnalysisDossier(value: unknown): string[] {
       || !nonEmpty(raw.sourceRevisionId) || !validDate(raw.occurredAt)
       || (raw.scenarioId !== null && !nonEmpty(raw.scenarioId))
       || !nonEmpty(raw.kind) || !allowedEventKinds.includes(String(raw.kind))
-      || !(("payload" in raw))) errors.push("invalid-event-metadata");
+      || !("payload" in raw)) errors.push("invalid-event-metadata");
     if ((raw.scenarioId !== null && raw.kind !== "scenario-event")
       || (raw.kind === "scenario-event" && raw.scenarioId === null)
       || (raw.kind === "scenario-created" && raw.scenarioId !== null)) {
@@ -304,7 +304,7 @@ export function appendDossierEvent(
   if (!nonEmpty(input.eventId) || !validDate(input.occurredAt) || !nonEmpty(input.sourceRevisionId)
     || !isRecord(input) || !["source-attached", "evidence-recorded", "fact-proposed", "fact-confirmed",
       "fact-rejected", "model-revision-created", "validation-completed", "expert-decision-recorded",
-      "solver-run-recorded", "report-created", "scenario-created", "scenario-event"].includes(input.kind)) {
+      "solver-run-recorded", "result-validation-completed", "report-created", "scenario-created", "scenario-event"].includes(input.kind)) {
     throw new Error("Dossier event metadata is invalid.");
   }
   if (dossier.events.some(event => event.eventId === input.eventId)) throw new Error("Dossier event IDs are append-only and must be unique.");
