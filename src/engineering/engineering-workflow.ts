@@ -6,6 +6,14 @@
  * It prepares a request but never starts a solver.
  */
 import type { InputWorkspaceDocumentAny } from "../input/schema-v2";
+import {
+  appendAnalysisDossierEventLocally,
+  appendAnalysisDossierEventsLocally,
+  loadAnalysisDossierLocally,
+  type AnalysisDossierEventInput,
+} from "./analysis-dossier-storage";
+import type { AnalysisDossier, DossierJson } from "./analysis-dossier";
+import { sha256CanonicalJson } from "./canonical-json";
 import type { RecognitionResultSet } from "../input/recognition-schema";
 import type { EngineeringCapabilityRegistry } from "./capabilities";
 import type { AdapterQualificationRecord, CivilExpertDecision } from "./expert-decision";
@@ -211,4 +219,207 @@ export function approveAndPrepareSolverRequest(options: {
     expertDecision,
     bridgeResult,
   };
+}
+
+
+/** Atomically stores the evidence snapshot and all semantic proposals locally. */
+export async function persistEngineeringReviewLocally(options: {
+  projectId: string;
+  dossierId: string;
+  expectedHeadSequence: number;
+  eventIdPrefix: string;
+  occurredAt: string;
+  preparation: EngineeringReviewPreparation;
+}): Promise<AnalysisDossier> {
+  const dossier = await loadAnalysisDossierLocally(options.dossierId);
+  if (!dossier) throw new Error("Analysis dossier does not exist in local storage.");
+  if (dossier.projectId !== options.projectId) throw new Error("Analysis dossier belongs to another project.");
+  if (dossier.headSequence !== options.expectedHeadSequence) {
+    throw new Error("Analysis dossier changed; reload before storing this engineering review.");
+  }
+  if (!options.eventIdPrefix.trim()) throw new Error("A stable event ID prefix is required.");
+  const document = options.preparation.evidenceDocument;
+  const snapshot = JSON.parse(JSON.stringify(document)) as DossierJson;
+  const events: AnalysisDossierEventInput[] = [{
+    eventId: `${options.eventIdPrefix}:evidence`,
+    kind: "evidence-recorded",
+    occurredAt: options.occurredAt,
+    sourceRevisionId: document.sourceRevisionId,
+    scenarioId: null,
+    payload: {
+      evidenceDocumentId: document.id,
+      recognitionResultSetId: document.recognitionResultSetId,
+      workspaceId: document.workspaceId,
+      sourceRevisionId: document.sourceRevisionId,
+      recordCount: document.records.length,
+      interpretationCount: document.interpretations.length,
+      snapshot,
+    },
+  }];
+  for (const interpretation of document.interpretations) {
+    if (interpretation.candidateValue === undefined || interpretation.status === "rejected") continue;
+    events.push({
+      eventId: `${options.eventIdPrefix}:fact:${encodeURIComponent(interpretation.interpretationId)}`,
+      kind: "fact-proposed",
+      occurredAt: options.occurredAt,
+      sourceRevisionId: document.sourceRevisionId,
+      scenarioId: null,
+      payload: {
+        factId: interpretation.interpretationId,
+        kind: interpretation.targetConcept,
+        value: interpretation.candidateValue,
+        evidenceIds: [...interpretation.evidenceIds],
+      },
+    });
+  }
+  return appendAnalysisDossierEventsLocally(
+    options.dossierId,
+    options.expectedHeadSequence,
+    events,
+  );
+}
+
+/** Persists approved model, validation and expert decision as one local event batch. */
+export async function persistApprovedDecisionLocally(options: {
+  projectId: string;
+  dossierId: string;
+  expectedHeadSequence: number;
+  eventIdPrefix: string;
+  occurredAt: string;
+  result: Extract<ApprovedSolverPreparationResult, { status: "ready-for-execution" }>;
+}): Promise<AnalysisDossier> {
+  const dossier = await loadAnalysisDossierLocally(options.dossierId);
+  if (!dossier) throw new Error("Analysis dossier does not exist in local storage.");
+  if (dossier.projectId !== options.projectId) throw new Error("Analysis dossier belongs to another project.");
+  if (dossier.headSequence !== options.expectedHeadSequence) {
+    throw new Error("Analysis dossier changed; reload before storing the approved model.");
+  }
+  if (!options.eventIdPrefix.trim()) throw new Error("A stable event ID prefix is required.");
+  const { approvalResult, expertDecision } = options.result;
+  const model = approvalResult.approvedModel;
+  const policyDecision = expertDecision.expertPolicyDecision;
+  if (!policyDecision || expertDecision.status !== "eligible-for-execution") {
+    throw new Error("Only a complete expert-qualified decision can be persisted as approved.");
+  }
+  const canonicalModelHash = await sha256CanonicalJson(model);
+  const evidenceIds = [...new Set(Object.values(policyDecision.layers)
+    .flatMap(layer => layer.evidenceIds))].sort();
+  if (!evidenceIds.length) throw new Error("Approved expert decision has no evidence lineage.");
+  const sourceRevisionId = approvalResult.draft.sourceRevisionId;
+  const events: AnalysisDossierEventInput[] = [
+    {
+      eventId: `${options.eventIdPrefix}:model-revision`,
+      kind: "model-revision-created",
+      occurredAt: options.occurredAt,
+      sourceRevisionId,
+      scenarioId: null,
+      payload: {
+        modelRevisionId: model.revision.id,
+        canonicalModelHash,
+        parentModelRevisionId: approvalResult.draft.baseModelRevisionId,
+        draftId: approvalResult.draft.draftId,
+        approvedChangeIds: [...approvalResult.approval.approvedChangeIds],
+      },
+    },
+    {
+      eventId: `${options.eventIdPrefix}:validation`,
+      kind: "validation-completed",
+      occurredAt: options.occurredAt,
+      sourceRevisionId,
+      scenarioId: null,
+      payload: {
+        validationId: `${options.eventIdPrefix}:validation`,
+        modelRevisionId: model.revision.id,
+        canonicalModelHash,
+        validationStatus: "passed",
+        validator: "EngineeringCodecRegistry+SemanticValidatorRegistry",
+      },
+    },
+    {
+      eventId: `${options.eventIdPrefix}:expert-decision`,
+      kind: "expert-decision-recorded",
+      occurredAt: options.occurredAt,
+      sourceRevisionId,
+      scenarioId: null,
+      payload: {
+        decisionId: `${options.eventIdPrefix}:expert-decision`,
+        modelRevisionId: model.revision.id,
+        policyVersion: policyDecision.ruleSetVersion,
+        decisionStatus: expertDecision.status,
+        evidenceIds,
+        selectedAdapterId: expertDecision.executionEngine.selectedAdapterId,
+        qualificationRecordId: expertDecision.executionEngine.qualificationRecordId,
+      },
+    },
+  ];
+  return appendAnalysisDossierEventsLocally(
+    options.dossierId,
+    options.expectedHeadSequence,
+    events,
+  );
+}
+
+/** Explicit user/expert confirmation is the only route into confirmed project memory. */
+export async function confirmProjectFactLocally(options: {
+  projectId: string;
+  dossierId: string;
+  expectedHeadSequence: number;
+  eventId: string;
+  sourceRevisionId: string;
+  occurredAt: string;
+  factId: string;
+  kind: string;
+  value: string | number | boolean;
+  evidenceIds: readonly string[];
+  confirmedBy: "user" | "authorized_expert";
+}): Promise<AnalysisDossier> {
+  const dossier = await loadAnalysisDossierLocally(options.dossierId);
+  if (!dossier || dossier.projectId !== options.projectId) {
+    throw new Error("The requested project dossier is unavailable.");
+  }
+  return appendAnalysisDossierEventLocally(options.dossierId, options.expectedHeadSequence, {
+    eventId: options.eventId,
+    kind: "fact-confirmed",
+    occurredAt: options.occurredAt,
+    sourceRevisionId: options.sourceRevisionId,
+    scenarioId: null,
+    payload: {
+      factId: options.factId,
+      kind: options.kind,
+      value: options.value,
+      evidenceIds: [...options.evidenceIds],
+      confirmedBy: options.confirmedBy,
+      confirmedAt: options.occurredAt,
+    },
+  });
+}
+
+/** Rejection appends a superseding event; it never deletes the original fact. */
+export async function rejectProjectFactLocally(options: {
+  projectId: string;
+  dossierId: string;
+  expectedHeadSequence: number;
+  eventId: string;
+  sourceRevisionId: string;
+  occurredAt: string;
+  factId: string;
+  reason: string;
+  evidenceIds: readonly string[];
+}): Promise<AnalysisDossier> {
+  const dossier = await loadAnalysisDossierLocally(options.dossierId);
+  if (!dossier || dossier.projectId !== options.projectId) {
+    throw new Error("The requested project dossier is unavailable.");
+  }
+  return appendAnalysisDossierEventLocally(options.dossierId, options.expectedHeadSequence, {
+    eventId: options.eventId,
+    kind: "fact-rejected",
+    occurredAt: options.occurredAt,
+    sourceRevisionId: options.sourceRevisionId,
+    scenarioId: null,
+    payload: {
+      factId: options.factId,
+      reason: options.reason,
+      evidenceIds: [...options.evidenceIds],
+    },
+  });
 }
