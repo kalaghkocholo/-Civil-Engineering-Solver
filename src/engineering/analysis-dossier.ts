@@ -109,6 +109,53 @@ function validateExecutionEventPayload(
   const data = payloadRecord(payload);
   if (!data) return ["solver-run-recorded", "result-validation-completed", "report-created"].includes(kind)
     ? "execution-event-payload-must-be-an-object" : null;
+  const evidenceIdsValid = Array.isArray(data.evidenceIds)
+    && data.evidenceIds.length > 0 && data.evidenceIds.every(nonEmpty);
+  if (kind === "fact-proposed") {
+    if (![data.factId, data.kind].every(nonEmpty)
+      || !(typeof data.value === "string" || typeof data.value === "boolean"
+        || (typeof data.value === "number" && Number.isFinite(data.value)))
+      || !evidenceIdsValid) return "proposed-fact-requires-value-and-source-evidence";
+  }
+  if (kind === "fact-confirmed") {
+    if (![data.factId, data.kind, data.confirmedBy].every(nonEmpty)
+      || !["user", "authorized_expert"].includes(String(data.confirmedBy))
+      || !validDate(data.confirmedAt) || !evidenceIdsValid
+      || !(typeof data.value === "string" || typeof data.value === "boolean"
+        || (typeof data.value === "number" && Number.isFinite(data.value)))) {
+      return "confirmed-fact-requires-reviewer-time-value-and-source-evidence";
+    }
+  }
+  if (kind === "fact-rejected") {
+    if (!nonEmpty(data.factId) || !nonEmpty(data.reason) || !evidenceIdsValid) {
+      return "rejected-fact-requires-reason-and-source-evidence";
+    }
+  }
+  if (kind === "evidence-recorded") {
+    if (![data.evidenceDocumentId, data.recognitionResultSetId, data.workspaceId, data.sourceRevisionId].every(nonEmpty)) {
+      return "evidence-record-requires-document-recognition-workspace-and-source-revision";
+    }
+  }
+  if (kind === "model-revision-created") {
+    if (!nonEmpty(data.modelRevisionId) || !isHash(data.canonicalModelHash)
+      || !(data.parentModelRevisionId === null || nonEmpty(data.parentModelRevisionId))) {
+      return "model-revision-record-requires-revision-hash-and-parent-provenance";
+    }
+  }
+  if (kind === "validation-completed") {
+    if (![data.validationId, data.modelRevisionId].every(nonEmpty)
+      || !isHash(data.canonicalModelHash)
+      || !["passed", "failed"].includes(String(data.validationStatus))) {
+      return "validation-record-requires-validation-model-hash-and-status";
+    }
+  }
+  if (kind === "expert-decision-recorded") {
+    if (![data.decisionId, data.modelRevisionId, data.policyVersion].every(nonEmpty)
+      || !["eligible-for-execution", "blocked", "needs-clarification", "unsupported"].includes(String(data.decisionStatus))
+      || !evidenceIdsValid) {
+      return "expert-decision-record-requires-policy-model-status-and-evidence";
+    }
+  }
   if (kind === "solver-run-recorded") {
     if (![data.runId, data.requestId, data.modelRevisionId, data.engineId, data.engineBuildId].every(nonEmpty)
       || !isHash(data.solverRequestHash)
