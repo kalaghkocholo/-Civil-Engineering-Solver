@@ -6,6 +6,12 @@ import {
   type EngineeringEvidenceFact,
 } from "./classification";
 import type { EngineeringModelDocument } from "./model";
+import {
+  evaluateCivilExpertPolicy,
+  type CivilExpertFact,
+  type CivilExpertPolicyDecision,
+  type CivilExpertPolicyRegistry,
+} from "./expert-policy";
 
 /**
  * Qualification evidence is deliberately separate from adapter availability.
@@ -57,6 +63,7 @@ export type CivilExpertDecision = {
   };
   readonly reasons: readonly string[];
   readonly limitations: readonly string[];
+  readonly expertPolicyDecision: CivilExpertPolicyDecision | null;
 };
 
 /**
@@ -73,9 +80,23 @@ export function decideCivilAnalysis(options: {
   readonly numericalSolver?: string;
   readonly capabilities: EngineeringCapabilityRegistry;
   readonly qualifications?: readonly AdapterQualificationRecord[];
+  /** Optional four-layer policy evidence; when supplied it becomes a mandatory execution gate. */
+  readonly expertPolicy?: {
+    readonly registry: CivilExpertPolicyRegistry;
+    readonly workspaceId: string;
+    readonly facts: readonly CivilExpertFact[];
+  };
 }): CivilExpertDecision {
   const { model, facts, capabilities } = options;
   const classification = classifyEngineeringProblem(facts, capabilities);
+  const expertPolicyDecision = options.expertPolicy
+    ? evaluateCivilExpertPolicy({
+      registry: options.expertPolicy.registry,
+      workspaceId: options.expertPolicy.workspaceId,
+      documentRevisionId: model.revision.id,
+      facts: options.expertPolicy.facts,
+    })
+    : null;
   const base = {
     decisionVersion: 1 as const,
     modelRevisionId: model.revision.id,
@@ -104,7 +125,23 @@ export function decideCivilAnalysis(options: {
       "This decision gate covers only currently registered capabilities; it does not establish support for unregistered physics or formulations.",
       "Execution eligibility is not solver execution and does not guarantee numerical convergence or result validity.",
     ],
+    expertPolicyDecision,
   };
+
+  if (expertPolicyDecision && expertPolicyDecision.status !== "proposed") {
+    const policyReasons = expertPolicyDecision.errors.length
+      ? expertPolicyDecision.errors
+      : Object.values(expertPolicyDecision.layers).flatMap(layer => [
+        ...layer.reasonCodes,
+        ...layer.questions,
+      ]);
+    return {
+      ...base,
+      status: expertPolicyDecision.status === "needs-clarification" ? "needs-clarification" : "blocked",
+      executionPermitted: false,
+      reasons: policyReasons.length ? policyReasons : ["expert-policy-did-not-produce-a-safe-proposal"],
+    };
+  }
 
   if (classification.status !== "classified" || classification.candidates.length !== 1) {
     const status: CivilExpertDecisionStatus = classification.status === "insufficient-information" || classification.status === "ambiguous"
@@ -222,16 +259,39 @@ export function decideCivilAnalysis(options: {
   }
 
   const qualification = qualifications[0];
-  return {
+  const qualifiedDecision = {
     ...base,
     physicalModel,
     elementFormulation,
-    numericalAlgorithm: { selected: options.numericalSolver, source: "numerical-policy-input", qualificationStatus: "qualified" },
+    numericalAlgorithm: { selected: options.numericalSolver, source: "numerical-policy-input" as const, qualificationStatus: "qualified" as const },
     executionEngine: {
       selectedAdapterId: qualification.adapterId,
       qualificationRecordId: qualification.recordId,
-      qualificationStatus: "production-qualified",
+      qualificationStatus: "production-qualified" as const,
     },
+  };
+  if (expertPolicyDecision) {
+    const layers = expertPolicyDecision.layers;
+    const policyMatches =
+      layers["physical-model"].status === "selected"
+      && layers["physical-model"].selectedCandidateId === capability.idealization
+      && layers["element-formulation"].status === "selected"
+      && layers["element-formulation"].selectedCandidateId === formulation
+      && layers["numerical-algorithm"].status === "selected"
+      && layers["numerical-algorithm"].selectedCandidateId === options.numericalSolver
+      && layers["execution-engine"].status === "selected"
+      && layers["execution-engine"].selectedCandidateId === qualification.adapterId;
+    if (!policyMatches) {
+      return {
+        ...qualifiedDecision,
+        status: "blocked",
+        executionPermitted: false,
+        reasons: ["expert-policy-layer-selection-is-incomplete-or-does-not-match-the-qualified-route"],
+      };
+    }
+  }
+  return {
+    ...qualifiedDecision,
     status: "eligible-for-execution",
     executionPermitted: true,
     reasons: ["one-exact-production-qualified-adapter-formulation-algorithm-route-is-evidence-backed"],
