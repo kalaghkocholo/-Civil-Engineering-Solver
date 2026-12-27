@@ -162,12 +162,23 @@ export function approveAndPrepareSolverRequest(options: {
     };
   }
 
+  const selectedAdapterId = expertDecision.executionEngine.selectedAdapterId;
+  if (!selectedAdapterId) {
+    return {
+      status: "blocked",
+      approvalResult,
+      expertDecision,
+      reasons: ["expert-decision-did-not-select-an-execution-adapter"],
+    };
+  }
   const bridgeResult = buildSolverRequestFromApprovedDraft({
     approvalResult,
     currentSourceRevisionId: options.currentSourceRevisionId,
     currentBaseModelRevisionId: options.currentBaseModelRevisionId,
     requestId: options.requestId,
     execution: options.execution,
+    capabilities: options.capabilities,
+    expectedAdapterId: selectedAdapterId,
   });
   if (bridgeResult.status !== "ready") {
     return {
