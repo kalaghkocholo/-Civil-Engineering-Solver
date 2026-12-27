@@ -121,7 +121,6 @@ const qualification: AdapterQualificationRecord = {
 
 const execution = {
   quantities: ["displacement", "reaction"] as const,
-  numericalSolver: "dense-direct",
   tolerances: { relativeResidual: 1e-8, forceBalanceRelative: 1e-8 },
   resourceLimits: { maxDof: 100 },
 };
@@ -149,10 +148,6 @@ describe("cross-chapter engineering workflow", () => {
       reviewedBy: "user",
       capabilities: capabilityRegistry(),
       qualifications: [qualification],
-      numericalPolicySelection: {
-        policyId: "test-numerical-policy", policyVersion: "1", algorithm: "dense-direct",
-        status: "selected", evidenceIds: ["policy-evidence-1"],
-      },
       requestId: "run-1",
       execution,
     });
@@ -184,10 +179,6 @@ describe("cross-chapter engineering workflow", () => {
       reviewedBy: "user",
       capabilities: capabilityRegistry(),
       qualifications: [qualification],
-      numericalPolicySelection: {
-        policyId: "test-numerical-policy", policyVersion: "1", algorithm: "dense-direct",
-        status: "selected", evidenceIds: ["policy-evidence-1"],
-      },
       requestId: "run-stale",
       execution,
     });
