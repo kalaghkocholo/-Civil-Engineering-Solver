@@ -126,7 +126,7 @@ export function createEvidenceDocumentFromRecognition(options: {
   const records: EvidenceRecord[] = resultSet.hypotheses.map(hypothesis => ({
     evidenceId: hypothesis.id,
     sourceRevisionId: resultSet.inputRevisionId,
-    sourceRefs: hypothesis.evidence.map(reference => ({ ...reference })),
+    sourceRefs: hypothesis.evidence.map(reference => structuredClone(reference)),
     kind: hypothesis.kind,
     rawPayloadRef: `recognition-result:${resultSet.id}/hypothesis:${hypothesis.id}`,
     extractedPayload: structuredClone(hypothesis.value),
