@@ -238,3 +238,109 @@ export function evaluateCivilExpertPolicy(options: {
     errors: uniqueSorted(errors),
   };
 }
+
+
+/**
+ * Default deterministic rules for the four decision layers. Rules consume
+ * only exact-revision confirmed facts; they never guess missing choices.
+ */
+export function createBuiltInCivilExpertPolicyRegistry(
+  version = "civil-expert-policy-v1",
+): CivilExpertPolicyRegistry {
+  const registry = new CivilExpertPolicyRegistry(version);
+  const registerMappedFactRule = (
+    id: string,
+    layer: CivilDecisionLayer,
+    factKind: string,
+    candidates: Readonly<Record<string, string>>,
+    question: string,
+  ) => {
+    registry.register({
+      id,
+      version: 1,
+      layer,
+      priority: 100,
+      evaluate: facts => {
+        const matches = facts.filter(fact => fact.kind === factKind
+          && typeof fact.value === "string"
+          && Object.prototype.hasOwnProperty.call(candidates, fact.value));
+        const values = uniqueSorted(matches.map(fact => candidates[String(fact.value)]));
+        const evidenceIds = uniqueSorted(matches.map(fact => fact.id));
+        if (values.length > 1) {
+          return { outcome: "clarify", evidenceIds, reasonCode: `conflicting-${factKind}-evidence`, question };
+        }
+        if (values.length === 1) {
+          return { outcome: "support", candidateId: values[0], evidenceIds, reasonCode: `confirmed-${factKind}` };
+        }
+        return { outcome: "abstain", evidenceIds: [], reasonCode: `missing-${factKind}-evidence` };
+      },
+    });
+  };
+
+  registerMappedFactRule(
+    "physical-model-from-reviewed-idealization",
+    "physical-model",
+    "idealization",
+    {
+      "connected-axial-members": "axial-network",
+      "deformable-filled-region": "two-dimensional-continuum",
+    },
+    "Is the physical idealization an axial-member network or a deformable continuum?",
+  );
+  registerMappedFactRule(
+    "element-formulation-from-explicit-declaration",
+    "element-formulation",
+    "formulation",
+    {
+      "linear-static": "linear-static",
+      "plane-stress": "plane-stress",
+      "plane-strain": "plane-strain",
+      "standard": "standard",
+      "pian-sumihara": "pian-sumihara",
+      "eas5": "eas5",
+      "bbar": "bbar",
+    },
+    "Which element formulation has been explicitly selected and validated?",
+  );
+  registerMappedFactRule(
+    "numerical-algorithm-from-qualified-policy",
+    "numerical-algorithm",
+    "numerical-algorithm",
+    {
+      "automatic": "automatic",
+      "dense-direct": "dense-direct",
+      "sparse-pcg": "sparse-pcg",
+      "sparse-direct": "sparse-direct",
+      "sparse-direct-lu": "sparse-direct-lu",
+    },
+    "Which registered numerical algorithm is qualified for this model?",
+  );
+  registerMappedFactRule(
+    "execution-engine-from-qualified-route",
+    "execution-engine",
+    "execution-engine",
+    {},
+    "Which exact execution engine has a matching qualification record?",
+  );
+  // Engine identifiers are registry-defined, so accept any explicit non-empty ID.
+  registry.register({
+    id: "execution-engine-explicit-id",
+    version: 1,
+    layer: "execution-engine",
+    priority: 90,
+    evaluate: facts => {
+      const matches = facts.filter(fact => fact.kind === "execution-engine" && typeof fact.value === "string" && fact.value.trim().length > 0);
+      const values = uniqueSorted(matches.map(fact => String(fact.value)));
+      const evidenceIds = uniqueSorted(matches.map(fact => fact.id));
+      if (values.length > 1) return {
+        outcome: "clarify", evidenceIds, reasonCode: "conflicting-execution-engine-evidence",
+        question: "Which exact execution engine has a matching qualification record?",
+      };
+      if (values.length === 1) return {
+        outcome: "support", candidateId: values[0], evidenceIds, reasonCode: "confirmed-execution-engine",
+      };
+      return { outcome: "abstain", evidenceIds: [], reasonCode: "missing-execution-engine-evidence" };
+    },
+  });
+  return registry;
+}
