@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { AnalysisExecutionOptions, EngineeringModelDocument } from "./model";
-import { buildApprovedTrussSolverRequest } from "./solver-request-bridge";
+import { buildApprovedTrussSolverRequest, buildSolverRequestFromApprovedDraft } from "./solver-request-bridge";
+import { approveEngineeringModelDraft, createEngineeringModelDraft } from "./engineering-model-draft";
+import type { EvidenceDocument } from "./evidence-document";
 
 const model = (): EngineeringModelDocument => ({
   format: "CIVIL_ENGINEERING_MODEL",
@@ -88,6 +90,89 @@ describe("approved engineering model to solver request bridge", () => {
     if (result.status !== "blocked") return;
     expect(result.errors).toContain("approval-does-not-match-current-model-revision");
     expect(result.errors.some(error => error.includes("unsupported-load-mapping"))).toBe(true);
+  });
+
+
+  it("builds a solver request only from a complete, current field-level approval", () => {
+    const base = model();
+    base.revision = { id: "revision-1", number: 1 };
+    base.points[1] = { ...base.points[1], coordinates: [900, 0] };
+    const candidate = model();
+    candidate.status = "draft";
+    const evidenceDocument: EvidenceDocument = {
+      format: "CIVIL_EVIDENCE_DOCUMENT", schemaVersion: 1,
+      id: "evidence-1", workspaceId: "workspace-1", sourceRevisionId: "canvas-r4",
+      recognitionResultSetId: "recognition-1", createdAt: "2026-12-28T00:00:00.000Z",
+      engine: { provider: "manual", model: "review", version: "1", method: "manual" },
+      records: [{
+        evidenceId: "ev-point", sourceRevisionId: "canvas-r4",
+        sourceRefs: [{ kind: "canvas-item", itemId: "text-1" }],
+        kind: "text", rawPayloadRef: "recognition-1#hypothesis-1",
+        extractedPayload: { kind: "text", text: "B = 1000 mm" },
+        extractor: { provider: "manual", model: "review", version: "1", method: "manual" },
+        confidence: 1, confidenceCalibration: "uncalibrated",
+        observedAt: "2026-12-28T00:00:00.000Z", status: "accepted_observation",
+      }],
+      interpretations: [], conflicts: [],
+    };
+    const draft = createEngineeringModelDraft({
+      draftId: "draft-1", workspaceId: "workspace-1", sourceRevisionId: "canvas-r4",
+      evidenceDocument, baseModel: base, candidateModel: candidate,
+      evidenceByPath: { points: ["ev-point"] },
+      createdAt: "2026-12-28T00:01:00.000Z",
+    });
+    const approvalResult = approveEngineeringModelDraft({
+      draft, currentSourceRevisionId: "canvas-r4", currentBaseModelRevisionId: "revision-1",
+      approvedChangeIds: draft.changes.map(change => change.changeId),
+      reviewedAt: "2026-12-28T00:02:00.000Z", reviewedBy: "user",
+    });
+    const result = buildSolverRequestFromApprovedDraft({
+      approvalResult, currentSourceRevisionId: "canvas-r4",
+      currentBaseModelRevisionId: "revision-1", requestId: "run-approved", execution,
+    });
+    expect(result.status).toBe("ready");
+    if (result.status !== "ready") return;
+    expect(result.request.model.model.nodes[1]).toEqual({ id: "B", x: 1, y: 0 });
+  });
+
+  it("blocks partial or stale draft approvals before solver conversion", () => {
+    const base = model();
+    base.revision = { id: "revision-1", number: 1 };
+    const candidate = model();
+    candidate.status = "draft";
+    candidate.points[1] = { ...candidate.points[1], coordinates: [1200, 0] };
+    const evidenceDocument: EvidenceDocument = {
+      format: "CIVIL_EVIDENCE_DOCUMENT", schemaVersion: 1,
+      id: "evidence-2", workspaceId: "workspace-1", sourceRevisionId: "canvas-r4",
+      recognitionResultSetId: "recognition-2", createdAt: "2026-12-28T00:00:00.000Z",
+      engine: { provider: "manual", model: "review", version: "1", method: "manual" },
+      records: [{
+        evidenceId: "ev-point", sourceRevisionId: "canvas-r4",
+        sourceRefs: [{ kind: "canvas-item", itemId: "text-1" }],
+        kind: "text", rawPayloadRef: "recognition-2#hypothesis-1",
+        extractedPayload: { kind: "text", text: "B = 1200 mm" },
+        extractor: { provider: "manual", model: "review", version: "1", method: "manual" },
+        confidence: 1, confidenceCalibration: "uncalibrated",
+        observedAt: "2026-12-28T00:00:00.000Z", status: "accepted_observation",
+      }],
+      interpretations: [], conflicts: [],
+    };
+    const draft = createEngineeringModelDraft({
+      draftId: "draft-2", workspaceId: "workspace-1", sourceRevisionId: "canvas-r4",
+      evidenceDocument, baseModel: base, candidateModel: candidate,
+      evidenceByPath: { points: ["ev-point"] },
+      createdAt: "2026-12-28T00:01:00.000Z",
+    });
+    const partial = approveEngineeringModelDraft({
+      draft, currentSourceRevisionId: "canvas-r4", currentBaseModelRevisionId: "revision-1",
+      approvedChangeIds: [],
+      reviewedAt: "2026-12-28T00:02:00.000Z", reviewedBy: "user",
+    });
+    const result = buildSolverRequestFromApprovedDraft({
+      approvalResult: partial, currentSourceRevisionId: "canvas-r4",
+      currentBaseModelRevisionId: "revision-1", requestId: "run-partial", execution,
+    });
+    expect(result.status).toBe("blocked");
   });
 
   it("blocks uncalibrated canvas geometry and unmapped extension payloads", () => {
