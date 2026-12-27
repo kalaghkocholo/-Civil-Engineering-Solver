@@ -107,8 +107,7 @@ function validateExecutionEventPayload(
   payload: DossierJson,
 ): string | null {
   const data = payloadRecord(payload);
-  if (!data) return ["solver-run-recorded", "result-validation-completed", "report-created"].includes(kind)
-    ? "execution-event-payload-must-be-an-object" : null;
+  if (!data) return "dossier-event-payload-must-be-an-object";
   const evidenceIdsValid = Array.isArray(data.evidenceIds)
     && data.evidenceIds.length > 0 && data.evidenceIds.every(nonEmpty);
   if (kind === "fact-proposed") {
