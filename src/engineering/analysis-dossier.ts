@@ -229,6 +229,12 @@ export function validateAnalysisDossier(value: unknown): string[] {
   if (!Array.isArray(value.events) || !Array.isArray(value.scenarios)) return [...errors, "invalid-dossier-collections"];
   if (!Number.isSafeInteger(value.headSequence) || (value.headSequence as number) !== value.events.length) errors.push("invalid-dossier-head-sequence");
   const eventIds = new Set<string>();
+  const allowedEventKinds: readonly string[] = [
+    "source-attached", "evidence-recorded", "fact-proposed", "fact-confirmed",
+    "fact-rejected", "model-revision-created", "validation-completed",
+    "expert-decision-recorded", "solver-run-recorded", "result-validation-completed",
+    "report-created", "scenario-created", "scenario-event",
+  ];
   let previous: string | null = null;
   value.events.forEach((raw, index) => {
     if (!isRecord(raw)) { errors.push("invalid-event"); return; }
@@ -238,7 +244,13 @@ export function validateAnalysisDossier(value: unknown): string[] {
     if (raw.projectId !== value.projectId || raw.dossierId !== value.dossierId
       || !nonEmpty(raw.sourceRevisionId) || !validDate(raw.occurredAt)
       || (raw.scenarioId !== null && !nonEmpty(raw.scenarioId))
-      || !nonEmpty(raw.kind) || !("payload" in raw)) errors.push("invalid-event-metadata");
+      || !nonEmpty(raw.kind) || !allowedEventKinds.includes(String(raw.kind))
+      || !(("payload" in raw))) errors.push("invalid-event-metadata");
+    if ((raw.scenarioId !== null && raw.kind !== "scenario-event")
+      || (raw.kind === "scenario-event" && raw.scenarioId === null)
+      || (raw.kind === "scenario-created" && raw.scenarioId !== null)) {
+      errors.push("scenario-event-scope-mismatch");
+    }
     const payloadError = validateExecutionEventPayload(raw.kind as DossierEventKind, raw.payload as DossierJson);
     if (payloadError) errors.push(payloadError);
     const referenceError = validateExecutionEventReferences(value.events.slice(0, index), raw as unknown as DossierEvent);
@@ -251,15 +263,33 @@ export function validateAnalysisDossier(value: unknown): string[] {
     if (!isRecord(raw) || !nonEmpty(raw.scenarioId) || scenarios.has(raw.scenarioId)
       || !nonEmpty(raw.label) || !nonEmpty(raw.baseRevisionId)
       || !validDate(raw.createdAt) || !nonEmpty(raw.forkedFromEventId)
-      || !eventIds.has(raw.forkedFromEventId)) errors.push("invalid-scenario");
-    else scenarios.add(raw.scenarioId);
+      || !eventIds.has(raw.forkedFromEventId)) {
+      errors.push("invalid-scenario");
+      continue;
+    }
+    scenarios.add(raw.scenarioId);
+    const forkIndex = value.events.findIndex(event => isRecord(event) && event.eventId === raw.forkedFromEventId);
+    const createdIndex = value.events.findIndex(event => isRecord(event) && event.kind === "scenario-created"
+      && isRecord(event.payload) && event.payload.scenarioId === raw.scenarioId);
+    const creationEvent = createdIndex >= 0 ? value.events[createdIndex] : null;
+    const payload = isRecord(creationEvent) && isRecord(creationEvent.payload) ? creationEvent.payload : null;
+    if (createdIndex <= forkIndex || !payload || creationEvent && creationEvent.scenarioId !== null
+      || payload.label !== raw.label || payload.baseRevisionId !== raw.baseRevisionId
+      || payload.forkedFromEventId !== raw.forkedFromEventId
+      || !validDate(raw.createdAt) || (isRecord(creationEvent) && creationEvent.occurredAt !== raw.createdAt)) {
+      errors.push("scenario-fork-provenance-mismatch");
+    }
   }
   for (const raw of value.events) {
-    if (isRecord(raw) && raw.scenarioId !== null && !scenarios.has(String(raw.scenarioId))) {
+    if (isRecord(raw) && raw.scenarioId !== null) {
+      const scenario = value.scenarios.find(item => isRecord(item) && item.scenarioId === raw.scenarioId);
+      if (scenario && raw.sourceRevisionId === scenario.baseRevisionId) errors.push("scenario-event-reuses-base-revision");
+      if (!scenarios.has(String(raw.scenarioId))) {
       // Scenario creation is recorded before scenario-local events.
       const created = value.events.some(event => isRecord(event) && event.kind === "scenario-created"
         && isRecord(event.payload) && event.payload.scenarioId === raw.scenarioId);
       if (!created) errors.push("event-references-unknown-scenario");
+      }
     }
   }
   return [...new Set(errors)].sort();
