@@ -8,7 +8,7 @@
 import type { InputWorkspaceDocumentAny } from "../input/schema-v2";
 import type { RecognitionResultSet } from "../input/recognition-schema";
 import type { EngineeringCapabilityRegistry } from "./capabilities";
-import type { AdapterQualificationRecord, CivilExpertDecision } from "./expert-decision";
+import type { AdapterQualificationRecord, CivilExpertDecision, NumericalPolicySelection } from "./expert-decision";
 import { decideCivilAnalysisFromEvidenceDocument } from "./expert-decision";
 import {
   createEvidenceDocumentFromRecognition,
@@ -102,7 +102,7 @@ export function approveAndPrepareSolverRequest(options: {
   reviewedBy: "user" | "authorized_expert";
   capabilities: EngineeringCapabilityRegistry;
   qualifications?: readonly AdapterQualificationRecord[];
-  numericalSolver: string;
+  numericalPolicySelection: NumericalPolicySelection;
   requestId: string;
   execution: AnalysisExecutionOptions;
   policyRegistry?: CivilExpertPolicyRegistry;
@@ -145,9 +145,16 @@ export function approveAndPrepareSolverRequest(options: {
     return { status: "approval-required", approvalResult };
   }
 
+  if (options.execution.numericalSolver !== options.numericalPolicySelection.algorithm) {
+    return {
+      status: "blocked",
+      approvalResult,
+      reasons: ["solver-request-algorithm-does-not-match-the-numerical-policy-selection"],
+    };
+  }
   const expertDecision = decideCivilAnalysisFromEvidenceDocument({
     model: approvalResult.approvedModel,
-    numericalSolver: options.numericalSolver,
+    numericalPolicySelection: options.numericalPolicySelection,
     capabilities: options.capabilities,
     qualifications: options.qualifications,
     evidenceDocument: preparation.evidenceDocument,
