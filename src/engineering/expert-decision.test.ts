@@ -112,10 +112,10 @@ describe("Civil expert decision qualification gate", () => {
   it("requires the four-layer deterministic policy to match the qualified route when supplied", () => {
     const f = fixture();
     const policyFacts: CivilExpertFact[] = [
-      { id: "p1", kind: "idealization", value: "connected-axial-members", epistemicStatus: "confirmed", sourceRevisionId: "revision-7", sourceRef: "review:model" },
-      { id: "p2", kind: "formulation", value: "linear-static", epistemicStatus: "confirmed", sourceRevisionId: "revision-7", sourceRef: "review:model" },
-      { id: "p3", kind: "numerical-algorithm", value: "sparse-direct", epistemicStatus: "confirmed", sourceRevisionId: "revision-7", sourceRef: "qualification:solver-policy" },
-      { id: "p4", kind: "execution-engine", value: "test-adapter", epistemicStatus: "confirmed", sourceRevisionId: "revision-7", sourceRef: "qualification:adapter" },
+      { id: "p1", kind: "idealization", value: "connected-axial-members", epistemicStatus: "confirmed", sourceRevisionId: "revision-7", sourceRef: "evidence-document:evidence-1" },
+      { id: "p2", kind: "formulation", value: "linear-static", epistemicStatus: "confirmed", sourceRevisionId: "revision-7", sourceRef: "validated-model:revision-7" },
+      { id: "p3", kind: "numerical-algorithm", value: "sparse-direct", epistemicStatus: "confirmed", sourceRevisionId: "revision-7", sourceRef: "numerical-policy:sparse-policy@1" },
+      { id: "p4", kind: "execution-engine", value: "test-adapter", epistemicStatus: "confirmed", sourceRevisionId: "revision-7", sourceRef: "qualification:qualification-2026-001@1" },
     ];
     const decision = decideCivilAnalysis({
       model: f.model, facts: f.facts, numericalSolver: "sparse-direct",
@@ -190,7 +190,10 @@ describe("Civil expert decision qualification gate", () => {
     };
     const decision = decideCivilAnalysisFromEvidenceDocument({
       model: f.model,
-      numericalSolver: "sparse-direct",
+      numericalPolicySelection: {
+        policyId: "sparse-policy", policyVersion: "1", algorithm: "sparse-direct",
+        status: "selected", evidenceIds: ["policy-evidence-1"],
+      },
       capabilities: f.capabilities,
       qualifications: [f.qualification],
       evidenceDocument,
