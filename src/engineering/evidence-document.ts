@@ -92,9 +92,16 @@ const observationStatus = (state: RecognitionHypothesis["reviewState"]): Evidenc
   return "unreviewed";
 };
 
-function interpretationStatus(state: string | undefined): SemanticInterpretationStatus {
-  if (state === "confirmed") return "accepted";
-  if (state === "rejected") return "rejected";
+function interpretationStatus(
+  hypothesis: RecognitionHypothesis,
+  conflictedIds: ReadonlySet<string>,
+): SemanticInterpretationStatus {
+  const state = hypothesis.semanticAssessment?.state;
+  if (state === "rejected" || hypothesis.reviewState === "rejected") return "rejected";
+  if (conflictedIds.has(hypothesis.id) || (hypothesis.conflictsWith?.length ?? 0) > 0) {
+    return "needs_clarification";
+  }
+  if (state === "confirmed" && hypothesis.reviewState === "confirmed") return "accepted";
   return "candidate";
 }
 
@@ -130,6 +137,10 @@ export function createEvidenceDocumentFromRecognition(options: {
     status: observationStatus(hypothesis.reviewState),
   }));
 
+  const conflictedIds = new Set(resultSet.hypotheses.flatMap(hypothesis => [
+    ...(hypothesis.conflictsWith ?? []),
+    ...((hypothesis.conflictsWith?.length ?? 0) > 0 ? [hypothesis.id] : []),
+  ]));
   const interpretations: EvidenceSemanticInterpretation[] = resultSet.hypotheses.flatMap(hypothesis => {
     const assessment = hypothesis.semanticAssessment;
     if (!assessment) return [];
@@ -146,7 +157,7 @@ export function createEvidenceDocumentFromRecognition(options: {
         confidence: alternative.confidence,
         ...(alternative.note !== undefined ? { rationale: alternative.note } : {}),
       })),
-      status: interpretationStatus(assessment.state),
+      status: interpretationStatus(hypothesis, conflictedIds),
       rationale: assessment.rationale ?? assessment.meaning,
       ...(assessment.reviewedAt !== undefined ? { reviewedAt: assessment.reviewedAt } : {}),
       ...(assessment.reviewedBy !== undefined ? { reviewedBy: assessment.reviewedBy } : {}),
