@@ -324,7 +324,7 @@ export function validateAnalysisDossier(value: unknown): string[] {
       && isRecord(event.payload) && event.payload.scenarioId === raw.scenarioId);
     const creationEvent = createdIndex >= 0 ? value.events[createdIndex] : null;
     const payload = isRecord(creationEvent) && isRecord(creationEvent.payload) ? creationEvent.payload : null;
-    if (createdIndex <= forkIndex || !payload || creationEvent && creationEvent.scenarioId !== null
+    if (createdIndex <= forkIndex || !payload || !isRecord(creationEvent) || creationEvent.scenarioId !== null
       || payload.label !== raw.label || payload.baseRevisionId !== raw.baseRevisionId
       || payload.forkedFromEventId !== raw.forkedFromEventId
       || !validDate(raw.createdAt) || (isRecord(creationEvent) && creationEvent.occurredAt !== raw.createdAt)) {
