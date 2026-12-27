@@ -19,11 +19,11 @@ import {
   type SolverRequest,
 } from "../fem/solver-contract";
 import type { Model } from "../domain/model";
-import { createBuiltInCapabilityRegistry } from "./capabilities";
+import { createBuiltInCapabilityRegistry, type EngineeringCapabilityRegistry } from "./capabilities";
 import type { EngineeringModelDraftApprovalResult } from "./engineering-model-draft";
 
 export type EngineeringModelSolverBridgeResult =
-  | { status: "ready"; sourceRevisionId: string; request: SolverRequest }
+  | { status: "ready"; sourceRevisionId: string; request: SolverRequest; adapterId?: string }
   | { status: "blocked"; sourceRevisionId: string; errors: string[] };
 
 function blocked(model: EngineeringModelDocument, errors: string[]): EngineeringModelSolverBridgeResult {
@@ -39,6 +39,8 @@ export function buildApprovedTrussSolverRequest(options: {
   approvedRevisionId: string;
   requestId: string;
   execution: AnalysisExecutionOptions;
+  capabilities?: EngineeringCapabilityRegistry;
+  expectedAdapterId?: string;
 }): EngineeringModelSolverBridgeResult {
   const { model, approvedRevisionId, requestId, execution } = options;
   const errors: string[] = [];
@@ -55,12 +57,22 @@ export function buildApprovedTrussSolverRequest(options: {
   const registry = new EngineeringCodecRegistry();
   const validation = registry.validate(model, createSemanticValidatorRegistry());
   if (validation.length) errors.push(...validation.map(issue => `model-validation:${issue.code}:${issue.path}`));
-  const capability = createBuiltInCapabilityRegistry().get("truss-2d", model.analysis.capabilityVersion);
-  if (!capability) errors.push("built-in-truss-capability-version-not-registered");
+  const capabilityRegistry = options.capabilities ?? createBuiltInCapabilityRegistry();
+  const capability = capabilityRegistry.get("truss-2d", model.analysis.capabilityVersion);
+  if (!capability) errors.push("truss-capability-version-not-registered");
   else errors.push(...capability.validateModel(model).map(message => `capability-validation:${message}`));
-  const supportedNumericalSolvers = capability
-    ? [...new Set(capability.solverAdapters.flatMap(adapter => adapter.numericalSolvers))]
+  const candidateAdapters = capability
+    ? capability.solverAdapters.filter(adapter => !options.expectedAdapterId || adapter.id === options.expectedAdapterId)
     : [];
+  if (options.expectedAdapterId && !candidateAdapters.length) {
+    errors.push("expert-selected-adapter-is-not-registered-for-truss-capability");
+  }
+  if (options.expectedAdapterId && candidateAdapters.length === 1
+    && (!candidateAdapters[0].formulations.includes(model.analysis.formulationId ?? "")
+      || !candidateAdapters[0].numericalSolvers.includes(execution.numericalSolver))) {
+    errors.push("expert-selected-adapter-does-not-support-the-approved-formulation-and-algorithm");
+  }
+  const supportedNumericalSolvers = [...new Set(candidateAdapters.flatMap(adapter => adapter.numericalSolvers))];
   errors.push(...validateAnalysisExecutionOptions(execution, supportedNumericalSolvers));
 
   const globalFrame = model.coordinateFrames.find(frame => frame.role === "global");
@@ -195,7 +207,12 @@ export function buildApprovedTrussSolverRequest(options: {
     resourceLimits: { ...execution.resourceLimits },
     solverPreferences: { algorithm: execution.numericalSolver as NonNullable<SolverRequest["solverPreferences"]>["algorithm"] },
   };
-  return { status: "ready", sourceRevisionId: model.revision.id, request };
+  return {
+    status: "ready",
+    sourceRevisionId: model.revision.id,
+    request,
+    ...(options.expectedAdapterId ? { adapterId: options.expectedAdapterId } : {}),
+  };
 }
 
 
@@ -209,6 +226,8 @@ export function buildSolverRequestFromApprovedDraft(options: {
   currentBaseModelRevisionId: string | null;
   requestId: string;
   execution: AnalysisExecutionOptions;
+  capabilities?: EngineeringCapabilityRegistry;
+  expectedAdapterId?: string;
 }): EngineeringModelSolverBridgeResult {
   const { approvalResult, currentSourceRevisionId, currentBaseModelRevisionId, requestId, execution } = options;
   if (approvalResult.status !== "approved") {
@@ -250,5 +269,7 @@ export function buildSolverRequestFromApprovedDraft(options: {
     approvedRevisionId: approvalResult.approvedModel.revision.id,
     requestId,
     execution,
+    capabilities: options.capabilities,
+    expectedAdapterId: options.expectedAdapterId,
   });
 }
