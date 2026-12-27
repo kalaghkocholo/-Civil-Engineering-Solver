@@ -7,6 +7,15 @@ import { deriveEngineeringFactsFromRecognition } from "./recognition-classificat
 const base = (id: string, kind: RecognitionHypothesis["kind"], value: RecognitionValue,
   reviewState: RecognitionHypothesis["reviewState"] = "confirmed"): RecognitionHypothesis => ({
   id, kind, value, confidence: 1, confidenceCalibration: "uncalibrated", reviewState,
+  ...(reviewState === "confirmed" ? {
+    semanticAssessment: {
+      state: "confirmed" as const,
+      meaning: "Reviewed engineering meaning",
+      relatedEntityIds: [],
+      reviewedAt: "2026-12-23T12:01:00.000Z",
+      reviewedBy: "user" as const,
+    },
+  } : {}),
   evidence: [{ kind: "canvas-item", itemId: "source-" + id }],
   createdAt: "2026-12-23T12:00:00.000Z",
 });
@@ -39,6 +48,37 @@ describe("explicit recognition to engineering classification", () => {
     const result = classifyEngineeringProblem(facts, createBuiltInCapabilityRegistry());
     expect(result.status).toBe("classified");
     expect(result.candidates.map(item => item.capabilityId)).toEqual(["cst-2d"]);
+  });
+
+
+  it("does not turn OCR-confirmed text into engineering facts before semantic review", () => {
+    const candidate = {
+      ...hypothesis("semantic-pending", "2D truss"),
+      semanticAssessment: {
+        state: "candidate" as const,
+        meaning: "Possibly a 2D truss",
+        relatedEntityIds: [],
+      },
+    };
+    expect(deriveEngineeringFactsFromRecognition([candidate])).toEqual([]);
+  });
+
+  it("emits only an explicitly reviewed semantic engineering fact", () => {
+    const reviewed = {
+      ...hypothesis("support-1", "support symbol"),
+      semanticAssessment: {
+        state: "confirmed" as const,
+        meaning: "Pinned support at node A",
+        engineeringFactKind: "support-type",
+        engineeringFactValue: "pinned",
+        relatedEntityIds: ["node-A"],
+        reviewedAt: "2026-12-23T12:02:00.000Z",
+        reviewedBy: "user" as const,
+      },
+    };
+    expect(deriveEngineeringFactsFromRecognition([reviewed])).toContainEqual({
+      id: "semantic:support-1", kind: "support-type", value: "pinned", confirmed: true,
+    });
   });
 
   it("does not use unconfirmed visual or text hypotheses", () => {
