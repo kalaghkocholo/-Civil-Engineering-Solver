@@ -254,6 +254,7 @@ export function createBuiltInCivilExpertPolicyRegistry(
     factKind: string,
     candidates: Readonly<Record<string, string>>,
     question: string,
+    trustedSource: (fact: CivilExpertFact) => boolean,
   ) => {
     registry.register({
       id,
@@ -262,6 +263,7 @@ export function createBuiltInCivilExpertPolicyRegistry(
       priority: 100,
       evaluate: facts => {
         const matches = facts.filter(fact => fact.kind === factKind
+          && trustedSource(fact)
           && typeof fact.value === "string"
           && Object.prototype.hasOwnProperty.call(candidates, fact.value));
         const values = uniqueSorted(matches.map(fact => candidates[String(fact.value)]));
@@ -286,6 +288,7 @@ export function createBuiltInCivilExpertPolicyRegistry(
       "deformable-filled-region": "two-dimensional-continuum",
     },
     "Is the physical idealization an axial-member network or a deformable continuum?",
+    fact => fact.sourceRef.startsWith("evidence-document:"),
   );
   registerMappedFactRule(
     "element-formulation-from-explicit-declaration",
@@ -301,6 +304,7 @@ export function createBuiltInCivilExpertPolicyRegistry(
       "bbar": "bbar",
     },
     "Which element formulation has been explicitly selected and validated?",
+    fact => fact.sourceRef.startsWith("validated-model:"),
   );
   registerMappedFactRule(
     "numerical-algorithm-from-qualified-policy",
@@ -314,6 +318,7 @@ export function createBuiltInCivilExpertPolicyRegistry(
       "sparse-direct-lu": "sparse-direct-lu",
     },
     "Which registered numerical algorithm is qualified for this model?",
+    fact => fact.sourceRef.startsWith("numerical-policy:"),
   );
   // Engine identifiers are registry-defined, so accept any explicit non-empty ID.
   registry.register({
@@ -322,7 +327,9 @@ export function createBuiltInCivilExpertPolicyRegistry(
     layer: "execution-engine",
     priority: 90,
     evaluate: facts => {
-      const matches = facts.filter(fact => fact.kind === "execution-engine" && typeof fact.value === "string" && fact.value.trim().length > 0);
+      const matches = facts.filter(fact => fact.kind === "execution-engine"
+        && fact.sourceRef.startsWith("qualification:")
+        && typeof fact.value === "string" && fact.value.trim().length > 0);
       const values = uniqueSorted(matches.map(fact => String(fact.value)));
       const evidenceIds = uniqueSorted(matches.map(fact => fact.id));
       if (values.length > 1) return {
