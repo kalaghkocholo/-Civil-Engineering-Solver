@@ -27,9 +27,9 @@ const recognition = (): RecognitionResultSet => {
   const values = [
     ["idealization", "connected-axial-members"],
     ["dimension", 2],
-    ["formulation", "linear-static"],
-    ["numerical-algorithm", "dense-direct"],
-    ["execution-engine", "test-adapter"],
+    ["formulation", "eas5"],
+    ["numerical-algorithm", "sparse-pcg"],
+    ["execution-engine", "user-picked-engine"],
     ["point-coordinate", "B=1000 mm"],
   ] as const;
   return {
@@ -159,6 +159,9 @@ describe("cross-chapter engineering workflow", () => {
     expect(result.status).toBe("ready-for-execution");
     if (result.status !== "ready-for-execution") return;
     expect(result.expertDecision.executionPermitted).toBe(true);
+    expect(result.expertDecision.elementFormulation.selected).toBe("linear-static");
+    expect(result.expertDecision.numericalAlgorithm.selected).toBe("dense-direct");
+    expect(result.expertDecision.executionEngine.selectedAdapterId).toBe("test-adapter");
     expect(result.bridgeResult.adapterId).toBe("test-adapter");
     expect(result.bridgeResult.request.model.model.nodes[1]).toEqual({ id: "B", x: 1, y: 0 });
   });
