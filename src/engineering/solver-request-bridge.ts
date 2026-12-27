@@ -19,6 +19,7 @@ import {
   type SolverRequest,
 } from "../fem/solver-contract";
 import type { Model } from "../domain/model";
+import { createBuiltInCapabilityRegistry } from "./capabilities";
 
 export type EngineeringModelSolverBridgeResult =
   | { status: "ready"; sourceRevisionId: string; request: SolverRequest }
@@ -56,6 +57,9 @@ export function buildApprovedTrussSolverRequest(options: {
   const registry = new EngineeringCodecRegistry();
   const validation = registry.validate(model, createSemanticValidatorRegistry());
   if (validation.length) errors.push(...validation.map(issue => `model-validation:${issue.code}:${issue.path}`));
+  const capability = createBuiltInCapabilityRegistry().get("truss-2d", model.analysis.capabilityVersion);
+  if (!capability) errors.push("built-in-truss-capability-version-not-registered");
+  else errors.push(...capability.validateModel(model).map(message => `capability-validation:${message}`));
   errors.push(...validateAnalysisExecutionOptions(execution, SUPPORTED_TRUSS_ALGORITHMS));
 
   const globalFrame = model.coordinateFrames.find(frame => frame.role === "global");
@@ -90,7 +94,7 @@ export function buildApprovedTrussSolverRequest(options: {
   }
 
   for (const geometry of model.geometries) {
-    if (geometry.kind !== "truss-member") {
+    if (geometry.kind !== "truss-member-2d") {
       errors.push(`unsupported-geometry-kind:${geometry.id}:${geometry.kind}`);
       continue;
     }
