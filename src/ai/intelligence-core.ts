@@ -269,15 +269,19 @@ function validateContext(context: CivilAIContext): void {
   }
   if (context.workspace?.canvasTargets !== undefined) {
     const targets = context.workspace.canvasTargets;
-    const targetKeys = new Set<string>();
-    if (!Array.isArray(targets) || targets.length > 1_000
-      || targets.some(target => !isRecord(target)
-        || !["item", "group"].includes(String(target.kind))
-        || !isNonEmptyString(target.id) || target.id.length > 256
-        || targetKeys.has(`${String(target.kind)}:${String(target.id)}`))) {
+    if (!Array.isArray(targets) || targets.length > 1_000) {
       throw new Error("Civil AI canvas target registry is malformed or exceeds its bounds.");
     }
-    for (const target of targets) targetKeys.add(`${target.kind}:${target.id}`);
+    const targetKeys = new Set<string>();
+    for (const target of targets) {
+      if (!isRecord(target) || !["item", "group"].includes(String(target.kind))
+        || !isNonEmptyString(target.id) || target.id.length > 256) {
+        throw new Error("Civil AI canvas target registry is malformed or exceeds its bounds.");
+      }
+      const key = `${target.kind}:${target.id}`;
+      if (targetKeys.has(key)) throw new Error("Civil AI canvas target IDs must be unique.");
+      targetKeys.add(key);
+    }
     if (context.workspace.canvasTargetOmittedCount !== undefined
       && (!Number.isSafeInteger(context.workspace.canvasTargetOmittedCount)
         || context.workspace.canvasTargetOmittedCount < 0)) {

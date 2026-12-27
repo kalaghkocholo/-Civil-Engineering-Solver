@@ -152,10 +152,14 @@ describe("Civil AI canvas bridge", () => {
       revisionId: "revision-v2",
       updatedAt: createdAt,
     });
+    v2.items = [...v2.items, {
+      id: "label-v2", kind: "text", sequence: 1, createdAt,
+      position: { x: 40, y: 40 }, text: "Beam label", fontSize: 18,
+    }];
     v2.groups = [{ id: "group-beam", createdAt }];
     v2.groupMemberships = [
       { id: "membership-beam", groupId: "group-beam", itemId: "beam-1", createdAt },
-      { id: "membership-label", groupId: "group-beam", itemId: "label-1", createdAt },
+      { id: "membership-label", groupId: "group-beam", itemId: "label-v2", createdAt },
     ];
     const canvas = controller(() => v2);
     const result = applyCivilCanvasProposal({
