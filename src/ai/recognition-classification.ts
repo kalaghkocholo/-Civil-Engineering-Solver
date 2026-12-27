@@ -5,8 +5,16 @@ import { prepareCivilText } from "./multilingual-text";
 const conflictedIds = (hypotheses: readonly RecognitionHypothesis[]) =>
   new Set(hypotheses.flatMap(item => item.conflictsWith ?? []));
 
-const isUsable = (item: RecognitionHypothesis, conflicted: ReadonlySet<string>) =>
-  item.reviewState === "confirmed" && !conflicted.has(item.id) && !(item.conflictsWith?.length);
+const isUsable = (item: RecognitionHypothesis, conflicted: ReadonlySet<string>) => {
+  const assessment = item.semanticAssessment;
+  return item.reviewState === "confirmed"
+    && assessment?.state === "confirmed"
+    && typeof assessment.reviewedAt === "string"
+    && Number.isFinite(Date.parse(assessment.reviewedAt))
+    && ["user", "deterministic-rule", "expert-review"].includes(String(assessment.reviewedBy))
+    && !conflicted.has(item.id)
+    && !(item.conflictsWith?.length);
+};
 
 const textFacts = (
   hypotheses: readonly RecognitionHypothesis[],
@@ -150,13 +158,18 @@ export function deriveEngineeringFactsFromRecognition(
   hypotheses: readonly RecognitionHypothesis[],
 ): EngineeringEvidenceFact[] {
   const facts: EngineeringEvidenceFact[] = [];
-  const add = (id: string, kind: string, value: string | number) =>
+  const add = (id: string, kind: string, value: string | number | boolean) =>
     facts.push({ id, kind, value, confirmed: true });
-
-  textFacts(hypotheses, add);
 
   const conflicted = conflictedIds(hypotheses);
   const usable = hypotheses.filter(item => isUsable(item, conflicted));
+  textFacts(usable, add);
+  for (const hypothesis of usable) {
+    const assessment = hypothesis.semanticAssessment!;
+    if (assessment.engineeringFactKind !== undefined && assessment.engineeringFactValue !== undefined) {
+      add(`semantic:${hypothesis.id}`, assessment.engineeringFactKind, assessment.engineeringFactValue);
+    }
+  }
   const byId = new Map(usable.map(item => [item.id, item]));
   const relations = usable.filter(item => item.value.kind === "relationship");
 
