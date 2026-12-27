@@ -278,7 +278,7 @@ export function validateAnalysisDossier(value: unknown): string[] {
     || value.schemaVersion !== ANALYSIS_DOSSIER_SCHEMA_VERSION) return ["unsupported-dossier-format"];
   if (!nonEmpty(value.dossierId) || !nonEmpty(value.projectId) || !validDate(value.createdAt)) errors.push("invalid-dossier-metadata");
   if (!Array.isArray(value.events) || !Array.isArray(value.scenarios)) return [...errors, "invalid-dossier-collections"];
-  const events = value.events as unknown[];
+  const events = value.events as DossierEvent[];
   if (!Number.isSafeInteger(value.headSequence) || (value.headSequence as number) !== events.length) errors.push("invalid-dossier-head-sequence");
   const eventIds = new Set<string>();
   const allowedEventKinds: readonly string[] = [
