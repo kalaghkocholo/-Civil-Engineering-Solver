@@ -33,6 +33,12 @@ export type AdapterQualificationRecord = {
   readonly numericalSolver: string;
   readonly status: "experimental" | "case-qualified" | "production-qualified";
   readonly evidenceIds: readonly string[];
+  /** Required safety evidence when the iterative PCG route is qualified. */
+  readonly solverDetails?: {
+    readonly preconditioner?: "ic0";
+    readonly diagonalShift?: boolean;
+    readonly directFallback?: boolean;
+  };
 };
 
 export type CivilExpertDecisionStatus =
@@ -401,4 +407,76 @@ export function decideCivilAnalysisFromEvidenceDocument(options:
       facts: expertFacts,
     },
   });
+}
+
+
+export type NumericalPolicySelectionResult =
+  | { status: "selected"; selection: NumericalPolicySelection; estimatedDof: number }
+  | { status: "blocked"; reasons: readonly string[]; estimatedDof: number };
+
+/**
+ * Deterministic numerical-route selection from production-qualified adapters.
+ * It never accepts a user-selected algorithm and excludes PCG unless the
+ * qualification explicitly records IC(0), diagonal shift and direct fallback.
+ */
+export function selectQualifiedNumericalPolicy(options: {
+  model: EngineeringModelDocument;
+  capabilities: EngineeringCapabilityRegistry;
+  qualifications: readonly AdapterQualificationRecord[];
+}): NumericalPolicySelectionResult {
+  const { model, capabilities, qualifications } = options;
+  const estimatedDof = model.points.length * 2;
+  if (model.status !== "validated") {
+    return { status: "blocked", reasons: ["numerical-policy-requires-a-validated-model"], estimatedDof };
+  }
+  const capability = capabilities.get(model.analysis.capabilityId, model.analysis.capabilityVersion);
+  if (!capability || !model.analysis.formulationId) {
+    return { status: "blocked", reasons: ["numerical-policy-capability-or-formulation-is-missing"], estimatedDof };
+  }
+  const eligible = qualifications.filter(record => {
+    const adapter = capability.solverAdapters.find(item => item.id === record.adapterId);
+    if (!adapter || adapter.maturity !== "production"
+      || record.status !== "production-qualified"
+      || record.capabilityId !== capability.id
+      || record.capabilityVersion !== capability.version
+      || record.formulation !== model.analysis.formulationId
+      || !adapter.formulations.includes(model.analysis.formulationId)
+      || !adapter.numericalSolvers.includes(record.numericalSolver)
+      || !record.recordId.trim() || !Number.isSafeInteger(record.version) || record.version < 1
+      || !record.evidenceIds.length || record.evidenceIds.some(id => !id.trim())
+      || new Set(record.evidenceIds).size !== record.evidenceIds.length) return false;
+    if (record.numericalSolver === "sparse-pcg") {
+      return record.solverDetails?.preconditioner === "ic0"
+        && record.solverDetails.diagonalShift === true
+        && record.solverDetails.directFallback === true;
+    }
+    return true;
+  });
+  const preference = estimatedDof <= 256
+    ? ["sparse-direct", "dense-direct", "sparse-pcg", "sparse-direct-lu"]
+    : ["sparse-direct", "sparse-pcg", "sparse-direct-lu", "dense-direct"];
+  const algorithm = preference.find(candidate => eligible.some(record => record.numericalSolver === candidate));
+  if (!algorithm) {
+    return {
+      status: "blocked",
+      reasons: ["no-production-qualified-numerical-route-matches-this-model-and-resource-policy"],
+      estimatedDof,
+    };
+  }
+  const matching = eligible.filter(record => record.numericalSolver === algorithm);
+  const evidenceIds = [...new Set(matching.flatMap(record => record.evidenceIds))].sort();
+  if (!evidenceIds.length) {
+    return { status: "blocked", reasons: ["numerical-policy-selection-has-no-qualification-evidence"], estimatedDof };
+  }
+  return {
+    status: "selected",
+    estimatedDof,
+    selection: {
+      policyId: "civil-qualified-numerical-route",
+      policyVersion: "1",
+      algorithm,
+      status: "selected",
+      evidenceIds,
+    },
+  };
 }
