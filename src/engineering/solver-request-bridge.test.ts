@@ -18,7 +18,7 @@ const model = (): EngineeringModelDocument => ({
   ],
   geometries: [{
     id: "member-1", kind: "truss-member", pointIds: ["A", "B"], frameId: "global",
-    materialId: "steel", attributes: { A: { value: 1000, dimension: "area", unit: "mm" as never } },
+    materialId: "steel", attributes: { A: { value: 0.001, dimension: "area", unit: "m2" } },
   }],
   materials: [{
     id: "steel", constitutiveModel: "isotropic-linear-elastic",
@@ -82,6 +82,7 @@ describe("approved engineering model to solver request bridge", () => {
   it("blocks uncalibrated canvas geometry and unmapped extension payloads", () => {
     const input = model();
     input.points[0] = { ...input.points[0], source: "canvas" };
+    input.coordinateFrames[0] = { ...input.coordinateFrames[0], calibrated: false };
     input.extensions.push({ codecId: "unknown", codecVersion: 1, payload: {} });
     const result = buildApprovedTrussSolverRequest({
       model: input, approvedRevisionId: "revision-2", requestId: "run-3", execution,
