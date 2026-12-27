@@ -613,3 +613,14 @@ Civil نباید «تصویر را ببیند و مستقیم حل کند». م�
 - UI برای diff و approval مدل مهندسی و نمایش provenance هنوز متصل نشده است.
 
 **این فصل کامل یا validated اعلام نمی‌شود.**
+
+
+### تکمیل‌های تکمیلی در همین مرحله
+
+- `src/engineering/evidence-document.ts` یک EvidenceDocument نسخه‌دار و وابسته به revision می‌سازد و ارجاع به آیتم Canvas، payload تشخیص، confidence، ابزار تشخیص و ارزیابی معنایی را نگه می‌دارد.
+- فقط وقتی هم مشاهدهٔ تشخیص و هم معنای مهندسی جداگانه تأیید شده باشند و تعارض حل‌نشده وجود نداشته باشد، fact به سیستم خبره راه پیدا می‌کند.
+- `src/engineering/engineering-model-draft.ts` اختلاف فیلدبه‌فیلد بین مدل پایه و مدل پیشنهادی را با شناسهٔ شواهد هر تغییر ثبت می‌کند. تأیید ناقص، revision قدیمی، پرسش مسدودکننده، تعارض مهم یا فقدان provenance مانع ارتقای مدل می‌شود.
+- `src/engineering/engineering-workflow.ts` زنجیرهٔ Evidence → Draft → Approval → Expert Decision → SolverRequest را هماهنگ می‌کند.
+- `src/engineering/solver-request-bridge.ts` اکنون adapter انتخاب‌شده توسط سیستم خبره را نیز با capability و الگوریتم درخواست تطبیق می‌دهد؛ تبدیل فعلی همچنان محدود به خرپای دوبعدی با نگاشت دقیق و SI است.
+
+**محدودیت:** تولید candidate model از OCR/vision هنوز کامل نیست؛ فعلاً candidate باید از مسیر مدل‌سازی موجود/ورودی ساخت‌یافته تأمین شود. CST/Q4/Q8 و انواع بار و قید خارج از نگاشت صریح همچنان پشتیبانی‌نشده‌اند و رد می‌شوند.
