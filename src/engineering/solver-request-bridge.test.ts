@@ -17,7 +17,7 @@ const model = (): EngineeringModelDocument => ({
     { id: "B", coordinates: [1000, 0], frameId: "global", source: "engineering" },
   ],
   geometries: [{
-    id: "member-1", kind: "truss-member", pointIds: ["A", "B"], frameId: "global",
+    id: "member-1", kind: "truss-member-2d", pointIds: ["A", "B"], frameId: "global",
     materialId: "steel", attributes: { A: { value: 0.001, dimension: "area", unit: "m2" } },
   }],
   materials: [{
