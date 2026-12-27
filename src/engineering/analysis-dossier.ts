@@ -1,0 +1,266 @@
+/**
+ * Append-only engineering analysis dossier domain.
+ *
+ * The dossier is separate from editable project state. Events are revision-bound,
+ * scenario-local and immutable. Project memory is a derived view of explicitly
+ * confirmed facts only; observations and model/AI proposals are never promoted.
+ */
+export const ANALYSIS_DOSSIER_FORMAT = "CIVIL_ANALYSIS_DOSSIER" as const;
+export const ANALYSIS_DOSSIER_SCHEMA_VERSION = 1 as const;
+
+export type DossierJson = null | boolean | number | string | DossierJson[] | { [key: string]: DossierJson };
+export type DossierEventKind =
+  | "source-attached"
+  | "evidence-recorded"
+  | "fact-proposed"
+  | "fact-confirmed"
+  | "fact-rejected"
+  | "model-revision-created"
+  | "validation-completed"
+  | "expert-decision-recorded"
+  | "solver-run-recorded"
+  | "report-created"
+  | "scenario-created"
+  | "scenario-event";
+
+export type DossierEvent = Readonly<{
+  eventId: string;
+  sequence: number;
+  kind: DossierEventKind;
+  occurredAt: string;
+  projectId: string;
+  dossierId: string;
+  scenarioId: string | null;
+  sourceRevisionId: string;
+  previousEventId: string | null;
+  payload: DossierJson;
+}>;
+
+export type ConfirmedProjectMemoryFact = Readonly<{
+  factId: string;
+  kind: string;
+  value: string | number | boolean;
+  unit?: string;
+  sourceRevisionId: string;
+  sourceEventId: string;
+  confirmedAt: string;
+}>;
+
+export type DossierScenario = Readonly<{
+  scenarioId: string;
+  label: string;
+  baseRevisionId: string;
+  createdAt: string;
+  forkedFromEventId: string;
+}>;
+
+export type AnalysisDossier = Readonly<{
+  format: typeof ANALYSIS_DOSSIER_FORMAT;
+  schemaVersion: typeof ANALYSIS_DOSSIER_SCHEMA_VERSION;
+  dossierId: string;
+  projectId: string;
+  createdAt: string;
+  headSequence: number;
+  headEventId: string | null;
+  events: readonly DossierEvent[];
+  scenarios: readonly DossierScenario[];
+}>;
+
+const nonEmpty = (value: unknown): value is string =>
+  typeof value === "string" && value.trim().length > 0;
+const validDate = (value: unknown): value is string =>
+  nonEmpty(value) && Number.isFinite(Date.parse(value));
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+function cloneJson<T extends DossierJson>(value: T): T {
+  if (Array.isArray(value)) return value.map(item => cloneJson(item)) as T;
+  if (isRecord(value)) {
+    const result: Record<string, DossierJson> = {};
+    for (const [key, child] of Object.entries(value)) result[key] = cloneJson(child as DossierJson);
+    return result as T;
+  }
+  if (typeof value === "number" && !Number.isFinite(value)) throw new Error("Dossier payload cannot contain non-finite numbers.");
+  return value;
+}
+
+function deepFreeze<T>(value: T): T {
+  if (value && typeof value === "object" && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value as Record<string, unknown>)) deepFreeze(child);
+  }
+  return value;
+}
+
+export function createAnalysisDossier(options: {
+  dossierId: string;
+  projectId: string;
+  createdAt: string;
+}): AnalysisDossier {
+  if (!nonEmpty(options.dossierId) || !nonEmpty(options.projectId) || !validDate(options.createdAt)) {
+    throw new Error("Dossier identity and creation timestamp are required.");
+  }
+  return deepFreeze({
+    format: ANALYSIS_DOSSIER_FORMAT,
+    schemaVersion: ANALYSIS_DOSSIER_SCHEMA_VERSION,
+    dossierId: options.dossierId,
+    projectId: options.projectId,
+    createdAt: options.createdAt,
+    headSequence: 0,
+    headEventId: null,
+    events: [],
+    scenarios: [],
+  });
+}
+
+export function validateAnalysisDossier(value: unknown): string[] {
+  const errors: string[] = [];
+  if (!isRecord(value) || value.format !== ANALYSIS_DOSSIER_FORMAT
+    || value.schemaVersion !== ANALYSIS_DOSSIER_SCHEMA_VERSION) return ["unsupported-dossier-format"];
+  if (!nonEmpty(value.dossierId) || !nonEmpty(value.projectId) || !validDate(value.createdAt)) errors.push("invalid-dossier-metadata");
+  if (!Array.isArray(value.events) || !Array.isArray(value.scenarios)) return [...errors, "invalid-dossier-collections"];
+  if (!Number.isSafeInteger(value.headSequence) || (value.headSequence as number) !== value.events.length) errors.push("invalid-dossier-head-sequence");
+  const eventIds = new Set<string>();
+  let previous: string | null = null;
+  value.events.forEach((raw, index) => {
+    if (!isRecord(raw)) { errors.push("invalid-event"); return; }
+    if (!nonEmpty(raw.eventId) || eventIds.has(raw.eventId)) errors.push("duplicate-or-invalid-event-id");
+    else eventIds.add(raw.eventId);
+    if (raw.sequence !== index + 1 || raw.previousEventId !== previous) errors.push("broken-event-chain");
+    if (raw.projectId !== value.projectId || raw.dossierId !== value.dossierId
+      || !nonEmpty(raw.sourceRevisionId) || !validDate(raw.occurredAt)
+      || (raw.scenarioId !== null && !nonEmpty(raw.scenarioId))
+      || !nonEmpty(raw.kind) || !("payload" in raw)) errors.push("invalid-event-metadata");
+    previous = nonEmpty(raw.eventId) ? raw.eventId : previous;
+  });
+  if (value.headEventId !== previous) errors.push("invalid-dossier-head-event");
+  const scenarios = new Set<string>();
+  for (const raw of value.scenarios) {
+    if (!isRecord(raw) || !nonEmpty(raw.scenarioId) || scenarios.has(raw.scenarioId)
+      || !nonEmpty(raw.label) || !nonEmpty(raw.baseRevisionId)
+      || !validDate(raw.createdAt) || !nonEmpty(raw.forkedFromEventId)
+      || !eventIds.has(raw.forkedFromEventId)) errors.push("invalid-scenario");
+    else scenarios.add(raw.scenarioId);
+  }
+  for (const raw of value.events) {
+    if (isRecord(raw) && raw.scenarioId !== null && !scenarios.has(String(raw.scenarioId))) {
+      // Scenario creation is recorded before scenario-local events.
+      const created = value.events.some(event => isRecord(event) && event.kind === "scenario-created"
+        && isRecord(event.payload) && event.payload.scenarioId === raw.scenarioId);
+      if (!created) errors.push("event-references-unknown-scenario");
+    }
+  }
+  return [...new Set(errors)].sort();
+}
+
+export function appendDossierEvent(
+  dossier: AnalysisDossier,
+  input: Omit<DossierEvent, "sequence" | "projectId" | "dossierId" | "previousEventId">,
+): AnalysisDossier {
+  const validation = validateAnalysisDossier(dossier);
+  if (validation.length) throw new Error("Cannot append to invalid dossier: " + validation.join(", "));
+  if (!nonEmpty(input.eventId) || !validDate(input.occurredAt) || !nonEmpty(input.sourceRevisionId)
+    || !isRecord(input) || !["source-attached", "evidence-recorded", "fact-proposed", "fact-confirmed",
+      "fact-rejected", "model-revision-created", "validation-completed", "expert-decision-recorded",
+      "solver-run-recorded", "report-created", "scenario-created", "scenario-event"].includes(input.kind)) {
+    throw new Error("Dossier event metadata is invalid.");
+  }
+  if (dossier.events.some(event => event.eventId === input.eventId)) throw new Error("Dossier event IDs are append-only and must be unique.");
+  const event = deepFreeze({
+    ...input,
+    payload: cloneJson(input.payload),
+    sequence: dossier.headSequence + 1,
+    projectId: dossier.projectId,
+    dossierId: dossier.dossierId,
+    previousEventId: dossier.headEventId,
+  }) as DossierEvent;
+  const next = deepFreeze({
+    ...dossier,
+    headSequence: event.sequence,
+    headEventId: event.eventId,
+    events: [...dossier.events, event],
+  });
+  return next;
+}
+
+/** Forks a scenario at an existing event; subsequent scenario events use a separate stream. */
+export function forkDossierScenario(options: {
+  dossier: AnalysisDossier;
+  scenarioId: string;
+  label: string;
+  baseRevisionId: string;
+  createdAt: string;
+  eventId: string;
+}): AnalysisDossier {
+  const { dossier } = options;
+  if (!nonEmpty(options.scenarioId) || !nonEmpty(options.label) || !nonEmpty(options.baseRevisionId)
+    || !validDate(options.createdAt) || !nonEmpty(options.eventId)
+    || dossier.scenarios.some(scenario => scenario.scenarioId === options.scenarioId)) {
+    throw new Error("Scenario identity is invalid or already exists.");
+  }
+  if (!dossier.headEventId) throw new Error("A scenario can only fork from a dossier with a recorded event.");
+  const scenario: DossierScenario = deepFreeze({
+    scenarioId: options.scenarioId,
+    label: options.label,
+    baseRevisionId: options.baseRevisionId,
+    createdAt: options.createdAt,
+    forkedFromEventId: dossier.headEventId,
+  });
+  const withEvent = appendDossierEvent(dossier, {
+    eventId: options.eventId,
+    kind: "scenario-created",
+    occurredAt: options.createdAt,
+    sourceRevisionId: options.baseRevisionId,
+    scenarioId: null,
+    payload: { scenarioId: scenario.scenarioId, baseRevisionId: scenario.baseRevisionId, forkedFromEventId: scenario.forkedFromEventId },
+  });
+  return deepFreeze({ ...withEvent, scenarios: [...withEvent.scenarios, scenario] });
+}
+
+/** Scenario-local events cannot alter the base project event stream's meaning or revision. */
+export function appendScenarioEvent(options: {
+  dossier: AnalysisDossier;
+  scenarioId: string;
+  eventId: string;
+  occurredAt: string;
+  sourceRevisionId: string;
+  payload: DossierJson;
+}): AnalysisDossier {
+  const scenario = options.dossier.scenarios.find(item => item.scenarioId === options.scenarioId);
+  if (!scenario) throw new Error("Unknown scenario.");
+  if (!nonEmpty(options.sourceRevisionId) || options.sourceRevisionId === scenario.baseRevisionId) {
+    throw new Error("Scenario changes require their own revision identity.");
+  }
+  return appendDossierEvent(options.dossier, {
+    eventId: options.eventId,
+    kind: "scenario-event",
+    occurredAt: options.occurredAt,
+    sourceRevisionId: options.sourceRevisionId,
+    scenarioId: options.scenarioId,
+    payload: options.payload,
+  });
+}
+
+/** Only explicit fact-confirmed events contribute to durable project memory. */
+export function deriveConfirmedProjectMemory(dossier: AnalysisDossier): ConfirmedProjectMemoryFact[] {
+  const validation = validateAnalysisDossier(dossier);
+  if (validation.length) throw new Error("Cannot derive memory from invalid dossier: " + validation.join(", "));
+  const latest = new Map<string, ConfirmedProjectMemoryFact>();
+  for (const event of dossier.events) {
+    if (event.scenarioId !== null || event.kind !== "fact-confirmed" || !isRecord(event.payload)) continue;
+    const payload = event.payload;
+    if (!nonEmpty(payload.factId) || !nonEmpty(payload.kind)
+      || !(typeof payload.value === "string" || typeof payload.value === "boolean"
+        || (typeof payload.value === "number" && Number.isFinite(payload.value)))) continue;
+    latest.set(payload.factId, deepFreeze({
+      factId: payload.factId,
+      kind: payload.kind,
+      value: payload.value,
+      ...(typeof payload.unit === "string" ? { unit: payload.unit } : {}),
+      sourceRevisionId: event.sourceRevisionId,
+      sourceEventId: event.eventId,
+      confirmedAt: event.occurredAt,
+    }));
+  }
+  return [...latest.values()].sort((a, b) => a.factId < b.factId ? -1 : a.factId > b.factId ? 1 : 0);
+}
