@@ -152,6 +152,12 @@ describe("Civil AI context builder", () => {
     });
 
     expect(context.workspace?.schemaVersion).toBe(2);
+    expect(context.workspace?.canvasTargets).toEqual([
+      { kind: "item", id: "text-load" },
+      { kind: "item", id: "stroke-member" },
+      { kind: "group", id: "group-load" },
+    ]);
+    expect(context.workspace?.canvasTargetOmittedCount).toBe(0);
     expect(context.workspace?.v2Context).toMatchObject({
       zOrder: source.zOrder,
       groups: [{ id: "group-load", label: "Load annotation" }],

@@ -48,6 +48,7 @@ const MAX_V2_SOURCE_REGIONS = 100;
 const MAX_V2_RELATIONSHIPS = 500;
 const MAX_V2_PROVENANCE = 500;
 const MAX_SOURCE_REGION_VERTICES = 64;
+const MAX_CANVAS_TARGETS = 1_000;
 
 function summarizeV2Context(
   source: NonNullable<ReturnType<typeof createWorkspaceEvidenceSnapshot>["v2Context"]>,
@@ -388,6 +389,12 @@ export function buildCivilAIContext(options: BuildCivilAIContextOptions): CivilA
       id: snapshot.workspaceId,
       inputRevisionId: snapshot.inputRevisionId,
       schemaVersion: snapshot.workspaceSchemaVersion,
+      canvasTargets: [
+        ...workspace.items.map(item => ({ kind: "item" as const, id: item.id })),
+        ...(workspace.schemaVersion === 2 ? workspace.groups.map(group => ({ kind: "group" as const, id: group.id })) : []),
+      ].slice(0, MAX_CANVAS_TARGETS),
+      canvasTargetOmittedCount: Math.max(0,
+        workspace.items.length + (workspace.schemaVersion === 2 ? workspace.groups.length : 0) - MAX_CANVAS_TARGETS),
       evidenceCoverage: {
         textItemCount: snapshot.items.filter(item => item.kind === "text").length,
         strokeItemCount: snapshot.items.filter(item => item.kind === "stroke").length,

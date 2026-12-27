@@ -2,7 +2,7 @@ import type { CivilAIConversationMessage, CivilAIConsent, CivilAIProvider, Civil
 import { CivilAIService, civilAIService } from "./civil-ai-service";
 import { createBuiltInCapabilityRegistry } from "../engineering/capabilities";
 import type { InputWorkspaceCanvasAIController, InputWorkspaceCanvasAIResolution } from "../input/InputWorkspace";
-import type { CivilCanvasTarget } from "./spatial-interaction";
+import { createCivilCanvasTarget, type CivilCanvasTarget } from "./spatial-interaction";
 
 export type CivilCanvasAskResult =
   | { readonly status: "completed"; readonly result: CivilAIResult; readonly workspaceId: string; readonly inputRevisionId: string }
@@ -102,4 +102,28 @@ export function applyCivilCanvasTarget(options: {
     return { status: "stale-target" };
   }
   return options.controller[options.action](options.target);
+}
+
+
+/**
+ * Converts a validated AI canvas-target proposal into a live highlight only
+ * after explicit user approval and exact workspace/revision matching.
+ */
+export function applyCivilCanvasProposal(options: {
+  readonly controller: InputWorkspaceCanvasAIController;
+  readonly target: { readonly kind: "item" | "group"; readonly id: string };
+  readonly expectedWorkspaceId: string;
+  readonly expectedRevisionId: string;
+  readonly userApproved: boolean;
+}): CivilCanvasTargetActionResult {
+  if (!options.userApproved) return { status: "approval-required" };
+  const snapshot = options.controller.getSnapshot();
+  if (!snapshot) return { status: "canvas-unavailable" };
+  if (snapshot.document.metadata.id !== options.expectedWorkspaceId
+    || snapshot.document.revision.id !== options.expectedRevisionId) {
+    return { status: "stale-target" };
+  }
+  const target = createCivilCanvasTarget(snapshot.document, options.target);
+  if (!target || target.sourceRevisionId !== options.expectedRevisionId) return { status: "stale-target" };
+  return options.controller.highlight(target);
 }

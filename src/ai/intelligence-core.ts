@@ -48,6 +48,9 @@ export type CivilAIContext = {
     readonly id: string;
     readonly inputRevisionId: string;
     readonly schemaVersion?: 1 | 2;
+    /** Persisted IDs eligible for revision-bound spatial actions; never transient pixels. */
+    readonly canvasTargets?: readonly { readonly kind: "item" | "group"; readonly id: string }[];
+    readonly canvasTargetOmittedCount?: number;
     readonly evidenceCoverage?: {
       readonly textItemCount: number;
       readonly strokeItemCount: number;
@@ -163,6 +166,11 @@ export type CivilAIProviderRequest = {
 
 export type CivilAIProposedAction =
   | {
+      readonly kind: "highlight-canvas-target";
+      readonly target: { readonly kind: "item" | "group"; readonly id: string };
+      readonly reason: string;
+    }
+  | {
       readonly kind: "highlight-entities";
       readonly entityIds: readonly string[];
       readonly reason: string;
@@ -258,6 +266,23 @@ function validateContext(context: CivilAIContext): void {
   if (!context || !Array.isArray(context.evidence) || context.evidence.length > MAX_CONTEXT_EVIDENCE
     || !Array.isArray(context.capabilities)) {
     throw new Error("Civil AI context is malformed or exceeds its evidence limit.");
+  }
+  if (context.workspace?.canvasTargets !== undefined) {
+    const targets = context.workspace.canvasTargets;
+    const targetKeys = new Set<string>();
+    if (!Array.isArray(targets) || targets.length > 1_000
+      || targets.some(target => !isRecord(target)
+        || !["item", "group"].includes(String(target.kind))
+        || !isNonEmptyString(target.id) || target.id.length > 256
+        || targetKeys.has(`${String(target.kind)}:${String(target.id)}`))) {
+      throw new Error("Civil AI canvas target registry is malformed or exceeds its bounds.");
+    }
+    for (const target of targets) targetKeys.add(`${target.kind}:${target.id}`);
+    if (context.workspace.canvasTargetOmittedCount !== undefined
+      && (!Number.isSafeInteger(context.workspace.canvasTargetOmittedCount)
+        || context.workspace.canvasTargetOmittedCount < 0)) {
+      throw new Error("Civil AI omitted canvas target count is invalid.");
+    }
   }
   if (context.workspace?.evidenceCoverage) {
     const coverage = context.workspace.evidenceCoverage;
@@ -422,9 +447,25 @@ function validateProviderResponse(
     throw new Error("AI provider cited evidence that is not present in the supplied Civil context.");
   }
 
+  const allowedCanvasTargets = new Set((context.workspace?.canvasTargets ?? [])
+    .map(target => `${target.kind}:${target.id}`));
   const actions: CivilAIProposedAction[] = value.proposedActions.map((candidate): CivilAIProposedAction => {
     if (!isRecord(candidate) || !isNonEmptyString(candidate.kind)) {
       throw new Error("AI provider returned a malformed proposed action.");
+    }
+    if (candidate.kind === "highlight-canvas-target") {
+      if (!isRecord(candidate.target)
+        || !["item", "group"].includes(String(candidate.target.kind))
+        || !isNonEmptyString(candidate.target.id) || candidate.target.id.length > 256
+        || !allowedCanvasTargets.has(`${String(candidate.target.kind)}:${String(candidate.target.id)}`)
+        || !isNonEmptyString(candidate.reason) || candidate.reason.length > 1_000) {
+        throw new Error("Canvas highlight action targets an unknown or malformed workspace entity.");
+      }
+      return {
+        kind: "highlight-canvas-target",
+        target: { kind: candidate.target.kind as "item" | "group", id: candidate.target.id },
+        reason: candidate.reason,
+      };
     }
     if (candidate.kind === "highlight-entities" || candidate.kind === "ask-confirmation") {
       if (!isStringArray(candidate.entityIds, 100)

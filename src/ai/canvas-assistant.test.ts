@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { InputWorkspaceCanvasAIController } from "../input/InputWorkspace";
 import { migrateInputWorkspaceV1ToV2, type InputWorkspaceDocumentAny, type InputWorkspaceDocumentV1 } from "../input/schema-v2";
 import type { CivilAIProvider, CivilAIProviderRequest } from "./intelligence-core";
-import { applyCivilCanvasTarget, askCivilAIFromCanvas } from "./canvas-assistant";
+import { applyCivilCanvasProposal, applyCivilCanvasTarget, askCivilAIFromCanvas } from "./canvas-assistant";
 import { createCivilCanvasTarget } from "./spatial-interaction";
 
 const createdAt = "2026-12-26T00:00:00.000Z";
@@ -145,6 +145,28 @@ describe("Civil AI canvas bridge", () => {
     });
     expect(result.status).toBe("resolved");
     expect(canvas.applied).toEqual(["highlight:beam-1"]);
+  });
+
+  it("applies an approved V2 group highlight using the current persisted group membership", () => {
+    const v2 = migrateInputWorkspaceV1ToV2(workspace(), {
+      revisionId: "revision-v2",
+      updatedAt: createdAt,
+    });
+    v2.groups = [{ id: "group-beam", createdAt }];
+    v2.groupMemberships = [
+      { id: "membership-beam", groupId: "group-beam", itemId: "beam-1", createdAt },
+      { id: "membership-label", groupId: "group-beam", itemId: "label-1", createdAt },
+    ];
+    const canvas = controller(() => v2);
+    const result = applyCivilCanvasProposal({
+      controller: canvas.value,
+      target: { kind: "group", id: "group-beam" },
+      expectedWorkspaceId: "workspace-1",
+      expectedRevisionId: "revision-v2",
+      userApproved: true,
+    });
+    expect(result.status).toBe("resolved");
+    expect(canvas.applied).toEqual(["highlight:group-beam"]);
   });
 
   it("requires explicit user approval before applying a canvas action", () => {

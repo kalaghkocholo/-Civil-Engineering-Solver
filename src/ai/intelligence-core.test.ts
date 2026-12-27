@@ -75,6 +75,56 @@ describe("CivilIntelligenceCore", () => {
     expect(result.response.solverRecommendation?.requiresEngineeringValidation).toBe(true);
   });
 
+  it("accepts only canvas highlight actions that target a persisted workspace item or group", async () => {
+    const canvasContext: CivilAIContext = {
+      ...context,
+      workspace: {
+        ...context.workspace,
+        canvasTargets: [{ kind: "item", id: "beam-1" }, { kind: "group", id: "group-1" }],
+      },
+    };
+    const result = await new CivilIntelligenceCore().respond({
+      provider: localProvider({
+        intent: "explain", answer: "I will point to the beam.", confidence: 1,
+        clarificationQuestions: [], evidenceReferences: ["evidence-1"],
+        proposedActions: [{
+          kind: "highlight-canvas-target",
+          target: { kind: "item", id: "beam-1" },
+          reason: "This is the member being discussed.",
+        }],
+      }),
+      consent: { remoteProcessingApproved: false, selectedSourceTransmissionApproved: false },
+      userMessage: "Point to the beam.",
+      context: canvasContext,
+    });
+    expect(result.response.proposedActions).toEqual([{
+      kind: "highlight-canvas-target",
+      target: { kind: "item", id: "beam-1" },
+      reason: "This is the member being discussed.",
+    }]);
+  });
+
+  it("rejects canvas highlight actions that target an unknown group or item", async () => {
+    const canvasContext: CivilAIContext = {
+      ...context,
+      workspace: { ...context.workspace, canvasTargets: [{ kind: "item", id: "beam-1" }] },
+    };
+    await expect(new CivilIntelligenceCore().respond({
+      provider: localProvider({
+        intent: "explain", answer: "Unknown target.", confidence: 1,
+        clarificationQuestions: [], evidenceReferences: [],
+        proposedActions: [{
+          kind: "highlight-canvas-target",
+          target: { kind: "group", id: "invented-group" },
+          reason: "This group does not exist.",
+        }],
+      }),
+      consent: { remoteProcessingApproved: false, selectedSourceTransmissionApproved: false },
+      userMessage: "Highlight a group.",
+      context: canvasContext,
+    })).rejects.toThrow("unknown or malformed workspace entity");
+  });
+
   it("rejects evidence references that are not in the supplied context", async () => {
     const core = new CivilIntelligenceCore();
     await expect(core.respond({
