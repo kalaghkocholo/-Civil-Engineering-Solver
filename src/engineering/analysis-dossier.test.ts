@@ -4,6 +4,7 @@ import {
   appendScenarioEvent,
   createAnalysisDossier,
   deriveConfirmedProjectMemory,
+  deriveDossierAnalysisCompletion,
   forkDossierScenario,
   validateAnalysisDossier,
 } from "./analysis-dossier";
@@ -82,6 +83,70 @@ describe("engineering analysis dossier", () => {
       payload: { factId: "support-A", reason: "review found conflicting source evidence" },
     });
     expect(deriveConfirmedProjectMemory(dossier)).toEqual([]);
+  });
+
+
+  it("does not mark an analysis complete until a matching completed run and passed result validation exist", () => {
+    const hash = "a".repeat(64);
+    let dossier = appendDossierEvent(seed(), {
+      eventId: "run-1", kind: "solver-run-recorded", occurredAt: "2026-01-01T00:02:00.000Z",
+      sourceRevisionId: "canvas-r1", scenarioId: null,
+      payload: {
+        runId: "run-1", requestId: "request-1", modelRevisionId: "model-r2",
+        solverRequestHash: hash, engineId: "engine-wasm", engineBuildId: "build-17",
+        executionStatus: "completed",
+      },
+    });
+    expect(deriveDossierAnalysisCompletion(dossier).status).toBe("incomplete");
+    dossier = appendDossierEvent(dossier, {
+      eventId: "validation-1", kind: "result-validation-completed",
+      occurredAt: "2026-01-01T00:03:00.000Z", sourceRevisionId: "canvas-r1", scenarioId: null,
+      payload: {
+        runId: "run-1", resultSetId: "results-1", modelRevisionId: "model-r2",
+        solverRequestHash: hash, validationStatus: "passed",
+      },
+    });
+    expect(deriveDossierAnalysisCompletion(dossier)).toEqual({
+      status: "completed", runId: "run-1", resultSetId: "results-1", modelRevisionId: "model-r2",
+    });
+    dossier = appendDossierEvent(dossier, {
+      eventId: "report-1", kind: "report-created",
+      occurredAt: "2026-01-01T00:04:00.000Z", sourceRevisionId: "canvas-r1", scenarioId: null,
+      payload: {
+        reportId: "report-1", runId: "run-1", resultSetId: "results-1",
+        modelRevisionId: "model-r2", solverRequestHash: hash, reportStatus: "final",
+      },
+    });
+    expect(validateAnalysisDossier(dossier)).toEqual([]);
+  });
+
+  it("rejects result validation or reports detached from the exact run and request hash", () => {
+    const hash = "b".repeat(64);
+    const run = appendDossierEvent(seed(), {
+      eventId: "run-2", kind: "solver-run-recorded", occurredAt: "2026-01-01T00:02:00.000Z",
+      sourceRevisionId: "canvas-r1", scenarioId: null,
+      payload: {
+        runId: "run-2", requestId: "request-2", modelRevisionId: "model-r2",
+        solverRequestHash: hash, engineId: "engine-wasm", engineBuildId: "build-17",
+        executionStatus: "completed",
+      },
+    });
+    expect(() => appendDossierEvent(run, {
+      eventId: "validation-wrong", kind: "result-validation-completed",
+      occurredAt: "2026-01-01T00:03:00.000Z", sourceRevisionId: "canvas-r1", scenarioId: null,
+      payload: {
+        runId: "run-2", resultSetId: "results-2", modelRevisionId: "model-r2",
+        solverRequestHash: "c".repeat(64), validationStatus: "passed",
+      },
+    })).toThrow(/hash-does-not-match/);
+    expect(() => appendDossierEvent(run, {
+      eventId: "report-early", kind: "report-created",
+      occurredAt: "2026-01-01T00:03:00.000Z", sourceRevisionId: "canvas-r1", scenarioId: null,
+      payload: {
+        reportId: "report-2", runId: "run-2", resultSetId: "results-2",
+        modelRevisionId: "model-r2", solverRequestHash: hash, reportStatus: "final",
+      },
+    })).toThrow(/passed-result-validation/);
   });
 
   it("requires a scenario to fork from a recorded event and use its own revision", () => {
