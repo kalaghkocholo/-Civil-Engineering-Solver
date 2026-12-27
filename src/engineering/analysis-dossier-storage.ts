@@ -22,7 +22,7 @@ type DossierMetadata = Omit<AnalysisDossier, "events" | "scenarios">;
 type StoredEvent = DossierEvent & { dossierId: string };
 type StoredScenario = AnalysisDossier["scenarios"][number] & { dossierId: string };
 
-type DossierEventInput = Omit<DossierEvent,
+export type AnalysisDossierEventInput = Omit<DossierEvent,
   "sequence" | "projectId" | "dossierId" | "previousEventId">;
 
 function openDatabase(): Promise<IDBDatabase> {
@@ -124,16 +124,18 @@ export async function loadAnalysisDossierLocally(dossierId: string): Promise<Ana
 }
 
 /**
- * Atomically appends one event only when expectedHeadSequence still matches.
- * A scenario-created event also creates its scenario row in the same commit.
+ * Atomically appends one or more events against one expected dossier head.
+ * The entire batch commits or aborts; scenario rows and event rows share the
+ * same transaction. This is used for model approval/decision snapshots.
  */
-export async function appendAnalysisDossierEventLocally(
+export async function appendAnalysisDossierEventsLocally(
   dossierId: string,
   expectedHeadSequence: number,
-  input: DossierEventInput,
+  inputs: readonly AnalysisDossierEventInput[],
 ): Promise<AnalysisDossier> {
-  if (!dossierId.trim() || !Number.isSafeInteger(expectedHeadSequence) || expectedHeadSequence < 0) {
-    throw new Error("Dossier ID and expected head sequence are required.");
+  if (!dossierId.trim() || !Number.isSafeInteger(expectedHeadSequence) || expectedHeadSequence < 0
+    || inputs.length === 0) {
+    throw new Error("Dossier ID, expected head sequence and at least one event are required.");
   }
   const db = await openDatabase();
   try {
@@ -152,7 +154,7 @@ export async function appendAnalysisDossierEventLocally(
     let failure: Error | null = null;
 
     const abort = (error: unknown) => {
-      failure = error instanceof Error ? error : new Error("Could not append analysis dossier event.");
+      failure = error instanceof Error ? error : new Error("Could not append analysis dossier event batch.");
       try { transaction.abort(); } catch { /* transaction may already be inactive */ }
     };
     const maybeAppend = () => {
@@ -163,46 +165,55 @@ export async function appendAnalysisDossierEventLocally(
         if (metadata.headSequence !== expectedHeadSequence) {
           throw new Error("Analysis dossier changed in another tab; reload before appending.");
         }
-        const current = {
+        let current = {
           ...metadata,
           events: events.sort((a, b) => a.sequence - b.sequence),
           scenarios,
         } as AnalysisDossier;
-        const next = appendDossierEvent(current, input);
-        let finalDossier = next;
-        let newScenario: StoredScenario | null = null;
+        const appendedRows: StoredEvent[] = [];
+        const newScenarioRows: StoredScenario[] = [];
 
-        if (input.kind === "scenario-created") {
-          const payload = input.payload;
-          if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-            throw new Error("Scenario creation event requires a structured payload.");
+        for (const input of inputs) {
+          const next = appendDossierEvent(current, input);
+          const appended = next.events[next.events.length - 1];
+          appendedRows.push({ ...appended, dossierId } satisfies StoredEvent);
+          current = next;
+
+          if (input.kind === "scenario-created") {
+            const payload = input.payload;
+            if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+              throw new Error("Scenario creation event requires a structured payload.");
+            }
+            const data = payload as Record<string, unknown>;
+            if (typeof data.scenarioId !== "string" || !data.scenarioId.trim()
+              || typeof data.label !== "string" || !data.label.trim()
+              || typeof data.baseRevisionId !== "string" || !data.baseRevisionId.trim()
+              || typeof data.forkedFromEventId !== "string"
+              || data.forkedFromEventId !== next.events[next.events.length - 2]?.eventId
+              || data.baseRevisionId !== input.sourceRevisionId) {
+              throw new Error("Scenario creation payload must identify the exact previous dossier head and base revision.");
+            }
+            const scenario: StoredScenario = {
+              dossierId,
+              scenarioId: data.scenarioId,
+              label: data.label,
+              baseRevisionId: data.baseRevisionId,
+              createdAt: input.occurredAt,
+              forkedFromEventId: data.forkedFromEventId,
+            };
+            if (current.scenarios.some(item => item.scenarioId === scenario.scenarioId)) {
+              throw new Error("Scenario ID already exists.");
+            }
+            newScenarioRows.push(scenario);
+            current = { ...current, scenarios: [...current.scenarios, scenario] };
           }
-          const data = payload as Record<string, unknown>;
-          if (typeof data.scenarioId !== "string" || !data.scenarioId.trim()
-            || typeof data.label !== "string" || !data.label.trim()
-            || typeof data.baseRevisionId !== "string" || !data.baseRevisionId.trim()
-            || typeof data.forkedFromEventId !== "string"
-            || current.headEventId === null || data.forkedFromEventId !== current.headEventId) {
-            throw new Error("Scenario creation payload must identify the current dossier head and base revision.");
-          }
-          newScenario = {
-            dossierId,
-            scenarioId: data.scenarioId,
-            label: data.label,
-            baseRevisionId: data.baseRevisionId,
-            createdAt: input.occurredAt,
-            forkedFromEventId: data.forkedFromEventId,
-          };
-          if (scenarios.some(item => item.scenarioId === newScenario!.scenarioId)) {
-            throw new Error("Scenario ID already exists.");
-          }
-          finalDossier = { ...next, scenarios: [...next.scenarios, newScenario] };
         }
 
-        const appended = finalDossier.events[finalDossier.events.length - 1];
-        eventStore.add({ ...appended, dossierId } satisfies StoredEvent);
-        dossierStore.put(metadataOf(finalDossier));
-        if (newScenario) scenarioStore.add(newScenario);
+        const validation = validateAnalysisDossier(current);
+        if (validation.length) throw new Error("Appended dossier batch is invalid: " + validation.join(", "));
+        for (const event of appendedRows) eventStore.add(event);
+        for (const scenario of newScenarioRows) scenarioStore.add(scenario);
+        dossierStore.put(metadataOf(current));
       } catch (error) {
         abort(error);
       }
@@ -226,4 +237,13 @@ export async function appendAnalysisDossierEventLocally(
   const updated = await loadAnalysisDossierLocally(dossierId);
   if (!updated) throw new Error("Appended analysis dossier could not be reloaded.");
   return updated;
+}
+
+/** Single-event convenience wrapper around the atomic batch operation. */
+export async function appendAnalysisDossierEventLocally(
+  dossierId: string,
+  expectedHeadSequence: number,
+  input: AnalysisDossierEventInput,
+): Promise<AnalysisDossier> {
+  return appendAnalysisDossierEventsLocally(dossierId, expectedHeadSequence, [input]);
 }
