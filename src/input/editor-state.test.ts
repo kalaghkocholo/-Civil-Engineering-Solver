@@ -3,6 +3,7 @@ import {
   createInputWorkspaceEditorStateV1,
   createInputWorkspaceEditorStateV2,
   getInputWorkspaceEditorDocument,
+  getInputWorkspaceEditorDocumentForCanvasAI,
   reduceInputWorkspaceEditorState,
 } from "./editor-state";
 import {
@@ -59,6 +60,21 @@ describe("discriminated input workspace editor state", () => {
     expect(state.history.present.zOrder).toEqual(["item-a", "item-b"]);
     expect(state.history.present.groups).toEqual([]);
     expect(state.history.present.provenance).toEqual([]);
+  });
+
+  it("exposes only the exact active V1 or V2 document to the read-only Canvas AI bridge", () => {
+    const v1 = baseV1();
+    const v1State = createInputWorkspaceEditorStateV1(v1);
+    expect(getInputWorkspaceEditorDocumentForCanvasAI(v1State, v1)).toBe(v1);
+
+    const v2 = baseV2();
+    const v2State = createInputWorkspaceEditorStateV2(v2);
+    expect(getInputWorkspaceEditorDocumentForCanvasAI(v2State, v2)).toBe(v2);
+
+    expect(getInputWorkspaceEditorDocumentForCanvasAI(v2State, v1)).toBeNull();
+    expect(getInputWorkspaceEditorDocumentForCanvasAI(v2State, { ...v2 })).toBeNull();
+    expect(getInputWorkspaceEditorDocumentForCanvasAI(null, v1)).toBeNull();
+    expect(getInputWorkspaceEditorDocumentForCanvasAI(v1State, null)).toBeNull();
   });
 
   it("commits V1 snapshots only in V1 mode and clears redo history", () => {

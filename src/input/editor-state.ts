@@ -74,6 +74,22 @@ export function getInputWorkspaceEditorDocument(
 }
 
 /**
+ * Returns the exact active editor document for read-only Civil AI context.
+ * Identity and schema checks prevent a stale or mismatched document from
+ * being exposed when the editor mode changes or a revision is being replaced.
+ */
+export function getInputWorkspaceEditorDocumentForCanvasAI(
+  state: InputWorkspaceEditorState | null,
+  latestDocument: InputWorkspaceDocumentV1 | InputWorkspaceDocumentV2 | null,
+): InputWorkspaceDocumentV1 | InputWorkspaceDocumentV2 | null {
+  if (!state || !latestDocument) return null;
+  const activeDocument = getInputWorkspaceEditorDocument(state);
+  if (activeDocument !== latestDocument) return null;
+  const expectedSchemaVersion = state.mode === "v1" ? 1 : 2;
+  return latestDocument.schemaVersion === expectedSchemaVersion ? latestDocument : null;
+}
+
+/**
  * Loads a document into the matching versioned editor mode, or commits a new
  * document only when its schema matches the active mode. A load never migrates.
  */

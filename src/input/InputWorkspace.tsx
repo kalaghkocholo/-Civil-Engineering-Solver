@@ -24,6 +24,7 @@ import { runInputWorkspaceFirstV2Action, type RunFirstV2ActionOptions } from "./
 import { runInputWorkspaceV2EditorAction, type InputWorkspaceV2EditorAction } from "./v2-editor-actions";
 import {
   getInputWorkspaceEditorDocument,
+  getInputWorkspaceEditorDocumentForCanvasAI,
   reduceInputWorkspaceEditorState,
   type InputWorkspaceEditorState,
 } from "./editor-state";
@@ -305,7 +306,7 @@ export type InputWorkspaceFirstV2ActionRunner = (options: RunFirstV2ActionOption
 
 export type InputWorkspaceCanvasAIResolution = CivilSpatialTargetResolution | { readonly status: "canvas-unavailable" };
 export type InputWorkspaceCanvasAISnapshot = {
-  readonly document: InputWorkspaceDocumentV1;
+  readonly document: InputWorkspaceDocumentAny;
   readonly viewport: ViewportTransform;
   readonly viewportSize: ViewportPoint;
 };
@@ -442,9 +443,14 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady, onCanvasA
   viewportRef.current = { zoom, pan };
   canvasLogicalHeightRef.current = canvasLogicalHeight;
 
+  function getActiveCanvasAIWorkspaceDocument(): InputWorkspaceDocumentAny | null {
+    return getInputWorkspaceEditorDocumentForCanvasAI(editorStateRef.current, latestDocumentRef.current);
+  }
+
+  // Spatial target resolution is still V1-only. V2 is exposed to AI as
+  // revision-bound read-only evidence until its spatial action contract is implemented.
   function getActiveCanvasAIDocument(): InputWorkspaceDocumentV1 | null {
-    if (editorStateRef.current?.mode !== "v1") return null;
-    const current = latestDocumentRef.current;
+    const current = getActiveCanvasAIWorkspaceDocument();
     return current?.schemaVersion === 1 ? current : null;
   }
 
@@ -490,7 +496,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady, onCanvasA
 
   const canvasAIController = useMemo<InputWorkspaceCanvasAIController>(() => ({
     getSnapshot: () => {
-      const current = getActiveCanvasAIDocument();
+      const current = getActiveCanvasAIWorkspaceDocument();
       if (!current || !svgRef.current) return null;
       return {
         document: current,
