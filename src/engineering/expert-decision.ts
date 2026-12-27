@@ -194,7 +194,9 @@ export function decideCivilAnalysis(options: {
     && record.capabilityVersion === capability.version
     && record.formulation === formulation
     && record.numericalSolver === options.numericalSolver
-    && record.evidenceIds.length > 0\n    && record.evidenceIds.every(id => id.trim().length > 0)\n    && new Set(record.evidenceIds).size === record.evidenceIds.length
+    && record.evidenceIds.length > 0
+    && record.evidenceIds.every(id => id.trim().length > 0)
+    && new Set(record.evidenceIds).size === record.evidenceIds.length
     && compatibleAdapters.some(entry => entry.adapter.id === record.adapterId && entry.adapter.maturity === "production")
     && record.recordId.trim().length > 0
     && Number.isSafeInteger(record.version) && record.version > 0,
