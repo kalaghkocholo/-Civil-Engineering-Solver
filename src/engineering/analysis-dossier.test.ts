@@ -17,7 +17,7 @@ const seed = () => appendDossierEvent(createAnalysisDossier({
   occurredAt: "2026-01-01T00:01:00.000Z",
   sourceRevisionId: "revision-1",
   scenarioId: null,
-  payload: { factId: "support-A", kind: "support-type", value: "hinge" },
+  payload: { factId: "support-A", kind: "support-type", value: "hinge", evidenceIds: ["source-support-A"] },
 });
 
 describe("engineering analysis dossier", () => {
@@ -26,7 +26,7 @@ describe("engineering analysis dossier", () => {
     const second = appendDossierEvent(first, {
       eventId: "event-2", kind: "fact-confirmed", occurredAt: "2026-01-01T00:02:00.000Z",
       sourceRevisionId: "revision-1", scenarioId: null,
-      payload: { factId: "support-A", kind: "support-type", value: "hinge" },
+      payload: { factId: "support-A", kind: "support-type", value: "hinge", evidenceIds: ["source-support-A"] },
     });
     expect(first.headSequence).toBe(1);
     expect(second.headSequence).toBe(2);
@@ -50,7 +50,7 @@ describe("engineering analysis dossier", () => {
     dossier = appendDossierEvent(dossier, {
       eventId: "event-2", kind: "fact-confirmed", occurredAt: "2026-01-01T00:02:00.000Z",
       sourceRevisionId: "revision-1", scenarioId: null,
-      payload: { factId: "E", kind: "elastic-modulus", value: 200, unit: "GPa" },
+      payload: { factId: "E", kind: "elastic-modulus", value: 200, unit: "GPa", evidenceIds: ["source-E"], confirmedBy: "user", confirmedAt: "2026-01-01T00:02:00.000Z" },
     });
     const withScenario = forkDossierScenario({
       dossier, scenarioId: "scenario-A", label: "Alternative support",
@@ -75,12 +75,12 @@ describe("engineering analysis dossier", () => {
     }), {
       eventId: "event-confirmed", kind: "fact-confirmed", occurredAt: "2026-01-01T00:01:00.000Z",
       sourceRevisionId: "revision-1", scenarioId: null,
-      payload: { factId: "support-A", kind: "support-type", value: "fixed" },
+      payload: { factId: "support-A", kind: "support-type", value: "fixed", evidenceIds: ["source-support-A"], confirmedBy: "user", confirmedAt: "2026-01-01T00:01:00.000Z" },
     });
     dossier = appendDossierEvent(dossier, {
       eventId: "event-rejected", kind: "fact-rejected", occurredAt: "2026-01-01T00:02:00.000Z",
       sourceRevisionId: "revision-2", scenarioId: null,
-      payload: { factId: "support-A", reason: "review found conflicting source evidence" },
+      payload: { factId: "support-A", reason: "review found conflicting source evidence", evidenceIds: ["source-conflict"] },
     });
     expect(deriveConfirmedProjectMemory(dossier)).toEqual([]);
   });
