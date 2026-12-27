@@ -305,26 +305,95 @@ export function decideCivilAnalysis(options: {
 }
 
 
+export type NumericalPolicySelection = Readonly<{
+  policyId: string;
+  policyVersion: string;
+  algorithm: string;
+  status: "selected";
+  evidenceIds: readonly string[];
+}>;
+
 /**
  * End-to-end evidence entry point: only accepted, revision-bound semantic
  * interpretations are admitted to both capability classification and the
  * four-layer expert policy. Raw OCR and candidate interpretations stay out.
  */
 export function decideCivilAnalysisFromEvidenceDocument(options:
-  Omit<Parameters<typeof decideCivilAnalysis>[0], "facts" | "expertPolicy"> & {
+  Omit<Parameters<typeof decideCivilAnalysis>[0], "facts" | "expertPolicy" | "numericalSolver"> & {
     evidenceDocument: EvidenceDocument;
+    numericalPolicySelection: NumericalPolicySelection;
     policyRegistry?: CivilExpertPolicyRegistry;
   },
 ): CivilExpertDecision {
   const {
     evidenceDocument,
+    numericalPolicySelection,
     policyRegistry = createBuiltInCivilExpertPolicyRegistry(),
     ...decisionOptions
   } = options;
+  const { model, capabilities, qualifications = [] } = decisionOptions;
   const facts = createEngineeringEvidenceFactsFromEvidenceDocument(evidenceDocument);
-  const expertFacts = createCivilExpertFactsFromEvidenceDocument(evidenceDocument, decisionOptions.model.revision.id);
+  const expertFacts = createCivilExpertFactsFromEvidenceDocument(
+    evidenceDocument,
+    model.revision.id,
+  ).filter(fact => fact.kind === "idealization");
+
+  if (typeof model.analysis.formulationId === "string" && model.analysis.formulationId.trim()) {
+    expertFacts.push({
+      id: `validated-model-formulation:${model.revision.id}`,
+      kind: "formulation",
+      value: model.analysis.formulationId,
+      epistemicStatus: "confirmed",
+      sourceRevisionId: model.revision.id,
+      sourceRef: `validated-model:${model.revision.id}`,
+    });
+  }
+
+  const selectionValid = numericalPolicySelection.status === "selected"
+    && typeof numericalPolicySelection.policyId === "string" && numericalPolicySelection.policyId.trim().length > 0
+    && typeof numericalPolicySelection.policyVersion === "string" && numericalPolicySelection.policyVersion.trim().length > 0
+    && typeof numericalPolicySelection.algorithm === "string" && numericalPolicySelection.algorithm.trim().length > 0
+    && numericalPolicySelection.evidenceIds.length > 0
+    && numericalPolicySelection.evidenceIds.every(id => typeof id === "string" && id.trim().length > 0)
+    && new Set(numericalPolicySelection.evidenceIds).size === numericalPolicySelection.evidenceIds.length;
+  if (selectionValid) {
+    expertFacts.push({
+      id: `numerical-policy:${numericalPolicySelection.policyId}@${numericalPolicySelection.policyVersion}`,
+      kind: "numerical-algorithm",
+      value: numericalPolicySelection.algorithm,
+      epistemicStatus: "confirmed",
+      sourceRevisionId: model.revision.id,
+      sourceRef: `numerical-policy:${numericalPolicySelection.policyId}@${numericalPolicySelection.policyVersion}`,
+    });
+  }
+
+  const capability = capabilities.get(model.analysis.capabilityId, model.analysis.capabilityVersion);
+  const matchingQualifications = qualifications.filter(record => {
+    const adapter = capability?.solverAdapters.find(item => item.id === record.adapterId);
+    return !!capability && !!adapter
+      && record.status === "production-qualified"
+      && record.capabilityId === capability.id
+      && record.capabilityVersion === capability.version
+      && record.formulation === model.analysis.formulationId
+      && record.numericalSolver === numericalPolicySelection.algorithm
+      && adapter.maturity === "production"
+      && adapter.formulations.includes(model.analysis.formulationId ?? "")
+      && adapter.numericalSolvers.includes(numericalPolicySelection.algorithm);
+  });
+  for (const qualification of matchingQualifications) {
+    expertFacts.push({
+      id: `qualification:${qualification.recordId}@${qualification.version}`,
+      kind: "execution-engine",
+      value: qualification.adapterId,
+      epistemicStatus: "confirmed",
+      sourceRevisionId: model.revision.id,
+      sourceRef: `qualification:${qualification.recordId}@${qualification.version}`,
+    });
+  }
+
   return decideCivilAnalysis({
     ...decisionOptions,
+    numericalSolver: selectionValid ? numericalPolicySelection.algorithm : undefined,
     facts,
     expertPolicy: {
       registry: policyRegistry,
