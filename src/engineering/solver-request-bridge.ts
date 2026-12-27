@@ -25,10 +25,6 @@ export type EngineeringModelSolverBridgeResult =
   | { status: "ready"; sourceRevisionId: string; request: SolverRequest }
   | { status: "blocked"; sourceRevisionId: string; errors: string[] };
 
-const SUPPORTED_TRUSS_ALGORITHMS = [
-  "automatic", "dense-direct", "sparse-pcg", "sparse-direct", "sparse-direct-lu",
-] as const;
-
 function blocked(model: EngineeringModelDocument, errors: string[]): EngineeringModelSolverBridgeResult {
   return { status: "blocked", sourceRevisionId: model.revision.id, errors: [...new Set(errors)] };
 }
@@ -49,6 +45,7 @@ export function buildApprovedTrussSolverRequest(options: {
   if (model.status !== "validated") errors.push("engineering-model-not-validated");
   if (approvedRevisionId !== model.revision.id) errors.push("approval-does-not-match-current-model-revision");
   if (model.analysis.capabilityId !== "truss-2d") errors.push("bridge-supports-only-truss-2d");
+  if (model.analysis.formulationId !== "linear-static") errors.push("truss-bridge-requires-linear-static-formulation");
   if (model.extensions.length) errors.push("truss-bridge-does-not-accept-unmapped-extension-payloads");
   if (model.coordinateFrames.filter(frame => frame.role === "global").length !== 1) {
     errors.push("exactly-one-global-coordinate-frame-required");
@@ -60,7 +57,10 @@ export function buildApprovedTrussSolverRequest(options: {
   const capability = createBuiltInCapabilityRegistry().get("truss-2d", model.analysis.capabilityVersion);
   if (!capability) errors.push("built-in-truss-capability-version-not-registered");
   else errors.push(...capability.validateModel(model).map(message => `capability-validation:${message}`));
-  errors.push(...validateAnalysisExecutionOptions(execution, SUPPORTED_TRUSS_ALGORITHMS));
+  const supportedNumericalSolvers = capability
+    ? [...new Set(capability.solverAdapters.flatMap(adapter => adapter.numericalSolvers))]
+    : [];
+  errors.push(...validateAnalysisExecutionOptions(execution, supportedNumericalSolvers));
 
   const globalFrame = model.coordinateFrames.find(frame => frame.role === "global");
   if (!globalFrame || globalFrame.dimension !== 2 || !globalFrame.calibrated) {
@@ -110,7 +110,8 @@ export function buildApprovedTrussSolverRequest(options: {
     if (memberIds.has(geometry.id)) errors.push(`duplicate-member-id:${geometry.id}`);
     memberIds.add(geometry.id);
     const material = geometry.materialId ? materials.get(geometry.materialId) : undefined;
-    if (!material || material.constitutiveModel !== "isotropic-linear-elastic") {
+    if (!material || material.constitutiveModel !== "isotropic-linear-elastic"
+      || Object.keys(material.parameters).some(key => key !== "E" && key !== "nu")) {
       errors.push(`unsupported-or-missing-member-material:${geometry.id}`);
       continue;
     }
