@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EngineeringCapabilityRegistry, type EngineeringCapability } from "./capabilities";
 import type { AdapterQualificationRecord } from "./expert-decision";
-import type { EngineeringModelDocument } from "./model";
+import type { AnalysisExecutionOptions, EngineeringModelDocument } from "./model";
 import type { InputWorkspaceDocument } from "../input/schema";
 import type { RecognitionResultSet } from "../input/recognition-schema";
 import { approveAndPrepareSolverRequest, prepareEngineeringReview } from "./engineering-workflow";
@@ -37,7 +37,7 @@ const recognition = (): RecognitionResultSet => {
     id: "recognition-1", workspaceId: "workspace-1", inputRevisionId: "canvas-r4",
     createdAt: "2026-12-28T00:01:00.000Z",
     engine: { provider: "manual", model: "review", version: "1", method: "manual" },
-    hypotheses: values.map(([kind, value], index) => ({
+    hypotheses: values.map(([kind, value]) => ({
       id: "hyp-" + kind,
       kind: "text" as const,
       value: { kind: "text" as const, text: String(value) },
@@ -119,8 +119,8 @@ const qualification: AdapterQualificationRecord = {
   evidenceIds: ["test-benchmark", "test-validation"],
 };
 
-const execution = {
-  quantities: ["displacement", "reaction"] as const,
+const execution: Omit<AnalysisExecutionOptions, "numericalSolver"> = {
+  quantities: ["displacement", "reaction"],
   tolerances: { relativeResidual: 1e-8, forceBalanceRelative: 1e-8 },
   resourceLimits: { maxDof: 100 },
 };
