@@ -369,7 +369,7 @@ export function decideCivilAnalysisFromEvidenceDocument(options:
       value: numericalPolicySelection.algorithm,
       epistemicStatus: "confirmed",
       sourceRevisionId: model.revision.id,
-      sourceRef: `numerical-policy:${numericalPolicySelection.policyId}@${numericalPolicySelection.policyVersion}`,
+      sourceRef: `numerical-policy:${numericalPolicySelection.policyId}@${numericalPolicySelection.policyVersion}#evidence:${numericalPolicySelection.evidenceIds.join(",")}`,
     });
   }
 
@@ -393,7 +393,7 @@ export function decideCivilAnalysisFromEvidenceDocument(options:
       value: qualification.adapterId,
       epistemicStatus: "confirmed",
       sourceRevisionId: model.revision.id,
-      sourceRef: `qualification:${qualification.recordId}@${qualification.version}`,
+      sourceRef: `qualification:${qualification.recordId}@${qualification.version}#evidence:${qualification.evidenceIds.join(",")}`,
     });
   }
 
