@@ -156,6 +156,7 @@ describe("cross-chapter engineering workflow", () => {
     expect(result.status).toBe("ready-for-execution");
     if (result.status !== "ready-for-execution") return;
     expect(result.expertDecision.executionPermitted).toBe(true);
+    expect(result.bridgeResult.adapterId).toBe("test-adapter");
     expect(result.bridgeResult.request.model.model.nodes[1]).toEqual({ id: "B", x: 1, y: 0 });
   });
 
