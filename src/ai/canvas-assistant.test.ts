@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { InputWorkspaceCanvasAIController } from "../input/InputWorkspace";
-import type { InputWorkspaceDocumentV1 } from "../input/schema-v2";
+import { migrateInputWorkspaceV1ToV2, type InputWorkspaceDocumentAny, type InputWorkspaceDocumentV1 } from "../input/schema-v2";
 import type { CivilAIProvider, CivilAIProviderRequest } from "./intelligence-core";
 import { applyCivilCanvasTarget, askCivilAIFromCanvas } from "./canvas-assistant";
 import { createCivilCanvasTarget } from "./spatial-interaction";
@@ -21,7 +21,7 @@ function workspace(revisionId = "revision-1"): InputWorkspaceDocumentV1 {
   };
 }
 
-function controller(getDocument: () => InputWorkspaceDocumentV1 | null) {
+function controller(getDocument: () => InputWorkspaceDocumentAny | null) {
   const applied: string[] = [];
   const value: InputWorkspaceCanvasAIController = {
     getSnapshot: () => {
@@ -72,6 +72,35 @@ describe("Civil AI canvas bridge", () => {
     expect(result).toMatchObject({ workspaceId: "workspace-1", inputRevisionId: "revision-1" });
     expect(complete).toHaveBeenCalledTimes(1);
     expect(complete.mock.calls[0][0].context.workspace?.inputRevisionId).toBe("revision-1");
+  });
+
+  it("sends a revision-bound V2 canvas snapshot to the AI service", async () => {
+    const document = migrateInputWorkspaceV1ToV2(workspace(), {
+      revisionId: "revision-v2",
+      updatedAt: createdAt,
+    });
+    const canvas = controller(() => document);
+    const complete = vi.fn(async (_request: CivilAIProviderRequest) => ({
+      intent: "explain", answer: "The V2 canvas is available.", confidence: 1,
+      clarificationQuestions: [], evidenceReferences: ["input-stroke:beam-1"], proposedActions: [],
+    }));
+    const result = await askCivilAIFromCanvas({
+      controller: canvas.value, provider: provider(complete), consent, userMessage: "Explain this V2 drawing.",
+    });
+    expect(result.status).toBe("completed");
+    expect(complete).toHaveBeenCalledTimes(1);
+    expect(complete.mock.calls[0][0].context.workspace).toMatchObject({
+      id: "workspace-1",
+      inputRevisionId: "revision-v2",
+      schemaVersion: 2,
+      v2Context: {
+        zOrder: ["beam-1"],
+        omittedCounts: {
+          zOrder: 0, groups: 0, groupMemberships: 0,
+          sourceRegions: 0, spatialRelationships: 0, provenance: 0,
+        },
+      },
+    });
   });
 
   it("does not present a late response as current after the canvas revision changes", async () => {

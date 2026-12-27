@@ -447,11 +447,11 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady, onCanvasA
     return getInputWorkspaceEditorDocumentForCanvasAI(editorStateRef.current, latestDocumentRef.current);
   }
 
-  // Spatial target resolution is still V1-only. V2 is exposed to AI as
-  // revision-bound read-only evidence until its spatial action contract is implemented.
-  function getActiveCanvasAIDocument(): InputWorkspaceDocumentV1 | null {
-    const current = getActiveCanvasAIWorkspaceDocument();
-    return current?.schemaVersion === 1 ? current : null;
+  // V1 and V2 share the same persisted item geometry contract. The spatial
+  // resolver handles V2 groups through stable membership IDs and re-resolves
+  // every target against the live revision before any viewport/selection action.
+  function getActiveCanvasAIDocument(): InputWorkspaceDocumentAny | null {
+    return getActiveCanvasAIWorkspaceDocument();
   }
 
   function resolveCanvasAITarget(target: CivilCanvasTarget): InputWorkspaceCanvasAIResolution {
@@ -989,7 +989,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady, onCanvasA
   }, [onFirstV2ActionReady, runFirstV2Action]);
 
   useEffect(() => {
-    const available = loadStatus === "ready" && editorState?.mode === "v1" && svgRef.current !== null;
+    const available = loadStatus === "ready" && editorState !== null && svgRef.current !== null;
     onCanvasAIReady?.(available ? canvasAIController : null);
     return () => onCanvasAIReady?.(null);
   }, [onCanvasAIReady, canvasAIController, loadStatus, editorState?.mode]);
