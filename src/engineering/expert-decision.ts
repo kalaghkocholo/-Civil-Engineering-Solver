@@ -37,14 +37,17 @@ export type CivilExpertDecision = {
   readonly classification: ClassificationResult;
   readonly physicalModel: {
     readonly selected: string | null;
+    readonly source: "confirmed-engineering-evidence" | "not-selected";
     readonly evidenceIds: readonly string[];
   };
   readonly elementFormulation: {
     readonly selected: string | null;
+    readonly source: "validated-model-declaration" | "not-selected";
     readonly evidenceIds: readonly string[];
   };
   readonly numericalAlgorithm: {
     readonly selected: string | null;
+    readonly source: "numerical-policy-input" | "not-selected";
     readonly qualificationStatus: "not-evaluated" | "blocked" | "qualified";
   };
   readonly executionEngine: {
@@ -79,14 +82,17 @@ export function decideCivilAnalysis(options: {
     classification,
     physicalModel: {
       selected: null as string | null,
+      source: "not-selected" as const,
       evidenceIds: [] as readonly string[],
     },
     elementFormulation: {
       selected: null as string | null,
+      source: "not-selected" as const,
       evidenceIds: [] as readonly string[],
     },
     numericalAlgorithm: {
       selected: null as string | null,
+      source: "not-selected" as const,
       qualificationStatus: "not-evaluated" as const,
     },
     executionEngine: {
@@ -120,6 +126,7 @@ export function decideCivilAnalysis(options: {
 
   const physicalModel = {
     selected: capability.idealization,
+    source: "confirmed-engineering-evidence" as const,
     evidenceIds: candidate.evidenceIds,
   };
   if (model.analysis.capabilityId !== capability.id || model.analysis.capabilityVersion !== capability.version) {
@@ -151,7 +158,7 @@ export function decideCivilAnalysis(options: {
       reasons: ["element-formulation-is-missing-or-unsupported"],
     };
   }
-  const elementFormulation = { selected: formulation, evidenceIds: candidate.evidenceIds };
+  const elementFormulation = { selected: formulation, source: "validated-model-declaration" as const, evidenceIds: [] as readonly string[] };
   if (!options.numericalSolver) {
     return {
       ...base,
@@ -174,7 +181,7 @@ export function decideCivilAnalysis(options: {
       ...base,
       physicalModel,
       elementFormulation,
-      numericalAlgorithm: { selected: options.numericalSolver, qualificationStatus: "blocked" },
+      numericalAlgorithm: { selected: options.numericalSolver, source: "numerical-policy-input", qualificationStatus: "blocked" },
       status: "blocked",
       executionPermitted: false,
       reasons: ["no-registered-adapter-supports-this-formulation-and-numerical-algorithm"],
@@ -187,7 +194,7 @@ export function decideCivilAnalysis(options: {
     && record.capabilityVersion === capability.version
     && record.formulation === formulation
     && record.numericalSolver === options.numericalSolver
-    && record.evidenceIds.length > 0
+    && record.evidenceIds.length > 0\n    && record.evidenceIds.every(id => id.trim().length > 0)\n    && new Set(record.evidenceIds).size === record.evidenceIds.length
     && compatibleAdapters.some(entry => entry.adapter.id === record.adapterId && entry.adapter.maturity === "production")
     && record.recordId.trim().length > 0
     && Number.isSafeInteger(record.version) && record.version > 0,
@@ -217,7 +224,7 @@ export function decideCivilAnalysis(options: {
     ...base,
     physicalModel,
     elementFormulation,
-    numericalAlgorithm: { selected: options.numericalSolver, qualificationStatus: "qualified" },
+    numericalAlgorithm: { selected: options.numericalSolver, source: "numerical-policy-input", qualificationStatus: "qualified" },
     executionEngine: {
       selectedAdapterId: qualification.adapterId,
       qualificationRecordId: qualification.recordId,
