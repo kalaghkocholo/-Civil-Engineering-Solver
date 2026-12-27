@@ -7,11 +7,17 @@ import {
 } from "./classification";
 import type { EngineeringModelDocument } from "./model";
 import {
+  createBuiltInCivilExpertPolicyRegistry,
   evaluateCivilExpertPolicy,
   type CivilExpertFact,
   type CivilExpertPolicyDecision,
   type CivilExpertPolicyRegistry,
 } from "./expert-policy";
+import {
+  createCivilExpertFactsFromEvidenceDocument,
+  createEngineeringEvidenceFactsFromEvidenceDocument,
+  type EvidenceDocument,
+} from "./evidence-document";
 
 /**
  * Qualification evidence is deliberately separate from adapter availability.
@@ -296,4 +302,34 @@ export function decideCivilAnalysis(options: {
     executionPermitted: true,
     reasons: ["one-exact-production-qualified-adapter-formulation-algorithm-route-is-evidence-backed"],
   };
+}
+
+
+/**
+ * End-to-end evidence entry point: only accepted, revision-bound semantic
+ * interpretations are admitted to both capability classification and the
+ * four-layer expert policy. Raw OCR and candidate interpretations stay out.
+ */
+export function decideCivilAnalysisFromEvidenceDocument(options:
+  Omit<Parameters<typeof decideCivilAnalysis>[0], "facts" | "expertPolicy"> & {
+    evidenceDocument: EvidenceDocument;
+    policyRegistry?: CivilExpertPolicyRegistry;
+  },
+): CivilExpertDecision {
+  const {
+    evidenceDocument,
+    policyRegistry = createBuiltInCivilExpertPolicyRegistry(),
+    ...decisionOptions
+  } = options;
+  const facts = createEngineeringEvidenceFactsFromEvidenceDocument(evidenceDocument);
+  const expertFacts = createCivilExpertFactsFromEvidenceDocument(evidenceDocument);
+  return decideCivilAnalysis({
+    ...decisionOptions,
+    facts,
+    expertPolicy: {
+      registry: policyRegistry,
+      workspaceId: evidenceDocument.workspaceId,
+      facts: expertFacts,
+    },
+  });
 }
