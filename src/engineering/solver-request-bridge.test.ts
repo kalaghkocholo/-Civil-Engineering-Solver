@@ -36,7 +36,7 @@ const model = (): EngineeringModelDocument => ({
     id: "support-A", kind: "fixed", targetId: "A", frameId: "global",
     direction: [1, 0], signConvention: "positive along direction", values: {}, dofs: ["ux", "uy"],
   }],
-  analysis: { capabilityId: "truss-2d", capabilityVersion: 1, parameters: {} },
+  analysis: { capabilityId: "truss-2d", capabilityVersion: 1, formulationId: "linear-static", parameters: {} },
   extensions: [],
 });
 
@@ -62,6 +62,17 @@ describe("approved engineering model to solver request bridge", () => {
     });
     expect(result.request.model.units).toBe("SI");
     expect(result.request.model.analysis.elementFamily).toBe("truss-2d");
+  });
+
+
+  it("rejects algorithms that the registered truss adapter does not support", () => {
+    const result = buildApprovedTrussSolverRequest({
+      model: model(), approvedRevisionId: "revision-2", requestId: "run-unsupported",
+      execution: { ...execution, numericalSolver: "sparse-direct" },
+    });
+    expect(result.status).toBe("blocked");
+    if (result.status !== "blocked") return;
+    expect(result.errors.some(error => error.includes("not registered"))).toBe(true);
   });
 
   it("blocks stale approval and unsupported distributed loads without lumping", () => {
