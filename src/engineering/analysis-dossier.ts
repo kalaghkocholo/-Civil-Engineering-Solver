@@ -155,6 +155,11 @@ function validateExecutionEventPayload(
       return "expert-decision-record-requires-policy-model-status-and-evidence";
     }
   }
+  if (kind === "scenario-created") {
+    if (![data.scenarioId, data.label, data.baseRevisionId, data.forkedFromEventId].every(nonEmpty)) {
+      return "scenario-fork-event-requires-scenario-label-base-revision-and-fork-event";
+    }
+  }
   if (kind === "solver-run-recorded") {
     if (![data.runId, data.requestId, data.modelRevisionId, data.engineId, data.engineBuildId].every(nonEmpty)
       || !isHash(data.solverRequestHash)
@@ -327,6 +332,10 @@ export function validateAnalysisDossier(value: unknown): string[] {
     }
   }
   for (const raw of value.events) {
+    if (isRecord(raw) && raw.kind === "scenario-created"
+      && isRecord(raw.payload) && !scenarios.has(String(raw.payload.scenarioId))) {
+      errors.push("scenario-creation-event-has-no-matching-scenario-record");
+    }
     if (isRecord(raw) && raw.scenarioId !== null) {
       const scenario = value.scenarios.find(item => isRecord(item) && item.scenarioId === raw.scenarioId);
       if (scenario && raw.sourceRevisionId === scenario.baseRevisionId) errors.push("scenario-event-reuses-base-revision");
@@ -358,6 +367,15 @@ export function appendDossierEvent(
   if (payloadError) throw new Error(payloadError);
   const referenceError = validateExecutionEventReferences(dossier.events, input as DossierEvent);
   if (referenceError) throw new Error(referenceError);
+  if (input.kind === "scenario-created") {
+    const payload = payloadRecord(input.payload);
+    if (!payload || input.scenarioId !== null || !dossier.headEventId
+      || payload.forkedFromEventId !== dossier.headEventId
+      || payload.baseRevisionId !== input.sourceRevisionId
+      || dossier.scenarios.some(scenario => scenario.scenarioId === payload.scenarioId)) {
+      throw new Error("Scenario creation must fork the current dossier head and use a unique scenario ID.");
+    }
+  }
   const event = deepFreeze({
     ...input,
     payload: cloneJson(input.payload),
