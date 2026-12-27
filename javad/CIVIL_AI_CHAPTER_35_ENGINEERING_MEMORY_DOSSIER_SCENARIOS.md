@@ -511,3 +511,15 @@ AI نمی‌تواند:
 - مقایسهٔ سناریوها، merge با diff و approval، retention و export/import هنوز پیاده‌سازی نشده‌اند.
 
 **این فصل کامل یا validated اعلام نمی‌شود.**
+
+
+### تکمیل‌های تکمیلی در همین مرحله
+
+- `src/engineering/analysis-dossier.ts` برای fact پیشنهادی/تأییدشده/ردشده، revision مدل، اعتبارسنجی، تصمیم خبره، اجرای حل‌گر، اعتبارسنجی نتیجه و گزارش، قراردادهای payload و provenance را سخت‌گیرانه‌تر می‌کند.
+- حافظهٔ پروژه فقط از factهای دارای evidence ID، بازبین و زمان تأیید ساخته می‌شود؛ رویداد رد، fact را از حافظهٔ مشتق‌شده خارج می‌کند اما تاریخچه را حذف نمی‌کند.
+- تحلیل فقط زمانی completed محسوب می‌شود که اجرای ثبت‌شده با همان model revision و solver-request hash وجود داشته باشد و نتیجهٔ همان run با موفقیت اعتبارسنجی شده باشد. گزارش نهایی نیز به همان run/result متصل است.
+- `src/engineering/analysis-dossier-storage.ts` ذخیرهٔ محلی IndexedDB را با append اتمیک چندرویدادی و کنترل head sequence برای جلوگیری از overwrite هم‌زمان فراهم می‌کند.
+- `src/engineering/canonical-json.ts` fingerprint محلی SHA-256 برای مدل‌های تأییدشده فراهم می‌کند.
+- توابع workflow برای ذخیرهٔ EvidenceDocument، مدل و تصمیم تأییدشده و نیز تأیید/رد صریح factها به dossier محلی اضافه شده‌اند.
+
+**محدودیت:** اجرای حل‌گر و تولید گزارش هنوز از این workflow فراخوانی نمی‌شوند؛ این لایه pre-execution را آماده و ثبت می‌کند. UI مرور dossier، مدیریت سناریوها، مقایسه/merge، و آزمون واقعی IndexedDB در مرورگر/چندتب هنوز باقی است.
