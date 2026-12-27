@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EngineeringCapabilityRegistry, type EngineeringCapability } from "./capabilities";
-import { decideCivilAnalysis, type AdapterQualificationRecord } from "./expert-decision";
+import { decideCivilAnalysis, decideCivilAnalysisFromEvidenceDocument, type AdapterQualificationRecord } from "./expert-decision";
+import type { EvidenceDocument } from "./evidence-document";
 import type { EngineeringModelDocument } from "./model";
 import { createBuiltInCivilExpertPolicyRegistry, type CivilExpertFact } from "./expert-policy";
 
@@ -139,6 +140,66 @@ describe("Civil expert decision qualification gate", () => {
     });
     expect(missingAlgorithm.status).toBe("blocked");
     expect(missingAlgorithm.executionPermitted).toBe(false);
+  });
+
+
+  it("runs classification and all four expert layers directly from accepted revision-bound evidence", () => {
+    const f = fixture();
+    const kinds = [
+      ["idealization", "connected-axial-members"],
+      ["dimension", 2],
+      ["formulation", "linear-static"],
+      ["numerical-algorithm", "sparse-direct"],
+      ["execution-engine", "test-adapter"],
+    ] as const;
+    const evidenceDocument: EvidenceDocument = {
+      format: "CIVIL_EVIDENCE_DOCUMENT",
+      schemaVersion: 1,
+      id: "evidence-1",
+      workspaceId: "workspace-1",
+      sourceRevisionId: "revision-7",
+      recognitionResultSetId: "recognition-1",
+      createdAt: "2026-12-28T00:00:00.000Z",
+      engine: { provider: "manual", model: "review", version: "1", method: "manual" },
+      records: kinds.map((_, index) => ({
+        evidenceId: "evidence-" + index,
+        sourceRevisionId: "revision-7",
+        sourceRefs: [{ kind: "canvas-item", itemId: "source-" + index }],
+        kind: "text",
+        rawPayloadRef: "recognition-1#hypothesis-" + index,
+        extractedPayload: { kind: "text", text: "reviewed engineering fact" },
+        extractor: { provider: "manual", model: "review", version: "1", method: "manual" },
+        confidence: 1,
+        confidenceCalibration: "uncalibrated",
+        observedAt: "2026-12-28T00:00:00.000Z",
+        status: "accepted_observation",
+      })),
+      interpretations: kinds.map(([kind, value], index) => ({
+        interpretationId: "interpretation-" + index,
+        hypothesisId: "hypothesis-" + index,
+        targetConcept: kind,
+        candidateValue: value,
+        evidenceIds: ["evidence-" + index],
+        alternativeValues: [],
+        status: "accepted",
+        rationale: "Explicitly reviewed by user or qualified policy.",
+        reviewedAt: "2026-12-28T00:00:00.000Z",
+        reviewedBy: "user",
+      })),
+      conflicts: [],
+    };
+    const decision = decideCivilAnalysisFromEvidenceDocument({
+      model: f.model,
+      numericalSolver: "sparse-direct",
+      capabilities: f.capabilities,
+      qualifications: [f.qualification],
+      evidenceDocument,
+    });
+    expect(decision.status).toBe("eligible-for-execution");
+    expect(decision.expertPolicyDecision?.layers["physical-model"].selectedCandidateId).toBe("axial-network");
+    expect(decision.expertPolicyDecision?.layers["element-formulation"].selectedCandidateId).toBe("linear-static");
+    expect(decision.expertPolicyDecision?.layers["numerical-algorithm"].selectedCandidateId).toBe("sparse-direct");
+    expect(decision.expertPolicyDecision?.layers["execution-engine"].selectedCandidateId).toBe("test-adapter");
   });
 
   it("does not silently choose between multiple matching qualification records", () => {
