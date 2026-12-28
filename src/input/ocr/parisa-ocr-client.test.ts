@@ -103,7 +103,7 @@ describe("ParisaOCR worker client", () => {
     const promise = recognizeWithParisaOcr(input(), { timeoutMs: 25 });
     const worker = MockWorker.instances[0];
     await vi.advanceTimersByTimeAsync(25);
-    await expect(promise).rejects.toThrow("بیش از پنج دقیقه");
+    await expect(promise).rejects.toThrow("بیش از مهلت مجاز");
     expect(worker.terminated).toBe(true);
   });
 
