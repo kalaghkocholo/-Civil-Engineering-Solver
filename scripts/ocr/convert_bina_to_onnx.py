@@ -149,6 +149,12 @@ def main() -> int:
         # Keep the original pair beside ONNX so optional parity checks can load it.
         shutil.copy2(graph, args.output.parent / "inference.json")
         shutil.copy2(params, args.output.parent / "inference.pdiparams")
+        # Preserve the exact preprocessing contract and upstream legal notices
+        # alongside any exported artifact that may later be reviewed or packaged.
+        for relative in ("inference.yml", "LICENSE", "THIRD_PARTY_NOTICES.md", "RUNTIME_SHA256SUMS"):
+            matches = list(snapshot.rglob(relative))
+            if len(matches) == 1 and matches[0].is_file():
+                shutil.copy2(matches[0], args.output.parent / relative)
         report = verify_graph(args.output, args.input_shape, args.compare_paddle)
         report.update({
             "source_repo": MODEL_REPO,
