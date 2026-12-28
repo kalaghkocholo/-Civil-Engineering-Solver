@@ -5,7 +5,7 @@ import { readPage } from "./pipeline.js";
 import { Reader } from "./reader.js";
 
 const ASSET_ROOT = new URL("/__ocr_asset__/", self.location.origin);
-const ORT_ROOT = new URL("ort/", ASSET_ROOT);
+const ORT_ROOT = new URL("vendor/ort/", ASSET_ROOT);
 const MODEL_ROOT = new URL("models/", ASSET_ROOT);
 let ort = null;
 let detector = null;
@@ -26,7 +26,7 @@ async function fetchBytes(url, label, progress) {
     if (part.done) break;
     chunks.push(part.value);
     total += part.value.byteLength;
-    progress?.(total);
+    progress?.(part.value.byteLength);
   }
   const bytes = new Uint8Array(total);
   let offset = 0;
