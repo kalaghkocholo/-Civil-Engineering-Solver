@@ -80,6 +80,7 @@ export default function RecognitionReviewPanel({ source }: Props) {
       if (!active) return;
       if (saved) {
         setResult(saved);
+        setSelectedHypothesisId(saved.hypotheses[0]?.id ?? "");
         setMessage(`${saved.hypotheses.length} فرضیه و وضعیت بازبینی قبلی برای همین نسخهٔ بوم بازیابی شد.`);
       }
     }).catch(cause => {
