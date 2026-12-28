@@ -109,8 +109,10 @@ self.addEventListener("install", event => {
 self.addEventListener("activate", event => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter(key => key.startsWith("civil-shell-") && key !== CACHE_NAME)
-      .map(key => caches.delete(key)));
+    await Promise.all(keys.filter(key =>
+      (key.startsWith("civil-shell-") && key !== CACHE_NAME)
+      || (key.startsWith("civil-ocr-assets-") && key !== OCR_ASSET_CACHE),
+    ).map(key => caches.delete(key)));
     await self.clients.claim();
   })());
 });
