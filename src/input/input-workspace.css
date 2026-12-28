@@ -289,3 +289,12 @@
 .input-recognition-review-actions{display:flex;flex-wrap:wrap;gap:7px}
 .input-recognition-review-actions button{margin:2px 0}
 @media(max-width:600px){.input-recognition-panel{margin:10px;padding:10px}.input-recognition-review-actions button{flex:1}}
+
+.input-recognition-local-ocr{margin:12px 0;padding:12px;border:1px solid #45656d;border-radius:8px;background:#10232d}
+.input-recognition-local-ocr h3{margin:0 0 7px;color:#c2e8de;font-size:12px}
+.input-recognition-local-ocr p{color:#a9bdc5;font-size:10px;line-height:1.8}
+.input-recognition-local-ocr label{display:flex;flex-direction:column;gap:5px;margin:9px 0;color:#b8d2d2;font-size:10px}
+.input-recognition-local-ocr select{width:100%;min-height:36px;padding:7px;border:1px solid #425d68;border-radius:6px;background:#0d1b24;color:#e3edf0;font:inherit}
+.input-recognition-local-ocr-actions{display:flex;flex-wrap:wrap;gap:8px}
+.input-recognition-local-ocr-actions button{padding:8px 11px;border:1px solid #527f73;border-radius:6px;background:#21483f;color:#e0f2ec;font:inherit;font-size:10px;cursor:pointer}
+.input-recognition-local-ocr-actions button:disabled{opacity:.45;cursor:not-allowed}
