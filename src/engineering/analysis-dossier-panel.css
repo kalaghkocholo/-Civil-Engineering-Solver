@@ -1,0 +1,154 @@
+.analysis-dossier-panel {
+  margin: 22px 0;
+  padding: 20px;
+  border: 1px solid var(--border, #d9dee7);
+  border-radius: 16px;
+  background: var(--panel, #fff);
+  color: var(--text, #172033);
+  direction: rtl;
+}
+.analysis-dossier-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.analysis-dossier-eyebrow {
+  display: block;
+  color: var(--muted, #687386);
+  font-size: 10px;
+  letter-spacing: .09em;
+  direction: ltr;
+  text-align: right;
+}
+.analysis-dossier-heading h2 {
+  margin: 5px 0;
+  font-size: 19px;
+}
+.analysis-dossier-heading p,
+.analysis-dossier-footnote,
+.analysis-dossier-empty {
+  margin: 5px 0 0;
+  color: var(--muted, #687386);
+  font-size: 12px;
+  line-height: 1.8;
+}
+.analysis-dossier-state {
+  flex: 0 0 auto;
+  border-radius: 999px;
+  padding: 6px 10px;
+  background: #edf5ef;
+  color: #25613b;
+  font-size: 11px;
+}
+.analysis-dossier-state.has-error {
+  background: #fff0ed;
+  color: #a33120;
+}
+.analysis-dossier-error {
+  margin: 12px 0;
+  color: #a33120;
+  font-size: 12px;
+}
+.analysis-dossier-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 18px 0;
+}
+.analysis-dossier-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--surface, #f5f7fa);
+}
+.analysis-dossier-stats strong {
+  font-size: 21px;
+  font-variant-numeric: tabular-nums;
+}
+.analysis-dossier-stats span,
+.analysis-dossier-scenarios small,
+.analysis-dossier-events small {
+  color: var(--muted, #687386);
+  font-size: 11px;
+}
+.analysis-dossier-scenario-create {
+  margin: 16px 0;
+}
+.analysis-dossier-scenario-create label,
+.analysis-dossier-scenarios > strong,
+.analysis-dossier-events > strong {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.analysis-dossier-scenario-create > div {
+  display: flex;
+  gap: 8px;
+}
+.analysis-dossier-scenario-create input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--border, #d9dee7);
+  border-radius: 9px;
+  padding: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.analysis-dossier-scenario-create button {
+  border: 0;
+  border-radius: 9px;
+  padding: 0 14px;
+  background: var(--accent, #2456a6);
+  color: white;
+  font: inherit;
+  font-size: 12px;
+}
+.analysis-dossier-scenario-create button:disabled {
+  opacity: .5;
+}
+.analysis-dossier-scenarios,
+.analysis-dossier-events {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border, #d9dee7);
+}
+.analysis-dossier-scenarios ul,
+.analysis-dossier-events ol {
+  margin: 0;
+  padding: 0 20px 0 0;
+}
+.analysis-dossier-scenarios li,
+.analysis-dossier-events li {
+  margin: 7px 0;
+  padding-right: 3px;
+  font-size: 12px;
+}
+.analysis-dossier-scenarios li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.analysis-dossier-events li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.analysis-dossier-events li::marker {
+  color: var(--muted, #687386);
+}
+.analysis-dossier-footnote {
+  margin-top: 14px;
+}
+@media (max-width: 560px) {
+  .analysis-dossier-panel { padding: 14px; }
+  .analysis-dossier-heading { flex-direction: column; }
+  .analysis-dossier-scenario-create > div { flex-direction: column; }
+  .analysis-dossier-scenario-create button { min-height: 40px; }
+}
