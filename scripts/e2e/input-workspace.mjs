@@ -1114,14 +1114,50 @@ try {
   await dossierPanel.getByText("تغییر شرایط تکیه‌گاهی", { exact: true }).waitFor({ state: "visible" });
   checks.push("analysis-dossier:workspace-source-is-recorded-and-scenario-is-created");
 
-  await page.reload({ waitUntil: "networkidle" });
-  await openInputWorkspace();
-  const restoredDossierPanel = page.locator(".analysis-dossier-panel");
-  await restoredDossierPanel.getByText("تغییر شرایط تکیه‌گاهی", { exact: true }).waitFor({ state: "visible" });
-  assert.equal(await restoredDossierPanel.locator(".analysis-dossier-scenarios li").count(), 1,
-    "The created scenario must survive a full page reload without duplication");
-  checks.push("analysis-dossier:scenario-persists-after-reload-without-duplication");
+  const createdDossierId = await dossierPanel.getAttribute("data-dossier-id");
+  assert.ok(createdDossierId, "The dossier panel must expose its stable local dossier identity");
 
+  await page.reload({ waitUntil: "networkidle" });
+  const persistedDossier = await page.evaluate(async (dossierId) => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("civil-analysis-dossiers", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const transaction = db.transaction(["dossiers", "events", "scenarios"], "readonly");
+      const metadata = await new Promise((resolve, reject) => {
+        const request = transaction.objectStore("dossiers").get(dossierId);
+        request.onsuccess = () => resolve(request.result ?? null);
+        request.onerror = () => reject(request.error);
+      });
+      const events = await new Promise((resolve, reject) => {
+        const request = transaction.objectStore("events").index("byDossier").getAll(IDBKeyRange.only(dossierId));
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const scenarios = await new Promise((resolve, reject) => {
+        const request = transaction.objectStore("scenarios").index("byDossier").getAll(IDBKeyRange.only(dossierId));
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      await new Promise((resolve, reject) => {
+        transaction.oncomplete = resolve;
+        transaction.onerror = () => reject(transaction.error);
+        transaction.onabort = () => reject(transaction.error);
+      });
+      return { metadata, events, scenarios };
+    } finally {
+      db.close();
+    }
+  }, createdDossierId);
+  assert.ok(persistedDossier.metadata, "Dossier metadata must survive a full page reload");
+  assert.equal(persistedDossier.scenarios.length, 1, "Exactly one scenario must persist after reload");
+  assert.equal(persistedDossier.scenarios[0].label, "تغییر شرایط تکیه‌گاهی");
+  assert.equal(persistedDossier.events.filter(event => event.kind === "scenario-created").length, 1);
+  checks.push("analysis-dossier:scenario-persists-in-indexeddb-after-reload-without-duplication");
+
+  await openInputWorkspace();
   const storagePanel = page.getByRole("region", { name: "وضعیت فضای ذخیره‌سازی" });
   await storagePanel.waitFor({ state: "visible" });
   await storagePanel.getByText("مصرف تخمینی:", { exact: false }).waitFor({ state: "visible" });
