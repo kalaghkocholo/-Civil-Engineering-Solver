@@ -343,7 +343,12 @@ export default function RecognitionReviewPanel({ source }: Props) {
         setOcrStatus("پردازش OCR لغو شد.");
       } else {
         setOcrStatus("");
-        setError(cause instanceof Error ? cause.message : "اجرای OCR محلی ناموفق بود.");
+        const failureMessage = cause instanceof Error ? cause.message : "اجرای OCR محلی ناموفق بود.";
+        if (ocrOfflineState === "downloading") {
+          setOcrOfflineState("error");
+          setOcrOfflineMessage(failureMessage);
+        }
+        setError(failureMessage);
       }
     } finally {
       if (ocrAbortRef.current === controller) {
