@@ -105,8 +105,18 @@ self.addEventListener("fetch", event => {
           credentials: "omit",
         });
         if (!response.ok || response.type === "opaque") return response;
-        await cache.put(request, response.clone());
-        return response;
+        const headers = new Headers(response.headers);
+        if (assetPath.endsWith(".mjs")) headers.set("Content-Type", "text/javascript; charset=utf-8");
+        else if (assetPath.endsWith(".wasm")) headers.set("Content-Type", "application/wasm");
+        else if (assetPath.endsWith(".json")) headers.set("Content-Type", "application/json; charset=utf-8");
+        else if (assetPath.endsWith(".onnx")) headers.set("Content-Type", "application/octet-stream");
+        const localResponse = new Response(response.body, {
+          status: response.status,
+          statusText: response.statusText,
+          headers,
+        });
+        await cache.put(request, localResponse.clone());
+        return localResponse;
       } catch {
         return Response.error();
       }
