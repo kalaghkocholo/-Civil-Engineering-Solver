@@ -58,7 +58,7 @@ export type RecognitionMediaPackageV1 = {
     readonly sourceFrame?: InputSourceRegionV2["sourceFrame"];
   };
   readonly payload: Blob;
-  readonly mimeType: "image/webp";
+  readonly mimeType: "image/webp" | "image/png";
   readonly transform: RecognitionMediaTransformV1;
 };
 
@@ -66,6 +66,8 @@ export type RecognitionMediaPreparationOptionsV1 = {
   readonly maxImageEdge?: number;
   readonly maxPdfCanvasPixels?: number;
   readonly requestedPdfScale?: number;
+  /** Lossless PNG is preferred for local OCR; WebP remains the default for compact provider payloads. */
+  readonly outputMimeType?: "image/webp" | "image/png";
 };
 
 function assertPositiveLimit(value: number, label: string): void {
@@ -116,17 +118,17 @@ function createCanvas(width: number, height: number): HTMLCanvasElement {
   return canvas;
 }
 
-async function encodeWebp(canvas: HTMLCanvasElement): Promise<Blob> {
+async function encodeCanvas(canvas: HTMLCanvasElement, mimeType: "image/webp" | "image/png"): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob(blob => {
       if (!blob) {
         reject(new Error("Could not encode the recognition media package."));
-      } else if (blob.type.toLowerCase() !== "image/webp") {
-        reject(new Error("This browser cannot encode the recognition media package as WebP."));
+      } else if (blob.type.toLowerCase() !== mimeType) {
+        reject(new Error(`This browser cannot encode the recognition media package as ${mimeType}.`));
       } else {
         resolve(blob);
       }
-    }, "image/webp", 0.88);
+    }, mimeType, mimeType === "image/webp" ? 0.88 : undefined);
   });
 }
 
@@ -188,6 +190,7 @@ export async function createRecognitionMediaPackage(
   options: RecognitionMediaPreparationOptionsV1 = {},
 ): Promise<RecognitionMediaPackageV1> {
   const maxImageEdge = options.maxImageEdge ?? DEFAULT_RECOGNITION_IMAGE_MAX_EDGE;
+  const outputMimeType = options.outputMimeType ?? "image/webp";
   const maxPdfCanvasPixels = options.maxPdfCanvasPixels ?? DEFAULT_RECOGNITION_PDF_MAX_CANVAS_PIXELS;
   assertPositiveLimit(maxImageEdge, "maxImageEdge");
   assertPositiveLimit(maxPdfCanvasPixels, "maxPdfCanvasPixels");
@@ -211,13 +214,13 @@ export async function createRecognitionMediaPackage(
         crop.x, crop.y, crop.width, crop.height,
         0, 0, output.width, output.height,
       );
-      const payload = await encodeWebp(canvas);
+      const payload = await encodeCanvas(canvas, outputMimeType);
       return {
         format: RECOGNITION_MEDIA_PACKAGE_FORMAT,
         version: RECOGNITION_MEDIA_PACKAGE_VERSION,
         source: packageSource(resolved),
         payload,
-        mimeType: "image/webp",
+        mimeType: outputMimeType,
         transform: createRecognitionMediaTransform(crop, decoded.width, decoded.height, output.width, output.height),
       };
     } finally {
@@ -274,7 +277,7 @@ export async function createRecognitionMediaPackage(
         crop.x, crop.y, crop.width, crop.height,
         0, 0, output.width, output.height,
       );
-      const payload = await encodeWebp(outputCanvas);
+      const payload = await encodeCanvas(outputCanvas, outputMimeType);
       return {
         format: RECOGNITION_MEDIA_PACKAGE_FORMAT,
         version: RECOGNITION_MEDIA_PACKAGE_VERSION,
