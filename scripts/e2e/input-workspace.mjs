@@ -1105,6 +1105,23 @@ try {
 
   await openInputWorkspace();
 
+  const dossierPanel = page.locator(".analysis-dossier-panel");
+  await dossierPanel.waitFor({ state: "visible" });
+  await dossierPanel.getByText("ذخیره‌شده روی دستگاه", { exact: true }).waitFor({ state: "visible", timeout: 15000 });
+  await dossierPanel.getByText("ثبت نسخهٔ ورودی", { exact: true }).waitFor({ state: "visible" });
+  await dossierPanel.getByLabel("سناریوی جدید از نسخهٔ فعلی").fill("تغییر شرایط تکیه‌گاهی");
+  await dossierPanel.getByRole("button", { name: "ایجاد سناریو", exact: true }).click();
+  await dossierPanel.getByText("تغییر شرایط تکیه‌گاهی", { exact: true }).waitFor({ state: "visible" });
+  checks.push("analysis-dossier:workspace-source-is-recorded-and-scenario-is-created");
+
+  await page.reload({ waitUntil: "networkidle" });
+  await openInputWorkspace();
+  const restoredDossierPanel = page.locator(".analysis-dossier-panel");
+  await restoredDossierPanel.getByText("تغییر شرایط تکیه‌گاهی", { exact: true }).waitFor({ state: "visible" });
+  assert.equal(await restoredDossierPanel.locator(".analysis-dossier-scenarios li").count(), 1,
+    "The created scenario must survive a full page reload without duplication");
+  checks.push("analysis-dossier:scenario-persists-after-reload-without-duplication");
+
   const storagePanel = page.getByRole("region", { name: "وضعیت فضای ذخیره‌سازی" });
   await storagePanel.waitFor({ state: "visible" });
   await storagePanel.getByText("مصرف تخمینی:", { exact: false }).waitFor({ state: "visible" });
