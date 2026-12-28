@@ -26,7 +26,7 @@ describe("engineering analysis dossier", () => {
     const second = appendDossierEvent(first, {
       eventId: "event-2", kind: "fact-confirmed", occurredAt: "2026-01-01T00:02:00.000Z",
       sourceRevisionId: "revision-1", scenarioId: null,
-      payload: { factId: "support-A", kind: "support-type", value: "hinge", evidenceIds: ["source-support-A"] },
+      payload: { factId: "support-A", kind: "support-type", value: "hinge", evidenceIds: ["source-support-A"], confirmedBy: "user", confirmedAt: "2026-01-01T00:02:00.000Z" },
     });
     expect(first.headSequence).toBe(1);
     expect(second.headSequence).toBe(2);
