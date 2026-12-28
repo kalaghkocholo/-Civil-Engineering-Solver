@@ -108,10 +108,11 @@ export function recognizeWithParisaOcr(
     // The raster is no longer needed by the caller after this one-shot job.
     // Transfer its backing buffer directly when it is a standalone ImageData
     // allocation; only make a bounded copy for sliced/shared views.
-    const transferable = input.rgba.byteOffset === 0
+    const transferable: ArrayBuffer = input.rgba.buffer instanceof ArrayBuffer
+      && input.rgba.byteOffset === 0
       && input.rgba.byteLength === input.rgba.buffer.byteLength
       ? input.rgba.buffer
-      : new Uint8ClampedArray(input.rgba).buffer;
+      : new Uint8ClampedArray(input.rgba).buffer as ArrayBuffer;
     worker.postMessage({
       id: 1,
       type: "recognize",
