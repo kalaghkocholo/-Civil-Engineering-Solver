@@ -1107,7 +1107,7 @@ try {
 
   const dossierPanel = page.locator(".analysis-dossier-panel");
   await dossierPanel.waitFor({ state: "visible" });
-  await dossierPanel.getByText("ذخیره‌شده روی دستگاه", { exact: true }).waitFor({ state: "visible", timeout: 15000 });
+  await dossierPanel.getByText("پرونده ذخیره شد", { exact: true }).waitFor({ state: "visible", timeout: 15000 });
   await dossierPanel.getByText("ثبت نسخهٔ ورودی", { exact: true }).waitFor({ state: "visible" });
   await dossierPanel.getByLabel("سناریوی جدید از نسخهٔ فعلی").fill("تغییر شرایط تکیه‌گاهی");
   await dossierPanel.getByRole("button", { name: "ایجاد سناریو", exact: true }).click();
