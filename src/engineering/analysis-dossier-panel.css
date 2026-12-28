@@ -152,3 +152,72 @@
   .analysis-dossier-scenario-create > div { flex-direction: column; }
   .analysis-dossier-scenario-create button { min-height: 40px; }
 }
+
+.analysis-dossier-fact-review {
+  margin: 16px 0;
+  padding: 14px;
+  border: 1px solid var(--border, #d9dee7);
+  border-radius: 12px;
+  background: var(--surface, #f8f9fb);
+}
+.analysis-dossier-fact-review > strong {
+  display: block;
+  font-size: 13px;
+}
+.analysis-dossier-fact-review > p {
+  margin: 5px 0 10px;
+  color: var(--muted, #687386);
+  font-size: 11px;
+  line-height: 1.7;
+}
+.analysis-dossier-fact-review ul {
+  margin: 0;
+  padding: 0 18px 0 0;
+}
+.analysis-dossier-fact-review li {
+  margin: 10px 0;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--border, #d9dee7);
+}
+.analysis-dossier-fact-value {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 12px;
+}
+.analysis-dossier-fact-value span {
+  color: var(--muted, #687386);
+}
+.analysis-dossier-fact-review li > small {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted, #687386);
+  font-size: 10px;
+  direction: ltr;
+  text-align: right;
+}
+.analysis-dossier-fact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 9px;
+}
+.analysis-dossier-fact-actions button {
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent, #2456a6);
+  color: white;
+  font: inherit;
+  font-size: 11px;
+}
+.analysis-dossier-fact-actions button.secondary {
+  border: 1px solid var(--border, #d9dee7);
+  background: transparent;
+  color: var(--text, #172033);
+}
+.analysis-dossier-fact-actions button:disabled {
+  opacity: .5;
+}
