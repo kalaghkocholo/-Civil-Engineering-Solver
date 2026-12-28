@@ -203,7 +203,7 @@ export default function RecognitionReviewPanel({ source }: Props) {
         engine: {
           provider: output.engine.provider,
           model: output.engine.model,
-          version: "0.2",
+          version: output.engine.version,
           method: "ocr",
         },
         lines: output.lines,
@@ -321,7 +321,7 @@ export default function RecognitionReviewPanel({ source }: Props) {
     <details className="input-recognition-panel">
       <summary>بازبینی فرضیه‌های تشخیص · آزمایشی و مستقل از Solver</summary>
       <section className="input-recognition-local-ocr" aria-label="تشخیص متن محلی">
-        <h3>موتور OCR فارسی روی دستگاه</h3>
+        <h3>موتور OCR فارسی روی دستگاه · آزمایشی</h3>
         <p>مدل چاپی فارسی و متن ترکیبی فارسی-انگلیسی به‌صورت محلی اجرا می‌شود. در اولین اجرا حدود ۳۱ مگابایت فایل مدل و موتور دریافت و در حافظهٔ آفلاین مرورگر نگهداری می‌شود؛ تصویر شما به سرور ارسال نمی‌شود. دست‌خط، فرمول و نمادهای سازه‌ای هنوز توسط این موتور تفسیر نمی‌شوند.</p>
         <label>
           تصویر ورودی
