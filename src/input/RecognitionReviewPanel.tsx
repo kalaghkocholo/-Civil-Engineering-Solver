@@ -170,6 +170,12 @@ export default function RecognitionReviewPanel({ source }: Props) {
       {persistenceLabel && <p role="status" className="input-recognition-status">{persistenceLabel}</p>}
       {result && (
         <div className="input-recognition-results">
+          <div className="input-recognition-dossier-action">
+            <button type="button" onClick={() => void recordEvidenceInDossier()} disabled={!hydrated || dossierBusy}>
+              {dossierBusy ? "در حال ثبت شواهد…" : "ثبت شواهد در پروندهٔ تحلیل"}
+            </button>
+            {dossierStatus && <p role="status">{dossierStatus}</p>}
+          </div>
           <div className="input-recognition-meta">
             <strong>موتور: {result.engine.provider} / {result.engine.model}</strong>
             <span>نسخهٔ بوم: {result.inputRevisionId}</span>
