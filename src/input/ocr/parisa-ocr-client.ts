@@ -34,6 +34,7 @@ export function recognizeWithParisaOcr(
   options: {
     signal?: AbortSignal;
     onProgress?: (progress: ParisaOcrProgress) => void;
+    timeoutMs?: number;
   } = {},
 ): Promise<ParisaOcrOutput> {
   if (!Number.isSafeInteger(input.width) || input.width <= 0
@@ -48,16 +49,26 @@ export function recognizeWithParisaOcr(
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./parisa/worker.js", import.meta.url), { type: "module" });
     let settled = false;
+    let timeoutHandle: number | undefined;
     const finish = (callback: () => void) => {
       if (settled) return;
       settled = true;
       options.signal?.removeEventListener("abort", abort);
+      if (timeoutHandle !== undefined) window.clearTimeout(timeoutHandle);
       worker.terminate();
       callback();
     };
     const abort = () => finish(() => reject(new DOMException("OCR cancelled.", "AbortError")));
 
     options.signal?.addEventListener("abort", abort, { once: true });
+    const timeoutMs = options.timeoutMs ?? 300_000;
+    if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+      finish(() => reject(new Error("مهلت اجرای OCR باید عددی مثبت باشد.")));
+      return;
+    }
+    timeoutHandle = window.setTimeout(() => {
+      finish(() => reject(new Error("اجرای OCR بیش از پنج دقیقه طول کشید و برای جلوگیری از قفل‌شدن گوشی متوقف شد.")));
+    }, timeoutMs);
     worker.onmessage = event => {
       const message = event.data as {
         id?: number;
@@ -83,6 +94,9 @@ export function recognizeWithParisaOcr(
     };
     worker.onerror = event => {
       finish(() => reject(new Error(event.message || "اجرای موتور OCR در Web Worker متوقف شد.")));
+    };
+    worker.onmessageerror = () => {
+      finish(() => reject(new Error("پیام بازگشتی موتور OCR قابل خواندن نبود.")));
     };
 
     const transferable = new Uint8ClampedArray(input.rgba).buffer;
