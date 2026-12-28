@@ -224,8 +224,16 @@ export default function RecognitionReviewPanel({ source }: Props) {
             initialize: "راه‌اندازی مدل OCR",
             detect: "تشخیص محل خطوط متن",
             read: "خواندن متن و بازسازی ترتیب فارسی و انگلیسی",
+            "tile-start": "آماده‌سازی قطعه تصویر",
+            "tile-detect": "تشخیص خطوط در قطعه",
+            "tile-read": "خواندن متن قطعه",
+            "tile-complete": "تکمیل قطعه",
+            complete: "تکمیل پردازش تصویر",
           };
-          setOcrStatus((labels[progress.stage] ?? "پردازش تصویر") + percent);
+          const tileProgress = progress.currentTile && progress.totalTiles
+            ? ` · قطعه ${progress.currentTile} از ${progress.totalTiles}`
+            : "";
+          setOcrStatus((labels[progress.stage] ?? "پردازش تصویر") + tileProgress + percent);
         },
       });
       assertRecognitionJobStillCurrent(sourceIdentity, sourceRef.current);
