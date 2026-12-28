@@ -14,7 +14,7 @@ const source = (): InputWorkspaceDocument => ({
   },
   revision: { id: "canvas-r4", number: 4, parentRevisionId: "canvas-r3" },
   coordinateSpace: { kind: "logical-canvas", unit: "logical-unit", origin: "top-left" },
-  items: ["idealization", "dimension", "formulation", "numerical-algorithm", "execution-engine", "point"]
+  items: ["idealization", "dimension", "formulation", "numerical-algorithm", "execution-engine", "point-coordinate"]
     .map((kind, index) => ({
       id: "source-" + kind, kind: "text" as const, sequence: index,
       createdAt: "2026-12-28T00:00:00.000Z",
