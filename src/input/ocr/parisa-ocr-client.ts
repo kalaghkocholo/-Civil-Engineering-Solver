@@ -17,6 +17,7 @@ export type ParisaOcrOutput = {
   engine: {
     provider: string;
     model: string;
+    version: string;
     runtime: string;
   };
 };
