@@ -3,6 +3,7 @@ const OCR_ASSET_CACHE = "civil-ocr-assets-v2";
 const OCR_UPSTREAM = "https://raw.githubusercontent.com/givia/ParisaOCR/f5a8ea1e134b4ca9a964e1298e87339a92df77aa/";
 const OCR_ASSET_MANIFEST = {
   "vendor/ort/ort.wasm.min.mjs": { size: 53725, sha: "6d998c3993e70d1abaf0f4499084807506644a77" },
+  "vendor/ort/ort-wasm-simd-threaded.mjs": { size: 24738, sha: "f176af635ae26c4d5ebf62a84aff3dd9fda5174c" },
   "vendor/ort/ort-wasm-simd-threaded.wasm": { size: 14848852, sha: "8b883986f9ac577c67639c48d31f580594819789" },
   "models/recognizer.json": { size: 1222, sha: "443e0d62c0e9c36ad0ed9abb9e4b9e81988fe56c" },
   "models/parisaocr-fa-0.2.onnx": { size: 6125748, sha: "8f88a3f05a08e4aa3395a7e95c82091d8eac6534" },
