@@ -26,16 +26,7 @@ python scripts/ocr/convert_bina_to_onnx.py --output artifacts/ocr/bina-rizeh.onn
 
 The script pins the upstream revision, downloads only inference/runtime attribution files, exports the Paddle inference graph, checks the ONNX graph and loads it with ONNX Runtime CPU. It writes a JSON verification report beside the model.
 
-For numeric Paddle-vs-ONNX parity, supply the exact input tensor shape from the pinned upstream `inference.yml` and run:
-
-```bash
-python scripts/ocr/convert_bina_to_onnx.py \
-  --output artifacts/ocr/bina-rizeh.onnx \
-  --input-shape <N>,<C>,<H>,<W> \
-  --compare-paddle
-```
-
-Do not guess this shape. Use the pinned `inference.yml` and its preprocessing contract. Review maximum/mean absolute error and establish tolerances before acceptance.
+For numeric Paddle-vs-ONNX parity, supply `--input-shape` as four comma-separated positive integers in N,C,H,W order. Read the actual dimensions from the pinned upstream `inference.yml` and exported graph first; do not copy a guessed shape. Then add `--compare-paddle` to the conversion command. Review maximum/mean absolute error and establish tolerances before acceptance.
 
 ## Acceptance gates before app integration
 
