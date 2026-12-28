@@ -1,13 +1,43 @@
 const CACHE_NAME = "civil-shell-v8";
-const OCR_ASSET_CACHE = "civil-ocr-assets-v1";
+const OCR_ASSET_CACHE = "civil-ocr-assets-v2";
 const OCR_UPSTREAM = "https://raw.githubusercontent.com/givia/ParisaOCR/f5a8ea1e134b4ca9a964e1298e87339a92df77aa/";
-const OCR_ASSETS = new Set([
-  "vendor/ort/ort.wasm.min.mjs",
-  "vendor/ort/ort-wasm-simd-threaded.wasm",
-  "models/recognizer.json",
-  "models/parisaocr-fa-0.2.onnx",
-  "models/ppocrv6-det-small.onnx",
-]);
+const OCR_ASSET_MANIFEST = {
+  "vendor/ort/ort.wasm.min.mjs": { size: 53725, sha: "6d998c3993e70d1abaf0f4499084807506644a77" },
+  "vendor/ort/ort-wasm-simd-threaded.wasm": { size: 14848852, sha: "8b883986f9ac577c67639c48d31f580594819789" },
+  "models/recognizer.json": { size: 1222, sha: "443e0d62c0e9c36ad0ed9abb9e4b9e81988fe56c" },
+  "models/parisaocr-fa-0.2.onnx": { size: 6125748, sha: "8f88a3f05a08e4aa3395a7e95c82091d8eac6534" },
+  "models/ppocrv6-det-small.onnx": { size: 9929594, sha: "b7f8a245ee467eb5f3e8ad114d2a94a474230083" },
+};
+const OCR_ASSETS = new Set(Object.keys(OCR_ASSET_MANIFEST));
+
+async function makeVerifiedOcrResponse(response, assetPath) {
+  const expected = OCR_ASSET_MANIFEST[assetPath];
+  if (!expected || !response.ok || response.type === "opaque") {
+    throw new Error("دریافت فایل OCR معتبر نبود: " + assetPath);
+  }
+  const bytes = await response.arrayBuffer();
+  if (bytes.byteLength !== expected.size) {
+    throw new Error("اندازهٔ فایل OCR با نسخهٔ قفل‌شده سازگار نیست: " + assetPath);
+  }
+  const prefix = new TextEncoder().encode("blob " + bytes.byteLength + "\0");
+  const payload = new Uint8Array(prefix.byteLength + bytes.byteLength);
+  payload.set(prefix);
+  payload.set(new Uint8Array(bytes), prefix.byteLength);
+  const digest = await crypto.subtle.digest("SHA-1", payload);
+  const actualSha = [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, "0")).join("");
+  if (actualSha !== expected.sha) {
+    throw new Error("سلامت فایل OCR تأیید نشد: " + assetPath);
+  }
+  const headers = new Headers(response.headers);
+  headers.delete("content-encoding");
+  headers.set("Content-Length", String(expected.size));
+  if (assetPath.endsWith(".mjs")) headers.set("Content-Type", "text/javascript; charset=utf-8");
+  else if (assetPath.endsWith(".wasm")) headers.set("Content-Type", "application/wasm");
+  else if (assetPath.endsWith(".json")) headers.set("Content-Type", "application/json; charset=utf-8");
+  else if (assetPath.endsWith(".onnx")) headers.set("Content-Type", "application/octet-stream");
+  headers.set("X-Civil-OCR-Blob-SHA1", expected.sha);
+  return new Response(bytes, { status: 200, headers });
+}
 const APP_SHELL = ["/", "/manifest.webmanifest", "/icon.svg", "/manifest.json"];
 
 // Precache the entry chunks and their static dependency graph, plus the application's own
@@ -104,17 +134,7 @@ self.addEventListener("fetch", event => {
           mode: "cors",
           credentials: "omit",
         });
-        if (!response.ok || response.type === "opaque") return response;
-        const headers = new Headers(response.headers);
-        if (assetPath.endsWith(".mjs")) headers.set("Content-Type", "text/javascript; charset=utf-8");
-        else if (assetPath.endsWith(".wasm")) headers.set("Content-Type", "application/wasm");
-        else if (assetPath.endsWith(".json")) headers.set("Content-Type", "application/json; charset=utf-8");
-        else if (assetPath.endsWith(".onnx")) headers.set("Content-Type", "application/octet-stream");
-        const localResponse = new Response(response.body, {
-          status: response.status,
-          statusText: response.statusText,
-          headers,
-        });
+        const localResponse = await makeVerifiedOcrResponse(response, assetPath);
         try {
           await cache.put(request, localResponse.clone());
         } catch (cacheError) {
@@ -179,8 +199,13 @@ async function getOcrCacheStatus(cache) {
   const missing = [];
   for (const assetPath of OCR_ASSET_PATHS) {
     const request = new Request(new URL("/__ocr_asset__/" + assetPath, self.location.origin));
-    if (await cache.match(request)) cached.push(assetPath);
-    else missing.push(assetPath);
+    const response = await cache.match(request);
+    if (response?.headers.get("X-Civil-OCR-Blob-SHA1") === OCR_ASSET_MANIFEST[assetPath].sha) {
+      cached.push(assetPath);
+    } else {
+      if (response) await cache.delete(request);
+      missing.push(assetPath);
+    }
   }
   return { ready: missing.length === 0, cached, missing };
 }
@@ -193,18 +218,7 @@ async function downloadOcrAssets(port, requestId) {
   for (const assetPath of existing.missing) {
     const assetUrl = new URL(assetPath, OCR_UPSTREAM);
     const response = await fetch(assetUrl, { mode: "cors", credentials: "omit", cache: "no-cache" });
-    if (!response.ok || response.type === "opaque") {
-      throw new Error("دریافت فایل OCR ناموفق بود: " + assetPath + " (HTTP " + response.status + ").");
-    }
-    const bytes = await response.arrayBuffer();
-    if (bytes.byteLength === 0) throw new Error("فایل OCR خالی دریافت شد: " + assetPath);
-    const headers = new Headers(response.headers);
-    if (assetPath.endsWith(".mjs")) headers.set("Content-Type", "text/javascript; charset=utf-8");
-    else if (assetPath.endsWith(".wasm")) headers.set("Content-Type", "application/wasm");
-    else if (assetPath.endsWith(".json")) headers.set("Content-Type", "application/json; charset=utf-8");
-    else if (assetPath.endsWith(".onnx")) headers.set("Content-Type", "application/octet-stream");
-    headers.set("X-Civil-OCR-Asset-Version", "parisa-f5a8ea1");
-    const stored = new Response(bytes, { status: 200, headers });
+    const stored = await makeVerifiedOcrResponse(response, assetPath);
     const cacheRequest = new Request(new URL("/__ocr_asset__/" + assetPath, self.location.origin));
     await cache.put(cacheRequest, stored);
     completed += 1;
