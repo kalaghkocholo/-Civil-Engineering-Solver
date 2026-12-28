@@ -76,9 +76,8 @@ export default function AnalysisDossierPanel({ controller }: {
           current = await loadAnalysisDossierLocally(dossierId);
         }
         if (!current) throw new Error("پروندهٔ تحلیل محلی ایجاد یا بازیابی نشد.");
-        const revisionRecorded = current.events.some(event =>
-          event.kind === "source-attached" && event.sourceRevisionId === revisionId);
-        if (!revisionRecorded) {
+        const sourceRecorded = current.events.some(event => event.kind === "source-attached");
+        if (!sourceRecorded) {
           try {
             current = await appendAnalysisDossierEventLocally(dossierId, current.headSequence, {
               eventId: makeId("source"),
