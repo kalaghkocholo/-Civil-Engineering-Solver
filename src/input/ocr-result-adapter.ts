@@ -7,6 +7,7 @@
  */
 import type { InputWorkspaceDocumentAny } from "./schema-v2";
 import { extractEngineeringQuantityCandidates } from "./engineering-quantity-candidates";
+import { extractEngineeringTermCandidates } from "./engineering-term-candidates";
 import {
   RECOGNITION_RESULT_FORMAT,
   RECOGNITION_RESULT_SCHEMA_VERSION,
@@ -131,6 +132,7 @@ export function createRecognitionResultSetFromOcrLines(options: {
   validateSourceFrame(options.source, options.sourceFrame);
   if (options.lines.length > 20_000) throw new Error("OCR output exceeds the maximum line count.");
   let quantityCandidateCount = 0;
+  let engineeringTermCandidateCount = 0;
   const hypotheses = options.lines.flatMap((line, index) => {
     if (!nonEmpty(line.text) || !Number.isFinite(line.score) || line.score < 0 || line.score > 1) {
       throw new Error(`OCR line ${index} has invalid text or confidence.`);
@@ -176,7 +178,30 @@ export function createRecognitionResultSetFromOcrLines(options: {
       evidence,
       createdAt: options.createdAt,
     }));
-    return [textHypothesis, ...quantityHypotheses];
+    const remainingTermSlots = Math.max(0, 2_000 - engineeringTermCandidateCount);
+    const termCandidates = remainingTermSlots > 0
+      ? extractEngineeringTermCandidates(line.text).slice(0, remainingTermSlots)
+      : [];
+    engineeringTermCandidateCount += termCandidates.length;
+    const termHypotheses = termCandidates.map((candidate, termIndex) => ({
+      id: `ocrt:${options.id}:${index + 1}:${termIndex + 1}`,
+      kind: "text" as const,
+      value: { kind: "text" as const, text: candidate.raw },
+      confidence: line.score,
+      confidenceCalibration: "uncalibrated" as const,
+      reviewState: "proposed" as const,
+      semanticAssessment: {
+        state: "candidate" as const,
+        meaning: `ذکر واژهٔ مهندسی «${candidate.raw}» در متن؛ وجود عضو یا شرط مرزی در مدل از آن نتیجه نمی‌شود.`,
+        engineeringFactKind: "engineering-term-mention",
+        engineeringFactValue: candidate.concept,
+        relatedEntityIds: [],
+        rationale: "تشخیص واژه‌نامه‌ای و مستقل از OCR؛ فقط ذکر متنی را ثبت می‌کند و معنای فیزیکی را تعیین نمی‌کند.",
+      },
+      evidence,
+      createdAt: options.createdAt,
+    }));
+    return [textHypothesis, ...quantityHypotheses, ...termHypotheses];
   });
 
   const result: RecognitionResultSet = {
