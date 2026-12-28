@@ -36,7 +36,7 @@ export default function RecognitionReviewPanel({ source }: Props) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [hydrated, setHydrated] = useState(false);
-  const [persistenceStatus, setPersistenceStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [persistenceStatus, setPersistenceStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");\n  const [dossierStatus, setDossierStatus] = useState("");\n  const [dossierBusy, setDossierBusy] = useState(false);
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
@@ -93,6 +93,36 @@ export default function RecognitionReviewPanel({ source }: Props) {
       setResult(null);
       setMessage("");
       setError(cause instanceof Error ? cause.message : "ورود نتایج تشخیص ناموفق بود.");
+    }
+  }
+
+  async function recordEvidenceInDossier() {
+    if (!result || dossierBusy) return;
+    setDossierBusy(true);
+    setDossierStatus("");
+    try {
+      assertRecognitionResultSetCurrent(result, source);
+      const dossierId = `input-workspace:${source.metadata.id}`;
+      const dossier = await loadAnalysisDossierLocally(dossierId);
+      if (!dossier) throw new Error("پروندهٔ تحلیل هنوز آماده نیست؛ چند لحظه بعد دوباره تلاش کنید.");
+      const evidenceDocument = createEvidenceDocumentFromRecognition({
+        id: `evidence-${result.id}`,
+        resultSet: result,
+        source,
+      });
+      const updated = await persistRecognitionEvidenceLocally({
+        projectId: source.metadata.id,
+        dossierId,
+        expectedHeadSequence: dossier.headSequence,
+        eventIdPrefix: `recognition-${result.id}`,
+        occurredAt: new Date().toISOString(),
+        evidenceDocument,
+      });
+      setDossierStatus(`شواهد ثبت شد؛ ${updated.events.filter(event => event.kind === "fact-proposed").length} پیشنهاد در پرونده موجود است. موارد تأییدنشده هنوز واقعیت قطعی نیستند.`);
+    } catch (cause) {
+      setDossierStatus(cause instanceof Error ? cause.message : "ثبت شواهد در پرونده انجام نشد.");
+    } finally {
+      setDossierBusy(false);
     }
   }
 
