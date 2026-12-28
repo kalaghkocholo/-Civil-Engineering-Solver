@@ -84,6 +84,7 @@ async function loadModels(id) {
   modelSummary = {
     provider: "ParisaOCR",
     model: "ParisaOCR-fa-0.2 + PP-OCRv6-det-small",
+    version: "0.2+gh-pages-f5a8ea1",
     runtime: `onnxruntime-web ${ort.env.versions.common} / WASM single-thread`,
   };
   return modelSummary;
