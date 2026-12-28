@@ -5,6 +5,7 @@
  * no line becomes a physical fact, support, load, unit, formula or solver input.
  */
 import type { InputWorkspaceDocumentAny } from "./schema-v2";
+import { extractEngineeringQuantityCandidates } from "./engineering-quantity-candidates";
 import {
   RECOGNITION_RESULT_FORMAT,
   RECOGNITION_RESULT_SCHEMA_VERSION,
@@ -128,27 +129,47 @@ export function createRecognitionResultSetFromOcrLines(options: {
   }
   validateSourceFrame(options.source, options.sourceFrame);
   if (options.lines.length > 20_000) throw new Error("OCR output exceeds the maximum line count.");
-  const hypotheses = options.lines.map((line, index) => {
+  const hypotheses = options.lines.flatMap((line, index) => {
     if (!nonEmpty(line.text) || !Number.isFinite(line.score) || line.score < 0 || line.score > 1) {
       throw new Error(`OCR line ${index} has invalid text or confidence.`);
     }
     const polygon = mapPolygon(line.poly, options.sourceFrame);
-    return {
+    const evidence = [{
+      kind: "asset-region" as const,
+      assetId: options.sourceFrame.assetId,
+      ...(options.sourceFrame.pageIndex !== undefined ? { pageIndex: options.sourceFrame.pageIndex } : {}),
+      ...(options.sourceFrame.sourceRegionId !== undefined ? { sourceRegionId: options.sourceFrame.sourceRegionId } : {}),
+      polygon,
+    }];
+    const textHypothesis = {
       id: `ocr:${options.id}:${index + 1}`,
       kind: "text" as const,
       value: { kind: "text" as const, text: line.text },
       confidence: line.score,
       confidenceCalibration: "uncalibrated" as const,
       reviewState: "proposed" as const,
-      evidence: [{
-        kind: "asset-region" as const,
-        assetId: options.sourceFrame.assetId,
-        ...(options.sourceFrame.pageIndex !== undefined ? { pageIndex: options.sourceFrame.pageIndex } : {}),
-        ...(options.sourceFrame.sourceRegionId !== undefined ? { sourceRegionId: options.sourceFrame.sourceRegionId } : {}),
-        polygon,
-      }],
+      evidence,
       createdAt: options.createdAt,
     };
+    const quantityHypotheses = extractEngineeringQuantityCandidates(line.text).map((candidate, quantityIndex) => ({
+      id: `ocrq:${options.id}:${index + 1}:${quantityIndex + 1}`,
+      kind: "number" as const,
+      value: { kind: "number" as const, value: candidate.value, unit: candidate.unit },
+      confidence: line.score,
+      confidenceCalibration: "uncalibrated" as const,
+      reviewState: "proposed" as const,
+      semanticAssessment: {
+        state: "candidate" as const,
+        meaning: `مقدار عددی دارای واحد صریح ${candidate.unit}؛ نیازمند بازبینی متن و زمینهٔ نقشه.`,
+        engineeringFactKind: "quantity-observation",
+        engineeringFactValue: candidate.normalized,
+        relatedEntityIds: [],
+        rationale: `استخراج واژه‌نامه‌ای از متن OCR؛ عبارت دیده‌شده: «${candidate.raw}». این قاعده نوع کمیت یا نقش آن در سازه را تعیین نمی‌کند.`,
+      },
+      evidence,
+      createdAt: options.createdAt,
+    }));
+    return [textHypothesis, ...quantityHypotheses];
   });
 
   const result: RecognitionResultSet = {
