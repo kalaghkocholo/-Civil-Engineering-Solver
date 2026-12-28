@@ -35,8 +35,13 @@ function toAsciiDigits(value: string): string {
   }).join("");
 }
 function parseNumber(raw: string): number | null {
-  let normalized = toAsciiDigits(raw).replace(/[٬\s]/g, "").replace(/٫/g, ".").replace(/−/g, "-");
-  if (normalized.includes(",")) {
+  let normalized = toAsciiDigits(raw).replace(/[٬\s]/g, "").replace(/−/g, "-");
+  if (normalized.includes("٫")) normalized = normalized.replace(/٫/g, ".").replace(/,/g, "");
+  else if (normalized.includes(",") && normalized.includes(".")) {
+    normalized = normalized.lastIndexOf(".") > normalized.lastIndexOf(",")
+      ? normalized.replace(/,/g, "")
+      : normalized.replace(/\./g, "").replace(/,/g, ".");
+  } else if (normalized.includes(",")) {
     normalized = /^[-+]?\d{1,3}(?:,\d{3})+$/.test(normalized)
       ? normalized.replace(/,/g, "") : normalized.replace(/,/g, ".");
   }
