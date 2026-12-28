@@ -1,4 +1,13 @@
-const CACHE_NAME = "civil-shell-v7";
+const CACHE_NAME = "civil-shell-v8";
+const OCR_ASSET_CACHE = "civil-ocr-assets-v1";
+const OCR_UPSTREAM = "https://raw.githubusercontent.com/givia/ParisaOCR/f5a8ea1e134b4ca9a964e1298e87339a92df77aa/";
+const OCR_ASSETS = new Set([
+  "vendor/ort/ort.wasm.min.mjs",
+  "vendor/ort/ort-wasm-simd-threaded.wasm",
+  "models/recognizer.json",
+  "models/parisaocr-fa-0.2.onnx",
+  "models/ppocrv6-det-small.onnx",
+]);
 const APP_SHELL = ["/", "/manifest.webmanifest", "/icon.svg", "/manifest.json"];
 
 // Precache the entry chunks and their static dependency graph, plus the application's own
@@ -77,7 +86,34 @@ self.addEventListener("activate", event => {
 
 self.addEventListener("fetch", event => {
   const request = event.request;
-  if (request.method !== "GET" || new URL(request.url).origin !== self.location.origin) return;
+  const requestUrl = new URL(request.url);
+  const ocrPrefix = "/__ocr_asset__/";
+  if (request.method === "GET" && requestUrl.origin === self.location.origin
+    && requestUrl.pathname.startsWith(ocrPrefix)) {
+    const assetPath = requestUrl.pathname.slice(ocrPrefix.length);
+    if (!OCR_ASSETS.has(assetPath)) {
+      event.respondWith(new Response("Unknown OCR asset", { status: 404 }));
+      return;
+    }
+    event.respondWith((async () => {
+      const cache = await caches.open(OCR_ASSET_CACHE);
+      const cached = await cache.match(request);
+      if (cached) return cached;
+      try {
+        const response = await fetch(new URL(assetPath, OCR_UPSTREAM), {
+          mode: "cors",
+          credentials: "omit",
+        });
+        if (!response.ok || response.type === "opaque") return response;
+        await cache.put(request, response.clone());
+        return response;
+      } catch {
+        return Response.error();
+      }
+    })());
+    return;
+  }
+  if (request.method !== "GET" || requestUrl.origin !== self.location.origin) return;
 
   // Always try the network first for navigations so deployments can update the app shell.
   if (request.mode === "navigate") {
