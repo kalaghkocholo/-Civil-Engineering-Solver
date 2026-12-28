@@ -116,6 +116,120 @@ export default function RecognitionReviewPanel({ source }: Props) {
     }
   }
 
+  async function runLocalOcr() {
+    if (!selectedOcrAssetId || ocrBusy) return;
+    const sourceIdentity = getRecognitionSourceIdentity(source);
+    const controller = new AbortController();
+    ocrAbortRef.current = controller;
+    setOcrBusy(true);
+    setOcrStatus("در حال آماده‌سازی پردازش محلی…");
+    setError("");
+    try {
+      if (!("serviceWorker" in navigator)) {
+        throw new Error("این مرورگر برای ذخیرهٔ آفلاین مدل OCR از Service Worker پشتیبانی نمی‌کند.");
+      }
+      await navigator.serviceWorker.ready;
+      if (!navigator.serviceWorker.controller) {
+        throw new Error("برای فعال‌شدن حافظهٔ آفلاین مدل OCR، یک‌بار صفحه را تازه‌سازی کنید.");
+      }
+      const blob = await loadInputWorkspaceAssetById(source.metadata.id, selectedOcrAssetId);
+      if (!blob) throw new Error("فایل تصویر انتخاب‌شده در فضای ورودی پیدا نشد.");
+      if (controller.signal.aborted) throw new DOMException("OCR cancelled.", "AbortError");
+
+      const objectUrl = URL.createObjectURL(blob);
+      let raster: { width: number; height: number; data: Uint8ClampedArray };
+      try {
+        const image = new Image();
+        image.src = objectUrl;
+        await image.decode();
+        const originalWidth = image.naturalWidth;
+        const originalHeight = image.naturalHeight;
+        if (!originalWidth || !originalHeight) throw new Error("ابعاد تصویر قابل خواندن نیست.");
+        const scale = Math.min(
+          1,
+          2600 / Math.max(originalWidth, originalHeight),
+          Math.sqrt(8_000_000 / (originalWidth * originalHeight)),
+        );
+        const width = Math.max(1, Math.round(originalWidth * scale));
+        const height = Math.max(1, Math.round(originalHeight * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        if (!context) throw new Error("بوم موقت برای آماده‌سازی تصویر در دسترس نیست.");
+        context.drawImage(image, 0, 0, width, height);
+        const pixels = context.getImageData(0, 0, width, height);
+        raster = { width, height, data: pixels.data };
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+      }
+
+      const output = await recognizeWithParisaOcr({
+        width: raster.width,
+        height: raster.height,
+        rgba: raster.data,
+      }, {
+        signal: controller.signal,
+        onProgress: progress => {
+          const percent = progress.progress === undefined ? "" : ` ${Math.round(progress.progress * 100)}٪`;
+          const labels: Record<string, string> = {
+            metadata: "خواندن مشخصات مدل",
+            runtime: "آماده‌سازی موتور محاسباتی محلی",
+            download: "دریافت یک‌بارهٔ مدل و ذخیرهٔ آفلاین",
+            initialize: "راه‌اندازی مدل OCR",
+            detect: "تشخیص محل خطوط متن",
+            read: "خواندن متن و بازسازی ترتیب فارسی و انگلیسی",
+          };
+          setOcrStatus((labels[progress.stage] ?? "پردازش تصویر") + percent);
+        },
+      });
+      assertRecognitionJobStillCurrent(sourceIdentity, sourceRef.current);
+      const currentSource = sourceRef.current;
+      const resultSet = createRecognitionResultSetFromOcrLines({
+        id: `parisa-${typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : Date.now().toString(36)}`,
+        createdAt: new Date().toISOString(),
+        source: currentSource,
+        sourceFrame: {
+          assetId: selectedOcrAssetId,
+          outputWidth: output.image.width,
+          outputHeight: output.image.height,
+          outputToSourceNormalized: {
+            uOffset: 0,
+            vOffset: 0,
+            uScale: 1 / output.image.width,
+            vScale: 1 / output.image.height,
+          },
+        },
+        engine: {
+          provider: output.engine.provider,
+          model: output.engine.model,
+          version: "0.2",
+          method: "ocr",
+        },
+        lines: output.lines,
+      });
+      setResult(resultSet);
+      setMessage(`${resultSet.hypotheses.length} خط متن از تصویر استخراج شد. همهٔ خطوط فقط پیشنهاد OCR هستند و هنوز معنای مهندسی یا شرایط مرزی تأیید نشده است.`);
+      setOcrStatus(output.smallText
+        ? "هشدار: متن تصویر بسیار ریز است؛ نتیجه باید با دقت بیشتری بازبینی شود."
+        : `پردازش محلی کامل شد؛ ${output.elapsedSeconds.detect.toFixed(1)} ثانیه تشخیص و ${output.elapsedSeconds.read.toFixed(1)} ثانیه خواندن.`);
+    } catch (cause) {
+      if (cause instanceof DOMException && cause.name === "AbortError") {
+        setOcrStatus("پردازش OCR لغو شد.");
+      } else {
+        setOcrStatus("");
+        setError(cause instanceof Error ? cause.message : "اجرای OCR محلی ناموفق بود.");
+      }
+    } finally {
+      if (ocrAbortRef.current === controller) ocrAbortRef.current = null;
+      setOcrBusy(false);
+    }
+  }
+
+  function cancelLocalOcr() {
+    ocrAbortRef.current?.abort();
+  }
+
   async function recordEvidenceInDossier() {
     if (!result || dossierBusy) return;
     setDossierBusy(true);
