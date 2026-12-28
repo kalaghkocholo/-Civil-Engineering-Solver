@@ -15,6 +15,7 @@ import { resolveRecognitionAssetPayload } from "./recognition-asset-payload";
 import { createRecognitionMediaPackage } from "./recognition-media-package";
 import { createRecognitionResultSetFromOcrLines } from "./ocr-result-adapter";
 import { recognizeWithParisaOcr } from "./ocr/parisa-ocr-client";
+import RecognitionSourcePreview from "./RecognitionSourcePreview";
 
 import { createEvidenceDocumentFromRecognition } from "../engineering/evidence-document";
 import { persistRecognitionEvidenceLocally } from "../engineering/engineering-workflow";
@@ -41,6 +42,7 @@ function evidenceLabel(reference: RecognitionResultSet["hypotheses"][number]["ev
 export default function RecognitionReviewPanel({ source }: Props) {
   const [json, setJson] = useState("");
   const [result, setResult] = useState<RecognitionResultSet | null>(null);
+  const [selectedHypothesisId, setSelectedHypothesisId] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [hydrated, setHydrated] = useState(false);
@@ -69,6 +71,7 @@ export default function RecognitionReviewPanel({ source }: Props) {
     let active = true;
     setHydrated(false);
     setResult(null);
+    setSelectedHypothesisId("");
     setMessage("");
     setError("");
     setPersistenceStatus("idle");
@@ -116,6 +119,7 @@ export default function RecognitionReviewPanel({ source }: Props) {
       const parsed = parseRecognitionResultSetJson(json, source);
       assertRecognitionResultSetCurrent(parsed, source);
       setResult(parsed);
+      setSelectedHypothesisId(parsed.hypotheses[0]?.id ?? "");
       setError("");
       setMessage(`${parsed.hypotheses.length} فرضیه به نسخهٔ فعلی بوم متصل شد. هیچ مدل مهندسی یا دادهٔ Solver ساخته نشده است.`);
     } catch (cause) {
@@ -245,6 +249,7 @@ export default function RecognitionReviewPanel({ source }: Props) {
         lines: output.lines,
       });
       setResult(resultSet);
+      setSelectedHypothesisId(resultSet.hypotheses[0]?.id ?? "");
       setMessage(`${resultSet.hypotheses.length} خط متن از ${isPdf ? "صفحه PDF" : "تصویر"} استخراج شد. مختصات هر خط به فایل اصلی متصل است؛ همهٔ موارد فقط پیشنهاد OCR هستند و هنوز معنای مهندسی یا شرایط مرزی تأیید نشده است.`);
       setOcrStatus(output.smallText
         ? "هشدار: متن تصویر بسیار ریز است؛ نتیجه باید با دقت بیشتری بازبینی شود."
@@ -428,6 +433,7 @@ export default function RecognitionReviewPanel({ source }: Props) {
             </button>
             {dossierStatus && <p role="status">{dossierStatus}</p>}
           </div>
+          <RecognitionSourcePreview source={source} result={result} selectedHypothesisId={selectedHypothesisId} onSelectHypothesis={setSelectedHypothesisId} />
           <div className="input-recognition-meta">
             <strong>موتور: {result.engine.provider} / {result.engine.model}</strong>
             <span>نسخهٔ بوم: {result.inputRevisionId}</span>
@@ -435,7 +441,7 @@ export default function RecognitionReviewPanel({ source }: Props) {
           </div>
           {result.hypotheses.length === 0 && <p>این مجموعه فرضیه‌ای ندارد.</p>}
           {result.hypotheses.map(hypothesis => (
-            <article className="input-recognition-hypothesis" key={hypothesis.id}>
+            <article className={`input-recognition-hypothesis${selectedHypothesisId === hypothesis.id ? " selected" : ""}`} key={hypothesis.id}>
               <div>
                 <strong>{hypothesis.kind} · {hypothesis.id}</strong>
                 <span>{reviewLabels[hypothesis.reviewState]} · اطمینان {Math.round(hypothesis.confidence * 100)}٪</span>
@@ -488,7 +494,8 @@ export default function RecognitionReviewPanel({ source }: Props) {
                 </button>
                 {hypothesis.semanticAssessment?.state === "confirmed" && <small>معنای مهندسی با تأیید کاربر ثبت شده است.</small>}
               </div>
-              <div className="input-recognition-review-actions" aria-label="وضعیت بازبینی فرضیه">
+              <div className="input-recognition-review-actions" aria-label="کنترل پیش‌نمایش و وضعیت بازبینی">
+                <button type="button" className="input-recognition-focus-button" onClick={() => setSelectedHypothesisId(hypothesis.id)}>نمایش ناحیه در تصویر</button>
                 <button type="button" disabled={!hydrated} onClick={() => updateReview(hypothesis.id, "needs_review")}>نیازمند بررسی</button>
                 <button type="button" disabled={!hydrated} onClick={() => updateReview(hypothesis.id, "confirmed")}>تأیید فرضیه</button>
                 <button type="button" disabled={!hydrated} onClick={() => updateReview(hypothesis.id, "rejected")}>رد فرضیه</button>
