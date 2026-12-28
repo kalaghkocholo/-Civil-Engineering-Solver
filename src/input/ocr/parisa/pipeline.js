@@ -25,7 +25,7 @@ const SMALL_TEXT_PX = 14;
  * Read one page.
  * @param {{ width: number, height: number, data: Uint8ClampedArray }} rgba the page as the browser decodes it
  * @param {import('./detector.js').Detector} detector @param {import('./reader.js').Reader} reader
- * @param {(stage: string) => void} [progress]
+ * @param {(stage: string, detail?: { currentTile?: number, totalTiles?: number }) => void} [progress]
  */
 const OCR_TILE_EDGE = 1400;
 const OCR_TILE_OVERLAP = 192;
@@ -125,13 +125,13 @@ export async function readPage(rgba, detector, reader, progress = () => {}) {
 function tileStarts(length) {
   if (length <= OCR_TILE_EDGE) return [0];
   const step = OCR_TILE_EDGE - OCR_TILE_OVERLAP;
-  const starts = [];
-  for (let position = 0; position + OCR_TILE_EDGE < length; position += step) {
-    starts.push(position);
-  }
+  const count = Math.ceil((length - OCR_TILE_OVERLAP) / step);
   const last = length - OCR_TILE_EDGE;
-  if (starts[starts.length - 1] !== last) starts.push(last);
-  return starts;
+  if (count <= 1) return [0, last];
+  // Spread the minimum number of tiles evenly. Appending a final aligned tile
+  // to a fixed-step sequence can create an unnecessarily huge duplicate overlap.
+  return Array.from({ length: count }, (_, index) =>
+    Math.round((last * index) / (count - 1)));
 }
 
 
