@@ -15,6 +15,7 @@ import { resolveRecognitionAssetPayload } from "./recognition-asset-payload";
 import { createRecognitionMediaPackage } from "./recognition-media-package";
 import { createRecognitionResultSetFromOcrLines } from "./ocr-result-adapter";
 import { recognizeWithParisaOcr } from "./ocr/parisa-ocr-client";
+import { OCR_ROUTES } from "./ocr/ocr-route-registry";
 import RecognitionSourcePreview from "./RecognitionSourcePreview";
 import { getParisaOcrOfflineStatus, prepareParisaOcrOffline } from "./ocr/parisa-ocr-offline";
 
@@ -457,7 +458,25 @@ export default function RecognitionReviewPanel({ source }: Props) {
       <summary>بازبینی فرضیه‌های تشخیص · آزمایشی و مستقل از Solver</summary>
       <section className="input-recognition-local-ocr" aria-label="تشخیص متن محلی">
         <h3>موتور OCR فارسی روی دستگاه · آزمایشی</h3>
-        <p>برای متن چاپی فارسی و ترکیبی فارسی-انگلیسی از ParisaOCR استفاده می‌شود. برخی جفت‌های صریح عدد و واحد و اشاره‌های واژگانی مهندسی نیز جداگانه به‌صورت پیشنهاد استخراج می‌شوند؛ این کار نوع کمیت، وجود عضو فیزیکی یا نقش سازه‌ای را تشخیص نمی‌دهد. فایل‌های مدل، موتور ONNX و WASM با آماده‌سازی دستی یا نخستین اجرای درخواستی شما روی دستگاه ذخیره و سپس از همان حافظه بارگذاری می‌شوند. پس از آماده‌سازی کامل، اجرای OCR به اینترنت نیاز ندارد؛ مرورگر iOS ممکن است در شرایط کمبود فضا داده‌های وب را پاک کند، بنابراین وضعیت فایل‌ها پیش از اجرا دوباره بررسی می‌شود. تصویر یا PDF شما به سرور ارسال نمی‌شود. دست‌خط، فرمول و نمادهای سازه‌ای هنوز تفسیر نمی‌شوند.</p>
+        <div className="input-recognition-route-list" aria-label="مسیرهای تشخیص متن، دست‌خط و فرمول">
+          {OCR_ROUTES.map(route => (
+            <article key={route.id} className="input-recognition-route">
+              <strong>{route.label}</strong>
+              <span>
+                {route.status === "available" ? "قابل اجرا" : route.status === "research" ? "در مرحلهٔ پژوهش؛ غیرفعال" : "در برنامهٔ توسعه؛ غیرفعال"}
+                {" · "}{route.provider} / {route.model}
+              </span>
+              <p>{route.description}</p>
+              {route.blockers.length > 0 && (
+                <details>
+                  <summary>موارد لازم پیش از فعال‌سازی</summary>
+                  <ul>{route.blockers.map(blocker => <li key={blocker}>{blocker}</li>)}</ul>
+                </details>
+              )}
+            </article>
+          ))}
+        </div>
+        <p>برای متن چاپی فارسی و ترکیبی فارسی-انگلیسی از ParisaOCR استفاده می‌شود. برخی جفت‌های صریح عدد و واحد و اشاره‌های واژگانی مهندسی نیز جداگانه به‌صورت پیشنهاد استخراج می‌شوند؛ این کار نوع کمیت، وجود عضو فیزیکی یا نقش سازه‌ای را تشخیص نمی‌دهد. فایل‌های مدل، موتور ONNX و WASM با آماده‌سازی دستی یا نخستین اجرای درخواستی شما روی دستگاه ذخیره و سپس از همان حافظه بارگذاری می‌شوند. پس از آماده‌سازی کامل، اجرای OCR به اینترنت نیاز ندارد؛ مرورگر iOS ممکن است در شرایط کمبود فضا داده‌های وب را پاک کند، بنابراین وضعیت فایل‌ها پیش از اجرا دوباره بررسی می‌شود. تصویر یا PDF شما به سرور ارسال نمی‌شود. دست‌خط و فرمول مسیرهای جداگانه دارند و تا تکمیل ارزیابی، غیرفعال‌اند؛ ParisaOCR فقط برای متن چاپی استفاده می‌شود.</p>
         <label>
           فایل ورودی
           <select value={selectedOcrAssetId} onChange={event => {
