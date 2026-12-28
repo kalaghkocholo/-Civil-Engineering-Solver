@@ -16,7 +16,6 @@ try {
   }, { timeout: 30000 });
   let result = await page.locator("#result").innerText();
   assert.equal(await page.locator("#result").getAttribute("data-status"), "success", result);
-  await page.reload({ waitUntil: "networkidle" });
   await page.evaluate(() => { history.replaceState(null, "", "?verify=1"); });
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForFunction(() => {
