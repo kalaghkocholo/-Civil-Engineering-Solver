@@ -331,7 +331,7 @@ export default function RecognitionReviewPanel({ source }: Props) {
       });
       setResult(resultSet);
       setSelectedHypothesisId(resultSet.hypotheses[0]?.id ?? "");
-      const recognizedLineCount = resultSet.hypotheses.filter(hypothesis => hypothesis.kind === "text").length;
+      const recognizedLineCount = resultSet.hypotheses.filter(hypothesis => hypothesis.kind === "text" && !hypothesis.semanticAssessment).length;
       const quantityCandidateCount = resultSet.hypotheses.filter(hypothesis => hypothesis.kind === "number").length;
       const engineeringTermCandidateCount = resultSet.hypotheses.filter(hypothesis => hypothesis.semanticAssessment?.engineeringFactKind === "engineering-term-mention").length;
       setMessage(`${recognizedLineCount} خط متن از ${isPdf ? "صفحه PDF" : "تصویر"} استخراج شد؛ ${quantityCandidateCount} جفت عدد و واحد و ${engineeringTermCandidateCount} اشارهٔ واژگانی مهندسی به‌صورت پیشنهاد جداگانه شناسایی شد. مختصات همهٔ موارد به فایل اصلی متصل است؛ این پیشنهادها هنوز معنای فیزیکی یا نقش بارگذاری ندارند و تأیید نشده‌اند.`);
