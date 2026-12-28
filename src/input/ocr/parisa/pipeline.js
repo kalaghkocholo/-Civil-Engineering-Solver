@@ -27,8 +27,8 @@ const SMALL_TEXT_PX = 14;
  * @param {import('./detector.js').Detector} detector @param {import('./reader.js').Reader} reader
  * @param {(stage: string) => void} [progress]
  */
-const OCR_TILE_EDGE = 1800;
-const OCR_TILE_OVERLAP = 256;
+const OCR_TILE_EDGE = 1400;
+const OCR_TILE_OVERLAP = 192;
 
 /**
  * Read a page. Large engineering sheets are split into overlapping bounded tiles so
