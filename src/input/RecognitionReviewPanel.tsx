@@ -250,6 +250,9 @@ export default function RecognitionReviewPanel({ source }: Props) {
         ? "هشدار: متن تصویر بسیار ریز است؛ نتیجه باید با دقت بیشتری بازبینی شود."
         : `پردازش محلی کامل شد؛ ${output.elapsedSeconds.detect.toFixed(1)} ثانیه تشخیص و ${output.elapsedSeconds.read.toFixed(1)} ثانیه خواندن.`);
     } catch (cause) {
+      const jobStillCurrent = sourceIdentity.workspaceId === sourceRef.current.metadata.id
+        && sourceIdentity.inputRevisionId === sourceRef.current.revision.id;
+      if (!jobStillCurrent) return;
       if (cause instanceof DOMException && cause.name === "AbortError") {
         setOcrStatus("پردازش OCR لغو شد.");
       } else {
@@ -257,8 +260,10 @@ export default function RecognitionReviewPanel({ source }: Props) {
         setError(cause instanceof Error ? cause.message : "اجرای OCR محلی ناموفق بود.");
       }
     } finally {
-      if (ocrAbortRef.current === controller) ocrAbortRef.current = null;
-      setOcrBusy(false);
+      if (ocrAbortRef.current === controller) {
+        ocrAbortRef.current = null;
+        setOcrBusy(false);
+      }
     }
   }
 
