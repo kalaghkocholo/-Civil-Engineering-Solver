@@ -92,4 +92,4 @@
 - شاخه: `main`
 - commit محلی: `05724ca8`
 - push: BLOCKED با HTTP 403 (مجوز مخزن برای کاربر احرازشده وجود ندارد).
-- remote پس از رد شدن push بررسی نشد؛ بنابراین یکسانی commit محلی و remote تأیید نشده است.
+- آخرین `origin/main` پس از رد شدن push با `git ls-remote` برابر `cb2b2caa5c270890567d8bd61dab6a64d21e10b6` بود؛ commit محلی و remote یکسان نیستند و تغییرات هنوز منتشر نشده‌اند.
