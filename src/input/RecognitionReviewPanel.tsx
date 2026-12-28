@@ -39,7 +39,9 @@ export default function RecognitionReviewPanel({ source }: Props) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [hydrated, setHydrated] = useState(false);
-  const [persistenceStatus, setPersistenceStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");\n  const [dossierStatus, setDossierStatus] = useState("");\n  const [dossierBusy, setDossierBusy] = useState(false);
+  const [persistenceStatus, setPersistenceStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [dossierStatus, setDossierStatus] = useState("");
+  const [dossierBusy, setDossierBusy] = useState(false);
   const [semanticDrafts, setSemanticDrafts] = useState<Record<string, { meaning: string; factKind: string; factValue: string }>>({});
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
 
