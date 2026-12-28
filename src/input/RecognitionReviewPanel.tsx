@@ -320,6 +320,26 @@ export default function RecognitionReviewPanel({ source }: Props) {
   return (
     <details className="input-recognition-panel">
       <summary>بازبینی فرضیه‌های تشخیص · آزمایشی و مستقل از Solver</summary>
+      <section className="input-recognition-local-ocr" aria-label="تشخیص متن محلی">
+        <h3>موتور OCR فارسی روی دستگاه</h3>
+        <p>مدل چاپی فارسی و متن ترکیبی فارسی-انگلیسی به‌صورت محلی اجرا می‌شود. در اولین اجرا حدود ۳۱ مگابایت فایل مدل و موتور دریافت و در حافظهٔ آفلاین مرورگر نگهداری می‌شود؛ تصویر شما به سرور ارسال نمی‌شود. دست‌خط، فرمول و نمادهای سازه‌ای هنوز توسط این موتور تفسیر نمی‌شوند.</p>
+        <label>
+          تصویر ورودی
+          <select value={selectedOcrAssetId} onChange={event => setSelectedOcrAssetId(event.target.value)} disabled={ocrBusy || !hydrated}>
+            <option value="">انتخاب تصویر…</option>
+            {source.assets.filter(asset => asset.mimeType.toLowerCase().startsWith("image/")).map(asset => (
+              <option key={asset.id} value={asset.id}>{asset.fileName}</option>
+            ))}
+          </select>
+        </label>
+        <div className="input-recognition-local-ocr-actions">
+          <button type="button" onClick={() => void runLocalOcr()} disabled={!hydrated || !selectedOcrAssetId || ocrBusy}>
+            {ocrBusy ? "در حال اجرای OCR…" : "اجرای OCR فارسی به‌صورت محلی"}
+          </button>
+          {ocrBusy && <button type="button" onClick={cancelLocalOcr}>لغو</button>}
+        </div>
+        {ocrStatus && <p role="status" className="input-recognition-status">{ocrStatus}</p>}
+      </section>
       <p>خروجی JSON یک موتور OCR یا بینایی ماشین را وارد کنید. نتیجه فقط برای همین شناسه و نسخهٔ بوم پذیرفته می‌شود. نتیجه و تصمیم‌های بازبینی کاربر جدا از سند بوم، روی همین دستگاه ذخیره می‌شوند؛ با تغییر نسخه، نتیجهٔ نسخهٔ قبلی فعال نخواهد بود.</p>
       <label className="input-recognition-json-label" htmlFor="input-recognition-json">نتایج تشخیص (JSON)</label>
       <textarea
