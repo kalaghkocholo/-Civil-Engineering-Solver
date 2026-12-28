@@ -6,12 +6,33 @@ import {
   type AnalysisDossier,
   type DossierEvent,
 } from "./analysis-dossier";
+import { confirmProjectFactLocally, rejectProjectFactLocally } from "./engineering-workflow";
 import {
   appendAnalysisDossierEventLocally,
   createAnalysisDossierLocally,
   loadAnalysisDossierLocally,
 } from "./analysis-dossier-storage";
 import "./analysis-dossier-panel.css";
+
+type FactProposalView = {
+  event: DossierEvent;
+  factId: string;
+  kind: string;
+  value: string | number | boolean;
+  evidenceIds: string[];
+};
+
+function readFactProposal(event: DossierEvent): FactProposalView | null {
+  if (event.kind !== "fact-proposed" || !event.payload || typeof event.payload !== "object"
+    || Array.isArray(event.payload)) return null;
+  const payload = event.payload as Record<string, unknown>;
+  if (typeof payload.factId !== "string" || !payload.factId.trim()
+    || typeof payload.kind !== "string" || !payload.kind.trim()
+    || !(typeof payload.value === "string" || typeof payload.value === "number" || typeof payload.value === "boolean")
+    || !Array.isArray(payload.evidenceIds)
+    || !payload.evidenceIds.every(value => typeof value === "string" && value.trim())) return null;
+  return { event, factId: payload.factId, kind: payload.kind, value: payload.value, evidenceIds: payload.evidenceIds as string[] };
+}
 
 function makeId(prefix: string): string {
   const value = typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -144,7 +165,53 @@ export default function AnalysisDossierPanel({ controller }: {
     }
   }
 
+  async function reviewFact(proposal: FactProposalView, decision: "confirm" | "reject") {
+    if (!dossier || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const common = {
+        projectId: dossier.projectId,
+        dossierId: dossier.dossierId,
+        expectedHeadSequence: dossier.headSequence,
+        eventId: makeId(decision === "confirm" ? "fact-confirmed" : "fact-rejected"),
+        sourceRevisionId: proposal.event.sourceRevisionId,
+        occurredAt: new Date().toISOString(),
+        factId: proposal.factId,
+        evidenceIds: proposal.evidenceIds,
+      };
+      const updated = decision === "confirm"
+        ? await confirmProjectFactLocally({
+            ...common,
+            kind: proposal.kind,
+            value: proposal.value,
+            confirmedBy: "user",
+          })
+        : await rejectProjectFactLocally({
+            ...common,
+            reason: "برداشت پس از بررسی کاربر تأیید نشد.",
+          });
+      setDossier(updated);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "ثبت تصمیم دربارهٔ واقعیت مهندسی انجام نشد.");
+      try {
+        const latest = await loadAnalysisDossierLocally(dossier.dossierId);
+        if (latest) setDossier(latest);
+      } catch { /* Preserve the original error for the user. */ }
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const memory = dossier ? deriveConfirmedProjectMemory(dossier) : [];
+  const decidedFactIds = new Set(dossier?.events
+    .filter(event => event.kind === "fact-confirmed" || event.kind === "fact-rejected")
+    .map(event => event.payload && typeof event.payload === "object" && !Array.isArray(event.payload)
+      ? (event.payload as Record<string, unknown>).factId : null)
+    .filter((value): value is string => typeof value === "string") ?? []);
+  const pendingFacts = dossier ? dossier.events
+    .map(readFactProposal)
+    .filter((proposal): proposal is FactProposalView => proposal !== null && !decidedFactIds.has(proposal.factId)) : [];
   const recentEvents = dossier ? [...dossier.events].reverse().slice(0, 6) : [];
 
   return (
@@ -167,6 +234,27 @@ export default function AnalysisDossierPanel({ controller }: {
             <div><strong>{dossier.scenarios.length}</strong><span>سناریو</span></div>
             <div><strong>{memory.length}</strong><span>واقعیت تأییدشده</span></div>
           </div>
+          {pendingFacts.length > 0 && (
+            <div className="analysis-dossier-fact-review">
+              <strong>برداشت‌های نیازمند تأیید شما</strong>
+              <p>تا پیش از تأیید صریح، هیچ‌یک از این موارد وارد حافظهٔ مهندسی نمی‌شود.</p>
+              <ul>
+                {pendingFacts.map(proposal => (
+                  <li key={proposal.event.eventId}>
+                    <div className="analysis-dossier-fact-value">
+                      <span>{proposal.kind}</span>
+                      <b>{String(proposal.value)}</b>
+                    </div>
+                    <small>{proposal.evidenceIds.length} مرجع شواهد · نسخه {proposal.event.sourceRevisionId.slice(0, 12)}</small>
+                    <div className="analysis-dossier-fact-actions">
+                      <button type="button" disabled={busy} onClick={() => void reviewFact(proposal, "confirm")}>تأیید و افزودن به حافظه</button>
+                      <button type="button" className="secondary" disabled={busy} onClick={() => void reviewFact(proposal, "reject")}>رد برداشت</button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div className="analysis-dossier-scenario-create">
             <label htmlFor="analysis-scenario-label">سناریوی جدید از نسخهٔ فعلی</label>
             <div>
