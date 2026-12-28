@@ -43,6 +43,12 @@ async function loadModels(id) {
   const metadataResponse = await fetch(new URL("recognizer.json", MODEL_ROOT));
   if (!metadataResponse.ok) throw new Error("فرادادهٔ مدل OCR در دسترس نیست.");
   const meta = await metadataResponse.json();
+  if (meta.model !== "parisaocr-fa-0.2.onnx"
+    || meta.detector !== "ppocrv6-det-small.onnx"
+    || !Array.isArray(meta.alphabet) || meta.alphabet.length !== 182
+    || !meta.config || meta.config.height !== 64 || meta.config.stride !== 4) {
+    throw new Error("نسخه یا ساختار مدل ParisaOCR با نسخهٔ تأییدشدهٔ Civil سازگار نیست.");
+  }
 
   self.postMessage({ id, type: "progress", stage: "runtime" });
   ort = await import(new URL("ort.wasm.min.mjs", ORT_ROOT).href);
@@ -51,7 +57,7 @@ async function loadModels(id) {
     [meta.detector, MODEL_ROOT, "detector"],
     [meta.model, MODEL_ROOT, "recognizer"],
   ];
-  const totalExpected = 30_900_000;
+  const totalExpected = 30_904_194;
   let received = 0;
   const downloaded = await Promise.all(assets.map(async ([name, root, label]) => {
     const bytes = await fetchBytes(new URL(name, root), name, count => {
@@ -94,6 +100,7 @@ function rgbaFromTransfer(message) {
   if (!(message.data instanceof ArrayBuffer)
     || !Number.isSafeInteger(message.width) || message.width <= 0
     || !Number.isSafeInteger(message.height) || message.height <= 0
+    || message.width * message.height > 8_000_000
     || message.data.byteLength !== message.width * message.height * 4) {
     throw new Error("دادهٔ تصویر OCR یا ابعاد آن معتبر نیست.");
   }
@@ -110,11 +117,16 @@ async function recognize(message) {
   const page = await readPage(image, detector, reader, stage => {
     self.postMessage({ id: message.id, type: "progress", stage });
   });
-  const lines = page.columns.flat().map(line => {
+  const lines = page.columns.flat().flatMap(line => {
+    if (!Array.isArray(line.bbox) || line.bbox.length !== 4
+      || !line.bbox.every(Number.isFinite)
+      || line.bbox[2] <= line.bbox[0] || line.bbox[3] <= line.bbox[1]
+      || typeof line.text !== "string" || !line.text.trim()) return [];
     const [x0, y0, x1, y1] = line.bbox;
-    return {
+    const confidence = Number.isFinite(line.conf) ? line.conf : 0;
+    return [{
       text: line.text,
-      score: Math.max(0, Math.min(1, line.conf / 100)),
+      score: Math.max(0, Math.min(1, confidence / 100)),
       poly: [
         { x: x0, y: y0 },
         { x: x1, y: y0 },
@@ -122,7 +134,7 @@ async function recognize(message) {
         { x: x0, y: y1 },
       ],
       detectorScore: line.detConf,
-    };
+    }];
   });
   return {
     lines,
@@ -136,13 +148,17 @@ async function recognize(message) {
 self.onmessage = event => {
   const message = event.data;
   queue = queue.then(async () => {
+    const id = Number.isSafeInteger(message?.id) ? message.id : 0;
     try {
+      if (!message || typeof message !== "object" || typeof message.type !== "string") {
+        throw new Error("درخواست ارسالی به موتور OCR معتبر نیست.");
+      }
       if (message.type === "load") {
-        const engine = await loadModels(message.id);
-        self.postMessage({ id: message.id, type: "loaded", engine });
+        const engine = await loadModels(id);
+        self.postMessage({ id, type: "loaded", engine });
       } else if (message.type === "recognize") {
         const result = await recognize(message);
-        self.postMessage({ id: message.id, type: "result", result });
+        self.postMessage({ id, type: "result", result });
       } else if (message.type === "dispose") {
         await Promise.all([
           detector?.session?.release?.(),
@@ -152,11 +168,13 @@ self.onmessage = event => {
         reader = null;
         ort = null;
         modelSummary = null;
-        self.postMessage({ id: message.id, type: "disposed" });
+        self.postMessage({ id, type: "disposed" });
+      } else {
+        throw new Error("نوع درخواست برای موتور OCR شناخته‌شده نیست.");
       }
     } catch (error) {
       self.postMessage({
-        id: message.id,
+        id,
         type: "error",
         message: error instanceof Error ? error.message : String(error),
       });
