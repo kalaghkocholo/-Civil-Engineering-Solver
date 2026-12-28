@@ -11,6 +11,8 @@ import {
   saveRecognitionResultSetForSource,
 } from "./recognition-storage";
 import { loadInputWorkspaceAssetById } from "./storage";
+import { resolveRecognitionAssetPayload } from "./recognition-asset-payload";
+import { createRecognitionMediaPackage } from "./recognition-media-package";
 import { createRecognitionResultSetFromOcrLines } from "./ocr-result-adapter";
 import { recognizeWithParisaOcr } from "./ocr/parisa-ocr-client";
 
@@ -46,6 +48,8 @@ export default function RecognitionReviewPanel({ source }: Props) {
   const [dossierStatus, setDossierStatus] = useState("");
   const [dossierBusy, setDossierBusy] = useState(false);
   const [selectedOcrAssetId, setSelectedOcrAssetId] = useState("");
+  const [selectedOcrPageNumber, setSelectedOcrPageNumber] = useState("1");
+  const [selectedOcrRegionId, setSelectedOcrRegionId] = useState("");
   const [ocrBusy, setOcrBusy] = useState(false);
   const [ocrStatus, setOcrStatus] = useState("");
   const ocrAbortRef = useRef<AbortController | null>(null);
@@ -59,7 +63,9 @@ export default function RecognitionReviewPanel({ source }: Props) {
     ocrAbortRef.current = null;
     setOcrBusy(false);
     setOcrStatus("");
-    setSelectedOcrAssetId(source.assets.find(asset => asset.mimeType.toLowerCase().startsWith("image/"))?.id ?? "");
+    setSelectedOcrAssetId(source.assets.find(asset => asset.mimeType.toLowerCase().startsWith("image/") || asset.mimeType.toLowerCase() === "application/pdf")?.id ?? "");
+    setSelectedOcrPageNumber("1");
+    setSelectedOcrRegionId("");
     let active = true;
     setHydrated(false);
     setResult(null);
@@ -132,34 +138,60 @@ export default function RecognitionReviewPanel({ source }: Props) {
       if (!navigator.serviceWorker.controller) {
         throw new Error("برای فعال‌شدن حافظهٔ آفلاین مدل OCR، یک‌بار صفحه را تازه‌سازی کنید.");
       }
-      const blob = await loadInputWorkspaceAssetById(source.metadata.id, selectedOcrAssetId);
-      if (!blob) throw new Error("فایل تصویر انتخاب‌شده در فضای ورودی پیدا نشد.");
+
+      const currentSource = sourceRef.current;
+      const asset = currentSource.assets.find(item => item.id === selectedOcrAssetId);
+      if (!asset) throw new Error("فایل انتخاب‌شده دیگر در نسخهٔ فعلی بوم وجود ندارد.");
+      const isPdf = asset.mimeType.toLowerCase() === "application/pdf";
+      const pageIndex = isPdf ? Number(selectedOcrPageNumber) - 1 : undefined;
+      if (isPdf && (!Number.isSafeInteger(pageIndex) || (pageIndex as number) < 0)) {
+        throw new Error("شماره صفحه PDF باید یک عدد صحیح بزرگ‌تر از صفر باشد.");
+      }
+
+      const blob = await loadInputWorkspaceAssetById(currentSource.metadata.id, asset.id);
+      if (!blob) throw new Error("فایل انتخاب‌شده در فضای ورودی پیدا نشد.");
       if (controller.signal.aborted) throw new DOMException("OCR cancelled.", "AbortError");
 
-      const objectUrl = URL.createObjectURL(blob);
+      const resolved = resolveRecognitionAssetPayload(
+        currentSource,
+        new Map([[asset.id, blob]]),
+        {
+          assetId: asset.id,
+          ...(pageIndex !== undefined ? { pageIndex } : {}),
+          ...(selectedOcrRegionId ? { sourceRegionId: selectedOcrRegionId } : {}),
+        },
+      );
+      if (!resolved.ok) throw new Error(resolved.message);
+
+      setOcrStatus(isPdf
+        ? `در حال آماده‌سازی صفحه ${selectedOcrPageNumber} از PDF…`
+        : "در حال آماده‌سازی تصویر و حفظ مختصات منبع…");
+      const media = await createRecognitionMediaPackage(resolved.value, {
+        maxImageEdge: 2600,
+        maxPdfCanvasPixels: 8_000_000,
+        requestedPdfScale: 4,
+      });
+      if (controller.signal.aborted) throw new DOMException("OCR cancelled.", "AbortError");
+
+      const objectUrl = URL.createObjectURL(media.payload);
       let raster: { width: number; height: number; data: Uint8ClampedArray };
       try {
         const image = new Image();
         image.src = objectUrl;
         await image.decode();
-        const originalWidth = image.naturalWidth;
-        const originalHeight = image.naturalHeight;
-        if (!originalWidth || !originalHeight) throw new Error("ابعاد تصویر قابل خواندن نیست.");
-        const scale = Math.min(
-          1,
-          2600 / Math.max(originalWidth, originalHeight),
-          Math.sqrt(8_000_000 / (originalWidth * originalHeight)),
-        );
-        const width = Math.max(1, Math.round(originalWidth * scale));
-        const height = Math.max(1, Math.round(originalHeight * scale));
+        if (!image.naturalWidth || !image.naturalHeight) {
+          throw new Error("تصویر آماده‌شده برای OCR ابعاد معتبری ندارد.");
+        }
         const canvas = document.createElement("canvas");
-        canvas.width = width;
-        canvas.height = height;
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
         const context = canvas.getContext("2d", { willReadFrequently: true });
         if (!context) throw new Error("بوم موقت برای آماده‌سازی تصویر در دسترس نیست.");
-        context.drawImage(image, 0, 0, width, height);
-        const pixels = context.getImageData(0, 0, width, height);
-        raster = { width, height, data: pixels.data };
+        context.drawImage(image, 0, 0);
+        const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+        raster = { width: canvas.width, height: canvas.height, data: pixels.data };
+        canvas.width = 0;
+        canvas.height = 0;
       } finally {
         URL.revokeObjectURL(objectUrl);
       }
@@ -184,21 +216,17 @@ export default function RecognitionReviewPanel({ source }: Props) {
         },
       });
       assertRecognitionJobStillCurrent(sourceIdentity, sourceRef.current);
-      const currentSource = sourceRef.current;
       const resultSet = createRecognitionResultSetFromOcrLines({
         id: `parisa-${typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : Date.now().toString(36)}`,
         createdAt: new Date().toISOString(),
-        source: currentSource,
+        source: sourceRef.current,
         sourceFrame: {
-          assetId: selectedOcrAssetId,
-          outputWidth: output.image.width,
-          outputHeight: output.image.height,
-          outputToSourceNormalized: {
-            uOffset: 0,
-            vOffset: 0,
-            uScale: 1 / output.image.width,
-            vScale: 1 / output.image.height,
-          },
+          assetId: media.source.assetId,
+          ...(media.source.pageIndex !== undefined ? { pageIndex: media.source.pageIndex } : {}),
+          ...(media.source.sourceRegionId ? { sourceRegionId: media.source.sourceRegionId } : {}),
+          outputWidth: raster.width,
+          outputHeight: raster.height,
+          outputToSourceNormalized: media.transform.outputToSourceNormalized,
         },
         engine: {
           provider: output.engine.provider,
@@ -209,7 +237,7 @@ export default function RecognitionReviewPanel({ source }: Props) {
         lines: output.lines,
       });
       setResult(resultSet);
-      setMessage(`${resultSet.hypotheses.length} خط متن از تصویر استخراج شد. همهٔ خطوط فقط پیشنهاد OCR هستند و هنوز معنای مهندسی یا شرایط مرزی تأیید نشده است.`);
+      setMessage(`${resultSet.hypotheses.length} خط متن از ${isPdf ? "صفحه PDF" : "تصویر"} استخراج شد. مختصات هر خط به فایل اصلی متصل است؛ همهٔ موارد فقط پیشنهاد OCR هستند و هنوز معنای مهندسی یا شرایط مرزی تأیید نشده است.`);
       setOcrStatus(output.smallText
         ? "هشدار: متن تصویر بسیار ریز است؛ نتیجه باید با دقت بیشتری بازبینی شود."
         : `پردازش محلی کامل شد؛ ${output.elapsedSeconds.detect.toFixed(1)} ثانیه تشخیص و ${output.elapsedSeconds.read.toFixed(1)} ثانیه خواندن.`);
@@ -322,16 +350,39 @@ export default function RecognitionReviewPanel({ source }: Props) {
       <summary>بازبینی فرضیه‌های تشخیص · آزمایشی و مستقل از Solver</summary>
       <section className="input-recognition-local-ocr" aria-label="تشخیص متن محلی">
         <h3>موتور OCR فارسی روی دستگاه · آزمایشی</h3>
-        <p>مدل چاپی فارسی و متن ترکیبی فارسی-انگلیسی به‌صورت محلی اجرا می‌شود. در اولین اجرا حدود ۳۱ مگابایت فایل مدل و موتور دریافت می‌شود و در صورت وجود فضای کافی در حافظهٔ آفلاین مرورگر ذخیره خواهد شد؛ تصویر شما به سرور ارسال نمی‌شود. دست‌خط، فرمول و نمادهای سازه‌ای هنوز توسط این موتور تفسیر نمی‌شوند.</p>
+        <p>برای متن چاپی فارسی و ترکیبی فارسی-انگلیسی از ParisaOCR استفاده می‌شود. در اولین اجرا حدود ۳۱ مگابایت مدل و موتور دریافت می‌شود؛ در صورت وجود فضای کافی در حافظهٔ مرورگر ذخیره می‌شود تا اجراهای بعدی آفلاین باشند. تصویر یا PDF شما به سرور ارسال نمی‌شود. دست‌خط، فرمول و نمادهای سازه‌ای هنوز تفسیر نمی‌شوند.</p>
         <label>
-          تصویر ورودی
-          <select value={selectedOcrAssetId} onChange={event => setSelectedOcrAssetId(event.target.value)} disabled={ocrBusy || !hydrated}>
-            <option value="">انتخاب تصویر…</option>
-            {source.assets.filter(asset => asset.mimeType.toLowerCase().startsWith("image/")).map(asset => (
+          فایل ورودی
+          <select value={selectedOcrAssetId} onChange={event => {
+            setSelectedOcrAssetId(event.target.value);
+            setSelectedOcrPageNumber("1");
+            setSelectedOcrRegionId("");
+          }} disabled={ocrBusy || !hydrated}>
+            <option value="">انتخاب تصویر یا PDF…</option>
+            {source.assets.filter(asset => asset.mimeType.toLowerCase().startsWith("image/") || asset.mimeType.toLowerCase() === "application/pdf").map(asset => (
               <option key={asset.id} value={asset.id}>{asset.fileName}</option>
             ))}
           </select>
         </label>
+        {source.assets.find(asset => asset.id === selectedOcrAssetId)?.mimeType.toLowerCase() === "application/pdf" && (
+          <label>
+            شماره صفحه PDF
+            <input type="number" min="1" step="1" max={source.assets.find(asset => asset.id === selectedOcrAssetId)?.pageCount}
+              value={selectedOcrPageNumber} onChange={event => setSelectedOcrPageNumber(event.target.value)}
+              disabled={ocrBusy || !hydrated} />
+          </label>
+        )}
+        {source.schemaVersion === 2 && source.sourceRegions.some(region => region.assetId === selectedOcrAssetId) && (
+          <label>
+            محدودهٔ از پیش مشخص‌شده (اختیاری)
+            <select value={selectedOcrRegionId} onChange={event => setSelectedOcrRegionId(event.target.value)} disabled={ocrBusy || !hydrated}>
+              <option value="">کل صفحه یا تصویر</option>
+              {source.sourceRegions.filter(region => region.assetId === selectedOcrAssetId).map(region => (
+                <option key={region.id} value={region.id}>{region.id}</option>
+              ))}
+            </select>
+          </label>
+        )}
         <div className="input-recognition-local-ocr-actions">
           <button type="button" onClick={() => void runLocalOcr()} disabled={!hydrated || !selectedOcrAssetId || ocrBusy}>
             {ocrBusy ? "در حال اجرای OCR…" : "اجرای OCR فارسی به‌صورت محلی"}
