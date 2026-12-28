@@ -67,7 +67,7 @@ export function recognizeWithParisaOcr(
       return;
     }
     timeoutHandle = setTimeout(() => {
-      finish(() => reject(new Error("اجرای OCR بیش از پنج دقیقه طول کشید و برای جلوگیری از قفل‌شدن گوشی متوقف شد.")));
+      finish(() => reject(new Error("اجرای OCR بیش از مهلت مجاز طول کشید و برای جلوگیری از قفل‌شدن گوشی متوقف شد.")));
     }, timeoutMs);
     worker.onmessage = event => {
       const message = event.data as {
