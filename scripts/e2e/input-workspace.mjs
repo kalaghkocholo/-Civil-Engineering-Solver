@@ -1719,24 +1719,46 @@ try {
   // Force a tiny reported quota and verify upload preflight rejects new data without removing existing attachments.
   const attachmentCountBeforeQuotaCheck = await page.locator(".input-attachment").count();
   const quotaOverride = await page.evaluate(async () => {
-    Object.defineProperty(navigator.storage, "estimate", {
+    const nativeStorage = navigator.storage;
+    const originalOwnDescriptor = Object.getOwnPropertyDescriptor(navigator, "storage");
+    // WebKit may expose a fresh StorageManager wrapper on each property read.
+    // Shadow Navigator.storage with one stable proxy so the application and
+    // this assertion observe the same deterministic quota estimate.
+    const quotaStorage = new Proxy(nativeStorage, {
+      get(target, property) {
+        if (property === "estimate") return async () => ({ usage: 1024, quota: 1024 });
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      }
+    });
+    Object.defineProperty(navigator, "storage", {
       configurable: true,
-      value: async () => ({ usage: 1024, quota: 1024 })
+      value: quotaStorage
     });
     const estimate = await navigator.storage.estimate();
-    return { usage: estimate.usage, quota: estimate.quota };
+    return {
+      usage: estimate.usage,
+      quota: estimate.quota,
+      stable: navigator.storage === quotaStorage,
+      hadOwnDescriptor: Boolean(originalOwnDescriptor)
+    };
   });
-  if (quotaOverride.usage === 1024 && quotaOverride.quota === 1024) {
-    await filePickerInput.setInputFiles({
-      name: "oversized-by-quota.txt",
-      mimeType: "text/plain",
-      buffer: Buffer.from("must not be attached")
-    });
-    await page.getByText(/حجم فایل‌های انتخاب‌شده از فضای باقی‌مانده تخمینی بیشتر است/).waitFor({ state: "visible" });
-    assert.equal(await page.locator(".input-attachment").count(), attachmentCountBeforeQuotaCheck, "Quota preflight must not add files or remove existing attachments");
-    await page.locator(".input-attachment-meta strong").filter({ hasText: "مسئله-آزمایش.pdf" }).waitFor({ state: "visible" });
-    checks.push("storage:quota-preflight-rejects-upload-without-data-loss");
+  if (quotaOverride.usage === 1024 && quotaOverride.quota === 1024 && quotaOverride.stable) {
+    try {
+      await filePickerInput.setInputFiles({
+        name: "oversized-by-quota.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("must not be attached")
+      });
+      await page.getByText(/حجم فایل‌های انتخاب‌شده از فضای باقی‌مانده تخمینی بیشتر است/).waitFor({ state: "visible" });
+      assert.equal(await page.locator(".input-attachment").count(), attachmentCountBeforeQuotaCheck, "Quota preflight must not add files or remove existing attachments");
+      await page.locator(".input-attachment-meta strong").filter({ hasText: "مسئله-آزمایش.pdf" }).waitFor({ state: "visible" });
+      checks.push("storage:quota-preflight-rejects-upload-without-data-loss");
+    } finally {
+      await page.evaluate(() => { delete navigator.storage; });
+    }
   } else {
+    await page.evaluate(() => { delete navigator.storage; });
     skipped.push("storage:quota-preflight:storage-estimate-override-unsupported");
   }
 
