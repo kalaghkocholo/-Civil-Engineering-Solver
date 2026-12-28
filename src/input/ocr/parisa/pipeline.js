@@ -53,12 +53,22 @@ export async function readPage(rgba, detector, reader, progress = () => {}) {
   let tileIndex = 0;
   const totalTiles = xStarts.length * yStarts.length;
 
-  for (const y of yStarts) {
-    for (const x of xStarts) {
+  for (let yIndex = 0; yIndex < yStarts.length; yIndex++) {
+    const y = yStarts[yIndex];
+    for (let xIndex = 0; xIndex < xStarts.length; xIndex++) {
+      const x = xStarts[xIndex];
       const currentTile = tileIndex + 1;
       progress('tile-start', { currentTile, totalTiles });
       const width = Math.min(OCR_TILE_EDGE, rgba.width - x);
       const height = Math.min(OCR_TILE_EDGE, rgba.height - y);
+      const coreLeft = xIndex === 0 ? 0
+        : (xStarts[xIndex - 1] + OCR_TILE_EDGE + x) / 2;
+      const coreRight = xIndex === xStarts.length - 1 ? rgba.width
+        : (x + width + xStarts[xIndex + 1]) / 2;
+      const coreTop = yIndex === 0 ? 0
+        : (yStarts[yIndex - 1] + OCR_TILE_EDGE + y) / 2;
+      const coreBottom = yIndex === yStarts.length - 1 ? rgba.height
+        : (y + height + yStarts[yIndex + 1]) / 2;
       const tile = cropRgba(rgba, x, y, width, height);
       const page = await readPageSingle(tile, detector, reader, stage => {
         progress(stage === 'detect' ? 'tile-detect' : 'tile-read', { currentTile, totalTiles });
@@ -69,14 +79,13 @@ export async function readPage(rgba, detector, reader, progress = () => {}) {
 
       for (const line of page.columns.flat()) {
         const [x0, y0, x1, y1] = line.bbox;
-        // Discard detections cut by an internal tile edge. The neighbouring tile
-        // contains the full line because adjacent tiles overlap by 256 pixels.
-        if ((x > 0 && x0 < OCR_TILE_OVERLAP / 2)
-          || (y > 0 && y0 < OCR_TILE_OVERLAP / 2)
-          || (x + width < rgba.width && x1 > width - OCR_TILE_OVERLAP / 2)
-          || (y + height < rgba.height && y1 > height - OCR_TILE_OVERLAP / 2)) {
-          continue;
-        }
+        // Each detected line belongs to the tile whose non-overlapping core
+        // contains its centre. This avoids dropping a line that straddles the
+        // exact midpoint of an overlap (a symmetric edge-margin filter can do so).
+        const centerX = (x0 + x1) / 2;
+        const centerY = (y0 + y1) / 2;
+        if (centerX < coreLeft || centerX >= coreRight
+          || centerY < coreTop || centerY >= coreBottom) continue;
         const offsetBox = (box) => [
           box[0] + x, box[1] + y, box[2] + x, box[3] + y,
         ];
