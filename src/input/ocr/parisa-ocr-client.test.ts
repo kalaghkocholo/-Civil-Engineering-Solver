@@ -101,9 +101,10 @@ describe("ParisaOCR worker client", () => {
   it("terminates a worker that exceeds its bounded execution time", async () => {
     vi.useFakeTimers();
     const promise = recognizeWithParisaOcr(input(), { timeoutMs: 25 });
+    const rejection = expect(promise).rejects.toThrow("بیش از مهلت مجاز");
     const worker = MockWorker.instances[0];
     await vi.advanceTimersByTimeAsync(25);
-    await expect(promise).rejects.toThrow("بیش از مهلت مجاز");
+    await rejection;
     expect(worker.terminated).toBe(true);
   });
 
