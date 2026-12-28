@@ -40,6 +40,7 @@ export default function RecognitionReviewPanel({ source }: Props) {
   const [error, setError] = useState("");
   const [hydrated, setHydrated] = useState(false);
   const [persistenceStatus, setPersistenceStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");\n  const [dossierStatus, setDossierStatus] = useState("");\n  const [dossierBusy, setDossierBusy] = useState(false);
+  const [semanticDrafts, setSemanticDrafts] = useState<Record<string, { meaning: string; factKind: string; factValue: string }>>({});
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
@@ -129,6 +130,40 @@ export default function RecognitionReviewPanel({ source }: Props) {
     }
   }
 
+  function confirmSemanticMeaning(hypothesisId: string) {
+    if (!result) return;
+    const hypothesis = result.hypotheses.find(item => item.id === hypothesisId);
+    const draft = semanticDrafts[hypothesisId];
+    if (!hypothesis || hypothesis.reviewState !== "confirmed" || !draft
+      || !draft.meaning.trim() || !draft.factKind.trim() || !draft.factValue.trim()) return;
+    const rawValue = draft.factValue.trim();
+    const factValue: string | number | boolean = rawValue === "true"
+      ? true
+      : rawValue === "false"
+        ? false
+        : rawValue !== "" && Number.isFinite(Number(rawValue))
+          ? Number(rawValue)
+          : rawValue;
+    setResult({
+      ...result,
+      hypotheses: result.hypotheses.map(item => item.id !== hypothesisId ? item : {
+        ...item,
+        semanticAssessment: {
+          state: "confirmed",
+          meaning: draft.meaning.trim(),
+          engineeringFactKind: draft.factKind.trim(),
+          engineeringFactValue: factValue,
+          relatedEntityIds: item.semanticAssessment?.relatedEntityIds ?? [],
+          reviewedAt: new Date().toISOString(),
+          reviewedBy: "user",
+          rationale: "معنای مهندسی و مقدار واقعیت به‌صورت صریح توسط کاربر تأیید شد.",
+        },
+      }),
+    });
+    setError("");
+    setMessage("معنای مهندسی جدا از تشخیص متن تأیید شد؛ اکنون می‌توانید شواهد را در پرونده ثبت کنید.");
+  }
+
   function updateReview(hypothesisId: string, reviewState: RecognitionReviewState) {
     if (!result) return;
     try {
@@ -193,6 +228,52 @@ export default function RecognitionReviewPanel({ source }: Props) {
               </div>
               <pre dir="auto">{JSON.stringify(hypothesis.value, null, 2)}</pre>
               <ul>{hypothesis.evidence.map((reference, index) => <li key={index}>{evidenceLabel(reference)}</li>)}</ul>
+              <div className="input-recognition-semantic-review">
+                <label>
+                  معنای مهندسی
+                  <input
+                    value={semanticDrafts[hypothesis.id]?.meaning ?? hypothesis.semanticAssessment?.meaning ?? ""}
+                    onChange={event => setSemanticDrafts(current => ({ ...current, [hypothesis.id]: {
+                      meaning: event.target.value,
+                      factKind: current[hypothesis.id]?.factKind ?? hypothesis.semanticAssessment?.engineeringFactKind ?? "",
+                      factValue: current[hypothesis.id]?.factValue ?? String(hypothesis.semanticAssessment?.engineeringFactValue ?? ""),
+                    } }))}
+                    placeholder="مثلاً تکیه‌گاه مفصلی در گره A"
+                  />
+                </label>
+                <label>
+                  نوع واقعیت مهندسی
+                  <input
+                    value={semanticDrafts[hypothesis.id]?.factKind ?? hypothesis.semanticAssessment?.engineeringFactKind ?? ""}
+                    onChange={event => setSemanticDrafts(current => ({ ...current, [hypothesis.id]: {
+                      meaning: current[hypothesis.id]?.meaning ?? hypothesis.semanticAssessment?.meaning ?? "",
+                      factKind: event.target.value,
+                      factValue: current[hypothesis.id]?.factValue ?? String(hypothesis.semanticAssessment?.engineeringFactValue ?? ""),
+                    } }))}
+                    placeholder="مثلاً support-type"
+                  />
+                </label>
+                <label>
+                  مقدار صریح واقعیت
+                  <input
+                    value={semanticDrafts[hypothesis.id]?.factValue ?? String(hypothesis.semanticAssessment?.engineeringFactValue ?? "")}
+                    onChange={event => setSemanticDrafts(current => ({ ...current, [hypothesis.id]: {
+                      meaning: current[hypothesis.id]?.meaning ?? hypothesis.semanticAssessment?.meaning ?? "",
+                      factKind: current[hypothesis.id]?.factKind ?? hypothesis.semanticAssessment?.engineeringFactKind ?? "",
+                      factValue: event.target.value,
+                    } }))}
+                    placeholder="مثلاً pinned"
+                  />
+                </label>
+                <button type="button" disabled={!hydrated || hypothesis.reviewState !== "confirmed"
+                  || !(semanticDrafts[hypothesis.id]?.meaning ?? hypothesis.semanticAssessment?.meaning ?? "").trim()
+                  || !(semanticDrafts[hypothesis.id]?.factKind ?? hypothesis.semanticAssessment?.engineeringFactKind ?? "").trim()
+                  || !(semanticDrafts[hypothesis.id]?.factValue ?? String(hypothesis.semanticAssessment?.engineeringFactValue ?? "")).trim()}
+                  onClick={() => confirmSemanticMeaning(hypothesis.id)}>
+                  تأیید جداگانهٔ معنای مهندسی
+                </button>
+                {hypothesis.semanticAssessment?.state === "confirmed" && <small>معنای مهندسی با تأیید کاربر ثبت شده است.</small>}
+              </div>
               <div className="input-recognition-review-actions" aria-label="وضعیت بازبینی فرضیه">
                 <button type="button" disabled={!hydrated} onClick={() => updateReview(hypothesis.id, "needs_review")}>نیازمند بررسی</button>
                 <button type="button" disabled={!hydrated} onClick={() => updateReview(hypothesis.id, "confirmed")}>تأیید فرضیه</button>
