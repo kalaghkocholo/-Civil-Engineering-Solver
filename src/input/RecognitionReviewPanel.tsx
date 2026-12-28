@@ -170,6 +170,7 @@ export default function RecognitionReviewPanel({ source }: Props) {
         maxImageEdge: 2600,
         maxPdfCanvasPixels: 8_000_000,
         requestedPdfScale: 4,
+        outputMimeType: "image/png",
       });
       if (controller.signal.aborted) throw new DOMException("OCR cancelled.", "AbortError");
 
