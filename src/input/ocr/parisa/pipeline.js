@@ -59,8 +59,8 @@ export async function readPage(rgba, detector, reader, progress = () => {}) {
       const x = xStarts[xIndex];
       const currentTile = tileIndex + 1;
       progress('tile-start', { currentTile, totalTiles });
-      const width = Math.min(OCR_TILE_EDGE, rgba.width - x);
-      const height = Math.min(OCR_TILE_EDGE, rgba.height - y);
+      const width = xStarts.length === 1 ? rgba.width : Math.min(OCR_TILE_EDGE, rgba.width - x);
+      const height = yStarts.length === 1 ? rgba.height : Math.min(OCR_TILE_EDGE, rgba.height - y);
       const coreLeft = xIndex === 0 ? 0
         : (xStarts[xIndex - 1] + OCR_TILE_EDGE + x) / 2;
       const coreRight = xIndex === xStarts.length - 1 ? rgba.width
@@ -123,7 +123,7 @@ export async function readPage(rgba, detector, reader, progress = () => {}) {
 
 /** @param {number} length */
 function tileStarts(length) {
-  if (length <= OCR_TILE_EDGE) return [0];
+  if (length <= OCR_TILE_EDGE + OCR_TILE_OVERLAP) return [0];
   const step = OCR_TILE_EDGE - OCR_TILE_OVERLAP;
   const count = Math.ceil((length - OCR_TILE_OVERLAP) / step);
   const last = length - OCR_TILE_EDGE;
