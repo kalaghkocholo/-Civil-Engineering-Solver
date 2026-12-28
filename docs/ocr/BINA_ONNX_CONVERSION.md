@@ -17,16 +17,16 @@ The conversion script exports only the recognizer. It does not silently substitu
 
 ## Reproducible conversion
 
-Run in a disposable Python environment with compatible PaddlePaddle 3.2+ and PaddleOCR 3.3+ installed, plus `paddle2onnx`, `onnx`, `onnxruntime`, `huggingface_hub`, and `numpy`.
+Run in a disposable Python environment with compatible PaddlePaddle 3.2+ and PaddleOCR 3.3+ installed, plus `paddle2onnx`, `onnx`, `onnxruntime`, `huggingface_hub`, `numpy`, and `PyYAML`.
 
 ```bash
-python -m pip install "paddlepaddle>=3.2,<4" "paddleocr>=3.3,<4" paddle2onnx onnx onnxruntime huggingface_hub numpy
+python -m pip install "paddlepaddle>=3.2,<4" "paddleocr>=3.3,<4" paddle2onnx onnx onnxruntime huggingface_hub numpy pyyaml
 python scripts/ocr/convert_bina_to_onnx.py --output artifacts/ocr/bina-rizeh.onnx
 ```
 
-The script pins the upstream revision, downloads only inference/runtime attribution files, exports the Paddle inference graph, checks the ONNX graph and loads it with ONNX Runtime CPU. It writes a JSON verification report beside the model.
+The script pins the upstream revision, downloads only inference/runtime attribution files, extracts `RecResizeImg.image_shape` and preprocessing/postprocessing from the pinned `inference.yml`, exports the Paddle inference graph, checks the ONNX graph and loads it with ONNX Runtime CPU. It writes JSON and human-readable Markdown reports beside the model, including source and output SHA-256 hashes and installed tool versions. Missing or unsupported shape configuration is a hard error; dimensions are never guessed.
 
-For numeric Paddle-vs-ONNX parity, supply `--input-shape` as four comma-separated positive integers in N,C,H,W order. Read the actual dimensions from the pinned upstream `inference.yml` and exported graph first; do not copy a guessed shape. Then add `--compare-paddle` to the conversion command. Review maximum/mean absolute error and establish tolerances before acceptance.
+For numeric Paddle-vs-ONNX graph parity, add `--compare-paddle`. The script uses a deterministic synthetic tensor with the extracted shape and records output shapes plus maximum and mean absolute error. This is only a graph-level parity check; it is not an OCR accuracy benchmark and does not validate the upstream image transform or logical-order decoder. Real-image parity still requires the official wrapper and authorized test crops.
 
 ## Acceptance gates before app integration
 
@@ -37,5 +37,9 @@ For numeric Paddle-vs-ONNX parity, supply `--input-shape` as four comma-separate
 5. Peak memory, latency, WASM compatibility, model size and iOS Safari behavior are measured on supported phones.
 6. Offline cache manifest includes exact byte size and cryptographic hashes; model/license notices are shipped.
 7. Only then may the route registry move from `research` to `available`.
+
+## Current Civil integration boundary
+
+Civil's recognition result contract already keeps OCR text as proposed evidence, maps line polygons back to an exact image/PDF source, marks confidence as uncalibrated, and supports user review. The existing local worker and offline package are ParisaOCR-specific. Bina remains `research`; no Bina worker, model cache entry, detector route, or browser runtime is claimed until ONNX Runtime Web/WASM, memory, speed, and iOS Safari behavior have been measured. Bina is a line recognizer and must not be represented as a full-page detector.
 
 No model binary is committed by this change. Do not change ParisaOCR or route status based on conversion alone.
