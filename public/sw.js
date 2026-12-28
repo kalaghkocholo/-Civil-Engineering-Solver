@@ -170,3 +170,75 @@ self.addEventListener("fetch", event => {
     }
   })());
 });
+
+
+const OCR_ASSET_PATHS = [...OCR_ASSETS];
+
+async function getOcrCacheStatus(cache) {
+  const cached = [];
+  const missing = [];
+  for (const assetPath of OCR_ASSET_PATHS) {
+    const request = new Request(new URL("/__ocr_asset__/" + assetPath, self.location.origin));
+    if (await cache.match(request)) cached.push(assetPath);
+    else missing.push(assetPath);
+  }
+  return { ready: missing.length === 0, cached, missing };
+}
+
+async function downloadOcrAssets(port, requestId) {
+  const cache = await caches.open(OCR_ASSET_CACHE);
+  const existing = await getOcrCacheStatus(cache);
+  let completed = existing.cached.length;
+  const total = OCR_ASSET_PATHS.length;
+  for (const assetPath of existing.missing) {
+    const assetUrl = new URL(assetPath, OCR_UPSTREAM);
+    const response = await fetch(assetUrl, { mode: "cors", credentials: "omit", cache: "no-cache" });
+    if (!response.ok || response.type === "opaque") {
+      throw new Error("دریافت فایل OCR ناموفق بود: " + assetPath + " (HTTP " + response.status + ").");
+    }
+    const bytes = await response.arrayBuffer();
+    if (bytes.byteLength === 0) throw new Error("فایل OCR خالی دریافت شد: " + assetPath);
+    const headers = new Headers(response.headers);
+    if (assetPath.endsWith(".mjs")) headers.set("Content-Type", "text/javascript; charset=utf-8");
+    else if (assetPath.endsWith(".wasm")) headers.set("Content-Type", "application/wasm");
+    else if (assetPath.endsWith(".json")) headers.set("Content-Type", "application/json; charset=utf-8");
+    else if (assetPath.endsWith(".onnx")) headers.set("Content-Type", "application/octet-stream");
+    headers.set("X-Civil-OCR-Asset-Version", "parisa-f5a8ea1");
+    const stored = new Response(bytes, { status: 200, headers });
+    const cacheRequest = new Request(new URL("/__ocr_asset__/" + assetPath, self.location.origin));
+    await cache.put(cacheRequest, stored);
+    completed += 1;
+    port.postMessage({
+      type: "progress",
+      requestId,
+      completed,
+      total,
+      asset: assetPath,
+    });
+  }
+  const status = await getOcrCacheStatus(cache);
+  if (!status.ready) throw new Error("برخی فایل‌های OCR پس از ذخیره‌سازی قابل بازیابی نیستند.");
+  return status;
+}
+
+self.addEventListener("message", event => {
+  const message = event.data;
+  const port = event.ports && event.ports[0];
+  if (!message || !port || typeof message.requestId !== "string") return;
+  if (message.type !== "CIVIL_OCR_GET_STATUS" && message.type !== "CIVIL_OCR_PRECACHE") return;
+  event.waitUntil((async () => {
+    try {
+      const cache = await caches.open(OCR_ASSET_CACHE);
+      const status = message.type === "CIVIL_OCR_PRECACHE"
+        ? await downloadOcrAssets(port, message.requestId)
+        : await getOcrCacheStatus(cache);
+      port.postMessage({ type: message.type === "CIVIL_OCR_PRECACHE" ? "complete" : "status", requestId: message.requestId, ...status });
+    } catch (error) {
+      port.postMessage({
+        type: "error",
+        requestId: message.requestId,
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  })());
+});
