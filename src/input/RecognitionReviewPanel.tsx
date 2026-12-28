@@ -5,11 +5,14 @@ import {
   type RecognitionResultSet,
   type RecognitionReviewState,
 } from "./recognition-schema";
-import { assertRecognitionResultSetCurrent } from "./recognition-session";
+import { assertRecognitionJobStillCurrent, assertRecognitionResultSetCurrent, getRecognitionSourceIdentity } from "./recognition-session";
 import {
   loadRecognitionResultSetForSource,
   saveRecognitionResultSetForSource,
 } from "./recognition-storage";
+import { loadInputWorkspaceAssetById } from "./storage";
+import { createRecognitionResultSetFromOcrLines } from "./ocr-result-adapter";
+import { recognizeWithParisaOcr } from "./ocr/parisa-ocr-client";
 
 import { createEvidenceDocumentFromRecognition } from "../engineering/evidence-document";
 import { persistRecognitionEvidenceLocally } from "../engineering/engineering-workflow";
