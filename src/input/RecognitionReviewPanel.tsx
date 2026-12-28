@@ -69,7 +69,7 @@ export default function RecognitionReviewPanel({ source }: Props) {
       if (!active) return;
       setOcrOfflineState(status.ready ? "ready" : "missing");
       setOcrOfflineMessage(status.ready
-        ? "همهٔ فایل‌های مدل و موتور OCR روی دستگاه ذخیره شده‌اند؛ آمادهٔ اجرای آفلاین است."
+        ? `همهٔ فایل‌های مدل و موتور OCR روی دستگاه ذخیره شده‌اند؛ آمادهٔ اجرای آفلاین است. نسخه: ${status.packageVersion ?? "نامشخص"}`
         : `${status.missing.length} فایل از ${status.missing.length + status.cached.length} فایل OCR هنوز ذخیره نشده است.`);
     }).catch(cause => {
       if (!active) return;
@@ -178,7 +178,7 @@ export default function RecognitionReviewPanel({ source }: Props) {
       });
       if (!status.ready) throw new Error("همهٔ فایل‌های لازم OCR ذخیره نشدند؛ دوباره تلاش کنید.");
       setOcrOfflineState("ready");
-      setOcrOfflineMessage("همهٔ فایل‌های مدل و موتور OCR در Cache محلی ذخیره و از نظر وجود فایل‌ها بازبینی شدند؛ اجرای OCR بدون اینترنت ممکن است." + persistenceNote);
+      setOcrOfflineMessage(`بستهٔ ${status.packageVersion ?? "OCR"} کامل، اعتبارسنجی و فعال شد؛ نسخهٔ قبلی تا پایان این فرایند حفظ شد. اجرای OCR بدون اینترنت ممکن است.` + persistenceNote);
     } catch (cause) {
       setOcrOfflineState("error");
       setOcrOfflineMessage(cause instanceof Error ? cause.message : "ذخیرهٔ آفلاین OCR ناموفق بود.");
