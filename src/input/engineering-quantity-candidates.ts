@@ -1,7 +1,6 @@
 /**
- * Conservative, deterministic extraction of explicitly unit-bearing quantities
- * from OCR text. This is a candidate generator, not a physical interpretation:
- * it never infers loads, supports, material properties, geometry or solver data.
+ * Conservative, deterministic extraction of explicitly unit-bearing quantities.
+ * Candidates are evidence only; no physical meaning or solver data is inferred.
  */
 export type EngineeringQuantityCandidate = Readonly<{
   value: number; unit: string; raw: string; normalized: string;
@@ -26,10 +25,9 @@ const UNIT_PATTERNS = [
   "sec", "kHz", "Hz", "rad", "deg", "°", "g", "t", "s",
 ].sort((a, b) => b.length - a.length);
 const escapeRegex = (value: string) => value.replace(/[.*+?^$()|[\]\\]/g, "\\$&");
-const quantityPattern = new RegExp(
-  \`(?<![\\\\p{L}\\\\p{N}_])([+-]?(?:\\\\d{1,3}(?:[ ,٬]\\\\d{3})+|\\\\d+)(?:[٫.,]\\\\d+)?)\\\\s*(\${UNIT_PATTERNS.map(escapeRegex).join("|")})(?![\\\\p{L}/])\`,
-  "giu",
-);
+const patternSource = "(?<![\\p{L}\\p{N}_])([+-]?(?:\\d{1,3}(?:[ ,٬]\\d{3})+|\\d+)(?:[٫.,]\\d+)?)\\s*("
+  + UNIT_PATTERNS.map(escapeRegex).join("|") + ")(?![\\p{L}/])";
+const quantityPattern = new RegExp(patternSource, "giu");
 function toAsciiDigits(value: string): string {
   return Array.from(value, char => {
     const index = DIGITS.indexOf(char);
@@ -37,16 +35,16 @@ function toAsciiDigits(value: string): string {
   }).join("");
 }
 function parseNumber(raw: string): number | null {
-  let normalized = toAsciiDigits(raw).replace(/[٬\\s]/g, "").replace(/٫/g, ".").replace(/−/g, "-");
+  let normalized = toAsciiDigits(raw).replace(/[٬\s]/g, "").replace(/٫/g, ".").replace(/−/g, "-");
   if (normalized.includes(",")) {
-    normalized = /^[-+]?\\d{1,3}(?:,\\d{3})+$/.test(normalized)
+    normalized = /^[-+]?\d{1,3}(?:,\d{3})+$/.test(normalized)
       ? normalized.replace(/,/g, "") : normalized.replace(/,/g, ".");
   }
   const value = Number(normalized);
   return Number.isFinite(value) ? value : null;
 }
 function canonicalUnit(unit: string): string {
-  return UNIT_ALIASES.get(unit.replace(/\\s+/g, "").toUpperCase()) ?? unit;
+  return UNIT_ALIASES.get(unit.replace(/\s+/g, "").toUpperCase()) ?? unit;
 }
 /** Bare numbers are ignored; original OCR text is never modified. */
 export function extractEngineeringQuantityCandidates(text: string): EngineeringQuantityCandidate[] {
@@ -60,7 +58,7 @@ export function extractEngineeringQuantityCandidates(text: string): EngineeringQ
     const value = parseNumber(rawNumber);
     if (value === null) continue;
     const unit = canonicalUnit(rawUnit), raw = match[0].trim();
-    candidates.push({ value, unit, raw, normalized: \`\${value} \${unit}\` });
+    candidates.push({ value, unit, raw, normalized: String(value) + " " + unit });
     if (candidates.length >= 32) break;
   }
   return candidates;
