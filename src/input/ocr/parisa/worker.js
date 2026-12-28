@@ -114,8 +114,14 @@ function rgbaFromTransfer(message) {
 async function recognize(message) {
   const summary = await loadModels(message.id);
   const image = rgbaFromTransfer(message);
-  const page = await readPage(image, detector, reader, stage => {
-    self.postMessage({ id: message.id, type: "progress", stage });
+  const page = await readPage(image, detector, reader, (stage, detail = {}) => {
+    self.postMessage({
+      id: message.id,
+      type: "progress",
+      stage,
+      ...(Number.isSafeInteger(detail.currentTile) ? { currentTile: detail.currentTile } : {}),
+      ...(Number.isSafeInteger(detail.totalTiles) ? { totalTiles: detail.totalTiles } : {}),
+    });
   });
   const lines = page.columns.flat().flatMap(line => {
     if (!Array.isArray(line.bbox) || line.bbox.length !== 4
