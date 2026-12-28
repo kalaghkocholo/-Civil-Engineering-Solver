@@ -206,11 +206,22 @@ export default function RecognitionReviewPanel({ source }: Props) {
         throw new Error("برای فعال‌شدن حافظهٔ آفلاین مدل OCR، یک‌بار صفحه را تازه‌سازی کنید.");
       }
 
-      const offlineStatus = await getParisaOcrOfflineStatus();
+      let offlineStatus = await getParisaOcrOfflineStatus();
       if (!offlineStatus.ready) {
-        setOcrOfflineState("missing");
-        setOcrOfflineMessage("برای اطمینان از اجرای بدون اینترنت، ابتدا فایل‌های OCR را با دکمهٔ آماده‌سازی آفلاین ذخیره کنید.");
-        throw new Error("مدل OCR هنوز به‌طور کامل روی دستگاه ذخیره نشده است. ابتدا «دانلود و آماده‌سازی برای آفلاین» را اجرا کنید.");
+        // A user-requested OCR run also authorizes recovery after browser storage eviction.
+        setOcrOfflineState("downloading");
+        setOcrOfflineMessage("بخشی از بستهٔ OCR در حافظهٔ مرورگر موجود نیست؛ در حال بازیابی و اعتبارسنجی فایل‌های حذف‌شده…");
+        offlineStatus = await prepareParisaOcrOffline(progress => {
+          setOcrOfflineMessage(
+            `بازیابی فایل ${progress.completed} از ${progress.total}: ${progress.asset.split("/").pop()}`,
+          );
+        });
+        if (!offlineStatus.ready) {
+          setOcrOfflineState("error");
+          throw new Error("بازیابی خودکار بستهٔ OCR کامل نشد؛ اتصال اینترنت و فضای ذخیره‌سازی دستگاه را بررسی کنید.");
+        }
+        setOcrOfflineState("ready");
+        setOcrOfflineMessage(`بستهٔ OCR نسخهٔ ${offlineStatus.packageVersion ?? "محلی"} بازیابی و اعتبارسنجی شد.`);
       }
       const currentSource = sourceRef.current;
       const asset = currentSource.assets.find(item => item.id === selectedOcrAssetId);
@@ -438,7 +449,7 @@ export default function RecognitionReviewPanel({ source }: Props) {
       <summary>بازبینی فرضیه‌های تشخیص · آزمایشی و مستقل از Solver</summary>
       <section className="input-recognition-local-ocr" aria-label="تشخیص متن محلی">
         <h3>موتور OCR فارسی روی دستگاه · آزمایشی</h3>
-        <p>برای متن چاپی فارسی و ترکیبی فارسی-انگلیسی از ParisaOCR استفاده می‌شود. فایل‌های مدل، موتور ONNX و WASM ابتدا با اقدام صریح شما روی دستگاه ذخیره و سپس از همان حافظه بارگذاری می‌شوند. پس از آماده‌سازی کامل، اجرای OCR به اینترنت نیاز ندارد؛ مرورگر iOS ممکن است در شرایط کمبود فضا داده‌های وب را پاک کند، بنابراین وضعیت فایل‌ها پیش از اجرا دوباره بررسی می‌شود. تصویر یا PDF شما به سرور ارسال نمی‌شود. دست‌خط، فرمول و نمادهای سازه‌ای هنوز تفسیر نمی‌شوند.</p>
+        <p>برای متن چاپی فارسی و ترکیبی فارسی-انگلیسی از ParisaOCR استفاده می‌شود. فایل‌های مدل، موتور ONNX و WASM با آماده‌سازی دستی یا نخستین اجرای درخواستی شما روی دستگاه ذخیره و سپس از همان حافظه بارگذاری می‌شوند. پس از آماده‌سازی کامل، اجرای OCR به اینترنت نیاز ندارد؛ مرورگر iOS ممکن است در شرایط کمبود فضا داده‌های وب را پاک کند، بنابراین وضعیت فایل‌ها پیش از اجرا دوباره بررسی می‌شود. تصویر یا PDF شما به سرور ارسال نمی‌شود. دست‌خط، فرمول و نمادهای سازه‌ای هنوز تفسیر نمی‌شوند.</p>
         <label>
           فایل ورودی
           <select value={selectedOcrAssetId} onChange={event => {
