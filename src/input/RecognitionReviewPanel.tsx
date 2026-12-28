@@ -333,7 +333,8 @@ export default function RecognitionReviewPanel({ source }: Props) {
       setSelectedHypothesisId(resultSet.hypotheses[0]?.id ?? "");
       const recognizedLineCount = resultSet.hypotheses.filter(hypothesis => hypothesis.kind === "text").length;
       const quantityCandidateCount = resultSet.hypotheses.filter(hypothesis => hypothesis.kind === "number").length;
-      setMessage(`${recognizedLineCount} خط متن از ${isPdf ? "صفحه PDF" : "تصویر"} استخراج شد؛ ${quantityCandidateCount} جفت عدد و واحد نیز به‌صورت پیشنهاد جداگانه شناسایی شد. مختصات همهٔ موارد به فایل اصلی متصل است؛ این پیشنهادها هنوز معنای مهندسی یا نقش بارگذاری ندارند و تأیید نشده‌اند.`);
+      const engineeringTermCandidateCount = resultSet.hypotheses.filter(hypothesis => hypothesis.semanticAssessment?.engineeringFactKind === "engineering-term-mention").length;
+      setMessage(`${recognizedLineCount} خط متن از ${isPdf ? "صفحه PDF" : "تصویر"} استخراج شد؛ ${quantityCandidateCount} جفت عدد و واحد و ${engineeringTermCandidateCount} اشارهٔ واژگانی مهندسی به‌صورت پیشنهاد جداگانه شناسایی شد. مختصات همهٔ موارد به فایل اصلی متصل است؛ این پیشنهادها هنوز معنای فیزیکی یا نقش بارگذاری ندارند و تأیید نشده‌اند.`);
       setOcrStatus(output.smallText
         ? "هشدار: متن تصویر بسیار ریز است؛ نتیجه باید با دقت بیشتری بازبینی شود."
         : `پردازش محلی کامل شد؛ ${output.elapsedSeconds.detect.toFixed(1)} ثانیه تشخیص و ${output.elapsedSeconds.read.toFixed(1)} ثانیه خواندن.`);
@@ -456,7 +457,7 @@ export default function RecognitionReviewPanel({ source }: Props) {
       <summary>بازبینی فرضیه‌های تشخیص · آزمایشی و مستقل از Solver</summary>
       <section className="input-recognition-local-ocr" aria-label="تشخیص متن محلی">
         <h3>موتور OCR فارسی روی دستگاه · آزمایشی</h3>
-        <p>برای متن چاپی فارسی و ترکیبی فارسی-انگلیسی از ParisaOCR استفاده می‌شود. برخی جفت‌های صریح عدد و واحد نیز جداگانه به‌صورت پیشنهاد استخراج می‌شوند؛ این کار نوع کمیت یا نقش سازه‌ای آن را تشخیص نمی‌دهد. فایل‌های مدل، موتور ONNX و WASM با آماده‌سازی دستی یا نخستین اجرای درخواستی شما روی دستگاه ذخیره و سپس از همان حافظه بارگذاری می‌شوند. پس از آماده‌سازی کامل، اجرای OCR به اینترنت نیاز ندارد؛ مرورگر iOS ممکن است در شرایط کمبود فضا داده‌های وب را پاک کند، بنابراین وضعیت فایل‌ها پیش از اجرا دوباره بررسی می‌شود. تصویر یا PDF شما به سرور ارسال نمی‌شود. دست‌خط، فرمول و نمادهای سازه‌ای هنوز تفسیر نمی‌شوند.</p>
+        <p>برای متن چاپی فارسی و ترکیبی فارسی-انگلیسی از ParisaOCR استفاده می‌شود. برخی جفت‌های صریح عدد و واحد و اشاره‌های واژگانی مهندسی نیز جداگانه به‌صورت پیشنهاد استخراج می‌شوند؛ این کار نوع کمیت، وجود عضو فیزیکی یا نقش سازه‌ای را تشخیص نمی‌دهد. فایل‌های مدل، موتور ONNX و WASM با آماده‌سازی دستی یا نخستین اجرای درخواستی شما روی دستگاه ذخیره و سپس از همان حافظه بارگذاری می‌شوند. پس از آماده‌سازی کامل، اجرای OCR به اینترنت نیاز ندارد؛ مرورگر iOS ممکن است در شرایط کمبود فضا داده‌های وب را پاک کند، بنابراین وضعیت فایل‌ها پیش از اجرا دوباره بررسی می‌شود. تصویر یا PDF شما به سرور ارسال نمی‌شود. دست‌خط، فرمول و نمادهای سازه‌ای هنوز تفسیر نمی‌شوند.</p>
         <label>
           فایل ورودی
           <select value={selectedOcrAssetId} onChange={event => {
