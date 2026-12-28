@@ -281,7 +281,7 @@ export default function RecognitionReviewPanel({ source }: Props) {
           const labels: Record<string, string> = {
             metadata: "خواندن مشخصات مدل",
             runtime: "آماده‌سازی موتور محاسباتی محلی",
-            download: "دریافت یک‌بارهٔ مدل و ذخیرهٔ آفلاین",
+            download: "بارگذاری مدل‌های ذخیره‌شده روی دستگاه",
             initialize: "راه‌اندازی مدل OCR",
             detect: "تشخیص محل خطوط متن",
             read: "خواندن متن و بازسازی ترتیب فارسی و انگلیسی",
