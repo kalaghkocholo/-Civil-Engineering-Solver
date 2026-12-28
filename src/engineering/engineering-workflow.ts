@@ -448,6 +448,10 @@ export async function persistRecognitionEvidenceLocally(options: {
   }
   if (!options.eventIdPrefix.trim()) throw new Error("A stable event ID prefix is required.");
   const document = options.evidenceDocument;
+  const alreadyRecorded = dossier.events.some(event => event.kind === "evidence-recorded"
+    && event.payload && typeof event.payload === "object" && !Array.isArray(event.payload)
+    && (event.payload as Record<string, unknown>).evidenceDocumentId === document.id);
+  if (alreadyRecorded) throw new Error("این سند شواهد قبلاً در پرونده ثبت شده است.");
   if (document.format !== "CIVIL_EVIDENCE_DOCUMENT" || document.schemaVersion !== 1
     || !document.id.trim() || !document.sourceRevisionId.trim()
     || document.records.some(record => record.sourceRevisionId !== document.sourceRevisionId)) {
