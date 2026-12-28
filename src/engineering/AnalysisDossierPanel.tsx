@@ -156,7 +156,7 @@ export default function AnalysisDossierPanel({ controller }: {
           <p>تاریخچهٔ تغییرناپذیر نسخه‌ها و تصمیم‌ها، روی همین دستگاه نگهداری می‌شود.</p>
         </div>
         <span className={`analysis-dossier-state ${error ? "has-error" : ""}`} role="status">
-          {busy ? "در حال همگام‌سازی…" : error ? "ذخیره‌سازی نیازمند بررسی" : dossier ? "ذخیره‌شده روی دستگاه" : "در انتظار ورودی"}
+          {busy ? "در حال همگام‌سازی…" : error ? "ذخیره‌سازی نیازمند بررسی" : dossier ? "پرونده ذخیره شد" : "در انتظار ورودی"}
         </span>
       </div>
       {error && <p className="analysis-dossier-error" role="alert">{error}</p>}
