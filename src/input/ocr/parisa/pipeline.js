@@ -129,9 +129,9 @@ function tileStarts(length) {
 function mergeOverlappingTileLines(lines) {
   const merged = [];
   for (const candidate of lines) {
-    const text = candidate.text.normalize('NFKC').replace(/\\s+/gu, ' ').trim().toLocaleLowerCase();
+    const text = candidate.text.normalize('NFKC').replace(/\s+/gu, ' ').trim().toLocaleLowerCase();
     const duplicateIndex = merged.findIndex(existing => {
-      const otherText = existing.text.normalize('NFKC').replace(/\\s+/gu, ' ').trim().toLocaleLowerCase();
+      const otherText = existing.text.normalize('NFKC').replace(/\s+/gu, ' ').trim().toLocaleLowerCase();
       if (text !== otherText && !text.includes(otherText) && !otherText.includes(text)) return false;
       const a = candidate.bbox, b = existing.bbox;
       const intersectionWidth = Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0]));
