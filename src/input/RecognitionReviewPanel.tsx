@@ -152,8 +152,25 @@ export default function RecognitionReviewPanel({ source }: Props) {
   async function prepareLocalOcrOffline() {
     if (ocrOfflineState === "downloading" || ocrBusy) return;
     setOcrOfflineState("downloading");
-    setOcrOfflineMessage("در حال دریافت و ذخیرهٔ پایدار فایل‌های OCR روی همین دستگاه…");
+    setOcrOfflineMessage("در حال بررسی فضای دستگاه و آماده‌سازی ذخیره‌سازی محلی OCR…");
     try {
+      let persistenceNote = "";
+      if (navigator.storage?.persist) {
+        const persisted = await navigator.storage.persist();
+        if (!persisted) {
+          persistenceNote = " مرورگر تضمین ماندگاری دائمی Cache را نداد؛ ممکن است iOS در فشار کمبود فضا داده‌های وب را پاک کند.";
+        }
+      } else {
+        persistenceNote = " این مرورگر API تضمین ماندگاری را ارائه نمی‌کند؛ ممکن است iOS در فشار کمبود فضا داده‌های وب را پاک کند.";
+      }
+      if (navigator.storage?.estimate) {
+        const estimate = await navigator.storage.estimate();
+        if (typeof estimate.quota === "number" && typeof estimate.usage === "number"
+          && estimate.quota - estimate.usage < 36_000_000) {
+          throw new Error("فضای آزاد ذخیره‌سازی مرورگر برای بستهٔ OCR کافی به نظر نمی‌رسد؛ دست‌کم حدود ۳۶ مگابایت فضای آزاد لازم است.");
+        }
+      }
+      setOcrOfflineMessage("در حال دریافت و ذخیرهٔ فایل‌های مدل، ONNX Runtime و WASM…");
       const status = await prepareParisaOcrOffline(progress => {
         setOcrOfflineMessage(
           `ذخیرهٔ فایل ${progress.completed} از ${progress.total}: ${progress.asset.split("/").pop()}`,
@@ -161,7 +178,7 @@ export default function RecognitionReviewPanel({ source }: Props) {
       });
       if (!status.ready) throw new Error("همهٔ فایل‌های لازم OCR ذخیره نشدند؛ دوباره تلاش کنید.");
       setOcrOfflineState("ready");
-      setOcrOfflineMessage("همهٔ فایل‌های مدل و موتور OCR با موفقیت در حافظهٔ محلی ذخیره و بازبینی شدند؛ اجرای OCR بدون اینترنت ممکن است.");
+      setOcrOfflineMessage("همهٔ فایل‌های مدل و موتور OCR در Cache محلی ذخیره و از نظر وجود فایل‌ها بازبینی شدند؛ اجرای OCR بدون اینترنت ممکن است." + persistenceNote);
     } catch (cause) {
       setOcrOfflineState("error");
       setOcrOfflineMessage(cause instanceof Error ? cause.message : "ذخیرهٔ آفلاین OCR ناموفق بود.");
