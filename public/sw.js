@@ -115,7 +115,12 @@ self.addEventListener("fetch", event => {
           statusText: response.statusText,
           headers,
         });
-        await cache.put(request, localResponse.clone());
+        try {
+          await cache.put(request, localResponse.clone());
+        } catch (cacheError) {
+          // A full browser cache must not prevent this online OCR session from running.
+          console.warn("Civil OCR asset could not be cached for offline use.", cacheError);
+        }
         return localResponse;
       } catch {
         return Response.error();
