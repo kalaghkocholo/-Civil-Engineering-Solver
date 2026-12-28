@@ -148,7 +148,7 @@ export default function AnalysisDossierPanel({ controller }: {
   const recentEvents = dossier ? [...dossier.events].reverse().slice(0, 6) : [];
 
   return (
-    <section className="analysis-dossier-panel" dir="rtl" lang="fa" aria-labelledby="analysis-dossier-title">
+    <section className="analysis-dossier-panel" dir="rtl" lang="fa" aria-labelledby="analysis-dossier-title" data-dossier-id={dossier?.dossierId ?? undefined}>
       <div className="analysis-dossier-heading">
         <div>
           <span className="analysis-dossier-eyebrow">ENGINEERING HISTORY · LOCAL FIRST</span>
