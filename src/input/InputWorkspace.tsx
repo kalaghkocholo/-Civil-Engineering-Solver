@@ -41,6 +41,7 @@ import type { InputSourceRegionV2 } from "./schema-v2";
 import "./input-workspace.css";
 import StorageStatusPanel from "./StorageStatusPanel";
 import CivilChatPanel from "../ai/CivilChatPanel";
+import AnalysisDossierPanel from "../engineering/AnalysisDossierPanel";
 import { getTextDirection } from "./text-direction";
 import { estimateInputLatexBounds, InputLatexPreview, InputLatexSvgText } from "./latex-render";
 import { getRenderedStrokePoints, simplifyStrokeForRendering } from "./stroke-render";
@@ -3464,6 +3465,7 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady, onCanvasA
       )}
 
       <StorageStatusPanel activeWorkspaceId={document?.metadata.id ?? null} onSelectWorkspace={selectStoredWorkspace} />
+      <AnalysisDossierPanel controller={canvasAIController} />
       <CivilChatPanel controller={canvasAIController} />
       {backupMessage && <p className="input-storage-message" role="status">{backupMessage}</p>}
 
