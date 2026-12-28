@@ -2,6 +2,7 @@ export type ParisaOcrOfflineStatus = {
   ready: boolean;
   cached: string[];
   missing: string[];
+  packageVersion?: string;
 };
 
 export type ParisaOcrOfflineProgress = {
@@ -20,6 +21,7 @@ type WorkerReply = {
   total?: number;
   asset?: string;
   message?: string;
+  packageVersion?: string;
 };
 
 const REQUEST_TIMEOUT_MS = 15 * 60 * 1000;
@@ -79,6 +81,7 @@ function requestWorker(
           ready: reply.ready === true,
           cached: Array.isArray(reply.cached) ? reply.cached : [],
           missing: Array.isArray(reply.missing) ? reply.missing : [],
+          ...(typeof reply.packageVersion === "string" ? { packageVersion: reply.packageVersion } : {}),
         }));
       }
     };
