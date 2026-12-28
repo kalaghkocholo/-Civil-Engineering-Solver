@@ -51,13 +51,18 @@ export async function readPage(rgba, detector, reader, progress = () => {}) {
   let readSeconds = 0;
   let smallText = false;
   let tileIndex = 0;
+  const totalTiles = xStarts.length * yStarts.length;
 
   for (const y of yStarts) {
     for (const x of xStarts) {
+      const currentTile = tileIndex + 1;
+      progress('tile-start', { currentTile, totalTiles });
       const width = Math.min(OCR_TILE_EDGE, rgba.width - x);
       const height = Math.min(OCR_TILE_EDGE, rgba.height - y);
       const tile = cropRgba(rgba, x, y, width, height);
-      const page = await readPageSingle(tile, detector, reader, progress);
+      const page = await readPageSingle(tile, detector, reader, stage => {
+        progress(stage === 'detect' ? 'tile-detect' : 'tile-read', { currentTile, totalTiles });
+      });
       detectSeconds += page.seconds.detect;
       readSeconds += page.seconds.read;
       smallText ||= page.smallText;
@@ -83,6 +88,7 @@ export async function readPage(rgba, detector, reader, progress = () => {}) {
         });
       }
       tileIndex++;
+      progress('tile-complete', { currentTile, totalTiles });
     }
   }
 
