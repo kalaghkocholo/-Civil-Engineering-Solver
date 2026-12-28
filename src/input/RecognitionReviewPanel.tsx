@@ -331,7 +331,9 @@ export default function RecognitionReviewPanel({ source }: Props) {
       });
       setResult(resultSet);
       setSelectedHypothesisId(resultSet.hypotheses[0]?.id ?? "");
-      setMessage(`${resultSet.hypotheses.length} خط متن از ${isPdf ? "صفحه PDF" : "تصویر"} استخراج شد. مختصات هر خط به فایل اصلی متصل است؛ همهٔ موارد فقط پیشنهاد OCR هستند و هنوز معنای مهندسی یا شرایط مرزی تأیید نشده است.`);
+      const recognizedLineCount = resultSet.hypotheses.filter(hypothesis => hypothesis.kind === "text").length;
+      const quantityCandidateCount = resultSet.hypotheses.filter(hypothesis => hypothesis.kind === "number").length;
+      setMessage(`${recognizedLineCount} خط متن از ${isPdf ? "صفحه PDF" : "تصویر"} استخراج شد؛ ${quantityCandidateCount} جفت عدد و واحد نیز به‌صورت پیشنهاد جداگانه شناسایی شد. مختصات همهٔ موارد به فایل اصلی متصل است؛ این پیشنهادها هنوز معنای مهندسی یا نقش بارگذاری ندارند و تأیید نشده‌اند.`);
       setOcrStatus(output.smallText
         ? "هشدار: متن تصویر بسیار ریز است؛ نتیجه باید با دقت بیشتری بازبینی شود."
         : `پردازش محلی کامل شد؛ ${output.elapsedSeconds.detect.toFixed(1)} ثانیه تشخیص و ${output.elapsedSeconds.read.toFixed(1)} ثانیه خواندن.`);
