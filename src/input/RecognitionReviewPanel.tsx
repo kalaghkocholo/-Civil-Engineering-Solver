@@ -11,6 +11,9 @@ import {
   saveRecognitionResultSetForSource,
 } from "./recognition-storage";
 
+import { createEvidenceDocumentFromRecognition } from "../engineering/evidence-document";
+import { persistRecognitionEvidenceLocally } from "../engineering/engineering-workflow";
+import { loadAnalysisDossierLocally } from "../engineering/analysis-dossier-storage";
 type Props = { source: InputWorkspaceDocumentAny };
 
 const reviewLabels: Record<RecognitionReviewState, string> = {
