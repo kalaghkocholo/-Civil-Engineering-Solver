@@ -423,3 +423,72 @@ export async function rejectProjectFactLocally(options: {
     },
   });
 }
+
+/**
+ * Persists validated recognition evidence before any engineering-model draft
+ * exists. Only semantic interpretations explicitly marked as accepted by the
+ * EvidenceDocument adapter become fact proposals; candidate interpretations
+ * remain reviewable and never enter confirmed project memory automatically.
+ */
+export async function persistRecognitionEvidenceLocally(options: {
+  projectId: string;
+  dossierId: string;
+  expectedHeadSequence: number;
+  eventIdPrefix: string;
+  occurredAt: string;
+  evidenceDocument: EvidenceDocument;
+}): Promise<AnalysisDossier> {
+  const dossier = await loadAnalysisDossierLocally(options.dossierId);
+  if (!dossier) throw new Error("Analysis dossier does not exist in local storage.");
+  if (dossier.projectId !== options.projectId || dossier.projectId !== options.evidenceDocument.workspaceId) {
+    throw new Error("Recognition evidence belongs to another project.");
+  }
+  if (dossier.headSequence !== options.expectedHeadSequence) {
+    throw new Error("Analysis dossier changed; reload before storing recognition evidence.");
+  }
+  if (!options.eventIdPrefix.trim()) throw new Error("A stable event ID prefix is required.");
+  const document = options.evidenceDocument;
+  if (document.format !== "CIVIL_EVIDENCE_DOCUMENT" || document.schemaVersion !== 1
+    || !document.id.trim() || !document.sourceRevisionId.trim()
+    || document.records.some(record => record.sourceRevisionId !== document.sourceRevisionId)) {
+    throw new Error("Recognition evidence document is malformed or mixes source revisions.");
+  }
+  const snapshot = JSON.parse(JSON.stringify(document)) as DossierJson;
+  const events: AnalysisDossierEventInput[] = [{
+    eventId: `${options.eventIdPrefix}:evidence`,
+    kind: "evidence-recorded",
+    occurredAt: options.occurredAt,
+    sourceRevisionId: document.sourceRevisionId,
+    scenarioId: null,
+    payload: {
+      evidenceDocumentId: document.id,
+      recognitionResultSetId: document.recognitionResultSetId,
+      workspaceId: document.workspaceId,
+      sourceRevisionId: document.sourceRevisionId,
+      recordCount: document.records.length,
+      interpretationCount: document.interpretations.length,
+      snapshot,
+    },
+  }];
+  for (const interpretation of document.interpretations) {
+    if (interpretation.candidateValue === undefined || interpretation.status === "rejected") continue;
+    events.push({
+      eventId: `${options.eventIdPrefix}:fact:${encodeURIComponent(interpretation.interpretationId)}`,
+      kind: "fact-proposed",
+      occurredAt: options.occurredAt,
+      sourceRevisionId: document.sourceRevisionId,
+      scenarioId: null,
+      payload: {
+        factId: interpretation.interpretationId,
+        kind: interpretation.targetConcept,
+        value: interpretation.candidateValue,
+        evidenceIds: [...interpretation.evidenceIds],
+      },
+    });
+  }
+  return appendAnalysisDossierEventsLocally(
+    options.dossierId,
+    options.expectedHeadSequence,
+    events,
+  );
+}
