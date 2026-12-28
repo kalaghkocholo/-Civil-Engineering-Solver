@@ -16,7 +16,8 @@
 | تست‌های TypeScript موجود | BLOCKED | `npm test` نتوانست آغاز شود چون `vitest` در محیط نصب نیست |
 | اتصال اجرایی Bina به Evidence/پنل | NOT RUN | قرارداد عمومی Civil از متن OCR پیشنهادی، confidence غیرکالیبره و مختصات منبع پشتیبانی می‌کند، اما worker/خروجی اجرایی Bina حاضر نیست تا اتصال واقعی را اجرا و اعتبارسنجی کند |
 | آمادگی Bina برای اجرا در Civil | NOT RUN | Bina همچنان `research` است و هیچ runtime یا مدل ONNX در محصول اعلام نشده است |
-| Commit و Push | NOT RUN | تغییرات در این مرحله هنوز commit یا push نشده‌اند |
+| Commit محلی | PASS | `05724ca8` — `Improve pinned Bina ONNX conversion validation` |
+| Push به remote | BLOCKED | `git push origin main` با HTTP 403 رد شد: مجوز push برای کاربر احرازشده `jsakhaei61` به مخزن داده نشد |
 
 ## معماری اولیه بررسی‌شده
 
@@ -83,3 +84,12 @@
 - اصلاح‌شده: `docs/ocr/BINA_ONNX_CONVERSION.md`
 - جدید: `scripts/ocr/test_convert_bina_to_onnx.py`
 - جدید: `javad/bina-ocr-implementation-report.md`
+
+## ثبت مخزن
+
+- مبدأ: `/workspaces/Civil-Main`
+- remote تأییدشده: `https://github.com/kalaghkocholo/-Civil-Engineering-Solver.git`
+- شاخه: `main`
+- commit محلی: `05724ca8`
+- push: BLOCKED با HTTP 403 (مجوز مخزن برای کاربر احرازشده وجود ندارد).
+- remote پس از رد شدن push بررسی نشد؛ بنابراین یکسانی commit محلی و remote تأیید نشده است.
