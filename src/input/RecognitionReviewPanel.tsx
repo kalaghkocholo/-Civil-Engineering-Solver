@@ -16,6 +16,7 @@ import { createRecognitionMediaPackage } from "./recognition-media-package";
 import { createRecognitionResultSetFromOcrLines } from "./ocr-result-adapter";
 import { recognizeWithParisaOcr } from "./ocr/parisa-ocr-client";
 import RecognitionSourcePreview from "./RecognitionSourcePreview";
+import { getParisaOcrOfflineStatus, prepareParisaOcrOffline } from "./ocr/parisa-ocr-offline";
 
 import { createEvidenceDocumentFromRecognition } from "../engineering/evidence-document";
 import { persistRecognitionEvidenceLocally } from "../engineering/engineering-workflow";
@@ -54,11 +55,29 @@ export default function RecognitionReviewPanel({ source }: Props) {
   const [selectedOcrRegionId, setSelectedOcrRegionId] = useState("");
   const [ocrBusy, setOcrBusy] = useState(false);
   const [ocrStatus, setOcrStatus] = useState("");
+  const [ocrOfflineState, setOcrOfflineState] = useState<"checking" | "missing" | "downloading" | "ready" | "error">("checking");
+  const [ocrOfflineMessage, setOcrOfflineMessage] = useState("در حال بررسی فایل‌های محلی OCR…");
   const ocrAbortRef = useRef<AbortController | null>(null);
   const sourceRef = useRef(source);
   sourceRef.current = source;
   const [semanticDrafts, setSemanticDrafts] = useState<Record<string, { meaning: string; factKind: string; factValue: string }>>({});
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  useEffect(() => {
+    let active = true;
+    void getParisaOcrOfflineStatus().then(status => {
+      if (!active) return;
+      setOcrOfflineState(status.ready ? "ready" : "missing");
+      setOcrOfflineMessage(status.ready
+        ? "همهٔ فایل‌های مدل و موتور OCR روی دستگاه ذخیره شده‌اند؛ آمادهٔ اجرای آفلاین است."
+        : `${status.missing.length} فایل از ${status.missing.length + status.cached.length} فایل OCR هنوز ذخیره نشده است.`);
+    }).catch(cause => {
+      if (!active) return;
+      setOcrOfflineState("error");
+      setOcrOfflineMessage(cause instanceof Error ? cause.message : "وضعیت حافظهٔ آفلاین OCR قابل بررسی نیست.");
+    });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     ocrAbortRef.current?.abort();
@@ -130,6 +149,25 @@ export default function RecognitionReviewPanel({ source }: Props) {
     }
   }
 
+  async function prepareLocalOcrOffline() {
+    if (ocrOfflineState === "downloading" || ocrBusy) return;
+    setOcrOfflineState("downloading");
+    setOcrOfflineMessage("در حال دریافت و ذخیرهٔ پایدار فایل‌های OCR روی همین دستگاه…");
+    try {
+      const status = await prepareParisaOcrOffline(progress => {
+        setOcrOfflineMessage(
+          `ذخیرهٔ فایل ${progress.completed} از ${progress.total}: ${progress.asset.split("/").pop()}`,
+        );
+      });
+      if (!status.ready) throw new Error("همهٔ فایل‌های لازم OCR ذخیره نشدند؛ دوباره تلاش کنید.");
+      setOcrOfflineState("ready");
+      setOcrOfflineMessage("همهٔ فایل‌های مدل و موتور OCR با موفقیت در حافظهٔ محلی ذخیره و بازبینی شدند؛ اجرای OCR بدون اینترنت ممکن است.");
+    } catch (cause) {
+      setOcrOfflineState("error");
+      setOcrOfflineMessage(cause instanceof Error ? cause.message : "ذخیرهٔ آفلاین OCR ناموفق بود.");
+    }
+  }
+
   async function runLocalOcr() {
     if (!selectedOcrAssetId || ocrBusy) return;
     const sourceIdentity = getRecognitionSourceIdentity(source);
@@ -151,6 +189,12 @@ export default function RecognitionReviewPanel({ source }: Props) {
         throw new Error("برای فعال‌شدن حافظهٔ آفلاین مدل OCR، یک‌بار صفحه را تازه‌سازی کنید.");
       }
 
+      const offlineStatus = await getParisaOcrOfflineStatus();
+      if (!offlineStatus.ready) {
+        setOcrOfflineState("missing");
+        setOcrOfflineMessage("برای اطمینان از اجرای بدون اینترنت، ابتدا فایل‌های OCR را با دکمهٔ آماده‌سازی آفلاین ذخیره کنید.");
+        throw new Error("مدل OCR هنوز به‌طور کامل روی دستگاه ذخیره نشده است. ابتدا «دانلود و آماده‌سازی برای آفلاین» را اجرا کنید.");
+      }
       const currentSource = sourceRef.current;
       const asset = currentSource.assets.find(item => item.id === selectedOcrAssetId);
       if (!asset) throw new Error("فایل انتخاب‌شده دیگر در نسخهٔ فعلی بوم وجود ندارد.");
@@ -377,7 +421,7 @@ export default function RecognitionReviewPanel({ source }: Props) {
       <summary>بازبینی فرضیه‌های تشخیص · آزمایشی و مستقل از Solver</summary>
       <section className="input-recognition-local-ocr" aria-label="تشخیص متن محلی">
         <h3>موتور OCR فارسی روی دستگاه · آزمایشی</h3>
-        <p>برای متن چاپی فارسی و ترکیبی فارسی-انگلیسی از ParisaOCR استفاده می‌شود. در اولین اجرا حدود ۳۱ مگابایت مدل و موتور دریافت می‌شود؛ در صورت وجود فضای کافی در حافظهٔ مرورگر ذخیره می‌شود تا اجراهای بعدی آفلاین باشند. تصویر یا PDF شما به سرور ارسال نمی‌شود. دست‌خط، فرمول و نمادهای سازه‌ای هنوز تفسیر نمی‌شوند.</p>
+        <p>برای متن چاپی فارسی و ترکیبی فارسی-انگلیسی از ParisaOCR استفاده می‌شود. فایل‌های مدل، موتور ONNX و WASM ابتدا با اقدام صریح شما روی دستگاه ذخیره و سپس از همان حافظه بارگذاری می‌شوند. پس از آماده‌سازی کامل، اجرای OCR به اینترنت نیاز ندارد؛ مرورگر iOS ممکن است در شرایط کمبود فضا داده‌های وب را پاک کند، بنابراین وضعیت فایل‌ها پیش از اجرا دوباره بررسی می‌شود. تصویر یا PDF شما به سرور ارسال نمی‌شود. دست‌خط، فرمول و نمادهای سازه‌ای هنوز تفسیر نمی‌شوند.</p>
         <label>
           فایل ورودی
           <select value={selectedOcrAssetId} onChange={event => {
@@ -410,8 +454,12 @@ export default function RecognitionReviewPanel({ source }: Props) {
             </select>
           </label>
         )}
+        <p role="status" className="input-recognition-status">{ocrOfflineMessage}</p>
         <div className="input-recognition-local-ocr-actions">
-          <button type="button" onClick={() => void runLocalOcr()} disabled={!hydrated || !selectedOcrAssetId || ocrBusy}>
+          <button type="button" onClick={() => void prepareLocalOcrOffline()} disabled={ocrBusy || ocrOfflineState === "downloading" || ocrOfflineState === "ready"}>
+            {ocrOfflineState === "downloading" ? "در حال ذخیرهٔ فایل‌ها…" : ocrOfflineState === "ready" ? "مدل برای آفلاین آماده است" : "دانلود و آماده‌سازی برای آفلاین"}
+          </button>
+          <button type="button" onClick={() => void runLocalOcr()} disabled={!hydrated || !selectedOcrAssetId || ocrBusy || ocrOfflineState !== "ready"}>
             {ocrBusy ? "در حال اجرای OCR…" : "اجرای OCR فارسی به‌صورت محلی"}
           </button>
           {ocrBusy && <button type="button" onClick={cancelLocalOcr}>لغو</button>}
