@@ -1,5 +1,7 @@
 const CACHE_NAME = "civil-shell-v8";
-const OCR_ASSET_CACHE = "civil-ocr-assets-v2";
+const OCR_PACKAGE_VERSION = "parisa-f5a8ea1-onnx1311-v2";
+const OCR_ASSET_CACHE = `civil-ocr-assets-${OCR_PACKAGE_VERSION}`;
+const OCR_STAGING_CACHE = `civil-ocr-staging-${OCR_PACKAGE_VERSION}`;
 const OCR_UPSTREAM = "https://raw.githubusercontent.com/givia/ParisaOCR/f5a8ea1e134b4ca9a964e1298e87339a92df77aa/";
 const OCR_ASSET_MANIFEST = {
   "vendor/ort/ort.wasm.min.mjs": { size: 53725, sha: "6d998c3993e70d1abaf0f4499084807506644a77" },
@@ -110,8 +112,11 @@ self.addEventListener("activate", event => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
     await Promise.all(keys.filter(key =>
-      (key.startsWith("civil-shell-") && key !== CACHE_NAME)
-      || (key.startsWith("civil-ocr-assets-") && key !== OCR_ASSET_CACHE),
+      key.startsWith("civil-shell-") && key !== CACHE_NAME
+    ).map(key => caches.delete(key)));
+    // Keep previous verified OCR packages until the replacement is fully staged and promoted.
+    await Promise.all(keys.filter(key =>
+      key.startsWith("civil-ocr-staging-") && key !== OCR_STAGING_CACHE
     ).map(key => caches.delete(key)));
     await self.clients.claim();
   })());
@@ -210,32 +215,59 @@ async function getOcrCacheStatus(cache) {
       missing.push(assetPath);
     }
   }
-  return { ready: missing.length === 0, cached, missing };
+  return { ready: missing.length === 0, cached, missing, packageVersion: OCR_PACKAGE_VERSION };
 }
 
 async function downloadOcrAssets(port, requestId) {
-  const cache = await caches.open(OCR_ASSET_CACHE);
-  const existing = await getOcrCacheStatus(cache);
-  let completed = existing.cached.length;
+  const activeCache = await caches.open(OCR_ASSET_CACHE);
+  const activeStatus = await getOcrCacheStatus(activeCache);
+  if (activeStatus.ready) return activeStatus;
+
+  // Download and verify the complete package in an isolated staging cache.
+  // The currently active package remains untouched until staging is complete.
+  const stagingCache = await caches.open(OCR_STAGING_CACHE);
+  const stagedStatus = await getOcrCacheStatus(stagingCache);
+  let completed = stagedStatus.cached.length;
   const total = OCR_ASSET_PATHS.length;
-  for (const assetPath of existing.missing) {
-    const assetUrl = new URL(assetPath, OCR_UPSTREAM);
-    const response = await fetch(assetUrl, { mode: "cors", credentials: "omit", cache: "no-cache" });
-    const stored = await makeVerifiedOcrResponse(response, assetPath);
+  for (const assetPath of stagedStatus.missing) {
+    const response = await fetch(new URL(assetPath, OCR_UPSTREAM), {
+      mode: "cors", credentials: "omit", cache: "no-cache",
+    });
+    const verified = await makeVerifiedOcrResponse(response, assetPath);
     const cacheRequest = new Request(new URL("/__ocr_asset__/" + assetPath, self.location.origin));
-    await cache.put(cacheRequest, stored);
+    await stagingCache.put(cacheRequest, verified);
     completed += 1;
     port.postMessage({
-      type: "progress",
-      requestId,
-      completed,
-      total,
-      asset: assetPath,
+      type: "progress", requestId, completed, total, asset: assetPath,
+      packageVersion: OCR_PACKAGE_VERSION,
     });
   }
-  const status = await getOcrCacheStatus(cache);
-  if (!status.ready) throw new Error("برخی فایل‌های OCR پس از ذخیره‌سازی قابل بازیابی نیستند.");
-  return status;
+  const verifiedStage = await getOcrCacheStatus(stagingCache);
+  if (!verifiedStage.ready) {
+    throw new Error("بستهٔ جدید OCR در مرحلهٔ آماده‌سازی کامل یا معتبر نیست؛ نسخهٔ قبلی حفظ شد.");
+  }
+
+  // Promote only verified bytes. A failed copy leaves the old package intact;
+  // the next attempt revalidates and resumes from staging.
+  for (const assetPath of OCR_ASSET_PATHS) {
+    const request = new Request(new URL("/__ocr_asset__/" + assetPath, self.location.origin));
+    const response = await stagingCache.match(request);
+    if (!response || response.headers.get("X-Civil-OCR-Blob-SHA1") !== OCR_ASSET_MANIFEST[assetPath].sha) {
+      throw new Error("اعتبار یکی از فایل‌های مرحلهٔ انتشار OCR از بین رفت؛ نسخهٔ قبلی حفظ شد.");
+    }
+    await activeCache.put(request, response);
+  }
+  const promoted = await getOcrCacheStatus(activeCache);
+  if (!promoted.ready) {
+    throw new Error("انتشار بستهٔ OCR کامل نشد؛ نسخهٔ قبلی تا تکمیل انتشار نگهداری می‌شود.");
+  }
+
+  await caches.delete(OCR_STAGING_CACHE);
+  const cacheNames = await caches.keys();
+  await Promise.all(cacheNames.filter(name =>
+    name.startsWith("civil-ocr-assets-") && name !== OCR_ASSET_CACHE
+  ).map(name => caches.delete(name)));
+  return promoted;
 }
 
 self.addEventListener("message", event => {
