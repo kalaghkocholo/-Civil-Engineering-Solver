@@ -96,7 +96,7 @@ export async function readPage(rgba, detector, reader, progress = () => {}) {
     width: rgba.width,
     height: rgba.height,
     gray: grayFromRGBA(rgba.data, rgba.width, rgba.height),
-    columns: order(lines),
+    columns: order(mergeOverlappingTileLines(lines)),
     smallText,
     seconds: {
       detect: detectSeconds,
@@ -117,6 +117,42 @@ function tileStarts(length) {
   const last = length - OCR_TILE_EDGE;
   if (starts[starts.length - 1] !== last) starts.push(last);
   return starts;
+}
+
+
+/**
+ * Remove duplicate detections produced in overlapping tiles. Only geometrically
+ * coincident boxes with equivalent OCR text are merged; nearby repeated labels
+ * remain separate observations.
+ * @param {Array<{ bbox: number[], text: string, conf: number }>} lines
+ */
+function mergeOverlappingTileLines(lines) {
+  const merged = [];
+  for (const candidate of lines) {
+    const text = candidate.text.normalize('NFKC').replace(/\\s+/gu, ' ').trim().toLocaleLowerCase();
+    const duplicateIndex = merged.findIndex(existing => {
+      const otherText = existing.text.normalize('NFKC').replace(/\\s+/gu, ' ').trim().toLocaleLowerCase();
+      if (text !== otherText && !text.includes(otherText) && !otherText.includes(text)) return false;
+      const a = candidate.bbox, b = existing.bbox;
+      const intersectionWidth = Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0]));
+      const intersectionHeight = Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+      const intersection = intersectionWidth * intersectionHeight;
+      const areaA = Math.max(0, a[2] - a[0]) * Math.max(0, a[3] - a[1]);
+      const areaB = Math.max(0, b[2] - b[0]) * Math.max(0, b[3] - b[1]);
+      const union = areaA + areaB - intersection;
+      return union > 0 && intersection / union >= 0.45;
+    });
+    if (duplicateIndex < 0) {
+      merged.push(candidate);
+      continue;
+    }
+    const existing = merged[duplicateIndex];
+    if (candidate.text.length > existing.text.length
+      || (candidate.text.length === existing.text.length && candidate.conf > existing.conf)) {
+      merged[duplicateIndex] = candidate;
+    }
+  }
+  return merged;
 }
 
 /**
