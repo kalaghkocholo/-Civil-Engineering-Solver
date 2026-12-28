@@ -57,7 +57,7 @@ export function extractEngineeringQuantityCandidates(text: string): EngineeringQ
     if (!rawNumber || !rawUnit) continue;
     const value = parseNumber(rawNumber);
     if (value === null) continue;
-    const unit = canonicalUnit(rawUnit), raw = match[0].trim();
+    const unit = canonicalUnit(rawUnit), raw = text.slice(match.index, match.index + match[0].length).trim();
     candidates.push({ value, unit, raw, normalized: String(value) + " " + unit });
     if (candidates.length >= 32) break;
   }
