@@ -110,7 +110,6 @@ export async function readPage(rgba, detector, reader, progress = () => {}) {
   return {
     width: rgba.width,
     height: rgba.height,
-    gray: grayFromRGBA(rgba.data, rgba.width, rgba.height),
     columns: order(mergeOverlappingTileLines(lines)),
     smallText,
     seconds: {
@@ -207,7 +206,6 @@ async function readPageSingle(rgba, detector, reader, progress = () => {}) {
   return {
     width: rgba.width,
     height: rgba.height,
-    gray,
     columns: order(lines),
     smallText,
     seconds: { detect: (t1 - t0) / 1000, read: (t2 - t1) / 1000 },
