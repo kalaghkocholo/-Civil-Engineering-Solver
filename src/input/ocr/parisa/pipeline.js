@@ -27,12 +27,121 @@ const SMALL_TEXT_PX = 14;
  * @param {import('./detector.js').Detector} detector @param {import('./reader.js').Reader} reader
  * @param {(stage: string) => void} [progress]
  */
+const OCR_TILE_EDGE = 1800;
+const OCR_TILE_OVERLAP = 256;
+
+/**
+ * Read a page. Large engineering sheets are split into overlapping bounded tiles so
+ * the detector sees small printed text at useful resolution without allocating a
+ * page-sized detector tensor. Tile coordinates are restored to the original raster.
+ * @param {{ width: number, height: number, data: Uint8ClampedArray }} rgba
+ * @param {import('./detector.js').Detector} detector @param {import('./reader.js').Reader} reader
+ * @param {(stage: string) => void} [progress]
+ */
 export async function readPage(rgba, detector, reader, progress = () => {}) {
+  if (rgba.width <= OCR_TILE_EDGE && rgba.height <= OCR_TILE_EDGE) {
+    return readPageSingle(rgba, detector, reader, progress);
+  }
+
+  const t0 = performance.now();
+  const xStarts = tileStarts(rgba.width);
+  const yStarts = tileStarts(rgba.height);
+  const lines = [];
+  let detectSeconds = 0;
+  let readSeconds = 0;
+  let smallText = false;
+  let tileIndex = 0;
+
+  for (const y of yStarts) {
+    for (const x of xStarts) {
+      const width = Math.min(OCR_TILE_EDGE, rgba.width - x);
+      const height = Math.min(OCR_TILE_EDGE, rgba.height - y);
+      const tile = cropRgba(rgba, x, y, width, height);
+      const page = await readPageSingle(tile, detector, reader, progress);
+      detectSeconds += page.seconds.detect;
+      readSeconds += page.seconds.read;
+      smallText ||= page.smallText;
+
+      for (const line of page.columns.flat()) {
+        const [x0, y0, x1, y1] = line.bbox;
+        // Discard detections cut by an internal tile edge. The neighbouring tile
+        // contains the full line because adjacent tiles overlap by 256 pixels.
+        if ((x > 0 && x0 < OCR_TILE_OVERLAP / 2)
+          || (y > 0 && y0 < OCR_TILE_OVERLAP / 2)
+          || (x + width < rgba.width && x1 > width - OCR_TILE_OVERLAP / 2)
+          || (y + height < rgba.height && y1 > height - OCR_TILE_OVERLAP / 2)) {
+          continue;
+        }
+        const offsetBox = (box) => [
+          box[0] + x, box[1] + y, box[2] + x, box[3] + y,
+        ];
+        lines.push({
+          ...line,
+          bbox: offsetBox(line.bbox),
+          words: line.words.map(word => ({ ...word, bbox: offsetBox(word.bbox) })),
+          box: tileIndex * 100_000 + line.box,
+        });
+      }
+      tileIndex++;
+    }
+  }
+
+  const heights = lines.map(line => line.bbox[3] - line.bbox[1]).sort((a, b) => a - b);
+  const medianHeight = heights.length
+    ? heights[Math.floor(heights.length / 2)]
+    : 0;
+  smallText ||= medianHeight > 0 && medianHeight < SMALL_TEXT_PX;
+  progress('complete');
+  return {
+    width: rgba.width,
+    height: rgba.height,
+    gray: grayFromRGBA(rgba.data, rgba.width, rgba.height),
+    columns: order(lines),
+    smallText,
+    seconds: {
+      detect: detectSeconds,
+      read: readSeconds,
+      total: (performance.now() - t0) / 1000,
+    },
+  };
+}
+
+/** @param {number} length */
+function tileStarts(length) {
+  if (length <= OCR_TILE_EDGE) return [0];
+  const step = OCR_TILE_EDGE - OCR_TILE_OVERLAP;
+  const starts = [];
+  for (let position = 0; position + OCR_TILE_EDGE < length; position += step) {
+    starts.push(position);
+  }
+  const last = length - OCR_TILE_EDGE;
+  if (starts[starts.length - 1] !== last) starts.push(last);
+  return starts;
+}
+
+/**
+ * Copy one bounded RGBA tile without retaining a second full-size image.
+ * @param {{ width: number, height: number, data: Uint8ClampedArray }} source
+ */
+function cropRgba(source, x, y, width, height) {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let row = 0; row < height; row++) {
+    const sourceStart = ((y + row) * source.width + x) * 4;
+    data.set(source.data.subarray(sourceStart, sourceStart + width * 4), row * width * 4);
+  }
+  return { width, height, data };
+}
+
+/**
+ * Original single-raster path. Kept intact for normal-sized images and reused per
+ * tile by the large-sheet path.
+ * @param {{ width: number, height: number, data: Uint8ClampedArray }} rgba
+ * @param {import('./detector.js').Detector} detector @param {import('./reader.js').Reader} reader
+ * @param {(stage: string) => void} [progress]
+ */
+async function readPageSingle(rgba, detector, reader, progress = () => {}) {
   const t0 = performance.now();
   const gray = grayFromRGBA(rgba.data, rgba.width, rgba.height);
-  // A grey page (R = G = B everywhere, as most scans and rendered PDFs are) is resized once, on one
-  // channel: Pillow resizes channels independently and L of a grey pixel is its value, so the
-  // detector sees the same numbers, and the enlarged page is the one the crops are cut from.
   const grey = isGrayRGBA(rgba.data);
   const [work, scale] = prepare(grey ? gray : rgbFromRGBA(rgba.data, rgba.width, rgba.height));
   progress('detect');
@@ -44,7 +153,14 @@ export async function readPage(rgba, detector, reader, progress = () => {}) {
   const t2 = performance.now();
   const heights = det.map((l) => (l.bbox[3] - l.bbox[1]) / scale).sort((a, b) => a - b);
   const smallText = heights.length > 0 && heights[Math.floor(heights.length / 2)] < SMALL_TEXT_PX;
-  return { width: rgba.width, height: rgba.height, gray, columns: order(lines), smallText, seconds: { detect: (t1 - t0) / 1000, read: (t2 - t1) / 1000 } };
+  return {
+    width: rgba.width,
+    height: rgba.height,
+    gray,
+    columns: order(lines),
+    smallText,
+    seconds: { detect: (t1 - t0) / 1000, read: (t2 - t1) / 1000 },
+  };
 }
 
 /** The image the detector sees and the factor it was scaled by (LineDetector.prepare). @param {Img} rgb RGB, or L for a grey page @returns {[Img, number]} */
