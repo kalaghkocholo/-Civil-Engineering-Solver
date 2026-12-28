@@ -45,10 +45,21 @@ export default function RecognitionReviewPanel({ source }: Props) {
   const [persistenceStatus, setPersistenceStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [dossierStatus, setDossierStatus] = useState("");
   const [dossierBusy, setDossierBusy] = useState(false);
+  const [selectedOcrAssetId, setSelectedOcrAssetId] = useState("");
+  const [ocrBusy, setOcrBusy] = useState(false);
+  const [ocrStatus, setOcrStatus] = useState("");
+  const ocrAbortRef = useRef<AbortController | null>(null);
+  const sourceRef = useRef(source);
+  sourceRef.current = source;
   const [semanticDrafts, setSemanticDrafts] = useState<Record<string, { meaning: string; factKind: string; factValue: string }>>({});
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
+    ocrAbortRef.current?.abort();
+    ocrAbortRef.current = null;
+    setOcrBusy(false);
+    setOcrStatus("");
+    setSelectedOcrAssetId(source.assets.find(asset => asset.mimeType.toLowerCase().startsWith("image/"))?.id ?? "");
     let active = true;
     setHydrated(false);
     setResult(null);
