@@ -49,12 +49,12 @@ export function recognizeWithParisaOcr(
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./parisa/worker.js", import.meta.url), { type: "module" });
     let settled = false;
-    let timeoutHandle: number | undefined;
+    let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
     const finish = (callback: () => void) => {
       if (settled) return;
       settled = true;
       options.signal?.removeEventListener("abort", abort);
-      if (timeoutHandle !== undefined) window.clearTimeout(timeoutHandle);
+      if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
       worker.terminate();
       callback();
     };
@@ -66,7 +66,7 @@ export function recognizeWithParisaOcr(
       finish(() => reject(new Error("مهلت اجرای OCR باید عددی مثبت باشد.")));
       return;
     }
-    timeoutHandle = window.setTimeout(() => {
+    timeoutHandle = setTimeout(() => {
       finish(() => reject(new Error("اجرای OCR بیش از پنج دقیقه طول کشید و برای جلوگیری از قفل‌شدن گوشی متوقف شد.")));
     }, timeoutMs);
     worker.onmessage = event => {
