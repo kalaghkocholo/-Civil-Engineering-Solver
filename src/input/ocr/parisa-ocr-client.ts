@@ -105,7 +105,13 @@ export function recognizeWithParisaOcr(
       finish(() => reject(new Error("پیام بازگشتی موتور OCR قابل خواندن نبود.")));
     };
 
-    const transferable = new Uint8ClampedArray(input.rgba).buffer;
+    // The raster is no longer needed by the caller after this one-shot job.
+    // Transfer its backing buffer directly when it is a standalone ImageData
+    // allocation; only make a bounded copy for sliced/shared views.
+    const transferable = input.rgba.byteOffset === 0
+      && input.rgba.byteLength === input.rgba.buffer.byteLength
+      ? input.rgba.buffer
+      : new Uint8ClampedArray(input.rgba).buffer;
     worker.postMessage({
       id: 1,
       type: "recognize",
