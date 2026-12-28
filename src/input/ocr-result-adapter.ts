@@ -1,8 +1,9 @@
 /**
  * Converts local OCR line detections into revision-bound Civil hypotheses.
  *
- * OCR output is treated only as text observation. Confidence is uncalibrated;
- * no line becomes a physical fact, support, load, unit, formula or solver input.
+ * OCR output remains raw text evidence. A separate conservative parser may add
+ * unit-bearing quantity candidates; these are uncalibrated, unconfirmed and
+ * never identify load/support/material meaning or become solver input.
  */
 import type { InputWorkspaceDocumentAny } from "./schema-v2";
 import { extractEngineeringQuantityCandidates } from "./engineering-quantity-candidates";
@@ -129,6 +130,7 @@ export function createRecognitionResultSetFromOcrLines(options: {
   }
   validateSourceFrame(options.source, options.sourceFrame);
   if (options.lines.length > 20_000) throw new Error("OCR output exceeds the maximum line count.");
+  let quantityCandidateCount = 0;
   const hypotheses = options.lines.flatMap((line, index) => {
     if (!nonEmpty(line.text) || !Number.isFinite(line.score) || line.score < 0 || line.score > 1) {
       throw new Error(`OCR line ${index} has invalid text or confidence.`);
@@ -151,7 +153,12 @@ export function createRecognitionResultSetFromOcrLines(options: {
       evidence,
       createdAt: options.createdAt,
     };
-    const quantityHypotheses = extractEngineeringQuantityCandidates(line.text).map((candidate, quantityIndex) => ({
+    const remainingQuantitySlots = Math.max(0, 2_000 - quantityCandidateCount);
+    const quantityCandidates = remainingQuantitySlots > 0
+      ? extractEngineeringQuantityCandidates(line.text).slice(0, remainingQuantitySlots)
+      : [];
+    quantityCandidateCount += quantityCandidates.length;
+    const quantityHypotheses = quantityCandidates.map((candidate, quantityIndex) => ({
       id: `ocrq:${options.id}:${index + 1}:${quantityIndex + 1}`,
       kind: "number" as const,
       value: { kind: "number" as const, value: candidate.value, unit: candidate.unit },
