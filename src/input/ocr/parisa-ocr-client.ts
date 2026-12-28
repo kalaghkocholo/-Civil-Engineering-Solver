@@ -2,6 +2,8 @@ export type ParisaOcrProgress = {
   stage: string;
   progress?: number;
   asset?: string;
+  currentTile?: number;
+  totalTiles?: number;
 };
 
 export type ParisaOcrOutput = {
@@ -76,6 +78,8 @@ export function recognizeWithParisaOcr(
         stage?: string;
         progress?: number;
         asset?: string;
+        currentTile?: number;
+        totalTiles?: number;
         result?: ParisaOcrOutput;
         message?: string;
       };
@@ -85,6 +89,8 @@ export function recognizeWithParisaOcr(
           stage: typeof message.stage === "string" ? message.stage : "processing",
           ...(typeof message.progress === "number" ? { progress: message.progress } : {}),
           ...(typeof message.asset === "string" ? { asset: message.asset } : {}),
+          ...(Number.isSafeInteger(message.currentTile) ? { currentTile: message.currentTile } : {}),
+          ...(Number.isSafeInteger(message.totalTiles) ? { totalTiles: message.totalTiles } : {}),
         });
       } else if (message.type === "result" && message.result) {
         finish(() => resolve(message.result as ParisaOcrOutput));
