@@ -86,7 +86,10 @@ export default function RecognitionReviewPanel({ source }: Props) {
       if (active) setHydrated(true);
     });
 
-    return () => { active = false; };
+    return () => {
+      active = false;
+      ocrAbortRef.current?.abort();
+    };
   }, [source]);
 
   useEffect(() => {
@@ -133,6 +136,10 @@ export default function RecognitionReviewPanel({ source }: Props) {
     try {
       if (!("serviceWorker" in navigator)) {
         throw new Error("این مرورگر برای ذخیرهٔ آفلاین مدل OCR از Service Worker پشتیبانی نمی‌کند.");
+      }
+      const registration = await navigator.serviceWorker.getRegistration();
+      if (!registration) {
+        throw new Error("حافظهٔ آفلاین OCR در نسخهٔ توسعه فعال نیست؛ از نسخهٔ نصب‌شده یا نسخهٔ منتشرشده استفاده کنید.");
       }
       await navigator.serviceWorker.ready;
       if (!navigator.serviceWorker.controller) {
