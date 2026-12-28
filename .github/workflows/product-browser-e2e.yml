@@ -12,6 +12,8 @@ on:
       - "scripts/e2e/storage-v2-transaction.html"
       - "scripts/e2e/storage-v2-transaction.ts"
       - "scripts/e2e/storage-v2-transaction.mjs"
+      - "scripts/e2e/analysis-dossier-storage.*"
+      - "src/engineering/**"
       - "src/input/**"
       - "src/App.tsx"
       - "src/PlaneStressWorkspace.tsx"
@@ -132,6 +134,12 @@ jobs:
         env:
           STORAGE_V2_TEST_URL: http://127.0.0.1:4175/scripts/e2e/storage-v2-transaction.html
         run: node scripts/e2e/storage-v2-transaction.mjs
+      - name: Run Analysis Dossier IndexedDB browser checks
+        if: always() && steps.v2_server.outcome == 'success'
+        timeout-minutes: 5
+        env:
+          ANALYSIS_DOSSIER_TEST_URL: http://127.0.0.1:4175/scripts/e2e/analysis-dossier-storage.html
+        run: node scripts/e2e/analysis-dossier-storage.mjs
       - name: Upload browser evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
