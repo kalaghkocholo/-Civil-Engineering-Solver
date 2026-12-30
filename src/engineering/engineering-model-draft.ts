@@ -106,11 +106,13 @@ function collectChanges(
   const keys = [...new Set([...Object.keys(before ?? {}), ...Object.keys(after)])].sort();
   for (const key of keys) {
     // Revision identity and lifecycle status are metadata, not engineering edits.
-    if (key === "revision" || key === "status") continue;
+    if (key === "format" || key === "schemaVersion" || key === "id" || key === "revision" || key === "status") continue;
     const beforePresent = !!before && Object.prototype.hasOwnProperty.call(before, key);
     const afterPresent = Object.prototype.hasOwnProperty.call(after, key);
     const left = beforePresent ? before![key] : undefined;
     const right = afterPresent ? after[key] : undefined;
+    // Empty collections do not represent an engineering change and have no source value to cite.
+    if (!beforePresent && Array.isArray(right) && right.length === 0) continue;
     if (stableValue(left) === stableValue(right) && beforePresent === afterPresent) continue;
     const path = key;
     const evidenceIds = [...new Set(evidenceByPath[path] ?? [])].sort();

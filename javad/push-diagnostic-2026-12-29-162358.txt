@@ -1,0 +1,36 @@
+===== CIVIL PUSH DIAGNOSTIC =====
+2026-12-29T16:23:58+00:00
+
+===== WORKSPACE =====
+/workspaces/Civil-Main
+
+===== CURRENT BRANCH =====
+main
+
+===== WORKING TREE STATUS =====
+## main...origin/main [ahead 3]
+?? javad/civil-push-diagnostic.sh
+?? javad/github-push-permission-diagnostic-2026-12-28.md
+?? javad/jadid.md
+?? javad/jadid1.md
+?? javad/push-diagnostic-2026-12-29-162358.txt
+
+===== REMOTES (credentials hidden) =====
+Remote: origin
+https://github.com/kalaghkocholo/-Civil-Engineering-Solver.git
+Push URL(s):
+https://github.com/kalaghkocholo/-Civil-Engineering-Solver.git
+
+
+===== AUTHENTICATED GITHUB ACCOUNT =====
+jsakhaei61
+
+===== TARGET REPOSITORY PERMISSIONS =====
+{"admin":false,"maintain":false,"pull":true,"push":true,"triage":true}
+
+===== TEST EACH REMOTE READ ACCESS (no changes) =====
+Remote: origin
+  ls-remote: OK (repository reachable)
+
+===== END =====
+This report contains no GitHub token or password.

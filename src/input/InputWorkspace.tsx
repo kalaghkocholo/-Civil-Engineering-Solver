@@ -42,6 +42,7 @@ import "./input-workspace.css";
 import StorageStatusPanel from "./StorageStatusPanel";
 import CivilChatPanel from "../ai/CivilChatPanel";
 import AnalysisDossierPanel from "../engineering/AnalysisDossierPanel";
+import TextEngineeringDraftPanel from "../engineering/TextEngineeringDraftPanel";
 import { getTextDirection } from "./text-direction";
 import { estimateInputLatexBounds, InputLatexPreview, InputLatexSvgText } from "./latex-render";
 import { getRenderedStrokePoints, simplifyStrokeForRendering } from "./stroke-render";
@@ -3131,6 +3132,8 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady, onCanvasA
       {document && loadStatus === "ready" && (
         <RecognitionReviewPanel key={document.metadata.id + ":" + document.revision.id} source={document} />
       )}
+
+      <TextEngineeringDraftPanel />
 
       <section className="input-toolbar" aria-label="ابزارهای صفحه ترسیم">
         <div className="input-tool-group">
