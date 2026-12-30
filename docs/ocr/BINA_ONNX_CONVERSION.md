@@ -1,6 +1,6 @@
 # Bina 0.2 Rizeh → ONNX: controlled conversion
 
-Status: conversion utility added; **no ONNX model is qualified or shipped yet**.
+Status: conversion utility implemented; **no ONNX model is qualified or shipped yet**.
 
 ## Pinned upstream
 
@@ -43,3 +43,15 @@ For numeric Paddle-vs-ONNX graph parity, add `--compare-paddle`. The script uses
 Civil's recognition result contract already keeps OCR text as proposed evidence, maps line polygons back to an exact image/PDF source, marks confidence as uncalibrated, and supports user review. The existing local worker and offline package are ParisaOCR-specific. Bina remains `research`; no Bina worker, model cache entry, detector route, or browser runtime is claimed until ONNX Runtime Web/WASM, memory, speed, and iOS Safari behavior have been measured. Bina is a line recognizer and must not be represented as a full-page detector.
 
 No model binary is committed by this change. Do not change ParisaOCR or route status based on conversion alone.
+
+## Evidence-based status
+
+| Capability | Status | Evidence / remaining gate |
+|---|---|---|
+| Pinned model source and license | Validated | The [Hugging Face model card](https://huggingface.co/Reza2kn/Bina-0.2-Rizeh/tree/4e8cf8806c08442276dcb5ed4a112329945a9bbe) declares Apache-2.0 and identifies the PP-OCRv6 medium CTC recognizer. Keep the model's license and third-party notices with any converted artifact. |
+| Conversion utility and contract checks | Tested | `scripts/ocr/test_convert_bina_to_onnx.py` checks YAML input shape extraction and rejects missing or invalid dimensions. |
+| ONNX export, graph validation, numeric parity | Planned | The model snapshot and Paddle, Paddle2ONNX, ONNX, and ONNX Runtime packages must be available; no output from these steps is claimed yet. |
+| Civil browser engine, offline package, mobile behavior | Planned | No Bina Web Worker or ONNX Runtime Web bundle is registered. The existing Bina route remains `research`. |
+| Formula recognition | Planned | No formula model is selected or connected. |
+
+The upstream release also describes a page detector and page-level Paddle pipeline. That does not establish that the pinned Civil conversion utility exports those components or that they work in Civil's browser runtime. Any integration must verify the exact pinned files, detector preprocessing, logical RTL output, layout, mobile resource use, and redistribution notices before changing route status.

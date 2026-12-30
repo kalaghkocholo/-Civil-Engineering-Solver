@@ -61,7 +61,9 @@ describe("OCR result adapter", () => {
 
     expect(result.workspaceId).toBe(source.metadata.id);
     expect(result.inputRevisionId).toBe(source.revision.id);
-    expect(result.hypotheses).toHaveLength(1);
+    // Raw OCR and its explicit unit-bearing quantity are independent review
+    // hypotheses. Neither is solver input.
+    expect(result.hypotheses).toHaveLength(2);
     expect(result.hypotheses[0]).toMatchObject({
       kind: "text",
       value: { kind: "text", text: "بار 20 kN" },
@@ -70,6 +72,19 @@ describe("OCR result adapter", () => {
       reviewState: "proposed",
     });
     expect(result.hypotheses[0].semanticAssessment).toBeUndefined();
+    expect(result.hypotheses[1]).toMatchObject({
+      kind: "number",
+      value: { kind: "number", value: 20, unit: "kN" },
+      confidence: 0.91,
+      confidenceCalibration: "uncalibrated",
+      reviewState: "proposed",
+      semanticAssessment: {
+        state: "candidate",
+        engineeringFactKind: "quantity-observation",
+        engineeringFactValue: "20 kN",
+      },
+    });
+    expect(result.hypotheses[1].evidence).toEqual(result.hypotheses[0].evidence);
     expect(result.hypotheses[0].evidence[0]).toMatchObject({
       kind: "asset-region",
       assetId: "asset-ocr",
