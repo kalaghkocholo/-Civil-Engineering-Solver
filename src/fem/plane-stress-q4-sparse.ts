@@ -45,6 +45,41 @@ export type SparsePlaneStressQ4Result = PlaneStressQ4Result & {
 };
 type SparseRows = Map<number, number>[];
 
+/**
+ * Compile the reduced sparse matrix once into compact row storage for PCG.
+ * Reiterating thousands of Map entries through allocating callbacks on every
+ * Krylov step dominated the 50:1 study's largest cantilever solves.
+ */
+function createSparseMatrixVectorProduct(rows: SparseRows): (vector: number[]) => number[] {
+  const rowOffsets = new Uint32Array(rows.length + 1);
+  let nonzeroCount = 0;
+  for (let row = 0; row < rows.length; row++) {
+    nonzeroCount += rows[row].size;
+    rowOffsets[row + 1] = nonzeroCount;
+  }
+  const columns = new Uint32Array(nonzeroCount);
+  const values = new Float64Array(nonzeroCount);
+  let offset = 0;
+  for (const row of rows) {
+    for (const [column, value] of row) {
+      columns[offset] = column;
+      values[offset] = value;
+      offset++;
+    }
+  }
+  return vector => {
+    const product = Array(rows.length).fill(0) as number[];
+    for (let row = 0; row < rows.length; row++) {
+      let value = 0;
+      for (let entry = rowOffsets[row]; entry < rowOffsets[row + 1]; entry++) {
+        value += values[entry] * vector[columns[entry]];
+      }
+      product[row] = value;
+    }
+    return product;
+  };
+}
+
 type Q4TransformTerm = { index: number; weight: number };
 type Q4MpcTransformation = {
   independentDofs: number[];
@@ -607,11 +642,7 @@ function prepareSparseQ4System(
   });
 
   const diagonal = reducedRows.map((row, index) => row.get(index) ?? 0);
-  const multiply = (vector: number[]) => reducedRows.map(row => {
-    let value = 0;
-    for (const [column, coefficient] of row) value += coefficient * vector[column];
-    return value;
-  });
+  const multiply = createSparseMatrixVectorProduct(reducedRows);
   const requestedPreconditioner = options.preconditioner ?? "auto";
   if (requestedPreconditioner !== "auto" && requestedPreconditioner !== "jacobi"
     && requestedPreconditioner !== "ichol0") {
