@@ -15,3 +15,11 @@ export function isCanvasChatRevisionCurrent(
 export function canSendCivilAIMessage(providerConfigured: boolean, remoteProcessingApproved: boolean): boolean {
   return providerConfigured && remoteProcessingApproved;
 }
+
+/** Source-derived turns leave conversation history unless source transmission is currently approved. */
+export function filterCivilChatHistory<T extends { readonly sourceContextIncluded?: boolean }>(
+  messages: readonly T[],
+  selectedSourceTransmissionApproved: boolean,
+): T[] {
+  return messages.filter(message => selectedSourceTransmissionApproved || !message.sourceContextIncluded);
+}

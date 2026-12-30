@@ -17,10 +17,11 @@ describe("Civil chat UI rendering", () => {
     const html = renderToStaticMarkup(createElement(CivilChatPanel, { controller: null }));
     expect(html).toContain('dir="rtl" lang="fa"');
     expect(html).toContain('role="status"');
-    expect(html).toContain("Not configured");
+    expect(html).toContain("Consent required");
     expect(html).toContain('aria-live="polite"');
     expect(html).toContain("Provider availability is reported clearly.");
-    expect(html).toContain("No message-bearing request is sent");
+    expect(html).toContain("I consent to remote processing of this conversation");
+    expect(html).toContain("Also send summaries of current canvas text");
     expect(html).toContain('id="civil-chat-input" dir="auto"');
     expect(html).toContain("disabled=\"\"");
   });

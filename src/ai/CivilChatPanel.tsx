@@ -1,17 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Send, Square } from "lucide-react";
 import type { InputWorkspaceCanvasAIController } from "../input/InputWorkspace";
-import { canSendCivilAIMessage, isCanvasChatRevisionCurrent } from "./canvas-chat-session";
+import { filterCivilChatHistory, isCanvasChatRevisionCurrent } from "./canvas-chat-session";
 import "./civil-chat.css";
 
-export type ChatMessage = { role: "user" | "assistant"; content: string; workspaceId: string; revisionId: string };
+export type ChatMessage = { role: "user" | "assistant"; content: string; workspaceId: string; revisionId: string; sourceContextIncluded?: boolean };
 export type CivilChatState = "idle" | "loading" | "cancelled" | "error" | "unavailable";
 type GatewayError = { ok?: false; error?: { code?: string; message?: string } };
 const MAX_MESSAGE_LENGTH = 12_000;
-// Phase B1 has no configured provider or consent UI. Keep both gates closed.
-const PROVIDER_CONFIGURED = false;
-const REMOTE_PROCESSING_APPROVED = false;
-const LOCAL_ONLY_NOTICE = "پیام شما فقط در همین نشست مرورگر می‌ماند. چون ارائه‌دهنده و رضایت صریح پردازش راه‌دور فعال نیست، هیچ درخواست دارای متن به سرور ارسال نمی‌شود. / Your message stays in this browser session. No message-bearing request is sent because no provider or explicit remote-processing consent is enabled.";
+const LOCAL_ONLY_NOTICE = "برای ارسال پیام، رضایت پردازش راه‌دور را فعال کنید. متن بوم فقط با رضایت جداگانه فرستاده می‌شود. / Enable remote processing consent to send a message. Canvas text is sent only with separate consent.";
 
 function storageKey(workspaceId: string, revisionId: string) {
   return `civil-ai-chat:v1:${encodeURIComponent(workspaceId)}:${encodeURIComponent(revisionId)}`;
@@ -27,6 +24,8 @@ export default function CivilChatPanel({ controller }: { controller: InputWorksp
   const [state, setState] = useState<CivilChatState>("unavailable");
   const [notice, setNotice] = useState(LOCAL_ONLY_NOTICE);
   const [error, setError] = useState("");
+  const [remoteConsent, setRemoteConsent] = useState(false);
+  const [sourceConsent, setSourceConsent] = useState(false);
   const activeMessages = messages.filter(item => item.workspaceId === workspaceId && item.revisionId === revisionId);
   const activeKey = useRef<string | null>(null);
   const request = useRef<AbortController | null>(null);
@@ -39,6 +38,8 @@ export default function CivilChatPanel({ controller }: { controller: InputWorksp
       setDraft("");
       setError("");
       setNotice(LOCAL_ONLY_NOTICE);
+      setRemoteConsent(false);
+      setSourceConsent(false);
       setState("unavailable");
       if (!key) { setMessages([]); return; }
       try {
@@ -63,9 +64,9 @@ export default function CivilChatPanel({ controller }: { controller: InputWorksp
     event.preventDefault();
     const message = draft.trim();
     if (!message || message.length > MAX_MESSAGE_LENGTH || state === "loading" || !controller || !key || !workspaceId || !revisionId) return;
-    if (!canSendCivilAIMessage(PROVIDER_CONFIGURED, REMOTE_PROCESSING_APPROVED)) {
+    if (!remoteConsent) {
       setState("unavailable");
-      setNotice(LOCAL_ONLY_NOTICE);
+      setNotice("رضایت صریح پردازش راه‌دور لازم است؛ هیچ داده‌ای ارسال نشد. / Explicit remote-processing consent is required; no data was sent.");
       return;
     }
     if (!isCanvasChatRevisionCurrent(controller, workspaceId, revisionId)) {
@@ -73,7 +74,7 @@ export default function CivilChatPanel({ controller }: { controller: InputWorksp
       setNotice("بوم تغییر کرده است؛ گفتگوی تازه‌ای برای نسخهٔ جاری آغاز کنید. / The canvas changed; start a new conversation for its current revision.");
       return;
     }
-    const next = [...activeMessages, { role: "user" as const, content: message, workspaceId, revisionId }];
+    const next = [...activeMessages, { role: "user" as const, content: message, workspaceId, revisionId, sourceContextIncluded: sourceConsent }];
     saveMessages(next);
     setDraft("");
     setError("");
@@ -82,10 +83,20 @@ export default function CivilChatPanel({ controller }: { controller: InputWorksp
     const aborter = new AbortController();
     request.current = aborter;
     try {
+      const snapshot = controller.getSnapshot();
+      const sourceEvidence = sourceConsent && snapshot
+        ? snapshot.document.items.flatMap(item => item.kind === "text" && item.text.trim()
+          ? [{ id: `input:${item.id}`, kind: "source-text", summary: item.text.replace(/\s+/g, " ").trim().slice(0, 1_200) }]
+          : []).slice(0, 100)
+        : [];
+      const conversation = filterCivilChatHistory(activeMessages, sourceConsent)
+        .slice(-20).map(item => ({ role: item.role, content: item.content }));
       const response = await fetch("/api/civil-ai", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message, consent: { remoteProcessingApproved: false, selectedSourceTransmissionApproved: false } }),
+        body: JSON.stringify({ message, conversation,
+          ...(sourceConsent && snapshot ? { sourceContext: { workspaceId, revisionId, evidence: sourceEvidence } } : {}),
+          consent: { remoteProcessingApproved: remoteConsent, selectedSourceTransmissionApproved: sourceConsent } }),
         signal: aborter.signal,
       });
       const payload = await response.json() as GatewayError & { status?: string; response?: unknown };
@@ -96,7 +107,7 @@ export default function CivilChatPanel({ controller }: { controller: InputWorksp
       }
       if (payload.error?.code === "provider_not_configured") {
         setState("unavailable");
-        setNotice("هیچ ارائه‌دهندهٔ هوش مصنوعی پیکربندی نشده است. پیام شما فقط برای بررسی وضعیت به درگاه هم‌مبدأ فرستاده شد و پردازش هوش مصنوعی انجام نشد. / No AI provider is configured. Your message was sent only to the same-origin status gateway; no AI processing occurred.");
+        setNotice("ارائه‌دهندهٔ هوش مصنوعی در سرور پیکربندی نشده است. / No AI provider is configured on the server.");
         return;
       }
       if (!response.ok || payload.status !== "completed") throw new Error(payload.error?.message || "Civil AI request failed.");
@@ -104,7 +115,7 @@ export default function CivilChatPanel({ controller }: { controller: InputWorksp
         : payload.response && typeof payload.response === "object" && "answer" in payload.response
           && typeof payload.response.answer === "string" ? payload.response.answer : "";
       if (!answer) throw new Error("The gateway returned no assistant response.");
-      saveMessages([...next, { role: "assistant", content: answer, workspaceId, revisionId }]);
+      saveMessages([...next, { role: "assistant", content: answer, workspaceId, revisionId, sourceContextIncluded: sourceConsent }]);
       setState("idle");
     } catch (cause) {
       if (aborter.signal.aborted) { setState("cancelled"); return; }
@@ -125,19 +136,23 @@ export default function CivilChatPanel({ controller }: { controller: InputWorksp
     <div className="civil-chat-heading">
       <div><span className="civil-chat-eyebrow">دستیار Civil / CIVIL ASSISTANT</span><h2 id="civil-chat-title">گفتگو با دستیار مهندسی</h2></div>
       <span className={`civil-chat-status ${state === "unavailable" ? "is-unavailable" : ""}`} role="status">
-        {state === "unavailable" ? "ارائه‌دهنده تنظیم نشده / Not configured" : state === "loading" ? "در حال بررسی / Checking" : "محلی و امن / Local gateway"}
+        {state === "unavailable" ? "رضایت لازم / Consent required" : state === "loading" ? "در حال پاسخ / Waiting for provider" : "درگاه هم‌مبدأ / Same-origin gateway"}
       </span>
     </div>
-    <p className="civil-chat-privacy">در این مرحله مدل هوش مصنوعی و رضایت پردازش راه‌دور فعال نیستند. متن پیام، فایل، تصویر، ترسیم و اطلاعات پروژه از دستگاه خارج نمی‌شوند؛ پاسخ ساختگی تولید نخواهد شد. / No AI model or remote-processing consent is enabled. Message text, files, drawings and project data stay on this device; no answer is simulated.</p>
+    <p className="civil-chat-privacy">پیام فقط پس از رضایت شما به ارائه‌دهندهٔ تنظیم‌شده در سرور می‌رود. فایل، تصویر، مختصات stroke یا بایت منبع ارسال نمی‌شود. / Your message is sent only after consent to the server-configured provider. Files, images, stroke coordinates and source bytes are never sent.</p>
     <CivilChatTranscript messages={activeMessages} state={state} notice={notice} error={error} />
     <form className="civil-chat-form" onSubmit={send}>
       <label htmlFor="civil-chat-input">پیام شما / Your message</label>
+      <label className="civil-chat-consent"><input type="checkbox" checked={remoteConsent} onChange={event => setRemoteConsent(event.target.checked)} />
+        پردازش این گفتگو توسط ارائه‌دهندهٔ راه‌دور را می‌پذیرم / I consent to remote processing of this conversation</label>
+      <label className="civil-chat-consent"><input type="checkbox" checked={sourceConsent} onChange={event => setSourceConsent(event.target.checked)} />
+        خلاصهٔ متن‌های بوم فعلی را نیز ارسال کن / Also send summaries of current canvas text</label>
       <textarea id="civil-chat-input" dir="auto" style={{ unicodeBidi: "plaintext" }} value={draft} maxLength={MAX_MESSAGE_LENGTH}
         onChange={event => setDraft(event.target.value)} placeholder="پرسش را به فارسی یا انگلیسی بنویسید… / Ask in Persian or English…"
         aria-describedby="civil-chat-count" disabled={!controller || state === "loading"} />
       <div className="civil-chat-actions"><span id="civil-chat-count">{draft.length.toLocaleString()} / {MAX_MESSAGE_LENGTH.toLocaleString()}</span>
         {state === "loading" ? <button type="button" onClick={cancel}><Square size={15} /> لغو / Cancel</button>
-          : <button type="submit" disabled={!draft.trim() || !controller || draft.length > MAX_MESSAGE_LENGTH || !canSendCivilAIMessage(PROVIDER_CONFIGURED, REMOTE_PROCESSING_APPROVED)}><Send size={15} /> ارسال / Send</button>}
+          : <button type="submit" disabled={!draft.trim() || !controller || draft.length > MAX_MESSAGE_LENGTH}><Send size={15} /> ارسال / Send</button>}
       </div>
     </form>
   </section>;

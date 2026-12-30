@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canSendCivilAIMessage, isCanvasChatRevisionCurrent } from "./canvas-chat-session";
+import { canSendCivilAIMessage, filterCivilChatHistory, isCanvasChatRevisionCurrent } from "./canvas-chat-session";
 import type { InputWorkspaceCanvasAIController } from "../input/InputWorkspace";
 
 function controllerFor(workspaceId: string, revisionId: string) {
@@ -38,5 +38,14 @@ describe("Civil AI message transmission gate", () => {
     expect(canSendCivilAIMessage(false, true)).toBe(false);
     expect(canSendCivilAIMessage(true, false)).toBe(false);
     expect(canSendCivilAIMessage(true, true)).toBe(true);
+  });
+
+  it("drops prior source-derived turns when selected-source consent is off", () => {
+    const messages = [
+      { role: "user", content: "plain question" },
+      { role: "assistant", content: "canvas-aware answer", sourceContextIncluded: true },
+    ];
+    expect(filterCivilChatHistory(messages, false)).toEqual([messages[0]]);
+    expect(filterCivilChatHistory(messages, true)).toEqual(messages);
   });
 });
