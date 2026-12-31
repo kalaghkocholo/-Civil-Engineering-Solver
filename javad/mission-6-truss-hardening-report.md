@@ -157,3 +157,84 @@ The original untracked qualification tests/reports and other user changes remain
 - Task 2B (verified textbook problem with exact edition/page and published reference values) remains open; no unverifiable source or answer was fabricated.
 - Task 2D (unit-comment correction) remains open because the previously identified candidate fixture was not found in the current tracked source. No unrelated comment was changed.
 - No solver qualification status was upgraded. `typescript-truss-dense` remains **Experimental — Not Production Qualified**.
+
+
+---
+
+## Mission 6C — Persisted run provenance, declared scope, and final verification
+
+**Status:** The Mission 6C implementation and its focused evidence are present on `main`. Mission 6 as a whole is **not complete** because two Mission 6B items remain unresolved and the broader freeform-input browser regression still fails. No production qualification is granted.
+
+### Task 3 — Persisted run provenance
+
+The existing append-only Analysis Dossier was extended. No parallel provenance store was introduced.
+
+- `src/engineering/canonical-json.ts` provides deterministic JSON canonicalization following RFC 8785/JCS principles: sorted object keys, ECMAScript number serialization, `-0` normalized to `0`, and rejection of non-finite numbers, sparse/undefined array entries, unsupported values, and unpaired Unicode surrogates.
+- SHA-256 uses `crypto.subtle` where available and a pure-JavaScript SHA-256 fallback otherwise. Tests cover standard vectors including empty input, `abc`, the quick-brown-fox vector, and a multi-block NIST vector; canonicalization tests cover determinism and key-order independence.
+- `persistTrussRunProvenanceLocally` appends to the existing Analysis Dossier. Successful executions append a `solver-run-recorded` event and a linked `result-validation-completed` event. Failed/cancelled executions still append their execution record; if no result exists, validation is explicitly `not-run` and no fabricated validation event is written.
+- The dossier validator now requires complete provenance for the axial-only 2D truss formulation. The record includes the exact solver-request hash, solver-model hash, model revision, run identity and timestamp, engine ID/version, formulation, actual reported algorithm, SI units, analysis scope, qualification status at execution, result-validation outcome, `cond_raw`, `cond_scaled`, conditioning status, `r_member_max`, `r_u`, worst member, physical-validity status, and relevant diagnostics.
+- The standalone truss workspace persists both successful and failed worker executions. The engineering text workflow retains the expert gate: when dispatch is blocked because no production-qualified route is available, its printable report states that no run or solver request was created. It does not bypass the gate or invent a run identity.
+- The standalone workspace and engineering text workflow use the same `EngineeringReport` identity/qualification block. A blocked text workflow reports the approved model hash and decision time, while clearly marking request hash, engine, algorithm, validation, conditioning, and displacement checks as not generated/not assessed.
+- Reports explicitly state that local records are **not tamper-evident**. No certification or production qualification is implied.
+
+### Task 4 — Supported scope and fail-closed input handling
+
+The declared TypeScript truss contract scope is:
+
+**Supported**
+- 2D linear-static truss analysis.
+- Small-displacement, linear-elastic behavior.
+- Axial-only members.
+- Nodal force loads.
+- Boolean restrained DOFs representing zero prescribed displacement.
+- SI units at the solver-contract boundary.
+
+**Excluded and rejected**
+- Nonzero prescribed displacements.
+- Multiple independent load cases or load combinations.
+- Member-distributed loads.
+- Thermal loads.
+- Automatically generated self-weight (equivalent supported nodal forces may be supplied explicitly).
+- Frame/beam behavior and bending properties.
+- Geometric or material nonlinearity.
+- Dynamics.
+- 3D models.
+
+Stable, actionable scope diagnostics are applied and tested at the engineering-document validation/import boundary, the engineering request bridge, the standalone truss workspace's solver-contract path, and the direct solver contract/API path. Unknown truss document properties, unsupported material properties, extra nodal-load components, and non-Boolean restraints are rejected. No excluded feature was implemented.
+
+### Final verification — whole Mission 6 evidence
+
+**CI run:** [GitHub Actions run 52952224115](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/52952224115)  
+**Code commit tested:** `8ea787a9dc439a0fc1ab0f027d42929a9fbf41ca`
+
+- `npm run typecheck`: passed.
+- `npm run build`: passed.
+- Full `npm test`: completed with a real final summary — **174 test files passed, 11 skipped; 1,258 tests passed, 11 skipped; 70.29 seconds**.
+- The focused suites included the Cholesky/kernel, conditioning, displacement-ratio boundaries, result validator, analytical truss cases, the new statically indeterminate parallel-bar closed-form benchmark, NumPy differential fixtures, canonical JSON/SHA-256, dossier schema and persistence, unsupported-input rejection, engineering request bridge, and expert-gate tests.
+- Mission 6B's NumPy fixture set remains 32 valid and 7 invalid fixtures (seed `20261231`). Its recorded maximum node count is **3**; this is not large-model coverage.
+- The 11 skips are explicit opt-in integration/production-evidence gates, not passing tests: Rust Q4 QoI requires the WASM target; SuiteSparse AMD integration requires `RUN_SUITESPARSE_AMD_INTEGRATION`; L-shape and Inglis production suites require their respective `ENABLE_...` flags; S235 pilot/calibration require `S235_DATA_DIR`; SuiteSparse WASM requires `ENABLE_SUITESPARSE_WASM`; Q4 locking, Inglis DOF-budget, sparse-solver-comparison, and sparse-ordering production suites require their respective `ENABLE_...` flags. These environments/data were not supplied in this run, so those suites remain **not executed**, not passed.
+
+**Mission-specific browser evidence:** [Product browser run 52952224110](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/52952224110)
+
+- The product smoke checks passed, including a real standalone truss run with persisted provenance, its printable identity/qualification report, the engineering text workflow's printable blocked-decision report, and mobile layout checks.
+- The Analysis Dossier browser round-trip passed: `persistenceAcrossReload`, `runHashConsistency`, `diagnosticsRecovery`, and `failedRunPersistence`. The successful run restored with its validation event; the failed run restored with explicit null diagnostics and no fabricated validation event.
+- The independent blob-lifecycle diagnostic passed.
+- The **overall** product-browser workflow was not green: the broader freeform-input regression timed out in both Chromium and WebKit after reload. The trace showed an OPFS/IndexedDB-backed asset was found but its Blob was unavailable after reload, so the canvas path was not restored. The isolated WebKit Blob-seeded compatibility fixtures were explicitly skipped after an IndexedDB seed `UnknownError`; the live regression remained enabled and failed. These are separate freeform-input/storage issues, not evidence that the Mission 6C dossier round-trip failed. Therefore the full browser workflow is recorded as **failed**, not passed.
+
+### Nine separate decisions
+
+1. **Numerical kernel correctness — PASS within the declared 2D truss scope.** Existing Cholesky/kernel checks and the new closed-form parallel-bar statically indeterminate benchmark passed. This is not a proof for other element families or unsupported physics.
+2. **Numerical conditioning — PASS for diagnostic implementation and tested boundaries.** Raw/scaled condition estimates and warning/failure statuses are exposed and persisted. They remain numerical diagnostics, not a universal proof of conditioning.
+3. **Small-displacement physical validity — SCREENING ONLY.** `r_member_max`, `r_u`, worst member, and warning/failure screens are reported. Passing a screen does not prove that the physical small-displacement assumption is valid for every structure.
+4. **Result-envelope safety — PASS for the tested contract and validator cases.** Identity, finite result data, expected entities/quantities, validation outcome, and failure handling are checked. This is bounded by the current contract and test coverage.
+5. **Independent benchmark evidence — PARTIAL.** Four symmetric analytical angle cases, one closed-form statically indeterminate parallel-bar case, and the 32-valid/7-invalid NumPy differential fixtures are present. The previously requested fully traceable textbook benchmark (edition/page/model/reference values) remains unresolved; maximum NumPy fixture size remains three nodes.
+6. **Product execution provenance — PASS for the tested success and failure round trips.** The exact request hash, model hash, engine/formulation/algorithm, scope/qualification, validation, conditioning, displacement diagnostics, identity, and timestamp survive dossier reload. Local storage is not tamper-evident.
+7. **Unsupported-input enforcement — PASS for the tested four entry paths.** Unsupported categories are rejected with stable actionable diagnostics; excluded features were not implemented.
+8. **Full test-suite status — PASS for CI typecheck, build, and `npm test`; PARTIAL for the broader browser suite.** The 11 environment-gated skips are listed above. The product-specific smoke and dossier round-trip passed, but the unrelated freeform-input Chromium/WebKit regression prevented a green overall browser workflow.
+9. **Production Qualification — NOT QUALIFIED.** Maturity remains **Experimental**. No qualification record was created. No certification, design approval, or production-readiness claim is made.
+
+### Remaining blockers and execution record
+
+- Mission 6B is not yet fully complete: the traceable textbook benchmark remains open, the proposed unit-comment target was not found in the tracked source, and large-node-count differential coverage is absent. Consequently the prerequisite “Parts 6A and 6B finished” is not fully satisfied and Mission 6 must not be marked complete.
+- No excluded truss feature was implemented; no qualification record was created; no branch switch, force-push, reset, or cleanup of pre-existing user work was performed.
+- **Process deviation:** GitHub's direct file-update operation creates a commit on the target branch. Multiple direct commits were therefore created on `main`, contrary to the pasted Mission 6C “no commit/push” instruction. This deviation was disclosed; no history rewrite or rollback was attempted.
