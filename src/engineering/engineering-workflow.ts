@@ -9,10 +9,11 @@ import type { InputWorkspaceDocumentAny } from "../input/schema-v2";
 import {
   appendAnalysisDossierEventLocally,
   appendAnalysisDossierEventsLocally,
+  createAnalysisDossierLocally,
   loadAnalysisDossierLocally,
   type AnalysisDossierEventInput,
 } from "./analysis-dossier-storage";
-import type { AnalysisDossier, DossierJson } from "./analysis-dossier";
+import { createAnalysisDossier, type AnalysisDossier, type DossierJson } from "./analysis-dossier";
 import { sha256CanonicalJson } from "./canonical-json";
 import type { RecognitionResultSet } from "../input/recognition-schema";
 import type { EngineeringCapabilityRegistry } from "./capabilities";
@@ -36,6 +37,7 @@ import {
   type EngineeringModelSolverBridgeResult,
 } from "./solver-request-bridge";
 import type { CivilExpertPolicyRegistry } from "./expert-policy";
+import type { SolverRequest, SolverResultEnvelope } from "../fem/solver-contract";
 
 export type EngineeringReviewPreparation = Readonly<{
   evidenceDocument: EvidenceDocument;
@@ -495,4 +497,135 @@ export async function persistRecognitionEvidenceLocally(options: {
     options.expectedHeadSequence,
     events,
   );
+}
+
+
+/**
+ * Persists the exact completed truss request and its validated result identity
+ * through the existing append-only Analysis Dossier. This is local provenance,
+ * not a tamper-evident or certified record.
+ */
+export async function persistTrussRunProvenanceLocally(options: {
+  projectId: string;
+  dossierId: string;
+  request: SolverRequest;
+  envelope: SolverResultEnvelope;
+  occurredAt: string;
+  resultValidationOutcome: "passed";
+}): Promise<AnalysisDossier> {
+  const { request, envelope } = options;
+  if (request.model.analysis.elementFamily !== "truss-2d"
+    || request.model.analysis.type !== "linear-static"
+    || request.model.units !== "SI") {
+    throw new Error("Truss run provenance accepts only the declared SI 2D linear-static truss request.");
+  }
+  const modelRevisionId = request.model.modelRevisionId;
+  if (!modelRevisionId || envelope.requestId !== request.requestId
+    || envelope.modelId !== request.model.modelId
+    || envelope.modelRevisionId !== modelRevisionId
+    || envelope.status !== "completed" || !envelope.results) {
+    throw new Error("Completed truss result identity does not match the exact solver request.");
+  }
+  if (!options.projectId.trim() || !options.dossierId.trim()
+    || !Number.isFinite(Date.parse(options.occurredAt))) {
+    throw new Error("Truss run provenance requires project/dossier identity and a valid timestamp.");
+  }
+
+  const solverDiagnostics = envelope.results.solverDiagnostics;
+  const condRaw = typeof solverDiagnostics.conditionEstimate1Raw === "number"
+    && Number.isFinite(solverDiagnostics.conditionEstimate1Raw) ? solverDiagnostics.conditionEstimate1Raw : null;
+  const condScaled = typeof solverDiagnostics.conditionEstimate1Scaled === "number"
+    && Number.isFinite(solverDiagnostics.conditionEstimate1Scaled) ? solverDiagnostics.conditionEstimate1Scaled
+    : typeof solverDiagnostics.conditionEstimate1 === "number" && Number.isFinite(solverDiagnostics.conditionEstimate1)
+      ? solverDiagnostics.conditionEstimate1 : null;
+  const memberRatio = typeof solverDiagnostics.maximumMemberDisplacementRatio === "number"
+    && Number.isFinite(solverDiagnostics.maximumMemberDisplacementRatio)
+      ? solverDiagnostics.maximumMemberDisplacementRatio : null;
+  const displacementRatio = typeof solverDiagnostics.maximumDisplacementOverShortestMember === "number"
+    && Number.isFinite(solverDiagnostics.maximumDisplacementOverShortestMember)
+      ? solverDiagnostics.maximumDisplacementOverShortestMember : null;
+  const conditionStatus = condScaled === null ? "unavailable"
+    : condScaled >= 1e12 ? "failure-threshold" : condScaled >= 1e8 ? "warning-threshold" : "below-warning-threshold";
+  const physicalValidityStatus = memberRatio === null ? "unavailable"
+    : memberRatio >= 1e-1 ? "failure-screen" : memberRatio >= 1e-2 ? "warning-screen" : "below-warning-screen";
+  const solverRequestHash = await sha256CanonicalJson(request);
+  const modelHash = await sha256CanonicalJson(request.model.model);
+
+  let dossier = await loadAnalysisDossierLocally(options.dossierId);
+  if (!dossier) {
+    const empty = createAnalysisDossier({
+      dossierId: options.dossierId,
+      projectId: options.projectId,
+      createdAt: options.occurredAt,
+    });
+    try { await createAnalysisDossierLocally(empty); }
+    catch {
+      // A concurrent tab may have created the same dossier; reload and validate it below.
+    }
+    dossier = await loadAnalysisDossierLocally(options.dossierId);
+  }
+  if (!dossier || dossier.projectId !== options.projectId) {
+    throw new Error("The truss analysis dossier could not be created or belongs to another project.");
+  }
+
+  const runId = request.requestId;
+  const resultSetId = `truss-result:${runId}`;
+  const eventPrefix = `truss-run:${runId}`;
+  const diagnosticsSnapshot = JSON.parse(JSON.stringify({
+    envelopeDiagnostics: envelope.diagnostics,
+    solverDiagnostics,
+  })) as DossierJson;
+  const events: AnalysisDossierEventInput[] = [
+    {
+      eventId: `${eventPrefix}:execution`,
+      kind: "solver-run-recorded",
+      occurredAt: options.occurredAt,
+      sourceRevisionId: modelRevisionId,
+      scenarioId: null,
+      payload: {
+        runId,
+        requestId: request.requestId,
+        modelRevisionId,
+        modelHash,
+        solverRequestHash,
+        engineId: envelope.engine.engineId,
+        engineVersion: envelope.engine.engineVersion,
+        engineBuildId: envelope.engine.engineVersion,
+        formulation: "axial-only-2d-truss",
+        algorithm: solverDiagnostics.method,
+        units: "SI",
+        analysisScope: "2D linear static; small-displacement linear-elastic; axial-only members; nodal force loads; Boolean zero-displacement restraints.",
+        qualificationStatus: "experimental / not production-qualified",
+        resultValidationOutcome: options.resultValidationOutcome,
+        cond_raw: condRaw,
+        cond_scaled: condScaled,
+        conditioningStatus: conditionStatus,
+        r_member_max: memberRatio,
+        r_u: displacementRatio,
+        worstMemberId: solverDiagnostics.criticalMemberId ?? null,
+        physicalValidityStatus,
+        diagnostics: diagnosticsSnapshot,
+        executionStatus: "completed",
+        resultSetId,
+        timestamp: options.occurredAt,
+      },
+    },
+    {
+      eventId: `${eventPrefix}:validation`,
+      kind: "result-validation-completed",
+      occurredAt: options.occurredAt,
+      sourceRevisionId: modelRevisionId,
+      scenarioId: null,
+      payload: {
+        runId,
+        resultSetId,
+        modelRevisionId,
+        solverRequestHash,
+        validationStatus: "passed",
+        validationOutcome: options.resultValidationOutcome,
+        qualificationStatus: "experimental / not production-qualified",
+      },
+    },
+  ];
+  return appendAnalysisDossierEventsLocally(options.dossierId, dossier.headSequence, events);
 }
