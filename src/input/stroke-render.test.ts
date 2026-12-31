@@ -33,6 +33,23 @@ describe("render-only freehand stroke simplification", () => {
     expect(simplified[1]).toBe(source[1]);
   });
 
+  it("preserves a meaningful turn distributed across dense pointer samples", () => {
+    // Each adjacent direction changes by only 12 degrees, but the tangent
+    // over a three-sample neighborhood changes by 36 degrees. A local-only
+    // corner detector would flatten this engineering-relevant bend.
+    const source = points(Array.from({ length: 13 }, (_, index): [number, number] => {
+      const angle = (index - 6) * 12 * Math.PI / 180;
+      return [100 * Math.cos(angle), 100 * Math.sin(angle)];
+    }));
+    const simplified = simplifyStrokeForRendering(source, 100);
+
+    expect(simplified.length).toBeGreaterThan(2);
+    expect(simplified).toContain(source[6]);
+    expect(simplified[0]).toBe(source[0]);
+    expect(simplified[simplified.length - 1]).toBe(source[source.length - 1]);
+    expect(source).toHaveLength(13);
+  });
+
   it("preserves points around meaningful pen-pressure transitions", () => {
     const source = points(
       [[0, 0], [10, 0], [20, 0], [30, 0], [40, 0]],
