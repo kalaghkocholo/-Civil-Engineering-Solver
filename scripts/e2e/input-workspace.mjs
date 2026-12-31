@@ -94,18 +94,68 @@ async function inspectImageBlobAtStage(stage) {
       transaction.onabort = () => reject(transaction.error);
     });
     db.close();
+
     const renderMode = document.querySelector("svg.input-canvas image")?.getAttribute("data-image-render-mode") ?? null;
     const asset = records.find(record => record.fileName === "نقشه-سازه.png");
     if (!asset) return { found: false, renderMode };
-    if (!asset.blob) return { found: true, storage: asset.storage ?? "indexeddb", blobPresent: false, renderMode };
+
     try {
-      const bytes = await asset.blob.arrayBuffer();
-      return { found: true, storage: asset.storage ?? "indexeddb", blobPresent: true, size: asset.blob.size, type: asset.blob.type, byteLength: bytes.byteLength, renderMode };
+      let bytes;
+      let payloadKind;
+      if (asset.storage === "opfs") {
+        if (typeof navigator.storage?.getDirectory !== "function") {
+          throw new Error("OPFS is unavailable for an asset marked as OPFS-backed");
+        }
+        const root = await navigator.storage.getDirectory();
+        const directory = await root.getDirectoryHandle("civil-input-assets");
+        const file = await (await directory.getFileHandle(encodeURIComponent(asset.id))).getFile();
+        bytes = new Uint8Array(await file.arrayBuffer());
+        payloadKind = "opfs-file";
+      } else if (asset.bytes instanceof ArrayBuffer) {
+        bytes = new Uint8Array(asset.bytes);
+        payloadKind = "indexeddb-arraybuffer";
+      } else if (asset.blob instanceof Blob) {
+        bytes = new Uint8Array(await asset.blob.arrayBuffer());
+        payloadKind = "legacy-indexeddb-blob";
+      } else {
+        throw new Error("The IndexedDB asset record contains no supported binary payload");
+      }
+
+      const expectedSize = Number.isSafeInteger(asset.sizeBytes) ? asset.sizeBytes : null;
+      const sizeMatches = expectedSize === null || expectedSize === bytes.byteLength;
+      let digestMatches = null;
+      if (typeof asset.sha256 === "string" && crypto?.subtle?.digest) {
+        const digest = await crypto.subtle.digest("SHA-256", bytes);
+        const actualDigest = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+        digestMatches = actualDigest === asset.sha256.toLowerCase();
+      }
+      return {
+        found: true,
+        storage: asset.storage ?? "indexeddb",
+        payloadKind,
+        payloadReadable: true,
+        expectedSize,
+        byteLength: bytes.byteLength,
+        sizeMatches,
+        digestMatches,
+        renderMode,
+      };
     } catch (error) {
-      return { found: true, storage: asset.storage ?? "indexeddb", blobPresent: true, size: asset.blob.size, type: asset.blob.type, readError: `${error?.name ?? "Error"}:${error?.message ?? String(error)}`, renderMode };
+      return {
+        found: true,
+        storage: asset.storage ?? "indexeddb",
+        payloadReadable: false,
+        readError: `${error?.name ?? "Error"}:${error?.message ?? String(error)}`,
+        renderMode,
+      };
     }
   });
+
   console.log("APP_BLOB_CHECKPOINT", JSON.stringify({ stage, ...result }));
+  assert.ok(result.found, `Original image asset must exist at ${stage}`);
+  assert.equal(result.payloadReadable, true, `Original image bytes must be readable from their declared storage at ${stage}: ${JSON.stringify(result)}`);
+  assert.equal(result.sizeMatches, true, `Original image byte length must match storage metadata at ${stage}`);
+  assert.notEqual(result.digestMatches, false, `Original image SHA-256 must match at ${stage}`);
 }
 
 async function assertNoHorizontalOverflow(label) {
