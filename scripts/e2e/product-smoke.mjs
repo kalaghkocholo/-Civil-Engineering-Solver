@@ -83,7 +83,10 @@ try {
   await page.getByText("تحلیل اجرا نشد", { exact: true }).waitFor();
   await page.getByRole("button", { name: "چاپ گزارش تصمیم مهندسی / ذخیره PDF" }).waitFor();
   await page.getByText("Run ID: not executed", { exact: false }).waitFor({ state: "attached" });
-  checks.push("engineering-text-workflow:blocked-decision-report-provenance");
+  await page.emulateMedia({ media: "print" });
+  await page.getByText("Run ID: not executed", { exact: false }).waitFor({ state: "visible" });
+  await page.emulateMedia({ media: "screen" });
+  checks.push("engineering-text-workflow:printable-blocked-decision-report-provenance");
   await page.getByRole("button", { name: "بازگشت", exact: true }).click();
   await expectHeading("Model & Analysis");
 
