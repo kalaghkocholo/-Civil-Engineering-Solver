@@ -1,8 +1,22 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { inputStorageAbortError, inspectInputStorage, requestInputStoragePersistence } from "./storage";
+import { inputStorageAbortError, inspectInputStorage, requestInputStoragePersistence, INPUT_OPFS_ASSET_THRESHOLD_BYTES, shouldStoreInputAssetInOpfs } from "./storage";
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe("input asset storage placement", () => {
+  it("keeps small attachments in IndexedDB and reserves OPFS for larger files", () => {
+    expect(INPUT_OPFS_ASSET_THRESHOLD_BYTES).toBe(512 * 1024);
+    expect(shouldStoreInputAssetInOpfs(0)).toBe(false);
+    expect(shouldStoreInputAssetInOpfs(46)).toBe(false);
+    expect(shouldStoreInputAssetInOpfs(14_136)).toBe(false);
+    expect(shouldStoreInputAssetInOpfs(INPUT_OPFS_ASSET_THRESHOLD_BYTES - 1)).toBe(false);
+    expect(shouldStoreInputAssetInOpfs(INPUT_OPFS_ASSET_THRESHOLD_BYTES)).toBe(true);
+    expect(shouldStoreInputAssetInOpfs(INPUT_OPFS_ASSET_THRESHOLD_BYTES + 1)).toBe(true);
+    expect(shouldStoreInputAssetInOpfs(Number.NaN)).toBe(false);
+    expect(shouldStoreInputAssetInOpfs(Number.POSITIVE_INFINITY)).toBe(false);
+  });
 });
 
 describe("input storage protection", () => {
