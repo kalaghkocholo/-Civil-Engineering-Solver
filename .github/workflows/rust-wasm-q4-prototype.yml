@@ -108,6 +108,11 @@ jobs:
       - name: Install application dependencies for the Vercel-style build
         run: npm ci
 
+      - name: Generate the shared NumPy truss fixture required by TypeScript builds
+        run: |
+          python3 -m pip install numpy==2.3.5
+          python3 scripts/truss-verification/generate_numpy_truss_fixtures.py
+
       - name: Verify Vercel-style Rust/WASM and Vite production build
         env:
           VERCEL: "1"
