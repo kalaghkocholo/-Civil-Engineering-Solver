@@ -210,6 +210,7 @@ export function buildApprovedTrussSolverRequest(options: {
     model: {
       contractVersion: SOLVER_CONTRACT_VERSION,
       modelId: model.id,
+      modelRevisionId: model.revision.id,
       units: "SI",
       analysis: { type: "linear-static", elementFamily: "truss-2d" },
       model: modelData,
