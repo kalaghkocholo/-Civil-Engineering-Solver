@@ -4,7 +4,7 @@ import type { Model } from "../domain/model";
 import { solveTruss2D, TrussSolveError } from "../solver";
 
 type Row = [string, number[], number[], number[], number[]];
-const data = fixtures as {
+const data = fixtures as unknown as {
   schemaVersion:number; seed:number; validFixtureCount:number; invalidFixtureCount:number;
   maxNodeCount:number; valid:Row[]; invalid:[string,string][];
 };
