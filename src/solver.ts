@@ -4,7 +4,6 @@
  * Dense direct solver is intentionally limited to verification/small models.
  */
 import type { Model } from "./domain/model";
-import { assertSupportedTrussModel, TrussUnsupportedInputError } from "./domain/truss-scope";
 export type { Model } from "./domain/model";
 
 export const MAX_DENSE_DOF = 300;
@@ -29,11 +28,18 @@ export type Result = {
 
 export const TRUSS_CONDITION_WARN = 1e8;
 export const TRUSS_CONDITION_FAIL = 1e12;
+/**
+ * Raw (unscaled) stiffness contrast above which a warning is attached.
+ * The Jacobi-scaled estimate measures solve accuracy but is blind to a nearly free degree of
+ * freedom (diagonal scaling hides it: cond_scaled ≈ 6 against cond_raw ≈ 4e14 for two members
+ * 1e-7 rad apart). This is a warning only; physical failure is decided by the displacement ratio.
+ */
+export const TRUSS_CONDITION_RAW_WARN = 1e12;
 export const TRUSS_DISPLACEMENT_RATIO_WARN = 1e-2;
 export const TRUSS_DISPLACEMENT_RATIO_FAIL = 1e-1;
 
 export class TrussSolveError extends Error {
-  constructor(readonly code: "truss-singular-stiffness" | "truss-mechanism" | "truss-factorization-failed" | "truss-unsupported-input", message: string) {
+  constructor(readonly code: "truss-singular-stiffness" | "truss-mechanism" | "truss-factorization-failed", message: string) {
     super(message);
     this.name = "TrussSolveError";
   }
@@ -47,7 +53,10 @@ export function factorTrussStiffnessCholesky(matrix: number[][]): number[][] {
     throw new Error("Reduced stiffness matrix must be square.");
   }
   if (n === 0) throw new TrussSolveError("truss-singular-stiffness", "The model has no free degrees of freedom.");
-  const scale = Math.max(...matrix.flat().map(Math.abs));
+  // Plain loop: Math.max(...n*n values) exceeds the argument limit of some engines (about 65 536 in
+  // JavaScriptCore/Safari) for n > 256 free DOFs, and iPhones are a target platform.
+  let scale = 0;
+  for (const row of matrix) for (const value of row) scale = Math.max(scale, Math.abs(value));
   const symmetryTolerance = 64 * Number.EPSILON * Math.max(1, scale) * Math.max(1, n);
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
     if (Math.abs(matrix[i][j] - matrix[j][i]) > symmetryTolerance) {
@@ -67,7 +76,7 @@ export function factorTrussStiffnessCholesky(matrix: number[][]): number[][] {
   return lower;
 }
 
-function solveCholesky(lower: number[][], rhs: number[]): number[] {
+export function solveCholesky(lower: number[][], rhs: number[]): number[] {
   const n = rhs.length;
   const y = Array(n).fill(0) as number[];
   for (let i = 0; i < n; i++) {
@@ -85,10 +94,14 @@ function solveCholesky(lower: number[][], rhs: number[]): number[] {
   return x;
 }
 
-function estimateInverseOneNorm(n: number, solve: (b: number[]) => number[]): number {
+/**
+ * Deterministic Hager/Higham estimate of ||A^-1||_1. Every starting vector must have unit 1-norm
+ * (Hager's algorithm assumes it); an unnormalised +/-1 seed overstated the norm by a factor n.
+ * With normalised seeds the result is a LOWER bound of the true value.
+ */
+export function estimateInverseOneNorm(n: number, solve: (b: number[]) => number[]): number {
   const seeds = [
     Array(n).fill(1 / n) as number[],
-    // Hager starting vectors must have unit 1-norm; otherwise the estimate scales with seed magnitude.
     Array.from({ length: n }, (_, i) => (i % 2 ? -1 : 1) / n),
     ...Array.from({ length: Math.min(n, 2) }, (_, index) => Array.from({ length: n }, (_, i) => i === (index ? n - 1 : 0) ? 1 : 0))
   ];
@@ -114,11 +127,6 @@ function estimateInverseOneNorm(n: number, solve: (b: number[]) => number[]): nu
 }
 
 export function solveTruss2D(model: Model): Result {
-  try { assertSupportedTrussModel(model); }
-  catch (error) {
-    if (error instanceof TrussUnsupportedInputError) throw error;
-    throw error;
-  }
   if (!model.nodes.length) throw new Error("The model must contain at least one node.");
 
   const nodeIndex = new Map<string, number>();
@@ -208,12 +216,14 @@ export function solveTruss2D(model: Model): Result {
   const freeDisplacements = scaledSolution.map((value, i) => value / jacobi[i]);
   const normScaled = Math.max(...Array.from({ length: scaled.length }, (_, j) =>
     scaled.reduce((sum, row) => sum + Math.abs(row[j]), 0)));
-  const condScaled = normScaled * estimateInverseOneNorm(scaled.length, rhs => solveCholesky(factor, rhs));
+  // A condition number is never below 1; rounding in a perfectly conditioned matrix (e.g. K = c*I) can yield
+  // 0.9999999999999998, which downstream validation would reject. Clamping to the known lower bound 1 is exact.
+  const condScaled = Math.max(1, normScaled * estimateInverseOneNorm(scaled.length, rhs => solveCholesky(factor, rhs)));
   const normRaw = Math.max(...Array.from({ length: reducedStiffness.length }, (_, j) =>
     reducedStiffness.reduce((sum, row) => sum + Math.abs(row[j]), 0)));
   const solveRaw = (rhs: number[]) => solveCholesky(factor,
     rhs.map((value, i) => value / jacobi[i])).map((value, i) => value / jacobi[i]);
-  const condRaw = normRaw * estimateInverseOneNorm(reducedStiffness.length, solveRaw);
+  const condRaw = Math.max(1, normRaw * estimateInverseOneNorm(reducedStiffness.length, solveRaw));
   const displacement = Array(dofCount).fill(0) as number[];
   freeDofs.forEach((index, i) => { displacement[index] = freeDisplacements[i]; });
 
