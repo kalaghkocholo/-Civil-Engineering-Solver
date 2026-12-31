@@ -14,6 +14,7 @@ import {
 
 const DOSSIER_ID = "browser-analysis-dossier";
 const PROJECT_ID = "browser-analysis-project";
+const FAILED_DOSSIER_ID = "browser-failed-truss-dossier";
 const output = document.querySelector<HTMLPreElement>("#result");
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -60,7 +61,20 @@ async function verifyPersistedState() {
   assert(runPayload.cond_raw === 2 && runPayload.cond_scaled === 1.5, "Conditioning diagnostics must round-trip.");
   assert(runPayload.r_member_max === 0.001 && runPayload.worstMemberId === "AB", "Displacement validity diagnostics must round-trip.");
   assert(deriveDossierAnalysisCompletion(dossier).status === "completed", "A completed validated run must restore as completed.");
-  show("success", { persistenceAcrossReload: "passed", runHashConsistency: "passed", diagnosticsRecovery: "passed", eventCount: dossier.events.length, scenarioCount: dossier.scenarios.length });
+  const failedDossier = await loadAnalysisDossierLocally(FAILED_DOSSIER_ID);
+  assert(failedDossier?.headSequence === 1, "A failed solver execution must also survive reload.");
+  const failedRun = failedDossier.events.find(event => event.eventId === "truss-run:truss-run-failed:execution");
+  assert(failedRun?.kind === "solver-run-recorded", "The failed run identity must be persisted.");
+  const failedPayload = failedRun.payload as Record<string, unknown>;
+  assert(failedPayload.executionStatus === "failed" && failedPayload.resultValidationOutcome === "not-run",
+    "Failed execution must be distinguished from result validation failure.");
+  assert(failedPayload.cond_raw === null && failedPayload.r_member_max === null,
+    "Unavailable failed-run diagnostics must be stored explicitly as null, not empty hashes or omitted fields.");
+  assert(!failedDossier.events.some(event => event.kind === "result-validation-completed"),
+    "A failed execution without results must not fabricate a result-validation event.");
+  assert(validateAnalysisDossier(failedDossier).length === 0, "The failed-run dossier must pass validation.");
+  show("success", { persistenceAcrossReload: "passed", runHashConsistency: "passed", diagnosticsRecovery: "passed",
+    failedRunPersistence: "passed", eventCount: dossier.events.length, scenarioCount: dossier.scenarios.length });
 }
 
 async function run() {
@@ -205,6 +219,23 @@ async function run() {
   assert(afterRun.headSequence === 6, "The completed run and result validation must append atomically.");
   assert(deriveDossierAnalysisCompletion(afterRun).status === "completed",
     "The dossier must link the completed run to its passed result validation.");
+
+  const failedRequest = { ...request, requestId: "truss-run-failed" };
+  const failedEnvelope = {
+    contractVersion: 1 as const,
+    requestId: "truss-run-failed",
+    modelId: "truss-model",
+    modelRevisionId: "model-r3",
+    engine: { engineId: "typescript-truss-dense", engineVersion: "1.0.0" },
+    status: "failed" as const,
+    diagnostics: [{ code: "truss-factorization-failed", severity: "error" as const, message: "deterministic failure fixture" }],
+  };
+  const failedStored = await persistTrussRunProvenanceLocally({
+    projectId: "browser-failed-project", dossierId: FAILED_DOSSIER_ID,
+    request: failedRequest, envelope: failedEnvelope,
+    occurredAt: "2026-12-28T00:08:00.000Z", resultValidationOutcome: "not-run"
+  });
+  assert(failedStored.headSequence === 1, "A failed execution must append one execution event without a fabricated result-validation event.");
 
   show("success", {
     atomicBatchAppend: "passed",
