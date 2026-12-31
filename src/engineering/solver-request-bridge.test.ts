@@ -89,7 +89,7 @@ describe("approved engineering model to solver request bridge", () => {
     expect(result.status).toBe("blocked");
     if (result.status !== "blocked") return;
     expect(result.errors).toContain("approval-does-not-match-current-model-revision");
-    expect(result.errors.some(error => error.includes("unsupported-load-mapping"))).toBe(true);
+    expect(result.errors.some(error => error.includes("TRUSS_MEMBER_DISTRIBUTED_LOAD_UNSUPPORTED"))).toBe(true);
   });
 
 
@@ -187,5 +187,78 @@ describe("approved engineering model to solver request bridge", () => {
     if (result.status !== "blocked") return;
     expect(result.errors.some(error => error.includes("uncalibrated-canvas"))).toBe(true);
     expect(result.errors).toContain("truss-bridge-does-not-accept-unmapped-extension-payloads");
+  });
+});
+
+
+describe("engineering request bridge truss scope rejection codes", () => {
+  const run = (input: EngineeringModelDocument) => buildApprovedTrussSolverRequest({
+    model: input, approvedRevisionId: "revision-2", requestId: "scope-run", execution,
+  });
+
+  it("rejects thermal and self-weight actions with stable actionable codes", () => {
+    const thermal = model();
+    thermal.loads[0] = { ...thermal.loads[0], kind: "thermal-load" };
+    const thermalResult = run(thermal);
+    expect(thermalResult.status).toBe("blocked");
+    if (thermalResult.status === "blocked") {
+      expect(thermalResult.errors.some(error => error.startsWith("TRUSS_THERMAL_LOAD_UNSUPPORTED"))).toBe(true);
+    }
+
+    const gravity = model();
+    gravity.loads[0] = { ...gravity.loads[0], kind: "self-weight" };
+    const gravityResult = run(gravity);
+    expect(gravityResult.status).toBe("blocked");
+    if (gravityResult.status === "blocked") {
+      expect(gravityResult.errors.some(error => error.startsWith("TRUSS_SELF_WEIGHT_UNSUPPORTED"))).toBe(true);
+    }
+  });
+
+  it("rejects frame behavior, nonzero prescribed displacement, 3D and nonlinear analysis", () => {
+    const frame = model();
+    frame.geometries[0] = { ...frame.geometries[0], kind: "frame-member-2d" };
+    const frameResult = run(frame);
+    expect(frameResult.status).toBe("blocked");
+    if (frameResult.status === "blocked") {
+      expect(frameResult.errors.some(error => error.startsWith("TRUSS_FRAME_BEHAVIOR_UNSUPPORTED"))).toBe(true);
+    }
+
+    const prescribed = model();
+    prescribed.constraints[0] = {
+      ...prescribed.constraints[0], kind: "prescribed-displacement",
+      values: { ux: { value: 1, dimension: "length", unit: "mm" } }, dofs: ["ux"],
+    };
+    const prescribedResult = run(prescribed);
+    expect(prescribedResult.status).toBe("blocked");
+    if (prescribedResult.status === "blocked") {
+      expect(prescribedResult.errors.some(error => error.startsWith("TRUSS_NONZERO_PRESCRIBED_DISPLACEMENT_UNSUPPORTED"))).toBe(true);
+    }
+
+    const threeD = model();
+    threeD.coordinateFrames[0] = { ...threeD.coordinateFrames[0], dimension: 3, origin: [0, 0, 0],
+      orientation: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] };
+    const threeDResult = run(threeD);
+    expect(threeDResult.status).toBe("blocked");
+    if (threeDResult.status === "blocked") {
+      expect(threeDResult.errors.some(error => error.startsWith("TRUSS_3D_UNSUPPORTED"))).toBe(true);
+    }
+
+    const nonlinear = model();
+    nonlinear.analysis.formulationId = "geometric-nonlinear";
+    const nonlinearResult = run(nonlinear);
+    expect(nonlinearResult.status).toBe("blocked");
+    if (nonlinearResult.status === "blocked") {
+      expect(nonlinearResult.errors.some(error => error.startsWith("TRUSS_ANALYSIS_SCOPE_UNSUPPORTED"))).toBe(true);
+    }
+  });
+
+  it("rejects multiple load cases before building a solver request", () => {
+    const input = model() as EngineeringModelDocument & { loadCases: unknown[] };
+    input.loadCases = [{ id: "LC1" }, { id: "LC2" }];
+    const result = run(input);
+    expect(result.status).toBe("blocked");
+    if (result.status === "blocked") {
+      expect(result.errors.some(error => error.includes("truss-multiple-load-cases-unsupported"))).toBe(true);
+    }
   });
 });
