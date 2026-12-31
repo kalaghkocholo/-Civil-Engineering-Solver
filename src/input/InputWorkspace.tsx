@@ -2816,7 +2816,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady, onCanvasA
             <button type="button" onClick={undoV2} disabled={transitionLocked || editorState.history.past.length === 0}>واگرد</button>
             <button type="button" onClick={redoV2} disabled={transitionLocked || editorState.history.future.length === 0}>ازنو</button>
             <span className="input-history-hint" title="تاریخچه واگرد و ازنو حداکثر ۴۰ مرحله است و فقط تا زمان بازبودن همین صفحه در حافظه می‌ماند.">تاریخچه موقت · ۴۰ مرحله</span>
-            <span className={`input-save-state ${saveState}`} role="status">{statusLabel}</span>
+            <span className={`input-save-state ${saveState}`} role="status"
+              data-revision-id={document?.revision.id ?? ""}
+              data-stored-revision-id={persistenceRef.current?.getExpectedStoredRevisionId() ?? ""}>{statusLabel}</span>
           </div>
           <section className="input-v2-canvas-section" aria-label="نمای بوم نسخه دوم">
             <h2 className="input-v2-section-title">نمای بوم و ترتیب لایه‌ها</h2>
@@ -3107,7 +3109,9 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady, onCanvasA
       <header className="input-header">
         <button className="input-back" disabled={transitionLocked} onClick={() => void handleBackAfterFlush()}><ArrowLeft size={17} /> بازگشت</button>
         <div className="input-heading"><strong>{document?.metadata.title || "مسئله جدید"}</strong><span>ترسیم، دست‌نویس، متن و فایل‌ها در یک صفحه</span></div>
-        <div className={`input-save-state ${saveState}`} title={error || undefined}><span />{statusLabel}</div>
+        <div className={`input-save-state ${saveState}`} title={error || undefined}
+          data-revision-id={document?.revision.id ?? ""}
+          data-stored-revision-id={persistenceRef.current?.getExpectedStoredRevisionId() ?? ""}><span />{statusLabel}</div>
       </header>
       {documentJsonBytes !== null && documentJsonBytes >= MAX_INPUT_WORKSPACE_JSON_BYTES * 0.8 && (
         <p className="input-document-size-warning" role="status">
