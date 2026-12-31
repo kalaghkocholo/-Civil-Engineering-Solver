@@ -73,6 +73,20 @@ try {
   assert.ok(savedProjects.includes("Civil E2E persistence smoke"), "Saved project was not restored after reload");
   checks.push("storage:indexeddb-save-reload");
 
+  await page.getByRole("button", { name: /ورود مسئله آزاد/ }).click();
+  await page.getByRole("heading", { name: "ساخت و بازبینی Draft مهندسی" }).waitFor();
+  await page.getByLabel("شرح مسئله", { exact: true }).fill(
+    "node A: (0 m, 0 m)\nnode B: (2 m, 0 m)\nmember AB: A-B, E=200 GPa, A=100 mm2, nu=0.3\nfixed A\nload B: (0 N, -10 kN)"
+  );
+  await page.getByRole("button", { name: "استخراج و ساخت Draft" }).click();
+  await page.getByRole("button", { name: "تأیید صریح همه تغییرات Draft" }).click();
+  await page.getByText("تحلیل اجرا نشد", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "چاپ گزارش تصمیم مهندسی / ذخیره PDF" }).waitFor();
+  await page.getByText("Run ID: not executed", { exact: false }).waitFor();
+  checks.push("engineering-text-workflow:blocked-decision-report-provenance");
+  await page.getByRole("button", { name: "بازگشت", exact: true }).click();
+  await expectHeading("Model & Analysis");
+
   await page.getByRole("button", { name: /2D CST FEM/ }).click();
   await expectHeading("2D Plane-Stress Model");
   await assertCapabilityOptIn();
