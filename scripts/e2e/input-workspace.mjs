@@ -1648,15 +1648,71 @@ try {
   assert.ok(createdStrokeItemId, "Created freehand stroke should expose a stable item identity");
   const createdStrokeItem = page.locator(`svg.input-canvas g[data-item-id="${createdStrokeItemId}"]`);
   const createdStroke = createdStrokeItem.locator("path[data-raw-point-count]");
+  await waitForLocalSave();
+  const savedStrokeEvidence = await page.evaluate(async itemId => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("civil-input-workspaces", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const documents = await new Promise((resolve, reject) => {
+      const transaction = db.transaction("workspaces", "readonly");
+      const request = transaction.objectStore("workspaces").getAll();
+      request.onsuccess = () => { /* Resolve only when the transaction completes. */ };
+      request.onerror = () => reject(request.error);
+      transaction.oncomplete = () => resolve(request.result);
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error);
+    });
+    db.close();
+    const document = documents.find(candidate => candidate.items?.some(item => item.id === itemId));
+    const item = document?.items.find(candidate => candidate.id === itemId);
+    const points = item?.kind === "stroke" ? item.points : [];
+    const turns = points.slice(1, -1).map((point, index) => {
+      const previous = points[index];
+      const next = points[index + 2];
+      const ax = point.x - previous.x;
+      const ay = point.y - previous.y;
+      const bx = next.x - point.x;
+      const by = next.y - point.y;
+      const denominator = Math.hypot(ax, ay) * Math.hypot(bx, by);
+      return denominator > 0 ? Math.acos(Math.max(-1, Math.min(1, (ax * bx + ay * by) / denominator))) * 180 / Math.PI : 0;
+    });
+    return {
+      found: Boolean(item),
+      pointCount: points.length,
+      first: points[0] ?? null,
+      middle: points[Math.floor(points.length / 2)] ?? null,
+      last: points[points.length - 1] ?? null,
+      bounds: points.length ? {
+        minX: Math.min(...points.map(point => point.x)),
+        maxX: Math.max(...points.map(point => point.x)),
+        minY: Math.min(...points.map(point => point.y)),
+        maxY: Math.max(...points.map(point => point.y)),
+      } : null,
+      maximumLocalTurnDeg: turns.length ? Math.max(...turns) : 0,
+      sample: points.length <= 24 ? points : [...points.slice(0, 10), ...points.slice(-10)],
+    };
+  }, createdStrokeItemId);
   const createdPathData = await createdStroke.getAttribute("d");
   const renderedPointCount = (createdPathData?.match(/[ML]\s/g) ?? []).length;
   const rawPointCount = Number(await createdStroke.getAttribute("data-raw-point-count"));
   const declaredRenderPointCount = Number(await createdStroke.getAttribute("data-render-point-count"));
+  console.log("FREEHAND_STROKE_GEOMETRY", JSON.stringify({
+    itemId: createdStrokeItemId,
+    savedStrokeEvidence,
+    rawPointCount,
+    renderedPointCount,
+    declaredRenderPointCount,
+    pathData: createdPathData,
+  }));
   assert.ok(rawPointCount >= 5, "The original freehand stroke must retain its captured raw samples");
-  assert.ok(renderedPointCount >= 3, "The rendered path must retain its endpoints and meaningful corner");
+  assert.ok(savedStrokeEvidence.found && savedStrokeEvidence.pointCount >= 5,
+    `The raw freehand samples must be committed before rendering validation: ${JSON.stringify(savedStrokeEvidence)}`);
+  assert.ok(renderedPointCount >= 3,
+    `The rendered path must retain its endpoints and meaningful corner; saved geometry: ${JSON.stringify(savedStrokeEvidence)}; path: ${createdPathData}`);
   assert.ok(renderedPointCount < rawPointCount, "The display path should simplify redundant samples without changing raw data");
   assert.equal(renderedPointCount, declaredRenderPointCount, "The rendered path count must match its render-only metadata");
-  await waitForLocalSave();
   checks.push("canvas-stroke:raw-samples-preserved-and-render-path-simplified");
   console.log("INPUT_E2E_STAGE", JSON.stringify({ stage: "after-freehand-stroke-save", rawPointCount, renderedPointCount }));
 
