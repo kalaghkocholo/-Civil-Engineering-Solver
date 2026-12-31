@@ -156,6 +156,10 @@ async function inspectImageBlobAtStage(stage) {
   assert.equal(result.payloadReadable, true, `Original image bytes must be readable from their declared storage at ${stage}: ${JSON.stringify(result)}`);
   assert.equal(result.sizeMatches, true, `Original image byte length must match storage metadata at ${stage}`);
   assert.notEqual(result.digestMatches, false, `Original image SHA-256 must match at ${stage}`);
+  assert.ok(
+    result.expectedSize === null || result.expectedSize >= 512 * 1024 || result.storage !== "opfs",
+    `Small attachments must avoid OPFS setup and remain in IndexedDB at ${stage}`,
+  );
 }
 
 async function assertNoHorizontalOverflow(label) {
