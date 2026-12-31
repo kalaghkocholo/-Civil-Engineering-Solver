@@ -6,7 +6,7 @@
  * Object keys use JavaScript's UTF-16 code-unit ordering, as required by JCS.
  */
 function assertValidUnicode(value: string, context: string): void {
-  if (/[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])|(?<![\\uD800-\\uDBFF])[\\uDC00-\\uDFFF]/u.test(value)) {
+  if (/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u.test(value)) {
     throw new Error("Canonical JSON rejects unpaired Unicode surrogates in " + context + ".");
   }
 }
