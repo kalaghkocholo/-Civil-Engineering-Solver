@@ -1,12 +1,14 @@
 import { Component, Suspense, lazy, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { Activity, Box, Download, FileText, Grid3X3, Layers, Play, Plus, Save, Settings2, Trash2, Upload } from "lucide-react";
-import type { Result } from "./solver";
+import { TRUSS_CONDITION_FAIL, TRUSS_CONDITION_WARN, TRUSS_DISPLACEMENT_RATIO_FAIL, TRUSS_DISPLACEMENT_RATIO_WARN, type Result } from "./solver";
 import { solveTrussWithContractInWorker } from "./fem/solver-client";
 import SolverCapabilityGate from "./SolverCapabilityGate";
 import type { Model, Node2D, TrussMember2D, NodalLoad2D, NodalSupport2D } from "./domain/model";
 import { createProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
 import { listProjectsLocally, loadProjectLocally, saveProjectLocally } from "./project-storage";
-import EngineeringReport from "./EngineeringReport";
+import EngineeringReport, { type EngineeringRunProvenance } from "./EngineeringReport";
+import { sha256CanonicalJson } from "./engineering/canonical-json";
+import { persistTrussRunProvenanceLocally } from "./engineering/engineering-workflow";
 import type { InputWorkspaceCanvasAIController } from "./input/InputWorkspace";
 
 // The truss workspace and the application shell stay in the entry chunk. Every other
@@ -66,6 +68,7 @@ function nextId(prefix: string, used: string[]): string {
 function App() {
   const [model, setModel] = useState<Model>(() => cloneModel(initialModel));
   const [result, setResult] = useState<Result | null>(null);
+  const [runProvenance, setRunProvenance] = useState<EngineeringRunProvenance | null>(null);
   const [allowExperimental, setAllowExperimental] = useState(false);
   const [isSolving, setIsSolving] = useState(false);
   const [error, setError] = useState("");
@@ -100,6 +103,7 @@ function App() {
   function commit(next: Model) {
     setModel(next);
     setResult(null);
+    setRunProvenance(null);
     setError("");
     setNotice("");
   }
@@ -157,15 +161,60 @@ function App() {
   async function solve() {
     if (isSolving || !allowExperimental) return;
     setIsSolving(true);
+    setRunProvenance(null);
     try {
       const solved = await solveTrussWithContractInWorker(model, allowExperimental);
       setResult(solved);
       setError("");
-      setNotice("Truss analysis completed through the versioned Solver Registry in a background Worker.");
+      const diagnostics = solved.contractEnvelope.results!.solverDiagnostics;
+      const condRaw = typeof diagnostics.conditionEstimate1Raw === "number" && Number.isFinite(diagnostics.conditionEstimate1Raw)
+        ? diagnostics.conditionEstimate1Raw : null;
+      const condScaled = typeof diagnostics.conditionEstimate1Scaled === "number" && Number.isFinite(diagnostics.conditionEstimate1Scaled)
+        ? diagnostics.conditionEstimate1Scaled
+        : typeof diagnostics.conditionEstimate1 === "number" && Number.isFinite(diagnostics.conditionEstimate1)
+          ? diagnostics.conditionEstimate1 : null;
+      const rMemberMax = typeof diagnostics.maximumMemberDisplacementRatio === "number"
+        && Number.isFinite(diagnostics.maximumMemberDisplacementRatio) ? diagnostics.maximumMemberDisplacementRatio : null;
+      const rU = typeof diagnostics.maximumDisplacementOverShortestMember === "number"
+        && Number.isFinite(diagnostics.maximumDisplacementOverShortestMember) ? diagnostics.maximumDisplacementOverShortestMember : null;
+      const timestamp = new Date().toISOString();
+      const provenance: EngineeringRunProvenance = {
+        runId: solved.contractRequest.requestId,
+        requestHash: await sha256CanonicalJson(solved.contractRequest),
+        modelRevisionId: solved.contractRequest.model.modelRevisionId ?? solved.contractRequest.model.modelId,
+        engineId: solved.contractEnvelope.engine.engineId,
+        engineVersion: solved.contractEnvelope.engine.engineVersion,
+        formulation: "axial-only-2d-truss",
+        algorithm: diagnostics.method,
+        qualificationStatus: "Experimental — NOT production-qualified",
+        resultValidationOutcome: "passed by the truss result validator",
+        condRaw,
+        condScaled,
+        conditioningStatus: condScaled === null ? "unavailable"
+          : condScaled >= TRUSS_CONDITION_FAIL ? "failure threshold"
+          : condScaled >= TRUSS_CONDITION_WARN ? "warning threshold" : "below warning threshold",
+        rMemberMax,
+        rU,
+        worstMemberId: diagnostics.criticalMemberId ?? null,
+        physicalValidityStatus: rMemberMax === null ? "unavailable"
+          : rMemberMax >= TRUSS_DISPLACEMENT_RATIO_FAIL ? "failure screen"
+          : rMemberMax >= TRUSS_DISPLACEMENT_RATIO_WARN ? "warning screen" : "below warning screen",
+        timestamp
+      };
+      const dossierProjectId = activeProjectId ?? "truss-workspace-unsaved";
+      await persistTrussRunProvenanceLocally({
+        projectId: dossierProjectId,
+        dossierId: `truss-analysis:${dossierProjectId}`,
+        request: solved.contractRequest,
+        envelope: solved.contractEnvelope,
+        occurredAt: timestamp,
+        resultValidationOutcome: "passed"
+      });
+      setRunProvenance(provenance);
+      setNotice("Truss analysis completed, result validation passed, and execution provenance was appended to the local Analysis Dossier.");
     } catch (cause) {
-      setResult(null);
-      setError(cause instanceof Error ? cause.message : "Solver error");
-      setNotice("");
+      setError(cause instanceof Error ? cause.message : "Solver or provenance persistence error");
+      setNotice("The calculation may have completed, but its run provenance was not confirmed as stored.");
     } finally {
       setIsSolving(false);
     }
@@ -413,7 +462,8 @@ function App() {
             <div className="disclaimer">VERIFICATION KERNEL <span>2D linear-elastic truss only · Not a general-purpose FEM solver</span></div>
           </article>
           <footer>CIVIL ENGINEERING SOLVER <span>NUMERICAL FOUNDATION · 2026</span></footer>
-          {result && <EngineeringReport
+          {result && runProvenance && <EngineeringReport
+            provenance={runProvenance}
             title="2D Truss — Linear Static Analysis"
             subtitle="Small-displacement, pin-jointed, linear-elastic truss model"
             generatedAt={new Date().toLocaleString()}
