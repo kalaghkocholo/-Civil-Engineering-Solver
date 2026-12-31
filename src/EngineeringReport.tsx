@@ -25,6 +25,8 @@ export type EngineeringRunProvenance = {
   worstMemberId: string | null;
   physicalValidityStatus: string;
   timestamp: string;
+  unitsLabel?: string;
+  analysisScope?: string;
 };
 
 export default function EngineeringReport({
@@ -34,7 +36,8 @@ export default function EngineeringReport({
   summary,
   tables,
   notes,
-  provenance
+  provenance,
+  unitsLabel = "Internal units: SI"
 }: {
   title: string;
   subtitle: string;
@@ -43,13 +46,14 @@ export default function EngineeringReport({
   tables: EngineeringReportTable[];
   notes: ReactNode;
   provenance?: EngineeringRunProvenance;
+  unitsLabel?: string;
 }) {
   return <section className="engineering-print-report" aria-label="Engineering analysis report">
     <header className="report-header">
       <div className="report-brand">CIVIL ENGINEERING SOLVER</div>
       <h1>{title}</h1>
       <p>{subtitle}</p>
-      <small>Generated: {generatedAt} · Internal units: SI</small>
+      <small>Generated: {generatedAt} · {unitsLabel}</small>
     </header>
     <section className="report-summary">
       <h2>Analysis summary</h2>
@@ -65,7 +69,7 @@ export default function EngineeringReport({
         <li>Model revision: {provenance.modelRevisionId}</li>
         <li>Engine: {provenance.engineId ?? "not dispatched"} · version {provenance.engineVersion ?? "not available"}</li>
         <li>Formulation: {provenance.formulation} · algorithm: {provenance.algorithm ?? "not selected"}</li>
-        <li>Units: SI · analysis scope: 2D linear-static truss</li>
+        <li>Units: {provenance.unitsLabel ?? "SI"} · analysis scope: {provenance.analysisScope ?? "2D linear-static truss"}</li>
         <li>Qualification: Experimental — NOT production-qualified</li>
         <li>Result validation: {provenance.resultValidationOutcome}</li>
         <li>cond_raw: {provenance.condRaw === null ? "not assessed" : provenance.condRaw.toExponential(4)}</li>
