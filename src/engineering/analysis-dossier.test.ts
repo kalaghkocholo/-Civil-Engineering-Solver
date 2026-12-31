@@ -130,6 +130,36 @@ describe("engineering analysis dossier", () => {
     expect(validateAnalysisDossier(dossier)).toEqual([]);
   });
 
+
+  it("requires complete provenance and diagnostics for every truss run record", () => {
+    const payload = {
+      runId: "truss-run", requestId: "request-truss", modelRevisionId: "model-r3",
+      solverRequestHash: "a".repeat(64), modelHash: "b".repeat(64),
+      engineId: "typescript-truss-dense", engineVersion: "1.0.0", engineBuildId: "1.0.0",
+      formulation: "axial-only-2d-truss", algorithm: "cholesky", units: "SI",
+      analysisScope: "2D linear static axial truss",
+      qualificationStatus: "experimental / not production-qualified",
+      resultValidationOutcome: "passed", cond_raw: 2, cond_scaled: 1.5,
+      conditioningStatus: "below-warning-threshold", r_member_max: 0.001, r_u: 0.001,
+      worstMemberId: "AB", physicalValidityStatus: "below-warning-screen",
+      diagnostics: { solver: { converged: true } }, executionStatus: "completed",
+      timestamp: "2026-12-31T12:00:00.000Z",
+    };
+    const accepted = appendDossierEvent(seed(), {
+      eventId: "truss-run-record", kind: "solver-run-recorded",
+      occurredAt: "2026-12-31T12:00:00.000Z", sourceRevisionId: "model-r3",
+      scenarioId: null, payload,
+    });
+    expect(validateAnalysisDossier(accepted)).toEqual([]);
+    const incomplete = { ...payload };
+    delete (incomplete as Partial<typeof payload>).modelHash;
+    expect(() => appendDossierEvent(seed(), {
+      eventId: "truss-run-incomplete", kind: "solver-run-recorded",
+      occurredAt: "2026-12-31T12:00:00.000Z", sourceRevisionId: "model-r3",
+      scenarioId: null, payload: incomplete,
+    })).toThrow(/complete-execution-provenance-and-diagnostics/);
+  });
+
   it("rejects result validation or reports detached from the exact run and request hash", () => {
     const hash = "b".repeat(64);
     const run = appendDossierEvent(seed(), {
