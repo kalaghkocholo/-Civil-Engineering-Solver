@@ -73,6 +73,17 @@ try {
   assert.ok(savedProjects.includes("Civil E2E persistence smoke"), "Saved project was not restored after reload");
   checks.push("storage:indexeddb-save-reload");
 
+  const trussGate = page.locator(".solver-capability-gate");
+  await trussGate.getByRole("checkbox").check();
+  await page.locator("button.solve-button").click();
+  await page.getByText("Truss analysis completed, result validation passed, and execution provenance was appended to the local Analysis Dossier.", { exact: true }).waitFor();
+  await page.getByRole("button", { name: /Print \/ Save PDF/ }).waitFor();
+  await page.emulateMedia({ media: "print" });
+  await page.getByText("Execution identity and qualification", { exact: true }).waitFor({ state: "visible" });
+  await page.getByText("NOT production-qualified", { exact: false }).waitFor({ state: "visible" });
+  await page.emulateMedia({ media: "screen" });
+  checks.push("truss-standalone:execution-provenance-printable");
+
   await page.getByRole("button", { name: /ورود مسئله آزاد/ }).click();
   await page.getByRole("heading", { name: "ساخت و بازبینی Draft مهندسی" }).waitFor();
   await page.getByLabel("شرح مسئله", { exact: true }).fill(
