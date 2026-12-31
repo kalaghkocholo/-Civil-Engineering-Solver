@@ -56,6 +56,13 @@ type OpfsDirectoryHandleLike = {
 };
 
 const OPFS_ASSET_DIRECTORY = "civil-input-assets";
+/** Tiny attachments are cheaper and more reliable in IndexedDB than in OPFS. */
+export const INPUT_OPFS_ASSET_THRESHOLD_BYTES = 512 * 1024;
+
+export function shouldStoreInputAssetInOpfs(sizeBytes: number): boolean {
+  return Number.isSafeInteger(sizeBytes) && sizeBytes >= INPUT_OPFS_ASSET_THRESHOLD_BYTES;
+}
+
 const knownAssetBlobs = new WeakMap<Blob, string>();
 
 const INPUT_STORAGE_TRACE_PREFIX = "[civil-input-storage-trace]";
@@ -169,6 +176,19 @@ async function digestInputAsset(blob: Blob): Promise<string | null> {
   return (await inspectInputAssetDigest(blob)).digest;
 }
 
+/** Hash already-materialized IndexedDB bytes without allocating a second copy of the asset. */
+async function digestInputAssetBytes(bytes: ArrayBuffer): Promise<string | null> {
+  if (typeof crypto === "undefined" || !crypto.subtle || typeof crypto.subtle.digest !== "function") return null;
+  try {
+    const digest = await traceInputStorageAwait("hash.sha256-digest", () => crypto.subtle.digest("SHA-256", bytes), {
+      bytes: bytes.byteLength,
+    });
+    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Blob object identity is not a durable asset identity: browsers may return a
  * different Blob/File wrapper for the same stored bytes. When an asset ID is
@@ -179,23 +199,20 @@ async function assertSameInputAssetContent(
   stored: StoredInputAsset,
 ): Promise<void> {
   const incomingResult = await inspectInputAssetDigest(incoming);
-  const storedBlob = await readStoredInputAssetBlob(stored);
+  // New records already carry a verified digest. Avoid reopening and copying a
+  // potentially large OPFS file just to compare a stable asset ID on save.
   const storedResult = stored.sha256
     ? { digest: stored.sha256, reason: "stored-sha256-metadata" }
-    : storedBlob
-      ? await inspectInputAssetDigest(storedBlob)
-      : { digest: null, reason: "stored-blob-missing" };
+    : await inspectInputAssetDigest(await readStoredInputAssetBlob(stored));
   const incomingDigest = incomingResult.digest;
   const storedDigest = storedResult.digest;
-  if (!incomingDigest || !storedDigest || incomingDigest !== storedDigest) {
+  const sizeMatches = stored.sizeBytes === undefined || stored.sizeBytes === incoming.size;
+  if (!incomingDigest || !storedDigest || incomingDigest !== storedDigest || !sizeMatches) {
     const knownId = knownAssetBlobs.get(incoming) ?? "unknown";
     const incomingPrefix = incomingDigest?.slice(0, 12) ?? "unavailable";
     const storedPrefix = storedDigest?.slice(0, 12) ?? "unavailable";
-    const storedBlobState = storedBlob
-      ? `${storedBlob.size}B/${storedBlob.type || "unknown"}`
-      : "missing";
     throw new Error(
-      `محتوای فایل با شناسهٔ ثابت تغییر کرده است. asset=${stored.id}; storage=${stored.storage ?? "indexeddb"}; knownAssetId=${knownId}; incoming=${incoming.size}B/${incoming.type || "unknown"}/${incomingPrefix}; incomingDigestReason=${incomingResult.reason}; storedBlob=${storedBlobState}; stored=${storedPrefix}; storedDigestReason=${storedResult.reason}. برای جایگزینی فایل، آن را با شناسهٔ جدید وارد کنید.`,
+      `محتوای فایل با شناسهٔ ثابت تغییر کرده یا اندازهٔ آن ناسازگار است. asset=${stored.id}; storage=${stored.storage ?? "indexeddb"}; knownAssetId=${knownId}; incoming=${incoming.size}B/${incoming.type || "unknown"}/${incomingPrefix}; incomingDigestReason=${incomingResult.reason}; storedSize=${stored.sizeBytes ?? "legacy"}; stored=${storedPrefix}; storedDigestReason=${storedResult.reason}. برای جایگزینی فایل، آن را با شناسهٔ جدید وارد کنید.`,
     );
   }
   knownAssetBlobs.set(incoming, stored.id);
@@ -516,50 +533,72 @@ export async function saveInputWorkspaceAny(
       const existing = existingById.get(asset.id);
       const incomingBlob = blobs.get(asset.id);
 
-      if (existing?.storage === "opfs") {
-        if (incomingBlob && knownAssetBlobs.get(incomingBlob) !== asset.id) {
-          await traceInputStorageAwait("asset.verify-existing-opfs-content", () => assertSameInputAssetContent(incomingBlob, existing), { assetIndex: document.assets.indexOf(asset), bytes: incomingBlob.size });
+      if (existing) {
+        // Assets are immutable once assigned a stable ID. A Blob loaded from
+        // this record is already known to belong to that ID, so ordinary canvas
+        // edits must not re-read, re-hash, rewrite, or migrate its binary data.
+        if (incomingBlob && knownAssetBlobs.get(incomingBlob) === asset.id) continue;
+
+        if (incomingBlob) {
+          await traceInputStorageAwait("asset.verify-existing-content", () => assertSameInputAssetContent(incomingBlob, existing), {
+            assetIndex: document.assets.indexOf(asset),
+            bytes: incomingBlob.size,
+          });
+          continue;
         }
+
+        // A missing in-memory copy is unusual (for example, an import/restore
+        // boundary). Verify that the committed payload is still readable before
+        // retaining its metadata reference.
+        const storedBlob = await traceInputStorageAwait("asset.verify-existing-readable", () => readStoredInputAssetBlob(existing), {
+          assetIndex: document.assets.indexOf(asset),
+          bytes: existing.sizeBytes ?? null,
+        });
+        if (existing.sizeBytes !== undefined && storedBlob.size !== existing.sizeBytes) {
+          throw new Error("اندازهٔ فایل ذخیره‌شده با مشخصات ثبت‌شده مطابقت ندارد؛ ذخیره متوقف شد تا ارجاع خراب ایجاد نشود.");
+        }
+        knownAssetBlobs.set(storedBlob, asset.id);
         continue;
       }
 
-      const existingBlob = existing ? await readStoredInputAssetBlob(existing) : undefined;
-      if (existing && existingBlob && incomingBlob && existingBlob !== incomingBlob) {
-        await traceInputStorageAwait("asset.verify-existing-idb-content", () => assertSameInputAssetContent(incomingBlob, existing), { assetIndex: document.assets.indexOf(asset), bytes: incomingBlob.size });
-      }
-      const blob = incomingBlob ?? existingBlob;
+      const blob = incomingBlob;
       if (!blob) {
         throw new Error("فایل پیوست‌شده در حافظهٔ محلی پیدا نشد؛ ذخیره متوقف شد تا ارجاع ناقص ایجاد نشود.");
       }
 
-      // Track the target even if OPFS creation fails partway through. After
-      // the metadata transaction we reconcile it against committed records.
-      newlyWrittenOpfsIds.push(asset.id);
+      // OPFS is reserved for larger files. Small text/PDF/image attachments
+      // avoid filesystem setup entirely and go straight to IndexedDB.
       let storedInOpfs = false;
-      try {
-        storedInOpfs = await traceInputStorageAwait("asset.write-opfs-total", () => writeOpfsAsset(asset.id, blob), { assetIndex: document.assets.indexOf(asset), assetCount: document.assets.length, bytes: blob.size });
-      } catch {
-        // OPFS may be unavailable or full. Fall back to an IndexedDB ArrayBuffer
-        // payload, which avoids WebKit's Blob/File structured-clone failure.
-        storedInOpfs = false;
-      }
-      // Keep an unchanged legacy/IndexedDB asset in place when OPFS is
-      // unavailable. A metadata-only edit must never rewrite the same Blob.
-      if (!storedInOpfs && existing && existingBlob === blob) {
-        knownAssetBlobs.set(blob, asset.id);
-        continue;
+      if (shouldStoreInputAssetInOpfs(blob.size)) {
+        // Track the target even if OPFS creation fails partway through. After
+        // the metadata transaction we reconcile it against committed records.
+        newlyWrittenOpfsIds.push(asset.id);
+        try {
+          storedInOpfs = await traceInputStorageAwait("asset.write-opfs-total", () => writeOpfsAsset(asset.id, blob), {
+            assetIndex: document.assets.indexOf(asset),
+            assetCount: document.assets.length,
+            bytes: blob.size,
+          });
+        } catch {
+          // OPFS may be unsupported, denied, unavailable or full. The
+          // browser-compatible IndexedDB ArrayBuffer path remains authoritative.
+          storedInOpfs = false;
+        }
       }
 
-      // Materialize the binary payload before opening the IndexedDB write
-      // transaction. Awaiting Blob.arrayBuffer() inside that transaction would
-      // allow the browser to auto-close it before the put request is queued.
+      // Materialize the binary payload before opening the IndexedDB transaction.
+      // Reuse these exact bytes for hashing instead of allocating a second copy.
       const bytes = storedInOpfs
         ? undefined
         : await traceInputStorageAwait("asset.indexeddb-array-buffer", () => blob.arrayBuffer(), {
           assetIndex: document.assets.indexOf(asset),
           bytes: blob.size,
         });
-      const sha256 = await traceInputStorageAwait("asset.digest-total", () => digestInputAsset(blob), { assetIndex: document.assets.indexOf(asset), bytes: blob.size });
+      const sha256 = await traceInputStorageAwait(
+        "asset.digest-total",
+        () => bytes ? digestInputAssetBytes(bytes) : digestInputAsset(blob),
+        { assetIndex: document.assets.indexOf(asset), bytes: blob.size },
+      );
       const lastModified = typeof File !== "undefined" && blob instanceof File
         ? blob.lastModified
         : undefined;
@@ -574,7 +613,7 @@ export async function saveInputWorkspaceAny(
         ...(storedInOpfs ? {} : { bytes }),
         ...(lastModified !== undefined ? { lastModified } : {}),
       });
-      if (!storedInOpfs) knownAssetBlobs.set(blob, asset.id);
+      knownAssetBlobs.set(blob, asset.id);
     }
 
     let obsoleteOpfsIds: string[];
