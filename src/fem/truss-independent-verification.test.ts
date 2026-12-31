@@ -1,10 +1,10 @@
-import { readFileSync } from "node:fs";
+import fixtures from "./fixtures/truss-numpy-reference-fixtures.json";
 import { describe, expect, it } from "vitest";
 import type { Model } from "../domain/model";
 import { solveTruss2D, TrussSolveError } from "../solver";
 
 type Row = [string, number[], number[], number[], number[]];
-const data = JSON.parse(readFileSync(new URL("./fixtures/truss-numpy-reference-fixtures.json", import.meta.url), "utf8")) as {
+const data = fixtures as {
   schemaVersion:number; seed:number; validFixtureCount:number; invalidFixtureCount:number;
   maxNodeCount:number; valid:Row[]; invalid:[string,string][];
 };
@@ -70,6 +70,7 @@ describe("Mission 6B — independent NumPy differential references",()=>{
     close(r.reactions.A.rx,rAx,rs,tol); close(r.reactions.A.ry,rAy,rs,tol);
     close(r.reactions.B.rx,rBx,rs,tol); close(r.reactions.B.ry,rBy,rs,tol);
     expect(r.freeDofResidual).toBeLessThan(loadScale*2e-8);
+    expect(res).toBeLessThan(loadScale*2e-8);
     close(r.forceBalance.x,bx,rs,2e-8); close(r.forceBalance.y,by,rs,2e-8);
     const actualMoment=m.nodes.reduce((s,node)=>{const q=r.reactions[node.id];return s+node.x*q.ry-node.y*q.rx;},0)
       +m.nodes[2].x*m.loads[0].fy-m.nodes[2].y*m.loads[0].fx;
