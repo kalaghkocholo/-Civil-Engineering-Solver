@@ -356,7 +356,7 @@ export async function solveTrussWithContractInWorker(
       analysis: { type: "linear-static", elementFamily: "truss-2d" },
       model
     },
-    quantities: ["displacement", "reaction", "stress", "strain", "equilibrium"],
+    quantities: ["displacement", "reaction", "stress", "strain", "strain-energy", "equilibrium"],
     tolerances: { relativeResidual: 1e-8, forceBalanceRelative: 1e-8 },
     resourceLimits: { maxDof: Math.max(1, 2 * model.nodes.length) }
   };
