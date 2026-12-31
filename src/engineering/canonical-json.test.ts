@@ -39,5 +39,8 @@ describe("canonical engineering record fingerprints", () => {
     cyclic.self = cyclic;
     expect(() => canonicalJson(cyclic)).toThrow(/cyclic/);
     expect(() => canonicalJson(new Date())).toThrow(/plain objects/);
+    const sparse = new Array(2);
+    expect(() => canonicalJson(sparse)).toThrow(/non-JSON/);
+    expect(() => canonicalJson("\\uD800")).toThrow(/unpaired Unicode surrogates/);
   });
 });
