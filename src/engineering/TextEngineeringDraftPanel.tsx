@@ -182,7 +182,51 @@ export default function TextEngineeringDraftPanel() {
       {approvedModel && <p role="status">نسخه {approvedModel.revision.number} با تأیید صریح شما در مرورگر ذخیره شد.</p>}
       {analysisOutcome?.status === "blocked" && <div role="alert"><h4>تحلیل اجرا نشد</h4><p>سیستم خبره هیچ Solver واجد Qualification تولیدی برای این مدل انتخاب نکرد؛ هیچ Solver dispatch نشد.</p><ul>{analysisOutcome.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul></div>}
       {analysisOutcome?.status === "failed" && <div role="alert"><h4>تحلیل ناموفق بود</h4><p>درخواست {analysisOutcome.requestId} · مدل {analysisOutcome.modelRevisionId}</p><ul>{analysisOutcome.result.diagnostics.map((diagnostic, index) => <li key={`${diagnostic.code}-${index}`}>{diagnostic.message}</li>)}</ul></div>}
-      {analysisOutcome?.status === "completed" && approvedModel?.revision.id === analysisOutcome.modelRevisionId && <div role="status"><h4>نتیجه تحلیل</h4><p>درخواست {analysisOutcome.requestId} · مدل {analysisOutcome.modelRevisionId} · {analysisOutcome.engineId} {analysisOutcome.engineVersion}</p><p>همگرایی: {analysisOutcome.result.results?.solverDiagnostics?.converged ? "بله" : "خیر"} · باقیمانده نسبی: {analysisOutcome.result.results?.solverDiagnostics?.relativeResidual}</p><h5>جابه‌جایی گره‌ها (m)</h5><ul>{analysisOutcome.result.results?.displacements?.map(value => <li key={value.entityId}>{value.entityId}: ux={value.ux}, uy={value.uy}</li>)}</ul><h5>واکنش‌ها (N)</h5><ul>{analysisOutcome.result.results?.reactions?.map(value => <li key={value.entityId}>{value.entityId}: Rx={value.rx}, Ry={value.ry}</li>)}</ul></div>}
+      {analysisOutcome?.status === "completed" && approvedModel?.revision.id === analysisOutcome.modelRevisionId && <>
+        <div role="status"><h4>نتیجه تحلیل</h4><p>درخواست {analysisOutcome.requestId} · مدل {analysisOutcome.modelRevisionId} · {analysisOutcome.engineId} {analysisOutcome.engineVersion}</p><p>همگرایی: {analysisOutcome.result.results?.solverDiagnostics?.converged ? "بله" : "خیر"} · باقیمانده نسبی: {analysisOutcome.result.results?.solverDiagnostics?.relativeResidual}</p><h5>جابه‌جایی گره‌ها (m)</h5><ul>{analysisOutcome.result.results?.displacements?.map(value => <li key={value.entityId}>{value.entityId}: ux={value.ux}, uy={value.uy}</li>)}</ul><h5>واکنش‌ها (N)</h5><ul>{analysisOutcome.result.results?.reactions?.map(value => <li key={value.entityId}>{value.entityId}: Rx={value.rx}, Ry={value.ry}</li>)}</ul></div>
+        <button type="button" onClick={() => window.print()}>چاپ / ذخیره گزارش PDF</button>
+        <EngineeringReport
+          title="تحلیل خرپای دوبعدی — تحلیل استاتیکی خطی"
+          subtitle="مدل مهندسی تأییدشده از گردش‌کار ورود متن"
+          generatedAt={analysisOutcome.provenance.timestamp}
+          provenance={analysisOutcome.provenance}
+          summary={[
+            approvedModel.points.length + " گره · " + approvedModel.geometries.length + " عضو",
+            "شناسه اجرا: " + analysisOutcome.requestId,
+            "موتور: " + analysisOutcome.engineId + " · نسخه " + analysisOutcome.engineVersion,
+            "اعتبارسنجی نتیجه: موفق",
+            "وضعیت صلاحیت: Experimental — NOT production-qualified"
+          ]}
+          tables={[
+            {
+              title: "جابجایی گره‌ها و واکنش تکیه‌گاهی",
+              columns: ["گره", "ux (m)", "uy (m)", "Rx (N)", "Ry (N)"],
+              rows: approvedModel.points.map(point => {
+                const displacement = analysisOutcome.result.results?.displacements?.find(value => value.entityId === point.id);
+                const reaction = analysisOutcome.result.results?.reactions?.find(value => value.entityId === point.id);
+                return [point.id, displacement?.ux.toExponential(6) ?? "—", displacement?.uy.toExponential(6) ?? "—",
+                  reaction?.rx.toExponential(6) ?? "—", reaction?.ry.toExponential(6) ?? "—"];
+              })
+            },
+            {
+              title: "نیروی محوری و تنش اعضا",
+              columns: ["عضو", "نیروی محوری (N)", "تنش محوری (Pa)"],
+              rows: approvedModel.geometries.map(member => {
+                const force = analysisOutcome.result.results?.memberForces?.find(value => value.entityId === member.id);
+                const stress = analysisOutcome.result.results?.stresses?.find(value => value.entityId === member.id);
+                const axialStress = stress ? stress.components.xx + stress.components.yy : undefined;
+                return [member.id, force?.axialForceN.toExponential(6) ?? "—", axialStress?.toExponential(6) ?? "—"];
+              })
+            }
+          ]}
+          notes={<ul>
+            <li>دامنه: خرپای دوبعدی، استاتیکی خطی، تغییرمکان کوچک، الاستیسیته خطی و اعضای صرفاً محوری.</li>
+            <li>بارها فقط نیروهای گره‌ای هستند؛ قیود فقط درجات آزادی Boolean با جابه‌جایی صفر هستند.</li>
+            <li>واحدهای قرارداد حل‌گر SI است. بار گسترده عضوی، حرارتی، وزن خودکار، رفتار قاب/تیر، غیرخطی، دینامیکی و سه‌بعدی پشتیبانی نمی‌شوند.</li>
+            <li>این گزارش گواهی، تأیید طراحی یا صلاحیت تولیدی نیست.</li>
+          </ul>}
+        />
+      </>}
       <small>ذخیره محلی این مرورگر · شناسه Draft: {result.draft.draftId}</small>
     </div>}
   </section>;
