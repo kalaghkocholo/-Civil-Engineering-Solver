@@ -3,6 +3,9 @@ import type { InputStrokeItem, InputStrokePoint } from "./schema";
 const DEFAULT_RENDER_TOLERANCE = 0.7;
 const CORNER_ANGLE_RADIANS = 28 * Math.PI / 180;
 const PRESSURE_CHANGE_THRESHOLD = 0.18;
+// Look across several captured samples so a real turn is not lost when a
+// browser/pen emits many small pointer increments around the same corner.
+const CORNER_TANGENT_WINDOW = 3;
 
 // Input items are immutable snapshots. Reuse simplified geometry while the
 // exact points array object remains unchanged across unrelated editor updates.
@@ -50,6 +53,13 @@ function isProtectedCorner(
   return Math.acos(cosine) >= CORNER_ANGLE_RADIANS;
 }
 
+function isProtectedCornerAt(points: readonly InputStrokePoint[], index: number): boolean {
+  const previousIndex = Math.max(0, index - CORNER_TANGENT_WINDOW);
+  const nextIndex = Math.min(points.length - 1, index + CORNER_TANGENT_WINDOW);
+  if (previousIndex === index || nextIndex === index) return false;
+  return isProtectedCorner(points[previousIndex], points[index], points[nextIndex]);
+}
+
 function hasPressureTransition(
   previous: InputStrokePoint,
   current: InputStrokePoint,
@@ -95,7 +105,7 @@ export function simplifyStrokeForRendering(
   keep[points.length - 1] = 1;
 
   for (let index = 1; index < points.length - 1; index += 1) {
-    if (isProtectedCorner(points[index - 1], points[index], points[index + 1])
+    if (isProtectedCornerAt(points, index)
       || hasPressureTransition(points[index - 1], points[index], points[index + 1])) {
       keep[index] = 1;
     }
