@@ -48,7 +48,7 @@ export function buildApprovedTrussSolverRequest(options: {
   if (model.status !== "validated") errors.push("engineering-model-not-validated");
   if (approvedRevisionId !== model.revision.id) errors.push("approval-does-not-match-current-model-revision");
   if (model.analysis.capabilityId !== "truss-2d") errors.push("bridge-supports-only-truss-2d");
-  if (model.analysis.formulationId !== "linear-static") errors.push("truss-bridge-requires-linear-static-formulation");
+  if (model.analysis.formulationId !== "linear-static") errors.push("TRUSS_ANALYSIS_SCOPE_UNSUPPORTED: only small-displacement linear-static analysis is supported.");
   if (model.extensions.length) errors.push("truss-bridge-does-not-accept-unmapped-extension-payloads");
   if (model.coordinateFrames.filter(frame => frame.role === "global").length !== 1) {
     errors.push("exactly-one-global-coordinate-frame-required");
@@ -76,8 +76,10 @@ export function buildApprovedTrussSolverRequest(options: {
   errors.push(...validateAnalysisExecutionOptions(execution, supportedNumericalSolvers));
 
   const globalFrame = model.coordinateFrames.find(frame => frame.role === "global");
-  if (!globalFrame || globalFrame.dimension !== 2 || !globalFrame.calibrated) {
-    errors.push("calibrated-two-dimensional-global-frame-required");
+  if (!globalFrame || !globalFrame.calibrated) {
+    errors.push("TRUSS_CALIBRATED_GLOBAL_FRAME_REQUIRED");
+  } else if (globalFrame.dimension !== 2) {
+    errors.push("TRUSS_3D_UNSUPPORTED: only a two-dimensional global frame is supported.");
   }
   if (globalFrame && globalFrame.lengthUnit !== "m" && globalFrame.lengthUnit !== "mm" && globalFrame.lengthUnit !== "cm") {
     errors.push("unsupported-global-length-unit");
@@ -108,7 +110,9 @@ export function buildApprovedTrussSolverRequest(options: {
 
   for (const geometry of model.geometries) {
     if (geometry.kind !== "truss-member-2d") {
-      errors.push(`unsupported-geometry-kind:${geometry.id}:${geometry.kind}`);
+      errors.push(geometry.kind.toLowerCase().includes("frame") || geometry.kind.toLowerCase().includes("beam")
+        ? `TRUSS_FRAME_BEHAVIOR_UNSUPPORTED:${geometry.id}:${geometry.kind}`
+        : `TRUSS_UNSUPPORTED_GEOMETRY_KIND:${geometry.id}:${geometry.kind}`);
       continue;
     }
     if (geometry.frameId !== globalFrame?.id
@@ -151,7 +155,10 @@ export function buildApprovedTrussSolverRequest(options: {
   const loads: Model["loads"] = [];
   for (const action of model.loads) {
     if (action.kind !== "nodal-force" || !pointIds.has(action.targetId) || action.frameId !== globalFrame?.id) {
-      errors.push(`unsupported-load-mapping:${action.id}:${action.kind}`);
+      if (action.kind === "distributed-force") errors.push(`TRUSS_MEMBER_DISTRIBUTED_LOAD_UNSUPPORTED:${action.id}`);
+      else if (action.kind.toLowerCase().includes("thermal")) errors.push(`TRUSS_THERMAL_LOAD_UNSUPPORTED:${action.id}`);
+      else if (["self-weight", "gravity", "gravity-load"].includes(action.kind)) errors.push(`TRUSS_SELF_WEIGHT_UNSUPPORTED:${action.id}`);
+      else errors.push(`TRUSS_UNSUPPORTED_LOAD_KIND:${action.id}:${action.kind}`);
       continue;
     }
     const magnitude = action.values.magnitude;
@@ -177,7 +184,12 @@ export function buildApprovedTrussSolverRequest(options: {
     if (action.kind !== "fixed" || Object.keys(action.values).length !== 0
       || !pointIds.has(action.targetId) || action.frameId !== globalFrame?.id
       || !action.dofs?.length || action.dofs.some(dof => dof !== "ux" && dof !== "uy")) {
-      errors.push(`unsupported-constraint-mapping:${action.id}:${action.kind}`);
+      if (action.kind === "prescribed-displacement"
+        && Object.values(action.values).some(quantity => quantity.value !== 0)) {
+        errors.push(`TRUSS_NONZERO_PRESCRIBED_DISPLACEMENT_UNSUPPORTED:${action.id}`);
+      } else {
+        errors.push(`TRUSS_BOOLEAN_RESTRAINTS_REQUIRED:${action.id}:${action.kind}`);
+      }
       continue;
     }
     const support = supportsByNode.get(action.targetId) ?? { ux: false, uy: false };
