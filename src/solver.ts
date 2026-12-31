@@ -4,6 +4,7 @@
  * Dense direct solver is intentionally limited to verification/small models.
  */
 import type { Model } from "./domain/model";
+import { assertSupportedTrussModel, TrussUnsupportedInputError } from "./domain/truss-scope";
 export type { Model } from "./domain/model";
 
 export const MAX_DENSE_DOF = 300;
@@ -39,7 +40,7 @@ export const TRUSS_DISPLACEMENT_RATIO_WARN = 1e-2;
 export const TRUSS_DISPLACEMENT_RATIO_FAIL = 1e-1;
 
 export class TrussSolveError extends Error {
-  constructor(readonly code: "truss-singular-stiffness" | "truss-mechanism" | "truss-factorization-failed", message: string) {
+  constructor(readonly code: "truss-singular-stiffness" | "truss-mechanism" | "truss-factorization-failed" | "truss-unsupported-input", message: string) {
     super(message);
     this.name = "TrussSolveError";
   }
@@ -95,13 +96,13 @@ export function solveCholesky(lower: number[][], rhs: number[]): number[] {
 }
 
 /**
- * Deterministic Hager/Higham estimate of ||A^-1||_1. Every starting vector must have unit 1-norm
- * (Hager's algorithm assumes it); an unnormalised +/-1 seed overstated the norm by a factor n.
- * With normalised seeds the result is a LOWER bound of the true value.
+ * Deterministic Hager/Higham estimate of ||A^-1||_1; with unit-norm start vectors it is a lower bound.
+ * Exported for verification tests.
  */
 export function estimateInverseOneNorm(n: number, solve: (b: number[]) => number[]): number {
   const seeds = [
     Array(n).fill(1 / n) as number[],
+    // Hager starting vectors must have unit 1-norm; otherwise the estimate scales with seed magnitude.
     Array.from({ length: n }, (_, i) => (i % 2 ? -1 : 1) / n),
     ...Array.from({ length: Math.min(n, 2) }, (_, index) => Array.from({ length: n }, (_, i) => i === (index ? n - 1 : 0) ? 1 : 0))
   ];
@@ -127,6 +128,11 @@ export function estimateInverseOneNorm(n: number, solve: (b: number[]) => number
 }
 
 export function solveTruss2D(model: Model): Result {
+  try { assertSupportedTrussModel(model); }
+  catch (error) {
+    if (error instanceof TrussUnsupportedInputError) throw error;
+    throw error;
+  }
   if (!model.nodes.length) throw new Error("The model must contain at least one node.");
 
   const nodeIndex = new Map<string, number>();
