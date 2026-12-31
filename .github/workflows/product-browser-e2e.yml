@@ -50,6 +50,10 @@ jobs:
           cache: npm
       - name: Install application dependencies
         run: npm ci
+      - name: Generate independent NumPy truss references
+        run: |
+          python3 -m pip install numpy==2.3.5
+          python3 scripts/truss-verification/generate_numpy_truss_fixtures.py
       - name: Build production bundle
         run: npm run build
       - name: Install pinned Playwright
