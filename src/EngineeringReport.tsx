@@ -6,13 +6,34 @@ export type EngineeringReportTable = {
   rows: string[][];
 };
 
+export type EngineeringRunProvenance = {
+  runId: string;
+  requestHash: string;
+  modelRevisionId: string;
+  engineId: string;
+  engineVersion: string;
+  formulation: string;
+  algorithm: string;
+  qualificationStatus: string;
+  resultValidationOutcome: string;
+  condRaw: number | null;
+  condScaled: number | null;
+  conditioningStatus: string;
+  rMemberMax: number | null;
+  rU: number | null;
+  worstMemberId: string | null;
+  physicalValidityStatus: string;
+  timestamp: string;
+};
+
 export default function EngineeringReport({
   title,
   subtitle,
   generatedAt,
   summary,
   tables,
-  notes
+  notes,
+  provenance
 }: {
   title: string;
   subtitle: string;
@@ -20,6 +41,7 @@ export default function EngineeringReport({
   summary: string[];
   tables: EngineeringReportTable[];
   notes: ReactNode;
+  provenance: EngineeringRunProvenance;
 }) {
   return <section className="engineering-print-report" aria-label="Engineering analysis report">
     <header className="report-header">
@@ -31,6 +53,26 @@ export default function EngineeringReport({
     <section className="report-summary">
       <h2>Analysis summary</h2>
       <ul>{summary.map((item, index) => <li key={index}>{item}</li>)}</ul>
+    </section>
+    <section className="report-summary">
+      <h2>Execution identity and qualification</h2>
+      <ul>
+        <li>Run ID: {provenance.runId}</li>
+        <li>Timestamp: {provenance.timestamp}</li>
+        <li>Exact solver request SHA-256: {provenance.requestHash}</li>
+        <li>Model revision: {provenance.modelRevisionId}</li>
+        <li>Engine: {provenance.engineId} · version {provenance.engineVersion}</li>
+        <li>Formulation: {provenance.formulation} · algorithm: {provenance.algorithm}</li>
+        <li>Units: SI · analysis scope: 2D linear-static truss</li>
+        <li>Qualification: Experimental — NOT production-qualified</li>
+        <li>Result validation: {provenance.resultValidationOutcome}</li>
+        <li>cond_raw: {provenance.condRaw === null ? "unavailable" : provenance.condRaw.toExponential(4)}</li>
+        <li>cond_scaled: {provenance.condScaled === null ? "unavailable" : provenance.condScaled.toExponential(4)} · {provenance.conditioningStatus}</li>
+        <li>r_member_max: {provenance.rMemberMax === null ? "unavailable" : provenance.rMemberMax.toExponential(4)}</li>
+        <li>r_u: {provenance.rU === null ? "unavailable" : provenance.rU.toExponential(4)}</li>
+        <li>Worst member: {provenance.worstMemberId ?? "not reported"} · physical validity: {provenance.physicalValidityStatus}</li>
+      </ul>
+      <p>These are execution diagnostics and screening outcomes, not certification or production qualification. Local records are not tamper-evident.</p>
     </section>
     {tables.map((table, index) => <section className="report-table-section" key={index}>
       <h2>{table.title}</h2>
