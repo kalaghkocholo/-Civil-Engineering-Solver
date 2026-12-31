@@ -72,20 +72,24 @@ async function waitForLocalSave() {
   const status = page.locator(".input-save-state");
   await status.waitFor({ state: "visible", timeout: 10000 });
 
-  // A fast IndexedDB/OPFS commit can finish before Playwright observes the
-  // intermediate "saving" class. Wait for either the committed or failed
-  // terminal state instead of requiring an intermediate state that may never
-  // be painted. Callers that need proof of a particular mutation verify its
-  // persisted revision/item/asset in IndexedDB after this barrier.
+  // The UI can briefly retain the previous "saved" label while React is
+  // scheduling the next debounce. Compare the live editor revision to the
+  // revision acknowledged by IndexedDB instead of trusting the label alone.
   await page.waitForFunction(() => {
     const element = document.querySelector(".input-save-state");
-    return Boolean(element && (element.classList.contains("saved") || element.classList.contains("error")));
-  }, { timeout: 20000 });
+    if (!element) return false;
+    if (element.classList.contains("error")) return true;
+    const currentRevision = element.getAttribute("data-revision-id");
+    const storedRevision = element.getAttribute("data-stored-revision-id");
+    return Boolean(currentRevision && currentRevision === storedRevision);
+  }, undefined, { timeout: 20000 });
 
   const className = await status.getAttribute("class");
   if (className?.includes("error")) {
     const detail = await status.getAttribute("title");
-    throw new Error(`Local save failed; state=${className}; detail=${detail || "not provided"}`);
+    const currentRevision = await status.getAttribute("data-revision-id");
+    const storedRevision = await status.getAttribute("data-stored-revision-id");
+    throw new Error(`Local save failed; state=${className}; currentRevision=${currentRevision}; storedRevision=${storedRevision}; detail=${detail || "not provided"}`);
   }
 }
 
