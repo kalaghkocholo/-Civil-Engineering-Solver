@@ -133,6 +133,7 @@ export default function TextEngineeringDraftPanel() {
         const provenance: EngineeringRunProvenance = {
           runId: request.requestId,
           requestHash: await sha256CanonicalJson(request),
+          modelHash: await sha256CanonicalJson(request.model.model),
           modelRevisionId: request.model.modelRevisionId!,
           engineId: envelope.engine.engineId,
           engineVersion: envelope.engine.engineVersion,
