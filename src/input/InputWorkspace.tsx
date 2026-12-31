@@ -2597,7 +2597,13 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady, onCanvasA
         const isHeicFile = /\.(heic|heif)$/i.test(file.name);
         const inferredType = isHeicFile ? "image/heic" : file.type
           || (/\.pdf$/i.test(file.name) ? "application/pdf" : "application/octet-stream");
-        files.push({ file, blob: new Blob([file], { type: inferredType }) });
+        // Keep the original File object when its MIME metadata is already
+        // correct. This avoids even a lightweight wrapper allocation and
+        // preserves name/lastModified for the durable asset record.
+        const blob = file.type === inferredType
+          ? file
+          : new Blob([file], { type: inferredType });
+        files.push({ file, blob });
       }
       traceInputAutosave("file-import.snapshot-blob", "complete", {
         fileCount: files.length, blobCount: files.length,
