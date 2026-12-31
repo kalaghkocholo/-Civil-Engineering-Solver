@@ -3,7 +3,12 @@
  * The legacy dense kernel remains bounded to 300 DOFs and experimental.
  */
 import type { Model } from "../domain/model";
-import { MAX_DENSE_DOF, solveTruss2D } from "../solver";
+import {
+  MAX_DENSE_DOF, solveTruss2D, TrussSolveError,
+  TRUSS_CONDITION_WARN, TRUSS_CONDITION_FAIL,
+  TRUSS_DISPLACEMENT_RATIO_WARN, TRUSS_DISPLACEMENT_RATIO_FAIL
+} from "../solver";
+import { validateTrussRequestResult } from "./truss-result-validator";
 import { computeTrussForceBalanceMetrics } from "./equilibrium";
 import {
   SOLVER_CONTRACT_VERSION,
@@ -36,6 +41,7 @@ export class TypeScriptTrussSolverAdapter implements SolverEngineAdapter {
       contractVersion: SOLVER_CONTRACT_VERSION,
       requestId: request.requestId,
       modelId: request.model.modelId,
+      modelRevisionId: request.model.modelRevisionId,
       engine: ENGINE
     } as const;
     if (request.model.analysis.elementFamily !== "truss-2d") {
@@ -54,6 +60,8 @@ export class TypeScriptTrussSolverAdapter implements SolverEngineAdapter {
     try {
       const model = request.model.model as Model;
       const solved = solveTruss2D(model);
+      const numericalDiagnostics = solved.numericalDiagnostics;
+      if (!numericalDiagnostics) throw new Error("Truss solver did not return numerical factorization diagnostics.");
       const loadScale = Math.max(
         model.loads.reduce((sum, load) => sum + Math.hypot(load.fx, load.fy), 0),
         1
@@ -72,12 +80,23 @@ export class TypeScriptTrussSolverAdapter implements SolverEngineAdapter {
       const results: SolverResultData = {
         solverDiagnostics: {
           matrixClass: "spd",
-      matrixClassBasis: "formulation-assumption",
-          method: "dense-scaled-partial-pivoting",
+          matrixClassBasis: "factorization-observed",
+          method: "dense-jacobi-scaled-cholesky",
           relativeResidual,
           absoluteResidual,
           runtimeMs,
           converged,
+          factorizationStatus: "success",
+          conditionEstimate1: Number.isFinite(numericalDiagnostics.conditionEstimate1Scaled)
+            ? numericalDiagnostics.conditionEstimate1Scaled : null,
+          conditionEstimateMethod: "deterministic-hager-higham-1-norm-estimate",
+          conditionEstimate1Raw: Number.isFinite(numericalDiagnostics.conditionEstimate1Raw)
+            ? numericalDiagnostics.conditionEstimate1Raw : null,
+          conditionEstimate1Scaled: Number.isFinite(numericalDiagnostics.conditionEstimate1Scaled)
+            ? numericalDiagnostics.conditionEstimate1Scaled : null,
+          maximumMemberDisplacementRatio: numericalDiagnostics.maxMemberDisplacementRatio,
+          maximumDisplacementOverShortestMember: numericalDiagnostics.maxDisplacementOverShortestMember,
+          criticalMemberId: numericalDiagnostics.criticalMemberId,
           stopReason: converged ? undefined : "requested-tolerance-not-met"
         }
       };
@@ -92,6 +111,9 @@ export class TypeScriptTrussSolverAdapter implements SolverEngineAdapter {
           entityId, rx: value.rx, ry: value.ry
         }));
       }
+      results.memberForces = model.members.map(member => ({
+        entityId: member.id, axialForceN: solved.axialForce[member.id]
+      }));
       if (request.quantities.includes("stress") || request.quantities.includes("strain")
         || request.quantities.includes("strain-energy")) {
         let strainEnergyJ = 0;
@@ -165,22 +187,31 @@ export class TypeScriptTrussSolverAdapter implements SolverEngineAdapter {
         };
       }
 
-      return {
+      const diagnostics = [] as SolverResultEnvelope["diagnostics"];
+      const conditionFailed = !Number.isFinite(numericalDiagnostics.conditionEstimate1Scaled)
+        || numericalDiagnostics.conditionEstimate1Scaled >= TRUSS_CONDITION_FAIL;
+      const displacementFailed = numericalDiagnostics.maxMemberDisplacementRatio >= TRUSS_DISPLACEMENT_RATIO_FAIL;
+      if (conditionFailed) diagnostics.push({ code: "truss-condition-estimate-failed", severity: "error", message: `Jacobi-scaled condition estimate ${Number.isFinite(numericalDiagnostics.conditionEstimate1Scaled) ? numericalDiagnostics.conditionEstimate1Scaled : "exceeded the finite numeric range"}; the screening failure threshold is ${TRUSS_CONDITION_FAIL}. Hager/Higham is an estimate, not a guaranteed upper bound.` });
+      if (displacementFailed) diagnostics.push({ code: "truss-small-displacement-invalid", severity: "error", message: `Member ${numericalDiagnostics.criticalMemberId ?? "unknown"} has relative end displacement ${numericalDiagnostics.maxMemberDisplacementRatio}, outside the small-displacement validity screening limit ${TRUSS_DISPLACEMENT_RATIO_FAIL}.` });
+      if (!conditionFailed && numericalDiagnostics.conditionEstimate1Scaled >= TRUSS_CONDITION_WARN) diagnostics.push({ code: "truss-condition-estimate-warning", severity: "warning", message: `Jacobi-scaled condition estimate ${numericalDiagnostics.conditionEstimate1Scaled} meets the warning threshold ${TRUSS_CONDITION_WARN}. This Hager/Higham estimate is not a guaranteed upper bound.` });
+      if (!displacementFailed && numericalDiagnostics.maxMemberDisplacementRatio >= TRUSS_DISPLACEMENT_RATIO_WARN) diagnostics.push({ code: "truss-small-displacement-warning", severity: "warning", message: `Maximum member relative end displacement is ${numericalDiagnostics.maxMemberDisplacementRatio} (member ${numericalDiagnostics.criticalMemberId ?? "unknown"}); the small-displacement assumption needs review.` });
+      if (!converged) diagnostics.push({ code: "truss-solver-tolerance-not-met", severity: "error", message: `The truss solution did not meet the requested residual/equilibrium tolerances (relative residual ${relativeResidual}, relative force imbalance ${relativeForceImbalance}).` });
+      const failed = conditionFailed || displacementFailed || !converged;
+      const envelope: SolverResultEnvelope = {
         ...base,
-        status: converged ? "completed" : "failed",
-        results: converged ? results : undefined,
-        diagnostics: converged ? [] : [{
-          code: "truss-solver-tolerance-not-met",
-          severity: "error",
-          message: `The truss solution did not meet the requested residual/equilibrium tolerances (relative residual ${relativeResidual}, relative force imbalance ${relativeForceImbalance}).`
-        }]
+        status: failed ? "failed" : "completed",
+        results,
+        diagnostics
       };
+      validateTrussRequestResult(request, envelope);
+      return envelope;
     } catch (cause) {
+      const code = cause instanceof TrussSolveError ? cause.code : "truss-solve-failed";
       return {
         ...base,
         status: "failed",
         diagnostics: [{
-          code: "truss-solve-failed",
+          code,
           severity: "error",
           message: cause instanceof Error ? cause.message : "Unknown truss solver failure."
         }]

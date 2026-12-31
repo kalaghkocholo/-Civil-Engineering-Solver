@@ -16,56 +16,99 @@ export type Result = {
   maxDisplacement: number;
   freeDofResidual: number;
   forceBalance: { x: number; y: number; resultant: number };
+  numericalDiagnostics?: {
+    factorization: "cholesky-success";
+    conditionEstimate1Raw: number;
+    conditionEstimate1Scaled: number;
+    maxMemberDisplacementRatio: number;
+    maxDisplacementOverShortestMember: number;
+    criticalMemberId?: string;
+  };
 };
+
+export const TRUSS_CONDITION_WARN = 1e8;
+export const TRUSS_CONDITION_FAIL = 1e12;
+export const TRUSS_DISPLACEMENT_RATIO_WARN = 1e-2;
+export const TRUSS_DISPLACEMENT_RATIO_FAIL = 1e-1;
+
+export class TrussSolveError extends Error {
+  constructor(readonly code: "truss-singular-stiffness" | "truss-mechanism" | "truss-factorization-failed", message: string) {
+    super(message);
+    this.name = "TrussSolveError";
+  }
+}
 
 const finite = (value: number) => Number.isFinite(value);
 
-function solveLinearSystem(matrix: number[][], rhs: number[]): number[] {
-  const n = rhs.length;
+export function factorTrussStiffnessCholesky(matrix: number[][]): number[][] {
+  const n = matrix.length;
   if (matrix.length !== n || matrix.some(row => row.length !== n)) {
     throw new Error("Reduced stiffness matrix must be square.");
   }
-  if (n === 0) throw new Error("The model has no free degrees of freedom.");
-
-  const a = matrix.map((row, i) => [...row, rhs[i]]);
-  const rowScales = a.map(row => Math.max(...row.slice(0, n).map(Math.abs)));
-  if (rowScales.some(scale => !finite(scale) || scale === 0)) {
-    throw new Error("Singular stiffness matrix: at least one free DOF has no stiffness.");
-  }
-
-  // Scaled partial pivoting is more reliable than an absolute pivot threshold.
-  for (let col = 0; col < n; col++) {
-    let pivot = col;
-    let bestRatio = Math.abs(a[col][col]) / rowScales[col];
-    for (let row = col + 1; row < n; row++) {
-      const ratio = Math.abs(a[row][col]) / rowScales[row];
-      if (ratio > bestRatio) {
-        bestRatio = ratio;
-        pivot = row;
-      }
-    }
-    if (bestRatio <= 1e-12) {
-      throw new Error("Singular or ill-conditioned stiffness matrix: check supports, connectivity and structural stability.");
-    }
-    [a[col], a[pivot]] = [a[pivot], a[col]];
-    [rowScales[col], rowScales[pivot]] = [rowScales[pivot], rowScales[col]];
-
-    const diagonal = a[col][col];
-    for (let j = col; j <= n; j++) a[col][j] /= diagonal;
-
-    for (let row = 0; row < n; row++) {
-      if (row === col) continue;
-      const factor = a[row][col];
-      if (factor === 0) continue;
-      for (let j = col; j <= n; j++) a[row][j] -= factor * a[col][j];
+  if (n === 0) throw new TrussSolveError("truss-singular-stiffness", "The model has no free degrees of freedom.");
+  const scale = Math.max(...matrix.flat().map(Math.abs));
+  const symmetryTolerance = 64 * Number.EPSILON * Math.max(1, scale) * Math.max(1, n);
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    if (Math.abs(matrix[i][j] - matrix[j][i]) > symmetryTolerance) {
+      throw new TrussSolveError("truss-factorization-failed", "Reduced stiffness matrix is not symmetric within the scale-aware tolerance.");
     }
   }
-
-  const solution = a.map(row => row[n]);
-  if (solution.some(value => !finite(value))) {
-    throw new Error("The linear system produced a non-finite solution.");
+  const lower = Array.from({ length: n }, () => Array(n).fill(0) as number[]);
+  for (let i = 0; i < n; i++) for (let j = 0; j <= i; j++) {
+    let value = matrix[i][j];
+    for (let k = 0; k < j; k++) value -= lower[i][k] * lower[j][k];
+    if (i === j) {
+      if (!finite(value) || value <= 0) throw new TrussSolveError("truss-mechanism", "Singular mechanism: Cholesky factorization found a non-positive pivot, so the restrained stiffness is not positive definite.");
+      if (value <= 2 * Number.EPSILON * Math.max(1, n)) throw new TrussSolveError("truss-singular-stiffness", "Cholesky factorization found a near-zero relative pivot; the stiffness is singular or numerically unresolved.");
+      lower[i][j] = Math.sqrt(value);
+    } else lower[i][j] = value / lower[j][j];
   }
-  return solution;
+  return lower;
+}
+
+function solveCholesky(lower: number[][], rhs: number[]): number[] {
+  const n = rhs.length;
+  const y = Array(n).fill(0) as number[];
+  for (let i = 0; i < n; i++) {
+    let value = rhs[i];
+    for (let j = 0; j < i; j++) value -= lower[i][j] * y[j];
+    y[i] = value / lower[i][i];
+  }
+  const x = Array(n).fill(0) as number[];
+  for (let i = n - 1; i >= 0; i--) {
+    let value = y[i];
+    for (let j = i + 1; j < n; j++) value -= lower[j][i] * x[j];
+    x[i] = value / lower[i][i];
+  }
+  if (x.some(value => !finite(value))) throw new TrussSolveError("truss-factorization-failed", "Cholesky solve produced a non-finite value.");
+  return x;
+}
+
+function estimateInverseOneNorm(n: number, solve: (b: number[]) => number[]): number {
+  const seeds = [
+    Array(n).fill(1 / n) as number[],
+    Array.from({ length: n }, (_, i) => i % 2 ? -1 : 1),
+    ...Array.from({ length: Math.min(n, 2) }, (_, index) => Array.from({ length: n }, (_, i) => i === (index ? n - 1 : 0) ? 1 : 0))
+  ];
+  let estimate = 0;
+  for (const seed of seeds) {
+    let x = seed;
+    let previousIndex = -1;
+    for (let iteration = 0; iteration < Math.min(8, n + 2); iteration++) {
+      const y = solve(x);
+      estimate = Math.max(estimate, y.reduce((sum, value) => sum + Math.abs(value), 0));
+      const z = solve(y.map(value => value >= 0 ? 1 : -1));
+      let index = 0;
+      for (let i = 1; i < n; i++) if (Math.abs(z[i]) > Math.abs(z[index])) index = i;
+      const dot = z.reduce((sum, value, i) => sum + value * x[i], 0);
+      if (index === previousIndex || Math.abs(z[index]) <= dot) break;
+      previousIndex = index;
+      x = Array(n).fill(0) as number[];
+      x[index] = 1;
+    }
+  }
+  const alternating = Array.from({ length: n }, (_, i) => (i % 2 ? -1 : 1) * (1 + i / Math.max(1, n - 1)));
+  return Math.max(estimate, 2 / (3 * n) * solve(alternating).reduce((sum, value) => sum + Math.abs(value), 0));
 }
 
 export function solveTruss2D(model: Model): Result {
@@ -142,11 +185,28 @@ export function solveTruss2D(model: Model): Result {
 
   const freeDofs = Array.from({ length: dofCount }, (_, index) => index)
     .filter(index => !constrained.has(index));
-  if (!freeDofs.length) throw new Error("The model has no free degrees of freedom.");
+  if (!freeDofs.length) throw new TrussSolveError("truss-singular-stiffness", "The model has no free degrees of freedom.");
 
   const reducedStiffness = freeDofs.map(row => freeDofs.map(col => stiffness[row][col]));
   const reducedForce = freeDofs.map(index => force[index]);
-  const freeDisplacements = solveLinearSystem(reducedStiffness, reducedForce);
+  const jacobi = reducedStiffness.map((row, i) => {
+    if (!(row[i] > 0) || !finite(row[i])) {
+      throw new TrussSolveError("truss-mechanism", "Singular mechanism: a free degree of freedom has non-positive diagonal stiffness.");
+    }
+    return Math.sqrt(row[i]);
+  });
+  const scaled = reducedStiffness.map((row, i) => row.map((value, j) => value / (jacobi[i] * jacobi[j])));
+  const factor = factorTrussStiffnessCholesky(scaled);
+  const scaledSolution = solveCholesky(factor, reducedForce.map((value, i) => value / jacobi[i]));
+  const freeDisplacements = scaledSolution.map((value, i) => value / jacobi[i]);
+  const normScaled = Math.max(...Array.from({ length: scaled.length }, (_, j) =>
+    scaled.reduce((sum, row) => sum + Math.abs(row[j]), 0)));
+  const condScaled = normScaled * estimateInverseOneNorm(scaled.length, rhs => solveCholesky(factor, rhs));
+  const normRaw = Math.max(...Array.from({ length: reducedStiffness.length }, (_, j) =>
+    reducedStiffness.reduce((sum, row) => sum + Math.abs(row[j]), 0)));
+  const solveRaw = (rhs: number[]) => solveCholesky(factor,
+    rhs.map((value, i) => value / jacobi[i])).map((value, i) => value / jacobi[i]);
+  const condRaw = normRaw * estimateInverseOneNorm(reducedStiffness.length, solveRaw);
   const displacement = Array(dofCount).fill(0) as number[];
   freeDofs.forEach((index, i) => { displacement[index] = freeDisplacements[i]; });
 
@@ -186,6 +246,21 @@ export function solveTruss2D(model: Model): Result {
   const balanceX = reactionX + appliedX;
   const balanceY = reactionY + appliedY;
 
+  let shortestMember = Infinity;
+  let maxMemberDisplacementRatio = 0;
+  let criticalMemberId: string | undefined;
+  for (const member of model.members) {
+    const g = geometry.get(member.id)!;
+    shortestMember = Math.min(shortestMember, g.length);
+    const a = u[member.a];
+    const b = u[member.b];
+    const ratio = Math.hypot(b.ux - a.ux, b.uy - a.uy) / g.length;
+    if (ratio > maxMemberDisplacementRatio) {
+      maxMemberDisplacementRatio = ratio;
+      criticalMemberId = member.id;
+    }
+  }
+
   return {
     u,
     axialForce,
@@ -193,6 +268,14 @@ export function solveTruss2D(model: Model): Result {
     reactions,
     maxDisplacement: Math.max(0, ...Object.values(u).map(value => Math.hypot(value.ux, value.uy))),
     freeDofResidual: Math.hypot(...freeDofs.map(index => residual[index])),
-    forceBalance: { x: balanceX, y: balanceY, resultant: Math.hypot(balanceX, balanceY) }
+    forceBalance: { x: balanceX, y: balanceY, resultant: Math.hypot(balanceX, balanceY) },
+    numericalDiagnostics: {
+      factorization: "cholesky-success",
+      conditionEstimate1Raw: condRaw,
+      conditionEstimate1Scaled: condScaled,
+      maxMemberDisplacementRatio,
+      maxDisplacementOverShortestMember: shortestMember < Infinity ? Math.max(0, ...Object.values(u).map(value => Math.hypot(value.ux, value.uy))) / shortestMember : 0,
+      criticalMemberId
+    }
   };
 }

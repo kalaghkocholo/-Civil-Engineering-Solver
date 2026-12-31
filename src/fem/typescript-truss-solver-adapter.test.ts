@@ -56,7 +56,7 @@ describe("TypeScript truss solver contract adapter", () => {
   });
 
 
-  it("keeps relative force balance invariant under truss load scaling", async () => {
+  it("keeps relative force balance invariant under load scaling and fails outside small-displacement limits", async () => {
     const scales = [1e-6, 1e-3, 1, 1e3, 1e6];
     const observations = [];
     for (const scale of scales) {
@@ -78,7 +78,8 @@ describe("TypeScript truss solver contract adapter", () => {
         }
       };
       const result = await new TypeScriptTrussSolverAdapter().solve(scaledRequest);
-      expect(result.status).toBe("completed");
+      expect(result.status).toBe(scale === 1e6 ? "failed" : "completed");
+      if (scale === 1e6) expect(result.diagnostics.map(item => item.code)).toEqual(["truss-small-displacement-invalid"]);
       const relative = result.results?.equilibrium?.relativeForceImbalance;
       expect(Number.isFinite(relative)).toBe(true);
       expect(relative!).toBeLessThanOrEqual(1e-10);
@@ -100,7 +101,7 @@ describe("TypeScript truss solver contract adapter", () => {
     });
     expect(execution.result.status).toBe("completed");
     expect(execution.result.engine.engineId).toBe("typescript-truss-dense");
-    expect(execution.result.results?.solverDiagnostics.method).toBe("dense-scaled-partial-pivoting");
+    expect(execution.result.results?.solverDiagnostics.method).toBe("dense-jacobi-scaled-cholesky");
   });
 
   it("returns a normalized failure for unstable truss models", async () => {
@@ -117,6 +118,6 @@ describe("TypeScript truss solver contract adapter", () => {
     };
     const result = await new TypeScriptTrussSolverAdapter().solve(unstable);
     expect(result.status).toBe("failed");
-    expect(result.diagnostics[0].code).toBe("truss-solve-failed");
+    expect(result.diagnostics[0].code).toBe("truss-mechanism");
   });
 });

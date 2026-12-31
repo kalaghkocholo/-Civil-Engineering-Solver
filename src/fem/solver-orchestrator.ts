@@ -20,6 +20,7 @@ import {
 } from "./solver-registry";
 import { TypeScriptContinuumSolverAdapter } from "./typescript-solver-adapter";
 import { TypeScriptTrussSolverAdapter } from "./typescript-truss-solver-adapter";
+import { validateTrussRequestResult } from "./truss-result-validator";
 import { RustQ4WasmSolverAdapter } from "./rust-q4-wasm-adapter";
 import type { PlaneStressQ4Model } from "../domain/model";
 import { assessQ4ResourceBudget, Q4_DEFAULT_WORKING_SET_BUDGET_BYTES, Q4_DEFAULT_MAX_DENSE_DOF, Q4_DEFAULT_MAX_DIRECT_DOF, Q4_DEFAULT_MAX_TOTAL_DOF, type Q4ResourceAlgorithm } from "./q4-resource-budget";
@@ -61,6 +62,7 @@ function validateEngineResult(
     || result.contractVersion !== SOLVER_CONTRACT_VERSION
     || result.requestId !== request.requestId
     || result.modelId !== request.model.modelId
+    || result.modelRevisionId !== request.model.modelRevisionId
     || result.engine?.engineId !== capabilities.engineId
     || result.engine?.engineVersion !== capabilities.engineVersion
     || !["completed", "failed", "cancelled", "resource-limit"].includes(result.status)
@@ -220,6 +222,7 @@ export async function executeSolverRequest(
 
   try {
     validateEngineResult(engineResult, request, adapter);
+    if (request.model.analysis.elementFamily === "truss-2d") validateTrussRequestResult(request, engineResult);
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : "Invalid solver engine response.";
     return {

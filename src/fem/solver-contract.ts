@@ -32,6 +32,7 @@ export type SolverModelData =
 export type SolverModelEnvelope = SolverModelData & {
   contractVersion: typeof SOLVER_CONTRACT_VERSION;
   modelId: string;
+  modelRevisionId?: string;
   units: "SI";
 };
 
@@ -132,6 +133,8 @@ export type SolverElementResult = {
 export type SolverResultData = {
   displacements?: Array<{ entityId: string; ux: number; uy: number; uz?: number }>;
   reactions?: Array<{ entityId: string; rx: number; ry: number; rz?: number }>;
+  /** Axial member force for truss-2d results, retained independently from stress. */
+  memberForces?: Array<{ entityId: string; axialForceN: number }>;
   stresses?: SolverStressValue[];
   strains?: Array<{ entityId: string; location: SolverStressLocation; components: Record<string, number> }>;
   elementResults?: SolverElementResult[];
@@ -189,6 +192,12 @@ export type SolverResultData = {
     /** Iterative 1-norm condition estimate; not a rigorous bound. */
     conditionEstimate1?: number | null;
     conditionEstimateMethod?: string;
+    conditionEstimate1Raw?: number | null;
+    conditionEstimate1Scaled?: number | null;
+    factorizationStatus?: "success" | "failed";
+    maximumMemberDisplacementRatio?: number;
+    maximumDisplacementOverShortestMember?: number;
+    criticalMemberId?: string;
     converged: boolean;
     stopReason?: string;
   };
@@ -198,6 +207,7 @@ export type SolverResultEnvelope<T = SolverResultData> = {
   contractVersion: typeof SOLVER_CONTRACT_VERSION;
   requestId: string;
   modelId: string;
+  modelRevisionId?: string;
   engine: { engineId: string; engineVersion: string };
   status: "completed" | "failed" | "cancelled" | "resource-limit";
   results?: T;
@@ -564,7 +574,8 @@ export function assessSolverModelScope(value: unknown): SolverModelScopeAssessme
 
 export function validateSolverModelEnvelope(value: unknown): asserts value is SolverModelEnvelope {
   if (!isRecord(value) || value.contractVersion !== SOLVER_CONTRACT_VERSION
-    || !nonEmpty(value.modelId) || value.units !== "SI" || !isRecord(value.analysis)
+    || !nonEmpty(value.modelId) || (value.modelRevisionId !== undefined && !nonEmpty(value.modelRevisionId))
+    || value.units !== "SI" || !isRecord(value.analysis)
     || !isRecord(value.model)) {
     throw new Error("Solver model envelope is invalid or uses an unsupported contract version.");
   }

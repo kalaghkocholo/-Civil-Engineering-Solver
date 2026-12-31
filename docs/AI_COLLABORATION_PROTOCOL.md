@@ -1052,3 +1052,29 @@ Return a concise but evidence-based report containing:
 **آزمون‌ها:** هیچ تست، build، typecheck، lint، benchmark یا CI اجرا نشد. تأیید اجرایی و رگرسیون بارگذاری رکوردهای جدید و قدیمی هنوز لازم است.
 
 **وضعیت:** اصلاح منبع ثبت و بازبینی ایستا شد؛ تا اجرای آزمون‌ها، رفع کامل شکست CI تأییدشده محسوب نمی‌شود.
+
+## 20. اصلاحیه گام ۲ — Mission 6A Truss Solver Numerical Hardening
+
+**Assignment:** Mission 6A, Task 0 and Task 1 only.
+
+**Branch / base commit:** `main` / `77ce29cc00654c07a6302d0a0b6afbcb2f02c35b`.
+
+**Status:** COMPLETED; detailed evidence is recorded in `javad/mission-6-truss-hardening-report.md`.
+
+The user explicitly authorized the tests, typecheck, build, and numerical solver changes required by this mission. This authorization covers only Tasks 0 and 1. Q4, EAS5, Rust/WASM, and unrelated architecture were not modified. The existing working-tree changes were retained; no branch was created or switched, and no commit or push was made.
+
+### Decisions and implementation
+
+- Replaced the dense truss Gauss–Jordan solve with Jacobi-scaled Cholesky and forward/back substitution. Symmetry and small relative pivots are checked on the scaled matrix. Nonpositive/mechanism, near-singular, and factorization failures have stable codes.
+- Added deterministic Hager/Higham-style estimates for raw and Jacobi-scaled stiffness condition. `cond_scaled` drives the `1e8` warning and `1e12` failure screens. The estimator is not an upper bound; `cond_raw` is informational. Factorization failure precedes condition estimation; then condition failure, member displacement failure, condition/member warnings, and requested-tolerance failure determine the diagnostic sequence.
+- Added relative member end-displacement screening at `1e-2` warning and `1e-1` failure. `max_node_displacement / shortest_member_length` remains informational. These initial thresholds are not universal design criteria.
+- Added a reusable truss result validator at adapter, orchestrator, and workspace restore boundaries. It checks result dimensions and entity IDs, finite values, residual/energy/convergence diagnostics, free-DOF reactions, request/model/revision identity, and member force/stress consistency. Workspace requests carry a per-solve revision token. The envelope revision remains optional for compatibility with older external callers.
+- `typescript-truss-dense` remains `Experimental — Not Production Qualified`. No qualification record was created.
+
+### Verification record
+
+The serial command `timeout 180s npm test -- --reporter=verbose --no-file-parallelism` exited 124 with no summary while successful Q8 tests were still running. The full default run completed in 270.48 seconds: 174 files passed, 11 gated files skipped, 1,201 tests passed, and 11 skipped. This attributes the reproduced incomplete run to its 180-second external limit and suite duration; no hang or leaked worker evidence was observed.
+
+The final focused seven-file run passed 76 tests. The seven files also passed individually (9 solver, 9 hardening, 6 adapter, 18 orchestrator, 24 contract, 7 qualification, 3 supplemental evidence). Final `npm run typecheck`, `npm run build`, and `git diff --check` passed. Vite reported its existing advisory for chunks larger than 500 kB. Eleven full-suite skips were the repository's gated integration/production evidence cases; no test was removed or skipped to obtain a pass.
+
+**Final repository evidence:** branch remains `main`; initial and final HEAD remain `77ce29cc00654c07a6302d0a0b6afbcb2f02c35b`. Initial user changes were retained. Mission changes and final status are listed in the report. No branch, commit, or push operation occurred. `typescript-truss-dense` remains Experimental — Not Production Qualified, and no qualification record was created.

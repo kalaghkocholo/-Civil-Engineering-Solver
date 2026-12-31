@@ -17,6 +17,7 @@ import type { S235RawDICMetrics } from "./datasets/s235-raw-validation";
 import type { PlaneStressMaterial2D } from "../domain/model";
 import { assessQ8MeshQuality } from "./q8-mesh-quality";
 import type { SolverModelEnvelope, SolverRequest, SolverResultData, SolverResultEnvelope } from "./solver-contract";
+import { validateTrussResult } from "./truss-result-validator";
 import { SOLVER_CONTRACT_VERSION } from "./solver-contract";
 import { assessQ4SolutionEquilibrium } from "./q4-solution-diagnostics";
 import { assessCSTMeshQuality } from "./mesh-quality";
@@ -207,7 +208,7 @@ export async function solveQ8WithContractInWorker(
       },
       model
     },
-    quantities: ["displacement", "reaction", "stress", "strain", "equilibrium"],
+    quantities: ["displacement", "reaction", "stress", "strain", "strain-energy", "equilibrium"],
     tolerances: { relativeResidual: 1e-8, forceBalanceRelative: 1e-8 },
     resourceLimits: { maxDof: options.maxDof ?? 4000 },
     solverPreferences: { algorithm: "sparse-direct", ordering }
@@ -332,11 +333,13 @@ export async function solveTrussWithContractInWorker(
   model: Model,
   allowExperimental = false
 ): Promise<WorkspaceTrussSolveResult> {
+  const requestId = `truss-workspace-${Date.now()}-${nextTrussContractRequestId++}`;
   const request: SolverRequest = {
-    requestId: `truss-workspace-${Date.now()}-${nextTrussContractRequestId++}`,
+    requestId,
     model: {
       contractVersion: SOLVER_CONTRACT_VERSION,
       modelId: "truss-workspace-model",
+      modelRevisionId: requestId,
       units: "SI",
       analysis: { type: "linear-static", elementFamily: "truss-2d" },
       model
@@ -355,13 +358,26 @@ export async function solveTrussWithContractInWorker(
     throw new Error(messages.join(" ") || `Truss solver contract execution ended with status ${envelope.status}.`);
   }
   return {
-    ...restoreTrussWorkspaceResult(model, envelope.results),
+    ...restoreTrussWorkspaceResult(model, envelope.results, {
+      requestId: request.requestId, modelId: request.model.modelId,
+      modelRevisionId: request.model.modelRevisionId, resultRequestId: envelope.requestId,
+      resultModelId: envelope.modelId, resultModelRevisionId: envelope.modelRevisionId,
+      diagnostics: envelope.diagnostics
+    }),
     contractModel: request.model,
     contractEnvelope: envelope
   };
 }
 
-export function restoreTrussWorkspaceResult(model: Model, data: SolverResultData): TrussResult {
+export function restoreTrussWorkspaceResult(model: Model, data: SolverResultData, identity?: {
+  requestId: string; modelId: string; modelRevisionId?: string;
+  resultRequestId: string; resultModelId: string; resultModelRevisionId?: string;
+  diagnostics: Array<{ code: string; severity: "info" | "warning" | "error"; message: string }>;
+}): TrussResult {
+  if (identity && (identity.requestId !== identity.resultRequestId || identity.modelId !== identity.resultModelId
+    || identity.modelRevisionId !== identity.resultModelRevisionId)) {
+    throw new Error("Truss contract result identity or model revision does not match the active request.");
+  }
   const finite = (value: number | undefined, label: string): number => {
     if (value === undefined || !Number.isFinite(value)) throw new Error(`Truss contract result is missing finite ${label}.`);
     return value;
@@ -373,6 +389,12 @@ export function restoreTrussWorkspaceResult(model: Model, data: SolverResultData
     || !data.solverDiagnostics) {
     throw new Error("Truss contract result is incomplete: nodal, member-stress, equilibrium or solver data is missing.");
   }
+  validateTrussResult(model, data, identity ? {
+    requestId: identity.resultRequestId, modelId: identity.resultModelId,
+    modelRevisionId: identity.resultModelRevisionId, status: "completed", diagnostics: identity.diagnostics
+  } : undefined, identity ? {
+    requestId: identity.requestId, modelId: identity.modelId, modelRevisionId: identity.modelRevisionId
+  } : undefined, ["displacement", "reaction", "stress", "strain", "strain-energy", "equilibrium"]);
   const u = Object.fromEntries(data.displacements.map(item => [item.entityId, {
     ux: finite(item.ux, `UX at ${item.entityId}`), uy: finite(item.uy, `UY at ${item.entityId}`)
   }]));
