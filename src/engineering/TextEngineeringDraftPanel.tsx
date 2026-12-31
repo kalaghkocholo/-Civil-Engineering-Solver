@@ -72,6 +72,8 @@ export default function TextEngineeringDraftPanel() {
             worstMemberId: null,
             physicalValidityStatus: "not assessed — no solver execution",
             timestamp,
+            unitsLabel: "not applied — solver contract request was not created",
+            analysisScope: "2D linear-static truss requested; blocked before dispatch",
           };
         }
         const blocked: AnalysisOutcome = {
@@ -206,7 +208,43 @@ export default function TextEngineeringDraftPanel() {
       <p className="text-draft-lock">هیچ مقدار بحرانی خودکار تأیید نمی‌شود. Solver تا بازبینی و تأیید صریح کاربر اجرا نمی‌شود.</p>
       {result.draft.status === "ready_for_review" && !approvedModel && <button type="button" onClick={approve}>تأیید صریح همه تغییرات Draft</button>}
       {approvedModel && <p role="status">نسخه {approvedModel.revision.number} با تأیید صریح شما در مرورگر ذخیره شد.</p>}
-      {analysisOutcome?.status === "blocked" && <div role="alert"><h4>تحلیل اجرا نشد</h4><p>سیستم خبره هیچ Solver واجد Qualification تولیدی برای این مدل انتخاب نکرد؛ هیچ Solver dispatch نشد.</p><ul>{analysisOutcome.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul></div>}
+      {analysisOutcome?.status === "blocked" && <>
+        <div role="alert"><h4>تحلیل اجرا نشد</h4><p>سیستم خبره هیچ Solver واجد Qualification تولیدی برای این مدل انتخاب نکرد؛ هیچ Solver dispatch نشد.</p><ul>{analysisOutcome.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul></div>
+        {analysisOutcome.provenance && approvedModel && <>
+          <button type="button" onClick={() => window.print()}>چاپ گزارش تصمیم مهندسی / ذخیره PDF</button>
+          <EngineeringReport
+            title="گزارش تصمیم مهندسی — اجرای حل‌گر مسدود شد"
+            subtitle="مدل متنی تأییدشده؛ بدون اجرای تحلیل عددی"
+            generatedAt={analysisOutcome.provenance.timestamp}
+            unitsLabel="Engineering document units; no solver contract request was dispatched"
+            provenance={analysisOutcome.provenance}
+            summary={[
+              approvedModel.points.length + " گره · " + approvedModel.geometries.length + " عضو",
+              "نسخه مدل: " + approvedModel.revision.id,
+              "تصمیم سیستم خبره: مسدود؛ هیچ Solver اجرا نشد",
+              "وضعیت صلاحیت: Experimental — NOT production-qualified",
+              "هیچ نتیجه عددی یا تأیید طراحی تولید نشده است"
+            ]}
+            tables={[{
+              title: "موجودیت‌های مدل تأییدشده",
+              columns: ["نوع", "شناسه", "اطلاعات"],
+              rows: [
+                ...approvedModel.points.map(point => ["گره", point.id, "(" + point.coordinates.join(", ") + ") " + (approvedModel.coordinateFrames.find(frame => frame.id === point.frameId)?.lengthUnit ?? "")]),
+                ...approvedModel.geometries.map(member => ["عضو", member.id, member.pointIds.join("–") + " · A=" + (member.attributes?.A?.value ?? "—") + " " + (member.attributes?.A?.unit ?? "")]),
+                ...approvedModel.loads.map(load => ["بار", load.id, load.kind + " · " + load.targetId]),
+                ...approvedModel.constraints.map(constraint => ["قید", constraint.id, constraint.kind + " · " + constraint.targetId + " · " + (constraint.dofs ?? []).join(", ")])
+              ]
+            }]}
+            notes={<ul>
+              <li>هیچ Solver dispatch نشد؛ بنابراین Run ID، هش درخواست حل‌گر، نسخه موتور و الگوریتم اجراشده وجود ندارد.</li>
+              <li>هش SHA-256 این گزارش مربوط به سند مدل مهندسی تأییدشده است، نه یک درخواست Solver اجراشده.</li>
+              <li>اعتبارسنجی نتیجه، cond_raw، cond_scaled و نسبت‌های جابه‌جایی اجرا نشده‌اند و در این گزارش «ارزیابی‌نشده» هستند.</li>
+              <li>دامنه مورد درخواست: خرپای دوبعدی، استاتیکی خطی، تغییرمکان کوچک، الاستیسیته خطی و اعضای صرفاً محوری.</li>
+              <li>این تصمیم و گزارش، گواهی یا Qualification تولیدی نیست.</li>
+            </ul>}
+          />
+        </>}
+      </>}
       {analysisOutcome?.status === "failed" && <div role="alert"><h4>تحلیل ناموفق بود</h4><p>درخواست {analysisOutcome.requestId} · مدل {analysisOutcome.modelRevisionId}</p><ul>{analysisOutcome.result.diagnostics.map((diagnostic, index) => <li key={`${diagnostic.code}-${index}`}>{diagnostic.message}</li>)}</ul></div>}
       {analysisOutcome?.status === "completed" && analysisOutcome.provenance && approvedModel?.revision.id === analysisOutcome.modelRevisionId && <>
         <div role="status"><h4>نتیجه تحلیل</h4><p>درخواست {analysisOutcome.requestId} · مدل {analysisOutcome.modelRevisionId} · {analysisOutcome.engineId} {analysisOutcome.engineVersion}</p><p>همگرایی: {analysisOutcome.result.results?.solverDiagnostics?.converged ? "بله" : "خیر"} · باقیمانده نسبی: {analysisOutcome.result.results?.solverDiagnostics?.relativeResidual}</p><h5>جابه‌جایی گره‌ها (m)</h5><ul>{analysisOutcome.result.results?.displacements?.map(value => <li key={value.entityId}>{value.entityId}: ux={value.ux}, uy={value.uy}</li>)}</ul><h5>واکنش‌ها (N)</h5><ul>{analysisOutcome.result.results?.reactions?.map(value => <li key={value.entityId}>{value.entityId}: Rx={value.rx}, Ry={value.ry}</li>)}</ul></div>
