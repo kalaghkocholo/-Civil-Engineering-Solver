@@ -500,10 +500,10 @@ export async function persistRecognitionEvidenceLocally(options: {
 }
 
 
+
 /**
- * Persists the exact completed truss request and its validated result identity
- * through the existing append-only Analysis Dossier. This is local provenance,
- * not a tamper-evident or certified record.
+ * Persists each truss execution through the append-only Analysis Dossier.
+ * Local records are not tamper-evident and do not imply certification.
  */
 export async function persistTrussRunProvenanceLocally(options: {
   projectId: string;
@@ -511,7 +511,7 @@ export async function persistTrussRunProvenanceLocally(options: {
   request: SolverRequest;
   envelope: SolverResultEnvelope;
   occurredAt: string;
-  resultValidationOutcome: "passed";
+  resultValidationOutcome: "passed" | "failed" | "not-run";
 }): Promise<AnalysisDossier> {
   const { request, envelope } = options;
   if (request.model.analysis.elementFamily !== "truss-2d"
@@ -522,26 +522,25 @@ export async function persistTrussRunProvenanceLocally(options: {
   const modelRevisionId = request.model.modelRevisionId;
   if (!modelRevisionId || envelope.requestId !== request.requestId
     || envelope.modelId !== request.model.modelId
-    || envelope.modelRevisionId !== modelRevisionId
-    || envelope.status !== "completed" || !envelope.results) {
-    throw new Error("Completed truss result identity does not match the exact solver request.");
+    || envelope.modelRevisionId !== modelRevisionId) {
+    throw new Error("Truss result identity does not match the exact solver request.");
   }
   if (!options.projectId.trim() || !options.dossierId.trim()
     || !Number.isFinite(Date.parse(options.occurredAt))) {
     throw new Error("Truss run provenance requires project/dossier identity and a valid timestamp.");
   }
 
-  const solverDiagnostics = envelope.results.solverDiagnostics;
-  const condRaw = typeof solverDiagnostics.conditionEstimate1Raw === "number"
+  const solverDiagnostics = envelope.results?.solverDiagnostics;
+  const condRaw = typeof solverDiagnostics?.conditionEstimate1Raw === "number"
     && Number.isFinite(solverDiagnostics.conditionEstimate1Raw) ? solverDiagnostics.conditionEstimate1Raw : null;
-  const condScaled = typeof solverDiagnostics.conditionEstimate1Scaled === "number"
+  const condScaled = typeof solverDiagnostics?.conditionEstimate1Scaled === "number"
     && Number.isFinite(solverDiagnostics.conditionEstimate1Scaled) ? solverDiagnostics.conditionEstimate1Scaled
-    : typeof solverDiagnostics.conditionEstimate1 === "number" && Number.isFinite(solverDiagnostics.conditionEstimate1)
+    : typeof solverDiagnostics?.conditionEstimate1 === "number" && Number.isFinite(solverDiagnostics.conditionEstimate1)
       ? solverDiagnostics.conditionEstimate1 : null;
-  const memberRatio = typeof solverDiagnostics.maximumMemberDisplacementRatio === "number"
+  const memberRatio = typeof solverDiagnostics?.maximumMemberDisplacementRatio === "number"
     && Number.isFinite(solverDiagnostics.maximumMemberDisplacementRatio)
       ? solverDiagnostics.maximumMemberDisplacementRatio : null;
-  const displacementRatio = typeof solverDiagnostics.maximumDisplacementOverShortestMember === "number"
+  const displacementRatio = typeof solverDiagnostics?.maximumDisplacementOverShortestMember === "number"
     && Number.isFinite(solverDiagnostics.maximumDisplacementOverShortestMember)
       ? solverDiagnostics.maximumDisplacementOverShortestMember : null;
   const conditionStatus = condScaled === null ? "unavailable"
@@ -569,15 +568,15 @@ export async function persistTrussRunProvenanceLocally(options: {
   }
 
   const runId = request.requestId;
-  const resultSetId = `truss-result:${runId}`;
-  const eventPrefix = `truss-run:${runId}`;
+  const resultSetId = "truss-result:" + runId;
+  const eventPrefix = "truss-run:" + runId;
   const diagnosticsSnapshot = JSON.parse(JSON.stringify({
     envelopeDiagnostics: envelope.diagnostics,
-    solverDiagnostics,
+    solverDiagnostics: solverDiagnostics ?? null,
   })) as DossierJson;
   const events: AnalysisDossierEventInput[] = [
     {
-      eventId: `${eventPrefix}:execution`,
+      eventId: eventPrefix + ":execution",
       kind: "solver-run-recorded",
       occurredAt: options.occurredAt,
       sourceRevisionId: modelRevisionId,
@@ -592,7 +591,7 @@ export async function persistTrussRunProvenanceLocally(options: {
         engineVersion: envelope.engine.engineVersion,
         engineBuildId: envelope.engine.engineVersion,
         formulation: "axial-only-2d-truss",
-        algorithm: solverDiagnostics.method,
+        algorithm: solverDiagnostics?.method ?? "not-run",
         units: "SI",
         analysisScope: "2D linear static; small-displacement linear-elastic; axial-only members; nodal force loads; Boolean zero-displacement restraints.",
         qualificationStatus: "experimental / not production-qualified",
@@ -602,16 +601,19 @@ export async function persistTrussRunProvenanceLocally(options: {
         conditioningStatus: conditionStatus,
         r_member_max: memberRatio,
         r_u: displacementRatio,
-        worstMemberId: solverDiagnostics.criticalMemberId ?? null,
+        worstMemberId: solverDiagnostics?.criticalMemberId ?? null,
         physicalValidityStatus,
         diagnostics: diagnosticsSnapshot,
-        executionStatus: "completed",
+        executionStatus: envelope.status === "completed" ? "completed"
+          : envelope.status === "cancelled" ? "cancelled" : "failed",
         resultSetId,
         timestamp: options.occurredAt,
       },
     },
-    {
-      eventId: `${eventPrefix}:validation`,
+  ];
+  if (envelope.status === "completed" && envelope.results && options.resultValidationOutcome !== "not-run") {
+    events.push({
+      eventId: eventPrefix + ":validation",
       kind: "result-validation-completed",
       occurredAt: options.occurredAt,
       sourceRevisionId: modelRevisionId,
@@ -621,11 +623,11 @@ export async function persistTrussRunProvenanceLocally(options: {
         resultSetId,
         modelRevisionId,
         solverRequestHash,
-        validationStatus: "passed",
+        validationStatus: options.resultValidationOutcome,
         validationOutcome: options.resultValidationOutcome,
         qualificationStatus: "experimental / not production-qualified",
       },
-    },
-  ];
+    });
+  }
   return appendAnalysisDossierEventsLocally(options.dossierId, dossier.headSequence, events);
 }
