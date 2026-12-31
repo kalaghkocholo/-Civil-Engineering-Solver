@@ -107,7 +107,7 @@ describe("truss Cholesky, condition and physical validity diagnostics", () => {
     const angle = 1e-2;
     const illConditioned: Model = {
       nodes: [{ id: "P", x: 0, y: 0 }, { id: "A", x: 1, y: 0 }, { id: "B", x: Math.cos(angle), y: Math.sin(angle) }],
-      members: [{ id: "PA", a: "P", b: "A", E: 1e6, A: 1 }, { id: "PB", a: "P", b: "B", E: 1.3e13, A: 1 }],
+      members: [{ id: "PA", a: "P", b: "A", E: 1e6, A: 1 }, { id: "PB", a: "P", b: "B", E: 3e13, A: 1 }],
       loads: [{ node: "P", fx: 1e-12, fy: 1e-12 }],
       supports: [{ node: "A", ux: true, uy: true }, { node: "B", ux: true, uy: true }]
     };
