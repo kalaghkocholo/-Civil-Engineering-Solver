@@ -116,7 +116,7 @@ function estimateInverseOneNorm(n: number, solve: (b: number[]) => number[]): nu
 export function solveTruss2D(model: Model): Result {
   try { assertSupportedTrussModel(model); }
   catch (error) {
-    if (error instanceof TrussUnsupportedInputError) throw new TrussSolveError("truss-unsupported-input", error.message);
+    if (error instanceof TrussUnsupportedInputError) throw error;
     throw error;
   }
   if (!model.nodes.length) throw new Error("The model must contain at least one node.");
