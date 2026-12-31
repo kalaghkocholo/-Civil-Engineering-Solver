@@ -83,6 +83,25 @@ describe("engineering document import declared truss scope", () => {
     expect(codes(threeDimensional)).toContain("truss-3d-unsupported");
   });
 
+
+  it("rejects unknown document fields and unsupported material/load/constraint components", () => {
+    const unknown = baseModel() as EngineeringModelDocument & { unrecognizedField: boolean };
+    unknown.unrecognizedField = true;
+    expect(codes(unknown)).toContain("truss-unsupported-model-property");
+
+    const material = baseModel();
+    material.materials[0].parameters.density = { value: 7850, dimension: "dimensionless", unit: "1" };
+    expect(codes(material)).toContain("truss-unsupported-material-property");
+
+    const load = baseModel();
+    load.loads[0].values.moment = { value: 1, dimension: "force", unit: "N" };
+    expect(codes(load)).toContain("truss-nodal-force-values-unsupported");
+
+    const constraint = baseModel();
+    constraint.constraints[0].values.ux = { value: 0, dimension: "length", unit: "m" };
+    expect(codes(constraint)).toContain("truss-boolean-restraints-required");
+  });
+
   it("rejects nonzero prescribed displacement, nonlinear and dynamic analysis", () => {
     const prescribed = baseModel();
     prescribed.constraints[0] = {
