@@ -15,7 +15,7 @@ import "./text-engineering-draft.css";
 const STORAGE_KEY = "civil.text-engineering-draft.v1";
 const id = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;
 type AnalysisOutcome =
-  | { status: "blocked"; reasons: readonly string[] }
+  | { status: "blocked"; reasons: readonly string[]; provenance?: EngineeringRunProvenance }
   | { status: "completed"; requestId: string; modelRevisionId: string; engineId: string; engineVersion: string; result: SolverResultEnvelope; provenance: EngineeringRunProvenance }
   | { status: "failed"; requestId: string; modelRevisionId: string; result: SolverResultEnvelope; validationError?: string };
 export default function TextEngineeringDraftPanel() {
@@ -47,11 +47,37 @@ export default function TextEngineeringDraftPanel() {
       });
       if (outcome.status === "approval-required") { setError("همه تغییرات مدل باید صریحاً تأیید شوند."); return; }
       if (outcome.status === "blocked") {
+        let provenance: EngineeringRunProvenance | undefined;
         if (outcome.approvalResult.status === "approved") {
-          setApprovedModel(outcome.approvalResult.approvedModel);
-          try { localStorage.setItem(STORAGE_KEY + ":approved", JSON.stringify(outcome.approvalResult.approvedModel)); } catch { /* Local storage may be unavailable. */ }
+          const approved = outcome.approvalResult.approvedModel;
+          setApprovedModel(approved);
+          try { localStorage.setItem(STORAGE_KEY + ":approved", JSON.stringify(approved)); } catch { /* Local storage may be unavailable. */ }
+          const timestamp = new Date().toISOString();
+          provenance = {
+            runId: null,
+            requestHash: null,
+            modelHash: await sha256CanonicalJson(approved),
+            modelRevisionId: approved.revision.id,
+            engineId: null,
+            engineVersion: null,
+            formulation: "axial-only-2d-truss (requested; not dispatched)",
+            algorithm: null,
+            qualificationStatus: "Experimental — NOT production-qualified",
+            resultValidationOutcome: "not run — expert gate blocked solver dispatch",
+            condRaw: null,
+            condScaled: null,
+            conditioningStatus: "not assessed — no solver execution",
+            rMemberMax: null,
+            rU: null,
+            worstMemberId: null,
+            physicalValidityStatus: "not assessed — no solver execution",
+            timestamp,
+          };
         }
-        const blocked: AnalysisOutcome = { status: "blocked", reasons: outcome.reasons };
+        const blocked: AnalysisOutcome = {
+          status: "blocked", reasons: outcome.reasons,
+          ...(provenance ? { provenance } : {}),
+        };
         setAnalysisOutcome(blocked);
         try { localStorage.setItem(STORAGE_KEY + ":analysis", JSON.stringify(blocked)); } catch { /* Local storage may be unavailable. */ }
         return;
