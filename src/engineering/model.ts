@@ -101,6 +101,82 @@ export class EngineeringCodecRegistry {
   validate(model: EngineeringModelDocument, semantics: SemanticValidatorRegistry = createSemanticValidatorRegistry()): EngineeringValidationIssue[] {
     const issues: EngineeringValidationIssue[] = [];
     const issue = (code: string, path: string, message: string) => issues.push({ code, path, message });
+    if (model.analysis.capabilityId === "truss-2d") {
+      const raw = model as unknown as Record<string, unknown>;
+      const forbiddenTopLevel: Record<string, string> = {
+        loadCases: "truss-multiple-load-cases-unsupported",
+        loadCombinations: "truss-multiple-load-cases-unsupported",
+        combinations: "truss-multiple-load-cases-unsupported",
+        distributedLoads: "truss-member-distributed-load-unsupported",
+        thermalLoads: "truss-thermal-load-unsupported",
+        selfWeight: "truss-self-weight-unsupported",
+        gravity: "truss-self-weight-unsupported",
+        dynamic: "truss-dynamic-analysis-unsupported",
+        dynamics: "truss-dynamic-analysis-unsupported",
+        geometricNonlinearity: "truss-nonlinear-analysis-unsupported",
+        materialNonlinearity: "truss-nonlinear-analysis-unsupported",
+        frameElements: "truss-frame-behavior-unsupported",
+      };
+      for (const [key, code] of Object.entries(forbiddenTopLevel)) {
+        if (key in raw) issue(code, key, `The 2D truss capability does not support ${key}; remove it or use a solver that declares this physics.`);
+      }
+      if (model.analysis.formulationId !== "linear-static") {
+        issue("truss-analysis-scope-unsupported", "analysis.formulationId",
+          "Only small-displacement, linear-elastic, 2D linear-static truss analysis is supported.");
+      }
+      if (Object.keys(model.analysis.parameters ?? {}).length) {
+        issue("truss-analysis-parameters-unsupported", "analysis.parameters",
+          "The declared truss scope has no additional analysis parameters or independent load-case controls.");
+      }
+      if (model.extensions.length) {
+        issue("truss-extensions-unsupported", "extensions",
+          "The declared truss solver scope does not accept extension payloads.");
+      }
+      const global = model.coordinateFrames.find(frame => frame.role === "global");
+      if (global && global.dimension !== 2) {
+        issue("truss-3d-unsupported", "coordinateFrames",
+          "The truss solver supports only a two-dimensional global coordinate frame.");
+      }
+      model.geometries.forEach((geometry, index) => {
+        if (geometry.kind !== "truss-member-2d") {
+          issue("truss-frame-behavior-unsupported", `geometries[${index}].kind`,
+            "Only axial-only pin-jointed truss members are supported; frame and beam behavior is excluded.");
+        }
+        const attributes = Object.keys(geometry.attributes ?? {});
+        if (attributes.some(key => key !== "A")) {
+          issue("truss-frame-behavior-unsupported", `geometries[${index}].attributes`,
+            "Truss members accept cross-sectional area A only; bending and rotational properties are unsupported.");
+        }
+      });
+      model.loads.forEach((load, index) => {
+        if (load.kind === "distributed-force") {
+          issue("truss-member-distributed-load-unsupported", `loads[${index}]`,
+            "Member-distributed loads are unsupported; only nodal force loads are accepted.");
+        } else if (load.kind.toLowerCase().includes("thermal")) {
+          issue("truss-thermal-load-unsupported", `loads[${index}]`,
+            "Thermal loads are unsupported by the 2D truss solver.");
+        } else if (["self-weight", "gravity", "gravity-load"].includes(load.kind)) {
+          issue("truss-self-weight-unsupported", `loads[${index}]`,
+            "Self-weight is not generated automatically; supply equivalent nodal forces explicitly if appropriate.");
+        } else if (load.kind !== "nodal-force") {
+          issue("truss-unsupported-load-kind", `loads[${index}].kind`,
+            `Load kind ${load.kind} is outside the nodal-force-only truss scope.`);
+        }
+      });
+      model.constraints.forEach((constraint, index) => {
+        if (constraint.kind === "prescribed-displacement") {
+          const nonzero = Object.values(constraint.values).some(quantity => quantity.value !== 0);
+          issue(nonzero ? "truss-nonzero-prescribed-displacement-unsupported" : "truss-boolean-restraints-required",
+            `constraints[${index}]`,
+            nonzero
+              ? "Nonzero prescribed displacements are unsupported; use zero-displacement Boolean restraints only."
+              : "Represent zero prescribed displacements with the truss Boolean fixed-DOF restraint flags.");
+        } else if (constraint.kind !== "fixed") {
+          issue("truss-unsupported-constraint-kind", `constraints[${index}].kind`,
+            "The truss solver supports Boolean zero-displacement restraints only.");
+        }
+      });
+    }
     const ids = new Map<string, string>();
     const add = (id: string, path: string) => { if (!id.trim() || ids.has(id)) issue("duplicate-id", path, `ID '${id}' is empty or already used at ${ids.get(id) ?? "this path"}.`); else ids.set(id, path); };
     if (model.format !== ENGINEERING_MODEL_FORMAT || model.schemaVersion !== ENGINEERING_MODEL_SCHEMA_VERSION) issue("unsupported-schema", "schemaVersion", "Unsupported engineering model format or schema version.");
