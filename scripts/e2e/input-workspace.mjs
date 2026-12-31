@@ -1343,17 +1343,28 @@ try {
   await addCanvasText(postDeleteText, 560);
   await waitForLocalSave();
 
+  const sequenceCanvas = page.locator("svg.input-canvas");
+  await sequenceCanvas.scrollIntoViewIfNeeded();
   await page.getByRole("button", { name: "قلم", exact: true }).click();
-  const sequenceCanvasBox = await page.locator("svg.input-canvas").boundingBox();
+  const drawToolSelected = await page.locator(".input-toolbar button").filter({ hasText: "قلم" }).evaluate(element =>
+    element.classList.contains("selected")
+  );
+  assert.equal(drawToolSelected, true, "The freehand tool must be active before drawing");
+  const sequenceCanvasBox = await sequenceCanvas.boundingBox();
   assert.ok(sequenceCanvasBox, "Canvas should be measurable for post-delete stroke");
+  const pathCountBeforeStroke = await page.locator("svg.input-canvas g[data-item-id] path").count();
   const sequenceStrokeStart = {
-    x: sequenceCanvasBox.x + sequenceCanvasBox.width * 0.74,
-    y: sequenceCanvasBox.y + sequenceCanvasBox.height * 0.72
+    x: sequenceCanvasBox.x + sequenceCanvasBox.width * 0.68,
+    y: sequenceCanvasBox.y + sequenceCanvasBox.height * 0.62
   };
   await page.mouse.move(sequenceStrokeStart.x, sequenceStrokeStart.y);
   await page.mouse.down();
-  await page.mouse.move(sequenceStrokeStart.x + 42, sequenceStrokeStart.y + 16, { steps: 4 });
+  await page.mouse.move(sequenceStrokeStart.x + 96, sequenceStrokeStart.y + 44, { steps: 8 });
   await page.mouse.up();
+  await page.waitForFunction(previousCount =>
+    document.querySelectorAll("svg.input-canvas g[data-item-id] path").length > previousCount,
+    pathCountBeforeStroke
+  );
   await page.locator("svg.input-canvas g[data-item-id] path").last().waitFor({ state: "visible" });
   await waitForLocalSave();
 
