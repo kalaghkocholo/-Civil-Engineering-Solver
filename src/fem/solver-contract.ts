@@ -7,6 +7,7 @@
 import type {
   Model, PlaneStressCSTModel, PlaneStressQ4Model, Q8Model2D
 } from "../domain/model";
+import { assertSupportedTrussModel } from "../domain/truss-scope";
 
 export const SOLVER_CONTRACT_VERSION = 1 as const;
 
@@ -244,6 +245,7 @@ function validateNodes(nodes: unknown, family: string): Set<string> {
 }
 
 function validateTrussPayload(model: Record<string, unknown>): void {
+  assertSupportedTrussModel(model);
   const nodeIds = validateNodes(model.nodes, "Truss");
   const nodeCoordinates = new Map((model.nodes as Array<{ id: string; x: number; y: number }>).map(node => [node.id, node]));
   if (!Array.isArray(model.members) || model.members.length === 0
