@@ -32,9 +32,20 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Generate independent NumPy truss references
+        run: |
+          python3 -m pip install numpy==2.3.5
+          python3 scripts/truss-verification/generate_numpy_truss_fixtures.py
       - name: TypeScript validation
         run: npm run typecheck
       - name: Unit and integration tests
         run: npm test
       - name: Production bundle
         run: npx vite build
+      - name: Preserve Mission 6B reference fixtures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mission-6b-numpy-reference-fixtures
+          path: src/fem/fixtures/truss-numpy-reference-fixtures.json
+          if-no-files-found: ignore

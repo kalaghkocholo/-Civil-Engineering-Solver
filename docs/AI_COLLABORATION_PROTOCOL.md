@@ -1078,3 +1078,17 @@ The serial command `timeout 180s npm test -- --reporter=verbose --no-file-parall
 The final focused seven-file run passed 76 tests. The seven files also passed individually (9 solver, 9 hardening, 6 adapter, 18 orchestrator, 24 contract, 7 qualification, 3 supplemental evidence). Final `npm run typecheck`, `npm run build`, and `git diff --check` passed. Vite reported its existing advisory for chunks larger than 500 kB. Eleven full-suite skips were the repository's gated integration/production evidence cases; no test was removed or skipped to obtain a pass.
 
 **Final repository evidence:** branch remains `main`; initial and final HEAD remain `77ce29cc00654c07a6302d0a0b6afbcb2f02c35b`. Initial user changes were retained. Mission changes and final status are listed in the report. No branch, commit, or push operation occurred. `typescript-truss-dense` remains Experimental — Not Production Qualified, and no qualification record was created.
+
+
+## 21. اصلاحیه گام ۳ — Mission 6B independent truss verification
+
+**Target:** `main`; base SHA `9515b85bdc558a9f5fbce5d4462c717904f11720`.  
+**Scope:** analytical symmetric three-bar verification and independent NumPy differential verification of the existing TypeScript truss kernel.
+
+- The analytical benchmark uses four angles (15°, 30°, 45°, 60°) and compares signed member forces, displacement, support reactions, and global equilibrium against closed-form equations.
+- The independent generator uses Python/NumPy, seed `20261231`, 32 valid fixtures and 7 invalid-input fixtures. SI units and 17-significant-digit output are mandatory. CI generates the fixture JSON before typecheck/tests and preserves it as an artifact.
+- Differential tolerances must be scale-aware and condition-aware. Do not loosen tolerances merely to force a pass; investigate any discrepancy.
+- The fixture set is a small 3-node triangle-truss set. It does not establish large-model, nonlinear, continuum, or production qualification.
+- A textbook benchmark is not accepted unless exact bibliographic identity, edition/page/problem, model data, and published reference values are verified. Do not fabricate one.
+- Correct a unit comment only when the exact existing fixture and its actual coordinates establish the mismatch. If the target is absent from current `main`, report it as unresolved rather than editing unrelated tests.
+- Keep `typescript-truss-dense` Experimental — Not Production Qualified regardless of these test results.

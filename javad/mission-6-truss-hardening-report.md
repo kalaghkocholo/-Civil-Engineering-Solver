@@ -92,3 +92,31 @@ The original untracked qualification tests/reports and other user changes remain
 - Initial and final commit: `77ce29cc00654c07a6302d0a0b6afbcb2f02c35b`
 - Final `git status --short --branch`: `## main...origin/main`; modified `docs/AI_COLLABORATION_PROTOCOL.md`, `src/fem/solver-client.ts`, `src/fem/solver-contract.ts`, `src/fem/solver-orchestrator.ts`, `src/fem/typescript-truss-solver-adapter.test.ts`, `src/fem/typescript-truss-solver-adapter.ts`, `src/solver.ts`, and `tsconfig.app.tsbuildinfo`; untracked the five initial user files plus this report and the two new truss validator/test files.
 - No stage, commit, push, reset, clean, or branch operation was performed.
+
+
+## Mission 6B — Independent truss verification (partial implementation)
+
+**Base:** `main` at `9515b85bdc558a9f5fbce5d4462c717904f11720`.  
+**Scope:** analytical symmetric three-bar benchmark, independent NumPy differential references, invalid-input rejection.  
+**Status at implementation commit:** source changes committed; GitHub Actions execution is the required runtime verification. The mission is not fully closed until Actions passes and the remaining source-reference tasks below are resolved.
+
+### Implemented
+- Added four analytical symmetric three-bar cases at 15°, 30°, 45° and 60°. The central bar has length (L), the two inclined bars have vertical projection (L), and all three supports are fixed. With downward load magnitude (P), the signed compression forces and displacement are checked against:
+  - (delta_y=-PL/[EA(1+2cos^3\theta)])
+  - (N_v=-P/(1+2cos^3\theta))
+  - (N_i=-P\cos^2\theta/(1+2\cos^3\theta))
+  - each inclined support vertical reaction (P\cos^3\theta/(1+2\cos^3\theta)).
+- Added a standalone NumPy direct-stiffness reference generator with fixed seed `20261231`, 32 valid triangle-truss fixtures, 7 invalid-input fixtures, and 17-significant-digit JSON output. The independent reference computes displacement, axial force, stress by (N/A), support reactions, force/moment balance, and raw/Jacobi-scaled 1-norm condition numbers.
+- Added TypeScript differential tests with condition-aware, scale-relative tolerances. The fixture generator is run by CI before typecheck/tests; the generated JSON is preserved as a workflow artifact.
+- The 32 generated models contain 3 nodes each (not a 35-node stress test). This is a deliberate limitation of this first independent differential set; it does not claim large-model coverage.
+
+### Local generator evidence
+- Python `3.13.5`, NumPy `2.3.5`.
+- 32 valid + 7 invalid fixture records generated with seed `20261231`.
+- Re-running the generator produced byte-identical JSON.
+- Reference-solve residuals and force/moment balance were checked in the independent generator. This does **not** substitute for running the TypeScript tests against the production kernel.
+
+### Explicitly unresolved
+- **Textbook benchmark (Task 2B):** no exact textbook problem/page/edition and matching published reference values were verified. No source or numerical answer is invented; this task remains open.
+- **Unit-comment correction (Task 2D):** the current tracked `src/solver.test.ts` contains no non-orthogonal fixture with a mismatched mm/m comment, and the expected older qualification test paths are not present on this `main`. No unrelated comment was changed. Task 2D remains unperformed pending identification of the exact fixture.
+- No solver algorithm or production capability was changed. `typescript-truss-dense` remains Experimental — Not Production Qualified.
