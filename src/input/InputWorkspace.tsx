@@ -2590,26 +2590,26 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady, onCanvasA
     }
     let files: Array<{ file: File; blob: Blob }> = [];
     try {
-      traceInputAutosave("file-import.snapshot-bytes", "start", { fileCount: acceptedFiles.length, totalBytes: incomingBytes });
-      // Read one file at a time to avoid concurrent ArrayBuffer allocations on mobile.
+      traceInputAutosave("file-import.snapshot-blob", "start", { fileCount: acceptedFiles.length, totalBytes: incomingBytes });
+      // File is already an immutable Blob snapshot. Wrap it only to normalize
+      // MIME metadata (not to materialize another full-size ArrayBuffer on mobile).
       for (const file of acceptedFiles) {
-        const bytes = await file.arrayBuffer();
         const isHeicFile = /\.(heic|heif)$/i.test(file.name);
         const inferredType = isHeicFile ? "image/heic" : file.type
           || (/\.pdf$/i.test(file.name) ? "application/pdf" : "application/octet-stream");
-        files.push({ file, blob: new Blob([bytes], { type: inferredType }) });
+        files.push({ file, blob: new Blob([file], { type: inferredType }) });
       }
-      traceInputAutosave("file-import.snapshot-bytes", "complete", {
+      traceInputAutosave("file-import.snapshot-blob", "complete", {
         fileCount: files.length, blobCount: files.length,
         totalBytes: files.reduce((n, entry) => n + entry.blob.size, 0),
       });
     } catch (cause) {
-      traceInputAutosave("file-import.snapshot-bytes", "error", {
+      traceInputAutosave("file-import.snapshot-blob", "error", {
         errorName: cause instanceof Error ? cause.name : "UnknownError",
         errorMessage: cause instanceof Error ? cause.message : String(cause),
       });
       input.value = "";
-      setError([...fileErrors, "خواندن محتوای یکی از فایل‌های انتخاب‌شده ممکن نشد؛ فایل‌ها اضافه نشدند."].join(" "));
+      setError([...fileErrors, "آماده‌سازی یکی از فایل‌های انتخاب‌شده ممکن نشد؛ فایل‌ها اضافه نشدند."].join(" "));
       return;
     }
     input.value = "";
