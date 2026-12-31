@@ -1579,11 +1579,14 @@ try {
   const canvasBox = await page.locator("svg.input-canvas").boundingBox();
   assert.ok(canvasBox, "Freehand canvas should be measurable");
   // Draw in an unobstructed region using the rendered canvas bounds, not viewBox units.
-  const drawStart = { x: canvasBox.x + canvasBox.width * 0.64, y: canvasBox.y + canvasBox.height * 0.76 };
+  const drawStart = { x: canvasBox.x + canvasBox.width * 0.64, y: canvasBox.y + canvasBox.height * 0.68 };
   await page.mouse.move(drawStart.x, drawStart.y);
   await page.mouse.down();
-  await page.mouse.move(drawStart.x + 55, drawStart.y + 18, { steps: 6 });
-  await page.mouse.move(drawStart.x + 110, drawStart.y - 10, { steps: 6 });
+  // Use a deliberate right-angle path so the corner-preservation assertion
+  // tests the simplifier's contract rather than a browser-dependent shallow turn.
+  await page.mouse.move(drawStart.x + 100, drawStart.y, { steps: 10 });
+  await page.waitForTimeout(80);
+  await page.mouse.move(drawStart.x + 100, drawStart.y + 100, { steps: 10 });
   await page.mouse.up();
   const createdStrokeCandidate = page.locator("svg.input-canvas g[data-item-id] path").last();
   await createdStrokeCandidate.waitFor({ state: "visible" });
