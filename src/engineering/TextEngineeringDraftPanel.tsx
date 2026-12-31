@@ -1,5 +1,10 @@
 import { useState } from "react";
 import { createTextEngineeringDraft, type TextDraftResult } from "./text-to-draft";
+import EngineeringReport, { type EngineeringRunProvenance } from "../EngineeringReport";
+import { sha256CanonicalJson } from "./canonical-json";
+import { persistTrussRunProvenanceLocally } from "./engineering-workflow";
+import { validateTrussRequestResult } from "../fem/truss-result-validator";
+import { TRUSS_CONDITION_FAIL, TRUSS_CONDITION_WARN, TRUSS_DISPLACEMENT_RATIO_FAIL, TRUSS_DISPLACEMENT_RATIO_WARN } from "../solver";
 import { createBuiltInCapabilityRegistry } from "./capabilities";
 import { approveAndPrepareSolverRequest } from "./engineering-workflow";
 import type { EngineeringModelDocument } from "./model";
@@ -11,8 +16,8 @@ const STORAGE_KEY = "civil.text-engineering-draft.v1";
 const id = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;
 type AnalysisOutcome =
   | { status: "blocked"; reasons: readonly string[] }
-  | { status: "completed"; requestId: string; modelRevisionId: string; engineId: string; engineVersion: string; result: SolverResultEnvelope }
-  | { status: "failed"; requestId: string; modelRevisionId: string; result: SolverResultEnvelope };
+  | { status: "completed"; requestId: string; modelRevisionId: string; engineId: string; engineVersion: string; result: SolverResultEnvelope; provenance: EngineeringRunProvenance }
+  | { status: "failed"; requestId: string; modelRevisionId: string; result: SolverResultEnvelope; validationError?: string };
 export default function TextEngineeringDraftPanel() {
   const [text, setText] = useState(() => { try { return localStorage.getItem(`${STORAGE_KEY}:source`) ?? ""; } catch { return ""; } });
   const [result, setResult] = useState<TextDraftResult | null>(() => { try { const raw = localStorage.getItem(STORAGE_KEY); return raw ? JSON.parse(raw) as TextDraftResult : null; } catch { return null; } });
@@ -29,54 +34,124 @@ export default function TextEngineeringDraftPanel() {
   }
   async function approve() {
     if (!result || result.draft.status !== "ready_for_review") return;
-    const outcome = approveAndPrepareSolverRequest({
-      preparation: result.preparation,
-      currentSourceRevisionId: result.source.revision.id,
-      currentBaseModelRevisionId: null,
-      approvedChangeIds: result.draft.changes.map(change => change.changeId),
-      reviewedAt: new Date().toISOString(), reviewedBy: "user",
-      capabilities: createBuiltInCapabilityRegistry(), qualifications: [],
-      requestId: id("solver-request"),
-      execution: { quantities: ["displacement", "reaction"], tolerances: { relativeResidual: 1e-8, forceBalanceRelative: 1e-8 }, resourceLimits: { maxDof: 300 } },
-    });
-    if (outcome.status === "approval-required") { setError("همه تغییرات مدل باید صریحاً تأیید شوند."); return; }
-    if (outcome.status === "blocked") {
-      if (outcome.approvalResult.status === "approved") {
-        setApprovedModel(outcome.approvalResult.approvedModel);
-        try { localStorage.setItem(`${STORAGE_KEY}:approved`, JSON.stringify(outcome.approvalResult.approvedModel)); } catch { /* Local storage may be unavailable. */ }
+    try {
+      const outcome = approveAndPrepareSolverRequest({
+        preparation: result.preparation,
+        currentSourceRevisionId: result.source.revision.id,
+        currentBaseModelRevisionId: null,
+        approvedChangeIds: result.draft.changes.map(change => change.changeId),
+        reviewedAt: new Date().toISOString(), reviewedBy: "user",
+        capabilities: createBuiltInCapabilityRegistry(), qualifications: [],
+        requestId: id("solver-request"),
+        execution: { quantities: ["displacement", "reaction", "stress", "strain", "equilibrium"], tolerances: { relativeResidual: 1e-8, forceBalanceRelative: 1e-8 }, resourceLimits: { maxDof: 300 } },
+      });
+      if (outcome.status === "approval-required") { setError("همه تغییرات مدل باید صریحاً تأیید شوند."); return; }
+      if (outcome.status === "blocked") {
+        if (outcome.approvalResult.status === "approved") {
+          setApprovedModel(outcome.approvalResult.approvedModel);
+          try { localStorage.setItem(STORAGE_KEY + ":approved", JSON.stringify(outcome.approvalResult.approvedModel)); } catch { /* Local storage may be unavailable. */ }
+        }
+        const blocked: AnalysisOutcome = { status: "blocked", reasons: outcome.reasons };
+        setAnalysisOutcome(blocked);
+        try { localStorage.setItem(STORAGE_KEY + ":analysis", JSON.stringify(blocked)); } catch { /* Local storage may be unavailable. */ }
+        return;
       }
-      const blocked: AnalysisOutcome = { status: "blocked", reasons: outcome.reasons };
-      setAnalysisOutcome(blocked);
-      try { localStorage.setItem(`${STORAGE_KEY}:analysis`, JSON.stringify(blocked)); } catch { /* Local storage may be unavailable. */ }
-      return;
+      setApprovedModel(outcome.approvalResult.approvedModel);
+      try { localStorage.setItem(STORAGE_KEY + ":approved", JSON.stringify(outcome.approvalResult.approvedModel)); } catch { /* Local storage may be unavailable. */ }
+
+      const request = outcome.bridgeResult.request;
+      const execution = await executeSolverRequest(createCivilSolverRegistry(), request);
+      const envelope = execution.result;
+      let validationOutcome: "passed" | "failed" | "not-run" = "not-run";
+      let validationError: string | undefined;
+      try {
+        validateTrussRequestResult(request, envelope);
+        if (envelope.status === "completed" && envelope.results) validationOutcome = "passed";
+        else if (envelope.results) validationOutcome = "failed";
+      } catch (cause) {
+        validationOutcome = "failed";
+        validationError = cause instanceof Error ? cause.message : "Truss result validation failed.";
+      }
+
+      const timestamp = new Date().toISOString();
+      try {
+        await persistTrussRunProvenanceLocally({
+          projectId: "civil-text-workspace",
+          dossierId: "engineering-text-workspace:civil-text-workspace",
+          request,
+          envelope,
+          occurredAt: timestamp,
+          resultValidationOutcome: validationOutcome,
+        });
+      } catch (cause) {
+        setError("تحلیل اجرا شد، اما ثبت منشأ اجرا در پرونده محلی موفق نشد: "
+          + (cause instanceof Error ? cause.message : "خطای ذخیره‌سازی"));
+        return;
+      }
+
+      const completed = envelope.status === "completed" && validationOutcome === "passed" && !!envelope.results;
+      if (completed) {
+        const diagnostics = envelope.results!.solverDiagnostics;
+        const condRaw = typeof diagnostics.conditionEstimate1Raw === "number" && Number.isFinite(diagnostics.conditionEstimate1Raw)
+          ? diagnostics.conditionEstimate1Raw : null;
+        const condScaled = typeof diagnostics.conditionEstimate1Scaled === "number" && Number.isFinite(diagnostics.conditionEstimate1Scaled)
+          ? diagnostics.conditionEstimate1Scaled
+          : typeof diagnostics.conditionEstimate1 === "number" && Number.isFinite(diagnostics.conditionEstimate1)
+            ? diagnostics.conditionEstimate1 : null;
+        const rMemberMax = typeof diagnostics.maximumMemberDisplacementRatio === "number"
+          && Number.isFinite(diagnostics.maximumMemberDisplacementRatio) ? diagnostics.maximumMemberDisplacementRatio : null;
+        const rU = typeof diagnostics.maximumDisplacementOverShortestMember === "number"
+          && Number.isFinite(diagnostics.maximumDisplacementOverShortestMember) ? diagnostics.maximumDisplacementOverShortestMember : null;
+        const provenance: EngineeringRunProvenance = {
+          runId: request.requestId,
+          requestHash: await sha256CanonicalJson(request),
+          modelRevisionId: request.model.modelRevisionId!,
+          engineId: envelope.engine.engineId,
+          engineVersion: envelope.engine.engineVersion,
+          formulation: "axial-only-2d-truss",
+          algorithm: diagnostics.method,
+          qualificationStatus: "Experimental — NOT production-qualified",
+          resultValidationOutcome: "passed by validateTrussRequestResult",
+          condRaw,
+          condScaled,
+          conditioningStatus: condScaled === null ? "unavailable"
+            : condScaled >= TRUSS_CONDITION_FAIL ? "failure threshold"
+            : condScaled >= TRUSS_CONDITION_WARN ? "warning threshold" : "below warning threshold",
+          rMemberMax,
+          rU,
+          worstMemberId: diagnostics.criticalMemberId ?? null,
+          physicalValidityStatus: rMemberMax === null ? "unavailable"
+            : rMemberMax >= TRUSS_DISPLACEMENT_RATIO_FAIL ? "failure screen"
+            : rMemberMax >= TRUSS_DISPLACEMENT_RATIO_WARN ? "warning screen" : "below warning screen",
+          timestamp,
+        };
+        const settled: AnalysisOutcome = {
+          status: "completed",
+          requestId: envelope.requestId,
+          modelRevisionId: request.model.modelRevisionId!,
+          engineId: envelope.engine.engineId,
+          engineVersion: envelope.engine.engineVersion,
+          result: envelope,
+          provenance,
+        };
+        setAnalysisOutcome(settled);
+        setError("");
+        try { localStorage.setItem(STORAGE_KEY + ":analysis", JSON.stringify(settled)); } catch { /* Local storage may be unavailable. */ }
+      } else {
+        const settled: AnalysisOutcome = {
+          status: "failed",
+          requestId: envelope.requestId,
+          modelRevisionId: request.model.modelRevisionId!,
+          result: envelope,
+          ...(validationError ? { validationError } : {}),
+        };
+        setAnalysisOutcome(settled);
+        setError(validationError ?? "حل‌گر نتیجهٔ کامل و معتبر تولید نکرد.");
+        try { localStorage.setItem(STORAGE_KEY + ":analysis", JSON.stringify(settled)); } catch { /* Local storage may be unavailable. */ }
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "اجرای تحلیل مهندسی ناموفق بود.");
     }
-    setApprovedModel(outcome.approvalResult.approvedModel);
-    try { localStorage.setItem(`${STORAGE_KEY}:approved`, JSON.stringify(outcome.approvalResult.approvedModel)); } catch { /* Local storage may be unavailable. */ }
-    const execution = await executeSolverRequest(createCivilSolverRegistry(), outcome.bridgeResult.request);
-    const envelope = execution.result;
-    const diagnostics = envelope.results?.solverDiagnostics;
-    const requestModel = outcome.bridgeResult.request.model.model;
-    const displacements = envelope.results?.displacements ?? [];
-    const reactions = envelope.results?.reactions ?? [];
-    const finiteDisplacements = displacements.length === requestModel.nodes.length
-      && requestModel.nodes.every(node => {
-        const value = displacements.find(candidate => candidate.entityId === node.id);
-        return !!value && Number.isFinite(value.ux) && Number.isFinite(value.uy);
-      });
-    const finiteReactions = reactions.length === requestModel.supports.length
-      && requestModel.supports.every(support => {
-        const value = reactions.find(candidate => candidate.entityId === support.node);
-        return !!value && Number.isFinite(value.rx) && Number.isFinite(value.ry);
-      });
-    const completed = envelope.requestId === outcome.bridgeResult.request.requestId
-      && envelope.modelId === outcome.bridgeResult.request.model.modelId
-      && envelope.status === "completed" && diagnostics?.converged === true
-      && finiteDisplacements && finiteReactions;
-    const settled: AnalysisOutcome = completed
-      ? { status: "completed", requestId: envelope.requestId, modelRevisionId: outcome.approvalResult.approvedModel.revision.id, engineId: envelope.engine.engineId, engineVersion: envelope.engine.engineVersion, result: envelope }
-      : { status: "failed", requestId: envelope.requestId, modelRevisionId: outcome.approvalResult.approvedModel.revision.id, result: envelope };
-    setAnalysisOutcome(settled);
-    try { localStorage.setItem(`${STORAGE_KEY}:analysis`, JSON.stringify(settled)); } catch { /* Local storage may be unavailable. */ }
   }
   return <section className="text-draft-panel" aria-labelledby="text-draft-title">
     <header><div><p>متن ← مدل مهندسی</p><h2 id="text-draft-title">ساخت و بازبینی Draft مهندسی</h2><span>ورودی فارسی یا انگلیسی؛ اعداد فارسی، عربی و لاتین پشتیبانی می‌شوند.</span></div></header>
