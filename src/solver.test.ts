@@ -112,3 +112,47 @@ describe("2D truss model validation", () => {
     })).toThrow(/finite/);
   });
 });
+
+
+describe("2D truss declared-scope rejection", () => {
+  it("rejects member-distributed, thermal, self-weight and multiple-case input with stable codes", () => {
+    const cases = [
+      [{ ...axialBar, distributedLoads: [{ member: "AB", q: 1 }] }, "TRUSS_MEMBER_DISTRIBUTED_LOAD_UNSUPPORTED"],
+      [{ ...axialBar, thermalLoads: [{ member: "AB", deltaT: 20 }] }, "TRUSS_THERMAL_LOAD_UNSUPPORTED"],
+      [{ ...axialBar, selfWeight: true }, "TRUSS_SELF_WEIGHT_UNSUPPORTED"],
+      [{ ...axialBar, loadCases: [{ id: "LC2" }] }, "TRUSS_MULTIPLE_LOAD_CASES_UNSUPPORTED"],
+    ] as const;
+    for (const [model, code] of cases) {
+      try { solveTruss2D(model as Model); throw new Error("expected unsupported input rejection"); }
+      catch (error) { expect((error as { code?: string }).code).toBe(code); }
+    }
+  });
+
+  it("rejects frame behavior, nonlinearity, dynamics and 3D properties", () => {
+    const cases = [
+      [{ ...axialBar, members: [{ ...axialBar.members[0], I: 1e-6 }] }, "TRUSS_FRAME_BEHAVIOR_UNSUPPORTED"],
+      [{ ...axialBar, geometricNonlinearity: true }, "TRUSS_NONLINEAR_ANALYSIS_UNSUPPORTED"],
+      [{ ...axialBar, dynamic: true }, "TRUSS_DYNAMIC_ANALYSIS_UNSUPPORTED"],
+      [{ ...axialBar, nodes: [{ ...axialBar.nodes[0], z: 0 }, axialBar.nodes[1]] }, "TRUSS_3D_UNSUPPORTED"],
+    ] as const;
+    for (const [model, code] of cases) {
+      try { solveTruss2D(model as Model); throw new Error("expected unsupported input rejection"); }
+      catch (error) { expect((error as { code?: string }).code).toBe(code); }
+    }
+  });
+
+  it("rejects nonzero prescribed displacement and non-Boolean restraint flags", () => {
+    try {
+      solveTruss2D({ ...axialBar, supports: [{ node: "A", ux: 0.001, uy: true }] } as unknown as Model);
+      throw new Error("expected nonzero displacement rejection");
+    } catch (error) {
+      expect((error as { code?: string }).code).toBe("TRUSS_NONZERO_PRESCRIBED_DISPLACEMENT_UNSUPPORTED");
+    }
+    try {
+      solveTruss2D({ ...axialBar, supports: [{ node: "A", ux: 0, uy: true }] } as unknown as Model);
+      throw new Error("expected Boolean restraint rejection");
+    } catch (error) {
+      expect((error as { code?: string }).code).toBe("TRUSS_INVALID_RESTRAINT_FLAG");
+    }
+  });
+});
