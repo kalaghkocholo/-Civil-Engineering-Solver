@@ -10,6 +10,7 @@ on:
       - "src/fem/rust-q4-wasm.ts"
       - "src/fem/rust-q4-wasm.worker.ts"
       - "src/fem/rust-q4-wasm.browser-smoke.ts"
+      - "scripts/truss-verification/**"
       - "package.json"
       - "package-lock.json"
       - "vercel.json"
