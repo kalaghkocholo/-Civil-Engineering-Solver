@@ -129,3 +129,31 @@ The original untracked qualification tests/reports and other user changes remain
 - **Unit-comment correction (Task 2D):** the tracked `src/solver.test.ts` has no non-orthogonal fixture with a mismatched mm/m comment, and the expected older qualification test paths are absent from current `main`. No unrelated comment was changed. Task 2D remains open pending the exact target fixture.
 - The 32 differential fixtures are 3-node triangle trusses. They do not establish large-model coverage.
 - No new FEM formulation or product capability was added. `typescript-truss-dense` remains **Experimental — Not Production Qualified**.
+
+
+## Mission 6B — CI execution addendum (2026-12-31)
+
+**Final tested commit:** `79bbf5275e83594e7badd60d82380646b4870a30` on `main`.  
+**GitHub Actions run:** CI #3407, run ID `52933576629`, conclusion **success**.
+
+### Verified CI evidence
+
+- Independent NumPy reference generation passed: 32 valid and 7 invalid records; fixed seed `20261231`; Python `3.14.4`, NumPy `2.3.5`.
+- TypeScript validation passed.
+- Vitest: **173 files passed, 11 skipped**; **1,235 tests passed, 11 skipped**; 92.57 seconds.
+- The new `truss-independent-verification.test.ts` passed all 44 tests: four closed-form analytical cases, 32 NumPy differential cases, one fixture metadata check, and seven invalid-input rejection cases.
+- Production bundle passed.
+- The generated fixture JSON was preserved as CI artifact `mission-6b-numpy-reference-fixtures` (artifact ID `18316637824`).
+
+### Defects discovered and corrected during CI
+
+1. The alternating starting vector in the deterministic Hager/Higham-style inverse-norm estimator was not normalized to unit 1-norm. It was normalized in commit `155eaab3f289cf9ead024463ffe8277b46f68028`. This corrected a scale-dependent overestimate in condition diagnostics; the 32 NumPy condition comparisons now pass.
+2. A pre-existing warning-threshold test fixture did not actually exceed the documented (10^8) scaled-condition warning threshold. Its material property was adjusted in commit `79bbf5275e83594e7badd60d82380646b4870a30` so the test represents the intended warning case. The threshold itself was not lowered.
+3. JSON fixture import/type assertions were corrected in commits `592ad1bfa1d2a187047e03f5348a100ff44d87e5` and `923beec028be1cf17eb0b43462150d60fc1ae021`; no numerical tolerance was loosened.
+
+### Scope limitations and open items
+
+- All 32 differential fixtures are **3-node triangle trusses**. They do not provide large-node-count stress coverage. The generated metadata explicitly reports `maxNodeCount: 3`; no claim of 35-node coverage is made.
+- Task 2B (verified textbook problem with exact edition/page and published reference values) remains open; no unverifiable source or answer was fabricated.
+- Task 2D (unit-comment correction) remains open because the previously identified candidate fixture was not found in the current tracked source. No unrelated comment was changed.
+- No solver qualification status was upgraded. `typescript-truss-dense` remains **Experimental — Not Production Qualified**.
