@@ -182,6 +182,7 @@ function App() {
       const provenance: EngineeringRunProvenance = {
         runId: solved.contractRequest.requestId,
         requestHash: await sha256CanonicalJson(solved.contractRequest),
+        modelHash: await sha256CanonicalJson(solved.contractRequest.model.model),
         modelRevisionId: solved.contractRequest.model.modelRevisionId ?? solved.contractRequest.model.modelId,
         engineId: solved.contractEnvelope.engine.engineId,
         engineVersion: solved.contractEnvelope.engine.engineVersion,
