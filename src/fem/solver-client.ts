@@ -323,6 +323,7 @@ export function runQ4MeshConvergenceStudyInWorker(
 
 export type WorkspaceTrussSolveResult = TrussResult & {
   contractModel: SolverModelEnvelope;
+  contractRequest: SolverRequest;
   contractEnvelope: SolverResultEnvelope;
 };
 
@@ -365,6 +366,7 @@ export async function solveTrussWithContractInWorker(
       diagnostics: envelope.diagnostics
     }),
     contractModel: request.model,
+    contractRequest: request,
     contractEnvelope: envelope
   };
 }
