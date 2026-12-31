@@ -117,8 +117,14 @@ export class EngineeringCodecRegistry {
         materialNonlinearity: "truss-nonlinear-analysis-unsupported",
         frameElements: "truss-frame-behavior-unsupported",
       };
-      for (const [key, code] of Object.entries(forbiddenTopLevel)) {
-        if (key in raw) issue(code, key, `The 2D truss capability does not support ${key}; remove it or use a solver that declares this physics.`);
+      const allowedDocumentKeys = new Set([
+        "format", "schemaVersion", "id", "revision", "status", "coordinateFrames",
+        "points", "geometries", "materials", "loads", "constraints", "analysis", "extensions",
+      ]);
+      for (const key of Object.keys(raw)) {
+        if (allowedDocumentKeys.has(key)) continue;
+        const code = forbiddenTopLevel[key] ?? "truss-unsupported-model-property";
+        issue(code, key, `The 2D truss capability does not support document property "${key}"; remove it or use a solver that declares this physics.`);
       }
       if (model.analysis.formulationId !== "linear-static") {
         issue("truss-analysis-scope-unsupported", "analysis.formulationId",
@@ -137,6 +143,12 @@ export class EngineeringCodecRegistry {
         issue("truss-3d-unsupported", "coordinateFrames",
           "The truss solver supports only a two-dimensional global coordinate frame.");
       }
+      model.materials.forEach((material, index) => {
+        if (Object.keys(material.parameters).some(key => key !== "E" && key !== "nu")) {
+          issue("truss-unsupported-material-property", `materials[${index}].parameters`,
+            "Truss materials accept isotropic linear-elastic E and nu only.");
+        }
+      });
       model.geometries.forEach((geometry, index) => {
         if (geometry.kind !== "truss-member-2d") {
           issue("truss-frame-behavior-unsupported", `geometries[${index}].kind`,
@@ -162,6 +174,11 @@ export class EngineeringCodecRegistry {
           issue("truss-unsupported-load-kind", `loads[${index}].kind`,
             `Load kind ${load.kind} is outside the nodal-force-only truss scope.`);
         }
+        if (load.kind === "nodal-force"
+          && (Object.keys(load.values).length !== 1 || !load.values.magnitude)) {
+          issue("truss-nodal-force-values-unsupported", `loads[${index}].values`,
+            "A nodal force requires exactly one magnitude quantity; moments and additional load components are unsupported.");
+        }
       });
       model.constraints.forEach((constraint, index) => {
         if (constraint.kind === "prescribed-displacement") {
@@ -174,6 +191,9 @@ export class EngineeringCodecRegistry {
         } else if (constraint.kind !== "fixed") {
           issue("truss-unsupported-constraint-kind", `constraints[${index}].kind`,
             "The truss solver supports Boolean zero-displacement restraints only.");
+        } else if (Object.keys(constraint.values).length) {
+          issue("truss-boolean-restraints-required", `constraints[${index}].values`,
+            "Represent restrained DOFs as Boolean zero-displacement flags; nonzero prescribed values are unsupported.");
         }
       });
     }
