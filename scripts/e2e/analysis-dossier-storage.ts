@@ -29,8 +29,8 @@ function show(status: "success" | "error", value: unknown) {
 async function verifyPersistedState() {
   const dossier = await loadAnalysisDossierLocally(DOSSIER_ID);
   assert(dossier, "The dossier must survive a full page reload.");
-  assert(dossier.headSequence === 4, "The persisted event head must remain at sequence 4.");
-  assert(dossier.headEventId === "scenario-event-1", "The persisted event head ID must remain stable.");
+  assert(dossier.headSequence === 6, "The persisted event head must include the truss execution and validation events.");
+  assert(dossier.headEventId === "truss-run:truss-run-1:validation", "The persisted provenance event head ID must remain stable.");
   assert(dossier.scenarios.length === 1 && dossier.scenarios[0].scenarioId === "scenario-A",
     "The scenario row must survive a full page reload.");
   assert(validateAnalysisDossier(dossier).length === 0, "The reloaded dossier must pass full domain validation.");
