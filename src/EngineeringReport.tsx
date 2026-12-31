@@ -41,7 +41,7 @@ export default function EngineeringReport({
   summary: string[];
   tables: EngineeringReportTable[];
   notes: ReactNode;
-  provenance: EngineeringRunProvenance;
+  provenance?: EngineeringRunProvenance;
 }) {
   return <section className="engineering-print-report" aria-label="Engineering analysis report">
     <header className="report-header">
@@ -54,7 +54,7 @@ export default function EngineeringReport({
       <h2>Analysis summary</h2>
       <ul>{summary.map((item, index) => <li key={index}>{item}</li>)}</ul>
     </section>
-    <section className="report-summary">
+    {provenance && <section className="report-summary">
       <h2>Execution identity and qualification</h2>
       <ul>
         <li>Run ID: {provenance.runId}</li>
@@ -73,7 +73,7 @@ export default function EngineeringReport({
         <li>Worst member: {provenance.worstMemberId ?? "not reported"} · physical validity: {provenance.physicalValidityStatus}</li>
       </ul>
       <p>These are execution diagnostics and screening outcomes, not certification or production qualification. Local records are not tamper-evident.</p>
-    </section>
+    </section>}
     {tables.map((table, index) => <section className="report-table-section" key={index}>
       <h2>{table.title}</h2>
       <table>
