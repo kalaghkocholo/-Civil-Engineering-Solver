@@ -4,6 +4,7 @@
  * Dense direct solver is intentionally limited to verification/small models.
  */
 import type { Model } from "./domain/model";
+import { assertSupportedTrussModel, TrussUnsupportedInputError } from "./domain/truss-scope";
 export type { Model } from "./domain/model";
 
 export const MAX_DENSE_DOF = 300;
@@ -32,7 +33,7 @@ export const TRUSS_DISPLACEMENT_RATIO_WARN = 1e-2;
 export const TRUSS_DISPLACEMENT_RATIO_FAIL = 1e-1;
 
 export class TrussSolveError extends Error {
-  constructor(readonly code: "truss-singular-stiffness" | "truss-mechanism" | "truss-factorization-failed", message: string) {
+  constructor(readonly code: "truss-singular-stiffness" | "truss-mechanism" | "truss-factorization-failed" | "truss-unsupported-input", message: string) {
     super(message);
     this.name = "TrussSolveError";
   }
@@ -113,6 +114,11 @@ function estimateInverseOneNorm(n: number, solve: (b: number[]) => number[]): nu
 }
 
 export function solveTruss2D(model: Model): Result {
+  try { assertSupportedTrussModel(model); }
+  catch (error) {
+    if (error instanceof TrussUnsupportedInputError) throw new TrussSolveError("truss-unsupported-input", error.message);
+    throw error;
+  }
   if (!model.nodes.length) throw new Error("The model must contain at least one node.");
 
   const nodeIndex = new Map<string, number>();
