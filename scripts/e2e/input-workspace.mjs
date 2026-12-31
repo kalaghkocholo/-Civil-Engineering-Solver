@@ -27,6 +27,7 @@ const pageErrors = [];
 const consoleErrors = [];
 const storageTraceMessages = [];
 const autosaveTraceMessages = [];
+const freehandGeometryMessages = [];
 const failedRequests = [];
 const checks = [];
 const skipped = [];
@@ -39,6 +40,7 @@ function observePage(target, label) {
     const text = message.text();
     if (text.includes("[civil-input-storage-trace]")) storageTraceMessages.push(label + ": " + text);
     if (text.includes("[civil-input-autosave-trace]")) autosaveTraceMessages.push(label + ": " + text);
+    if (text.includes("FREEHAND_STROKE_GEOMETRY")) freehandGeometryMessages.push(label + ": " + text);
     if (message.type() === "error") consoleErrors.push(label + ": " + text);
   });
   target.on("requestfailed", request => failedRequests.push(
@@ -67,13 +69,23 @@ async function addCanvasText(text, x, y = 150) {
 }
 
 async function waitForLocalSave() {
-  await page.locator(".input-save-state.saving").waitFor({ state: "visible", timeout: 10000 });
-  try {
-    await page.getByText("ذخیره‌شده روی دستگاه", { exact: false }).waitFor({ state: "visible", timeout: 15000 });
-  } catch (cause) {
-    const status = page.locator(".input-save-state");
+  const status = page.locator(".input-save-state");
+  await status.waitFor({ state: "visible", timeout: 10000 });
+
+  // A fast IndexedDB/OPFS commit can finish before Playwright observes the
+  // intermediate "saving" class. Wait for either the committed or failed
+  // terminal state instead of requiring an intermediate state that may never
+  // be painted. Callers that need proof of a particular mutation verify its
+  // persisted revision/item/asset in IndexedDB after this barrier.
+  await page.waitForFunction(() => {
+    const element = document.querySelector(".input-save-state");
+    return Boolean(element && (element.classList.contains("saved") || element.classList.contains("error")));
+  }, { timeout: 20000 });
+
+  const className = await status.getAttribute("class");
+  if (className?.includes("error")) {
     const detail = await status.getAttribute("title");
-    throw new Error(`Local save did not complete; state=${await status.getAttribute("class")}; detail=${detail || "not provided"}; ${cause instanceof Error ? cause.message : String(cause)}`);
+    throw new Error(`Local save failed; state=${className}; detail=${detail || "not provided"}`);
   }
 }
 
@@ -1290,17 +1302,36 @@ try {
     "The selected PDF must appear exactly once in the attachment list"
   );
   const largeImageDataUrl = await page.evaluate(() => {
+    // Create deterministic, high-entropy image content. The previous flat
+    // colour fixture compressed to ~14 KB and never exercised the >=512 KiB
+    // OPFS branch despite its 2400x1200 pixel dimensions.
+    const texture = document.createElement("canvas");
+    texture.width = 800;
+    texture.height = 400;
+    const textureContext = texture.getContext("2d");
+    if (!textureContext) throw new Error("Could not create large image texture");
+    const pixels = textureContext.createImageData(texture.width, texture.height);
+    let seed = 0x6d2b79f5;
+    for (let index = 0; index < pixels.data.length; index += 4) {
+      seed ^= seed << 13;
+      seed ^= seed >>> 17;
+      seed ^= seed << 5;
+      pixels.data[index] = seed & 255;
+      pixels.data[index + 1] = (seed >>> 8) & 255;
+      pixels.data[index + 2] = (seed >>> 16) & 255;
+      pixels.data[index + 3] = 255;
+    }
+    textureContext.putImageData(pixels, 0, 0);
+
     const canvas = document.createElement("canvas");
     canvas.width = 2400;
     canvas.height = 1200;
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Could not create large image fixture");
-    context.fillStyle = "#d6e4ec";
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.fillStyle = "#234b63";
-    context.fillRect(120, 120, 2160, 960);
+    context.imageSmoothingEnabled = false;
+    context.drawImage(texture, 0, 0, canvas.width, canvas.height);
     context.fillStyle = "#f4c77b";
-    context.fillRect(300, 300, 1800, 600);
+    context.fillRect(300, 300, 180, 60);
     return canvas.toDataURL("image/png");
   });
   const image = {
@@ -1308,6 +1339,8 @@ try {
     mimeType: "image/png",
     buffer: Buffer.from(largeImageDataUrl.split(",")[1], "base64")
   };
+  assert.ok(image.buffer.length >= 512 * 1024,
+    `The large-image fixture must exceed the OPFS threshold; actual bytes=${image.buffer.length}`);
   await filePickerInput.setInputFiles(image);
   await page.locator(".input-attachment-meta strong").filter({ hasText: "نقشه-سازه.png" }).waitFor({ state: "visible" });
   const canvasImage = page.locator("svg.input-canvas image").first();
@@ -1630,6 +1663,7 @@ try {
   checks.push("storage:attachment-delete-save-undo-redo-undo-reload-restores-original");
 
   await page.getByRole("button", { name: "قلم", exact: true }).click();
+  const strokeCountBeforeDrawing = await page.locator("svg.input-canvas path[data-raw-point-count]").count();
   const canvasBox = await page.locator("svg.input-canvas").boundingBox();
   assert.ok(canvasBox, "Freehand canvas should be measurable");
   // Draw in an unobstructed region using the rendered canvas bounds, not viewBox units.
@@ -1642,7 +1676,12 @@ try {
   await page.waitForTimeout(80);
   await page.mouse.move(drawStart.x + 100, drawStart.y + 100, { steps: 10 });
   await page.mouse.up();
-  const createdStrokeCandidate = page.locator("svg.input-canvas g[data-item-id] path").last();
+  await page.waitForFunction(previousCount =>
+    document.querySelectorAll("svg.input-canvas path[data-raw-point-count]").length > previousCount,
+    strokeCountBeforeDrawing,
+    { timeout: 10000 },
+  );
+  const createdStrokeCandidate = page.locator("svg.input-canvas path[data-raw-point-count]").last();
   await createdStrokeCandidate.waitFor({ state: "visible" });
   const createdStrokeItemId = await createdStrokeCandidate.evaluate(path => path.closest("g[data-item-id]")?.getAttribute("data-item-id"));
   assert.ok(createdStrokeItemId, "Created freehand stroke should expose a stable item identity");
@@ -2043,6 +2082,7 @@ try {
     skipped,
     storageTraceMessages,
     autosaveTraceMessages,
+    freehandGeometryMessages,
     mobileViewport: { width: 390, height: 844 },
     pageErrors,
     consoleErrors,
@@ -2069,6 +2109,7 @@ try {
     failure: error instanceof Error ? { name: error.name, message: error.message, stack: error.stack } : String(error),
     storageTraceMessages,
     autosaveTraceMessages,
+    freehandGeometryMessages,
     pageErrors,
     consoleErrors,
     failedRequests
@@ -2079,6 +2120,7 @@ try {
   console.error("PARTIAL_AUTOSAVE_EVIDENCE", JSON.stringify({
     autosaveTraceCount: autosaveTraceMessages.length,
     storageTraceCount: storageTraceMessages.length,
+    freehandGeometryMessages,
     autosaveTail: autosaveTraceMessages.slice(-100),
     storageTail: storageTraceMessages.slice(-100)
   }));
