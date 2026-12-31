@@ -87,7 +87,8 @@ function solveCholesky(lower: number[][], rhs: number[]): number[] {
 function estimateInverseOneNorm(n: number, solve: (b: number[]) => number[]): number {
   const seeds = [
     Array(n).fill(1 / n) as number[],
-    Array.from({ length: n }, (_, i) => i % 2 ? -1 : 1),
+    // Hager starting vectors must have unit 1-norm; otherwise the estimate scales with seed magnitude.
+    Array.from({ length: n }, (_, i) => (i % 2 ? -1 : 1) / n),
     ...Array.from({ length: Math.min(n, 2) }, (_, index) => Array.from({ length: n }, (_, i) => i === (index ? n - 1 : 0) ? 1 : 0))
   ];
   let estimate = 0;
