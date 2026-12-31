@@ -166,6 +166,22 @@ function validateExecutionEventPayload(
       || !["queued", "running", "completed", "cancelled", "failed"].includes(String(data.executionStatus))) {
       return "solver-run-record-requires-run-request-model-hash-engine-build-and-status";
     }
+    if (data.formulation === "axial-only-2d-truss") {
+      const finiteOrNull = (value: unknown) => value === null || (typeof value === "number" && Number.isFinite(value));
+      if (!isHash(data.modelHash)
+        || !nonEmpty(data.engineVersion) || !nonEmpty(data.algorithm)
+        || data.units !== "SI" || !nonEmpty(data.analysisScope)
+        || data.qualificationStatus !== "experimental / not production-qualified"
+        || !["passed", "failed", "not-run"].includes(String(data.resultValidationOutcome))
+        || !nonEmpty(data.conditioningStatus) || !nonEmpty(data.physicalValidityStatus)
+        || !finiteOrNull(data.cond_raw) || !finiteOrNull(data.cond_scaled)
+        || !finiteOrNull(data.r_member_max) || !finiteOrNull(data.r_u)
+        || !(data.worstMemberId === null || nonEmpty(data.worstMemberId))
+        || !data.diagnostics || typeof data.diagnostics !== "object"
+        || !nonEmpty(data.timestamp) || !Number.isFinite(Date.parse(String(data.timestamp)))) {
+        return "truss-run-record-requires-complete-execution-provenance-and-diagnostics";
+      }
+    }
   }
   if (kind === "result-validation-completed") {
     if (![data.runId, data.resultSetId, data.modelRevisionId].every(nonEmpty)
