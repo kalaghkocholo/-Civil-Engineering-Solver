@@ -5,7 +5,7 @@
 import type { Model } from "../domain/model";
 import {
   MAX_DENSE_DOF, solveTruss2D, TrussSolveError,
-  TRUSS_CONDITION_WARN, TRUSS_CONDITION_FAIL,
+  TRUSS_CONDITION_WARN, TRUSS_CONDITION_FAIL, TRUSS_CONDITION_RAW_WARN,
   TRUSS_DISPLACEMENT_RATIO_WARN, TRUSS_DISPLACEMENT_RATIO_FAIL
 } from "../solver";
 import { validateTrussRequestResult } from "./truss-result-validator";
@@ -194,6 +194,9 @@ export class TypeScriptTrussSolverAdapter implements SolverEngineAdapter {
       if (conditionFailed) diagnostics.push({ code: "truss-condition-estimate-failed", severity: "error", message: `Jacobi-scaled condition estimate ${Number.isFinite(numericalDiagnostics.conditionEstimate1Scaled) ? numericalDiagnostics.conditionEstimate1Scaled : "exceeded the finite numeric range"}; the screening failure threshold is ${TRUSS_CONDITION_FAIL}. Hager/Higham is an estimate, not a guaranteed upper bound.` });
       if (displacementFailed) diagnostics.push({ code: "truss-small-displacement-invalid", severity: "error", message: `Member ${numericalDiagnostics.criticalMemberId ?? "unknown"} has relative end displacement ${numericalDiagnostics.maxMemberDisplacementRatio}, outside the small-displacement validity screening limit ${TRUSS_DISPLACEMENT_RATIO_FAIL}.` });
       if (!conditionFailed && numericalDiagnostics.conditionEstimate1Scaled >= TRUSS_CONDITION_WARN) diagnostics.push({ code: "truss-condition-estimate-warning", severity: "warning", message: `Jacobi-scaled condition estimate ${numericalDiagnostics.conditionEstimate1Scaled} meets the warning threshold ${TRUSS_CONDITION_WARN}. This Hager/Higham estimate is not a guaranteed upper bound.` });
+      // The scaled estimate measures solve accuracy but cannot see a nearly free DOF; the raw estimate can.
+      const rawEstimate = numericalDiagnostics.conditionEstimate1Raw;
+      if (!conditionFailed && (!Number.isFinite(rawEstimate) || rawEstimate >= TRUSS_CONDITION_RAW_WARN)) diagnostics.push({ code: "truss-stiffness-contrast-warning", severity: "warning", message: `Raw stiffness condition estimate ${Number.isFinite(rawEstimate) ? rawEstimate : "exceeded the finite numeric range"} meets the warning threshold ${TRUSS_CONDITION_RAW_WARN}: extreme stiffness contrast or a nearly free degree of freedom. Jacobi scaling hides this from the scaled estimate, so review supports, member orientations and stiffness values; physical validity is judged separately by the member displacement ratio.` });
       if (!displacementFailed && numericalDiagnostics.maxMemberDisplacementRatio >= TRUSS_DISPLACEMENT_RATIO_WARN) diagnostics.push({ code: "truss-small-displacement-warning", severity: "warning", message: `Maximum member relative end displacement is ${numericalDiagnostics.maxMemberDisplacementRatio} (member ${numericalDiagnostics.criticalMemberId ?? "unknown"}); the small-displacement assumption needs review.` });
       if (!converged) diagnostics.push({ code: "truss-solver-tolerance-not-met", severity: "error", message: `The truss solution did not meet the requested residual/equilibrium tolerances (relative residual ${relativeResidual}, relative force imbalance ${relativeForceImbalance}).` });
       const failed = conditionFailed || displacementFailed || !converged;
