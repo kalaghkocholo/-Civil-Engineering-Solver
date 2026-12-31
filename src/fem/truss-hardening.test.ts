@@ -129,6 +129,40 @@ describe("truss Cholesky, condition and physical validity diagnostics", () => {
   });
 });
 
+
+describe("statically indeterminate truss analytical benchmark", () => {
+  it("matches the compatibility solution for two parallel axial members", async () => {
+    const P = 10_000;
+    const L = 2;
+    const E1 = 200e9, A1 = 0.01;
+    const E2 = 100e9, A2 = 0.02;
+    const model: Model = {
+      nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: L, y: 0 }],
+      members: [
+        { id: "AB-1", a: "A", b: "B", E: E1, A: A1 },
+        { id: "AB-2", a: "A", b: "B", E: E2, A: A2 },
+      ],
+      loads: [{ node: "B", fx: P, fy: 0 }],
+      supports: [
+        { node: "A", ux: true, uy: true },
+        { node: "B", ux: false, uy: true },
+      ],
+    };
+    const req = request(model);
+    const result = await new TypeScriptTrussSolverAdapter().solve(req);
+    const displacement = P * L / (E1 * A1 + E2 * A2);
+    const force1 = E1 * A1 * displacement / L;
+    const force2 = E2 * A2 * displacement / L;
+    expect(result.status).toBe("completed");
+    expect(result.results?.displacements?.find(item => item.entityId === "B")?.ux).toBeCloseTo(displacement, 13);
+    expect(result.results?.memberForces?.find(item => item.entityId === "AB-1")?.axialForceN).toBeCloseTo(force1, 8);
+    expect(result.results?.memberForces?.find(item => item.entityId === "AB-2")?.axialForceN).toBeCloseTo(force2, 8);
+    expect(force1 + force2).toBeCloseTo(P, 10);
+    expect(result.results?.reactions?.find(item => item.entityId === "A")?.rx).toBeCloseTo(-P, 8);
+    validateTrussRequestResult(req, result);
+  });
+});
+
 describe("reusable truss result validation", () => {
   it("rejects malformed dimensions, non-finite fields, bad IDs, free reactions and stale identities", async () => {
     const req = request();
