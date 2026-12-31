@@ -5,9 +5,16 @@
  * shortest-round-trip formatting); negative zero is normalized to JSON zero.
  * Object keys use JavaScript's UTF-16 code-unit ordering, as required by JCS.
  */
+function assertValidUnicode(value: string, context: string): void {
+  if (/[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])|(?<![\\uD800-\\uDBFF])[\\uDC00-\\uDFFF]/u.test(value)) {
+    throw new Error("Canonical JSON rejects unpaired Unicode surrogates in " + context + ".");
+  }
+}
+
 function canonicalValue(value: unknown, ancestors: WeakSet<object>): string {
   if (value === null) return "null";
-  if (typeof value === "string" || typeof value === "boolean") return JSON.stringify(value);
+  if (typeof value === "string") { assertValidUnicode(value, "string values"); return JSON.stringify(value); }
+  if (typeof value === "boolean") return JSON.stringify(value);
   if (typeof value === "number") {
     if (!Number.isFinite(value)) throw new Error("Canonical JSON rejects non-finite numbers.");
     // JCS/ECMAScript serialization normalizes -0 to 0.
@@ -16,7 +23,7 @@ function canonicalValue(value: unknown, ancestors: WeakSet<object>): string {
   if (Array.isArray(value)) {
     if (ancestors.has(value)) throw new Error("Canonical JSON rejects cyclic data.");
     ancestors.add(value);
-    const result = "[" + value.map(item => canonicalValue(item, ancestors)).join(",") + "]";
+    const result = "[" + Array.from(value, item => canonicalValue(item, ancestors)).join(",") + "]";
     ancestors.delete(value);
     return result;
   }
