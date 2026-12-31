@@ -14,6 +14,7 @@ on:
       - "src/fem/solver-contract.ts"
       - "src/fem/solver-orchestrator.ts"
       - "rust/wasm-q4-prototype/**"
+      - "scripts/truss-verification/**"
       - "package.json"
       - "package-lock.json"
       - "vite.config.ts"
