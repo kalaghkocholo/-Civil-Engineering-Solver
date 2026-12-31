@@ -161,6 +161,7 @@ function App() {
   async function solve() {
     if (isSolving || !allowExperimental) return;
     setIsSolving(true);
+    setResult(null);
     setRunProvenance(null);
     try {
       const solved = await solveTrussWithContractInWorker(model, allowExperimental);
