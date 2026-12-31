@@ -2147,9 +2147,17 @@ export default function InputWorkspace({ onBack, onFirstV2ActionReady, onCanvasA
       scheduleLiveStrokeRender();
       return;
     }
-    const coalescedSamples = typeof event.nativeEvent.getCoalescedEvents === "function"
-      ? event.nativeEvent.getCoalescedEvents()
-      : [];
+    // Some WebKit builds expose getCoalescedEvents but throw when it is called
+    // for synthetic/automation pointer streams. A failed optional optimization
+    // must never discard the primary pointer sample or stop a freehand stroke.
+    let coalescedSamples: PointerEvent[] = [];
+    try {
+      if (typeof event.nativeEvent.getCoalescedEvents === "function") {
+        coalescedSamples = event.nativeEvent.getCoalescedEvents();
+      }
+    } catch {
+      coalescedSamples = [];
+    }
     const lastPoint = active.points[active.points.length - 1];
     // WebKit may expose coalesced samples with unusable timestamps. In that case,
     // use the parent pointer event rather than persisting a non-monotonic sequence.
