@@ -1,7 +1,7 @@
 import { Component, Suspense, lazy, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { Activity, Box, Download, FileText, Grid3X3, Layers, Play, Plus, Save, Settings2, Trash2, Upload } from "lucide-react";
 import { TRUSS_CONDITION_FAIL, TRUSS_CONDITION_WARN, TRUSS_DISPLACEMENT_RATIO_FAIL, TRUSS_DISPLACEMENT_RATIO_WARN, type Result } from "./solver";
-import { solveTrussWithContractInWorker } from "./fem/solver-client";
+import { solveTrussWithContractInWorker, TrussSolverExecutionError } from "./fem/solver-client";
 import SolverCapabilityGate from "./SolverCapabilityGate";
 import type { Model, Node2D, TrussMember2D, NodalLoad2D, NodalSupport2D } from "./domain/model";
 import { createProject, MAX_PROJECT_FILE_BYTES, parseProjectJson, projectToJson } from "./project";
@@ -213,8 +213,29 @@ function App() {
       setRunProvenance(provenance);
       setNotice("Truss analysis completed, result validation passed, and execution provenance was appended to the local Analysis Dossier.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Solver or provenance persistence error");
-      setNotice("The calculation may have completed, but its run provenance was not confirmed as stored.");
+      if (cause instanceof TrussSolverExecutionError) {
+        try {
+          const timestamp = new Date().toISOString();
+          const dossierProjectId = activeProjectId ?? "truss-workspace-unsaved";
+          await persistTrussRunProvenanceLocally({
+            projectId: dossierProjectId,
+            dossierId: `truss-analysis:${dossierProjectId}`,
+            request: cause.request,
+            envelope: cause.envelope,
+            occurredAt: timestamp,
+            resultValidationOutcome: "not-run"
+          });
+          setError(cause.message + " Failed execution was appended to the local Analysis Dossier.");
+          setNotice("The failed solver run and its diagnostics were recorded locally.");
+        } catch (persistenceError) {
+          setError(cause.message + " Run provenance persistence also failed: "
+            + (persistenceError instanceof Error ? persistenceError.message : "storage error"));
+          setNotice("The failed run could not be confirmed as stored.");
+        }
+      } else {
+        setError(cause instanceof Error ? cause.message : "Solver or provenance persistence error");
+        setNotice("The calculation may have completed, but its run provenance was not confirmed as stored.");
+      }
     } finally {
       setIsSolving(false);
     }
