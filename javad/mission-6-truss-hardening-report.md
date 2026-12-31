@@ -94,29 +94,38 @@ The original untracked qualification tests/reports and other user changes remain
 - No stage, commit, push, reset, clean, or branch operation was performed.
 
 
-## Mission 6B — Independent truss verification (partial implementation)
+## Mission 6B — Independent truss verification (implementation and CI result)
 
 **Base:** `main` at `9515b85bdc558a9f5fbce5d4462c717904f11720`.  
-**Scope:** analytical symmetric three-bar benchmark, independent NumPy differential references, invalid-input rejection.  
-**Status at implementation commit:** source changes committed; GitHub Actions execution is the required runtime verification. The mission is not fully closed until Actions passes and the remaining source-reference tasks below are resolved.
+**Final verification commit:** `79bbf5275e83594e7badd60d82380646b4870a30`.  
+**CI:** run #3407 — [successful GitHub Actions run](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/52933576629).
 
-### Implemented
-- Added four analytical symmetric three-bar cases at 15°, 30°, 45° and 60°. The central bar has length (L), the two inclined bars have vertical projection (L), and all three supports are fixed. With downward load magnitude (P), the signed compression forces and displacement are checked against:
-  - (delta_y=-PL/[EA(1+2cos^3\theta)])
-  - (N_v=-P/(1+2cos^3\theta))
-  - (N_i=-P\cos^2\theta/(1+2\cos^3\theta))
-  - each inclined support vertical reaction (P\cos^3\theta/(1+2\cos^3\theta)).
-- Added a standalone NumPy direct-stiffness reference generator with fixed seed `20261231`, 32 valid triangle-truss fixtures, 7 invalid-input fixtures, and 17-significant-digit JSON output. The independent reference computes displacement, axial force, stress by (N/A), support reactions, force/moment balance, and raw/Jacobi-scaled 1-norm condition numbers.
-- Added TypeScript differential tests with condition-aware, scale-relative tolerances. The fixture generator is run by CI before typecheck/tests; the generated JSON is preserved as a workflow artifact.
-- The 32 generated models contain 3 nodes each (not a 35-node stress test). This is a deliberate limitation of this first independent differential set; it does not claim large-model coverage.
+### Implemented and verified
+- Four analytical symmetric three-bar cases at 15°, 30°, 45° and 60°. Checked signed member forces, vertical displacement, support reactions, free-DOF residual and equilibrium against the closed-form equations:
+  - `uy = -P L / [E A (1 + 2 cos^3(theta))]`
+  - `Nv = -P / (1 + 2 cos^3(theta))`
+  - `Ni = -P cos^2(theta) / (1 + 2 cos^3(theta))`
+  - each inclined support vertical reaction is `P cos^3(theta) / (1 + 2 cos^3(theta))`.
+- Added an independent Python/NumPy direct-stiffness generator. Seed `20261231`; 32 valid rotated 3-node triangular truss fixtures and 7 invalid-input fixtures; 17-significant-digit JSON references. It records displacements, member forces, reactions, residuals, equilibrium, and raw/Jacobi-scaled 1-norm condition numbers.
+- Added 44 TypeScript verification tests: 4 analytical cases, fixture manifest, 32 NumPy differential cases, and 7 invalid-input rejection cases. The differential checks use scale-aware tolerances and compare condition estimates against the independent references.
+- CI now installs NumPy and generates the JSON fixture before typecheck/tests; the generated fixture is uploaded as artifact `mission-6b-numpy-reference-fixtures` (artifact ID `18316637824`).
 
-### Local generator evidence
-- Python `3.13.5`, NumPy `2.3.5`.
-- 32 valid + 7 invalid fixture records generated with seed `20261231`.
-- Re-running the generator produced byte-identical JSON.
-- Reference-solve residuals and force/moment balance were checked in the independent generator. This does **not** substitute for running the TypeScript tests against the production kernel.
+### Numerical issue found and corrected
+- The independent condition-number comparison exposed an unnormalized alternating seed in the inverse 1-norm estimator. Its magnitude could inflate the estimated condition number and create false screening warnings.
+- The alternating seed is now normalized to unit 1-norm in `src/solver.ts`. The estimate remains an estimator, not a certified upper bound for arbitrary matrix sizes.
+- This correction also exposed that the old warning-band fixture had an actual scaled condition number of about `5.19948e7`, below the unchanged `1e8` warning threshold. The fixture's second member modulus was updated from `1.3e13` to `3e13`; its independent scaled condition number is about `1.19988e8`. The warning/failure thresholds were not weakened or changed.
+
+### GitHub Actions evidence — run #3407
+- Python `3.14.4`; NumPy `2.3.5`.
+- Fixture generation: 32 valid, 7 invalid, seed `20261231`, maximum 3 nodes per fixture.
+- TypeScript validation: passed.
+- Unit/integration tests: **173 files passed, 11 skipped; 1,235 tests passed, 11 skipped; 92.57 seconds**.
+- Mission 6B verification file: 44 tests passed.
+- Vite production build: passed (existing chunk-size advisory remains).
+- Fixture artifact upload: passed.
 
 ### Explicitly unresolved
 - **Textbook benchmark (Task 2B):** no exact textbook problem/page/edition and matching published reference values were verified. No source or numerical answer is invented; this task remains open.
-- **Unit-comment correction (Task 2D):** the current tracked `src/solver.test.ts` contains no non-orthogonal fixture with a mismatched mm/m comment, and the expected older qualification test paths are not present on this `main`. No unrelated comment was changed. Task 2D remains unperformed pending identification of the exact fixture.
-- No solver algorithm or production capability was changed. `typescript-truss-dense` remains Experimental — Not Production Qualified.
+- **Unit-comment correction (Task 2D):** the tracked `src/solver.test.ts` has no non-orthogonal fixture with a mismatched mm/m comment, and the expected older qualification test paths are absent from current `main`. No unrelated comment was changed. Task 2D remains open pending the exact target fixture.
+- The 32 differential fixtures are 3-node triangle trusses. They do not establish large-model coverage.
+- No new FEM formulation or product capability was added. `typescript-truss-dense` remains **Experimental — Not Production Qualified**.

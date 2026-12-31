@@ -1092,3 +1092,14 @@ The final focused seven-file run passed 76 tests. The seven files also passed in
 - A textbook benchmark is not accepted unless exact bibliographic identity, edition/page/problem, model data, and published reference values are verified. Do not fabricate one.
 - Correct a unit comment only when the exact existing fixture and its actual coordinates establish the mismatch. If the target is absent from current `main`, report it as unresolved rather than editing unrelated tests.
 - Keep `typescript-truss-dense` Experimental — Not Production Qualified regardless of these test results.
+
+
+## 22. نتیجه و یافتهٔ عددی Mission 6B
+
+- CI run #3407 روی `main` موفق شد: 173 فایل تست Pass، 11 فایل Skip؛ 1,235 تست Pass و 11 تست Skip؛ TypeScript validation و Vite build نیز Pass.
+- آزمون‌های مستقل شامل 4 زاویه برای خرپای متقارن سه‌میله‌ای، 32 نمونهٔ معتبر NumPy و 7 نمونهٔ ورودی نامعتبر هستند. داده‌های NumPy در Artifact مربوط به همان اجرای CI نگهداری می‌شوند.
+- در مقایسهٔ عدد شرط، بردار آغازین متناوب برآوردگر معکوس 1-norm نرمال نبود و می‌توانست مقدار تخمینی را بیش‌برآورد کند. بردار اکنون با نرم 1 واحد نرمال می‌شود. این برآورد همچنان برای ماتریس‌های عمومی کران بالای تضمین‌شده نیست.
+- نمونهٔ آزمون هشدار به‌گونه‌ای اصلاح شد که عدد شرط مستقل آن واقعاً در محدودهٔ هشدار باشد؛ آستانه‌های `1e8` و `1e12` تغییر نکردند.
+- مرجع کتاب درسی دقیق (Task 2B) و اصلاح توضیح واحدها در fixture قدیمی (Task 2D) به دلیل نبود منبع/فایل هدف قطعی باز هستند. هیچ مرجع یا اصلاح ساختگی اضافه نشود.
+- 32 fixture فقط خرپاهای مثلثی 3 گره‌ای هستند؛ این مرحله صلاحیت مدل‌های بزرگ یا سایر فرمول‌بندی‌های FEM را اثبات نمی‌کند.
+- وضعیت حل‌گر خرپا همچنان Experimental — Not Production Qualified است.
