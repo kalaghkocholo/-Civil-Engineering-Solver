@@ -1667,8 +1667,42 @@ try {
   checks.push("storage:attachment-delete-save-undo-redo-undo-reload-restores-original");
 
   await page.getByRole("button", { name: "قلم", exact: true }).click();
+  const drawToolState = await page.locator('button[title="قلم آزاد"]').evaluate(button => ({
+    selected: button.classList.contains("selected"),
+    disabled: button.hasAttribute("disabled"),
+    bounds: (() => { const rect = button.getBoundingClientRect(); return { x: rect.x, y: rect.y, width: rect.width, height: rect.height }; })(),
+  }));
+  assert.equal(drawToolState.selected, true, `Freehand tool must be active before drawing: ${JSON.stringify(drawToolState)}`);
   const strokeCountBeforeDrawing = await page.locator("svg.input-canvas path[data-raw-point-count]").count();
   const canvasBox = await page.locator("svg.input-canvas").boundingBox();
+  await page.evaluate(() => {
+    const svg = document.querySelector("svg.input-canvas");
+    if (!svg) throw new Error("Freehand SVG is missing before pointer diagnostics");
+    window.__civilFreehandPointerTrace = [];
+    const capture = event => {
+      let coalescedCount = null;
+      if (event.type === "pointermove" && typeof event.getCoalescedEvents === "function") {
+        try { coalescedCount = event.getCoalescedEvents().length; } catch { coalescedCount = "throws"; }
+      }
+      const target = event.target instanceof Element ? event.target : null;
+      window.__civilFreehandPointerTrace.push({
+        type: event.type,
+        pointerType: event.pointerType,
+        pointerId: event.pointerId,
+        isPrimary: event.isPrimary,
+        buttons: event.buttons,
+        clientX: event.clientX,
+        clientY: event.clientY,
+        timeStamp: event.timeStamp,
+        coalescedCount,
+        target: target?.tagName ?? null,
+        itemId: target?.closest("[data-item-id]")?.getAttribute("data-item-id") ?? null,
+      });
+    };
+    for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "gotpointercapture", "lostpointercapture"]) {
+      svg.addEventListener(type, capture, true);
+    }
+  });
   assert.ok(canvasBox, "Freehand canvas should be measurable");
   // Draw in an unobstructed region using the rendered canvas bounds, not viewBox units.
   const drawStart = { x: canvasBox.x + canvasBox.width * 0.64, y: canvasBox.y + canvasBox.height * 0.68 };
@@ -1680,11 +1714,33 @@ try {
   await page.waitForTimeout(80);
   await page.mouse.move(drawStart.x + 100, drawStart.y + 100, { steps: 10 });
   await page.mouse.up();
-  await page.waitForFunction(previousCount =>
-    document.querySelectorAll("svg.input-canvas path[data-raw-point-count]").length > previousCount,
-    strokeCountBeforeDrawing,
-    { timeout: 10000 },
-  );
+  try {
+    await page.waitForFunction(previousCount =>
+      document.querySelectorAll("svg.input-canvas path[data-raw-point-count]").length > previousCount,
+      strokeCountBeforeDrawing,
+      { timeout: 10000 },
+    );
+  } catch (cause) {
+    const pointerDiagnostic = await page.evaluate(() => {
+      const svg = document.querySelector("svg.input-canvas");
+      const paths = [...document.querySelectorAll("svg.input-canvas path[data-raw-point-count]")];
+      const drawTool = document.querySelector('button[title="قلم آزاد"]');
+      return {
+        toolSelected: drawTool?.classList.contains("selected") ?? false,
+        strokePathCount: paths.length,
+        liveStrokeVisible: Boolean(svg?.querySelector("path:not([data-raw-point-count])")),
+        capturedPointerIds: svg ? [...Array(8)].map((_, index) => index).filter(id => {
+          try { return svg.hasPointerCapture(id); } catch { return false; }
+        }) : [],
+        pointerTrace: window.__civilFreehandPointerTrace ?? [],
+        svgBounds: svg ? (() => { const rect = svg.getBoundingClientRect(); return { x: rect.x, y: rect.y, width: rect.width, height: rect.height }; })() : null,
+        bodyText: document.body.innerText.slice(0, 500),
+      };
+    });
+    const detail = { strokeCountBeforeDrawing, pointerDiagnostic };
+    freehandGeometryMessages.push("FREEHAND_POINTER_FAILURE " + JSON.stringify(detail));
+    throw new Error(`No new freehand stroke was committed: ${JSON.stringify(detail)}; cause=${cause instanceof Error ? cause.message : String(cause)}`);
+  }
   const createdStrokeCandidate = page.locator("svg.input-canvas path[data-raw-point-count]").last();
   await createdStrokeCandidate.waitFor({ state: "visible" });
   const createdStrokeItemId = await createdStrokeCandidate.evaluate(path => path.closest("g[data-item-id]")?.getAttribute("data-item-id"));
