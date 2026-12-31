@@ -544,3 +544,49 @@ describe("versioned solver contract", () => {
   });
 
 });
+
+
+describe("truss solver contract declared-scope rejection", () => {
+  const base = {
+    contractVersion: SOLVER_CONTRACT_VERSION,
+    modelId: "scope-truss",
+    units: "SI",
+    analysis: { type: "linear-static", elementFamily: "truss-2d" },
+    model: {
+      nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 2, y: 0 }],
+      members: [{ id: "AB", a: "A", b: "B", E: 200e9, A: 0.01 }],
+      loads: [{ node: "B", fx: 1000, fy: 0 }],
+      supports: [{ node: "A", ux: true, uy: true }, { node: "B", ux: false, uy: true }]
+    }
+  };
+
+  it.each([
+    ["distributedLoads", "TRUSS_MEMBER_DISTRIBUTED_LOAD_UNSUPPORTED"],
+    ["thermalLoads", "TRUSS_THERMAL_LOAD_UNSUPPORTED"],
+    ["selfWeight", "TRUSS_SELF_WEIGHT_UNSUPPORTED"],
+    ["loadCases", "TRUSS_MULTIPLE_LOAD_CASES_UNSUPPORTED"],
+    ["geometricNonlinearity", "TRUSS_NONLINEAR_ANALYSIS_UNSUPPORTED"],
+    ["dynamic", "TRUSS_DYNAMIC_ANALYSIS_UNSUPPORTED"]
+  ])("rejects unsupported truss property %s", (property, code) => {
+    expect(() => validateSolverModelEnvelope({
+      ...base, model: { ...base.model, [property]: true }
+    })).toThrow(code);
+  });
+
+  it("rejects frame-member properties and nonzero prescribed truss displacements", () => {
+    expect(() => validateSolverModelEnvelope({
+      ...base, model: { ...base.model, members: [{ ...base.model.members[0], I: 1e-6 }] }
+    })).toThrow("TRUSS_FRAME_BEHAVIOR_UNSUPPORTED");
+    expect(() => validateSolverModelEnvelope({
+      ...base, model: { ...base.model, supports: [{ node: "A", ux: 0.001, uy: true }] }
+    })).toThrow("TRUSS_NONZERO_PRESCRIBED_DISPLACEMENT_UNSUPPORTED");
+  });
+
+  it("rejects 3D node coordinates and preserves the SI-only contract", () => {
+    expect(() => validateSolverModelEnvelope({
+      ...base, model: { ...base.model, nodes: [{ id: "A", x: 0, y: 0, z: 0 }, base.model.nodes[1]] }
+    })).toThrow("TRUSS_3D_UNSUPPORTED");
+    expect(() => validateSolverModelEnvelope({ ...base, units: "mm" }))
+      .toThrow(/invalid or uses an unsupported contract version/i);
+  });
+});
