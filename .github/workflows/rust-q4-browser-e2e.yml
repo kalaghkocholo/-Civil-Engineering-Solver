@@ -38,6 +38,10 @@ jobs:
           cache: npm
       - name: Install application dependencies
         run: npm ci
+      - name: Generate the shared NumPy truss fixture required by the TypeScript build
+        run: |
+          python3 -m pip install numpy==2.3.5
+          python3 scripts/truss-verification/generate_numpy_truss_fixtures.py
       - name: Build pinned Rust Q4 WebAssembly module
         run: VERCEL=1 npm run build:rust-q4-wasm
       - name: Run independent full-field Rust and TypeScript QoI benchmark
