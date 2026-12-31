@@ -1,8 +1,11 @@
 import {
   createAnalysisDossier,
   deriveConfirmedProjectMemory,
+  deriveDossierAnalysisCompletion,
   validateAnalysisDossier,
 } from "../../src/engineering/analysis-dossier";
+import { persistTrussRunProvenanceLocally } from "../../src/engineering/engineering-workflow";
+import { sha256CanonicalJson } from "../../src/engineering/canonical-json";
 import {
   appendAnalysisDossierEventsLocally,
   createAnalysisDossierLocally,
@@ -34,7 +37,30 @@ async function verifyPersistedState() {
   assert(deriveConfirmedProjectMemory(dossier).some(fact =>
     fact.factId === "support-A" && fact.value === "hinge" && fact.sourceEventId === "fact-confirmed-1"),
   "Only the explicitly confirmed base-project fact should appear in project memory.");
-  show("success", { persistenceAcrossReload: "passed", eventCount: dossier.events.length, scenarioCount: dossier.scenarios.length });
+  const run = dossier.events.find(event => event.eventId === "truss-run:truss-run-1:execution");
+  assert(run && run.kind === "solver-run-recorded", "The truss execution provenance event must survive reload.");
+  const runPayload = run.payload as Record<string, unknown>;
+  assert(runPayload.qualificationStatus === "experimental / not production-qualified", "Qualification state must be retained.");
+  assert(runPayload.solverRequestHash === await sha256CanonicalJson({
+    requestId: "truss-run-1",
+    model: {
+      contractVersion: 1, modelId: "truss-model", modelRevisionId: "model-r3", units: "SI",
+      analysis: { type: "linear-static", elementFamily: "truss-2d" },
+      model: {
+        nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 2, y: 0 }],
+        members: [{ id: "AB", a: "A", b: "B", E: 200e9, A: 0.01 }],
+        loads: [{ node: "B", fx: 1000, fy: 0 }],
+        supports: [{ node: "A", ux: true, uy: true }, { node: "B", ux: false, uy: true }]
+      }
+    },
+    quantities: ["displacement"],
+    tolerances: { relativeResidual: 1e-8, forceBalanceRelative: 1e-8 },
+    resourceLimits: { maxDof: 4 }
+  }), "The persisted hash must match the exact original solver request.");
+  assert(runPayload.cond_raw === 2 && runPayload.cond_scaled === 1.5, "Conditioning diagnostics must round-trip.");
+  assert(runPayload.r_member_max === 0.001 && runPayload.worstMemberId === "AB", "Displacement validity diagnostics must round-trip.");
+  assert(deriveDossierAnalysisCompletion(dossier).status === "completed", "A completed validated run must restore as completed.");
+  show("success", { persistenceAcrossReload: "passed", runHashConsistency: "passed", diagnosticsRecovery: "passed", eventCount: dossier.events.length, scenarioCount: dossier.scenarios.length });
 }
 
 async function run() {
@@ -142,14 +168,53 @@ async function run() {
   assert(afterAbort.scenarios.length === 1, "An aborted batch must not remove or duplicate scenario rows.");
   assert(validateAnalysisDossier(afterAbort).length === 0, "The dossier must remain valid after rollback.");
 
+  const request = {
+    requestId: "truss-run-1",
+    model: {
+      contractVersion: 1 as const, modelId: "truss-model", modelRevisionId: "model-r3", units: "SI" as const,
+      analysis: { type: "linear-static" as const, elementFamily: "truss-2d" as const },
+      model: {
+        nodes: [{ id: "A", x: 0, y: 0 }, { id: "B", x: 2, y: 0 }],
+        members: [{ id: "AB", a: "A", b: "B", E: 200e9, A: 0.01 }],
+        loads: [{ node: "B", fx: 1000, fy: 0 }],
+        supports: [{ node: "A", ux: true, uy: true }, { node: "B", ux: false, uy: true }]
+      }
+    },
+    quantities: ["displacement" as const],
+    tolerances: { relativeResidual: 1e-8, forceBalanceRelative: 1e-8 },
+    resourceLimits: { maxDof: 4 }
+  };
+  const envelope = {
+    contractVersion: 1 as const, requestId: "truss-run-1", modelId: "truss-model", modelRevisionId: "model-r3",
+    engine: { engineId: "typescript-truss-dense", engineVersion: "1.0.0" },
+    status: "completed" as const,
+    results: {
+      solverDiagnostics: {
+        matrixClass: "spd" as const, method: "cholesky", relativeResidual: 0, absoluteResidual: 0,
+        runtimeMs: 1, converged: true, conditionEstimate1Raw: 2, conditionEstimate1Scaled: 1.5,
+        maximumMemberDisplacementRatio: 0.001, maximumDisplacementOverShortestMember: 0.001,
+        criticalMemberId: "AB"
+      }
+    },
+    diagnostics: []
+  };
+  const afterRun = await persistTrussRunProvenanceLocally({
+    projectId: PROJECT_ID, dossierId: DOSSIER_ID, request, envelope,
+    occurredAt: "2026-12-28T00:07:00.000Z", resultValidationOutcome: "passed"
+  });
+  assert(afterRun.headSequence === 6, "The completed run and result validation must append atomically.");
+  assert(deriveDossierAnalysisCompletion(afterRun).status === "completed",
+    "The dossier must link the completed run to its passed result validation.");
+
   show("success", {
     atomicBatchAppend: "passed",
     scenarioCreationAndIsolation: "passed",
     confirmedMemoryDerivation: "passed",
     staleConcurrentAppendRejected: true,
     transactionRollback: "passed",
-    eventCount: afterAbort.events.length,
-    scenarioCount: afterAbort.scenarios.length,
+    eventCount: afterRun.events.length,
+    scenarioCount: afterRun.scenarios.length,
+    trussRunProvenance: "appended-and-linked",
     reloadVerification: "pending-next-page-load",
   });
 }
