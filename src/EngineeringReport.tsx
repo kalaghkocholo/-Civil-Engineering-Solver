@@ -7,13 +7,14 @@ export type EngineeringReportTable = {
 };
 
 export type EngineeringRunProvenance = {
-  runId: string;
-  requestHash: string;
+  runId: string | null;
+  requestHash: string | null;
+  modelHash?: string | null;
   modelRevisionId: string;
-  engineId: string;
-  engineVersion: string;
+  engineId: string | null;
+  engineVersion: string | null;
   formulation: string;
-  algorithm: string;
+  algorithm: string | null;
   qualificationStatus: string;
   resultValidationOutcome: string;
   condRaw: number | null;
@@ -57,19 +58,20 @@ export default function EngineeringReport({
     {provenance && <section className="report-summary">
       <h2>Execution identity and qualification</h2>
       <ul>
-        <li>Run ID: {provenance.runId}</li>
-        <li>Timestamp: {provenance.timestamp}</li>
-        <li>Exact solver request SHA-256: {provenance.requestHash}</li>
+        <li>Run ID: {provenance.runId ?? "not executed"}</li>
+        <li>Timestamp / decision time: {provenance.timestamp}</li>
+        <li>Exact solver request SHA-256: {provenance.requestHash ?? "not generated — blocked before solver dispatch"}</li>
+        {provenance.modelHash && <li>Model SHA-256: {provenance.modelHash}</li>}
         <li>Model revision: {provenance.modelRevisionId}</li>
-        <li>Engine: {provenance.engineId} · version {provenance.engineVersion}</li>
-        <li>Formulation: {provenance.formulation} · algorithm: {provenance.algorithm}</li>
+        <li>Engine: {provenance.engineId ?? "not dispatched"} · version {provenance.engineVersion ?? "not available"}</li>
+        <li>Formulation: {provenance.formulation} · algorithm: {provenance.algorithm ?? "not selected"}</li>
         <li>Units: SI · analysis scope: 2D linear-static truss</li>
         <li>Qualification: Experimental — NOT production-qualified</li>
         <li>Result validation: {provenance.resultValidationOutcome}</li>
-        <li>cond_raw: {provenance.condRaw === null ? "unavailable" : provenance.condRaw.toExponential(4)}</li>
-        <li>cond_scaled: {provenance.condScaled === null ? "unavailable" : provenance.condScaled.toExponential(4)} · {provenance.conditioningStatus}</li>
-        <li>r_member_max: {provenance.rMemberMax === null ? "unavailable" : provenance.rMemberMax.toExponential(4)}</li>
-        <li>r_u: {provenance.rU === null ? "unavailable" : provenance.rU.toExponential(4)}</li>
+        <li>cond_raw: {provenance.condRaw === null ? "not assessed" : provenance.condRaw.toExponential(4)}</li>
+        <li>cond_scaled: {provenance.condScaled === null ? "not assessed" : provenance.condScaled.toExponential(4)} · {provenance.conditioningStatus}</li>
+        <li>r_member_max: {provenance.rMemberMax === null ? "not assessed" : provenance.rMemberMax.toExponential(4)}</li>
+        <li>r_u: {provenance.rU === null ? "not assessed" : provenance.rU.toExponential(4)}</li>
         <li>Worst member: {provenance.worstMemberId ?? "not reported"} · physical validity: {provenance.physicalValidityStatus}</li>
       </ul>
       <p>These are execution diagnostics and screening outcomes, not certification or production qualification. Local records are not tamper-evident.</p>
