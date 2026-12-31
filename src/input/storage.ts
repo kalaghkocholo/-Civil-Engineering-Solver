@@ -276,6 +276,20 @@ async function readStoredInputAssetBlob(asset: StoredInputAsset): Promise<Blob> 
   throw new Error("Stored input asset has no readable binary payload.");
 }
 
+function assertStoredInputAssetSize(asset: StoredInputAsset, blob: Blob): void {
+  if (asset.sizeBytes !== undefined
+    && (!Number.isSafeInteger(asset.sizeBytes) || asset.sizeBytes < 0 || blob.size !== asset.sizeBytes)) {
+    throw new Error(`Stored input asset size mismatch: asset=${asset.id}; expected=${asset.sizeBytes}; actual=${blob.size}.`);
+  }
+}
+
+/** Reuse the IndexedDB ArrayBuffer for verification instead of copying a large Blob again. */
+async function digestStoredInputAsset(asset: StoredInputAsset, blob: Blob): Promise<string | null> {
+  return asset.bytes instanceof ArrayBuffer
+    ? digestInputAssetBytes(asset.bytes)
+    : digestInputAsset(blob);
+}
+
 async function removeOpfsAsset(id: string): Promise<void> {
   try {
     const directory = await getOpfsAssetDirectory(false);
@@ -938,8 +952,9 @@ export async function loadInputWorkspaceById(workspaceId: string): Promise<{
     for (const asset of loaded.assets) {
       const blob = await readStoredInputAssetBlob(asset);
       if (!blob) throw new Error("یکی از فایل‌های فضای انتخاب‌شده فاقد دادهٔ اصلی است؛ اطلاعات ناقص نمایش داده نشد.");
+      assertStoredInputAssetSize(asset, blob);
       if (asset.sha256) {
-        const actualDigest = await digestInputAsset(blob);
+        const actualDigest = await digestStoredInputAsset(asset, blob);
         if (!actualDigest) {
           throw new Error("مرورگر امکان بررسی یکپارچگی فایل ذخیره‌شده را فراهم نمی‌کند؛ برای جلوگیری از استفادهٔ بدون کنترل، بارگذاری متوقف شد.");
         }
@@ -1032,12 +1047,9 @@ export async function loadInputWorkspaceAssetById(
 
   if (!loaded) return null;
   const blob = await readStoredInputAssetBlob(loaded.asset);
-  if (loaded.asset.sizeBytes !== undefined
-    && (!Number.isSafeInteger(loaded.asset.sizeBytes) || loaded.asset.sizeBytes < 0 || blob.size !== loaded.asset.sizeBytes)) {
-    throw new Error("The requested input asset size does not match its stored metadata; loading was stopped.");
-  }
+  assertStoredInputAssetSize(loaded.asset, blob);
   if (loaded.asset.sha256) {
-    const actualDigest = await digestInputAsset(blob);
+    const actualDigest = await digestStoredInputAsset(loaded.asset, blob);
     if (!actualDigest) {
       throw new Error("The browser cannot verify the stored asset SHA-256 digest; loading was stopped.");
     }
@@ -1095,8 +1107,9 @@ export async function loadLatestInputWorkspaceAny(): Promise<{
       if (!blob) {
         throw new Error("یکی از فایل‌های پروژه فاقد دادهٔ اصلی است؛ بازیابی متوقف شد تا اطلاعات ناقص نمایش داده نشود.");
       }
+      assertStoredInputAssetSize(asset, blob);
       if (asset.sha256) {
-        const actualDigest = await digestInputAsset(blob);
+        const actualDigest = await digestStoredInputAsset(asset, blob);
         if (!actualDigest) {
           throw new Error("مرورگر امکان بررسی یکپارچگی فایل ذخیره‌شده را فراهم نمی‌کند؛ برای جلوگیری از استفادهٔ بدون کنترل، بارگذاری متوقف شد.");
         }
