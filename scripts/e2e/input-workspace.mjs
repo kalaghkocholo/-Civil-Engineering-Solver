@@ -1667,6 +1667,10 @@ try {
   checks.push("storage:attachment-delete-save-undo-redo-undo-reload-restores-original");
 
   await page.getByRole("button", { name: "قلم", exact: true }).click();
+  // The canvas can sit below the viewport after attachment resize/undo cycles.
+  // Bring it into the actual browser viewport before deriving pointer coordinates.
+  const freehandCanvas = page.locator("svg.input-canvas");
+  await freehandCanvas.scrollIntoViewIfNeeded();
   const drawToolState = await page.locator('button[title="قلم آزاد"]').evaluate(button => ({
     selected: button.classList.contains("selected"),
     disabled: button.hasAttribute("disabled"),
@@ -1674,7 +1678,14 @@ try {
   }));
   assert.equal(drawToolState.selected, true, `Freehand tool must be active before drawing: ${JSON.stringify(drawToolState)}`);
   const strokeCountBeforeDrawing = await page.locator("svg.input-canvas path[data-raw-point-count]").count();
-  const canvasBox = await page.locator("svg.input-canvas").boundingBox();
+  const canvasBox = await freehandCanvas.boundingBox();
+  const viewport = page.viewportSize();
+  assert.ok(canvasBox && viewport, "Freehand canvas and viewport should be measurable");
+  const visibleTop = Math.max(canvasBox.y, 12);
+  const visibleBottom = Math.min(canvasBox.y + canvasBox.height, viewport.height - 12);
+  const visibleHeight = visibleBottom - visibleTop;
+  assert.ok(visibleHeight >= 220,
+    `Freehand canvas must have a sufficiently large visible drawing area: canvas=${JSON.stringify(canvasBox)}; viewport=${JSON.stringify(viewport)}`);
   await page.evaluate(() => {
     const svg = document.querySelector("svg.input-canvas");
     if (!svg) throw new Error("Freehand SVG is missing before pointer diagnostics");
@@ -1703,9 +1714,17 @@ try {
       svg.addEventListener(type, capture, true);
     }
   });
-  assert.ok(canvasBox, "Freehand canvas should be measurable");
-  // Draw in an unobstructed region using the rendered canvas bounds, not viewBox units.
-  const drawStart = { x: canvasBox.x + canvasBox.width * 0.64, y: canvasBox.y + canvasBox.height * 0.68 };
+  // Keep the complete synthetic gesture inside the visible SVG viewport.
+  // page.mouse coordinates outside the viewport are silently ignored by
+  // Chromium/WebKit and would produce an empty pointer trace, not an app bug.
+  const drawStart = {
+    x: Math.max(12, Math.min(viewport.width - 112, canvasBox.x + canvasBox.width * 0.64)),
+    y: visibleTop + visibleHeight * 0.36,
+  };
+  assert.ok(drawStart.x >= 0 && drawStart.x + 100 < viewport.width
+    && drawStart.y >= 0 && drawStart.y + 100 < viewport.height
+    && drawStart.y + 100 < visibleBottom,
+  `Freehand pointer path must remain visible: start=${JSON.stringify(drawStart)}; canvas=${JSON.stringify(canvasBox)}; viewport=${JSON.stringify(viewport)}`);
   await page.mouse.move(drawStart.x, drawStart.y);
   await page.mouse.down();
   // Use a deliberate right-angle path so the corner-preservation assertion
