@@ -321,6 +321,17 @@ export function runQ4MeshConvergenceStudyInWorker(
 }
 
 
+export class TrussSolverExecutionError extends Error {
+  constructor(
+    readonly request: SolverRequest,
+    readonly envelope: SolverResultEnvelope,
+    message: string,
+  ) {
+    super(message);
+    this.name = "TrussSolverExecutionError";
+  }
+}
+
 export type WorkspaceTrussSolveResult = TrussResult & {
   contractModel: SolverModelEnvelope;
   contractRequest: SolverRequest;
@@ -356,7 +367,11 @@ export async function solveTrussWithContractInWorker(
   const envelope = execution.result;
   if (envelope.status !== "completed" || !envelope.results) {
     const messages = envelope.diagnostics.filter(item => item.severity === "error").map(item => item.message);
-    throw new Error(messages.join(" ") || `Truss solver contract execution ended with status ${envelope.status}.`);
+    throw new TrussSolverExecutionError(
+      request,
+      envelope,
+      messages.join(" ") || `Truss solver contract execution ended with status ${envelope.status}.`,
+    );
   }
   return {
     ...restoreTrussWorkspaceResult(model, envelope.results, {
