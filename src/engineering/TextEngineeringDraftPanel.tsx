@@ -4,7 +4,7 @@ import EngineeringReport, { type EngineeringRunProvenance } from "../Engineering
 import { sha256CanonicalJson } from "./canonical-json";
 import { persistTrussRunProvenanceLocally } from "./engineering-workflow";
 import { validateTrussRequestResult } from "../fem/truss-result-validator";
-import { TRUSS_CONDITION_FAIL, TRUSS_CONDITION_WARN, TRUSS_DISPLACEMENT_RATIO_FAIL, TRUSS_DISPLACEMENT_RATIO_WARN } from "../solver";
+import { TRUSS_CONDITION_FAIL, TRUSS_CONDITION_RAW_WARN, TRUSS_CONDITION_WARN, TRUSS_DISPLACEMENT_RATIO_FAIL, TRUSS_DISPLACEMENT_RATIO_WARN } from "../solver";
 import { createBuiltInCapabilityRegistry } from "./capabilities";
 import { approveAndPrepareSolverRequest } from "./engineering-workflow";
 import type { EngineeringModelDocument } from "./model";
@@ -66,6 +66,7 @@ export default function TextEngineeringDraftPanel() {
             resultValidationOutcome: "not run — expert gate blocked solver dispatch",
             condRaw: null,
             condScaled: null,
+            rawConditioningStatus: "not assessed — no solver execution",
             conditioningStatus: "not assessed — no solver execution",
             rMemberMax: null,
             rU: null,
@@ -143,6 +144,8 @@ export default function TextEngineeringDraftPanel() {
           resultValidationOutcome: "passed by validateTrussRequestResult",
           condRaw,
           condScaled,
+          rawConditioningStatus: condRaw === null ? "unavailable"
+            : condRaw >= TRUSS_CONDITION_RAW_WARN ? "warning — extreme stiffness contrast (non-failing)" : "below warning threshold",
           conditioningStatus: condScaled === null ? "unavailable"
             : condScaled >= TRUSS_CONDITION_FAIL ? "failure threshold"
             : condScaled >= TRUSS_CONDITION_WARN ? "warning threshold" : "below warning threshold",

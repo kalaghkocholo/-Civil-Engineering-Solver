@@ -38,6 +38,7 @@ import {
 } from "./solver-request-bridge";
 import type { CivilExpertPolicyRegistry } from "./expert-policy";
 import type { SolverRequest, SolverResultEnvelope } from "../fem/solver-contract";
+import { TRUSS_CONDITION_RAW_WARN } from "../solver";
 
 export type EngineeringReviewPreparation = Readonly<{
   evidenceDocument: EvidenceDocument;
@@ -544,7 +545,7 @@ export async function persistTrussRunProvenanceLocally(options: {
     && Number.isFinite(solverDiagnostics.maximumDisplacementOverShortestMember)
       ? solverDiagnostics.maximumDisplacementOverShortestMember : null;
   const rawConditionStatus = condRaw === null ? "unavailable"
-    : condRaw >= 1e12 ? "warning — extreme stiffness contrast (non-failing)" : "below-warning-threshold";
+    : condRaw >= TRUSS_CONDITION_RAW_WARN ? "warning — extreme stiffness contrast (non-failing)" : "below-warning-threshold";
   const conditionStatus = condScaled === null ? "unavailable"
     : condScaled >= 1e12 ? "failure-threshold" : condScaled >= 1e8 ? "warning-threshold" : "below-warning-threshold";
   const physicalValidityStatus = memberRatio === null ? "unavailable"

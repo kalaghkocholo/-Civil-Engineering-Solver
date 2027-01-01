@@ -7,6 +7,7 @@ describe("truss condition screening boundaries", () => {
     expect(TRUSS_CONDITION_RAW_WARN).toBe(1e12);
     expect(assessTrussCondition(TRUSS_CONDITION_RAW_WARN - 1, 1).rawStatus).toBe("below-warning");
     expect(assessTrussCondition(TRUSS_CONDITION_RAW_WARN, 1).rawStatus).toBe("warning");
+    expect(assessTrussCondition(TRUSS_CONDITION_RAW_WARN + 1, 1).rawStatus).toBe("warning");
     expect(assessTrussCondition(TRUSS_CONDITION_RAW_WARN + 1, 1).scaledStatus).toBe("below-warning");
   });
   it("applies scaled-condition warning and failure thresholds inclusively", () => {
