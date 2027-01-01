@@ -1096,6 +1096,7 @@ The old local-workspace-only/no-commit instruction in the original Mission 6A hi
 - Slow Q4 tests: 36 files passed, 7 explicit skips; 130 tests passed, 7 skipped; 85.99 s.
 - Production build: passed (Vite build 597 ms).
 - Total: 175 test files passed, 11 explicit skips; 1,264 tests passed and 11 skipped. The 43 Q4 benchmark/integration files are in `test:slow`; no tests were deleted or silently skipped.
+- Product browser E2E: [run 53131160366 — success](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/53131160366); Chromium and WebKit freeform persistence, IndexedDB V2 transactions, and Analysis Dossier persistence passed.
 
 The raw-condition warning is informational only. `cond_scaled` remains the solve-conditioning screen; the displacement-ratio check remains the physical small-displacement screen. The reference result values are preserved; the test uses an explicitly labelled equivalent reconstructed geometry because the original node coordinates/connectivity are not present in the source record.
 
