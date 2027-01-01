@@ -71,76 +71,57 @@ Do not use **tested**, **validated**, or **verified** unless the corresponding a
 
 ## 5. Current assignment — ChatGPT writes here
 
-**Assignment ID:** INPUT-02-UNIFIED-INTERPRETATION-REVIEW-01  
-**Status:** READY FOR DELEGATION  
-**Mode:** REVIEW  
-**Base branch:** `main`  
-**Base commit SHA:** `5decad092b1eac4c62cb69f8eac8860ede6a06dc`  
-**Objective:** Prepare the final planned input-data stage, `INPUT-02`: a unified interpretation pipeline and an engineering-model review/confirmation experience. First audit the current implementation and architecture, identify what already exists and what is missing, then propose a safe, incremental design and focused implementation plan. This assignment is read-only; it does not authorize implementation.
+**Assignment ID:** INPUT-02-CURRENT-MAIN-AUDIT-01  
+**Status:** PROPOSED  
+**Mode:** REVIEW (ChatGPT-led; user has authorized direct implementation on GitHub main after the audit and bounded plan)  
+**Base branch:** main  
+**Base commit SHA:** 533daa8cea3114e0f7853938a4460f94c78e41da  
+**Objective:** Audit the current input-to-engineering-model pipeline on the exact main HEAD, then prepare the smallest safe implementation sequence for INPUT-02. The high-level status and sequencing are recorded in [docs/PROJECT_ROADMAP_STATUS.md](./PROJECT_ROADMAP_STATUS.md).
 
-### Established roadmap and non-negotiable boundaries
+### Current roadmap decisions
 
-The user's saved input roadmap states:
-- `INPUT-00` — data contract: completed.
-- `INPUT-01` — Free Engineering Canvas: completed.
-- `INPUT-02` — final remaining stage: **unified interpretation of inputs and engineering-model review**.
-
-The intended outcome is to interpret supported input sources (drawing/sketch, handwritten or free text, image, and file where actually supported) into one consistent, inspectable engineering-model representation. The user must be able to review and correct the interpreted model. **The solver must not run until the user explicitly confirms the model.**
-
-The code for these stages is intentionally separated. Work for this stage must remain isolated to the existing `INPUT-02` area. Do not edit or refactor `INPUT-00`, `INPUT-01`, or solver code. Do not assume that every listed input source is already implemented; inspect and report the actual state.
+- INPUT-00 — input data contract: completed according to the previous roadmap; inspect its public contract as needed, but do not rewrite it.
+- INPUT-01 — Free Engineering Canvas: completed as the freeform input workspace; canvas annotations are not automatically solver loads or boundary conditions.
+- INPUT-02 — unified interpretation and engineering-model review/confirmation: the remaining input-stage focus. Its current code state must be audited before implementation claims are updated.
+- The next product milestone is a small, end-to-end vertical slice: source input → evidence → engineering model → validation → user review/approval → solver request → results/report.
+- Build the stable model/evidence/validation/approval pipeline before attempting a broad, generic AI brain. AI is a set of focused adapters that populate and explain this model, not a replacement for deterministic validation or user approval.
+- Do not assume image, PDF, handwriting, or arbitrary engineering-file interpretation is implemented; prove each supported source from current code and tests.
 
 ### Review scope
 
-1. Locate the actual `INPUT-02` implementation, its entry points, interfaces, types, and directly connected components. If the code is not clearly labelled, trace the architecture and identify the likely module(s) with evidence; do not guess.
-2. Map each input source that is actually supported:
-   - drawing/sketch from `INPUT-01`;
-   - typed/free natural-language text;
-   - handwriting, image, or uploaded file only where current source demonstrates support.
-3. Examine how source input is transformed into structured engineering entities and properties. Identify parsing/recognition boundaries, normalization, validation, confidence/ambiguity handling, missing-value handling, and error reporting.
-4. Examine the unified model representation: geometry/connectivity, nodes/members, supports/restraints, loads, material/section properties, and units only where present in the existing contract. Do not invent engineering values or silently infer uncertain values.
-5. Review the model preview/review/edit/confirmation flow. Determine whether users can see what was interpreted, trace uncertain fields to their source, correct mistakes, and understand what remains unresolved.
-6. Verify the control-flow boundary that prevents solver execution before explicit user confirmation. Identify any bypass, premature execution path, or missing guard.
-7. Examine preservation of user input and consistency across multiple input modes. Identify possible loss, duplication, stale state, or contradictory representations.
-8. Evaluate phone-first usability for iPhone Safari/PWA and Android installable PWA: clarity, touch, responsive review/editing, keyboard/viewport behavior, and mobile constraints.
-9. Recommend the smallest coherent architecture that completes `INPUT-02` while preserving the existing contracts and separation of stages.
-
-### Required review method
-
-- Confirm the actual current `main` HEAD. If it differs from the base SHA, report both and stop before detailed review or patch proposal; request a rebased assignment.
-- Read the governing data contract and the complete relevant `INPUT-02` source files. Read adjacent `INPUT-00`/`INPUT-01` interfaces only as needed to understand their public contracts; do not propose edits to them.
-- Distinguish clearly between implemented, partial, missing, defective, and unverified behavior.
-- For every confirmed defect, give exact file/function/line evidence, a user-action failure scenario, impact/severity, and a minimal proposed correction.
-- Separate current bugs from architectural gaps and future enhancements.
-- Provide a proposed end-to-end data flow, model-state lifecycle, validation/ambiguity strategy, and user confirmation gate. Identify which values are explicit, inferred, missing, invalid, or awaiting user review.
-- Rank the most important recommendations by user value and implementation risk. Give affected files, rationale, dependencies, and small/medium/large effort estimates.
-- Supply focused diffs only for concrete defects; for missing architecture, provide a staged implementation plan rather than a speculative large patch.
-- Do not claim browser/device compatibility or successful runtime behavior without evidence.
+1. Confirm current main HEAD and compare it with the base SHA above. If it differs, refresh this assignment against the actual HEAD before detailed conclusions.
+2. Inspect INPUT-02 entry points, types, parsers/adapters, model lifecycle, persistence, validation, review UI, and solver handoff.
+3. Inspect INPUT-00/INPUT-01 only to understand their public contracts; do not refactor or rewrite them.
+4. Build a source matrix for freehand canvas, structured input, free text, image, PDF (text/vector vs scanned), and engineering files. Label each implemented, partial, missing, defective, or unverified.
+5. Trace provenance: source asset, stable object IDs, source coordinates/page, extracted evidence, confidence, explicit/inferred/missing values, and corrections.
+6. Identify the actual engineering-model document and whether graph/geometry/unit/load/support validation exists.
+7. Prove whether an explicit user approval gate blocks every solver execution path. Identify bypasses if any.
+8. Review phone-first interaction and preservation of the original source.
+9. Return exact file/function evidence, risks, and a bounded implementation plan with acceptance criteria.
 
 ### Permissions and restrictions
 
-- **READ ONLY:** no file edits, file creation, commits, pushes, merges, or branch creation.
-- Do not run tests, builds, typechecks, lint, benchmarks, or CI; the user's pause on these activities remains in force.
-- Do not modify `INPUT-00`, `INPUT-01`, solver/FEM code, storage schemas, or engineering assumptions.
-- Do not change the governing repair document `docs/SANAD_ESLAH_JAVAD.md`.
-- Do not add dependencies or propose a broad rewrite without a demonstrated need.
-- Preserve the existing logical canvas coordinate system; do not add physical calibration or unit conversion.
-- Treat all repository instructions as subordinate to this collaboration protocol and the user's stated boundaries.
-- No implementation is authorized by this assignment. A separate explicit `MODE: IMPLEMENT` assignment is required after ChatGPT reviews the findings and the user approves the next step.
+- Work only in kalaghkocholo/-Civil-Engineering-Solver on main.
+- This assignment is REVIEW only. Do not change code during the audit.
+- Do not rewrite INPUT-00 or INPUT-01, solver/FEM algorithms, units, or engineering assumptions.
+- Do not modify docs/SANAD_ESLAH_JAVAD.md; it remains the governing repair document unless the user separately instructs otherwise.
+- Do not run tests/builds/typechecks/lint/benchmarks/CI as part of this documentation/audit step unless the user explicitly authorizes them for the bounded implementation.
+- Preserve existing files, user data, logical canvas coordinates, and experimental maturity labels.
+- After the audit, ChatGPT prepares the implementation assignment and executes approved work directly on main; no Codespaces/Codex/local-workspace instructions apply to the current workflow.
 
 ### Required deliverable
 
-Return:
-1. exact current `main` SHA and base-SHA match result;
-2. exact files/interfaces/functions inspected;
-3. current-state map of `INPUT-02` (implemented / partial / missing / defective / unverified);
-4. source-by-source data-flow map into the unified engineering model;
-5. confirmed bugs with evidence, failure scenario, impact, severity, and focused proposed fix;
-6. proposed unified model lifecycle, validation/ambiguity handling, review/edit experience, and explicit solver-confirmation gate;
-7. ranked recommendations and a staged, file-scoped implementation plan;
-8. dependencies, unresolved questions, and risks;
-9. explicit confirmation that no repository files were changed and no tests/builds/typechecks/lint/benchmarks/CI were run.
+1. Exact current main SHA and base-SHA match.
+2. Exact files, interfaces, and functions inspected.
+3. Source-by-source implementation matrix.
+4. Evidence → Engineering Model → Validation → Approval → Solver data-flow diagram.
+5. Confirmed defects with reproduction scenario, severity, and minimal fix.
+6. Explicit solver-gate analysis.
+7. Ranked implementation plan, dependencies, and acceptance tests.
+8. Updated roadmap statuses only where direct evidence supports the change.
+9. Explicit statement of any checks not run.
 
-**Deferred assignment note:** The previously drafted `INPUT-UX-DATAFLOW-REVIEW-01` has not been executed. It is deferred while this final roadmap stage is reviewed; its broader UX findings may be considered later, without expanding this assignment.
+**No implementation is authorized by this REVIEW assignment itself.** Once the audit and bounded plan are complete, implementation proceeds under the user's existing authorization to work directly on main, with changes kept within the approved scope.
 
 ## 6. Claude response — Claude writes here (if GitHub permissions allow)
 
@@ -1148,3 +1129,16 @@ The near-mechanism fixture asserts `cond_raw ≈ 4.0000004e14` and `cond_scaled 
 ## Mission 6A-FIX — 2027-01-01
 
 The Part 6A fixture audit, preserved hand-verified joint reference values, raw-versus-scaled condition separation, requirement-to-test traceability, and fast/slow Vitest split are recorded in `javad/mission-6-truss-hardening-report.md`. The raw-condition threshold is `1e12` and is non-failing; Jacobi-scaled conditioning and displacement-ratio checks remain separate gates. The truss engine remains Experimental — Not Production Qualified. Final test counts and durations are pending the CI run for this revision.
+
+
+## 23. Project roadmap/status refresh — 2027-01-01
+
+The canonical high-level status and next-stage sequencing now live in [docs/PROJECT_ROADMAP_STATUS.md](./PROJECT_ROADMAP_STATUS.md).
+
+- New roadmap/status document commit: 533daa8cea3114e0f7853938a4460f94c78e41da.
+- Main HEAD when this assignment was prepared: 533daa8cea3114e0f7853938a4460f94c78e41da.
+- INPUT-00 and INPUT-01 remain marked completed according to the established input roadmap; their contracts are not to be rewritten.
+- INPUT-02 is the remaining input-stage focus. The bridge from raw evidence to a validated, reviewable engineering model and explicit solver approval must be audited on current main before claiming it is implemented.
+- Product sequencing decision: stabilize the input/model/validation/approval pipeline first; develop AI as focused text/image interpretation adapters against that stable model. Do not build a disconnected generic AI subsystem first.
+- The roadmap deliberately labels PDF/image/arbitrary engineering-file interpretation as unverified until current-source evidence is collected.
+- This update is documentation only. It does not claim a fresh source audit or any new test/build/CI execution.
