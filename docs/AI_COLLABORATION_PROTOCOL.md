@@ -1142,3 +1142,15 @@ The canonical high-level status and next-stage sequencing now live in [docs/PROJ
 - Product sequencing decision: stabilize the input/model/validation/approval pipeline first; develop AI as focused text/image interpretation adapters against that stable model. Do not build a disconnected generic AI subsystem first.
 - The roadmap deliberately labels PDF/image/arbitrary engineering-file interpretation as unverified until current-source evidence is collected.
 - This update is documentation only. It does not claim a fresh source audit or any new test/build/CI execution.
+
+
+## 24. ممیزی P0 و مأموریت اجرایی Codex — 2027-01-01
+
+- ممیزی مسیر ورودی تا مدل مهندسی روی main با SHA `6e623fdcf622ee9b0b9d389cafa03a186a9119ad` انجام شد؛ این مرحله فقط‌خواندنی بود.
+- شماره‌گذاری رسمی از `docs/civil-input-system-requirements-fa.md` پیروی می‌کند: INPUT-02 سازمان‌دهی بوم، INPUT-03 درک چندوجهی، INPUT-04 بازسازی مدل مهندسی، INPUT-05 بازبینی، INPUT-06 اعتبارسنجی/تأیید، INPUT-07 اتصال به حل‌گر. هر شماره‌گذاری مدیریتی ناسازگار باید اصلاح شود.
+- نتیجه: schema V2، recognition/OCR محدود، EvidenceDocument، EngineeringModelDocument، draft/approval و truss-only bridge وجود دارند؛ اما UI بوم RecognitionReviewPanel هنوز به جریان ساخت/بازبینی EngineeringModelDraft متصل نیست. TextEngineeringDraftPanel یک مسیر جداگانه و متن‌محور است.
+- مهم‌ترین دامنه ناقص در snapshot/recognition provider adapter: symbol و asset-placement در برش snapshot فعلی omitted هستند و asset bytes به provider request وارد نمی‌شوند. OCR محلی تصویر/PDF مسیر مجزای محدود دارد؛ provider عمومی یا اجرای remote متصل نشده است.
+- مأموریت بعدی: `INPUT-04A-01-CANVAS-TO-MODEL-REVIEW`. دستور دقیق Codex، شواهد فایل‌ها، محدوده، ممنوعیت‌ها و معیارهای پذیرش در `javad/INPUT_PIPELINE_P0_AUDIT_AND_CODEX_MISSION.md` ثبت شده است.
+- در اولین vertical slice candidate model باید دستی و صریح توسط کاربر تهیه شود؛ هیچ تکیه‌گاه، بار، هندسه، واحد یا scale از OCR/AI حدس زده نشود. Solver در این مأموریت اجرا نمی‌شود.
+- نقشه راه رسمی با یافته‌های ممیزی در `docs/PROJECT_ROADMAP_STATUS.md` به‌روز شد.
+- این دو تغییر فقط مستندات‌اند؛ تست/build/CI اجرا نشده‌اند. هیچ کد محصول یا FEM تغییر نکرده است.
