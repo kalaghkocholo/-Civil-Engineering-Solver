@@ -13,8 +13,9 @@
     "build:rust-q4-wasm": "bash rust/wasm-q4-prototype/build-browser.sh",
     "typecheck": "tsc -b --pretty",
     "test": "vitest run",
-    "check": "npm run typecheck && npm test && npm run build",
-    "preview": "vite preview --host 0.0.0.0"
+    "check": "npm run typecheck && npm test && npm run test:slow && npm run build",
+    "preview": "vite preview --host 0.0.0.0",
+    "test:slow": "vitest run --config vitest.slow.config.ts"
   },
   "dependencies": {
     "@vitejs/plugin-react": "6.4.0",

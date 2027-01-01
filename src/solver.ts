@@ -27,6 +27,7 @@ export type Result = {
   };
 };
 
+export const TRUSS_CONDITION_RAW_WARN = 1e12;
 export const TRUSS_CONDITION_WARN = 1e8;
 export const TRUSS_CONDITION_FAIL = 1e12;
 export const TRUSS_DISPLACEMENT_RATIO_WARN = 1e-2;

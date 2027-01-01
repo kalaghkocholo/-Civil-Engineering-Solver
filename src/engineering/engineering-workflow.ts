@@ -543,6 +543,8 @@ export async function persistTrussRunProvenanceLocally(options: {
   const displacementRatio = typeof solverDiagnostics?.maximumDisplacementOverShortestMember === "number"
     && Number.isFinite(solverDiagnostics.maximumDisplacementOverShortestMember)
       ? solverDiagnostics.maximumDisplacementOverShortestMember : null;
+  const rawConditionStatus = condRaw === null ? "unavailable"
+    : condRaw >= 1e12 ? "warning — extreme stiffness contrast (non-failing)" : "below-warning-threshold";
   const conditionStatus = condScaled === null ? "unavailable"
     : condScaled >= 1e12 ? "failure-threshold" : condScaled >= 1e8 ? "warning-threshold" : "below-warning-threshold";
   const physicalValidityStatus = memberRatio === null ? "unavailable"
@@ -598,6 +600,7 @@ export async function persistTrussRunProvenanceLocally(options: {
         resultValidationOutcome: options.resultValidationOutcome,
         cond_raw: condRaw,
         cond_scaled: condScaled,
+        rawConditioningStatus: rawConditionStatus,
         conditioningStatus: conditionStatus,
         r_member_max: memberRatio,
         r_u: displacementRatio,

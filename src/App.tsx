@@ -1,6 +1,6 @@
 import { Component, Suspense, lazy, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { Activity, Box, Download, FileText, Grid3X3, Layers, Play, Plus, Save, Settings2, Trash2, Upload } from "lucide-react";
-import { TRUSS_CONDITION_FAIL, TRUSS_CONDITION_WARN, TRUSS_DISPLACEMENT_RATIO_FAIL, TRUSS_DISPLACEMENT_RATIO_WARN, type Result } from "./solver";
+import { TRUSS_CONDITION_FAIL, TRUSS_CONDITION_RAW_WARN, TRUSS_CONDITION_WARN, TRUSS_DISPLACEMENT_RATIO_FAIL, TRUSS_DISPLACEMENT_RATIO_WARN, type Result } from "./solver";
 import { solveTrussWithContractInWorker, TrussSolverExecutionError } from "./fem/solver-client";
 import SolverCapabilityGate from "./SolverCapabilityGate";
 import type { Model, Node2D, TrussMember2D, NodalLoad2D, NodalSupport2D } from "./domain/model";
@@ -192,6 +192,8 @@ function App() {
         resultValidationOutcome: "passed by the truss result validator",
         condRaw,
         condScaled,
+        rawConditioningStatus: condRaw === null ? "unavailable"
+          : condRaw >= TRUSS_CONDITION_RAW_WARN ? "warning — extreme stiffness contrast (non-failing)" : "below warning threshold",
         conditioningStatus: condScaled === null ? "unavailable"
           : condScaled >= TRUSS_CONDITION_FAIL ? "failure threshold"
           : condScaled >= TRUSS_CONDITION_WARN ? "warning threshold" : "below warning threshold",
@@ -213,7 +215,7 @@ function App() {
         resultValidationOutcome: "passed"
       });
       setRunProvenance(provenance);
-      setNotice("Truss analysis completed, result validation passed, and execution provenance was appended to the local Analysis Dossier.");
+      setNotice("Truss analysis completed, result validation passed, and execution provenance was appended to the local Analysis Dossier." + (condRaw !== null && condRaw >= TRUSS_CONDITION_RAW_WARN ? " Raw-condition warning: extreme stiffness contrast; this is non-failing and separate from the Jacobi-scaled solve screen." : ""));
     } catch (cause) {
       if (cause instanceof TrussSolverExecutionError) {
         try {

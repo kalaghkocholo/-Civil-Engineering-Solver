@@ -20,6 +20,7 @@ export type EngineeringRunProvenance = {
   condRaw: number | null;
   condScaled: number | null;
   conditioningStatus: string;
+  rawConditioningStatus: string;
   rMemberMax: number | null;
   rU: number | null;
   worstMemberId: string | null;
@@ -72,7 +73,7 @@ export default function EngineeringReport({
         <li>Units: {provenance.unitsLabel ?? "SI"} · analysis scope: {provenance.analysisScope ?? "2D linear-static truss"}</li>
         <li>Qualification: Experimental — NOT production-qualified</li>
         <li>Result validation: {provenance.resultValidationOutcome}</li>
-        <li>cond_raw: {provenance.condRaw === null ? "not assessed" : provenance.condRaw.toExponential(4)}</li>
+        <li>cond_raw: {provenance.condRaw === null ? "not assessed" : provenance.condRaw.toExponential(4)} · {provenance.rawConditioningStatus} · raw warning is non-failing (threshold 1e12)</li>
         <li>cond_scaled: {provenance.condScaled === null ? "not assessed" : provenance.condScaled.toExponential(4)} · {provenance.conditioningStatus}</li>
         <li>r_member_max: {provenance.rMemberMax === null ? "not assessed" : provenance.rMemberMax.toExponential(4)}</li>
         <li>r_u: {provenance.rU === null ? "not assessed" : provenance.rU.toExponential(4)}</li>

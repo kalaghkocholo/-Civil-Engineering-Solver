@@ -1119,3 +1119,8 @@ The final focused seven-file run passed 76 tests. The seven files also passed in
 **اصلاحات ناشی از CI:** بردار آغازین alternating در برآوردگر Hager/Higham به نرم ۱ نرمال شد؛ آزمون هشدار عدد شرط با نمونه‌ای اصلاح شد که واقعاً از آستانه (10^8) عبور می‌کند؛ خطاهای import و type assertion فایل JSON نیز رفع شدند. هیچ تلرانسی برای سبز شدن آزمون‌ها شل نشد.
 
 **محدودیت و کار باز:** ۳۲ نمونه مستقل همگی خرپای مثلثی سه‌گرهی هستند؛ پوشش مدل‌های بزرگ یا ۳۵گرهی نداریم. مرجع کتاب درسی با مشخصات دقیق و اصلاح توضیح واحد در fixture هدف، همچنان باز هستند. هیچ ارتقای صلاحیت تولیدی انجام نشده و حل‌گر خرپا همچنان Experimental — Not Production Qualified است.
+
+
+## Mission 6A-FIX — 2027-01-01
+
+The Part 6A fixture audit, preserved hand-verified joint reference values, raw-versus-scaled condition separation, requirement-to-test traceability, and fast/slow Vitest split are recorded in `javad/mission-6-truss-hardening-report.md`. The raw-condition threshold is `1e12` and is non-failing; Jacobi-scaled conditioning and displacement-ratio checks remain separate gates. The truss engine remains Experimental — Not Production Qualified. Final test counts and durations are pending the CI run for this revision.

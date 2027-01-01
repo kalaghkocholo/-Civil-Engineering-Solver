@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { Model } from "../domain/model";
 import {
-  TRUSS_CONDITION_FAIL, TRUSS_CONDITION_WARN,
+  TRUSS_CONDITION_FAIL, TRUSS_CONDITION_RAW_WARN, TRUSS_CONDITION_WARN,
   TRUSS_DISPLACEMENT_RATIO_FAIL, TRUSS_DISPLACEMENT_RATIO_WARN,
-  factorTrussStiffnessCholesky, TrussSolveError
+  factorTrussStiffnessCholesky, solveTruss2D, TrussSolveError
 } from "../solver";
+import { assessTrussCondition } from "./truss-condition-screening";
 import { SOLVER_CONTRACT_VERSION, type SolverRequest, type SolverResultEnvelope } from "./solver-contract";
 import { TypeScriptTrussSolverAdapter } from "./typescript-truss-solver-adapter";
 import { validateTrussRequestResult } from "./truss-result-validator";
@@ -81,8 +82,21 @@ describe("truss Cholesky, condition and physical validity diagnostics", () => {
     };
     const result = await new TypeScriptTrussSolverAdapter().solve(request(nearMechanism));
     expect(result.status).toBe("failed");
-    expect(result.diagnostics.map(item => item.code)).toEqual(["truss-small-displacement-invalid"]);
-    expect(result.results?.solverDiagnostics.maximumMemberDisplacementRatio).toBeGreaterThanOrEqual(TRUSS_DISPLACEMENT_RATIO_FAIL);
+    expect(result.diagnostics.map(item => item.code)).toEqual([
+      "truss-condition-raw-warning", "truss-small-displacement-invalid"
+    ]);
+    const numerical = result.results!.solverDiagnostics;
+    expect(numerical.conditionEstimate1Raw).toBeGreaterThan(3e14);
+    expect(numerical.conditionEstimate1Raw).toBeLessThan(5e14);
+    expect(numerical.conditionEstimate1Scaled).toBeGreaterThan(5);
+    expect(numerical.conditionEstimate1Scaled).toBeLessThan(7);
+    expect(assessTrussCondition(numerical.conditionEstimate1Raw!, numerical.conditionEstimate1Scaled!).scaledStatus)
+      .toBe("below-warning");
+    expect(result.diagnostics.filter(item => item.severity === "error").map(item => item.code))
+      .toEqual(["truss-small-displacement-invalid"]);
+    expect(numerical.maximumMemberDisplacementRatio).toBeGreaterThanOrEqual(TRUSS_DISPLACEMENT_RATIO_FAIL);
+    expect(numerical.converged).toBe(true);
+    expect(TRUSS_CONDITION_RAW_WARN).toBe(1e12);
   });
 
   it("keeps successful factorization distinct from a high condition estimate failure", async () => {
@@ -129,6 +143,72 @@ describe("truss Cholesky, condition and physical validity diagnostics", () => {
   });
 });
 
+  it("preserves the hand-verified oblique-joint reference and a consistently scaled valid copy", async () => {
+    // The supplied reference omits coordinates; this equivalent geometry is reconstructed
+    // from the reaction directions and the reported member forces/displacement (L=5 m each).
+    const reference: Model = {
+      nodes: [{ id: "A", x: -3, y: 4 }, { id: "J", x: 0, y: 0 }, { id: "B", x: 4, y: 3 }],
+      members: [
+        { id: "AJ", a: "A", b: "J", E: 1000, A: 1 },
+        { id: "BJ", a: "B", b: "J", E: 1000, A: 1 },
+      ],
+      loads: [{ node: "J", fx: 400, fy: -600 }],
+      supports: [{ node: "A", ux: true, uy: true }, { node: "B", ux: true, uy: true }],
+    };
+    const raw = solveTruss2D(reference);
+    expect(raw.u.J.ux).toBeCloseTo(2, 12);
+    expect(raw.u.J.uy).toBeCloseTo(-3, 12);
+    expect(raw.axialForce.AJ).toBeCloseTo(720, 9);
+    expect(raw.axialForce.BJ).toBeCloseTo(40, 9);
+    expect(raw.reactions.A.rx).toBeCloseTo(-432, 9);
+    expect(raw.reactions.A.ry).toBeCloseTo(576, 9);
+    expect(raw.reactions.B.rx).toBeCloseTo(32, 9);
+    expect(raw.reactions.B.ry).toBeCloseTo(24, 9);
+
+    const adapter = new TypeScriptTrussSolverAdapter();
+    const originalResult = await adapter.solve(request(reference));
+    expect(originalResult.status).toBe("failed");
+    expect(originalResult.results?.displacements?.find(item => item.entityId === "J")?.ux).toBeCloseTo(2, 12);
+    expect(originalResult.results?.memberForces?.find(item => item.entityId === "AJ")?.axialForceN).toBeCloseTo(720, 9);
+    expect(originalResult.results?.memberForces?.find(item => item.entityId === "BJ")?.axialForceN).toBeCloseTo(40, 9);
+    expect(originalResult.diagnostics.map(item => item.code)).toContain("truss-small-displacement-invalid");
+
+    const scale = 0.01;
+    const scaled: Model = {
+      ...reference,
+      loads: reference.loads.map(load => ({ ...load, fx: load.fx * scale, fy: load.fy * scale })),
+    };
+    const scaledResult = await adapter.solve(request(scaled));
+    expect(scaledResult.status).toBe("completed");
+    expect(scaledResult.results?.displacements?.find(item => item.entityId === "J")?.ux).toBeCloseTo(0.02, 12);
+    expect(scaledResult.results?.displacements?.find(item => item.entityId === "J")?.uy).toBeCloseTo(-0.03, 12);
+    expect(scaledResult.results?.memberForces?.find(item => item.entityId === "AJ")?.axialForceN).toBeCloseTo(7.2, 9);
+    expect(scaledResult.results?.memberForces?.find(item => item.entityId === "BJ")?.axialForceN).toBeCloseTo(0.4, 9);
+    expect(scaledResult.results?.reactions?.find(item => item.entityId === "A")?.rx).toBeCloseTo(-4.32, 9);
+    expect(scaledResult.results?.reactions?.find(item => item.entityId === "A")?.ry).toBeCloseTo(5.76, 9);
+    expect(scaledResult.results?.reactions?.find(item => item.entityId === "B")?.rx).toBeCloseTo(0.32, 9);
+    expect(scaledResult.results?.reactions?.find(item => item.entityId === "B")?.ry).toBeCloseTo(0.24, 9);
+    expect(scaledResult.results?.solverDiagnostics.maximumMemberDisplacementRatio).toBeLessThan(TRUSS_DISPLACEMENT_RATIO_WARN);
+  });
+
+  it("warns on raw stiffness contrast without failing when the near-mechanism soft DOF is not excited", async () => {
+    const angle = 1e-7;
+    const alignedLoad: Model = {
+      nodes: [{ id: "P", x: 0, y: 0 }, { id: "A", x: 1, y: 0 }, { id: "B", x: Math.cos(angle), y: Math.sin(angle) }],
+      members: [{ id: "PA", a: "P", b: "A", E: 1e6, A: 1 }, { id: "PB", a: "P", b: "B", E: 1e6, A: 1 }],
+      loads: [{ node: "P", fx: Math.cos(angle / 2), fy: Math.sin(angle / 2) }],
+      supports: [{ node: "A", ux: true, uy: true }, { node: "B", ux: true, uy: true }],
+    };
+    const result = await new TypeScriptTrussSolverAdapter().solve(request(alignedLoad));
+    expect(result.status).toBe("completed");
+    expect(result.diagnostics.map(item => item.code)).toEqual(["truss-condition-raw-warning"]);
+    const numerical = result.results!.solverDiagnostics;
+    expect(numerical.conditionEstimate1Raw).toBeGreaterThan(3e14);
+    expect(numerical.conditionEstimate1Scaled).toBeGreaterThan(5);
+    expect(numerical.conditionEstimate1Scaled).toBeLessThan(7);
+    expect(numerical.maximumMemberDisplacementRatio).toBeLessThan(TRUSS_DISPLACEMENT_RATIO_WARN);
+    expect(numerical.converged).toBe(true);
+  });
 
 describe("statically indeterminate truss analytical benchmark", () => {
   it("matches the compatibility solution for two parallel axial members", async () => {

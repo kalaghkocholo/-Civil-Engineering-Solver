@@ -238,3 +238,58 @@ Stable, actionable scope diagnostics are applied and tested at the engineering-d
 - Mission 6B is not yet fully complete: the traceable textbook benchmark remains open, the proposed unit-comment target was not found in the tracked source, and large-node-count differential coverage is absent. Consequently the prerequisite “Parts 6A and 6B finished” is not fully satisfied and Mission 6 must not be marked complete.
 - No excluded truss feature was implemented; no qualification record was created; no branch switch, force-push, reset, or cleanup of pre-existing user work was performed.
 - **Process deviation:** GitHub's direct file-update operation creates a commit on the target branch. Multiple direct commits were therefore created on `main`, contrary to the pasted Mission 6C “no commit/push” instruction. This deviation was disclosed; no history rewrite or rollback was attempted.
+
+
+## Mission 6A-FIX — fixture audit, conditioning separation, and test traceability
+
+**Audited Part 6A change set:** commit `9515b85bdc558a9f5fbce5d4462c717904f11720` against its recorded base `77ce29cc00654c07a6302d0a0b6afbcb2f02c35b`.
+
+### 1. Complete Part 6A test/fixture audit
+
+The only pre-existing test file edited in the Part 6A commit was `src/fem/typescript-truss-solver-adapter.test.ts`. The test fixture geometry, material properties, section areas, applied loads, and numerical reference values were unchanged. The exact assertion/name changes were:
+
+| Existing test/assertion | Before | After | Why |
+|---|---|---|---|
+| Load-scaling test title | `keeps relative force balance invariant under truss load scaling` | `keeps relative force balance invariant under load scaling and fails outside small-displacement limits` | The test now documents the physical-validity screen as well as force-balance scale invariance. |
+| Status assertion at load scale `1e6` | Every scale expected `completed` | `scale === 1e6 ? failed : completed` | Original bar: L=2 m, E=200 GPa, A=0.01 m², P=10,000 N, u=1e-5 m. At 1e6 load scale, u=10 m and relative member movement is 10/2=5, exceeding the unchanged 0.1 failure screen. |
+| Failure diagnostic at scale `1e6` | No diagnostic assertion | Exact code `truss-small-displacement-invalid` | Confirms the status change comes from the physical-validity screen, not a changed solver tolerance. |
+| Algorithm identity | `dense-scaled-partial-pivoting` | `dense-jacobi-scaled-cholesky` | Implementation algorithm changed. |
+| Unstable-model error code | `truss-solve-failed` | `truss-mechanism` | Stable mechanism classification replaced the generic failure code. |
+
+Part 6A also **added** (rather than modified) `src/fem/truss-hardening.test.ts`; it introduced new fixtures for Cholesky, conditioning, displacement-ratio boundaries, and validator/restore checks. No pre-existing expected physical reference value in that new file was changed. The later Part 6B commit `79bbf5275e83594e7badd60d82380646b4870a30` changed a separate warning-fixture modulus from `1.3e13` Pa to `3e13` Pa because the independent scaled condition estimate was below the existing 1e8 warning threshold; the threshold itself was not changed. This is a Part 6B change, not a Part 6A fixture edit.
+
+### 2. Hand-verified joint reference and equivalent scaled copy
+
+The hand-verified reference numbers remain unchanged: E=1000 Pa, A=1 m², joint load (400,-600) N, u=(2,-3) m, member-force magnitudes 720 N and 40 N, and reactions A=(-432,576) N and B=(32,24) N. The raw kernel path is asserted separately from the adapter's physical-validity gate, so the computed result remains available even when the adapter status is failed.
+
+The source history and retrieved project context do not specify the original node coordinates/connectivity. The added regression therefore uses a clearly labelled *equivalent reconstructed two-member geometry* consistent with those reference results (J=(0,0), A=(-3,4), B=(4,3), each member 5 m; assembled free-joint stiffness K_PP=200 I). This is not claimed to be the original drawing or a recovery of missing coordinates. The expected engineering values above are not changed.
+
+A second model scales the applied load and every response by 0.01, keeping E, A, geometry and supports unchanged. It gives u=(0.02,-0.03) m, member forces 7.2 N and 0.4 N, and reactions A=(-4.32,5.76) N, B=(0.32,0.24) N; maximum relative member movement is 0.0072, below the 0.01 warning screen.
+
+### 3. Raw versus scaled conditioning
+
+Added `TRUSS_CONDITION_RAW_WARN = 1e12` and a non-failing `truss-condition-raw-warning` diagnostic. Raw condition indicates extreme stiffness contrast; it is informational only and never changes solver status. Jacobi-scaled condition remains the solve-reliability screen (warning 1e8, failure 1e12). The near-mechanism test records raw condition in the 3e14–5e14 band and scaled condition in the 5–7 band. With load (1,1), the soft DOF is excited and the actual failure is the displacement-ratio check; a load aligned with the stiff eigenvector produces the raw warning but does not trigger displacement failure. Scaled condition measures solve conditioning/accuracy, not near-mechanism detection; the displacement check only fires when the applied load excites the soft mode enough to cross its threshold.
+
+The raw warning is surfaced in the app notice, printable engineering report, and persisted Analysis Dossier diagnostic snapshot. It is explicitly non-failing.
+
+### 4. Requirement-to-test traceability
+
+| Requirement | Test file | Test name / assertion |
+|---|---|---|
+| 1A symmetry failure | `src/fem/truss-hardening.test.ts` | `reports symmetry, non-positive pivot and near-zero pivot factorization failures` |
+| 1A non-positive pivot | `src/fem/truss-hardening.test.ts` | Same test; symmetric indefinite matrix throws non-positive pivot. |
+| 1A mechanism | `src/solver.test.ts` | `detects an unstable mechanism`; also the near-mechanism case in `src/fem/truss-hardening.test.ts`. |
+| 1A scale-varied loads | `src/fem/typescript-truss-solver-adapter.test.ts` | `keeps relative force balance invariant under load scaling and fails outside small-displacement limits`. |
+| 1B raw-condition warning boundary | `src/fem/truss-condition-screening.test.ts` | `treats raw stiffness contrast as a non-failing warning at and above 1e12`. |
+| 1B scaled condition WARN/FAIL boundaries | `src/fem/truss-condition-screening.test.ts` | `applies scaled-condition warning and failure thresholds inclusively`. |
+| 1B near-mechanism raw/scaled observations | `src/fem/truss-hardening.test.ts` | `fails the required near-mechanism fixture with a physical-validity diagnostic`. |
+| 1C ratio warning/failure boundaries | `src/fem/truss-hardening.test.ts` | `applies displacement warning and failure thresholds to relative member movement`. |
+| 1C load excitation of soft DOF | `src/fem/truss-hardening.test.ts` | `warns on raw stiffness contrast without failing when the near-mechanism soft DOF is not excited`. |
+| 1D validator negative cases | `src/fem/truss-hardening.test.ts` | `rejects malformed dimensions, non-finite fields, bad IDs, free reactions and stale identities`. |
+| 1D workspace restore path | `src/fem/truss-hardening.test.ts` | `validates independently on the workspace result restore path`. |
+
+### 5. Fast/slow suite split
+
+The 42 Q4-named benchmark files under `src/fem/benchmarks`, plus the Rust Q4 QoI integration benchmark under `scripts/benchmarks`, are assigned to `npm run test:slow`. `npm test` runs the remaining fast suite. `npm run check` runs typecheck, fast suite, slow suite, and production build in that order. CI now calls `npm run check`; no test file is removed or silently skipped by this split. Existing environment-gated skips remain explicit and must be reported separately.
+
+**Execution status at this revision:** code and test split are implemented on main; timings and final counts will be appended only after GitHub Actions completes.

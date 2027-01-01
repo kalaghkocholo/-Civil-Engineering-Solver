@@ -36,12 +36,8 @@ jobs:
         run: |
           python3 -m pip install numpy==2.3.5
           python3 scripts/truss-verification/generate_numpy_truss_fixtures.py
-      - name: TypeScript validation
-        run: npm run typecheck
-      - name: Unit and integration tests
-        run: npm test
-      - name: Production bundle
-        run: npx vite build
+      - name: TypeScript, fast and slow test suites, and production build
+        run: npm run check
       - name: Preserve Mission 6B reference fixtures
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
