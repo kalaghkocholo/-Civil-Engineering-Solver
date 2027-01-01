@@ -1098,7 +1098,7 @@ The old local-workspace-only/no-commit instruction in the original Mission 6A hi
 - Total: 175 test files passed, 11 explicit skips; 1,264 tests passed and 11 skipped. The 43 Q4 benchmark/integration files are in `test:slow`; no tests were deleted or silently skipped.
 - Product browser E2E: [run 53131160366 — success](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/53131160366); Chromium and WebKit freeform persistence, IndexedDB V2 transactions, and Analysis Dossier persistence passed.
 
-The raw-condition warning is informational only. `cond_scaled` remains the solve-conditioning screen; the displacement-ratio check remains the physical small-displacement screen. The reference result values are preserved; the test uses an explicitly labelled equivalent reconstructed geometry because the original node coordinates/connectivity are not present in the source record.
+The near-mechanism fixture asserts `cond_raw ≈ 4.0000004e14` and `cond_scaled ≈ 5.8284271` at relative tolerance 1e-6. The raw-condition warning is informational only. `cond_scaled` remains the solve-conditioning screen; the displacement-ratio check remains the physical small-displacement screen. The reference result values are preserved; the test uses an explicitly labelled equivalent reconstructed geometry because the original node coordinates/connectivity are not present in the source record.
 
 **Maturity:** `typescript-truss-dense` remains `Experimental — NOT Production Qualified`. No qualification record is created by this correction.
 

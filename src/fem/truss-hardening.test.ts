@@ -86,10 +86,8 @@ describe("truss Cholesky, condition and physical validity diagnostics", () => {
       "truss-condition-raw-warning", "truss-small-displacement-invalid"
     ]);
     const numerical = result.results!.solverDiagnostics;
-    expect(numerical.conditionEstimate1Raw).toBeGreaterThan(3e14);
-    expect(numerical.conditionEstimate1Raw).toBeLessThan(5e14);
-    expect(numerical.conditionEstimate1Scaled).toBeGreaterThan(5);
-    expect(numerical.conditionEstimate1Scaled).toBeLessThan(7);
+    expect(Math.abs(numerical.conditionEstimate1Raw! - 4.0000004e14) / 4.0000004e14).toBeLessThan(1e-6);
+    expect(Math.abs(numerical.conditionEstimate1Scaled! - 5.8284271) / 5.8284271).toBeLessThan(1e-6);
     expect(assessTrussCondition(numerical.conditionEstimate1Raw!, numerical.conditionEstimate1Scaled!).scaledStatus)
       .toBe("below-warning");
     expect(result.diagnostics.filter(item => item.severity === "error").map(item => item.code))
