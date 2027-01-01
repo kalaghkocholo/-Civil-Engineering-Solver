@@ -297,19 +297,19 @@ The 42 Q4-named benchmark files under `src/fem/benchmarks`, plus the Rust Q4 QoI
 
 ### Final Mission 6A-FIX execution record — 2027-01-01
 
-**Code commit under test:** `52e5e217193ea0c9905bd73c772f6638925aa218` on `main`.  
-**Final CI:** [run 53131160454 — success](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/53131160454).
+**Final code commit under test:** `cb00212c90b5aa304baa127884be0214dba04b4e` on `main`.  
+**Final CI:** [run 53131859330 — success](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/53131859330).
 
 - TypeScript project build/typecheck: passed.
-- Fast suite (`npm test`): 143 test files; 139 passed, 4 explicitly skipped; 1,134 tests passed, 4 skipped; 24.10 s.
-- Slow Q4 suite (`npm run test:slow`): 43 test files; 36 passed, 7 explicitly skipped; 130 tests passed, 7 skipped; 85.99 s.
-- Production build: passed; Vite reported built in 597 ms.
+- Fast suite (`npm test`): 143 test files; 139 passed, 4 explicitly skipped; 1,134 tests passed, 4 skipped; 22.63 s.
+- Slow Q4 suite (`npm run test:slow`): 43 test files; 36 passed, 7 explicitly skipped; 130 tests passed, 7 skipped; 84.89 s.
+- Production build: passed; Vite reported built in 566 ms.
 - Combined: 175 test files passed, 11 explicit skips; 1,264 tests passed, 11 skipped (1,275 total test cases). No test was deleted or silently skipped by the suite split.
 - CI's independent NumPy fixture-generation step and Mission 6B reference-fixture preservation step also passed.
-- Product browser E2E: [run 53131160366 — success](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/53131160366). Chromium product checks, freeform-input persistence in Chromium and WebKit, IndexedDB V2 transaction harness, Analysis Dossier persistence, and browser evidence upload all passed.
+- Product browser E2E: [run 53131859403 — success](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/53131859403). Chromium product checks, freeform-input persistence in Chromium and WebKit, IndexedDB V2 transaction harness, Analysis Dossier persistence, and browser evidence upload all passed.
 
-Two intermediate CI failures were corrected before this final run, without changing any numerical expected value: (1) the new report field was added to both text-engineering report construction paths; (2) the existing extreme-condition diagnostic assertion was updated to include the newly added non-failing raw-condition warning. The final CI above includes both corrections.
+Two intermediate CI failures were corrected before the final successful run, without changing any numerical expected value: (1) the new report field was added to both text-engineering report construction paths; (2) the existing extreme-condition diagnostic assertion was updated to include the non-failing raw-condition warning. The final run also verifies the near-mechanism estimates against cond_raw ≈ 4.0000004e14 and cond_scaled ≈ 5.8284271 at relative tolerance 1e-6.
 
-The only remaining non-blocking build warning is Vite's native-config warning about the extensionless import of `vitest.slow-files`; build and tests pass. This warning does not affect runtime behavior, but may be cleaned up separately.
+The only remaining non-blocking build warnings are Vite's native-config warning about the extensionless import of `vitest.slow-files` and a Node dependency deprecation warning for `url.parse()`; build and tests pass. These warnings do not affect the verified runtime behavior and can be cleaned up separately.
 
 **Final status:** Mission 6A-FIX implementation and automated verification are complete for this code revision. The engine remains **Experimental — NOT production-qualified**. The equivalent reconstructed reference geometry remains explicitly distinguished from the unspecified original drawing coordinates.
