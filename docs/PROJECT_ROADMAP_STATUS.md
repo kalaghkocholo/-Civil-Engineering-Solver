@@ -199,3 +199,32 @@ Civil از نقطه صفر شروع نمی‌کند. زیرساخت برنامه
 ---
 
 **وضعیت این نقشه:** نسخه 2027-01-01 ثبت شد؛ این سند به‌روزرسانی مدیریتی مبتنی بر سوابق موجود است، نه ادعای ممیزی کامل همه فایل‌های HEAD. اولین کار بعدی P0 است: ممیزی INPUT-02 روی SHA ثبت‌شده و سپس اصلاح وضعیت‌ها بر اساس شواهد مستقیم.
+
+
+## 11. ممیزی P0 مسیر ورودی تا مدل مهندسی — 2027-01-01
+
+**مبنای ممیزی:** `main` در SHA `6e623fdcf622ee9b0b9d389cafa03a186a9119ad`. این ممیزی فقط‌خواندنی بود؛ کد محصول تغییر نکرد.
+
+### اصلاح شماره‌گذاری مراحل
+
+شماره‌گذاری رسمی `docs/civil-input-system-requirements-fa.md` ملاک است: INPUT-00 نیازمندی‌ها، INPUT-01 بوم آزاد، INPUT-02 سازمان‌دهی بوم، INPUT-03 درک چندوجهی، INPUT-04 بازسازی مدل مهندسی، INPUT-05 بازبینی زمینه‌محور، INPUT-06 اعتبارسنجی و تأیید، INPUT-07 اتصال کنترل‌شده به حل‌گر. هر اشاره قبلی این سند به INPUT-02 به‌عنوان «کل مرحله ورودی باقی‌مانده» باید با این شماره‌گذاری تفسیر شود.
+
+### یافته‌های قطعی در کد جاری
+
+- Workspace V2 و لایه‌های z-order، گروه‌ها، نواحی منبع، روابط فضایی و provenance در `src/input/schema-v2.ts` وجود دارند.
+- Snapshot شواهد در `src/input/workspace-evidence-snapshot.ts` فقط متن و stroke را به‌عنوان آیتم فعال منتقل می‌کند؛ symbol و asset-placement به‌طور صریح omitted ثبت می‌شوند.
+- Recognition request در `src/input/workspace-evidence-recognition-adapter.ts` متن و stroke را آماده می‌کند و asset bytes را شامل نمی‌شود.
+- مسیر OCR محلی Parisa برای تصویر/PDF در `RecognitionReviewPanel` وجود دارد؛ مسیرهای دست‌خط و فرمول/تشخیص نماد در route registry غیرفعال یا پژوهشی‌اند. Provider عمومی/ابری به اجرای واقعی متصل نیست.
+- RecognitionResultSet به workspace و revision دقیق متصل است؛ EvidenceDocument و dossier persistence نیز وجود دارند.
+- EngineeringModel، capability registry، classification، model draft، field-level approval و SolverRequest bridge در `src/engineering/` وجود دارند.
+- bridge مشاهده‌شده فقط truss-2d، linear-static و global frame کالیبره‌شده را می‌پذیرد؛ پوشش همه خانواده‌های FEM از آن نتیجه نمی‌شود.
+- شکاف اصلی: RecognitionReviewPanel شواهد را بازبینی/ثبت می‌کند اما در مسیر UI مشاهده‌شده به ساخت و بازبینی EngineeringModelDraft وصل نیست. TextEngineeringDraftPanel مسیر مستقل متن‌محور با شناسه workspace ثابت و localStorage دارد؛ جایگزین جریان یکپارچه بوم نیست.
+- `prepareEngineeringReview` candidateModel را از فراخواننده می‌گیرد؛ مولد عمومی candidate model از Recognition/Evidence در مسیر مشاهده‌شده اثبات نشده است.
+
+### اولویت اجرایی بعدی
+
+**INPUT-04A-01 — Canvas to Engineering Model Review**: یک vertical slice محدود برای رساندن RecognitionResultSet بازبینی‌شده از بوم به EngineeringModelDraft قابل‌مشاهده و قابل‌تأیید. در اولین برش candidate model باید صریحاً توسط کاربر وارد شود؛ هیچ هندسه، بار، قید، واحد یا مقیاسی از OCR/AI حدس زده نشود. در این مأموریت Solver اجرا نمی‌شود.
+
+دستور کامل و قابل تحویل به Codex و شواهد فایل‌به‌فایل در [javad/INPUT_PIPELINE_P0_AUDIT_AND_CODEX_MISSION.md](../javad/INPUT_PIPELINE_P0_AUDIT_AND_CODEX_MISSION.md) ثبت شده است.
+
+**وضعیت:** ممیزی P0 انجام شد؛ مأموریت اجرایی آماده Codex است؛ پیاده‌سازی این مأموریت هنوز شروع نشده است. این سند، وضعیت را از «نیازمند ممیزی» به «ممیزی‌شده با شکاف اتصال UI مشخص» اصلاح می‌کند.
