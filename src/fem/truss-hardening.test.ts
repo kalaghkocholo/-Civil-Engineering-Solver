@@ -110,7 +110,8 @@ describe("truss Cholesky, condition and physical validity diagnostics", () => {
     const result = await new TypeScriptTrussSolverAdapter().solve(request(mechanism));
     expect(result.status).toBe("failed");
     expect(result.diagnostics.map(item => item.code)).toEqual([
-      "truss-condition-estimate-failed", "truss-small-displacement-invalid", "truss-solver-tolerance-not-met"
+      "truss-condition-estimate-failed", "truss-condition-raw-warning",
+      "truss-small-displacement-invalid", "truss-solver-tolerance-not-met"
     ]);
     expect(result.results?.solverDiagnostics.factorizationStatus).toBe("success");
     expect(result.results?.solverDiagnostics.conditionEstimate1Scaled).toBeGreaterThanOrEqual(TRUSS_CONDITION_FAIL);
