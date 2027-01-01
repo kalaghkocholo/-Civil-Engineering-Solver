@@ -246,7 +246,7 @@ Stable, actionable scope diagnostics are applied and tested at the engineering-d
 
 ### 1. Complete Part 6A test/fixture audit
 
-The only pre-existing test file edited in the Part 6A commit was `src/fem/typescript-truss-solver-adapter.test.ts`. The test fixture geometry, material properties, section areas, applied loads, and numerical reference values were unchanged. The exact assertion/name changes were:
+The only pre-existing test file edited in the Part 6A commit was `src/fem/typescript-truss-solver-adapter.test.ts`. Its unchanged input fixture, before and after the commit, is: nodes A=(0,0) m and B=(2,0) m; member AB; E=200e9 Pa; A=0.01 m²; load at B=(10,000,0) N; A fixed in ux/uy and B fixed only in uy (ux free). The scaling array `[1e-6, 1e-3, 1, 1e3, 1e6]` was unchanged. The separate unchanged baseline-result test still expects u_Bx=1e-5 m, reaction A_x=-10,000 N, stress=1e6 Pa, strain=5e-6, strain energy=0.05 J, and equilibrium residuals within their original tolerances. No geometry, E, A, load, or numerical expected value was edited in Part 6A. The exact assertion/name changes were:
 
 | Existing test/assertion | Before | After | Why |
 |---|---|---|---|

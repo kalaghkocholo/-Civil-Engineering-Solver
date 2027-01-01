@@ -1080,6 +1080,28 @@ The final focused seven-file run passed 76 tests. The seven files also passed in
 **Final repository evidence:** branch remains `main`; initial and final HEAD remain `77ce29cc00654c07a6302d0a0b6afbcb2f02c35b`. Initial user changes were retained. Mission changes and final status are listed in the report. No branch, commit, or push operation occurred. `typescript-truss-dense` remains Experimental — Not Production Qualified, and no qualification record was created.
 
 
+
+### Mission 6A-FIX — correction and final verification on GitHub main (2027-01-01)
+
+The old local-workspace-only/no-commit instruction in the original Mission 6A history was specific to the former Codex/Codespaces workflow and does not apply to the current authorized GitHub-main workflow. The user authorized direct changes to this repository's `main`; the following commits were therefore made directly on `main`:
+
+- `815974494453a987f2aec0c82e09bd16db863776` — initial Mission 6A-FIX implementation.
+- `bc452130924063f706bd64ea668f56218bcd75d7` — completed raw-conditioning status in text-engineering report paths.
+- `52e5e217193ea0c9905bd73c772f6638925aa218` — corrected the diagnostic expectation to include the non-failing raw-condition warning; this is the code commit covered by final CI.
+
+**Final CI:** [run 53131160454 — successful](https://github.com/kalaghkocholo/-Civil-Engineering-Solver/actions/runs/53131160454).
+
+- TypeScript: passed.
+- Fast tests: 139 files passed, 4 explicit skips; 1,134 tests passed, 4 skipped; 24.10 s.
+- Slow Q4 tests: 36 files passed, 7 explicit skips; 130 tests passed, 7 skipped; 85.99 s.
+- Production build: passed (Vite build 597 ms).
+- Total: 175 test files passed, 11 explicit skips; 1,264 tests passed and 11 skipped. The 43 Q4 benchmark/integration files are in `test:slow`; no tests were deleted or silently skipped.
+
+The raw-condition warning is informational only. `cond_scaled` remains the solve-conditioning screen; the displacement-ratio check remains the physical small-displacement screen. The reference result values are preserved; the test uses an explicitly labelled equivalent reconstructed geometry because the original node coordinates/connectivity are not present in the source record.
+
+**Maturity:** `typescript-truss-dense` remains `Experimental — NOT Production Qualified`. No qualification record is created by this correction.
+
+
 ## 21. اصلاحیه گام ۳ — Mission 6B independent truss verification
 
 **Target:** `main`; base SHA `9515b85bdc558a9f5fbce5d4462c717904f11720`.  
